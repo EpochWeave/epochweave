@@ -1,0 +1,168 @@
+[
+  {
+    "name": "first-hit table: grade-based allowance rate",
+    "model": {
+      "nodes": [
+        { "id": "in", "type": "inputNode" },
+        {
+          "id": "t",
+          "type": "decisionTableNode",
+          "name": "Allowance rate",
+          "content": {
+            "hitPolicy": "first",
+            "inputs": [{ "id": "c1", "name": "Grade", "field": "employee.grade" }],
+            "outputs": [{ "id": "o1", "name": "Rate (bp)", "field": "rateBp" }],
+            "rules": [
+              { "c1": "> 5", "o1": "2000" },
+              { "c1": "[3..5]", "o1": "1500" },
+              { "c1": "", "o1": "0" }
+            ]
+          }
+        },
+        { "id": "out", "type": "outputNode" }
+      ],
+      "edges": [
+        { "id": "e1", "sourceId": "in", "targetId": "t" },
+        { "id": "e2", "sourceId": "t", "targetId": "out" }
+      ]
+    },
+    "cases": [
+      { "input": { "employee": { "grade": 7 } }, "expected": { "rateBp": 2000 } },
+      { "input": { "employee": { "grade": 4 } }, "expected": { "rateBp": 1500 } },
+      { "input": { "employee": { "grade": 1 } }, "expected": { "rateBp": 0 } }
+    ]
+  },
+  {
+    "name": "collect table with outputPath plus an expression node; decimal division",
+    "model": {
+      "nodes": [
+        { "id": "in", "type": "inputNode" },
+        {
+          "id": "items",
+          "type": "decisionTableNode",
+          "name": "Items",
+          "content": {
+            "hitPolicy": "collect",
+            "outputPath": "items",
+            "inputs": [{ "id": "k", "name": "Kind", "field": "kind" }],
+            "outputs": [
+              { "id": "code", "name": "Code", "field": "code" },
+              { "id": "rate", "name": "Rate", "field": "rateBp" }
+            ],
+            "rules": [
+              { "k": "", "code": "\"BASE\"", "rate": "100" },
+              { "k": "'staff', 'manager'", "code": "\"EXTRA\"", "rate": "250" },
+              { "k": "'manager'", "code": "\"LEAD\"", "rate": "500" }
+            ]
+          }
+        },
+        {
+          "id": "calc",
+          "type": "expressionNode",
+          "name": "Calc",
+          "content": {
+            "expressions": [
+              { "key": "share", "value": "amount * 15 / 100" },
+              { "key": "doubled", "value": "$.share * 2" },
+              { "key": "isLate", "value": "date(paidOn) > date('2026-01-10')" }
+            ]
+          }
+        },
+        { "id": "out", "type": "outputNode" }
+      ],
+      "edges": [
+        { "id": "e1", "sourceId": "in", "targetId": "items" },
+        { "id": "e2", "sourceId": "in", "targetId": "calc" },
+        { "id": "e3", "sourceId": "items", "targetId": "out" },
+        { "id": "e4", "sourceId": "calc", "targetId": "out" }
+      ]
+    },
+    "cases": [
+      {
+        "input": { "kind": "manager", "amount": 333, "paidOn": "2026-01-15" },
+        "expected": {
+          "items": [
+            { "code": "BASE", "rateBp": 100 },
+            { "code": "EXTRA", "rateBp": 250 },
+            { "code": "LEAD", "rateBp": 500 }
+          ],
+          "share": 49.95,
+          "doubled": 99.9,
+          "isLate": true
+        }
+      },
+      {
+        "input": { "kind": "casual", "amount": 10, "paidOn": "2026-01-05" },
+        "expected": { "items": [{ "code": "BASE", "rateBp": 100 }], "share": 1.5, "doubled": 3, "isLate": false }
+      }
+    ]
+  },
+  {
+    "name": "switch routes to one branch",
+    "model": {
+      "nodes": [
+        { "id": "in", "type": "inputNode" },
+        {
+          "id": "sw",
+          "type": "switchNode",
+          "content": {
+            "hitPolicy": "first",
+            "statements": [
+              { "id": "big", "condition": "total >= 100000" },
+              { "id": "small", "condition": "" }
+            ]
+          }
+        },
+        { "id": "a", "type": "expressionNode", "content": { "expressions": [{ "key": "approver", "value": "'director'" }] } },
+        { "id": "b", "type": "expressionNode", "content": { "expressions": [{ "key": "approver", "value": "'manager'" }] } },
+        { "id": "out", "type": "outputNode" }
+      ],
+      "edges": [
+        { "id": "e1", "sourceId": "in", "targetId": "sw" },
+        { "id": "e2", "sourceId": "sw", "targetId": "a", "sourceHandle": "big" },
+        { "id": "e3", "sourceId": "sw", "targetId": "b", "sourceHandle": "small" },
+        { "id": "e4", "sourceId": "a", "targetId": "out" },
+        { "id": "e5", "sourceId": "b", "targetId": "out" }
+      ]
+    },
+    "cases": [
+      { "input": { "total": 250000 }, "expected": { "approver": "director" } },
+      { "input": { "total": 500 }, "expected": { "approver": "manager" } }
+    ]
+  },
+  {
+    "name": "validation rule: error message or null",
+    "model": {
+      "nodes": [
+        { "id": "in", "type": "inputNode" },
+        {
+          "id": "t",
+          "type": "decisionTableNode",
+          "content": {
+            "hitPolicy": "first",
+            "inputs": [
+              { "id": "q", "name": "Quantity", "field": "quantity" },
+              { "id": "p", "name": "Phone", "field": "phone" }
+            ],
+            "outputs": [{ "id": "err", "name": "Error", "field": "error" }],
+            "rules": [
+              { "q": "<= 0", "p": "", "err": "'Quantity must be positive'" },
+              { "q": "", "p": "not(startsWith($, '+254'))", "err": "'Phone must start with +254'" },
+              { "q": "", "p": "", "err": "null" }
+            ]
+          }
+        },
+        { "id": "out", "type": "outputNode" }
+      ],
+      "edges": [
+        { "id": "e1", "sourceId": "in", "targetId": "t" },
+        { "id": "e2", "sourceId": "t", "targetId": "out" }
+      ]
+    },
+    "cases": [
+      { "input": { "quantity": 0, "phone": "+254700000000" }, "expected": { "error": "Quantity must be positive" } },
+      { "input": { "quantity": 2, "phone": "0700000000" }, "expected": { "error": "Phone must start with +254" } },
+      { "input": { "quantity": 2, "phone": "+254700000000" }, "expected": { "error": null } }
+    ]
+  }
+]

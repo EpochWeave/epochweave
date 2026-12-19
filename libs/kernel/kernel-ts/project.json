@@ -10,6 +10,10 @@
   "targets": {
     "typecheck": {},
     "lint": {},
-    "test": {}
+    "test": {
+      "dependsOn": [
+        "kernel-rs:build"
+      ]
+    }
   }
 }

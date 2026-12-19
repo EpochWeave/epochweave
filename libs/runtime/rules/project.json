@@ -10,6 +10,25 @@
   "targets": {
     "typecheck": {},
     "lint": {},
-    "test": {}
+    "test": {
+      "dependsOn": [
+        "build"
+      ]
+    },
+    "build": {
+      "executor": "nx:run-commands",
+      "cache": true,
+      "inputs": [
+        "{projectRoot}/zen-wasm/src/**/*",
+        "{projectRoot}/zen-wasm/Cargo.toml",
+        "{projectRoot}/build.mjs"
+      ],
+      "outputs": [
+        "{projectRoot}/pkg"
+      ],
+      "options": {
+        "command": "node libs/runtime/rules/build.mjs"
+      }
+    }
   }
 }

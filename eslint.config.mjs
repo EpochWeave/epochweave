@@ -46,7 +46,7 @@ export default tseslint.config(
       '**/target/**',
       '**/coverage/**',
       '**/*.d.ts',
-      'libs/kernel/kernel-rs/pkg/**',
+      '**/pkg/**',
       'tools/provenance/fixtures/**',
       'apps/mobile/**',
       '**/playwright-report/**',

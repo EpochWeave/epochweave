@@ -110,12 +110,24 @@ export const viewPropsSchema = z.object({
 export type ViewProps = z.infer<typeof viewPropsSchema>;
 
 /** A ZEN decision model (JDM graph) attached to an object as a validation or calculation. */
+export const isoDateSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'YYYY-MM-DD');
+
 export const rulePropsSchema = z.object({
   object: objectKeySchema,
   name: z.string().min(1).max(120),
-  kind: z.enum(['validation', 'calculation', 'routing']),
-  /** When the rule runs. */
-  on: z.enum(['save', 'transition', 'manual']),
+  /**
+   * validation: returns an error message or null. calculation: returns field values.
+   * routing: picks a path (approvals). parameters: returns the parameters a module passes to
+   * kernel building blocks (rates, bands, rounding, order).
+   */
+  kind: z.enum(['validation', 'calculation', 'routing', 'parameters']),
+  /** When the rule runs. compute: when a module calculation asks for it. */
+  on: z.enum(['save', 'transition', 'manual', 'compute']),
+  /** Rules that play the same role share a group (e.g. "payroll.statutory", "payroll.items"). */
+  group: z.string().regex(/^[a-z][a-zA-Z0-9]*(\.[a-zA-Z0-9]+)*$/).max(80).optional(),
+  /** Inclusive validity window. A calculation for a date uses the rules in force on that date. */
+  effectiveFrom: isoDateSchema.optional(),
+  effectiveTo: isoDateSchema.optional(),
   /** ZEN JSON Decision Model. Validated structurally by @ew/runtime/rules. */
   decision: z.record(z.string(), z.unknown()),
   /** validation: output field holding an error message (empty/null = valid). calculation: output -> field mapping. */
