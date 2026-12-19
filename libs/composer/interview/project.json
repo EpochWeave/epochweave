@@ -1,0 +1,15 @@
+{
+  "name": "composer-interview",
+  "$schema": "../../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "libs/composer/interview/src",
+  "projectType": "library",
+  "tags": [
+    "scope:composer",
+    "type:lib"
+  ],
+  "targets": {
+    "typecheck": {},
+    "lint": {},
+    "test": {}
+  }
+}

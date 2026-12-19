@@ -1,0 +1,5 @@
+/**
+ * Public API of @ew/shared/contracts: zod schemas and types for every boundary.
+ */
+export * from './domain/metadata';
+export * from './domain/change-set';

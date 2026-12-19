@@ -1,0 +1,15 @@
+{
+  "name": "shared-test-kit",
+  "$schema": "../../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "libs/shared/test-kit/src",
+  "projectType": "library",
+  "tags": [
+    "scope:shared",
+    "type:lib"
+  ],
+  "targets": {
+    "typecheck": {},
+    "lint": {},
+    "test": {}
+  }
+}

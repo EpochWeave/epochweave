@@ -1,0 +1,15 @@
+{
+  "name": "composer-scenario-gen",
+  "$schema": "../../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "libs/composer/scenario-gen/src",
+  "projectType": "library",
+  "tags": [
+    "scope:composer",
+    "type:lib"
+  ],
+  "targets": {
+    "typecheck": {},
+    "lint": {},
+    "test": {}
+  }
+}

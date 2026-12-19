@@ -1,0 +1,15 @@
+{
+  "name": "runtime-workflows",
+  "$schema": "../../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "libs/runtime/workflows/src",
+  "projectType": "library",
+  "tags": [
+    "scope:runtime",
+    "type:lib"
+  ],
+  "targets": {
+    "typecheck": {},
+    "lint": {},
+    "test": {}
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "name": "@ew/tools",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "tools/generators",
+  "projectType": "library",
+  "tags": ["type:tooling"],
+  "targets": {
+    "test": {
+      "executor": "nx:run-commands",
+      "options": { "command": "node --test tools/generators/tests" }
+    }
+  }
+}

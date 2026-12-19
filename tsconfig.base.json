@@ -1,0 +1,125 @@
+{
+  "compilerOptions": {
+    "target": "es2023",
+    "lib": [
+      "es2023",
+      "dom",
+      "dom.iterable"
+    ],
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "resolveJsonModule": true,
+    "esModuleInterop": true,
+    "isolatedModules": true,
+    "verbatimModuleSyntax": true,
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "noImplicitOverride": true,
+    "noFallthroughCasesInSwitch": true,
+    "exactOptionalPropertyTypes": false,
+    "useUnknownInCatchVariables": true,
+    "forceConsistentCasingInFileNames": true,
+    "experimentalDecorators": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "jsx": "react-jsx",
+    "types": [
+      "node"
+    ],
+    "paths": {
+      "@ew/shared/types": [
+        "./libs/shared/types/src/index.ts"
+      ],
+      "@ew/shared/contracts": [
+        "./libs/shared/contracts/src/index.ts"
+      ],
+      "@ew/shared/utils": [
+        "./libs/shared/utils/src/index.ts"
+      ],
+      "@ew/shared/test-kit": [
+        "./libs/shared/test-kit/src/index.ts"
+      ],
+      "@ew/kernel": [
+        "./libs/kernel/kernel-ts/src/index.ts"
+      ],
+      "@ew/platform/identity": [
+        "./libs/platform/identity/src/index.ts"
+      ],
+      "@ew/platform/metadata": [
+        "./libs/platform/metadata/src/index.ts"
+      ],
+      "@ew/platform/layering": [
+        "./libs/platform/layering/src/index.ts"
+      ],
+      "@ew/platform/change-pipeline": [
+        "./libs/platform/change-pipeline/src/index.ts"
+      ],
+      "@ew/platform/tenancy": [
+        "./libs/platform/tenancy/src/index.ts"
+      ],
+      "@ew/platform/data": [
+        "./libs/platform/data/src/index.ts"
+      ],
+      "@ew/platform/api-gen": [
+        "./libs/platform/api-gen/src/index.ts"
+      ],
+      "@ew/platform/authz": [
+        "./libs/platform/authz/src/index.ts"
+      ],
+      "@ew/platform/events": [
+        "./libs/platform/events/src/index.ts"
+      ],
+      "@ew/platform/commands": [
+        "./libs/platform/commands/src/index.ts"
+      ],
+      "@ew/platform/ai-gateway": [
+        "./libs/platform/ai-gateway/src/index.ts"
+      ],
+      "@ew/runtime/rules": [
+        "./libs/runtime/rules/src/index.ts"
+      ],
+      "@ew/runtime/flows": [
+        "./libs/runtime/flows/src/index.ts"
+      ],
+      "@ew/runtime/workflows": [
+        "./libs/runtime/workflows/src/index.ts"
+      ],
+      "@ew/runtime/wasm-host": [
+        "./libs/runtime/wasm-host/src/index.ts"
+      ],
+      "@ew/sdk": [
+        "./libs/sdk/src/index.ts"
+      ],
+      "@ew/composer/interview": [
+        "./libs/composer/interview/src/index.ts"
+      ],
+      "@ew/composer/blueprint": [
+        "./libs/composer/blueprint/src/index.ts"
+      ],
+      "@ew/composer/matching": [
+        "./libs/composer/matching/src/index.ts"
+      ],
+      "@ew/composer/scenario-gen": [
+        "./libs/composer/scenario-gen/src/index.ts"
+      ],
+      "@ew/ui/tokens": [
+        "./libs/ui/tokens/src/index.ts"
+      ],
+      "@ew/ui/components": [
+        "./libs/ui/components/src/index.ts"
+      ],
+      "@ew/ui/views": [
+        "./libs/ui/views/src/index.ts"
+      ],
+      "@ew/ui/editors": [
+        "./libs/ui/editors/src/index.ts"
+      ]
+    },
+    "allowImportingTsExtensions": true
+  },
+  "exclude": [
+    "node_modules",
+    "dist",
+    "tmp"
+  ]
+}

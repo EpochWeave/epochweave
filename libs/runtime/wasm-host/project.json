@@ -1,0 +1,15 @@
+{
+  "name": "runtime-wasm-host",
+  "$schema": "../../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "libs/runtime/wasm-host/src",
+  "projectType": "library",
+  "tags": [
+    "scope:runtime",
+    "type:lib"
+  ],
+  "targets": {
+    "typecheck": {},
+    "lint": {},
+    "test": {}
+  }
+}

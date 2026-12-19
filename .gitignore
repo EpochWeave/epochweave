@@ -1,0 +1,15 @@
+node_modules/
+dist/
+tmp/
+coverage/
+.nx/
+.ew/
+target/
+*.node
+libs/kernel/kernel-rs/pkg/
+playwright-report/
+test-results/
+.env
+.env.*
+!.env.example
+*.log

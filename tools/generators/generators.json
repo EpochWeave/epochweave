@@ -1,0 +1,14 @@
+{
+  "generators": {
+    "lib": {
+      "factory": "./lib/generator.cjs",
+      "schema": "./lib/schema.json",
+      "description": "Create a library in the standard shape (domain/application/infrastructure/index.ts, tests, README)."
+    },
+    "wp": {
+      "factory": "./wp/generator.cjs",
+      "schema": "./wp/schema.json",
+      "description": "Create a work-package spec from the template and register it in work-packages.json."
+    }
+  }
+}

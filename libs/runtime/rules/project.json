@@ -1,0 +1,15 @@
+{
+  "name": "runtime-rules",
+  "$schema": "../../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "libs/runtime/rules/src",
+  "projectType": "library",
+  "tags": [
+    "scope:runtime",
+    "type:lib"
+  ],
+  "targets": {
+    "typecheck": {},
+    "lint": {},
+    "test": {}
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "name": "platform-metadata",
+  "$schema": "../../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "libs/platform/metadata/src",
+  "projectType": "library",
+  "tags": [
+    "scope:platform",
+    "type:lib"
+  ],
+  "targets": {
+    "typecheck": {},
+    "lint": {},
+    "test": {}
+  }
+}
