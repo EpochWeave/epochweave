@@ -19,7 +19,9 @@ function libRoot(scope, name) {
 }
 
 function projectName(scope, name) {
-  return scope === 'sdk' ? 'sdk' : `${scope}-${name}`;
+  if (scope === 'sdk') return 'sdk';
+  if (scope === 'kernel') return name;
+  return `${scope}-${name}`;
 }
 
 function importPath(scope, name) {

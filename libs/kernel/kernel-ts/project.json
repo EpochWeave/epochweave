@@ -1,5 +1,5 @@
 {
-  "name": "kernel-kernel-ts",
+  "name": "kernel-ts",
   "$schema": "../../../node_modules/nx/schemas/project-schema.json",
   "sourceRoot": "libs/kernel/kernel-ts/src",
   "projectType": "library",

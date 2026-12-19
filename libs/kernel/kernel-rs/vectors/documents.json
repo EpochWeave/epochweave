@@ -1,0 +1,154 @@
+[
+  {
+    "name": "tax-inclusive line, 13% category, exact split",
+    "op": "document.compute",
+    "input": {
+      "currency": "XTS",
+      "pricesIncludeTax": true,
+      "taxCategories": [{ "code": "S", "rateBp": 1300 }],
+      "lines": [{ "id": "L1", "quantity": "2000", "unitPrice": "113000", "taxCode": "S" }]
+    },
+    "expected": {
+      "ok": {
+        "currency": "XTS",
+        "lines": [{ "id": "L1", "grossBeforeDiscount": "226000", "discount": "0", "net": "200000", "tax": "26000", "total": "226000", "taxCode": "S" }],
+        "taxes": [{ "code": "S", "rateBp": 1300, "taxable": "200000", "tax": "26000" }],
+        "subtotal": "200000",
+        "discountTotal": "0",
+        "taxTotal": "26000",
+        "total": "226000"
+      }
+    }
+  },
+  {
+    "name": "tax-exclusive mixed categories, document discount spread by amount, half-up",
+    "op": "document.compute",
+    "input": {
+      "currency": "XTS",
+      "pricesIncludeTax": false,
+      "taxCategories": [{ "code": "S", "rateBp": 1300 }, { "code": "Z", "rateBp": 0 }],
+      "documentDiscount": "1000",
+      "lines": [
+        { "id": "L1", "quantity": "1500", "unitPrice": "10000", "taxCode": "S" },
+        { "id": "L2", "quantity": "1000", "unitPrice": "5000", "taxCode": "Z" }
+      ]
+    },
+    "expected": {
+      "ok": {
+        "currency": "XTS",
+        "lines": [
+          { "id": "L1", "grossBeforeDiscount": "15000", "discount": "750", "net": "14250", "tax": "1853", "total": "16103", "taxCode": "S" },
+          { "id": "L2", "grossBeforeDiscount": "5000", "discount": "250", "net": "4750", "tax": "0", "total": "4750", "taxCode": "Z" }
+        ],
+        "taxes": [
+          { "code": "S", "rateBp": 1300, "taxable": "14250", "tax": "1853" },
+          { "code": "Z", "rateBp": 0, "taxable": "4750", "tax": "0" }
+        ],
+        "subtotal": "19000",
+        "discountTotal": "1000",
+        "taxTotal": "1853",
+        "total": "20853"
+      }
+    }
+  },
+  {
+    "name": "same document with half-even rounding chosen by the caller",
+    "op": "document.compute",
+    "input": {
+      "currency": "XTS",
+      "pricesIncludeTax": false,
+      "rounding": { "mode": "halfEven" },
+      "taxCategories": [{ "code": "S", "rateBp": 1300 }, { "code": "Z", "rateBp": 0 }],
+      "documentDiscount": "1000",
+      "lines": [
+        { "id": "L1", "quantity": "1500", "unitPrice": "10000", "taxCode": "S" },
+        { "id": "L2", "quantity": "1000", "unitPrice": "5000", "taxCode": "Z" }
+      ]
+    },
+    "expected": {
+      "ok": {
+        "currency": "XTS",
+        "lines": [
+          { "id": "L1", "grossBeforeDiscount": "15000", "discount": "750", "net": "14250", "tax": "1852", "total": "16102", "taxCode": "S" },
+          { "id": "L2", "grossBeforeDiscount": "5000", "discount": "250", "net": "4750", "tax": "0", "total": "4750", "taxCode": "Z" }
+        ],
+        "taxes": [
+          { "code": "S", "rateBp": 1300, "taxable": "14250", "tax": "1852" },
+          { "code": "Z", "rateBp": 0, "taxable": "4750", "tax": "0" }
+        ],
+        "subtotal": "19000",
+        "discountTotal": "1000",
+        "taxTotal": "1852",
+        "total": "20852"
+      }
+    }
+  },
+  {
+    "name": "inclusive rounding of a small amount",
+    "op": "document.compute",
+    "input": {
+      "currency": "XTS",
+      "pricesIncludeTax": true,
+      "taxCategories": [{ "code": "S", "rateBp": 1300 }],
+      "lines": [{ "id": "L1", "quantity": "1000", "unitPrice": "100", "taxCode": "S" }]
+    },
+    "expected": {
+      "ok": {
+        "currency": "XTS",
+        "lines": [{ "id": "L1", "grossBeforeDiscount": "100", "discount": "0", "net": "88", "tax": "12", "total": "100", "taxCode": "S" }],
+        "taxes": [{ "code": "S", "rateBp": 1300, "taxable": "88", "tax": "12" }],
+        "subtotal": "88",
+        "discountTotal": "0",
+        "taxTotal": "12",
+        "total": "100"
+      }
+    }
+  },
+  {
+    "name": "unknown tax code is a validation error",
+    "op": "document.compute",
+    "input": {
+      "currency": "XTS",
+      "pricesIncludeTax": true,
+      "taxCategories": [{ "code": "S", "rateBp": 1300 }],
+      "lines": [{ "id": "L1", "quantity": "1000", "unitPrice": "100", "taxCode": "Q" }]
+    },
+    "expected": { "error": { "code": "VALIDATION_FAILED", "message": "unknown tax code Q" } }
+  },
+  {
+    "name": "tax.line inclusive",
+    "op": "tax.line",
+    "input": { "amount": "999", "rateBp": 1300, "inclusive": true },
+    "expected": { "ok": { "net": "884", "tax": "115", "gross": "999" } }
+  },
+  {
+    "name": "tax.line exclusive rounds sub-unit tax to zero",
+    "op": "tax.line",
+    "input": { "amount": "1", "rateBp": 1300, "inclusive": false },
+    "expected": { "ok": { "net": "1", "tax": "0", "gross": "1" } }
+  },
+  {
+    "name": "tax.line with a rounding increment of 5",
+    "op": "tax.line",
+    "input": { "amount": "1234", "rateBp": 1300, "inclusive": false, "rounding": { "mode": "halfUp", "increment": "5" } },
+    "expected": { "ok": { "net": "1234", "tax": "160", "gross": "1394" } }
+  },
+  {
+    "name": "allocation sums exactly",
+    "op": "money.allocate",
+    "input": { "total": "1000", "weights": ["1", "1", "1"] },
+    "expected": { "ok": ["334", "333", "333"] }
+  },
+  {
+    "name": "negative allocation",
+    "op": "money.allocate",
+    "input": { "total": "-1000", "weights": ["1", "1", "1"] },
+    "expected": { "ok": ["-334", "-333", "-333"] }
+  },
+  {
+    "name": "unknown operation",
+    "op": "nope",
+    "input": {},
+    "expected": { "error": { "code": "VALIDATION_FAILED", "message": "unknown operation nope" } }
+  }
+]
