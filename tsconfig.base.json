@@ -113,6 +113,15 @@
       ],
       "@ew/ui/editors": [
         "./libs/ui/editors/src/index.ts"
+      ],
+      "@ew/runtime/module-host": [
+        "./libs/runtime/module-host/src/index.ts"
+      ],
+      "@ew/contracts/payroll": [
+        "./libs/contracts/payroll/src/index.ts"
+      ],
+      "@ew/sdk/testing": [
+        "./libs/sdk/src/testing.ts"
       ]
     },
     "allowImportingTsExtensions": true

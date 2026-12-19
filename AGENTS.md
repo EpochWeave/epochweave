@@ -14,8 +14,9 @@ Target architecture: docs/architecture.md. Decisions: docs/adr/.
   (workflows, agents, schedules), module event handlers (inbox). Stateless.
 - apps/web: React SPA (Vite). apps/admin: internal console. apps/mobile: Expo +
   PowerSync (writes go through api).
-- Infra (infra/compose.yml): PostgreSQL, Redis, Restate, OpenFGA, PowerSync,
-  ClickHouse, MinIO (S3).
+- Infra (infra/compose.yml): PostgreSQL, Valkey (Redis protocol, BSD licence), Restate,
+  OpenFGA, PowerSync, ClickHouse. Object storage is S3-compatible and configured per
+  environment (MinIO is excluded: AGPL).
 - Write path: auth -> tenant context -> OpenFGA -> resolved metadata -> ZEN
   validate -> XState transition -> Rust kernel calc -> ONE transaction (record +
   audit + outbox) -> relay -> handlers/workflows (exactly once via inbox).
@@ -26,13 +27,15 @@ Target architecture: docs/architecture.md. Decisions: docs/adr/.
 ## Repository structure
 apps/      api, worker, web, admin, mobile (thin: wiring and config only)
 libs/platform/   identity metadata layering change-pipeline tenancy data api-gen authz events commands ai-gateway
-libs/runtime/    rules flows workflows wasm-host
+libs/runtime/    rules flows workflows wasm-host module-host
 libs/kernel/     kernel-rs (Rust -> Node addon + WASM), kernel-ts (import as @ew/kernel)
-libs/modules/    core-objects ledger stock billing payroll approvals documents etims mpesa messaging
 libs/composer/   interview blueprint matching scenario-gen
 libs/ui/         tokens components views editors
-libs/sdk/        public module SDK and CLI
-libs/shared/     types contracts utils test-kit
+libs/sdk/        public module SDK (@ew/sdk) and module test harness (@ew/sdk/testing)
+libs/contracts/  types shared by modules and platform, one package per contract (@ew/contracts/payroll)
+libs/shared/     contracts (platform schemas) utils test-kit
+modules/   installable module packages: core-objects (system); ledger stock billing payroll
+           payroll-ke approvals documents etims mpesa messaging (official)
 templates/ evals/ infra/ tools/generators/ docs/ specs/
 
 Import paths: `@ew/<scope>/<name>` (see tsconfig.base.json). Nx project names: `<scope>-<name>`.
@@ -41,12 +44,59 @@ public API), tests/unit, tests/integration, README.md.
 Create libs only with `pnpm nx g @ew/tools:lib --scope=<scope> --name=<name>`
 (or `node tools/scripts/new-lib.mjs <scope> <name> "<description>"`).
 Dependency rules are enforced by @nx/enforce-module-boundaries (eslint.config.mjs):
-- modules -> sdk, kernel, shared only. Never platform/runtime internals or other modules.
+- modules -> sdk, contracts, shared only. Never platform/runtime internals, the kernel or other
+  modules. Kernel building blocks reach a module through ctx.kernel.
+- Nothing imports from modules/ (lint-enforced) except that module's own tests. Modules are
+  installed per workspace and loaded at runtime from the module registry.
 - platform -> platform, kernel, shared. runtime -> platform, runtime, kernel, shared.
   Never modules, ui, composer.
 - composer -> composer, sdk, libs tagged expose:composer (change-pipeline, ai-gateway), shared.
   Never the database directly.
 - ui -> ui, shared only. kernel -> kernel only. apps -> any public API, never other apps.
+
+## Modules
+| Kind | Where | What it may contain |
+|---|---|---|
+| Platform | libs/platform, libs/runtime, libs/kernel | not a module: always there |
+| System module | modules/core-objects | always installed, locked |
+| Official module | modules/<key>, tier official | metadata, rules, flows, trusted TS server code; signed and reviewed |
+| Partner/community module | registry, tier partner | metadata, rules and flows, plus Wasm at released extension points. No server code |
+| Pattern/template | templates/ | no code: a module list plus configuration |
+
+- A module is a versioned package: `modules/<key>/src/module.ts` default-exports
+  `defineModule({ manifest, layer, server? })`.
+- The module host (@ew/runtime/module-host) plans installs from the registry (requires + semver,
+  dependency order), validates every package again at install time, stacks layers
+  platform -> modules -> tenant and starts server services. Dev registry: modules/. Production:
+  the signed marketplace registry.
+- Test modules through the real install path: `createTestWorkspace({ install: ['payroll-ke'] })`
+  from @ew/sdk/testing. Never import another module's source.
+- Rule packs (country or industry rules, e.g. payroll-ke) are data-only modules that contribute
+  decision models to another module's rule groups.
+
+## Logic layers (where logic lives)
+We build a custom system: everything a business can differ on is data that the business, a rule
+pack, or the AI on the business's behalf defines. Four layers, from the bottom:
+1. **Rust kernel** (libs/kernel): generic, parameterized building blocks only. Progressive bands,
+   capped percentages, ordered adjustments, rounding (precision and mode as parameters), document
+   tax maths, price resolution, FIFO/average costing, allocation, proration, period maths. It
+   NEVER contains country, industry, statutory, company or product names, rates, bands,
+   thresholds or codes (no PAYE, NSSF, SHIF, housing levy, VAT codes, eTIMS codes).
+   `pnpm check:kernel-purity` enforces this. Results are identical on Node and WASM (parity tests).
+2. **ZEN engine**: embedded and never modified. Native binding on the server; our own WASM build
+   of the same zen-expression version in the browser; parity tested.
+3. **Rules as data** (ZEN decision models in metadata): all business logic. Versioned through the
+   change pipeline with `effectiveFrom`/`effectiveTo`. Written by module authors or tenants, or
+   proposed by AI. A rule chooses which kernel building block to call and with which parameters.
+   A calculation for a date uses the rules in force on that date, so old records recalculate
+   with the rules of their time.
+4. **Wasm custom code** (Extism) at released extension points, for what a decision model cannot
+   express.
+
+Escalation order when something new is needed: kernel parameters -> ZEN decision model -> Wasm
+step -> a new generic kernel building block, only through a separate work package with an ADR
+and human review. Modules hold the order of a calculation (payroll: earnings, contributions,
+taxable pay, bands, reliefs), never its numbers. See docs/adr/0006-kernel-primitives-logic-as-data.md.
 
 ## Engineering standards (enterprise bar)
 - Strict TypeScript: no `any`, no `!`, no unchecked casts. Validate every external
@@ -109,7 +159,8 @@ Dependency rules are enforced by @nx/enforce-module-boundaries (eslint.config.mj
 - Components resolve by layer: platform -> modules (dependency order) -> tenant.
   Locked properties are never edited from a higher layer.
 - Modules talk only through events (outbox) and released extension points.
-- Tax, pricing and costing only through @ew/kernel.
+- Tax, pricing, costing and payroll arithmetic only through @ew/kernel building blocks, with
+  parameters from decision models. No rates, bands or thresholds in code.
 - Every query is tenant-scoped. RLS stays on. New tables need isolation tests.
 
 ## Never
@@ -120,12 +171,13 @@ Dependency rules are enforced by @nx/enforce-module-boundaries (eslint.config.mj
 
 ## Commands
 - Dev stack: `pnpm infra:up` (docker compose -f infra/compose.yml up -d --wait)
-- Database schema: `pnpm db:migrate`
-- Run apps: `pnpm nx serve api`, `pnpm nx serve worker`, `pnpm nx serve web`
 - All gates: `pnpm nx run-many -t typecheck lint test` (`pnpm gates`); with UI e2e: `pnpm gates:all`
 - Only what changed: `pnpm nx affected -t lint test`
-- Isolation suite: `pnpm nx test platform-tenancy`
-- Kernel build and parity: `pnpm kernel:build` then `pnpm nx test kernel-ts`
-- Boundaries negative check: `pnpm check:boundaries`
-- Licenses: `pnpm check:licenses`. Provenance: `pnpm check:provenance` (needs TWENTY_SRC in CI only)
-- Evals: `pnpm nx run evals:run`
+- Kernel build and parity: `pnpm kernel:build`, then `pnpm nx test kernel-ts` (the test target builds first)
+- Rules WASM build: `pnpm nx build runtime-rules`
+- Checks: `pnpm check` runs `pnpm check:licenses` and `pnpm check:kernel-purity`
+- Module tests (real install path): `pnpm nx test module-payroll-ke`
+- Rust toolchain: rustup stable, target wasm32-unknown-unknown, wasm-bindgen-cli 0.2.130. On
+  Windows (gnu target) the kernel build generates a Node import library; see docs/adr/0005-rust-kernel-build.md.
+- Added with their work packages (not present yet): `pnpm db:migrate`, `pnpm nx serve api|worker|web`,
+  `pnpm check:boundaries`, `pnpm check:provenance`, `pnpm check:parity`, `pnpm nx run evals:run`.

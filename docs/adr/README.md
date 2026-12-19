@@ -1,0 +1,15 @@
+# Architecture decision records
+
+| # | Title | Status |
+|---|---|---|
+| 0001 | [Monorepo: pnpm + Nx, TypeScript 6, ESM](0001-monorepo-tooling.md) | Accepted, pending human review |
+| 0002 | [Infrastructure choices and the licence allowlist](0002-infra-and-licences.md) | Accepted, pending human review |
+| 0003 | [Modules are installed at runtime from a registry](0003-modules-installed-from-registry.md) | Accepted, pending human review |
+| 0004 | [Layered metadata](0004-layered-metadata.md) | Accepted, pending human review |
+| 0005 | [Rust kernel build: one crate, native addon and WASM](0005-rust-kernel-build.md) | Accepted, pending human review |
+| 0006 | [Kernel holds primitives; business logic is data](0006-kernel-primitives-logic-as-data.md) | Accepted, pending human review |
+| 0007 | [Rules runtime: our interpreter on the pinned ZEN expression engine](0007-rules-runtime.md) | Accepted, pending human review |
+| 0008 | [Model-agnostic AI gateway, configured per workspace](0008-ai-gateway-per-workspace.md) | Accepted, pending human review |
+
+Statuses: Proposed, Accepted, Superseded by NNNN. "Pending human review" means an agent made the
+decision under the owner's standing "proceed and flag" instruction (2026-12-20); a human confirms it.

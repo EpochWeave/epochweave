@@ -1,0 +1,73 @@
+import { readdir, stat } from 'node:fs/promises';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { moduleManifestSchema, type ModuleManifest } from '@ew/shared/contracts';
+import type { ModulePackage, ModuleSource } from '../application/module-source';
+
+function isPackage(value: unknown): value is ModulePackage {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    'manifest' in value &&
+    'layer' in value &&
+    Array.isArray((value as { layer: unknown }).layer)
+  );
+}
+
+/**
+ * The development module registry: a directory holding one package per module
+ * (`<root>/<module>/src/module.ts`, default export from defineModule). Packages are loaded at
+ * runtime by path, never imported at build time. Production uses the signed marketplace registry.
+ */
+export class DirectoryModuleSource implements ModuleSource {
+  private cache: Map<string, ModulePackage> | undefined;
+
+  constructor(private readonly root: string) {}
+
+  private async scan(): Promise<Map<string, ModulePackage>> {
+    if (this.cache) return this.cache;
+    const found = new Map<string, ModulePackage>();
+    for (const dir of (await readdir(this.root)).sort()) {
+      const entry = join(this.root, dir, 'src', 'module.ts');
+      try {
+        if (!(await stat(entry)).isFile()) continue;
+      } catch {
+        continue;
+      }
+      const mod: unknown = await import(/* @vite-ignore */ pathToFileURL(entry).href);
+      const pkg = typeof mod === 'object' && mod !== null && 'default' in mod ? mod.default : undefined;
+      if (!isPackage(pkg)) throw new Error(`${entry} must default-export a module (defineModule)`);
+      const manifest = moduleManifestSchema.parse(pkg.manifest);
+      found.set(`${manifest.key}@${manifest.version}`, pkg);
+    }
+    this.cache = found;
+    return found;
+  }
+
+  async available(): Promise<ModuleManifest[]> {
+    return [...(await this.scan()).values()].map((p) => moduleManifestSchema.parse(p.manifest));
+  }
+
+  async load(key: string, version: string): Promise<ModulePackage> {
+    const pkg = (await this.scan()).get(`${key}@${version}`);
+    if (!pkg) throw new Error(`Module ${key}@${version} is not in ${this.root}`);
+    return pkg;
+  }
+}
+
+/** A registry held in memory: for tests of the host itself, and for packages fetched elsewhere. */
+export class MemoryModuleSource implements ModuleSource {
+  constructor(private readonly packages: readonly ModulePackage[]) {}
+
+  available(): Promise<ModuleManifest[]> {
+    return Promise.resolve(this.packages.map((p) => moduleManifestSchema.parse(p.manifest)));
+  }
+
+  load(key: string, version: string): Promise<ModulePackage> {
+    const pkg = this.packages.find((p) => {
+      const m = moduleManifestSchema.parse(p.manifest);
+      return m.key === key && m.version === version;
+    });
+    return pkg ? Promise.resolve(pkg) : Promise.reject(new Error(`Module ${key}@${version} is not available`));
+  }
+}

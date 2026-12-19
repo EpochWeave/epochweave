@@ -11,18 +11,13 @@
   "scripts": {
     "gates": "nx run-many -t typecheck lint test",
     "gates:all": "nx run-many -t typecheck lint test e2e",
-    "check:boundaries": "node tools/scripts/check-boundaries.mjs",
     "check:licenses": "node tools/scripts/check-licenses.mjs",
-    "check:provenance": "node tools/provenance/check.mjs",
-    "check:parity": "node tools/scripts/check-command-parity.mjs",
     "infra:up": "docker compose -f infra/compose.yml up -d --wait",
     "infra:down": "docker compose -f infra/compose.yml down",
-    "db:migrate": "tsx tools/scripts/migrate.ts",
     "kernel:build": "node libs/kernel/kernel-rs/build.mjs",
-    "dev:api": "nx serve api",
-    "dev:worker": "nx serve worker",
-    "dev:web": "nx serve web",
-    "format": "prettier --write ."
+    "format": "prettier --write .",
+    "check:kernel-purity": "node tools/scripts/check-kernel-purity.mjs",
+    "check": "pnpm check:licenses && pnpm check:kernel-purity"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.0",

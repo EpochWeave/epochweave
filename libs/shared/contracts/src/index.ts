@@ -3,3 +3,4 @@
  */
 export * from './domain/metadata';
 export * from './domain/change-set';
+export * from './domain/module';

@@ -1,0 +1,265 @@
+{
+  "$comment": "status: todo | partial | done | deferred. review: none | pending (agent decided under proceed-and-flag, human to confirm) | approved | blocked.",
+  "updated": "2026-12-20",
+  "packages": [
+    {
+      "id": "WP-01",
+      "title": "Repo scaffold: pnpm + Nx, tags and boundary rules, strict TypeScript, generators, CI, license allowlist, provenance check",
+      "deps": [],
+      "status": "partial",
+      "review": "pending",
+      "test": "pnpm gates && pnpm check:licenses",
+      "notes": "Done: monorepo, tags + boundary rules (incl. no imports from modules/), generators, licence check. Generator tests done. Missing: CI workflow, provenance check, check:boundaries negative test."
+    },
+    {
+      "id": "WP-02",
+      "title": "Local infra: PostgreSQL, Valkey, Restate, OpenFGA, PowerSync, ClickHouse",
+      "deps": ["WP-01"],
+      "status": "done",
+      "review": "pending",
+      "test": "pnpm infra:up",
+      "notes": "Valkey replaces Redis and MinIO is excluded (ADR 0002). PowerSync sync rules reference tables that WP-07 creates."
+    },
+    {
+      "id": "WP-03",
+      "title": "Twenty study notes (prose only)",
+      "deps": ["WP-01"],
+      "status": "deferred",
+      "review": "blocked",
+      "test": "",
+      "notes": "Deferred until a lawyer reviews the clean-room process. Build sessions never open Twenty source."
+    },
+    {
+      "id": "WP-04",
+      "title": "Identity and workspaces: sign-up, users, invitations, sessions, OIDC SSO",
+      "deps": ["WP-01", "WP-02"],
+      "status": "todo",
+      "review": "none",
+      "test": "pnpm nx test platform-identity"
+    },
+    {
+      "id": "WP-05",
+      "title": "Layered metadata registry: layers, component IDs, resolution, merge for views and forms, ownership per property",
+      "deps": ["WP-01", "WP-03"],
+      "status": "partial",
+      "review": "pending",
+      "test": "pnpm nx test platform-layering",
+      "notes": "Resolution, ownership, element merge and three-way upgrade merge done with property tests (ADR 0004). Persisted registry and versions wait for WP-06/WP-07. Started without WP-03 under the proceed-and-flag decision."
+    },
+    {
+      "id": "WP-06",
+      "title": "Change pipeline: change sets, static checks, Atlas plan and lint, sandbox copy, versioning, rollback",
+      "deps": ["WP-02", "WP-05"],
+      "status": "todo",
+      "review": "none",
+      "test": "pnpm nx test platform-change-pipeline",
+      "notes": "Change-set schemas exist in @ew/shared/contracts."
+    },
+    {
+      "id": "WP-07",
+      "title": "Hybrid tenancy and data layer: tenant_id + RLS, per-tenant schemas, dynamic DDL, query builder",
+      "deps": ["WP-05"],
+      "status": "todo",
+      "review": "none",
+      "test": "pnpm nx test platform-tenancy"
+    },
+    {
+      "id": "WP-08",
+      "title": "Command layer and API generation: GraphQL, REST and MCP from resolved metadata, parity check",
+      "deps": ["WP-05", "WP-07"],
+      "status": "todo",
+      "review": "none",
+      "test": "pnpm nx test platform-api-gen"
+    },
+    {
+      "id": "WP-09",
+      "title": "Permissions on OpenFGA: tenant roles, record sharing, agent scopes",
+      "deps": ["WP-04", "WP-07"],
+      "status": "todo",
+      "review": "none",
+      "test": "pnpm nx test platform-authz"
+    },
+    {
+      "id": "WP-10",
+      "title": "Events: outbox, relay, inbox, versioned event contracts",
+      "deps": ["WP-07"],
+      "status": "todo",
+      "review": "none",
+      "test": "pnpm nx test platform-events"
+    },
+    {
+      "id": "WP-11",
+      "title": "Rules: ZEN bound to metadata types, validation at save, plain-sentence rendering",
+      "deps": ["WP-05"],
+      "status": "partial",
+      "review": "pending",
+      "test": "pnpm nx test runtime-rules",
+      "notes": "Done: interpreter, native + own WASM build with bit-identical parity, effective dating, plain sentences (ADR 0007). Missing: validation at save (needs WP-07 write path)."
+    },
+    {
+      "id": "WP-12",
+      "title": "Rust kernel: generic building blocks -> Node addon + WASM",
+      "deps": ["WP-01"],
+      "status": "done",
+      "review": "pending",
+      "test": "pnpm nx test kernel-ts && pnpm check:kernel-purity",
+      "notes": "Generic primitives only (ADR 0006); payroll.rs removed. Golden vectors identical on native and WASM."
+    },
+    {
+      "id": "WP-13",
+      "title": "Status flows: XState JSON flows, guards from ZEN, permission-checked transitions",
+      "deps": ["WP-09", "WP-11"],
+      "status": "todo",
+      "review": "none",
+      "test": "pnpm nx test runtime-flows"
+    },
+    {
+      "id": "WP-14",
+      "title": "Workflows on Restate: interpreter, waits, approvals, AI steps",
+      "deps": ["WP-10", "WP-13"],
+      "status": "todo",
+      "review": "none",
+      "test": "pnpm nx test runtime-workflows"
+    },
+    {
+      "id": "WP-15",
+      "title": "Wasm host on Extism: extension points, limits, scoped host functions",
+      "deps": ["WP-05", "WP-09"],
+      "status": "todo",
+      "review": "none",
+      "test": "pnpm nx test runtime-wasm-host"
+    },
+    {
+      "id": "WP-16",
+      "title": "Module system and SDK: manifests, dependencies, contracts, install planner, upgrade merge, uninstall",
+      "deps": ["WP-06", "WP-10", "WP-15"],
+      "status": "partial",
+      "review": "pending",
+      "test": "pnpm nx test runtime-module-host sdk",
+      "notes": "Done early (needed by WP-21 refactor): modules/ packages, manifests, semver install planner, install-time validation, tier rules, dev registry, @ew/sdk/testing, contract packages (ADR 0003). Missing: persisted installs, upgrade (wire mergeUpgrade), uninstall and archive, packaging and signing."
+    },
+    {
+      "id": "WP-17",
+      "title": "Core objects module: Party, Item, Account, Document, Payment, Location, Person, Asset",
+      "deps": ["WP-16"],
+      "status": "todo",
+      "review": "none",
+      "test": "pnpm nx test module-core-objects"
+    },
+    {
+      "id": "WP-18",
+      "title": "Ledger module: double entry, periods, statements",
+      "deps": ["WP-12", "WP-17"],
+      "status": "todo",
+      "review": "none",
+      "test": "pnpm nx test module-ledger"
+    },
+    {
+      "id": "WP-19",
+      "title": "Stock module: movements, FIFO and average cost, locations",
+      "deps": ["WP-18"],
+      "status": "todo",
+      "review": "none",
+      "test": "pnpm nx test module-stock"
+    },
+    {
+      "id": "WP-20",
+      "title": "Billing and payments module",
+      "deps": ["WP-18"],
+      "status": "todo",
+      "review": "none",
+      "test": "pnpm nx test module-billing"
+    },
+    {
+      "id": "WP-21",
+      "title": "People and payroll, approvals, documents modules",
+      "deps": ["WP-13", "WP-14", "WP-17"],
+      "status": "partial",
+      "review": "pending",
+      "test": "pnpm nx test module-payroll module-payroll-ke",
+      "notes": "Payroll (country-neutral) and payroll-ke (data-only Kenyan rule pack) done; hand-calculated Kenyan payslips, effective dating and tenant allowance tests pass. Touches money: needs human approval. Missing: people, approvals, documents; payslip persistence."
+    },
+    {
+      "id": "WP-22",
+      "title": "Compliance and messaging: eTIMS, M-Pesa Daraja, WhatsApp and SMS (sandbox only)",
+      "deps": ["WP-14", "WP-20"],
+      "status": "todo",
+      "review": "none",
+      "test": ""
+    },
+    {
+      "id": "WP-23",
+      "title": "Design system: tokens, components on Radix and shadcn/ui",
+      "deps": ["WP-01"],
+      "status": "todo",
+      "review": "none",
+      "test": "pnpm nx test ui-components"
+    },
+    {
+      "id": "WP-24",
+      "title": "Web app: views, forms, portals, command menu, layer-aware editors",
+      "deps": ["WP-08", "WP-11", "WP-13", "WP-16", "WP-23"],
+      "status": "todo",
+      "review": "none",
+      "test": ""
+    },
+    {
+      "id": "WP-25",
+      "title": "Mobile offline: Expo, PowerSync, kernel and rules on device",
+      "deps": ["WP-11", "WP-12", "WP-19", "WP-20", "WP-23"],
+      "status": "todo",
+      "review": "none",
+      "test": ""
+    },
+    {
+      "id": "WP-26",
+      "title": "AI composer: interview, blueprint, change sets, schema matching, scenario tests",
+      "deps": ["WP-06", "WP-16", "WP-24"],
+      "status": "todo",
+      "review": "none",
+      "test": "",
+      "notes": "Model-agnostic gateway configured per workspace (ADR 0008)."
+    },
+    {
+      "id": "WP-27",
+      "title": "Marketplace: publishing, review, billing, payouts",
+      "deps": ["WP-16"],
+      "status": "todo",
+      "review": "none",
+      "test": ""
+    },
+    {
+      "id": "WP-28",
+      "title": "Reporting: ClickHouse fed from the outbox, dashboards",
+      "deps": ["WP-10"],
+      "status": "todo",
+      "review": "none",
+      "test": ""
+    },
+    {
+      "id": "WP-29",
+      "title": "Six starter templates",
+      "deps": ["WP-18", "WP-19", "WP-20", "WP-21", "WP-22", "WP-26"],
+      "status": "todo",
+      "review": "none",
+      "test": ""
+    },
+    {
+      "id": "WP-30",
+      "title": "Eval harness for 100 business descriptions, nightly",
+      "deps": ["WP-26"],
+      "status": "todo",
+      "review": "none",
+      "test": ""
+    },
+    {
+      "id": "WP-31",
+      "title": "Hardening: load, backups, observability, security review, launch criteria",
+      "deps": [],
+      "status": "todo",
+      "review": "none",
+      "test": "",
+      "notes": "Depends on all other packages."
+    }
+  ]
+}

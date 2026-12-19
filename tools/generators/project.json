@@ -7,7 +7,7 @@
   "targets": {
     "test": {
       "executor": "nx:run-commands",
-      "options": { "command": "node --test tools/generators/tests" }
+      "options": { "command": "node --test \"tools/generators/tests/*.test.cjs\"" }
     }
   }
 }

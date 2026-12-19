@@ -5,7 +5,7 @@
 //!
 //! The kernel holds primitives only. It never contains country, industry, statutory, company or
 //! product logic, rates, bands, thresholds or codes: those are data (rules) passed in by callers.
-//! See docs/adr/0006-kernel-primitives-business-logic-is-data.md.
+//! See docs/adr/0006-kernel-primitives-logic-as-data.md.
 //!
 //! Entry point: [`calculate`] takes an operation name and a JSON input and returns JSON:
 //! `{"ok": <result>}` or `{"error": {"code": ..., "message": ...}}`. It never panics on bad input.
