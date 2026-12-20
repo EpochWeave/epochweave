@@ -1,4 +1,6 @@
 /**
- * Public API of @ew/platform/api-gen. Everything not exported here is private.
+ * Public API of @ew/platform/api-gen: MCP tools, OpenAPI and GraphQL generated from the command
+ * registry and the workspace's resolved objects, so every surface offers the same capabilities.
  */
-export {};
+export { mcpTools, openApi, graphqlSdl } from './domain/generate';
+export type { McpTool } from './domain/generate';

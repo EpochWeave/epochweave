@@ -12,6 +12,8 @@ GraphQL, REST and MCP surfaces generated from resolved metadata and the command 
 - `src/infrastructure`: adapters
 - `src/index.ts`: the only public API
 
-## Public API
+## How it works
 
-See `src/index.ts`.
+`mcpTools` and `openApi` are generated from the command registry, so MCP and REST offer exactly the
+same capabilities with the same schemas. `graphqlSdl` generates types and queries from the
+workspace's resolved objects; writes go through `executeCommand`.

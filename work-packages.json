@@ -69,9 +69,10 @@
       "id": "WP-08",
       "title": "Command layer and API generation: GraphQL, REST and MCP from resolved metadata, parity check",
       "deps": ["WP-05", "WP-07"],
-      "status": "todo",
-      "review": "none",
-      "test": "pnpm nx test platform-api-gen"
+      "status": "partial",
+      "review": "pending",
+      "test": "pnpm nx test platform-commands platform-api-gen",
+      "notes": "Done 2026-12-20: typed command layer (zod input, permission per command, role permissions, agents get the intersection of their scope and their user role, audit hook), record and metadata commands, parity enforced by test (every command has a UI path and AI/MCP exposure), MCP tool descriptors and OpenAPI 3.1 from the same registry, GraphQL SDL from the workspace objects. Missing: the running API (apps/api: Fastify, GraphQL Yoga, MCP endpoint, auth middleware, rate limits)."
     },
     {
       "id": "WP-09",
