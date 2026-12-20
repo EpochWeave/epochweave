@@ -33,9 +33,10 @@
       "id": "WP-04",
       "title": "Identity and workspaces: sign-up, users, invitations, sessions, OIDC SSO",
       "deps": ["WP-01", "WP-02"],
-      "status": "todo",
-      "review": "none",
-      "test": "pnpm nx test platform-identity"
+      "status": "partial",
+      "review": "pending",
+      "test": "pnpm nx test platform-identity",
+      "notes": "Done 2026-12-20: sign-up into a new workspace as owner, sign-in (Argon2id, same answer for wrong email or password, timing-equalized), sessions (random tokens stored as SHA-256, 14-day expiry, sign-out), workspaces per user, roles owner/admin/member/viewer, invitations bound to an email (token once, 7 days, single use, row-level security), role changes with at least one owner and owner-only owner grants. Missing: OIDC SSO, password reset by email, rate limiting (with the API), MFA."
     },
     {
       "id": "WP-05",
