@@ -85,9 +85,10 @@
       "id": "WP-10",
       "title": "Events: outbox, relay, inbox, versioned event contracts",
       "deps": ["WP-07"],
-      "status": "todo",
-      "review": "none",
-      "test": "pnpm nx test platform-events"
+      "status": "done",
+      "review": "pending",
+      "test": "pnpm nx test platform-events",
+      "notes": "Done 2026-12-20: versioned event contracts (zod), platform record events, outbox relay with SKIP LOCKED, handlers run in the event tenant transaction under row-level security, inbox for exactly-once handling, retries with exponential backoff and dead letters after 8 attempts. A production relay role with BYPASSRLS replaces the owner pool at deployment (WP-31)."
     },
     {
       "id": "WP-11",
