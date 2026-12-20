@@ -1,8 +1,11 @@
 #!/usr/bin/env node
-// Licence gate: every installed npm package must carry a licence on the allowlist (AGENTS.md).
+// Licence gate: every installed npm package and every Rust crate in the engine's dependency tree
+// must carry a licence on the allowlist (AGENTS.md).
 // Copyleft licences (GPL, AGPL, LGPL, SSPL, EUPL) fail. Reviewed exceptions live in
 // tools/scripts/license-exceptions.json with a reason.
+import { execFileSync } from 'node:child_process';
 import { readdirSync, readFileSync, existsSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { join } from 'node:path';
 
 const ALLOW = new Set([
@@ -64,10 +67,23 @@ for (const entry of readdirSync(store)) {
     }
   }
 }
-const bad = [...seen].filter(([id, lic]) => !allowed(lic) && !exceptions[id.slice(0, id.lastIndexOf('@'))]);
+// Rust crates of the logic engine (registry crates only; our own crates are path dependencies).
+const cargoManifests = ['libs/kernel/kernel-rs/Cargo.toml'].filter((p) => existsSync(p));
+let crates = 0;
+for (const manifest of cargoManifests) {
+  const env = { ...process.env, PATH: [join(homedir(), '.cargo', 'bin'), process.env.PATH ?? ''].join(process.platform === 'win32' ? ';' : ':') };
+  const meta = JSON.parse(execFileSync('cargo', ['metadata', '--format-version', '1', '--locked', '--manifest-path', manifest], { env, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }));
+  for (const pkg of meta.packages) {
+    if (pkg.source === null) continue;
+    seen.set(`crate:${pkg.name}@${pkg.version}`, pkg.license ?? 'UNKNOWN');
+    crates++;
+  }
+}
+
+const bad = [...seen].filter(([id, lic]) => !allowed(lic.replace(/\//g, ' OR ')) && !exceptions[id.slice(0, id.lastIndexOf('@'))]);
 if (bad.length > 0) {
   console.error(`Licences outside the allowlist (${bad.length}):`);
   for (const [id, lic] of bad.sort()) console.error(`  ${id}: ${lic}`);
   process.exit(1);
 }
-console.log(`licences: ok (${seen.size} packages checked)`);
+console.log(`licences: ok (${seen.size - crates} npm packages and ${crates} Rust crates checked)`);

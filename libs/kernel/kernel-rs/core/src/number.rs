@@ -5,35 +5,25 @@
 use std::cmp::Ordering;
 use std::fmt;
 
+use num_bigint::{BigInt, Sign};
+use num_integer::Integer;
+use num_traits::{One, Signed, ToPrimitive, Zero};
+
 use crate::error::EngineError;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub struct Num {
-    n: i128,
-    d: i128,
-}
+/// Largest numerator plus denominator size, in bits (about 1,200 decimal digits). Beyond it a
+/// calculation stops with a LIMIT error instead of exhausting memory.
+pub const MAX_BITS: u64 = 4096;
 
-fn gcd(mut a: i128, mut b: i128) -> i128 {
-    a = a.abs();
-    b = b.abs();
-    while b != 0 {
-        let t = a % b;
-        a = b;
-        b = t;
-    }
-    a
+/// An exact rational number of any size, always reduced, denominator positive.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct Num {
+    n: BigInt,
+    d: BigInt,
 }
 
 fn too_large() -> EngineError {
-    EngineError::limit("a number became too large to represent exactly (more than 38 digits)")
-}
-
-fn ck_mul(a: i128, b: i128) -> Result<i128, EngineError> {
-    a.checked_mul(b).ok_or_else(too_large)
-}
-
-fn ck_add(a: i128, b: i128) -> Result<i128, EngineError> {
-    a.checked_add(b).ok_or_else(too_large)
+    EngineError::limit("a number became too large to represent exactly (more than about 1,200 digits)")
 }
 
 /// How a value is rounded to a multiple of an increment.
@@ -73,64 +63,72 @@ impl RoundingMode {
 }
 
 impl Num {
-    pub const ZERO: Num = Num { n: 0, d: 1 };
-    pub const ONE: Num = Num { n: 1, d: 1 };
+    pub fn zero() -> Num {
+        Num { n: BigInt::zero(), d: BigInt::one() }
+    }
 
-    pub fn new(n: i128, d: i128) -> Result<Num, EngineError> {
-        if d == 0 {
+    pub fn one() -> Num {
+        Num { n: BigInt::one(), d: BigInt::one() }
+    }
+
+    fn from_big(n: BigInt, d: BigInt) -> Result<Num, EngineError> {
+        if d.is_zero() {
             return Err(EngineError::eval("division by zero"));
         }
-        let g = gcd(n, d);
-        let (mut n, mut d) = if g > 1 { (n / g, d / g) } else { (n, d) };
-        if d < 0 {
-            n = n.checked_neg().ok_or_else(too_large)?;
-            d = d.checked_neg().ok_or_else(too_large)?;
+        let g = n.gcd(&d);
+        let (mut n, mut d) = if g.is_one() || g.is_zero() { (n, d) } else { (n / &g, d / &g) };
+        if d.is_negative() {
+            n = -n;
+            d = -d;
+        }
+        if n.bits() + d.bits() > MAX_BITS {
+            return Err(too_large());
         }
         Ok(Num { n, d })
     }
 
+    pub fn new(n: i128, d: i128) -> Result<Num, EngineError> {
+        Num::from_big(BigInt::from(n), BigInt::from(d))
+    }
+
     pub fn int(n: i128) -> Num {
-        Num { n, d: 1 }
-    }
-
-    pub fn numer(&self) -> i128 {
-        self.n
-    }
-
-    pub fn denom(&self) -> i128 {
-        self.d
+        Num { n: BigInt::from(n), d: BigInt::one() }
     }
 
     pub fn is_zero(&self) -> bool {
-        self.n == 0
+        self.n.is_zero()
     }
 
     pub fn is_negative(&self) -> bool {
-        self.n < 0
+        self.n.is_negative()
     }
 
     pub fn is_integer(&self) -> bool {
-        self.d == 1
+        self.d.is_one()
     }
 
-    pub fn neg(&self) -> Result<Num, EngineError> {
-        Ok(Num { n: self.n.checked_neg().ok_or_else(too_large)?, d: self.d })
-    }
-
-    pub fn abs(&self) -> Result<Num, EngineError> {
-        if self.n < 0 {
-            self.neg()
+    /// The value as an i64 when it is a whole number that fits.
+    pub fn to_i64(&self) -> Option<i64> {
+        if self.is_integer() {
+            self.n.to_i64()
         } else {
-            Ok(*self)
+            None
         }
     }
 
+    pub fn neg(&self) -> Result<Num, EngineError> {
+        Ok(Num { n: -&self.n, d: self.d.clone() })
+    }
+
+    pub fn abs(&self) -> Result<Num, EngineError> {
+        Ok(Num { n: self.n.abs(), d: self.d.clone() })
+    }
+
     pub fn add(&self, o: &Num) -> Result<Num, EngineError> {
-        let g = gcd(self.d, o.d);
-        let l = ck_mul(self.d / g, o.d)?;
-        let a = ck_mul(self.n, l / self.d)?;
-        let b = ck_mul(o.n, l / o.d)?;
-        Num::new(ck_add(a, b)?, l)
+        if self.d == o.d {
+            return Num::from_big(&self.n + &o.n, self.d.clone());
+        }
+        Num::from_big(&self.n * &o.d + &o.n * &self.d, &self.d * &o.d)
     }
 
     pub fn sub(&self, o: &Num) -> Result<Num, EngineError> {
@@ -138,54 +136,48 @@ impl Num {
     }
 
     pub fn mul(&self, o: &Num) -> Result<Num, EngineError> {
-        let g1 = gcd(self.n, o.d).max(1);
-        let g2 = gcd(o.n, self.d).max(1);
-        Num::new(ck_mul(self.n / g1, o.n / g2)?, ck_mul(self.d / g2, o.d / g1)?)
+        Num::from_big(&self.n * &o.n, &self.d * &o.d)
     }
 
     pub fn div(&self, o: &Num) -> Result<Num, EngineError> {
-        if o.n == 0 {
+        if o.n.is_zero() {
             return Err(EngineError::eval("division by zero"));
         }
-        self.mul(&Num::new(o.d, o.n)?)
+        Num::from_big(&self.n * &o.d, &self.d * &o.n)
     }
 
     pub fn compare(&self, o: &Num) -> Result<Ordering, EngineError> {
-        Ok(ck_mul(self.n, o.d)?.cmp(&ck_mul(o.n, self.d)?))
+        Ok((&self.n * &o.d).cmp(&(&o.n * &self.d)))
     }
 
     /// Largest integer not above the value.
-    pub fn floor_int(&self) -> i128 {
-        self.n.div_euclid(self.d)
+    pub fn floor_int(&self) -> BigInt {
+        self.n.div_floor(&self.d)
     }
 
     /// Round to an integer with `mode`.
-    pub fn round_int(&self, mode: RoundingMode) -> Result<i128, EngineError> {
+    pub fn round_int(&self, mode: RoundingMode) -> BigInt {
         let fl = self.floor_int();
-        // remainder r = n - fl*d, 0 <= r < d
-        let r = self.n.rem_euclid(self.d);
-        if r == 0 {
-            return Ok(fl);
+        let r = &self.n - &fl * &self.d; // 0 <= r < d
+        if r.is_zero() {
+            return fl;
         }
-        let up = fl + 1; // ceiling
-        let twice = ck_mul(r, 2)?;
-        let half = twice.cmp(&self.d);
-        let positive = self.n > 0;
-        let toward_zero = if positive { fl } else { up };
-        let away = if positive { up } else { fl };
-        Ok(match mode {
+        let up: BigInt = &fl + BigInt::one();
+        let positive = self.n.is_positive();
+        let (toward_zero, away) = if positive { (fl.clone(), up.clone()) } else { (up.clone(), fl.clone()) };
+        match mode {
             RoundingMode::Floor => fl,
             RoundingMode::Ceiling => up,
             RoundingMode::Down => toward_zero,
             RoundingMode::Up => away,
-            RoundingMode::HalfUp | RoundingMode::HalfDown | RoundingMode::HalfEven => match half {
+            RoundingMode::HalfUp | RoundingMode::HalfDown | RoundingMode::HalfEven => match (&r * BigInt::from(2)).cmp(&self.d) {
                 Ordering::Less => fl,
                 Ordering::Greater => up,
                 Ordering::Equal => match mode {
                     RoundingMode::HalfUp => away,
                     RoundingMode::HalfDown => toward_zero,
                     _ => {
-                        if fl.rem_euclid(2) == 0 {
+                        if fl.is_even() {
                             fl
                         } else {
                             up
@@ -193,28 +185,38 @@ impl Num {
                     }
                 },
             },
-        })
+        }
     }
 
     /// Round to a multiple of `increment` (> 0) with `mode`.
     pub fn round_to(&self, increment: &Num, mode: RoundingMode) -> Result<Num, EngineError> {
-        if increment.n <= 0 {
+        if !increment.n.is_positive() {
             return Err(EngineError::eval("the rounding increment must be greater than zero"));
         }
-        let k = self.div(increment)?.round_int(mode)?;
-        Num::int(k).mul(increment)
+        let k = self.div(increment)?.round_int(mode);
+        Num::from_big(k, BigInt::one())?.mul(increment)
     }
 
     /// Parse "12", "-3.25", "1/3". Exponents, separators and spaces are rejected.
     pub fn parse(s: &str) -> Result<Num, EngineError> {
         let bad = || EngineError::input(format!("\"{s}\" is not a number; write decimals like \"12.50\" or fractions like \"1/3\""));
+        if s.len() > 2000 {
+            return Err(too_large());
+        }
+        let int = |t: &str| -> Option<BigInt> {
+            let body = t.strip_prefix('-').unwrap_or(t);
+            if body.is_empty() || !body.bytes().all(|c| c.is_ascii_digit()) {
+                return None;
+            }
+            t.parse().ok()
+        };
         if let Some((a, b)) = s.split_once('/') {
-            let n: i128 = parse_int(a).ok_or_else(bad)?;
-            let d: i128 = parse_int(b).ok_or_else(bad)?;
-            if d == 0 {
+            let n = int(a).ok_or_else(bad)?;
+            let d = int(b).ok_or_else(bad)?;
+            if d.is_zero() {
                 return Err(bad());
             }
-            return Num::new(n, d);
+            return Num::from_big(n, d);
         }
         let (neg, body) = match s.strip_prefix('-') {
             Some(rest) => (true, rest),
@@ -227,54 +229,39 @@ impl Num {
         if ip.is_empty() || !ip.bytes().all(|c| c.is_ascii_digit()) || !fp.bytes().all(|c| c.is_ascii_digit()) || (body.contains('.') && fp.is_empty()) {
             return Err(bad());
         }
-        if fp.len() > 30 {
-            return Err(bad());
-        }
-        let digits = format!("{ip}{fp}");
-        let mut n: i128 = digits.parse().map_err(|_| too_large())?;
+        let mut n: BigInt = format!("{ip}{fp}").parse().map_err(|_| bad())?;
         if neg {
             n = -n;
         }
-        let d = 10i128.checked_pow(fp.len() as u32).ok_or_else(too_large)?;
-        Num::new(n, d)
+        Num::from_big(n, num_traits::pow(BigInt::from(10), fp.len()))
     }
-}
-
-fn parse_int(s: &str) -> Option<i128> {
-    let body = s.strip_prefix('-').unwrap_or(s);
-    if body.is_empty() || !body.bytes().all(|c| c.is_ascii_digit()) {
-        return None;
-    }
-    s.parse().ok()
 }
 
 impl fmt::Display for Num {
     /// Exact decimal when the value has one ("12.5"), otherwise a fraction ("1/3").
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        if self.d == 1 {
+        if self.d.is_one() {
             return write!(f, "{}", self.n);
         }
-        let mut d = self.d;
-        let (mut twos, mut fives) = (0u32, 0u32);
-        while d % 2 == 0 {
-            d /= 2;
+        let mut d = self.d.clone();
+        let (mut twos, mut fives) = (0usize, 0usize);
+        let two = BigInt::from(2);
+        let five = BigInt::from(5);
+        while d.is_multiple_of(&two) {
+            d /= &two;
             twos += 1;
         }
-        while d % 5 == 0 {
-            d /= 5;
+        while d.is_multiple_of(&five) {
+            d /= &five;
             fives += 1;
         }
-        let scale = twos.max(fives);
-        if d != 1 || scale > 36 {
+        if !d.is_one() {
             return write!(f, "{}/{}", self.n, self.d);
         }
-        let factor = 10i128.pow(scale) / self.d;
-        let Some(scaled) = self.n.checked_mul(factor) else {
-            return write!(f, "{}/{}", self.n, self.d);
-        };
-        let neg = scaled < 0;
-        let digits = scaled.unsigned_abs().to_string();
-        let scale = scale as usize;
+        let scale = twos.max(fives);
+        let scaled = &self.n * (num_traits::pow(BigInt::from(10), scale) / &self.d);
+        let neg = scaled.sign() == Sign::Minus;
+        let digits = scaled.abs().to_string();
         let padded = if digits.len() <= scale { format!("{}{}", "0".repeat(scale + 1 - digits.len()), digits) } else { digits };
         let (i, frac) = padded.split_at(padded.len() - scale);
         write!(f, "{}{}.{}", if neg { "-" } else { "" }, i, frac)
@@ -284,7 +271,7 @@ impl fmt::Display for Num {
 /// Split `total` (a multiple of `unit`) into parts proportional to `weights`, each a multiple of
 /// `unit`, that add up to exactly `total`. Largest remainder method; ties go to the earliest part.
 pub fn allocate(total: &Num, weights: &[Num], unit: &Num) -> Result<Vec<Num>, EngineError> {
-    if unit.n <= 0 {
+    if !unit.n.is_positive() {
         return Err(EngineError::eval("ALLOCATE: the unit must be greater than zero"));
     }
     let units = total.div(unit)?;
@@ -294,54 +281,44 @@ pub fn allocate(total: &Num, weights: &[Num], unit: &Num) -> Result<Vec<Num>, En
     if weights.iter().any(|w| w.is_negative()) {
         return Err(EngineError::eval("ALLOCATE: weights must not be negative"));
     }
-    let mut sum = Num::ZERO;
-    for w in weights {
-        sum = sum.add(w)?;
-    }
     if weights.is_empty() {
         return if total.is_zero() { Ok(vec![]) } else { Err(EngineError::eval("ALLOCATE: no weights to allocate to")) };
     }
-    if sum.is_zero() {
-        return if total.is_zero() {
-            Ok(vec![Num::ZERO; weights.len()])
-        } else {
-            Err(EngineError::eval("ALLOCATE: all weights are zero"))
-        };
-    }
-    let target = units.numer();
-    let sign = if target < 0 { -1 } else { 1 };
-    let abs_target = Num::int(target.abs());
-    let mut base = Vec::with_capacity(weights.len());
-    let mut rema = Vec::with_capacity(weights.len());
-    let mut given: i128 = 0;
+    let mut sum = Num::zero();
     for w in weights {
-        let share = abs_target.mul(w)?.div(&sum)?;
+        sum = sum.add(w)?;
+    }
+    if sum.is_zero() {
+        return if total.is_zero() { Ok(vec![Num::zero(); weights.len()]) } else { Err(EngineError::eval("ALLOCATE: all weights are zero")) };
+    }
+    let negative = units.is_negative();
+    let target = units.abs()?;
+    let mut base: Vec<BigInt> = Vec::with_capacity(weights.len());
+    let mut rema: Vec<Num> = Vec::with_capacity(weights.len());
+    let mut given = BigInt::zero();
+    for w in weights {
+        let share = target.mul(w)?.div(&sum)?;
         let fl = share.floor_int();
-        given = ck_add(given, fl)?;
-        rema.push(share.sub(&Num::int(fl))?);
+        given += &fl;
+        rema.push(share.sub(&Num::from_big(fl.clone(), BigInt::one())?)?);
         base.push(fl);
     }
-    let mut left = target.abs() - given;
+    let mut left = target.floor_int() - given;
     let mut order: Vec<usize> = (0..weights.len()).collect();
-    let mut cmp_err = None;
-    order.sort_by(|&a, &b| match rema[b].compare(&rema[a]) {
-        Ok(o) => o.then(a.cmp(&b)),
-        Err(e) => {
-            cmp_err = Some(e);
-            Ordering::Equal
-        }
-    });
-    if let Some(e) = cmp_err {
-        return Err(e);
-    }
+    order.sort_by(|&a, &b| rema[b].compare(&rema[a]).unwrap_or(Ordering::Equal).then(a.cmp(&b)));
     for &i in &order {
-        if left == 0 {
+        if left.is_zero() {
             break;
         }
-        base[i] += 1;
-        left -= 1;
+        base[i] += BigInt::one();
+        left -= BigInt::one();
     }
-    base.into_iter().map(|k| Num::int(k * sign).mul(unit)).collect()
+    base.into_iter()
+        .map(|k| {
+            let k = if negative { -k } else { k };
+            Num::from_big(k, BigInt::one())?.mul(unit)
+        })
+        .collect()
 }
 
 #[cfg(test)]
@@ -395,8 +372,27 @@ mod tests {
     }
 
     #[test]
-    fn overflow_is_an_error() {
-        let big = Num::int(i128::MAX / 2);
-        assert!(big.mul(&Num::int(4)).is_err());
+    fn large_numbers_stay_exact() {
+        let big = Num::int(i128::MAX);
+        let squared = big.mul(&big).unwrap();
+        assert_eq!(squared.div(&big).unwrap(), big);
+        assert_eq!(n("123456789012345678901234567890123456789012.5").to_string(), "123456789012345678901234567890123456789012.5");
+    }
+
+    #[test]
+    fn runaway_size_is_a_limit_error() {
+        let mut x = Num::int(i128::MAX);
+        let mut failed = false;
+        for _ in 0..40 {
+            match x.mul(&x) {
+                Ok(y) => x = y,
+                Err(e) => {
+                    assert_eq!(e.code, crate::error::ErrorCode::Limit);
+                    failed = true;
+                    break;
+                }
+            }
+        }
+        assert!(failed);
     }
 }

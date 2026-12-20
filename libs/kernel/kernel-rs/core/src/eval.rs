@@ -72,7 +72,7 @@ fn as_bool(v: &Value, e: &Expr) -> Result<bool, EngineError> {
 
 fn as_num(v: &Value, e: &Expr) -> Result<Num, EngineError> {
     match v {
-        Value::Number(n) => Ok(*n),
+        Value::Number(n) => Ok(n.clone()),
         Value::Null => Err(ev(e, "a number is empty; use COALESCE to give a default")),
         other => Err(ev(e, format!("expected a number, found {}", other.kind()))),
     }
@@ -88,10 +88,10 @@ fn as_date(v: &Value, e: &Expr) -> Result<i64, EngineError> {
 }
 
 fn whole(n: &Num, e: &Expr, what: &str) -> Result<i64, EngineError> {
-    if !n.is_integer() || n.numer().abs() > 1_000_000_000 {
-        return Err(ev(e, format!("{what} must be a whole number")));
+    match n.to_i64() {
+        Some(v) if v.abs() <= 1_000_000_000 => Ok(v),
+        _ => Err(ev(e, format!("{what} must be a whole number"))),
     }
-    Ok(n.numer() as i64)
 }
 
 /// Combine two money currencies; a currency-less zero adopts the other one.
@@ -175,8 +175,8 @@ type Kind = Option<Option<Rc<str>>>;
 
 fn amount(v: &Value, e: &Expr) -> Result<(Num, Kind), EngineError> {
     match v {
-        Value::Number(n) => Ok((*n, None)),
-        Value::Money(n, c) => Ok((*n, Some(c.clone()))),
+        Value::Number(n) => Ok((n.clone(), None)),
+        Value::Money(n, c) => Ok((n.clone(), Some(c.clone()))),
         Value::Null => Err(ev(e, "a number or money value is empty; use COALESCE to give a default")),
         other => Err(ev(e, format!("expected a number or money, found {}", other.kind()))),
     }
@@ -262,7 +262,7 @@ impl<'m> Run<'m> {
     fn eval(&mut self, e: &Expr, fr: &Frame) -> Result<Value, EngineError> {
         self.step(e)?;
         match &e.kind {
-            ExprKind::Num(n) => Ok(Value::Number(*n)),
+            ExprKind::Num(n) => Ok(Value::Number(n.clone())),
             ExprKind::Text(s) => Ok(Value::text(s)),
             ExprKind::Bool(b) => Ok(Value::Bool(*b)),
             ExprKind::Null => Ok(Value::Null),
@@ -542,7 +542,7 @@ impl<'m> Run<'m> {
                     return Ok(rebuild(n.div(&Num::int(count as i128))?, &kind));
                 }
                 // The checker marks money sums; an empty one is a money zero with no currency yet.
-                Ok(acc.unwrap_or_else(|| if e.hint.get() == 1 { Value::Money(Num::ZERO, None) } else { Value::Number(Num::ZERO) }))
+                Ok(acc.unwrap_or_else(|| if e.hint.get() == 1 { Value::Money(Num::zero(), None) } else { Value::Number(Num::zero()) }))
             }
             "COUNT" => {
                 let list = self.list_arg(&a[0], fr)?;
@@ -672,7 +672,7 @@ impl<'m> Run<'m> {
                 let (x, kind) = amount(&amt, &a[0])?;
                 let limits = self.list_arg(&a[1], fr)?;
                 let mut portions = Vec::with_capacity(limits.len());
-                let mut prev = Num::ZERO;
+                let mut prev = Num::zero();
                 for (i, l) in limits.iter().enumerate() {
                     let upper = match l {
                         Value::Null => {
@@ -683,16 +683,16 @@ impl<'m> Run<'m> {
                         }
                         other => Some(amount(other, &a[1])?.0),
                     };
-                    if let Some(u) = upper {
+                    if let Some(u) = &upper {
                         if u.compare(&prev)? == Ordering::Less {
                             return Err(ev(&a[1], "band limits must not decrease"));
                         }
                     }
-                    let top = match upper {
-                        Some(u) if x.compare(&u)? == Ordering::Greater => u,
-                        _ => x,
+                    let top = match &upper {
+                        Some(u) if x.compare(u)? == Ordering::Greater => u.clone(),
+                        _ => x.clone(),
                     };
-                    let part = if top.compare(&prev)? == Ordering::Greater { top.sub(&prev)? } else { Num::ZERO };
+                    let part = if top.compare(&prev)? == Ordering::Greater { top.sub(&prev)? } else { Num::zero() };
                     portions.push(part);
                     if let Some(u) = upper {
                         prev = u;
@@ -705,7 +705,7 @@ impl<'m> Run<'m> {
                 if rates.len() != portions.len() {
                     return Err(ev(&a[2], format!("{} rates for {} bands", rates.len(), portions.len())));
                 }
-                let mut total = Num::ZERO;
+                let mut total = Num::zero();
                 for (p, r) in portions.iter().zip(rates.iter()) {
                     total = total.add(&p.mul(&as_num(r, &a[2])?)?)?;
                 }
@@ -722,8 +722,8 @@ impl<'m> Run<'m> {
                 for (i, lot) in lots.iter().enumerate() {
                     let avail_v = self.apply(&a[2], &[lot.clone(), Value::Number(Num::int(i as i128 + 1))], fr)?;
                     let (avail, _) = amount(&avail_v, &a[2])?;
-                    let avail = if avail.is_negative() { Num::ZERO } else { avail };
-                    let take = if left.compare(&avail)? == Ordering::Less { left } else { avail };
+                    let avail = if avail.is_negative() { Num::zero() } else { avail };
+                    let take = if left.compare(&avail)? == Ordering::Less { left.clone() } else { avail };
                     left = left.sub(&take)?;
                     out.push(rebuild(take, &kind));
                 }

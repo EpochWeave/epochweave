@@ -1,6 +1,6 @@
 # 0009. Logic engine: business methods are data, the engine only runs them
 
-Status: Accepted, pending human review (owner instruction, 2026-12-20). Date: 2026-12-20.
+Status: Accepted; approved by the owner on 2026-12-20. Date: 2026-12-20.
 Supersedes [0005](0005-rust-kernel-build.md), [0006](0006-kernel-primitives-logic-as-data.md) and
 [0007](0007-rules-runtime.md).
 
@@ -54,5 +54,6 @@ same numbers, and run on every build together with diagnostics, limits, trace an
   small on purpose. Its semantics are pinned by the conformance suite.
 - Records not yet built (WP-07) will call models through the same engine; validation and routing
   models use `purpose: validation | routing`.
-- Open: arbitrary-precision fallback beyond 38 digits (today a clear LIMIT error); units on
-  quantities; an editor with type hints; a sandboxed WebAssembly escape hatch at extension points.
+- Numbers are exact at any size (big integers), with a size limit of about 1,200 digits per
+  number so a runaway model cannot exhaust memory (LIMIT error). Owner approved 2026-12-20.
+- Open: units on quantities; an editor with type hints; a sandboxed WebAssembly escape hatch at extension points.

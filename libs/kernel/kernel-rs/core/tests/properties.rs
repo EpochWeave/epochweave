@@ -41,7 +41,7 @@ proptest! {
         let total = Num::new(cents as i128, 100).unwrap();
         let ws: Vec<Num> = weights.iter().map(|w| Num::int(*w as i128)).collect();
         let parts = allocate(&total, &ws, &unit).unwrap();
-        let mut sum = Num::ZERO;
+        let mut sum = Num::zero();
         for (p, w) in parts.iter().zip(&weights) {
             if *w == 0 { prop_assert!(p.is_zero()); }
             prop_assert!(p.div(&unit).unwrap().is_integer());
