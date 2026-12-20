@@ -1,5 +1,5 @@
 {
-  "$comment": "status: todo | partial | done | deferred. review: none | pending (agent decided under proceed-and-flag, human to confirm) | approved | blocked.",
+  "$comment": "status: todo | partial | done | deferred. review: none | pending (agent decided under proceed-and-flag, human to confirm) | approved | blocked. Status \"marketplace\": a product module, built as a marketplace package outside this repository (owner decision 2026-12-20); listed for planning only.",
   "updated": "2026-12-20",
   "packages": [
     {
@@ -89,25 +89,25 @@
     },
     {
       "id": "WP-11",
-      "title": "Rules: ZEN bound to metadata types, validation at save, plain-sentence rendering",
+      "title": "Calculation models in the platform: validation at save, routing, model editor support",
       "deps": ["WP-05"],
       "status": "partial",
       "review": "pending",
-      "test": "pnpm nx test runtime-rules",
-      "notes": "Done: interpreter, native + own WASM build with bit-identical parity, effective dating, plain sentences (ADR 0007). Missing: validation at save (needs WP-07 write path)."
+      "test": "pnpm nx test runtime-module-host module-fixture-calc-extension",
+      "notes": "ZEN runtime removed (ADR 0009). Done: component type `model`, element-level layering, models resolved per workspace and evaluated by the engine, effective dating of model versions and parameters. Missing: validation and routing models on the write path (needs WP-07), editor support (diagnostics with spans exist), plain-sentence rendering of models."
     },
     {
       "id": "WP-12",
-      "title": "Rust kernel: generic building blocks -> Node addon + WASM",
+      "title": "Logic engine: typed formula language, calculation models, exact numbers, one WebAssembly build",
       "deps": ["WP-01"],
       "status": "done",
       "review": "pending",
-      "test": "pnpm nx test kernel-ts && pnpm check:kernel-purity",
-      "notes": "Generic primitives only (ADR 0006); payroll.rs removed. Golden vectors identical on native and WASM. ABI 2 (2026-12-20): fixed negative discount, caller rounding for amounts and discounts, rate range check; added several tax components per line, compound tax, document-level tax rounding with exact apportionment (rational.rs), proptest properties. Money change: needs owner approval before merge."
+      "test": "pnpm nx test kernel-rs kernel-ts && pnpm check:kernel-purity",
+      "notes": "Rewritten 2026-12-20 (ADR 0009): no business logic in the engine (purity gate bans domain words). Exact fractions, explicit rounding, money with currency, decision tables, dated parameters, exceptions, checks, examples, trace, step budget, batch evaluation. Native addon removed; WASM only. Conformance suite reproduces every removed kernel operation as data with the same numbers. Money: needs owner approval before merge. Open: big-number fallback beyond 38 digits, quantity units."
     },
     {
       "id": "WP-13",
-      "title": "Status flows: XState JSON flows, guards from ZEN, permission-checked transitions",
+      "title": "Status flows: XState JSON flows, guards from validation models, permission-checked transitions",
       "deps": ["WP-09", "WP-11"],
       "status": "todo",
       "review": "none",
@@ -136,56 +136,61 @@
       "status": "partial",
       "review": "pending",
       "test": "pnpm nx test runtime-module-host sdk",
-      "notes": "Done early (needed by WP-21 refactor): modules/ packages, manifests, semver install planner, install-time validation, tier rules, dev registry, @ew/sdk/testing, contract packages (ADR 0003). Missing: persisted installs, upgrade (wire mergeUpgrade), uninstall and archive, packaging and signing."
+      "notes": "Done early: manifests, semver install planner, install-time validation, tier rules, dev registry, @ew/sdk/testing, ctx.models. The registry holds test fixtures only (fixture-calc, fixture-calc-extension). Missing: persisted installs, upgrade (wire mergeUpgrade), uninstall and archive, packaging and signing."
     },
     {
       "id": "WP-17",
       "title": "Core objects module: Party, Item, Account, Document, Payment, Location, Person, Asset",
       "deps": ["WP-16"],
-      "status": "todo",
+      "status": "marketplace",
       "review": "none",
-      "test": "pnpm nx test module-core-objects"
+      "test": "(marketplace package)",
+      "notes": "Product module: built as a marketplace package outside this repository, from the platform's blocks (owner decision 2026-12-20)."
     },
     {
       "id": "WP-18",
       "title": "Ledger module: double entry, periods, statements",
       "deps": ["WP-12", "WP-17"],
-      "status": "todo",
+      "status": "marketplace",
       "review": "none",
-      "test": "pnpm nx test module-ledger"
+      "test": "(marketplace package)",
+      "notes": "Product module: built as a marketplace package outside this repository, from the platform's blocks (owner decision 2026-12-20)."
     },
     {
       "id": "WP-19",
       "title": "Stock module: movements, FIFO and average cost, locations",
       "deps": ["WP-18"],
-      "status": "todo",
+      "status": "marketplace",
       "review": "none",
-      "test": "pnpm nx test module-stock"
+      "test": "(marketplace package)",
+      "notes": "Product module: built as a marketplace package outside this repository, from the platform's blocks (owner decision 2026-12-20)."
     },
     {
       "id": "WP-20",
       "title": "Billing and payments module",
       "deps": ["WP-18"],
-      "status": "todo",
+      "status": "marketplace",
       "review": "none",
-      "test": "pnpm nx test module-billing"
+      "test": "(marketplace package)",
+      "notes": "Product module: built as a marketplace package outside this repository, from the platform's blocks (owner decision 2026-12-20)."
     },
     {
       "id": "WP-21",
       "title": "People and payroll, approvals, documents modules",
       "deps": ["WP-13", "WP-14", "WP-17"],
-      "status": "partial",
-      "review": "pending",
-      "test": "pnpm nx test module-payroll module-payroll-ke",
-      "notes": "Payroll (country-neutral) and payroll-ke (data-only Kenyan rule pack) done; hand-calculated Kenyan payslips, effective dating and tenant allowance tests pass. Touches money: needs human approval. Missing: people, approvals, documents; payslip persistence."
+      "status": "marketplace",
+      "review": "none",
+      "test": "(marketplace package)",
+      "notes": "Product module: built as a marketplace package outside this repository, from the platform's blocks (owner decision 2026-12-20). The earlier in-repo payroll and Kenyan rule pack were removed; their hand-calculated payslips remain valid test cases for that package."
     },
     {
       "id": "WP-22",
       "title": "Compliance and messaging: eTIMS, M-Pesa Daraja, WhatsApp and SMS (sandbox only)",
       "deps": ["WP-14", "WP-20"],
-      "status": "todo",
+      "status": "marketplace",
       "review": "none",
-      "test": ""
+      "test": "(marketplace package)",
+      "notes": "Product module: built as a marketplace package outside this repository, from the platform's blocks (owner decision 2026-12-20)."
     },
     {
       "id": "WP-23",
@@ -205,7 +210,7 @@
     },
     {
       "id": "WP-25",
-      "title": "Mobile offline: Expo, PowerSync, kernel and rules on device",
+      "title": "Mobile offline: Expo, PowerSync, the logic engine and models on device",
       "deps": ["WP-11", "WP-12", "WP-19", "WP-20", "WP-23"],
       "status": "todo",
       "review": "none",
@@ -240,9 +245,10 @@
       "id": "WP-29",
       "title": "Six starter templates",
       "deps": ["WP-18", "WP-19", "WP-20", "WP-21", "WP-22", "WP-26"],
-      "status": "todo",
+      "status": "marketplace",
       "review": "none",
-      "test": ""
+      "test": "(marketplace package)",
+      "notes": "Product module: built as a marketplace package outside this repository, from the platform's blocks (owner decision 2026-12-20)."
     },
     {
       "id": "WP-30",

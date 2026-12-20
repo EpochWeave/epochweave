@@ -1,8 +1,9 @@
 # 0006. Kernel holds primitives; business logic is data
 
-Status: Accepted, pending human review (owner instruction, 2026-12-20). Date: 2026-12-20.
+Status: Superseded by [0009](0009-logic-engine.md) on 2026-12-20.
 
 ## Context
+
 The first kernel had a `payroll.rs` with Kenyan statutory logic (PAYE bands, NSSF tiers, SHIF,
 housing levy, personal relief). That puts law in compiled code: every change in rates needs a
 kernel release, old payslips cannot be recalculated with the rules of their time, tenants cannot
@@ -10,7 +11,9 @@ add their own allowances, and the kernel stops being reusable for other countrie
 a custom system: what a business can differ on must be data it can define.
 
 ## Decision
+
 Four layers:
+
 1. **Rust kernel**: generic, parameterized building blocks only: `bands.progressive`,
    `percentage.capped` (floor, ceiling, minimum, maximum), `adjustments.apply` (ordered percent,
    fixed and set steps, optional floor at zero), rounding with mode and increment as parameters,
@@ -27,6 +30,7 @@ Escalation order: kernel parameters -> decision model -> Wasm step -> a new gene
 block, only through its own work package with an ADR and human review.
 
 Payroll is restructured accordingly:
+
 - `payroll.rs` is deleted. The kernel keeps only the generic maths.
 - The `payroll` module is country-neutral. It holds the order of a payslip (earnings, items,
   contributions, taxable pay, bands, reliefs, net) and reads two rule groups: `payroll.statutory`
@@ -39,6 +43,7 @@ Payroll is restructured accordingly:
   replace statutory versions, without code changes.
 
 ## Consequences
+
 - Acceptance tests: kernel purity grep; kernel parity on Node and WASM; hand-calculated Kenyan
   payslips through module rules + kernel; a future-dated version leaves earlier payslips unchanged
   and applies from its date; a tenant housing allowance changes the payslip with no code change.
