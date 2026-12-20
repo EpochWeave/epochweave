@@ -50,10 +50,10 @@
       "id": "WP-06",
       "title": "Change pipeline: change sets, static checks, Atlas plan and lint, sandbox copy, versioning, rollback",
       "deps": ["WP-02", "WP-05"],
-      "status": "todo",
-      "review": "none",
-      "test": "pnpm nx test platform-change-pipeline",
-      "notes": "Change-set schemas exist in @ew/shared/contracts."
+      "status": "partial",
+      "review": "pending",
+      "test": "pnpm nx test platform-change-pipeline runtime-module-host",
+      "notes": "Done 2026-12-20: change sets checked against the whole workspace (schemas, layering, references, every affected calculation model type-checked and its examples run by the engine), module install/upgrade (three-way merge with resolutions)/uninstall, destructive-change approval, versions with actor and source, optimistic concurrency, rollback as a new checked version. Memory store and registry adapter. Missing: Postgres store and DDL plan/lint (with WP-07), sandbox copies."
     },
     {
       "id": "WP-07",

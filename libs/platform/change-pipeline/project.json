@@ -3,14 +3,12 @@
   "$schema": "../../../node_modules/nx/schemas/project-schema.json",
   "sourceRoot": "libs/platform/change-pipeline/src",
   "projectType": "library",
-  "tags": [
-    "scope:platform",
-    "type:lib",
-    "expose:composer"
-  ],
+  "tags": ["scope:platform", "type:lib", "expose:composer"],
   "targets": {
     "typecheck": {},
     "lint": {},
-    "test": {}
+    "test": {
+      "dependsOn": ["kernel-rs:build"]
+    }
   }
 }

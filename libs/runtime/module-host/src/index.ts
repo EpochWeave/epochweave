@@ -14,3 +14,4 @@ export { validateModule, moduleNamespace, ModuleValidationError } from './domain
 export { parseVersion, compareVersions, satisfies } from './domain/semver';
 export { DirectoryModuleSource, MemoryModuleSource } from './infrastructure/directory-source';
 export { createNodeModuleContext, installNodeWorkspace } from './infrastructure/node-context';
+export { registryModuleLayers } from './infrastructure/registry-module-layers';
