@@ -9,3 +9,4 @@ export type { MetadataStore, MetadataVersion, ModuleLayers, PlannedModule, Works
 export type { ChangeReport, ComponentChange, ComponentChangeKind, Issue, IssueCode, IssueSeverity, ModelCheck } from './domain/report';
 export { upsertEntry, removeEntry } from './domain/tenant-layer';
 export { MemoryMetadataStore } from './infrastructure/memory-store';
+export { PgMetadataStore } from './infrastructure/pg-store';

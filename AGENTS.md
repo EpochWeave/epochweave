@@ -206,6 +206,8 @@ human review) -> Wasm at an extension point. Module code only maps inputs and ou
   WebAssembly and runs the conformance suite on it, and runs provenance against the reference
   codebase. The kernel lint target also runs `cargo clippy -- -D warnings`.
 - Module install path end to end: `pnpm nx test module-fixture-calc-extension`
+- Database integration tests need Postgres: `pnpm infra:up` (or any server with
+  `EW_TEST_ADMIN_URL` set to a role that can create databases and roles).
 - Rust toolchain: rustup stable with the wasm32-unknown-unknown target.
 - Added with their work packages (not present yet): `pnpm db:migrate`, `pnpm nx serve api|worker|web`,
   `pnpm check:parity`, `pnpm nx run evals:run`.

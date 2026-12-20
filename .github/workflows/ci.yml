@@ -22,6 +22,18 @@ jobs:
     name: gates (typecheck, lint, test, checks, engine conformance)
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: ew_owner
+          POSTGRES_PASSWORD: ew_owner_dev
+          POSTGRES_DB: epochweave
+        ports: ['55432:5432']
+        options: >-
+          --health-cmd "pg_isready -U ew_owner -d epochweave" --health-interval 2s --health-timeout 3s --health-retries 30
+    env:
+      EW_TEST_ADMIN_URL: postgres://ew_owner:ew_owner_dev@localhost:55432/postgres
     steps:
       - uses: actions/checkout@v4
 

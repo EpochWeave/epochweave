@@ -1,0 +1,72 @@
+import type { PoolClient } from 'pg';
+import { tenantSchema, type TenantDatabase } from '@ew/platform/tenancy';
+import { DomainError } from '@ew/shared/utils';
+import { planDdl, type ActualTable, type DdlPlan } from '../domain/ddl';
+import type { TableSpec } from '../domain/storage';
+
+export async function readCatalog(c: PoolClient, schema: string): Promise<ActualTable[]> {
+  const cols = await c.query<{ table_name: string; column_name: string; data_type: string; udt_name: string }>(
+    'SELECT table_name, column_name, data_type, udt_name FROM information_schema.columns WHERE table_schema = $1 ORDER BY table_name, ordinal_position',
+    [schema],
+  );
+  const uniques = await c.query<{ tablename: string; indexname: string }>(
+    "SELECT tablename, indexname FROM pg_indexes WHERE schemaname = $1 AND indexname LIKE 'uq\\_%'",
+    [schema],
+  );
+  const tables = new Map<string, ActualTable & { columns: { column: string; sqlType: string }[]; uniqueColumns: string[] }>();
+  for (const r of cols.rows) {
+    const t = tables.get(r.table_name) ?? { table: r.table_name, columns: [], uniqueColumns: [] };
+    const sqlType =
+      r.data_type === 'ARRAY'
+        ? `${r.udt_name.replace(/^_/, '')}[]`
+        : r.data_type === 'timestamp with time zone'
+          ? 'timestamptz'
+          : r.data_type;
+    t.columns.push({ column: r.column_name, sqlType });
+    tables.set(r.table_name, t);
+  }
+  for (const u of uniques.rows) {
+    const t = tables.get(u.tablename);
+    if (t) t.uniqueColumns.push(u.indexname.slice(`uq_${u.tablename}_`.length));
+  }
+  return [...tables.values()];
+}
+
+/**
+ * Bring a tenant's record tables in line with its metadata. Runs as the owner role in one
+ * transaction. Blocked changes and unapproved destructive steps stop it before anything runs.
+ */
+export async function syncSchema(
+  db: TenantDatabase,
+  tenantId: string,
+  desired: readonly TableSpec[],
+  options: { approveDestructive?: boolean } = {},
+): Promise<DdlPlan> {
+  const schema = tenantSchema(tenantId);
+  const c = await db.owner.connect();
+  try {
+    await c.query('BEGIN');
+    await c.query('SELECT pg_advisory_xact_lock(hashtext($1))', [schema]);
+    const plan = planDdl(schema, desired, await readCatalog(c, schema));
+    if (plan.blocked.length > 0)
+      throw new DomainError('VALIDATION_FAILED', `These storage changes need a data migration: ${plan.blocked.join('; ')}`, {
+        blocked: plan.blocked,
+      });
+    const destructive = plan.steps.filter((s) => s.destructive);
+    if (destructive.length > 0 && options.approveDestructive !== true) {
+      throw new DomainError(
+        'DESTRUCTIVE_CHANGE_NEEDS_APPROVAL',
+        `Applying the metadata would ${destructive.map((s) => s.description).join(', ')}`,
+        { steps: destructive.map((s) => s.description) },
+      );
+    }
+    for (const step of plan.steps) await c.query(step.sql);
+    await c.query('COMMIT');
+    return plan;
+  } catch (e) {
+    await c.query('ROLLBACK').catch(() => undefined);
+    throw e;
+  } finally {
+    c.release();
+  }
+}

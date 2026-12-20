@@ -1,4 +1,10 @@
 /**
- * Public API of @ew/platform/tenancy. Everything not exported here is private.
+ * Public API of @ew/platform/tenancy: tenant context, row-level security, per-tenant schemas,
+ * platform migrations.
  */
-export {};
+export { ident, tenantSchema } from './domain/identifiers';
+export { TenantDatabase } from './infrastructure/database';
+export { PLATFORM_MIGRATIONS } from './infrastructure/platform-migrations';
+export type { Migration } from './infrastructure/platform-migrations';
+export { createTestDatabase } from './infrastructure/test-database';
+export type { TestDatabase } from './infrastructure/test-database';

@@ -1,0 +1,259 @@
+import pg, { type PoolClient } from 'pg';
+import type { Actor } from '@ew/shared/contracts';
+import { ident, tenantSchema, type TenantDatabase } from '@ew/platform/tenancy';
+import { DomainError, systemClock, uuidv7, type Clock } from '@ew/shared/utils';
+import type { ObjectModel } from '../domain/object-model';
+import { decodeValues, encodeValues, type FieldValue } from '../domain/values';
+
+// Dates stay "YYYY-MM-DD" strings: never shifted through a JavaScript Date in local time.
+pg.types.setTypeParser(pg.types.builtins.DATE, (v: string) => v);
+
+export interface RecordContext {
+  readonly tenantId: string;
+  readonly actor: Actor;
+}
+
+export interface RecordJson {
+  readonly id: string;
+  readonly object: string;
+  readonly version: number;
+  readonly createdAt: string;
+  readonly updatedAt: string;
+  readonly createdBy: Actor;
+  readonly updatedBy: Actor;
+  readonly values: Record<string, FieldValue>;
+}
+
+export type FilterOp = 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'contains' | 'in' | 'isNull';
+
+export interface ListQuery {
+  readonly filter?: readonly { field: string; op: FilterOp; value?: unknown }[];
+  readonly sort?: readonly { field: string; direction: 'asc' | 'desc' }[];
+  readonly limit?: number;
+  /** Opaque cursor from a previous page. */
+  readonly after?: string;
+}
+
+/**
+ * Records of metadata-defined objects. Every operation runs in one transaction as the runtime role
+ * with the tenant set (row-level security), writes the audit trail, and appends an event to the
+ * outbox in the same transaction. Updates and deletes need the version the caller read.
+ */
+export class RecordRepository {
+  constructor(
+    private readonly db: TenantDatabase,
+    private readonly clock: Clock = systemClock,
+  ) {}
+
+  private table(ctx: RecordContext, m: ObjectModel): string {
+    return `${ident(tenantSchema(ctx.tenantId))}.${ident(m.table.table)}`;
+  }
+
+  private toJson(m: ObjectModel, row: Record<string, unknown>): RecordJson {
+    return {
+      id: String(row['id']),
+      object: m.object.key,
+      version: Number(row['version']),
+      createdAt: new Date(String(row['created_at'])).toISOString(),
+      updatedAt: new Date(String(row['updated_at'])).toISOString(),
+      createdBy: row['created_by'] as Actor,
+      updatedBy: row['updated_by'] as Actor,
+      values: decodeValues(m.fields, m.table.columns, row),
+    };
+  }
+
+  private async trail(
+    c: PoolClient,
+    ctx: RecordContext,
+    m: ObjectModel,
+    action: 'create' | 'update' | 'delete',
+    id: string,
+    before: RecordJson | null,
+    after: RecordJson | null,
+  ): Promise<void> {
+    const at = this.clock.now().toISOString();
+    await c.query(
+      'INSERT INTO ew.audit_log (id, tenant_id, at, actor, object, record_id, action, before, after) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)',
+      [
+        uuidv7(),
+        ctx.tenantId,
+        at,
+        JSON.stringify(ctx.actor),
+        m.object.key,
+        id,
+        action,
+        before === null ? null : JSON.stringify(before.values),
+        after === null ? null : JSON.stringify(after.values),
+      ],
+    );
+    const type = { create: 'record.created', update: 'record.updated', delete: 'record.deleted' }[action];
+    await c.query('INSERT INTO ew.outbox (id, tenant_id, type, version, occurred_at, actor, payload) VALUES ($1,$2,$3,1,$4,$5,$6)', [
+      uuidv7(),
+      ctx.tenantId,
+      type,
+      at,
+      JSON.stringify(ctx.actor),
+      JSON.stringify({ object: m.object.key, id, before: before?.values ?? null, after: after?.values ?? null }),
+    ]);
+  }
+
+  private mapDbError(e: unknown): never {
+    const code = typeof e === 'object' && e !== null ? (e as { code?: string }).code : undefined;
+    if (code === '23505') throw new DomainError('CONFLICT', 'Another record already has this value for a unique field');
+    if (code === '23503') throw new DomainError('VALIDATION_FAILED', 'A related record does not exist');
+    throw e;
+  }
+
+  async create(ctx: RecordContext, m: ObjectModel, input: Record<string, unknown>): Promise<RecordJson> {
+    const cols = encodeValues(m.fields, m.table.columns, input, false);
+    const id = uuidv7();
+    const names = Object.keys(cols);
+    const actor = JSON.stringify(ctx.actor);
+    const params: unknown[] = [id, ctx.tenantId, actor, actor, ...names.map((n) => cols[n])];
+    const sql = `INSERT INTO ${this.table(ctx, m)} (id, tenant_id, created_by, updated_by${names.map((n) => `, ${ident(n)}`).join('')})
+      VALUES ($1, $2, $3, $4${names.map((_, i) => `, $${i + 5}`).join('')}) RETURNING *`;
+    return this.db
+      .withTenant(ctx.tenantId, async (c) => {
+        const row = (await c.query<Record<string, unknown>>(sql, params)).rows[0];
+        if (!row) throw new DomainError('INTERNAL', 'insert returned no row');
+        const rec = this.toJson(m, row);
+        await this.trail(c, ctx, m, 'create', id, null, rec);
+        return rec;
+      })
+      .catch((e: unknown) => this.mapDbError(e));
+  }
+
+  async get(ctx: RecordContext, m: ObjectModel, id: string): Promise<RecordJson | undefined> {
+    return this.db.withTenant(ctx.tenantId, async (c) => {
+      const row = (await c.query<Record<string, unknown>>(`SELECT * FROM ${this.table(ctx, m)} WHERE id = $1 AND deleted_at IS NULL`, [id]))
+        .rows[0];
+      return row ? this.toJson(m, row) : undefined;
+    });
+  }
+
+  async update(
+    ctx: RecordContext,
+    m: ObjectModel,
+    id: string,
+    expectedVersion: number,
+    input: Record<string, unknown>,
+  ): Promise<RecordJson> {
+    const cols = encodeValues(m.fields, m.table.columns, input, true);
+    const names = Object.keys(cols);
+    return this.db
+      .withTenant(ctx.tenantId, async (c) => {
+        const beforeRow = (
+          await c.query<Record<string, unknown>>(`SELECT * FROM ${this.table(ctx, m)} WHERE id = $1 AND deleted_at IS NULL FOR UPDATE`, [
+            id,
+          ])
+        ).rows[0];
+        if (!beforeRow) throw new DomainError('NOT_FOUND', `${m.object.labelSingular} ${id} does not exist`);
+        if (Number(beforeRow['version']) !== expectedVersion) {
+          throw new DomainError(
+            'VERSION_CONFLICT',
+            `${m.object.labelSingular} was changed by someone else (now version ${String(beforeRow['version'])}); reload and try again`,
+            {
+              current: Number(beforeRow['version']),
+            },
+          );
+        }
+        const sets = names.map((n, i) => `${ident(n)} = $${i + 3}`);
+        const row = (
+          await c.query<Record<string, unknown>>(
+            `UPDATE ${this.table(ctx, m)} SET version = version + 1, updated_at = now(), updated_by = $2${sets.map((s) => `, ${s}`).join('')} WHERE id = $1 RETURNING *`,
+            [id, JSON.stringify(ctx.actor), ...names.map((n) => cols[n])],
+          )
+        ).rows[0];
+        if (!row) throw new DomainError('INTERNAL', 'update returned no row');
+        const before = this.toJson(m, beforeRow);
+        const after = this.toJson(m, row);
+        await this.trail(c, ctx, m, 'update', id, before, after);
+        return after;
+      })
+      .catch((e: unknown) => this.mapDbError(e));
+  }
+
+  /** Soft delete: the row stays for audit and restore; it disappears from reads. */
+  async delete(ctx: RecordContext, m: ObjectModel, id: string, expectedVersion: number): Promise<void> {
+    await this.db.withTenant(ctx.tenantId, async (c) => {
+      const beforeRow = (
+        await c.query<Record<string, unknown>>(`SELECT * FROM ${this.table(ctx, m)} WHERE id = $1 AND deleted_at IS NULL FOR UPDATE`, [id])
+      ).rows[0];
+      if (!beforeRow) throw new DomainError('NOT_FOUND', `${m.object.labelSingular} ${id} does not exist`);
+      if (Number(beforeRow['version']) !== expectedVersion)
+        throw new DomainError('VERSION_CONFLICT', `${m.object.labelSingular} was changed by someone else; reload and try again`);
+      await c.query(`UPDATE ${this.table(ctx, m)} SET deleted_at = now(), version = version + 1, updated_by = $2 WHERE id = $1`, [
+        id,
+        JSON.stringify(ctx.actor),
+      ]);
+      await this.trail(c, ctx, m, 'delete', id, this.toJson(m, beforeRow), null);
+    });
+  }
+
+  async list(ctx: RecordContext, m: ObjectModel, q: ListQuery = {}): Promise<{ records: RecordJson[]; next?: string }> {
+    const limit = Math.min(Math.max(q.limit ?? 50, 1), 500);
+    const where: string[] = ['deleted_at IS NULL'];
+    const params: unknown[] = [];
+    const col = (field: string): { column: string; type: string } => {
+      const f = m.fields.find((x) => x.key === field);
+      const c = m.table.columns.find((x) => x.field === field);
+      if (!f || !c) throw new DomainError('VALIDATION_FAILED', `${m.object.key} has no field "${field}"`);
+      return { column: c.column, type: f.type };
+    };
+    for (const fl of q.filter ?? []) {
+      const { column, type } = col(fl.field);
+      const c = ident(column);
+      if (fl.op === 'isNull') {
+        where.push(`${c} IS ${fl.value === false ? 'NOT ' : ''}NULL`);
+        continue;
+      }
+      const value =
+        type === 'money' && typeof fl.value === 'object' && fl.value !== null ? (fl.value as { amount?: unknown }).amount : fl.value;
+      if (fl.op === 'in') {
+        if (!Array.isArray(value)) throw new DomainError('VALIDATION_FAILED', `"in" needs a list for ${fl.field}`);
+        params.push(value);
+        where.push(`${c} = ANY($${params.length})`);
+        continue;
+      }
+      if (fl.op === 'contains') {
+        params.push(`%${String(value).replace(/[\\%_]/g, (x) => `\\${x}`)}%`);
+        where.push(type === 'multiSelect' ? `$${params.length} = ANY(${c})` : `${c} ILIKE $${params.length}`);
+        if (type === 'multiSelect') params[params.length - 1] = value;
+        continue;
+      }
+      const op = { eq: '=', neq: '<>', gt: '>', gte: '>=', lt: '<', lte: '<=' }[fl.op];
+      params.push(value);
+      where.push(`${c} ${op} $${params.length}`);
+    }
+    const order = [
+      ...(q.sort ?? []).map((s) => `${ident(col(s.field).column)} ${s.direction === 'desc' ? 'DESC' : 'ASC'} NULLS LAST`),
+      'created_at ASC',
+      'id ASC',
+    ];
+    const offset = q.after !== undefined ? Number.parseInt(Buffer.from(q.after, 'base64url').toString('utf8'), 10) : 0;
+    if (!Number.isSafeInteger(offset) || offset < 0) throw new DomainError('VALIDATION_FAILED', 'Invalid cursor');
+    params.push(limit + 1, offset);
+    const sql = `SELECT * FROM ${this.table(ctx, m)} WHERE ${where.join(' AND ')} ORDER BY ${order.join(', ')} LIMIT $${params.length - 1} OFFSET $${params.length}`;
+    return this.db.withTenant(ctx.tenantId, async (c) => {
+      const rows = (await c.query<Record<string, unknown>>(sql, params)).rows;
+      const records = rows.slice(0, limit).map((r) => this.toJson(m, r));
+      return rows.length > limit ? { records, next: Buffer.from(String(offset + limit)).toString('base64url') } : { records };
+    });
+  }
+
+  /** The audit trail of one record, oldest first. */
+  async history(
+    ctx: RecordContext,
+    m: ObjectModel,
+    id: string,
+  ): Promise<{ at: string; actor: Actor; action: string; before: unknown; after: unknown }[]> {
+    return this.db.withTenant(ctx.tenantId, async (c) =>
+      (
+        await c.query<{ at: Date; actor: Actor; action: string; before: unknown; after: unknown }>(
+          'SELECT at, actor, action, before, after FROM ew.audit_log WHERE object = $1 AND record_id = $2 ORDER BY at, id',
+          [m.object.key, id],
+        )
+      ).rows.map((r) => ({ ...r, at: new Date(r.at).toISOString() })),
+    );
+  }
+}

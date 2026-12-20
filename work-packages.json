@@ -53,15 +53,16 @@
       "status": "partial",
       "review": "pending",
       "test": "pnpm nx test platform-change-pipeline runtime-module-host",
-      "notes": "Done 2026-12-20: change sets checked against the whole workspace (schemas, layering, references, every affected calculation model type-checked and its examples run by the engine), module install/upgrade (three-way merge with resolutions)/uninstall, destructive-change approval, versions with actor and source, optimistic concurrency, rollback as a new checked version. Memory store and registry adapter. Missing: Postgres store and DDL plan/lint (with WP-07), sandbox copies."
+      "notes": "Done 2026-12-20: change sets checked against the whole workspace (schemas, layering, references, every affected calculation model type-checked and its examples run by the engine), module install/upgrade (three-way merge with resolutions)/uninstall, destructive-change approval, versions with actor and source, optimistic concurrency, rollback as a new checked version. Memory store and registry adapter. Postgres store done (row-level security, optimistic concurrency). Missing: run the storage plan as part of apply, sandbox copies."
     },
     {
       "id": "WP-07",
       "title": "Hybrid tenancy and data layer: tenant_id + RLS, per-tenant schemas, dynamic DDL, query builder",
       "deps": ["WP-05"],
-      "status": "todo",
-      "review": "none",
-      "test": "pnpm nx test platform-tenancy"
+      "status": "partial",
+      "review": "pending",
+      "test": "pnpm nx test platform-tenancy platform-data",
+      "notes": "Done 2026-12-20: platform schema with row-level security forced on every tenant-owned table; runtime role without BYPASSRLS; per-tenant schemas; withTenant transactions; storage planned from metadata (create, add, unique, relations; drops destructive; type changes blocked) and applied as owner; record repository with validation of every field type, optimistic locking, soft delete, audit trail and outbox event in the same transaction, filters/sort/pages; isolation tests against real Postgres. Missing: wiring schema sync into the change pipeline apply, restore of deleted records, keyset pagination for very large tables."
     },
     {
       "id": "WP-08",
