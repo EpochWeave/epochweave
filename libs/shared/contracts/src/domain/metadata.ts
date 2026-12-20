@@ -103,38 +103,59 @@ export const viewPropsSchema = z.object({
   dateField: identSchema.optional(),
   sort: z.array(z.object({ field: identSchema, direction: z.enum(['asc', 'desc']) })).optional(),
   filter: z
-    .array(z.object({ field: identSchema, op: z.enum(['eq', 'neq', 'gt', 'gte', 'lt', 'lte', 'contains', 'in', 'isNull']), value: z.unknown() }))
+    .array(
+      z.object({ field: identSchema, op: z.enum(['eq', 'neq', 'gt', 'gte', 'lt', 'lte', 'contains', 'in', 'isNull']), value: z.unknown() }),
+    )
     .optional(),
   hidden: z.boolean().optional(),
 });
 export type ViewProps = z.infer<typeof viewPropsSchema>;
 
-/** A ZEN decision model (JDM graph) attached to an object as a validation or calculation. */
 export const isoDateSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'YYYY-MM-DD');
 
-export const rulePropsSchema = z.object({
-  object: objectKeySchema,
+/**
+ * One element of a calculation model: input, value, parameter, table, function, check or example.
+ * Elements merge layer by layer by `id`, so a module or tenant can change one value of a model
+ * without restating the rest. The logic engine validates everything else (`model.check`).
+ */
+export const modelElementSchema = z.looseObject({
+  id: z.string().regex(/^[a-zA-Z0-9._:-]{1,160}$/),
+  kind: z.enum(['input', 'value', 'parameter', 'table', 'function', 'check', 'example']),
+  name: z.string().min(1).max(200),
+});
+export type ModelElementProps = z.infer<typeof modelElementSchema>;
+
+/**
+ * A calculation model: business logic as data, evaluated by the logic engine. Modules ship models,
+ * rule packs and tenants patch their elements, the AI edits them through the same change pipeline.
+ */
+export const modelPropsSchema = z.object({
   name: z.string().min(1).max(120),
+  description: z.string().max(4000).optional(),
+  /** The object the model calculates for, when it belongs to one. */
+  object: objectKeySchema.optional(),
   /**
-   * validation: returns an error message or null. calculation: returns field values.
-   * routing: picks a path (approvals). parameters: returns the parameters a module passes to
-   * kernel building blocks (rates, bands, rounding, order).
+   * calculation: produces values. validation: its checks must hold (on save or transition).
+   * routing: produces the path to take (approvals, assignment).
    */
-  kind: z.enum(['validation', 'calculation', 'routing', 'parameters']),
-  /** When the rule runs. compute: when a module calculation asks for it. */
-  on: z.enum(['save', 'transition', 'manual', 'compute']),
-  /** Rules that play the same role share a group (e.g. "payroll.statutory", "payroll.items"). */
-  group: z.string().regex(/^[a-z][a-zA-Z0-9]*(\.[a-zA-Z0-9]+)*$/).max(80).optional(),
-  /** Inclusive validity window. A calculation for a date uses the rules in force on that date. */
+  purpose: z.enum(['calculation', 'validation', 'routing']).default('calculation'),
+  /** When the platform runs it. compute: when a module asks for it. */
+  on: z.enum(['save', 'transition', 'manual', 'compute']).default('compute'),
+  /** Models that play the same role share a group (e.g. "payroll.payslip"). */
+  group: z
+    .string()
+    .regex(/^[a-z][a-zA-Z0-9]*(\.[a-zA-Z0-9]+)*$/)
+    .max(80)
+    .optional(),
+  /** Inclusive validity window of this version of the model. */
   effectiveFrom: isoDateSchema.optional(),
   effectiveTo: isoDateSchema.optional(),
-  /** ZEN JSON Decision Model. Validated structurally by @ew/runtime/rules. */
-  decision: z.record(z.string(), z.unknown()),
-  /** validation: output field holding an error message (empty/null = valid). calculation: output -> field mapping. */
-  outputs: z.record(z.string(), z.string()).optional(),
+  /** Names returned when the model is evaluated; defaults to every value. */
+  outputs: z.array(z.string().min(1).max(64)).optional(),
+  elements: z.array(modelElementSchema).max(2000),
   enabled: z.boolean().optional(),
 });
-export type RuleProps = z.infer<typeof rulePropsSchema>;
+export type ModelProps = z.infer<typeof modelPropsSchema>;
 
 /** XState-compatible statechart, stored as data. */
 export const flowPropsSchema = z.object({
@@ -151,7 +172,7 @@ export const flowPropsSchema = z.object({
           z.string(),
           z.object({
             target: z.string(),
-            /** Rule component id that must pass (ZEN) for the transition. */
+            /** Model component id (purpose validation) whose checks must hold for the transition. */
             guard: z.string().optional(),
             /** Permission relation required on the record (OpenFGA), default "editor". */
             permission: z.string().optional(),
@@ -167,10 +188,25 @@ export type FlowProps = z.infer<typeof flowPropsSchema>;
 export const workflowStepSchema: z.ZodType<WorkflowStep> = z.lazy(() =>
   z.object({
     id: z.string().min(1).max(80),
-    type: z.enum(['recordCreate', 'recordUpdate', 'recordFind', 'sendEmail', 'sendMessage', 'httpRequest', 'code', 'branch', 'iterator', 'aiAgent', 'delay', 'form', 'approval', 'command']),
+    type: z.enum([
+      'recordCreate',
+      'recordUpdate',
+      'recordFind',
+      'sendEmail',
+      'sendMessage',
+      'httpRequest',
+      'code',
+      'branch',
+      'iterator',
+      'aiAgent',
+      'delay',
+      'form',
+      'approval',
+      'command',
+    ]),
     name: z.string().max(120).optional(),
     config: z.record(z.string(), z.unknown()),
-    /** branch: condition expression (ZEN expression) -> step ids. */
+    /** branch: condition formula (logic engine) -> step ids. */
     branches: z.array(z.object({ when: z.string(), steps: z.array(workflowStepSchema) })).optional(),
     steps: z.array(workflowStepSchema).optional(),
   }),
@@ -215,7 +251,7 @@ export const workflowPropsSchema = z.object({
 });
 export type WorkflowProps = z.infer<typeof workflowPropsSchema>;
 
-export const COMPONENT_TYPES = ['object', 'field', 'view', 'rule', 'flow', 'workflow'] as const;
+export const COMPONENT_TYPES = ['object', 'field', 'view', 'model', 'flow', 'workflow'] as const;
 export const componentTypeSchema = z.enum(COMPONENT_TYPES);
 export type ComponentType = z.infer<typeof componentTypeSchema>;
 
@@ -223,7 +259,7 @@ export const PROPS_SCHEMA_BY_TYPE = {
   object: objectPropsSchema,
   field: fieldPropsSchema,
   view: viewPropsSchema,
-  rule: rulePropsSchema,
+  model: modelPropsSchema,
   flow: flowPropsSchema,
   workflow: workflowPropsSchema,
 } as const;
@@ -232,13 +268,13 @@ export interface PropsByType {
   object: ObjectProps;
   field: FieldProps;
   view: ViewProps;
-  rule: RuleProps;
+  model: ModelProps;
   flow: FlowProps;
   workflow: WorkflowProps;
 }
 
 /** Component id conventions: "object:ledger.journalEntry", "field:ledger.journalEntry.memo", "view:...". */
-export const componentIdSchema = z.string().regex(/^(object|field|view|rule|flow|workflow):[a-zA-Z0-9._-]{3,160}$/);
+export const componentIdSchema = z.string().regex(/^(object|field|view|model|flow|workflow):[a-zA-Z0-9._-]{3,160}$/);
 
 /** A full definition, contributed by the layer that introduces the component. */
 export const componentDefinitionSchema = z.object({

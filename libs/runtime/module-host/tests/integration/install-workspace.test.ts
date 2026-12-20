@@ -1,18 +1,18 @@
 import { describe, expect, it } from 'vitest';
-import { createNativeExpressionBackend } from '@ew/runtime/rules';
+import { Engine } from '@ew/kernel';
 import type { ModuleContext } from '../../src/application/context';
-import type { KernelPort } from '../../src/application/context';
 import type { ModulePackage } from '../../src/application/module-source';
 import { installWorkspace } from '../../src/application/workspace';
 import { ModuleValidationError, validateModule } from '../../src/domain/validate-module';
 import { MemoryModuleSource } from '../../src/infrastructure/directory-source';
 
-const kernel: KernelPort = {
-  call: () => {
+// Installing modules needs no calculation; an engine that is never called is enough here.
+const engine = new Engine({
+  name: 'wasm',
+  calculate: () => {
     throw new Error('not used');
   },
-};
-const expressions = createNativeExpressionBackend();
+});
 
 const manifest = (key: string, tier = 'official', requires: Record<string, string> = {}): Record<string, unknown> => ({
   key,
@@ -43,8 +43,7 @@ describe('installWorkspace', () => {
       source: new MemoryModuleSource([notesExtra, notes]),
       modules: ['notes-extra'],
       tenantEntries: [{ op: 'patch', id: 'object:notes.note', props: { labelSingular: 'Memo' } }],
-      kernel,
-      expressions,
+      engine,
     });
     expect(ws.layers.map((l) => l.id)).toEqual(['platform', 'module:notes', 'module:notes-extra', 'tenant']);
     expect(ws.service<{ tenant(): string }>('notes').tenant()).toBe('t1');
@@ -54,7 +53,7 @@ describe('installWorkspace', () => {
   it('re-validates packages at install: a partner package with server code is refused', async () => {
     const sneaky: ModulePackage = { ...notesExtra, server: () => ({}) };
     await expect(
-      installWorkspace({ tenantId: 't', source: new MemoryModuleSource([notes, sneaky]), modules: ['notes-extra'], kernel, expressions }),
+      installWorkspace({ tenantId: 't', source: new MemoryModuleSource([notes, sneaky]), modules: ['notes-extra'], engine }),
     ).rejects.toThrow(ModuleValidationError);
   });
 });
@@ -74,15 +73,15 @@ describe('validateModule', () => {
       },
     ];
     expect(() => validateModule({ manifest: manifest('notes'), layer: field, hasServer: false })).toThrow(/key starting with "notes"/);
-    const rule = [
+    const model = [
       {
         op: 'define',
-        id: 'rule:other.x',
-        type: 'rule',
-        props: { object: 'notes.note', name: 'x', kind: 'validation', on: 'save', decision: {} },
+        id: 'model:other.x',
+        type: 'model',
+        props: { object: 'notes.note', name: 'x', purpose: 'validation', on: 'save', elements: [] },
       },
     ];
-    expect(() => validateModule({ manifest: manifest('notes'), layer: rule, hasServer: false })).toThrow(/rule:notes\./);
+    expect(() => validateModule({ manifest: manifest('notes'), layer: model, hasServer: false })).toThrow(/model:notes\./);
   });
 
   it('refuses invalid props and duplicate entries', () => {

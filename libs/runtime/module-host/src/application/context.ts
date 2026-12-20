@@ -1,36 +1,39 @@
-import type { KernelOp, KernelOps } from '@ew/kernel';
+import type { EvaluateOptions, Evaluation, ModelDefinition, TestRun, ValueJson } from '@ew/kernel';
 
-/** Kernel building blocks, reached only through the host. Modules never load the kernel themselves. */
-export interface KernelPort {
-  call<O extends KernelOp>(op: O, input: KernelOps[O]['input']): KernelOps[O]['output'];
-}
-
-/** A decision model (rule) visible to the module after layer resolution: module and tenant rules alike. */
-export interface RuleHandle {
+/**
+ * A calculation model visible to a module after layer resolution: the module's own model with every
+ * patch from rule packs and the tenant applied. Business logic lives here as data; modules only map
+ * their inputs and outputs.
+ */
+export interface ModelHandle {
   readonly id: string;
   readonly name: string;
   readonly group: string | undefined;
-  readonly kind: string;
+  readonly purpose: 'calculation' | 'validation' | 'routing';
   readonly effectiveFrom: string | undefined;
   readonly effectiveTo: string | undefined;
-  /** Layer that defined it: "module:payroll", "tenant", ... */
+  /** Layer that defined it: "module:fixture-calc", "tenant", ... */
   readonly definedBy: string;
-  evaluate(input: Record<string, unknown>): Record<string, unknown>;
-  /** Plain sentences for the owner. */
-  describe(): string[];
+  /** Every layer that contributed to the effective model, lowest first. */
+  readonly layers: readonly string[];
+  readonly definition: ModelDefinition;
+  /** Names of the model's declared inputs. */
+  readonly inputNames: readonly string[];
+  evaluate(input: Record<string, ValueJson>, options?: EvaluateOptions): Evaluation;
+  /** Run the model's own examples. */
+  test(): TestRun;
 }
 
-export interface RulesPort {
-  /** Every enabled rule of a group in force on `date` (YYYY-MM-DD), from all layers. */
-  inForce(group: string, date: string): RuleHandle[];
+export interface ModelsPort {
+  /** Every enabled model of a group in force on `date` (YYYY-MM-DD), from all layers. */
+  inForce(group: string, date: string): ModelHandle[];
   /** The one version of a group in force on `date` (latest effectiveFrom not after it). */
-  versionInForce(group: string, date: string): RuleHandle | undefined;
-  byId(id: string): RuleHandle | undefined;
+  versionInForce(group: string, date: string): ModelHandle | undefined;
+  byId(id: string): ModelHandle | undefined;
 }
 
 /** What the host gives a module at runtime. Grows with released capabilities (records, events, ...). */
 export interface ModuleContext {
   readonly tenantId: string;
-  readonly kernel: KernelPort;
-  readonly rules: RulesPort;
+  readonly models: ModelsPort;
 }

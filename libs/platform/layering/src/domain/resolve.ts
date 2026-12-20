@@ -6,7 +6,7 @@ export const STRUCTURAL_PROPS: Readonly<Record<ComponentType, readonly string[]>
   object: ['key', 'managedStorage'],
   field: ['object', 'key', 'type', 'target'],
   view: ['object', 'kind'],
-  rule: ['object'],
+  model: ['object'],
   flow: ['object'],
   workflow: [],
 };
@@ -75,7 +75,15 @@ export function resolveLayers(layers: readonly Layer[]): Resolution {
 
   const out = new Map<string, ResolvedComponent>();
   for (const [id, w] of components) {
-    out.set(id, Object.freeze({ ...w, props: Object.freeze(w.props), ownership: Object.freeze(w.ownership), propSources: Object.freeze(w.propSources) }));
+    out.set(
+      id,
+      Object.freeze({
+        ...w,
+        props: Object.freeze(w.props),
+        ownership: Object.freeze(w.ownership),
+        propSources: Object.freeze(w.propSources),
+      }),
+    );
   }
   return { components: out, issues };
 }
@@ -134,7 +142,11 @@ function applyEntry(components: Map<string, Working>, issues: ResolutionIssue[],
  * new ones are appended, removed ids are dropped, then elements with an explicit `position` are sorted
  * stably by it.
  */
-export function mergeElements(base: unknown, patches: readonly Record<string, unknown>[], remove: readonly string[]): Record<string, unknown>[] {
+export function mergeElements(
+  base: unknown,
+  patches: readonly Record<string, unknown>[],
+  remove: readonly string[],
+): Record<string, unknown>[] {
   const list: Record<string, unknown>[] = Array.isArray(base) ? base.filter(isRecord).map((e) => ({ ...e })) : [];
   for (const patch of patches) {
     const id = patch['id'];

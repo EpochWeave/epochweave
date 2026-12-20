@@ -1,4 +1,4 @@
-//! WebAssembly build of the kernel. Plain C ABI, no JS glue generator, so the same .wasm loads in
+//! WebAssembly build of the logic engine. Plain C ABI, no JS glue generator, so the same .wasm loads in
 //! Node, browsers and React Native (via a WASM runtime) with a few lines of host code.
 //!
 //! Host protocol:

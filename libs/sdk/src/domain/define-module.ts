@@ -3,7 +3,7 @@ import { validateModule, type ModuleContext } from '@ew/runtime/module-host';
 
 export interface ModuleDefinitionInput<S> {
   manifest: Omit<ModuleManifest, 'requires' | 'provides' | 'events'> & Partial<Pick<ModuleManifest, 'requires' | 'provides' | 'events'>>;
-  /** Metadata the module contributes: objects, fields, views, rules (decision models), flows, workflows. */
+  /** Metadata the module contributes: objects, fields, views, calculation models, flows, workflows. */
   layer: LayerEntry[];
   /** Trusted server services (system and official tiers only). */
   server?: (ctx: ModuleContext) => S;

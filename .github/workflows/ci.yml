@@ -19,7 +19,7 @@ env:
 
 jobs:
   gates:
-    name: gates (typecheck, lint, test, checks, kernel and rules parity)
+    name: gates (typecheck, lint, test, checks, engine conformance)
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -40,14 +40,7 @@ jobs:
 
       - uses: Swatinem/rust-cache@v2
         with:
-          workspaces: |
-            libs/kernel/kernel-rs
-            libs/runtime/rules/zen-wasm
-
-      - name: wasm-bindgen CLI (must match the crate's pinned wasm-bindgen)
-        uses: taiki-e/install-action@v2
-        with:
-          tool: wasm-bindgen-cli@0.2.130
+          workspaces: libs/kernel/kernel-rs
 
       - run: pnpm install --frozen-lockfile
 
@@ -58,12 +51,10 @@ jobs:
           pnpm check:boundaries
           node tools/provenance/check.mjs --self-test
 
-      - name: Build kernel (native addon + WASM) and rules WASM
-        run: |
-          pnpm kernel:build
-          pnpm nx build runtime-rules
+      - name: Build the logic engine (WebAssembly)
+        run: pnpm kernel:build
 
-      - name: Typecheck, lint (incl. clippy) and test, including native/WASM parity suites
+      - name: Typecheck, lint (incl. clippy) and test, including the engine conformance suite on WebAssembly
         run: pnpm gates
 
   provenance:

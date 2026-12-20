@@ -1,0 +1,8 @@
+{
+  "name": "module-fixture-calc-extension",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "modules/fixture-calc-extension/src",
+  "projectType": "library",
+  "tags": ["scope:module", "type:module", "tier:partner"],
+  "targets": { "typecheck": {}, "lint": {}, "test": { "dependsOn": ["kernel-rs:build"] } }
+}

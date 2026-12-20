@@ -11,7 +11,7 @@ export class ModuleValidationError extends Error {
   override readonly name = 'ModuleValidationError';
 }
 
-/** Metadata namespace of a module: its key without dashes ("payroll-ke" -> "payrollke"). */
+/** Metadata namespace of a module: its key without dashes ("crm-extras" -> "crmextras"). */
 export function moduleNamespace(key: string): string {
   return key.replace(/-/g, '');
 }
@@ -40,7 +40,7 @@ export function validateModule(input: { manifest: unknown; layer: unknown; hasSe
   const layer = l.data;
   if (manifest.tier === 'partner' && input.hasServer) {
     throw new ModuleValidationError(
-      `${manifest.key}: partner modules cannot ship server code; use rules, flows or Wasm at extension points`,
+      `${manifest.key}: partner modules cannot ship server code; use calculation models, flows or Wasm at extension points`,
     );
   }
   const ns = moduleNamespace(manifest.key);

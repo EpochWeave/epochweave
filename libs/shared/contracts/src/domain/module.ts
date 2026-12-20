@@ -7,7 +7,7 @@ import { layerEntrySchema, type Layer, type LayerEntry } from './metadata';
  * - system:   always installed, cannot be removed (core objects). Signed by us.
  * - official: first-party marketplace modules (ledger, payroll, ...). Signed and reviewed, so trusted
  *             TypeScript server code is allowed.
- * - partner:  third-party and community modules. Metadata, rules and flows only, plus Wasm at
+ * - partner:  third-party and community modules. Metadata, calculation models and flows only, plus Wasm at
  *             released extension points. No server code.
  */
 export const MODULE_TIERS = ['system', 'official', 'partner'] as const;

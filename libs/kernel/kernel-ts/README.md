@@ -1,6 +1,6 @@
 # @ew/kernel
 
-Typed bindings to the Rust calculation kernel (tax, pricing, discounts, stock costing), native addon and WASM.
+Typed bindings to the logic engine: it evaluates calculation models (data written by modules, tenants and the AI) exactly, explains every value and stops runaway models. One WebAssembly build runs on servers, browsers and devices. The engine holds no business logic.
 
 - **Owner:** platform team
 - **Tags:** scope:kernel, type:lib

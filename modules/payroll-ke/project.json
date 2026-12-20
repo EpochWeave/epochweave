@@ -1,8 +1,0 @@
-{
-  "name": "module-payroll-ke",
-  "$schema": "../../node_modules/nx/schemas/project-schema.json",
-  "sourceRoot": "modules/payroll-ke/src",
-  "projectType": "library",
-  "tags": ["scope:module", "type:module", "tier:official"],
-  "targets": { "typecheck": {}, "lint": {}, "test": { "dependsOn": ["kernel-rs:build", "runtime-rules:build"] } }
-}

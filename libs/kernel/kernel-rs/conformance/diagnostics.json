@@ -1,0 +1,292 @@
+{
+  "description": "Models that must be rejected, with words the diagnostic must contain.",
+  "cases": [
+    {
+      "name": "unknown name",
+      "contains": "unknown name \"missing\"",
+      "model": {
+        "elements": [
+          {
+            "kind": "value",
+            "name": "a",
+            "formula": "missing + 1"
+          }
+        ]
+      }
+    },
+    {
+      "name": "money times money",
+      "contains": "money times money",
+      "model": {
+        "inputs": {
+          "p": "money"
+        },
+        "elements": [
+          {
+            "kind": "value",
+            "name": "a",
+            "formula": "p * p"
+          }
+        ]
+      }
+    },
+    {
+      "name": "adding money and a number",
+      "contains": "cannot use + between money and number",
+      "model": {
+        "inputs": {
+          "p": "money"
+        },
+        "elements": [
+          {
+            "kind": "value",
+            "name": "a",
+            "formula": "p + 1"
+          }
+        ]
+      }
+    },
+    {
+      "name": "circular reference",
+      "contains": "circular reference",
+      "model": {
+        "elements": [
+          {
+            "kind": "value",
+            "name": "a",
+            "formula": "b + 1"
+          },
+          {
+            "kind": "value",
+            "name": "b",
+            "formula": "a + 1"
+          }
+        ]
+      }
+    },
+    {
+      "name": "wrong number of arguments",
+      "contains": "ROUND takes 2 to 3 argument(s)",
+      "model": {
+        "elements": [
+          {
+            "kind": "value",
+            "name": "a",
+            "formula": "ROUND(1)"
+          }
+        ]
+      }
+    },
+    {
+      "name": "unknown rounding mode",
+      "contains": "unknown rounding mode",
+      "model": {
+        "elements": [
+          {
+            "kind": "value",
+            "name": "a",
+            "formula": "ROUND(1.5, 1, \"nearest\")"
+          }
+        ]
+      }
+    },
+    {
+      "name": "function used as a value",
+      "contains": "can only be an argument",
+      "model": {
+        "elements": [
+          {
+            "kind": "value",
+            "name": "a",
+            "formula": "x => x"
+          }
+        ]
+      }
+    },
+    {
+      "name": "duplicate name",
+      "contains": "already used",
+      "model": {
+        "elements": [
+          {
+            "kind": "value",
+            "name": "a",
+            "formula": "1"
+          },
+          {
+            "kind": "value",
+            "name": "a",
+            "formula": "2"
+          }
+        ]
+      }
+    },
+    {
+      "name": "function with a built-in name",
+      "contains": "built-in name",
+      "model": {
+        "elements": [
+          {
+            "kind": "function",
+            "name": "sum",
+            "parameters": [],
+            "formula": "1"
+          }
+        ]
+      }
+    },
+    {
+      "name": "keyword as a name",
+      "contains": "built-in name",
+      "model": {
+        "elements": [
+          {
+            "kind": "value",
+            "name": "null",
+            "formula": "1"
+          }
+        ]
+      }
+    },
+    {
+      "name": "table output types disagree",
+      "contains": "output \"x\"",
+      "model": {
+        "elements": [
+          {
+            "kind": "table",
+            "name": "t",
+            "parameters": [],
+            "outputs": [
+              "x"
+            ],
+            "rows": [
+              {
+                "then": {
+                  "x": "1"
+                }
+              },
+              {
+                "then": {
+                  "x": "\"one\""
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "function reads a value",
+      "contains": "not available here",
+      "model": {
+        "elements": [
+          {
+            "kind": "value",
+            "name": "v",
+            "formula": "1"
+          },
+          {
+            "kind": "function",
+            "name": "f",
+            "parameters": [],
+            "formula": "v + 1"
+          }
+        ]
+      }
+    },
+    {
+      "name": "if branches disagree",
+      "contains": "IF gives number",
+      "model": {
+        "elements": [
+          {
+            "kind": "value",
+            "name": "a",
+            "formula": "IF(TRUE, 1, \"x\")"
+          }
+        ]
+      }
+    },
+    {
+      "name": "collection is not an input list",
+      "contains": "not an input list of records",
+      "model": {
+        "elements": [
+          {
+            "kind": "value",
+            "name": "a",
+            "formula": "1",
+            "collection": "rows"
+          }
+        ]
+      }
+    },
+    {
+      "name": "syntax error",
+      "contains": "expected ')'",
+      "model": {
+        "elements": [
+          {
+            "kind": "value",
+            "name": "a",
+            "formula": "ROUND(1, 0.1"
+          }
+        ]
+      }
+    },
+    {
+      "name": "position outside a collection",
+      "contains": "POSITION() only works",
+      "model": {
+        "elements": [
+          {
+            "kind": "value",
+            "name": "a",
+            "formula": "POSITION()"
+          }
+        ]
+      }
+    },
+    {
+      "name": "declared type not met",
+      "contains": "declared as list of record",
+      "model": {
+        "elements": [
+          {
+            "kind": "value",
+            "name": "a",
+            "formula": "1",
+            "type": {
+              "list": {
+                "record": {
+                  "x": "number"
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "unknown field",
+      "contains": "has no field",
+      "model": {
+        "inputs": {
+          "r": {
+            "record": {
+              "x": "number"
+            }
+          }
+        },
+        "elements": [
+          {
+            "kind": "value",
+            "name": "a",
+            "formula": "r.y"
+          }
+        ]
+      }
+    }
+  ]
+}

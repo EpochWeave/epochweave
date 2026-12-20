@@ -1,10 +1,10 @@
 import type { Layer, LayerEntry } from '@ew/shared/contracts';
 import { layerOf } from '@ew/shared/contracts';
-import type { ExpressionBackend } from '@ew/runtime/rules';
+import type { Engine } from '@ew/kernel';
 import { planInstall, type InstallPlan } from '../domain/install-plan';
 import { validateModule, ModuleValidationError } from '../domain/validate-module';
 import { createModuleContext } from './context-factory';
-import type { KernelPort, ModuleContext } from './context';
+import type { ModuleContext } from './context';
 import type { LoadedModule, ModuleSource } from './module-source';
 
 export interface WorkspaceRuntime {
@@ -13,7 +13,7 @@ export interface WorkspaceRuntime {
   /** The layer stack: platform, then modules in dependency order, then the tenant's own layer. */
   readonly layers: readonly Layer[];
   readonly context: ModuleContext;
-  /** A module's server services. Typed by the module's contract package (e.g. @ew/contracts/payroll). */
+  /** A module's server services. Typed by the module's contract package. */
   service<T>(moduleKey: string): T;
   installed(): readonly LoadedModule[];
 }
@@ -21,13 +21,12 @@ export interface WorkspaceRuntime {
 export interface WorkspaceParams {
   tenantId: string;
   source: ModuleSource;
-  /** Module keys the workspace installs, optionally with a range: "payroll", "payroll@^1.0.0". */
+  /** Module keys the workspace installs, optionally with a range: "crm", "crm@^1.0.0". */
   modules: readonly string[];
-  /** The tenant's own metadata: custom objects, fields and rules, and patches to module components. */
+  /** The tenant's own metadata: custom objects, fields and models, and patches to module components. */
   tenantEntries?: readonly LayerEntry[];
   platformEntries?: readonly LayerEntry[];
-  kernel: KernelPort;
-  expressions: ExpressionBackend;
+  engine: Engine;
 }
 
 /**
@@ -51,7 +50,7 @@ export async function installWorkspace(params: WorkspaceParams): Promise<Workspa
     ...loaded.map((m) => layerOf(m.manifest, m.layer)),
     { id: 'tenant', kind: 'tenant', entries: [...(params.tenantEntries ?? [])] },
   ];
-  const context = createModuleContext({ tenantId: params.tenantId, layers, kernel: params.kernel, expressions: params.expressions });
+  const context = createModuleContext({ tenantId: params.tenantId, layers, engine: params.engine });
   const services = new Map<string, unknown>();
   for (const m of loaded) {
     if (m.server) services.set(m.manifest.key, m.server(context));

@@ -2,7 +2,8 @@
  * Public API of @ew/runtime/module-host: loads each workspace's installed modules at runtime from
  * the module registry, validates them, stacks their metadata layers and runs their services.
  */
-export type { ModuleContext, KernelPort, RulesPort, RuleHandle } from './application/context';
+export type { ModuleContext, ModelsPort, ModelHandle } from './application/context';
+export { inForceOn, latestInForce } from './domain/effective';
 export { createModuleContext } from './application/context-factory';
 export type { ModulePackage, LoadedModule, ModuleSource } from './application/module-source';
 export { installWorkspace } from './application/workspace';

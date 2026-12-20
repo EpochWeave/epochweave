@@ -1,0 +1,610 @@
+{
+  "description": "Document whose prices exclude add-on components (taxes, levies, fees). Components are rounded per line; some apply to the net plus earlier components. Ported from the removed kernel document operation; same results.",
+  "inputs": {
+    "lines": {
+      "list": {
+        "record": {
+          "id": "text",
+          "quantity": "number",
+          "unitPrice": "money",
+          "discount": "money",
+          "codes": {
+            "list": "text"
+          }
+        }
+      }
+    },
+    "documentDiscount": "money"
+  },
+  "outputs": [
+    "lines",
+    "subtotal",
+    "componentTotal",
+    "total"
+  ],
+  "elements": [
+    {
+      "kind": "table",
+      "name": "componentRate",
+      "parameters": [
+        {
+          "name": "code",
+          "type": "text"
+        }
+      ],
+      "hitPolicy": "first",
+      "outputs": [
+        "rate",
+        "onEarlier"
+      ],
+      "rows": [
+        {
+          "when": [
+            "\"S\""
+          ],
+          "then": {
+            "rate": "17%",
+            "onEarlier": "FALSE"
+          }
+        },
+        {
+          "when": [
+            "\"L\""
+          ],
+          "then": {
+            "rate": "1.5%",
+            "onEarlier": "FALSE"
+          }
+        },
+        {
+          "when": [
+            "\"E\""
+          ],
+          "then": {
+            "rate": "10%",
+            "onEarlier": "FALSE"
+          }
+        },
+        {
+          "when": [
+            "\"C\""
+          ],
+          "then": {
+            "rate": "17%",
+            "onEarlier": "TRUE"
+          }
+        },
+        {
+          "when": [
+            "\"T\""
+          ],
+          "then": {
+            "rate": "13%",
+            "onEarlier": "FALSE"
+          }
+        },
+        {
+          "when": [
+            "\"Z\""
+          ],
+          "then": {
+            "rate": "0",
+            "onEarlier": "FALSE"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "function",
+      "name": "component",
+      "parameters": [
+        {
+          "name": "code",
+          "type": "text"
+        },
+        {
+          "name": "net",
+          "type": "money"
+        },
+        {
+          "name": "earlier",
+          "type": "money"
+        }
+      ],
+      "formula": "{code: code, base: IF(COALESCE(componentRate(code).onEarlier, FALSE), net + earlier, net), amount: ROUND(IF(COALESCE(componentRate(code).onEarlier, FALSE), net + earlier, net) * COALESCE(componentRate(code).rate, 0), 0.01, \"half-up\")}"
+    },
+    {
+      "kind": "value",
+      "name": "gross",
+      "formula": "quantity * unitPrice",
+      "collection": "lines"
+    },
+    {
+      "kind": "value",
+      "name": "discountShares",
+      "formula": "ALLOCATE(COALESCE(documentDiscount, SUM(lines, x => x.gross) * 0), MAP(lines, x => AMOUNT(x.gross)), 0.01)"
+    },
+    {
+      "kind": "value",
+      "name": "net",
+      "formula": "ROUND(gross, 0.01, \"half-up\") - COALESCE(discount, gross * 0) - AT(discountShares, POSITION())",
+      "collection": "lines"
+    },
+    {
+      "kind": "value",
+      "name": "components",
+      "formula": "REDUCE(codes, [], (acc, code) => APPEND(acc, component(code, net, SUM(acc, t => t.amount))))",
+      "collection": "lines"
+    },
+    {
+      "kind": "value",
+      "name": "componentAmount",
+      "formula": "SUM(components, t => t.amount)",
+      "collection": "lines"
+    },
+    {
+      "kind": "value",
+      "name": "total",
+      "formula": "net + componentAmount",
+      "collection": "lines"
+    },
+    {
+      "kind": "value",
+      "name": "subtotal",
+      "formula": "SUM(lines, x => x.net)"
+    },
+    {
+      "kind": "value",
+      "name": "componentTotal",
+      "formula": "SUM(lines, x => x.componentAmount)"
+    },
+    {
+      "kind": "value",
+      "name": "total",
+      "formula": "subtotal + componentTotal"
+    },
+    {
+      "kind": "check",
+      "name": "discountNotNegative",
+      "collection": "lines",
+      "formula": "ISBLANK(discount) OR AMOUNT(discount) >= 0",
+      "message": "a line discount must not be negative"
+    },
+    {
+      "kind": "check",
+      "name": "knownCodes",
+      "collection": "lines",
+      "formula": "COUNT(codes, c => ISBLANK(componentRate(c))) = 0",
+      "message": "a line uses an unknown component code"
+    },
+    {
+      "kind": "check",
+      "name": "codesOnce",
+      "collection": "lines",
+      "formula": "COUNT(UNIQUE(codes)) = COUNT(codes)",
+      "message": "a component code is listed twice on one line"
+    },
+    {
+      "kind": "check",
+      "name": "totalsAddUp",
+      "formula": "total = SUM(lines, x => x.total)",
+      "message": "the document total must equal the sum of its lines"
+    },
+    {
+      "kind": "example",
+      "name": "two independent components",
+      "input": {
+        "lines": [
+          {
+            "id": "L1",
+            "quantity": "1",
+            "unitPrice": {
+              "amount": "100.00",
+              "currency": "XTS"
+            },
+            "codes": [
+              "S",
+              "L"
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "componentTotal": {
+          "amount": "18.50",
+          "currency": "XTS"
+        },
+        "total": {
+          "amount": "118.50",
+          "currency": "XTS"
+        },
+        "lines": [
+          {
+            "components": [
+              {
+                "code": "S",
+                "base": {
+                  "amount": "100.00",
+                  "currency": "XTS"
+                },
+                "amount": {
+                  "amount": "17.00",
+                  "currency": "XTS"
+                }
+              },
+              {
+                "code": "L",
+                "base": {
+                  "amount": "100.00",
+                  "currency": "XTS"
+                },
+                "amount": {
+                  "amount": "1.50",
+                  "currency": "XTS"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "example",
+      "name": "a component on net plus earlier components",
+      "input": {
+        "lines": [
+          {
+            "id": "L1",
+            "quantity": "1",
+            "unitPrice": {
+              "amount": "100.00",
+              "currency": "XTS"
+            },
+            "codes": [
+              "E",
+              "C"
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "total": {
+          "amount": "128.70",
+          "currency": "XTS"
+        },
+        "lines": [
+          {
+            "components": [
+              {
+                "code": "E",
+                "base": {
+                  "amount": "100.00",
+                  "currency": "XTS"
+                },
+                "amount": {
+                  "amount": "10.00",
+                  "currency": "XTS"
+                }
+              },
+              {
+                "code": "C",
+                "base": {
+                  "amount": "110.00",
+                  "currency": "XTS"
+                },
+                "amount": {
+                  "amount": "18.70",
+                  "currency": "XTS"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "example",
+      "name": "rounded per line: 3 x 3.33 at 17% gives 0.57 each",
+      "input": {
+        "lines": [
+          {
+            "id": "L1",
+            "quantity": "1",
+            "unitPrice": {
+              "amount": "3.33",
+              "currency": "XTS"
+            },
+            "codes": [
+              "S"
+            ]
+          },
+          {
+            "id": "L2",
+            "quantity": "1",
+            "unitPrice": {
+              "amount": "3.33",
+              "currency": "XTS"
+            },
+            "codes": [
+              "S"
+            ]
+          },
+          {
+            "id": "L3",
+            "quantity": "1",
+            "unitPrice": {
+              "amount": "3.33",
+              "currency": "XTS"
+            },
+            "codes": [
+              "S"
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "subtotal": {
+          "amount": "9.99",
+          "currency": "XTS"
+        },
+        "componentTotal": {
+          "amount": "1.71",
+          "currency": "XTS"
+        },
+        "total": {
+          "amount": "11.70",
+          "currency": "XTS"
+        }
+      }
+    },
+    {
+      "kind": "example",
+      "name": "document discount spread by line amount",
+      "input": {
+        "documentDiscount": {
+          "amount": "1.00",
+          "currency": "XTS"
+        },
+        "lines": [
+          {
+            "id": "A",
+            "quantity": "1",
+            "unitPrice": {
+              "amount": "10.00",
+              "currency": "XTS"
+            },
+            "codes": [
+              "S"
+            ]
+          },
+          {
+            "id": "B",
+            "quantity": "1",
+            "unitPrice": {
+              "amount": "20.00",
+              "currency": "XTS"
+            },
+            "codes": [
+              "S"
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "lines": [
+          {
+            "net": {
+              "amount": "9.67",
+              "currency": "XTS"
+            },
+            "componentAmount": {
+              "amount": "1.64",
+              "currency": "XTS"
+            }
+          },
+          {
+            "net": {
+              "amount": "19.33",
+              "currency": "XTS"
+            },
+            "componentAmount": {
+              "amount": "3.29",
+              "currency": "XTS"
+            }
+          }
+        ],
+        "subtotal": {
+          "amount": "29.00",
+          "currency": "XTS"
+        },
+        "componentTotal": {
+          "amount": "4.93",
+          "currency": "XTS"
+        },
+        "total": {
+          "amount": "33.93",
+          "currency": "XTS"
+        }
+      }
+    },
+    {
+      "kind": "example",
+      "name": "exact decimals: 1.5 x 3.33 = 4.995 rounds half-up to 5.00",
+      "input": {
+        "lines": [
+          {
+            "id": "L1",
+            "quantity": "1.5",
+            "unitPrice": {
+              "amount": "3.33",
+              "currency": "XTS"
+            },
+            "codes": [
+              "Z"
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "lines": [
+          {
+            "gross": {
+              "amount": "4.995",
+              "currency": "XTS"
+            },
+            "net": {
+              "amount": "5.00",
+              "currency": "XTS"
+            }
+          }
+        ],
+        "total": {
+          "amount": "5.00",
+          "currency": "XTS"
+        }
+      }
+    },
+    {
+      "kind": "example",
+      "name": "a component on earlier ones listed first has nothing earlier to apply to",
+      "input": {
+        "lines": [
+          {
+            "id": "L1",
+            "quantity": "1",
+            "unitPrice": {
+              "amount": "100.00",
+              "currency": "XTS"
+            },
+            "codes": [
+              "C",
+              "E"
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "lines": [
+          {
+            "components": [
+              {
+                "code": "C",
+                "base": {
+                  "amount": "100.00",
+                  "currency": "XTS"
+                },
+                "amount": {
+                  "amount": "17.00",
+                  "currency": "XTS"
+                }
+              },
+              {
+                "code": "E",
+                "base": {
+                  "amount": "100.00",
+                  "currency": "XTS"
+                },
+                "amount": {
+                  "amount": "10.00",
+                  "currency": "XTS"
+                }
+              }
+            ]
+          }
+        ],
+        "total": {
+          "amount": "127.00",
+          "currency": "XTS"
+        }
+      }
+    },
+    {
+      "kind": "example",
+      "name": "a line without components",
+      "input": {
+        "lines": [
+          {
+            "id": "L1",
+            "quantity": "2",
+            "unitPrice": {
+              "amount": "7.25",
+              "currency": "XTS"
+            },
+            "codes": []
+          }
+        ]
+      },
+      "expect": {
+        "total": {
+          "amount": "14.50",
+          "currency": "XTS"
+        }
+      }
+    },
+    {
+      "kind": "example",
+      "name": "a negative discount is refused",
+      "input": {
+        "lines": [
+          {
+            "id": "L1",
+            "quantity": "1",
+            "unitPrice": {
+              "amount": "10.00",
+              "currency": "XTS"
+            },
+            "discount": {
+              "amount": "-1.00",
+              "currency": "XTS"
+            },
+            "codes": [
+              "S"
+            ]
+          }
+        ]
+      },
+      "error": "must not be negative"
+    },
+    {
+      "kind": "example",
+      "name": "an unknown code is refused",
+      "input": {
+        "lines": [
+          {
+            "id": "L1",
+            "quantity": "1",
+            "unitPrice": {
+              "amount": "10.00",
+              "currency": "XTS"
+            },
+            "codes": [
+              "Q"
+            ]
+          }
+        ]
+      },
+      "error": "unknown component code"
+    },
+    {
+      "kind": "example",
+      "name": "a code listed twice is refused",
+      "input": {
+        "lines": [
+          {
+            "id": "L1",
+            "quantity": "1",
+            "unitPrice": {
+              "amount": "10.00",
+              "currency": "XTS"
+            },
+            "codes": [
+              "S",
+              "S"
+            ]
+          }
+        ]
+      },
+      "error": "listed twice"
+    }
+  ]
+}

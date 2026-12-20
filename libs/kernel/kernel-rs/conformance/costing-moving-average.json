@@ -1,0 +1,130 @@
+{
+  "description": "Moving-average costing: issues at the running average, rounded; the issue that empties stock takes the exact remaining value.",
+  "inputs": {
+    "movements": {
+      "list": {
+        "record": {
+          "kind": "text",
+          "quantity": "number",
+          "unitCost": "money"
+        }
+      }
+    }
+  },
+  "outputs": [
+    "issueCosts",
+    "remaining",
+    "remainingValue"
+  ],
+  "elements": [
+    {
+      "kind": "value",
+      "name": "ledger",
+      "formula": "REDUCE(movements, {qty: 0, value: MONEY(0, \"XTS\"), issues: []}, (acc, m) => IF(m.kind = \"in\", {qty: acc.qty + m.quantity, value: acc.value + m.unitCost * m.quantity, issues: acc.issues}, IF(m.quantity > acc.qty, ERROR(\"not enough stock\"), {qty: acc.qty - m.quantity, value: acc.value - issueCost(acc.qty, acc.value, m.quantity), issues: APPEND(acc.issues, issueCost(acc.qty, acc.value, m.quantity))})))"
+    },
+    {
+      "kind": "function",
+      "name": "issueCost",
+      "parameters": [
+        {
+          "name": "onHand",
+          "type": "number"
+        },
+        {
+          "name": "value",
+          "type": "money"
+        },
+        {
+          "name": "quantity",
+          "type": "number"
+        }
+      ],
+      "formula": "IF(quantity = onHand, value, ROUND(value * quantity / onHand, 0.01, \"half-up\"))"
+    },
+    {
+      "kind": "value",
+      "name": "issueCosts",
+      "formula": "ledger.issues"
+    },
+    {
+      "kind": "value",
+      "name": "remaining",
+      "formula": "ledger.qty"
+    },
+    {
+      "kind": "value",
+      "name": "remainingValue",
+      "formula": "ledger.value"
+    },
+    {
+      "kind": "example",
+      "name": "the last issue takes the exact remaining value",
+      "input": {
+        "movements": [
+          {
+            "kind": "in",
+            "quantity": "3",
+            "unitCost": {
+              "amount": "10.00",
+              "currency": "XTS"
+            }
+          },
+          {
+            "kind": "out",
+            "quantity": "1"
+          },
+          {
+            "kind": "in",
+            "quantity": "3",
+            "unitCost": {
+              "amount": "11.00",
+              "currency": "XTS"
+            }
+          },
+          {
+            "kind": "out",
+            "quantity": "2"
+          },
+          {
+            "kind": "out",
+            "quantity": "3"
+          }
+        ]
+      },
+      "expect": {
+        "issueCosts": [
+          {
+            "amount": "10.00",
+            "currency": "XTS"
+          },
+          {
+            "amount": "21.20",
+            "currency": "XTS"
+          },
+          {
+            "amount": "31.80",
+            "currency": "XTS"
+          }
+        ],
+        "remaining": "0",
+        "remainingValue": {
+          "amount": "0",
+          "currency": "XTS"
+        }
+      }
+    },
+    {
+      "kind": "example",
+      "name": "issuing without stock is refused",
+      "input": {
+        "movements": [
+          {
+            "kind": "out",
+            "quantity": "1"
+          }
+        ]
+      },
+      "error": "not enough stock"
+    }
+  ]
+}

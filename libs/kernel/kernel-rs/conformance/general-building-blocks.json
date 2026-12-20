@@ -1,0 +1,147 @@
+{
+  "description": "Generic blocks that statutory deductions, commissions and price adjustments are built from: bands, caps, minimums, ordered adjustments, proration.",
+  "inputs": {
+    "amount": "money",
+    "pay": "money",
+    "base": "money",
+    "start": "date",
+    "end": "date"
+  },
+  "elements": [
+    {
+      "kind": "value",
+      "name": "tiered",
+      "formula": "ROUND(BANDS(amount, [MONEY(10000, \"XTS\"), MONEY(20000, \"XTS\"), NULL], [5%, 7.5%, 10%]), 0.01)"
+    },
+    {
+      "kind": "value",
+      "name": "portions",
+      "formula": "SPLITBANDS(amount, [MONEY(10000, \"XTS\"), MONEY(20000, \"XTS\"), NULL])"
+    },
+    {
+      "kind": "value",
+      "name": "cappedShare",
+      "formula": "ROUND(CLAMP(pay - MONEY(10000, \"XTS\"), MONEY(0, \"XTS\"), MONEY(40000, \"XTS\")) * 6%, 0.01)"
+    },
+    {
+      "kind": "value",
+      "name": "withMinimum",
+      "formula": "MAX(ROUND(pay * 2.75%, 0.01), MONEY(300, \"XTS\"))"
+    },
+    {
+      "kind": "value",
+      "name": "adjusted",
+      "formula": "MAX(ROUND(MAX(base * 1.1 - MONEY(5, \"XTS\"), base * 0) * 0.9, 0.01, \"down\"), base * 0)"
+    },
+    {
+      "kind": "value",
+      "name": "prorated",
+      "formula": "ROUND(PRORATE(pay, DAYS(start, end) + 1, DAY(EOMONTH(start, 0))), 0.01)"
+    },
+    {
+      "kind": "value",
+      "name": "periodDays",
+      "formula": "DAYS(start, end) + 1"
+    },
+    {
+      "kind": "example",
+      "name": "three bands, part of the pay outside a capped range, proration across a leap February",
+      "input": {
+        "amount": {
+          "amount": "25000",
+          "currency": "XTS"
+        },
+        "pay": {
+          "amount": "31000",
+          "currency": "XTS"
+        },
+        "base": {
+          "amount": "100",
+          "currency": "XTS"
+        },
+        "start": "2024-02-01",
+        "end": "2024-02-10"
+      },
+      "expect": {
+        "tiered": {
+          "amount": "1750.00",
+          "currency": "XTS"
+        },
+        "portions": [
+          {
+            "amount": "10000",
+            "currency": "XTS"
+          },
+          {
+            "amount": "10000",
+            "currency": "XTS"
+          },
+          {
+            "amount": "5000",
+            "currency": "XTS"
+          }
+        ],
+        "cappedShare": {
+          "amount": "1260.00",
+          "currency": "XTS"
+        },
+        "withMinimum": {
+          "amount": "852.50",
+          "currency": "XTS"
+        },
+        "adjusted": {
+          "amount": "94.50",
+          "currency": "XTS"
+        },
+        "prorated": {
+          "amount": "10689.66",
+          "currency": "XTS"
+        },
+        "periodDays": "10"
+      }
+    },
+    {
+      "kind": "example",
+      "name": "amount inside the first band; cap reached; minimum applies",
+      "input": {
+        "amount": {
+          "amount": "5000",
+          "currency": "XTS"
+        },
+        "pay": {
+          "amount": "9000",
+          "currency": "XTS"
+        },
+        "base": {
+          "amount": "1",
+          "currency": "XTS"
+        },
+        "start": "2025-03-01",
+        "end": "2025-03-31"
+      },
+      "expect": {
+        "tiered": {
+          "amount": "250.00",
+          "currency": "XTS"
+        },
+        "cappedShare": {
+          "amount": "0.00",
+          "currency": "XTS"
+        },
+        "withMinimum": {
+          "amount": "300",
+          "currency": "XTS"
+        },
+        "adjusted": {
+          "amount": "0.00",
+          "currency": "XTS"
+        },
+        "prorated": {
+          "amount": "9000.00",
+          "currency": "XTS"
+        },
+        "periodDays": "31"
+      }
+    }
+  ]
+}

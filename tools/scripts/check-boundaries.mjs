@@ -24,14 +24,14 @@ const cases = [
   },
   {
     name: 'a module must not reach platform internals',
-    dir: 'modules/payroll/src',
+    dir: 'modules/fixture-calc/src',
     code: "import * as forbidden from '@ew/platform/layering';\nexport const probe = forbidden;\n",
     rule: '@nx/enforce-module-boundaries',
   },
   {
     name: 'nothing imports a module',
     dir: 'libs/platform/metadata/src/application',
-    code: "import * as forbidden from '../../../../../modules/payroll/src/module';\nexport const probe = forbidden;\n",
+    code: "import * as forbidden from '../../../../../modules/fixture-calc/src/module';\nexport const probe = forbidden;\n",
     rule: 'no-restricted-imports',
   },
   {

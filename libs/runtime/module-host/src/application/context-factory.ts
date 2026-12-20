@@ -1,53 +1,47 @@
 import type { Layer } from '@ew/shared/contracts';
-import { rulePropsSchema } from '@ew/shared/contracts';
+import { modelPropsSchema } from '@ew/shared/contracts';
 import { resolveLayers } from '@ew/platform/layering';
-import {
-  describeDecision,
-  evaluateDecision,
-  parseDecisionModel,
-  rulesInForce,
-  versionInForce,
-  type DecisionModel,
-  type ExpressionBackend,
-} from '@ew/runtime/rules';
-import type { KernelPort, ModuleContext, RuleHandle, RulesPort } from './context';
+import type { Engine, ModelDefinition, ModelElement } from '@ew/kernel';
+import { inForceOn, latestInForce } from '../domain/effective';
+import type { ModelHandle, ModelsPort, ModuleContext } from './context';
 
 /**
  * Build the context a module runs with, from the workspace's resolved layer stack.
  * The platform's module host uses this; module tests use it through the real install path.
  */
-export function createModuleContext(params: {
-  tenantId: string;
-  layers: readonly Layer[];
-  kernel: KernelPort;
-  expressions: ExpressionBackend;
-}): ModuleContext {
+export function createModuleContext(params: { tenantId: string; layers: readonly Layer[]; engine: Engine }): ModuleContext {
   const { components } = resolveLayers(params.layers);
-  const handles: RuleHandle[] = [];
+  const handles: ModelHandle[] = [];
   for (const c of components.values()) {
-    if (c.type !== 'rule') continue;
-    const parsed = rulePropsSchema.safeParse(c.props);
-    if (!parsed.success) continue; // invalid rules never get this far: the change pipeline rejects them
+    if (c.type !== 'model') continue;
+    const parsed = modelPropsSchema.safeParse(c.props);
+    if (!parsed.success) continue; // invalid models never get this far: the change pipeline rejects them
     const props = parsed.data;
     if (props.enabled === false) continue;
-    let model: DecisionModel | undefined;
-    const getModel = (): DecisionModel => (model ??= parseDecisionModel(props.decision));
+    const definition: ModelDefinition = {
+      ...(props.outputs ? { outputs: props.outputs } : {}),
+      elements: props.elements as unknown as ModelElement[],
+    };
     handles.push({
       id: c.id,
       name: props.name,
       group: props.group,
-      kind: props.kind,
+      purpose: props.purpose,
       effectiveFrom: props.effectiveFrom,
       effectiveTo: props.effectiveTo,
       definedBy: c.definedBy,
-      evaluate: (input) => evaluateDecision(getModel(), input, params.expressions).result,
-      describe: () => describeDecision(getModel()),
+      layers: params.layers.filter((l) => l.entries.some((e) => e.id === c.id)).map((l) => l.id),
+      definition,
+      inputNames: definition.elements.filter((e) => e.kind === 'input').map((e) => e.name),
+      evaluate: (input, options) => params.engine.evaluate(definition, input, options),
+      test: () => params.engine.test(definition),
     });
   }
-  const rules: RulesPort = {
-    inForce: (group, date) => rulesInForce(handles, group, date),
-    versionInForce: (group, date) => versionInForce(handles, group, date),
+  const inGroup = (group: string): ModelHandle[] => handles.filter((h) => h.group === group);
+  const models: ModelsPort = {
+    inForce: (group, date) => inForceOn(inGroup(group), date),
+    versionInForce: (group, date) => latestInForce(inGroup(group), date),
     byId: (id) => handles.find((h) => h.id === id),
   };
-  return { tenantId: params.tenantId, kernel: params.kernel, rules };
+  return { tenantId: params.tenantId, models };
 }

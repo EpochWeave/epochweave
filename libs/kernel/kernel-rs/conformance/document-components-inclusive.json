@@ -1,0 +1,273 @@
+{
+  "description": "Document whose prices include the components. The exact net is gross / (1 + combined rate); each component is rounded and the net is what remains. Ported from the removed kernel operation; same results.",
+  "inputs": {
+    "lines": {
+      "list": {
+        "record": {
+          "id": "text",
+          "quantity": "number",
+          "unitPrice": "money",
+          "discount": "money",
+          "codes": {
+            "list": "text"
+          }
+        }
+      }
+    }
+  },
+  "outputs": [
+    "lines",
+    "total",
+    "componentTotal"
+  ],
+  "elements": [
+    {
+      "kind": "table",
+      "name": "componentRate",
+      "parameters": [
+        {
+          "name": "code",
+          "type": "text"
+        }
+      ],
+      "hitPolicy": "first",
+      "outputs": [
+        "rate",
+        "onEarlier"
+      ],
+      "rows": [
+        {
+          "when": [
+            "\"S\""
+          ],
+          "then": {
+            "rate": "17%",
+            "onEarlier": "FALSE"
+          }
+        },
+        {
+          "when": [
+            "\"L\""
+          ],
+          "then": {
+            "rate": "1.5%",
+            "onEarlier": "FALSE"
+          }
+        },
+        {
+          "when": [
+            "\"E\""
+          ],
+          "then": {
+            "rate": "10%",
+            "onEarlier": "FALSE"
+          }
+        },
+        {
+          "when": [
+            "\"C\""
+          ],
+          "then": {
+            "rate": "17%",
+            "onEarlier": "TRUE"
+          }
+        },
+        {
+          "when": [
+            "\"T\""
+          ],
+          "then": {
+            "rate": "13%",
+            "onEarlier": "FALSE"
+          }
+        },
+        {
+          "when": [
+            "\"Z\""
+          ],
+          "then": {
+            "rate": "0",
+            "onEarlier": "FALSE"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "value",
+      "name": "gross",
+      "formula": "quantity * unitPrice",
+      "collection": "lines"
+    },
+    {
+      "kind": "value",
+      "name": "factors",
+      "formula": "REDUCE(codes, [], (acc, code) => APPEND(acc, COALESCE(componentRate(code).rate, 0) * IF(COALESCE(componentRate(code).onEarlier, FALSE), 1 + SUM(acc), 1)))",
+      "collection": "lines"
+    },
+    {
+      "kind": "value",
+      "name": "exactNet",
+      "formula": "gross / (1 + SUM(factors))",
+      "collection": "lines"
+    },
+    {
+      "kind": "value",
+      "name": "amounts",
+      "formula": "MAP(factors, f => ROUND(exactNet * f, 0.01, \"half-up\"))",
+      "collection": "lines"
+    },
+    {
+      "kind": "value",
+      "name": "net",
+      "formula": "gross - SUM(amounts)",
+      "collection": "lines"
+    },
+    {
+      "kind": "value",
+      "name": "componentAmount",
+      "formula": "SUM(amounts)",
+      "collection": "lines"
+    },
+    {
+      "kind": "value",
+      "name": "total",
+      "formula": "SUM(lines, x => x.gross)"
+    },
+    {
+      "kind": "value",
+      "name": "componentTotal",
+      "formula": "SUM(lines, x => x.componentAmount)"
+    },
+    {
+      "kind": "check",
+      "name": "knownCodes",
+      "collection": "lines",
+      "formula": "COUNT(codes, c => ISBLANK(componentRate(c))) = 0",
+      "message": "a line uses an unknown component code"
+    },
+    {
+      "kind": "check",
+      "name": "codesOnce",
+      "collection": "lines",
+      "formula": "COUNT(UNIQUE(codes)) = COUNT(codes)",
+      "message": "a component code is listed twice on one line"
+    },
+    {
+      "kind": "check",
+      "name": "netNotNegative",
+      "collection": "lines",
+      "formula": "AMOUNT(net) >= 0 OR AMOUNT(gross) < 0",
+      "message": "rounding made the net negative"
+    },
+    {
+      "kind": "example",
+      "name": "2 x 1130.00 at 13% splits exactly",
+      "input": {
+        "lines": [
+          {
+            "id": "L1",
+            "quantity": "2",
+            "unitPrice": {
+              "amount": "1130.00",
+              "currency": "XTS"
+            },
+            "codes": [
+              "T"
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "lines": [
+          {
+            "net": {
+              "amount": "2000.00",
+              "currency": "XTS"
+            },
+            "componentAmount": {
+              "amount": "260.00",
+              "currency": "XTS"
+            }
+          }
+        ],
+        "total": {
+          "amount": "2260.00",
+          "currency": "XTS"
+        }
+      }
+    },
+    {
+      "kind": "example",
+      "name": "components applied on earlier ones, split from 128.70",
+      "input": {
+        "lines": [
+          {
+            "id": "L1",
+            "quantity": "1",
+            "unitPrice": {
+              "amount": "128.70",
+              "currency": "XTS"
+            },
+            "codes": [
+              "E",
+              "C"
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "lines": [
+          {
+            "net": {
+              "amount": "100.00",
+              "currency": "XTS"
+            },
+            "amounts": [
+              {
+                "amount": "10.00",
+                "currency": "XTS"
+              },
+              {
+                "amount": "18.70",
+                "currency": "XTS"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "example",
+      "name": "a small amount: 0.05 at 17%",
+      "input": {
+        "lines": [
+          {
+            "id": "L1",
+            "quantity": "1",
+            "unitPrice": {
+              "amount": "0.05",
+              "currency": "XTS"
+            },
+            "codes": [
+              "S"
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "lines": [
+          {
+            "net": {
+              "amount": "0.04",
+              "currency": "XTS"
+            },
+            "componentAmount": {
+              "amount": "0.01",
+              "currency": "XTS"
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

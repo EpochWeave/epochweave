@@ -5,5 +5,4 @@ onlyBuiltDependencies:
   - nx
   - "@nx/*"
   - "@node-rs/argon2"
-  - "@gorules/zen-engine"
   - "@swc/core"
