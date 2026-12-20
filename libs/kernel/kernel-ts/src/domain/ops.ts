@@ -16,16 +16,26 @@ export interface Rounding {
 
 export interface TaxCategory {
   code: string;
+  /** Basis points, 0..=1_000_000. */
   rateBp: number;
+  /** Charged on the line net plus the components listed before it on the same line. */
+  compound?: boolean;
 }
+
+/** Round tax per line and component, or once per tax code for the whole document. */
+export type TaxRoundingLevel = 'line' | 'document';
 
 export interface DocumentLineInput {
   id: string;
   /** Thousandths: "1500" = 1.5. */
   quantity: IntString;
   unitPrice: IntString;
-  taxCode: string;
+  /** One tax code. Give exactly one of `taxCode` or `taxCodes`. */
+  taxCode?: string;
+  /** Tax components in order (1 to 8). */
+  taxCodes?: string[];
   discountBp?: number;
+  /** Never negative. */
   discountAmount?: IntString;
 }
 
@@ -35,7 +45,19 @@ export interface DocumentInput {
   lines: DocumentLineInput[];
   taxCategories: TaxCategory[];
   documentDiscount?: IntString;
+  /** Rounding for tax. */
   rounding?: Rounding;
+  /** Rounding for line amounts and percentage discounts. Defaults to `rounding`. */
+  amountRounding?: Rounding;
+  taxRoundingLevel?: TaxRoundingLevel;
+}
+
+export interface DocumentLineTax {
+  code: string;
+  rateBp: number;
+  /** Amount this component was charged on. */
+  base: IntString;
+  tax: IntString;
 }
 
 export interface DocumentLineResult {
@@ -45,7 +67,7 @@ export interface DocumentLineResult {
   net: IntString;
   tax: IntString;
   total: IntString;
-  taxCode: string;
+  taxes: DocumentLineTax[];
 }
 
 export interface DocumentResult {
@@ -67,7 +89,8 @@ export interface PriceEntry {
   validTo?: string;
 }
 
-export type StockMovement = { kind: 'receipt'; id: string; quantity: IntString; unitCost: IntString } | { kind: 'issue'; id: string; quantity: IntString };
+export type StockMovement =
+  { kind: 'receipt'; id: string; quantity: IntString; unitCost: IntString } | { kind: 'issue'; id: string; quantity: IntString };
 
 export interface StockLayer {
   quantity: IntString;
@@ -97,7 +120,12 @@ export interface KernelOps {
   };
   'stock.cost': {
     input: { method: 'fifo' | 'average'; opening?: StockLayer[]; movements: StockMovement[]; allowNegative?: boolean; rounding?: Rounding };
-    output: { movements: { id: string; quantity: IntString; value: IntString }[]; layers: StockLayer[]; quantityOnHand: IntString; inventoryValue: IntString };
+    output: {
+      movements: { id: string; quantity: IntString; value: IntString }[];
+      layers: StockLayer[];
+      quantityOnHand: IntString;
+      inventoryValue: IntString;
+    };
   };
   'money.allocate': { input: { total: IntString; weights: IntString[] }; output: IntString[] };
   'bands.progressive': {
@@ -140,4 +168,4 @@ export const KERNEL_OPS: readonly KernelOp[] = [
 ];
 
 /** Kernel ABI version this binding was written for. */
-export const KERNEL_ABI = 1;
+export const KERNEL_ABI = 2;

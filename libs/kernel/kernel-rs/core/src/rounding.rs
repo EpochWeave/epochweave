@@ -58,7 +58,7 @@ impl Rounding {
     pub fn div(&self, numerator: i128, denominator: i128) -> Result<i128, KernelError> {
         let inc = self.increment_value()?;
         let d = mul(denominator, inc)?;
-        Ok(mul(round_div(numerator, d, self.mode)?, inc)?)
+        mul(round_div(numerator, d, self.mode)?, inc)
     }
 
     /// Round an integer amount to the increment.

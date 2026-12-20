@@ -46,30 +46,38 @@ describe('kernel parity (WP-12 acceptance): golden vectors give identical result
     const line = fc.record({
       quantity: fc.integer({ min: 1, max: 1_000_000 }).map(String),
       unitPrice: fc.integer({ min: 0, max: 50_000_000 }).map(String),
-      taxCode: fc.constantFrom('S', 'R', 'Z'),
+      taxCodes: fc.subarray(['S', 'R', 'C', 'Z'], { minLength: 1, maxLength: 3 }),
       discountBp: fc.option(fc.integer({ min: 0, max: 10_000 }), { nil: undefined }),
     });
     await fc.assert(
-      fc.property(fc.array(line, { minLength: 1, maxLength: 8 }), fc.boolean(), fc.constantFrom('halfUp', 'halfEven', 'down'), (lines, inclusive, mode) => {
-        const input = {
-          currency: 'XTS',
-          pricesIncludeTax: inclusive,
-          rounding: { mode },
-          taxCategories: [
-            { code: 'S', rateBp: 1300 },
-            { code: 'R', rateBp: 700 },
-            { code: 'Z', rateBp: 0 },
-          ],
-          lines: lines.map((l, i) => ({ id: `L${i}`, ...l })),
-        };
-        const a = new Kernel(native).raw('document.compute', input);
-        const b = new Kernel(wasm).raw('document.compute', input);
-        expect(a).toEqual(b);
-        const res = new Kernel(wasm).call('document.compute', input);
-        const sum = res.lines.reduce((acc, l) => acc + BigInt(l.total), 0n);
-        expect(BigInt(res.total)).toBe(sum);
-        for (const l of res.lines) expect(BigInt(l.net) + BigInt(l.tax)).toBe(BigInt(l.total));
-      }),
+      fc.property(
+        fc.array(line, { minLength: 1, maxLength: 8 }),
+        fc.boolean(),
+        fc.constantFrom('halfUp', 'halfEven', 'down'),
+        fc.constantFrom('line', 'document'),
+        (lines, inclusive, mode, taxRoundingLevel) => {
+          const input = {
+            currency: 'XTS',
+            pricesIncludeTax: inclusive,
+            rounding: { mode },
+            taxRoundingLevel,
+            taxCategories: [
+              { code: 'S', rateBp: 1300 },
+              { code: 'R', rateBp: 700 },
+              { code: 'C', rateBp: 1000, compound: true },
+              { code: 'Z', rateBp: 0 },
+            ],
+            lines: lines.map((l, i) => ({ id: `L${i}`, ...l })),
+          };
+          const a = new Kernel(native).raw('document.compute', input);
+          const b = new Kernel(wasm).raw('document.compute', input);
+          expect(a).toEqual(b);
+          const res = new Kernel(wasm).call('document.compute', input);
+          const sum = res.lines.reduce((acc, l) => acc + BigInt(l.total), 0n);
+          expect(BigInt(res.total)).toBe(sum);
+          for (const l of res.lines) expect(BigInt(l.net) + BigInt(l.tax)).toBe(BigInt(l.total));
+        },
+      ),
       { numRuns: 300 },
     );
   });

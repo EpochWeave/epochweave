@@ -13,6 +13,7 @@
 pub mod num;
 pub mod pricing;
 pub mod primitives;
+pub mod rational;
 pub mod rounding;
 pub mod stock;
 pub mod tax;
@@ -20,7 +21,7 @@ pub mod tax;
 use serde::Serialize;
 
 /// Kernel ABI version. Bump on any change to an operation's input or output shape.
-pub const ABI_VERSION: u32 = 1;
+pub const ABI_VERSION: u32 = 2;
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
 pub struct KernelError {
