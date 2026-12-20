@@ -6,10 +6,10 @@
       "id": "WP-01",
       "title": "Repo scaffold: pnpm + Nx, tags and boundary rules, strict TypeScript, generators, CI, license allowlist, provenance check",
       "deps": [],
-      "status": "partial",
+      "status": "done",
       "review": "pending",
-      "test": "pnpm gates && pnpm check:licenses",
-      "notes": "Done: monorepo, tags + boundary rules (incl. no imports from modules/), generators, licence check. Generator tests done. Missing: CI workflow, provenance check, check:boundaries negative test."
+      "test": "pnpm gates && pnpm check",
+      "notes": "Done: monorepo, tags + boundary rules (incl. no imports from modules/), generators, licence check, CI workflow (.github/workflows/ci.yml), check:boundaries negative test, provenance check (winnowing; one allowlisted UUIDv7 false positive pending review). Wildcard dependency versions pinned; unused @extism/extism rc and @gorules/zen-engine-wasm removed. CI has not run yet: confirm the first run is green."
     },
     {
       "id": "WP-02",
@@ -103,7 +103,7 @@
       "status": "done",
       "review": "pending",
       "test": "pnpm nx test kernel-ts && pnpm check:kernel-purity",
-      "notes": "Generic primitives only (ADR 0006); payroll.rs removed. Golden vectors identical on native and WASM."
+      "notes": "Generic primitives only (ADR 0006); payroll.rs removed. Golden vectors identical on native and WASM. ABI 2 (2026-12-20): fixed negative discount, caller rounding for amounts and discounts, rate range check; added several tax components per line, compound tax, document-level tax rounding with exact apportionment (rational.rs), proptest properties. Money change: needs owner approval before merge."
     },
     {
       "id": "WP-13",

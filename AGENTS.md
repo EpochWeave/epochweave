@@ -135,6 +135,11 @@ taxable pay, bands, reliefs), never its numbers. See docs/adr/0006-kernel-primit
 4. No spec in specs/WP-NN.md? Write it (and an ADR if needed), mark the package's
    `review` as `pending`, and continue (standing owner decision, 2026-12-20:
    proceed and flag for later human review instead of stopping).
+5. Sensitive areas: money and the kernel (tax, pricing, ledger, stock, billing, payroll),
+   permissions, tenant isolation, the layering and change pipeline, and the Wasm sandbox.
+   Work on them may continue, but list every such change under "Needs human approval"
+   in progress.md, mark the package's `review` as `pending`, and never merge it to `main`
+   until the owner approves (see "Never").
 
 ## While working
 - Write the acceptance tests from the spec first, then implement.
@@ -175,9 +180,15 @@ taxable pay, bands, reliefs), never its numbers. See docs/adr/0006-kernel-primit
 - Only what changed: `pnpm nx affected -t lint test`
 - Kernel build and parity: `pnpm kernel:build`, then `pnpm nx test kernel-ts` (the test target builds first)
 - Rules WASM build: `pnpm nx build runtime-rules`
-- Checks: `pnpm check` runs `pnpm check:licenses` and `pnpm check:kernel-purity`
+- Checks: `pnpm check` runs `check:licenses`, `check:kernel-purity`, `check:boundaries`
+  (proves forbidden imports are rejected) and `check:provenance` (clean-room fingerprint
+  comparison; needs `TWENTY_SRC`, otherwise skipped locally; `--self-test` checks the detector).
+  Reviewed false positives go in tools/provenance/allowlist.json with a reason and human review.
+- CI: .github/workflows/ci.yml runs every gate on each push and PR, builds the native and WASM
+  kernel and rules, so native/WASM parity is always proven there, and runs provenance against
+  the reference codebase. The kernel lint target also runs `cargo clippy -- -D warnings`.
 - Module tests (real install path): `pnpm nx test module-payroll-ke`
 - Rust toolchain: rustup stable, target wasm32-unknown-unknown, wasm-bindgen-cli 0.2.130. On
   Windows (gnu target) the kernel build generates a Node import library; see docs/adr/0005-rust-kernel-build.md.
 - Added with their work packages (not present yet): `pnpm db:migrate`, `pnpm nx serve api|worker|web`,
-  `pnpm check:boundaries`, `pnpm check:provenance`, `pnpm check:parity`, `pnpm nx run evals:run`.
+  `pnpm check:parity`, `pnpm nx run evals:run`.

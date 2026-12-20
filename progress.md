@@ -1,13 +1,31 @@
 # Progress
 
-Last updated: 2026-12-20. Branch: `build/walking-skeleton` (not pushed).
+Last updated: 2026-12-20. Branch: `build/walking-skeleton` (pushed).
 Status of every package, with notes: [work-packages.json](work-packages.json).
 
-## Stopped here for review
+## Latest session (2026-12-20, Claude took over the branch)
 
-The last owner instruction ("where logic lives") ends with "update progress.md and stop for
-review". This session stops here. Please review the items under "Pending human review" before the
-build continues.
+Review fixes, committed separately:
+1. Kernel (ABI 1 -> 2, money: needs owner approval before merge).
+   - Bugs fixed: negative discount amounts were accepted; line amounts and percentage discounts
+     ignored the caller's rounding; tax rates had no range check.
+   - Added: several tax codes per line (`taxCodes`), compound tax, an optional `amountRounding`,
+     document-level tax rounding (`taxRoundingLevel: "document"`), with exact rational maths
+     and largest-remainder apportionment so lines always sum to the document total.
+   - Output change: each line returns `taxes[]` (code, rate, base, tax) instead of `taxCode`.
+   - Proof: 10 new hand-calculated golden vectors (21 total), Rust proptest properties
+     (2,000 cases), wider native/WASM parity property. Clippy -D warnings clean.
+2. WP-01 finished: CI workflow, `pnpm check:boundaries`, `pnpm check:provenance`.
+   The provenance check ran against the reference codebase: 129 of our files vs 45,287, one
+   match at the threshold (`libs/shared/utils/src/domain/ids.ts`, RFC 9562 UUIDv7 bit layout),
+   allowlisted with a reason, pending review.
+3. Dependencies: wildcard versions pinned to the versions in use; unused `@extism/extism`
+   (release candidate) and `@gorules/zen-engine-wasm` removed (the WASM-sandbox package adds a
+   stable Extism when it needs it).
+4. AGENTS.md: sensitive-area rule (step 5 of "Start of every session") and updated Commands.
+
+Not verified locally: the WASM builds (the wasm32 target could not be downloaded in that
+environment), so native/WASM parity is proven by the first CI run. Confirm it is green.
 
 ## Done
 
@@ -49,6 +67,8 @@ and pass any attributes (grade, department, ...) that their rules read. Tests co
 3. Valkey instead of Redis and no MinIO (licences, ADR 0002).
 
 ## Pending human review
+- Needs human approval (money): kernel ABI 2 tax changes, commit "Kernel: fix document tax bugs...".
+- Provenance allowlist entry for `ids.ts` (tools/provenance/allowlist.json).
 - ADRs 0001 to 0008 (docs/adr/).
 - WP-21 payroll results (money: AGENTS.md requires human approval) and the 2025-02 Kenyan values in
   `modules/payroll-ke/src/rules/statutory.ts` (bands, NSSF 6% with 8,000/72,000 limits, SHIF 2.75%
@@ -57,7 +77,7 @@ and pass any attributes (grade, department, ...) that their rules read. Tests co
 - WP-03 stays deferred until a lawyer reviews the clean-room process.
 
 ## Next (in order, once reviewed)
-1. WP-01 remainder: CI workflow, `check:boundaries` negative test, provenance check.
+1. Confirm the first CI run is green (including WASM parity and provenance).
 2. WP-04 identity, WP-07 tenancy + data layer (RLS isolation tests), WP-06 change pipeline.
 3. WP-10 events, WP-08 commands + API generation, WP-09 authz.
 4. WP-11 remainder: validation at save; WP-16 remainder: persisted installs, upgrade, uninstall.
@@ -67,8 +87,9 @@ and pass any attributes (grade, department, ...) that their rules read. Tests co
 - The dev registry loads module TypeScript through Vite (tests) or a TS loader; production needs a
   bundle-sign-publish step (WP-16/WP-27).
 - PowerSync sync rules (`infra/powersync/sync-rules.yaml`) reference tables that WP-07 will create.
-- Windows kernel build needs llvm-mingw for the Node import library (ADR 0005). Linux CI has not run
-  yet (no CI workflow).
+- Windows kernel build needs llvm-mingw for the Node import library (ADR 0005).
+- Existing Rust code does not follow any rustfmt config, so `cargo fmt --check` is not a gate yet.
+  Format the kernel once (one commit, no logic changes) and then add it to CI.
 
 ## Environment notes
 - Rust via rustup (stable, windows-gnu host), target wasm32-unknown-unknown, wasm-bindgen-cli

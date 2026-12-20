@@ -8,15 +8,9 @@ importers:
 
   .:
     dependencies:
-      '@extism/extism':
-        specifier: 2.0.0-rc13
-        version: 2.0.0-rc13
       '@gorules/zen-engine':
         specifier: ^2.1.12
         version: 2.1.12
-      '@gorules/zen-engine-wasm':
-        specifier: ^0.23.1
-        version: 0.23.1
       '@modelcontextprotocol/sdk':
         specifier: ^1.32.3
         version: 1.32.3(zod@4.6.7)
@@ -36,28 +30,28 @@ importers:
         specifier: ^0.9.8
         version: 0.9.8
       '@opentelemetry/api':
-        specifier: '*'
+        specifier: ^1.10.0
         version: 1.10.0
       '@radix-ui/react-dialog':
-        specifier: '*'
+        specifier: ^1.3.6
         version: 1.3.6(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@radix-ui/react-dropdown-menu':
-        specifier: '*'
+        specifier: ^2.3.1
         version: 2.3.1(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@radix-ui/react-label':
-        specifier: '*'
+        specifier: ^2.1.21
         version: 2.1.21(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@radix-ui/react-select':
-        specifier: '*'
+        specifier: ^2.5.1
         version: 2.5.1(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@radix-ui/react-slot':
-        specifier: '*'
+        specifier: ^1.5.4
         version: 1.5.4(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@radix-ui/react-tabs':
-        specifier: '*'
+        specifier: ^1.2.6
         version: 1.2.6(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@radix-ui/react-tooltip':
-        specifier: '*'
+        specifier: ^1.5.1
         version: 1.5.1(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@restatedev/restate-sdk':
         specifier: ^1.19.1
@@ -66,10 +60,10 @@ importers:
         specifier: ^1.19.1
         version: 1.19.1
       class-variance-authority:
-        specifier: '*'
+        specifier: ^0.7.1
         version: 0.7.1
       clsx:
-        specifier: '*'
+        specifier: ^2.1.1
         version: 2.1.1
       fastify:
         specifier: ^5.12.10
@@ -84,7 +78,7 @@ importers:
         specifier: ^6.2.0
         version: 6.2.0
       lucide-react:
-        specifier: '*'
+        specifier: ^1.94.0
         version: 1.94.0(@types/react@19.3.4)(react@19.3.1)
       pg:
         specifier: ^8.23.1
@@ -99,13 +93,13 @@ importers:
         specifier: ^19.3.1
         version: 19.3.1(react@19.3.1)
       reflect-metadata:
-        specifier: '*'
+        specifier: ^0.2.2
         version: 0.2.2
       rxjs:
         specifier: ^7.8.0
         version: 7.8.2
       tailwind-merge:
-        specifier: '*'
+        specifier: ^3.7.3
         version: 3.7.3
       xstate:
         specifier: ^5.33.5
@@ -139,10 +133,10 @@ importers:
         specifier: ^4.3.5
         version: 4.3.5(vite@8.4.4(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.0))
       '@testing-library/dom':
-        specifier: '*'
+        specifier: ^10.4.2
         version: 10.4.2
       '@testing-library/react':
-        specifier: '*'
+        specifier: ^16.3.3
         version: 16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@types/node':
         specifier: ^24.0.0
@@ -175,10 +169,10 @@ importers:
         specifier: ^5.0.1
         version: 5.0.1
       jsdom:
-        specifier: '*'
+        specifier: ^31.3.0
         version: 31.3.0
       jsonc-eslint-parser:
-        specifier: '*'
+        specifier: ^3.3.2
         version: 3.3.2
       nx:
         specifier: 24.1.1
@@ -1010,9 +1004,6 @@ packages:
       '@noble/hashes':
         optional: true
 
-  '@extism/extism@2.0.0-rc13':
-    resolution: {integrity: sha512-iQ3mrPKOC0WMZ94fuJrKbJmMyz4LQ9Abf8gd4F5ShxKWa+cRKcVzk0EqRQsp5xXsQ2dO3zJTiA6eTc4Ihf7k+A==}
-
   '@fastify/ajv-compiler@4.0.9':
     resolution: {integrity: sha512-r7l+tGli5qCwRda9RUxpm97PweKFAQQtSNjqSPaArN6Jhz0iEm1K1Gd+e07WeccEqZtR3UpYS3sQ4kA4U0UBrQ==}
 
@@ -1104,9 +1095,6 @@ packages:
   '@gorules/zen-engine-wasm32-wasip1@2.1.12':
     resolution: {integrity: sha512-mvZBRRwXDgpt3lFubRtRiJ/fJPAncOsqWjBAYBGDVIpqdQYsIEOWBFchIRh6EatHaIVEgfAxjttTIv+9J++WNg==}
     engines: {node: ^20.19.0 || ^22.13.0 || >=23.5.0}
-
-  '@gorules/zen-engine-wasm@0.23.1':
-    resolution: {integrity: sha512-FuuzqeRyUhHjz+SLYoqKHpTKog8O+O3LLCbdvgOuarsUAdXiC+tItbHw1PmrDw3jlIQbnfBW+CDOK2serI2mzA==}
 
   '@gorules/zen-engine-win32-x64-msvc@2.1.12':
     resolution: {integrity: sha512-dRwlpKqOcehg0gX00UQyJ5GotCxiEwb1nr3IVY1qJchTHOtLXiH3MSffyDnerkDv042BKNJxbmgJqaCR+NVcZA==}
@@ -5767,8 +5755,6 @@ snapshots:
 
   '@exodus/bytes@1.16.0': {}
 
-  '@extism/extism@2.0.0-rc13': {}
-
   '@fastify/ajv-compiler@4.0.9':
     dependencies:
       ajv: 8.20.0
@@ -5856,8 +5842,6 @@ snapshots:
       '@napi-rs/async-runtime': 0.2.0
       '@napi-rs/wasm-runtime': 1.2.7(@emnapi/core@2.0.0-alpha.6)(@emnapi/runtime@2.0.0-alpha.6)
     optional: true
-
-  '@gorules/zen-engine-wasm@0.23.1': {}
 
   '@gorules/zen-engine-win32-x64-msvc@2.1.12':
     optional: true
