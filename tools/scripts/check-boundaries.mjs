@@ -43,6 +43,10 @@ const cases = [
 ];
 
 const failures = [];
+// The Nx boundary rule reads the cached project graph and silently skips itself without one
+// (fresh checkouts, CI). Build the graph first so the rule really runs.
+execFileSync('npx', ['nx', 'show', 'projects'], { stdio: 'ignore', env: { ...process.env, NX_NO_CLOUD: 'true' } });
+
 for (const c of cases) {
   if (!existsSync(c.dir)) {
     failures.push(`${c.name}: probe directory ${c.dir} does not exist (update this check)`);
@@ -61,7 +65,12 @@ for (const c of cases) {
       // ESLint exits 1 when it finds problems; the JSON report is still on stdout.
       report = e.stdout || '[]';
     }
-    const results = JSON.parse(report);
+    if (/No cached ProjectGraph/.test(report)) {
+      failures.push(`${c.name}: the Nx project graph is missing, so the boundary rule was skipped`);
+      continue;
+    }
+    // Anything printed before the JSON report (warnings) is ignored.
+    const results = JSON.parse(report.slice(report.indexOf('[')));
     const rules = new Set(results.flatMap((r) => r.messages.map((m) => m.ruleId)));
     if (rules.has(c.rule)) console.log(`ok: ${c.name} (rejected by ${c.rule})`);
     else failures.push(`${c.name}: expected ${c.rule} to reject ${file}, got ${[...rules].join(', ') || 'no error'}`);
