@@ -37,37 +37,58 @@ Local note: the wasm32 Rust target cannot be downloaded in this environment, so 
 the development host of the same core (`EW_ENGINE_DEV_CLI`). CI builds and tests the WebAssembly
 file. Confirm the CI run is green.
 
+## Session 2 (2026-12-20, afternoon): platform foundation
+
+Owner: "proceed with the rest; decisions yes". Recorded: ADR 0009 approved; exact big numbers;
+local wasm32 target still unavailable here (CI builds WebAssembly).
+
+| Package                         | Result                                                                                                                                                                                                                                   | Proof                                               |
+| ------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------- |
+| Engine                          | Exact numbers of any size (limit ~1,200 digits, LIMIT error); licence gate covers Rust crates                                                                                                                                            | `kernel-rs`, `pnpm check:licenses`                  |
+| WP-06 change pipeline           | Every metadata change checked against the whole workspace: schemas, layering, references, models (type check + all examples), module install/upgrade (three-way merge)/uninstall, data loss approval; versions, rollback; Postgres store | `platform-change-pipeline`, `runtime-module-host`   |
+| WP-07 tenancy + data            | Forced row-level security, runtime role without BYPASSRLS, per-tenant schemas; storage planned from metadata; records with validation, optimistic locking, audit and outbox in one transaction                                           | `platform-tenancy`, `platform-data` (real Postgres) |
+| WP-04 identity                  | Accounts, workspace owner on sign-up, Argon2id, hashed session and invitation tokens, roles with a guaranteed owner                                                                                                                      | `platform-identity`                                 |
+| WP-10 events                    | Versioned contracts, outbox relay (SKIP LOCKED), exactly-once inbox, retries and dead letters                                                                                                                                            | `platform-events`                                   |
+| WP-08 commands + API generation | Typed commands with permissions and agent scopes, parity test, MCP tools, OpenAPI, GraphQL SDL                                                                                                                                           | `platform-commands`, `platform-api-gen`             |
+
+CI runs a Postgres service for the integration tests.
+
 ## Done
 
-| Area                                   | What works                                                                                              | Proof                                                                          |
-| -------------------------------------- | ------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
-| WP-01 scaffold                         | Monorepo, strict TS 6, boundary tags, generators, licence gate, CI, boundary and provenance checks      | `pnpm gates`, `pnpm check`                                                     |
-| WP-02 infra                            | Postgres 17, Valkey, OpenFGA, Restate, ClickHouse, PowerSync                                            | `pnpm infra:up`                                                                |
-| WP-05 layering (partial)               | Layer resolution, ownership, element merge, three-way upgrade merge                                     | `platform-layering`                                                            |
-| WP-11 models in the platform (partial) | `model` components, element-level layering, models in force per date, `ctx.models`                      | `runtime-module-host`, `module-fixture-calc-extension`                         |
-| WP-12 logic engine                     | Typed formula language, calculation models, exact numbers, trace, limits, WebAssembly                   | `kernel-rs` (conformance, properties), `kernel-ts`, `pnpm check:kernel-purity` |
-| WP-16 module system (partial)          | Manifests, semver install planner, install-time validation, tier rules, dev registry, `@ew/sdk/testing` | `runtime-module-host`, `sdk`                                                   |
+| Area                                   | What works                                                                                                        | Proof                                                  |
+| -------------------------------------- | ----------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------ |
+| WP-01 scaffold                         | Monorepo, strict TS 6, boundary tags, generators, licence gate (npm and Rust), CI, boundary and provenance checks | `pnpm gates`, `pnpm check`                             |
+| WP-02 infra                            | Postgres 17, Valkey, OpenFGA, Restate, ClickHouse, PowerSync                                                      | `pnpm infra:up`                                        |
+| WP-04 identity (partial)               | See above; missing OIDC, password reset, MFA                                                                      | `platform-identity`                                    |
+| WP-05 layering (partial)               | Layer resolution, ownership, element merge, three-way upgrade merge                                               | `platform-layering`                                    |
+| WP-06 change pipeline (partial)        | See above; missing storage plan inside apply, sandbox copies                                                      | `platform-change-pipeline`                             |
+| WP-07 tenancy + data (partial)         | See above; missing restore, keyset paging for huge tables                                                         | `platform-tenancy`, `platform-data`                    |
+| WP-08 commands (partial)               | See above; missing the running API (apps/api)                                                                     | `platform-commands`, `platform-api-gen`                |
+| WP-10 events                           | See above                                                                                                         | `platform-events`                                      |
+| WP-11 models in the platform (partial) | `model` components, element-level layering, `ctx.models`                                                          | `runtime-module-host`, `module-fixture-calc-extension` |
+| WP-12 logic engine                     | Typed formula language, calculation models, exact numbers, trace, limits, WebAssembly                             | `kernel-rs`, `kernel-ts`, `pnpm check:kernel-purity`   |
+| WP-16 module system (partial)          | Install planner, validation, tiers, dev registry, `@ew/sdk/testing`, registry adapter for the pipeline            | `runtime-module-host`, `sdk`                           |
 
 ## Pending human review
 
-- **Needs human approval (money):** the logic engine (ADR 0009). It replaces the kernel tax
-  changes of commit 1c84b6a; those results are kept as conformance cases.
-- ADRs 0001 to 0004, 0008 and 0009.
+- ADRs 0001 to 0004 and 0008 (0009 approved by the owner).
 - Provenance allowlist entry for `libs/shared/utils/src/domain/ids.ts`.
+- Security-sensitive packages (permissions, isolation): WP-04, WP-07, WP-08 are `review: pending`.
 - WP-03 stays deferred until a lawyer reviews the clean-room process.
 
-## Next (in order, once reviewed)
+## Next (in order)
 
-1. WP-06 change pipeline: every model change runs `model.check` and the model's examples before a
-   new version is accepted.
-2. WP-04 identity, WP-07 tenancy and data layer (RLS isolation tests); validation models on save.
-3. WP-10 events, WP-08 commands and API generation, WP-09 authorization.
-4. Model editor support in the UI: formula bar with diagnostics (spans exist), table editor, trace view.
-5. WP-15 sandboxed WebAssembly functions callable from models at extension points.
+1. apps/api: Fastify shell with auth middleware (sessions), rate limits, REST and MCP over the
+   command bus, GraphQL Yoga with the generated schema; a worker app running the event relay.
+2. WP-09 permissions on OpenFGA (record sharing, agent scopes) behind the command bus.
+3. Wire the storage plan into change-pipeline apply (metadata change -> DDL in one flow).
+4. WP-13 status flows (XState, guards from validation models), WP-14 workflows (Restate),
+   WP-15 Wasm host.
+5. WP-23/24 design system and web app (layer-aware editors, model editor with diagnostics and
+   trace), WP-26 AI composer on top of the commands.
 
 ## Open problems
 
-- Numbers beyond 38 digits raise a clear LIMIT error; a big-number fallback is not built.
 - Quantities have no units yet (money has currencies).
 - The dev registry loads module TypeScript through Vite or a TS loader; production needs a
   bundle-sign-publish step (WP-16/WP-27).
