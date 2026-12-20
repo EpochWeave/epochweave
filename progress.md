@@ -24,8 +24,9 @@ Review fixes, committed separately:
    stable Extism when it needs it).
 4. AGENTS.md: sensitive-area rule (step 5 of "Start of every session") and updated Commands.
 
-Not verified locally: the WASM builds (the wasm32 target could not be downloaded in that
-environment), so native/WASM parity is proven by the first CI run. Confirm it is green.
+CI is green on this branch: all gates, including native/WASM parity for the kernel and rules,
+and the provenance job. The first run caught a real gap: on a fresh checkout the Nx boundary
+rule skipped itself (no cached project graph); `check:boundaries` now builds the graph first.
 
 ## Done
 
@@ -77,11 +78,10 @@ and pass any attributes (grade, department, ...) that their rules read. Tests co
 - WP-03 stays deferred until a lawyer reviews the clean-room process.
 
 ## Next (in order, once reviewed)
-1. Confirm the first CI run is green (including WASM parity and provenance).
-2. WP-04 identity, WP-07 tenancy + data layer (RLS isolation tests), WP-06 change pipeline.
-3. WP-10 events, WP-08 commands + API generation, WP-09 authz.
-4. WP-11 remainder: validation at save; WP-16 remainder: persisted installs, upgrade, uninstall.
-5. Then the walking-skeleton slice through apps (api, worker, web) and the AI gateway (ADR 0008).
+1. WP-04 identity, WP-07 tenancy + data layer (RLS isolation tests), WP-06 change pipeline.
+2. WP-10 events, WP-08 commands + API generation, WP-09 authz.
+3. WP-11 remainder: validation at save; WP-16 remainder: persisted installs, upgrade, uninstall.
+4. Then the walking-skeleton slice through apps (api, worker, web) and the AI gateway (ADR 0008).
 
 ## Open problems
 - The dev registry loads module TypeScript through Vite (tests) or a TS loader; production needs a

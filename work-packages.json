@@ -9,7 +9,7 @@
       "status": "done",
       "review": "pending",
       "test": "pnpm gates && pnpm check",
-      "notes": "Done: monorepo, tags + boundary rules (incl. no imports from modules/), generators, licence check, CI workflow (.github/workflows/ci.yml), check:boundaries negative test, provenance check (winnowing; one allowlisted UUIDv7 false positive pending review). Wildcard dependency versions pinned; unused @extism/extism rc and @gorules/zen-engine-wasm removed. CI has not run yet: confirm the first run is green."
+      "notes": "Done: monorepo, tags + boundary rules (incl. no imports from modules/), generators, licence check, CI workflow (.github/workflows/ci.yml), check:boundaries negative test, provenance check (winnowing; one allowlisted UUIDv7 false positive pending review). Wildcard dependency versions pinned; unused @extism/extism rc and @gorules/zen-engine-wasm removed. CI green (run 50600522905), including native/WASM parity."
     },
     {
       "id": "WP-02",
