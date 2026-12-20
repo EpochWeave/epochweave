@@ -1,0 +1,12 @@
+{
+  "$comment": "Reviewed false positives only. Each entry allows a file up to maxMatches shared fingerprints; more fails again. Every entry needs human review (see progress.md).",
+  "entries": [
+    {
+      "file": "libs/shared/utils/src/domain/ids.ts",
+      "maxMatches": 3,
+      "reason": "RFC 9562 UUIDv7 layout: the version/variant bit masks (0x0f|0x70, 0x3f|0x80), the 8-4-4-4-12 hex formatting and the UUID regex are fixed by the standard, so independent implementations match token for token.",
+      "addedBy": "Claude, 2026-12-20",
+      "review": "pending"
+    }
+  ]
+}

@@ -8,7 +8,14 @@
     "build": {
       "executor": "nx:run-commands",
       "cache": true,
-      "inputs": ["{projectRoot}/core/**/*", "{projectRoot}/wasm/**/*", "{projectRoot}/node/**/*", "{projectRoot}/vectors/**/*", "{projectRoot}/Cargo.toml", "{projectRoot}/build.mjs"],
+      "inputs": [
+        "{projectRoot}/core/**/*",
+        "{projectRoot}/wasm/**/*",
+        "{projectRoot}/node/**/*",
+        "{projectRoot}/vectors/**/*",
+        "{projectRoot}/Cargo.toml",
+        "{projectRoot}/build.mjs"
+      ],
       "outputs": ["{projectRoot}/pkg"],
       "options": { "command": "node libs/kernel/kernel-rs/build.mjs" }
     },
@@ -20,7 +27,13 @@
     },
     "lint": {
       "executor": "nx:run-commands",
-      "options": { "command": "node tools/scripts/check-kernel-purity.mjs" }
+      "options": {
+        "commands": [
+          "node tools/scripts/check-kernel-purity.mjs",
+          "node tools/scripts/cargo.mjs clippy -p ew-kernel-core -p ew-kernel-node --all-targets --cwd libs/kernel/kernel-rs -- -D warnings"
+        ],
+        "parallel": false
+      }
     }
   }
 }

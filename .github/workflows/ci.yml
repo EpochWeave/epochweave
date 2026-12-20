@@ -1,0 +1,87 @@
+# Every push and pull request runs every gate in AGENTS.md. A red CI blocks merge.
+name: ci
+
+on:
+  push:
+    branches: [main, 'build/**']
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  NX_NO_CLOUD: 'true'
+  CARGO_TERM_COLOR: always
+
+jobs:
+  gates:
+    name: gates (typecheck, lint, test, checks, kernel and rules parity)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Rust toolchain (stable, wasm32 target, clippy)
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+          components: clippy
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            libs/kernel/kernel-rs
+            libs/runtime/rules/zen-wasm
+
+      - name: wasm-bindgen CLI (must match the crate's pinned wasm-bindgen)
+        uses: taiki-e/install-action@v2
+        with:
+          tool: wasm-bindgen-cli@0.2.130
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Licences, kernel purity, boundaries, provenance self-test
+        run: |
+          pnpm check:licenses
+          pnpm check:kernel-purity
+          pnpm check:boundaries
+          node tools/provenance/check.mjs --self-test
+
+      - name: Build kernel (native addon + WASM) and rules WASM
+        run: |
+          pnpm kernel:build
+          pnpm nx build runtime-rules
+
+      - name: Typecheck, lint (incl. clippy) and test, including native/WASM parity suites
+        run: pnpm gates
+
+  provenance:
+    name: clean-room provenance (vs Twenty)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      # Reference only: compared automatically, never read or copied (AGENTS.md "Clean-room rules").
+      - name: Fetch reference codebase
+        run: git clone --depth 1 --filter=blob:limit=1m https://github.com/twentyhq/twenty "$RUNNER_TEMP/twenty"
+
+      - name: Compare
+        env:
+          TWENTY_SRC: ${{ runner.temp }}/twenty
+        run: node --max-old-space-size=4096 tools/provenance/check.mjs --require
