@@ -72,7 +72,6 @@ CI runs a Postgres service for the integration tests.
 ## Pending human review
 
 - ADRs 0001 to 0004 and 0008 (0009 approved by the owner).
-- Provenance allowlist entry for `libs/shared/utils/src/domain/ids.ts`.
 - Security-sensitive packages (permissions, isolation): WP-04, WP-07, WP-08 are `review: pending`.
 - WP-03 stays deferred until a lawyer reviews the clean-room process.
 
