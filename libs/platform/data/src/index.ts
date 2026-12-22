@@ -11,5 +11,6 @@ export type { FieldValue } from './domain/values';
 export { objectModels } from './domain/object-model';
 export type { ObjectModel } from './domain/object-model';
 export { readCatalog, syncSchema } from './infrastructure/schema-sync';
+export { metadataStorage } from './infrastructure/storage-sync';
 export { RecordRepository } from './infrastructure/record-repository';
 export type { RecordContext, RecordJson, ListQuery, FilterOp } from './infrastructure/record-repository';

@@ -1,4 +1,5 @@
 import type { Actor, ChangeSetInput, Layer, LayerEntry } from '@ew/shared/contracts';
+import type { ResolvedComponent } from '@ew/platform/layering';
 import type { ChangeReport } from '../domain/report';
 
 /** The metadata a workspace owns: the modules it asked for and its own layer. */
@@ -49,4 +50,15 @@ export interface MetadataStore {
   /** Store the next version. Fails with VERSION_CONFLICT unless the current version is `expectedVersion`. */
   commit(next: WorkspaceMetadata, expectedVersion: number, record: MetadataVersion): Promise<void>;
   history(tenantId: string): Promise<MetadataVersion[]>;
+}
+
+/**
+ * Record storage that follows the metadata (implemented by @ew/platform/data). Checked with every
+ * change set; applied before the new metadata version is stored, so data never lags metadata.
+ */
+export interface StoragePort {
+  /** Reasons the storage could not follow these components (e.g. a type change needing a data migration). */
+  check(tenantId: string, components: ReadonlyMap<string, ResolvedComponent>): Promise<string[]>;
+  /** Bring storage in line. Destructive steps run only when approved. */
+  apply(tenantId: string, components: ReadonlyMap<string, ResolvedComponent>, options: { approveDestructive: boolean }): Promise<void>;
 }

@@ -5,7 +5,7 @@
  */
 export { ChangePipeline } from './application/pipeline';
 export type { ApplyResult } from './application/pipeline';
-export type { MetadataStore, MetadataVersion, ModuleLayers, PlannedModule, WorkspaceMetadata } from './application/ports';
+export type { MetadataStore, MetadataVersion, ModuleLayers, PlannedModule, StoragePort, WorkspaceMetadata } from './application/ports';
 export type { ChangeReport, ComponentChange, ComponentChangeKind, Issue, IssueCode, IssueSeverity, ModelCheck } from './domain/report';
 export { upsertEntry, removeEntry } from './domain/tenant-layer';
 export { MemoryMetadataStore } from './infrastructure/memory-store';

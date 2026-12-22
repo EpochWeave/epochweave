@@ -15,7 +15,8 @@ export type IssueCode =
   | 'UPGRADE_CONFLICT'
   | 'UPGRADE_NOTICE'
   | 'DESTRUCTIVE'
-  | 'ORPHANED_CUSTOMIZATION';
+  | 'ORPHANED_CUSTOMIZATION'
+  | 'STORAGE_BLOCKED';
 
 export interface Issue {
   readonly severity: IssueSeverity;

@@ -5,7 +5,7 @@ import { DomainError, stableStringify, type Clock } from '@ew/shared/utils';
 import { destructiveChanges, diffComponents, propsIssues, referenceIssues, resolutionIssues } from '../domain/checks';
 import type { ChangeReport, Issue, ModelCheck } from '../domain/report';
 import { removeEntry, upsertEntry } from '../domain/tenant-layer';
-import type { MetadataStore, MetadataVersion, ModuleLayers, PlannedModule, WorkspaceMetadata } from './ports';
+import type { MetadataStore, MetadataVersion, ModuleLayers, PlannedModule, StoragePort, WorkspaceMetadata } from './ports';
 
 const TENANT_LAYER = 'tenant';
 
@@ -35,7 +35,9 @@ function keyOf(requested: string): string {
  * that can be rolled back.
  */
 export class ChangePipeline {
-  constructor(private readonly deps: { store: MetadataStore; modules: ModuleLayers; engine: Engine; clock: Clock }) {}
+  constructor(
+    private readonly deps: { store: MetadataStore; modules: ModuleLayers; engine: Engine; clock: Clock; storage?: StoragePort },
+  ) {}
 
   /** Check a change set without storing anything. */
   async check(tenantId: string, input: unknown): Promise<ChangeReport> {
@@ -77,7 +79,7 @@ export class ChangePipeline {
       candidate,
       report,
       actor,
-      { title: `Roll back to version ${toVersion}`, source: 'user', ops: [] },
+      { title: `Roll back to version ${toVersion}`, source: 'user', ops: [], approveDestructive: true },
       expectedVersion,
     );
   }
@@ -112,6 +114,8 @@ export class ChangePipeline {
       report,
       snapshot: { requested: candidate.requested, modules: candidate.modules, tenantEntries: candidate.tenantEntries },
     };
+    // Storage first: additive steps are harmless if the commit then fails; destructive ones need approval.
+    await this.deps.storage?.apply(current.tenantId, candidate.components, { approveDestructive: input.approveDestructive === true });
     await this.deps.store.commit(next, expectedVersion, record);
     return { version, report };
   }
@@ -291,6 +295,11 @@ export class ChangePipeline {
       if (c.type !== 'model') continue;
       if (!modulesChanged && !changed.has(c.id)) continue;
       models.push(this.checkModel(c, issues));
+    }
+    if (this.deps.storage) {
+      for (const reason of await this.deps.storage.check(current.tenantId, candidate.components)) {
+        issues.push({ severity: 'error', code: 'STORAGE_BLOCKED', message: reason });
+      }
     }
     const destructive = destructiveChanges(diff);
     for (const id of destructive) {
