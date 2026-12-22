@@ -74,8 +74,19 @@ function gqlType(f: FieldProps): string {
   }
 }
 
+export interface GraphqlPlan {
+  readonly sdl: string;
+  /** Query field -> the object it reads and how. */
+  readonly queries: Readonly<Record<string, { readonly object: string; readonly kind: 'get' | 'list' }>>;
+}
+
 /** GraphQL types and queries generated from the workspace's objects. Writes go through commands. */
 export function graphqlSdl(models: ReadonlyMap<string, ObjectModel>): string {
+  return graphqlPlan(models).sdl;
+}
+
+export function graphqlPlan(models: ReadonlyMap<string, ObjectModel>): GraphqlPlan {
+  const roots: Record<string, { object: string; kind: 'get' | 'list' }> = {};
   const out: string[] = ['scalar JSON', 'type Money { amount: String! currency: String! }', 'type PageInfo { next: String }'];
   const queries: string[] = [];
   for (const m of [...models.values()].sort((a, b) => a.object.key.localeCompare(b.object.key))) {
@@ -87,8 +98,12 @@ export function graphqlSdl(models: ReadonlyMap<string, ObjectModel>): string {
     out.push(`type ${name}Page { records: [${name}!]! pageInfo: PageInfo! }`);
     const field = name.charAt(0).toLowerCase() + name.slice(1);
     queries.push(`  ${field}(id: ID!): ${name}`, `  ${field}List(limit: Int, after: String): ${name}Page!`);
+    roots[field] = { object: m.object.key, kind: 'get' };
+    roots[`${field}List`] = { object: m.object.key, kind: 'list' };
   }
+  // An empty workspace still needs a valid Query type.
+  if (queries.length === 0) queries.push('  _empty: Boolean');
   out.push(`type Query {\n${queries.join('\n')}\n}`);
   out.push('type Mutation {\n  executeCommand(name: String!, input: JSON!): JSON\n}');
-  return `${out.join('\n\n')}\n`;
+  return { sdl: `${out.join('\n\n')}\n`, queries: roots };
 }
