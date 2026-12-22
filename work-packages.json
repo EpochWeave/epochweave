@@ -63,7 +63,7 @@
       "status": "partial",
       "review": "pending",
       "test": "pnpm nx test platform-tenancy platform-data",
-      "notes": "Done 2026-12-20: platform schema with row-level security forced on every tenant-owned table; runtime role without BYPASSRLS; per-tenant schemas; withTenant transactions; storage planned from metadata (create, add, unique, relations; drops destructive; type changes blocked) and applied as owner; record repository with validation of every field type, optimistic locking, soft delete, audit trail and outbox event in the same transaction, filters/sort/pages; isolation tests against real Postgres. Missing: wiring schema sync into the change pipeline apply, restore of deleted records, keyset pagination for very large tables."
+      "notes": "Done 2026-12-20: platform schema with row-level security forced on every tenant-owned table; runtime role without BYPASSRLS; per-tenant schemas; withTenant transactions; storage planned from metadata (create, add, unique, relations; drops destructive; type changes blocked) and applied as owner; record repository with validation of every field type, optimistic locking, soft delete, audit trail and outbox event in the same transaction, filters/sort/pages; isolation tests against real Postgres. Done 2026-12-22: schema sync runs inside change-pipeline apply (blocked storage changes stop the change). Missing: restore of deleted records, keyset pagination for very large tables."
     },
     {
       "id": "WP-08",
@@ -71,8 +71,8 @@
       "deps": ["WP-05", "WP-07"],
       "status": "partial",
       "review": "pending",
-      "test": "pnpm nx test platform-commands platform-api-gen",
-      "notes": "Done 2026-12-20: typed command layer (zod input, permission per command, role permissions, agents get the intersection of their scope and their user role, audit hook), record and metadata commands, parity enforced by test (every command has a UI path and AI/MCP exposure), MCP tool descriptors and OpenAPI 3.1 from the same registry, GraphQL SDL from the workspace objects. Missing: the running API (apps/api: Fastify, GraphQL Yoga, MCP endpoint, auth middleware, rate limits)."
+      "test": "pnpm nx test platform-commands platform-api-gen api worker",
+      "notes": "Done 2026-12-20: typed command layer (zod input, permission per command, role permissions, agents get the intersection of their scope and their user role, audit hook), record and metadata commands, parity enforced by test (every command has a UI path and AI/MCP exposure), MCP tool descriptors and OpenAPI 3.1 from the same registry, GraphQL SDL from the workspace objects. Done 2026-12-22: apps/api (NestJS on Fastify, thin shell over a framework-free composition root): session auth, rate-limited sign-in and sign-up, REST for every command, GraphQL executed over the workspace's generated schema (cached per metadata version), MCP JSON-RPC (initialize, tools/list, tools/call), OpenAPI, health checks, one error shape mapped from DomainError; end-to-end test against real Postgres. apps/worker runs the event relay with idle back-off and timed retries. Missing: agent tokens and OpenFGA checks (WP-09), shared rate-limit store."
     },
     {
       "id": "WP-09",

@@ -1,0 +1,18 @@
+import { z } from 'zod';
+
+const schema = z.object({
+  DATABASE_OWNER_URL: z.url(),
+  DATABASE_APP_URL: z.url(),
+  LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
+  RELAY_IDLE_MS: z.coerce.number().int().min(10).max(60_000).default(500),
+  RELAY_RETRY_EVERY_MS: z.coerce.number().int().min(1000).max(3_600_000).default(30_000),
+  RELAY_BATCH: z.coerce.number().int().min(1).max(10_000).default(100),
+});
+
+export type WorkerConfig = z.infer<typeof schema>;
+
+export function loadConfig(env: Record<string, string | undefined> = process.env): WorkerConfig {
+  const r = schema.safeParse(env);
+  if (!r.success) throw new Error(`Invalid configuration: ${r.error.issues.map((i) => `${i.path.join('.')} ${i.message}`).join('; ')}`);
+  return r.data;
+}

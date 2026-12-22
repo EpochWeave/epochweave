@@ -55,19 +55,19 @@ CI runs a Postgres service for the integration tests.
 
 ## Done
 
-| Area                                   | What works                                                                                                        | Proof                                                  |
-| -------------------------------------- | ----------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------ |
-| WP-01 scaffold                         | Monorepo, strict TS 6, boundary tags, generators, licence gate (npm and Rust), CI, boundary and provenance checks | `pnpm gates`, `pnpm check`                             |
-| WP-02 infra                            | Postgres 17, Valkey, OpenFGA, Restate, ClickHouse, PowerSync                                                      | `pnpm infra:up`                                        |
-| WP-04 identity (partial)               | See above; missing OIDC, password reset, MFA                                                                      | `platform-identity`                                    |
-| WP-05 layering (partial)               | Layer resolution, ownership, element merge, three-way upgrade merge                                               | `platform-layering`                                    |
-| WP-06 change pipeline (partial)        | See above; missing storage plan inside apply, sandbox copies                                                      | `platform-change-pipeline`                             |
-| WP-07 tenancy + data (partial)         | See above; missing restore, keyset paging for huge tables                                                         | `platform-tenancy`, `platform-data`                    |
-| WP-08 commands (partial)               | See above; missing the running API (apps/api)                                                                     | `platform-commands`, `platform-api-gen`                |
-| WP-10 events                           | See above                                                                                                         | `platform-events`                                      |
-| WP-11 models in the platform (partial) | `model` components, element-level layering, `ctx.models`                                                          | `runtime-module-host`, `module-fixture-calc-extension` |
-| WP-12 logic engine                     | Typed formula language, calculation models, exact numbers, trace, limits, WebAssembly                             | `kernel-rs`, `kernel-ts`, `pnpm check:kernel-purity`   |
-| WP-16 module system (partial)          | Install planner, validation, tiers, dev registry, `@ew/sdk/testing`, registry adapter for the pipeline            | `runtime-module-host`, `sdk`                           |
+| Area                                   | What works                                                                                                        | Proof                                                    |
+| -------------------------------------- | ----------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------- |
+| WP-01 scaffold                         | Monorepo, strict TS 6, boundary tags, generators, licence gate (npm and Rust), CI, boundary and provenance checks | `pnpm gates`, `pnpm check`                               |
+| WP-02 infra                            | Postgres 17, Valkey, OpenFGA, Restate, ClickHouse, PowerSync                                                      | `pnpm infra:up`                                          |
+| WP-04 identity (partial)               | See above; missing OIDC, password reset, MFA                                                                      | `platform-identity`                                      |
+| WP-05 layering (partial)               | Layer resolution, ownership, element merge, three-way upgrade merge                                               | `platform-layering`                                      |
+| WP-06 change pipeline (partial)        | Apply plans and runs storage changes with metadata; missing sandbox copies                                        | `platform-change-pipeline`                               |
+| WP-07 tenancy + data (partial)         | See above; missing restore, keyset paging for huge tables                                                         | `platform-tenancy`, `platform-data`                      |
+| WP-08 commands + API                   | REST, GraphQL, MCP and OpenAPI over one command bus (`apps/api`); event relay worker (`apps/worker`)              | `platform-commands`, `platform-api-gen`, `api`, `worker` |
+| WP-10 events                           | See above                                                                                                         | `platform-events`                                        |
+| WP-11 models in the platform (partial) | `model` components, element-level layering, `ctx.models`                                                          | `runtime-module-host`, `module-fixture-calc-extension`   |
+| WP-12 logic engine                     | Typed formula language, calculation models, exact numbers, trace, limits, WebAssembly                             | `kernel-rs`, `kernel-ts`, `pnpm check:kernel-purity`     |
+| WP-16 module system (partial)          | Install planner, validation, tiers, dev registry, `@ew/sdk/testing`, registry adapter for the pipeline            | `runtime-module-host`, `sdk`                             |
 
 ## Pending human review
 
@@ -78,14 +78,13 @@ CI runs a Postgres service for the integration tests.
 
 ## Next (in order)
 
-1. apps/api: Fastify shell with auth middleware (sessions), rate limits, REST and MCP over the
-   command bus, GraphQL Yoga with the generated schema; a worker app running the event relay.
-2. WP-09 permissions on OpenFGA (record sharing, agent scopes) behind the command bus.
-3. Wire the storage plan into change-pipeline apply (metadata change -> DDL in one flow).
-4. WP-13 status flows (XState, guards from validation models), WP-14 workflows (Restate),
-   WP-15 Wasm host.
-5. WP-23/24 design system and web app (layer-aware editors, model editor with diagnostics and
+1. WP-09 permissions on OpenFGA (record sharing, agent scopes) behind the command bus; agent
+   tokens for the MCP endpoint (today MCP uses the user's session).
+2. WP-13 status flows (XState, guards from validation models), WP-14 workflows (Restate) in the
+   worker, WP-15 Wasm host.
+3. WP-23/24 design system and web app (layer-aware editors, model editor with diagnostics and
    trace), WP-26 AI composer on top of the commands.
+4. Rate limits backed by Valkey when the API runs in more than one process.
 
 ## Open problems
 
