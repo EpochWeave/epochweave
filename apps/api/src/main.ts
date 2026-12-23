@@ -4,6 +4,7 @@ import { loadConfig } from './config';
 import { createApp } from './http/create-app';
 import { SecretBox } from '@ew/platform/secrets';
 import { createPlatform } from '@ew/runtime/server';
+import { composerCommands } from '@ew/composer/interview';
 
 const config = loadConfig();
 const log = pino({ level: config.LOG_LEVEL, redact: ['req.headers.authorization', 'password', 'token'] });
@@ -18,6 +19,8 @@ const platform = await createPlatform({
     ...(config.OPENFGA_TOKEN ? { apiToken: config.OPENFGA_TOKEN } : {}),
   },
   registryDir: fileURLToPath(new URL(config.MODULE_REGISTRY, `file://${process.cwd()}/`)),
+  // The AI composer's commands (ADR 0016).
+  commands: (services) => composerCommands(services),
 });
 const app = await createApp(platform, config, (e) => {
   log.error({ err: e }, 'unhandled error');

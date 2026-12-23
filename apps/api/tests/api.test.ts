@@ -10,6 +10,7 @@ import type { NestFastifyApplication } from '@nestjs/platform-fastify';
 import { createTestDatabase, type TestDatabase } from '@ew/platform/tenancy';
 import { createApp } from '../src/http/create-app';
 import { createPlatform, type Platform } from '@ew/runtime/server';
+import { composerCommands } from '@ew/composer/interview';
 
 let t: TestDatabase;
 let platform: Platform;
@@ -36,6 +37,8 @@ async function call(
 }
 
 let owner: { token: string; workspaceId: string };
+/** Answers the scripted model gives, in order. */
+const script: unknown[] = [];
 
 beforeAll(async () => {
   t = await createTestDatabase();
@@ -46,6 +49,13 @@ beforeAll(async () => {
     appUrl: app_.connectionString,
     registryDir,
     secrets: new SecretBox({ k1: randomBytes(32).toString('base64') }, 'k1'),
+    // Model calls get the next scripted answer (see the composer test).
+    aiModel: (call) => {
+      const next = script.shift();
+      if (next === undefined) return Promise.reject(new Error(`No scripted answer for ${call.schemaName}`));
+      return Promise.resolve({ json: next, usage: { inputTokens: 10, outputTokens: 5 } });
+    },
+    commands: (services) => composerCommands(services),
     openFga: {
       apiUrl: process.env['EW_TEST_OPENFGA_URL'] ?? 'http://localhost:58080',
       storeName: `ew-api-test-${randomBytes(6).toString('hex')}`,
@@ -642,6 +652,140 @@ describe('API', () => {
       records: { values: { title: string } }[];
     };
     expect(tasks.records.map((r) => r.values.title)).toContain('Shop S-1');
+  });
+
+  it('composer: interview, draft, preview with scenario tests, refuse a failing build, then build and use it', async () => {
+    const run = (name: string, input: unknown, token = owner.token) => call('POST', ws(`commands/${name}`), input, token);
+    expect((await run('ai.status', {})).json['result']).toEqual({ configured: true });
+
+    script.push({
+      summary: 'Leases of rental units to tenants.',
+      questions: [
+        {
+          id: 'deposit',
+          question: 'Do you take a deposit?',
+          why: 'It decides whether leases hold a deposit amount',
+          suggestedAnswer: 'Yes, one month of rent',
+        },
+      ],
+    });
+    const interview = await run('composer.interview', { description: 'We rent out flats in Nairobi and track leases and tenants.' });
+    expect(interview.json['result']).toMatchObject({ questions: [{ id: 'deposit' }] });
+
+    const blueprint = {
+      summary: 'Leases of rental units to tenants.',
+      objects: [
+        {
+          name: 'Rental',
+          plural: 'Rentals',
+          fields: [
+            { name: 'Unit', type: 'text', required: true },
+            { name: 'Monthly rent', type: 'money', currency: 'KES', required: true },
+            { name: 'Deposit', type: 'money', currency: 'KES' },
+            { name: 'Tenant', type: 'relation', linksTo: 'Renter' },
+          ],
+          statusFlow: {
+            name: 'Rental stages',
+            start: 'Draft',
+            states: [{ name: 'Draft' }, { name: 'Signed' }, { name: 'Ended', final: true }],
+            moves: [
+              { name: 'Sign', from: 'Draft', to: 'Signed' },
+              { name: 'End', from: 'Signed', to: 'Ended' },
+            ],
+          },
+        },
+        {
+          name: 'Renter',
+          plural: 'Renters',
+          fields: [
+            { name: 'Full name', type: 'text', required: true },
+            { name: 'Phone', type: 'phone' },
+          ],
+        },
+      ],
+      scenarios: [
+        {
+          name: 'A lease is signed, then ended',
+          steps: [
+            { do: 'create', object: 'Renter', as: 'amani', values: { 'Full name': 'Amani Otieno' } },
+            { do: 'create', object: 'Rental', as: 'flat', values: { Unit: '4B', 'Monthly rent': 85000, Tenant: 'amani' } },
+            { do: 'cannotMove', record: 'flat', move: 'End' },
+            { do: 'move', record: 'flat', move: 'Sign' },
+            { do: 'move', record: 'flat', move: 'End' },
+            { do: 'check', record: 'flat', field: 'Status', equals: 'Ended' },
+          ],
+        },
+      ],
+    };
+    // The first answer has the wrong shape; the gateway sends the reasons back and asks again.
+    script.push({ summary: 'x', objects: [] }, blueprint);
+    const drafted = await run('composer.draft', {
+      description: 'We rent out flats in Nairobi and track leases and tenants.',
+      answers: [{ question: 'Do you take a deposit?', answer: 'Yes' }],
+    });
+    expect(drafted.status).toBe(200);
+    expect((drafted.json['result'] as { blueprint: unknown }).blueprint).toEqual(blueprint);
+
+    const preview = (await run('composer.preview', { blueprint })).json['result'] as {
+      passed: boolean;
+      problems: string[];
+      changeSet: { ops: { entry: { id: string } }[] };
+      results: { name: string; ok: boolean; origin: string }[];
+      report: { ok: boolean };
+      metadataVersion: number;
+    };
+    expect(preview.problems).toEqual([]);
+    expect(preview.report.ok).toBe(true);
+    expect(preview.results.filter((r) => !r.ok)).toEqual([]);
+    expect(preview.results.map((r) => r.origin)).toEqual(expect.arrayContaining(['blueprint', 'generated']));
+    expect(preview.results.length).toBeGreaterThan(5);
+    expect(preview.passed).toBe(true);
+    // Nothing was stored by the preview.
+    expect((await run('metadata.resolved', {})).json['result']).toMatchObject({ version: preview.metadataVersion });
+
+    // A scenario that expects the wrong thing stops the build.
+    const wrong = {
+      ...blueprint,
+      scenarios: [
+        {
+          name: 'Wrong',
+          steps: [
+            { do: 'create', object: 'Renter', as: 'x', values: { 'Full name': 'X' } },
+            { do: 'check', record: 'x', field: 'Full name', equals: 'Y' },
+          ],
+        },
+      ],
+    };
+    const refused = await run('composer.apply', { blueprint: wrong, expectedVersion: preview.metadataVersion });
+    expect(refused.json).toMatchObject({ code: 'SCENARIO_FAILED', details: { failed: ['Wrong'] } });
+    // People without metadata rights cannot use the composer.
+    const viewerish = await call('POST', '/v1/auth/sign-in', { email: 'viewer@api.test', password: PASS });
+    expect((await run('composer.preview', { blueprint }, String(viewerish.json['token']))).json['code']).toBe('FORBIDDEN');
+
+    const built = await run('composer.apply', { blueprint, expectedVersion: preview.metadataVersion });
+    expect(built.json['result']).toMatchObject({
+      version: preview.metadataVersion + 1,
+      title: 'Add Rentals and Renters',
+      scenarios: { failed: 0 },
+    });
+    const history = (await run('metadata.history', {})).json['result'] as { title: string; source: string }[];
+    expect(history.at(-1)).toMatchObject({ title: 'Add Rentals and Renters', source: 'ai' });
+
+    // The built system works through the ordinary commands.
+    const renter = (await run('records.create', { object: 'custom.renter', values: { fullName: 'Amani Otieno' } })).json['result'] as {
+      id: string;
+    };
+    const flat = (
+      await run('records.create', {
+        object: 'custom.rental',
+        values: { unit: '4B', monthlyRent: { amount: '85000', currency: 'KES' }, tenant: renter.id },
+      })
+    ).json['result'] as { id: string; values: { status: string } };
+    expect(flat.values.status).toBe('draft');
+    const signed = await run('records.transition', { object: 'custom.rental', id: flat.id, version: 1, event: 'sign' });
+    expect((signed.json['result'] as { values: { status: string } }).values.status).toBe('signed');
+    const usage = (await run('ai.settings', {})).json['result'] as { usage: { calls: number } };
+    expect(usage.usage.calls).toBe(3);
   });
 
   it('rate-limits repeated sign-in attempts', async () => {
