@@ -69,6 +69,12 @@ CI runs a Postgres service for the integration tests.
   first failing step and whether our generator or the model wrote it. The Name field the compiler
   adds for a title is optional (the model's scenarios never fill it), and scenario checks on a link
   compare with the linked record's id ({ $ref }). After these, 3 of 3 cases: 99% of tests pass.
+- First full run (100 cases, Sonnet 5.5): 51% built, 99.1% of expected concepts and 98.6% of
+  status flows found, 97.3% of tests passed, about 1.1M tokens, 36 s per case. Every failure was in
+  a test the model wrote: date-times without a T (now read leniently: "2027-03-01 09:00", no zone =
+  UTC), rules a blueprint cannot express yet (limits, overlaps, payment before a move; the prompt,
+  version 2026-12-23.2, now puts order rules into stages and moves and names the rest as rules to
+  add later), and a few slips. Next composer feature: conditions on moves and saves in blueprints.
 
 - Access fix (owner approved; still needs review before main): `flush()` returned at once when
   another process held the queue, so a person who signed up, accepted an invitation or had a role

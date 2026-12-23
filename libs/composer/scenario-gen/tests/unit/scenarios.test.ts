@@ -131,4 +131,30 @@ describe('scenario generation', () => {
     // Eggs need hens and hens need eggs: no record of either could be created first.
     expect(generated.some((s) => /egg|hen/.test(s.name))).toBe(false);
   });
+
+  it('reads dates and times as people write them, and reports what is not one', () => {
+    const visits = blueprintSchema.parse({
+      summary: 'Visits',
+      objects: [{ name: 'Visit', plural: 'Visits', fields: [{ name: 'Starts', type: 'datetime' }] }],
+      scenarios: [
+        {
+          name: 'Times',
+          steps: [
+            { do: 'create', object: 'Visit', as: 'v1', values: { Starts: '2027-03-01 09:00' } },
+            { do: 'check', record: 'v1', field: 'Starts', equals: '2027-03-01T09:00' },
+            { do: 'update', record: 'v1', values: { Starts: '2027-03-01T12:30:00+0300' } },
+            { do: 'update', record: 'v1', values: { Starts: 'next Tuesday' } },
+          ],
+        },
+      ],
+    });
+    const { scenarios, problems } = compileScenarios(visits, compileBlueprint(visits, []));
+    expect(scenarios[0]?.steps).toMatchObject([
+      { do: 'create', values: { starts: '2027-03-01T09:00:00.000Z' } },
+      { do: 'expect', equals: '2027-03-01T09:00:00.000Z' },
+      { do: 'update', values: { starts: '2027-03-01T09:30:00.000Z' } },
+      { do: 'update', values: { starts: 'next Tuesday' } },
+    ]);
+    expect(problems).toEqual(['Scenario "Times", step 4: "next Tuesday" is not a date and time, such as 2027-03-01T09:00:00Z']);
+  });
 });

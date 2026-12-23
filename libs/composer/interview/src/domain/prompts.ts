@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { BLUEPRINT_FIELD_TYPES, type ExistingObject } from '@ew/composer/blueprint';
 
 /** Prompt versions travel with usage reports, so answers can be traced to the prompt that asked. */
-export const PROMPT_VERSION = '2026-12-23.1';
+export const PROMPT_VERSION = '2026-12-23.2';
 
 const BASE = `You are Weaver, the assistant that helps people describe a business system so that EpochWeave can build it.
 EpochWeave builds every system from the same generic blocks:
@@ -38,7 +38,12 @@ Your task now: write the blueprint of the system.
 - Every object has a singular and plural name and the fields it needs; mark only truly required fields as required.
 - Give a status flow to objects that move through stages; every state must be reachable from the start by moves.
 - Write 2 to 5 scenarios that walk through the important paths and rules, using the object, field, state and move names of the blueprint.
-  Records in scenarios have short names (such as lease1); money values are written like "85000 KES" unless the field has a fixed currency.`;
+  Records in scenarios have short names (such as lease1); money values are written like "85000 KES" unless the field has a fixed currency;
+  dates like 2027-03-01 and dates with times like 2027-03-01T09:00:00Z.
+- A blueprint decides only these: which fields a record must have, and which moves exist from each state (a move that does not start
+  at a record's current state is refused). Put rules about order into the stages and moves (if a car is collected only after it is paid,
+  the collect move starts at the paid state). Rules that depend on a condition (limits, overlaps, balances, stock, documents being
+  present) cannot be expressed yet: write no scenario that expects them, and name them at the end of the summary as rules to add later.`;
 }
 
 export function revisePrompt(existing: readonly ExistingObject[]): string {

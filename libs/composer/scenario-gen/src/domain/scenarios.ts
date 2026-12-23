@@ -35,9 +35,27 @@ function toValue(f: Field, v: Value, problems: string[], where: string): unknown
       return String(v);
     case 'integer':
       return typeof v === 'number' ? v : Number(v);
+    case 'datetime': {
+      const at = dateTime(String(v));
+      if (at === undefined) problems.push(`${where}: "${String(v)}" is not a date and time, such as 2027-03-01T09:00:00Z`);
+      return at ?? v;
+    }
     default:
       return v;
   }
+}
+
+/**
+ * A date and time as written by people or a model ("2027-03-01 09:00", "2027-03-01T09:00:00+03:00"),
+ * as one ISO instant. Without a zone it is read as UTC. Undefined when it is not one.
+ */
+function dateTime(v: string): string | undefined {
+  const m = /^(\d{4}-\d{2}-\d{2})[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?\s*(Z|[+-]\d{2}:?\d{2})?$/i.exec(v.trim());
+  if (!m) return undefined;
+  const zone =
+    m[5] === undefined ? 'Z' : m[5].toUpperCase() === 'Z' ? 'Z' : m[5].includes(':') ? m[5] : `${m[5].slice(0, 3)}:${m[5].slice(3)}`;
+  const at = new Date(`${m[1] ?? ''}T${m[2] ?? ''}:${m[3] ?? ''}:${m[4] ?? '00'}${zone}`);
+  return Number.isNaN(at.getTime()) ? undefined : at.toISOString();
 }
 
 /**
