@@ -65,6 +65,6 @@ export type {
 export { LedgerTable } from './components/ledger-table';
 export type { Column, LedgerTableProps } from './components/ledger-table';
 export { CommandMenu, useCommandShortcut } from './components/command-menu';
-export type { Command } from './components/command-menu';
+export type { CommandMenuItem } from './components/command-menu';
 export { StatusThread } from './components/status-thread';
 export type { ThreadMove, ThreadState, StatusThreadProps } from './components/status-thread';

@@ -1,6 +1,6 @@
 # Spec: views (table, kanban), filters, sorting, grouping, editing in place
 
-Status: target behaviour for WP-24b. Written in our own words from the public user guide of
+Status: built in WP-24b (2026-12-23), except where marked later. Written in our own words from the public user guide of
 Twenty (docs.twenty.com, read 2026-12-23) and general CRM practice. **No Twenty source code was
 read.** Build sessions use this spec, never Twenty's code (AGENTS.md, clean room). Where we
 differ on purpose, the spec says so.

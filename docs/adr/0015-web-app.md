@@ -28,11 +28,17 @@ possible for the AI and API clients, through the same commands and checks.
    the API needs no CORS. In development Vite forwards `/v1` to the API.
 6. **Retry-safe writes**: records are created with an id chosen in the browser, so a retried save
    never creates twice.
+7. **Components** come from shadcn/ui (style radix-mira), installed with the shadcn CLI and never
+   edited; our tokens give them the EpochWeave look (AGENTS.md).
+8. **Views** (docs/specs/views.md): workspace views are `view` metadata, saved through the change
+   pipeline (needs `manageViews`); personal views are stored per person. Filters, sorts, grouping,
+   columns, layout and search run in the database under the caller's access. Editing in the table
+   saves with the record's version; kanban moves on a status field run the flow's transitions.
 
 ## Consequences
 
 - New field types or view kinds need a renderer in the app; until then they show as text.
 - Sessions are bearer tokens kept in `localStorage`, readable by any script on the page. Moving to
   an http-only, same-site session cookie with CSRF protection is a follow-up before production.
-- The flow and workflow editors, views other than tables (kanban, calendar), field-level
-  permissions and translations are follow-ups.
+- The flow and workflow editors, calendar views, OR filter groups, relative dates, favourites,
+  field-level permissions and translations are follow-ups.

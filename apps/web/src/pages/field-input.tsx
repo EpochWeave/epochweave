@@ -6,6 +6,7 @@ import { asText, type Draft, type RecordJson } from '../domain/values';
 
 interface ControlProps {
   id: string;
+  'aria-label'?: string;
   'aria-describedby'?: string;
   'aria-invalid'?: boolean;
   required?: boolean;

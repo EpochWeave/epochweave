@@ -1,4 +1,4 @@
-import { Button, type Command, CommandMenu, Kbd, SimpleDialog, useCommandShortcut } from '@ew/ui/components';
+import { Button, type CommandMenuItem, CommandMenu, Kbd, SimpleDialog, useCommandShortcut } from '@ew/ui/components';
 import { useQuery } from '@tanstack/react-query';
 import { Menu as MenuIcon, Search } from 'lucide-react';
 import { useMemo, useState, type ReactElement } from 'react';
@@ -90,7 +90,7 @@ function Frame(): ReactElement {
   const [finding, setFinding] = useState(false);
   const [menu, setMenu] = useState(false);
   useCommandShortcut(setFinding);
-  const commands = useMemo<Command[]>(() => {
+  const commands = useMemo<CommandMenuItem[]>(() => {
     const go = nav.flatMap((g) =>
       g.items.map((i) => ({ id: `go:${i.to}`, label: i.label, group: 'Go to', run: () => void navigate(i.to) })),
     );

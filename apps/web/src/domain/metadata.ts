@@ -30,6 +30,28 @@ export function layerName(layer: string | undefined): string {
   return layer.startsWith('module:') ? `Module ${layer.slice('module:'.length)}` : layer;
 }
 
+/**
+ * A flow's states in the order a record usually meets them: from the initial state, following
+ * transitions, then any others. Stored key order cannot be trusted (JSON objects in Postgres are
+ * reordered), so this is the order every screen uses.
+ */
+export function flowStates(flow: FlowInfo): { key: string; label: string; color?: string; final: boolean }[] {
+  const states = flow.props.states;
+  const seen: string[] = [];
+  const queue = [flow.props.initial];
+  while (queue.length > 0) {
+    const k = queue.shift() ?? '';
+    if (seen.includes(k) || !(k in states)) continue;
+    seen.push(k);
+    for (const t of Object.values(states[k]?.on ?? {})) queue.push(t.target);
+  }
+  for (const k of Object.keys(states)) if (!seen.includes(k)) seen.push(k);
+  return seen.map((k) => {
+    const st = states[k];
+    return { key: k, label: st?.label ?? k, ...(st?.color !== undefined ? { color: st.color } : {}), final: st?.type === 'final' };
+  });
+}
+
 /** Fields whose values move only through status transitions, or that people never type. */
 const NOT_TYPED: ReadonlySet<string> = new Set(['status']);
 
@@ -47,9 +69,9 @@ export class WorkspaceMeta {
       if (c.type !== 'field' || c.props['type'] !== 'status' || c.props['options'] !== undefined) return c;
       const flow = flows.find((f) => f.props.object === c.props['object'] && (f.props.field ?? 'status') === c.props['key']);
       if (!flow) return c;
-      const options = Object.entries(flow.props.states).map(([id, st]) => ({
-        id,
-        label: st.label ?? id,
+      const options = flowStates(flow).map((st) => ({
+        id: st.key,
+        label: st.label,
         ...(st.color !== undefined ? { color: st.color } : {}),
       }));
       return { ...c, props: { ...c.props, options } };

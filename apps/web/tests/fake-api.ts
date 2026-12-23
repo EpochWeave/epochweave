@@ -8,7 +8,27 @@ export class FakeApi {
   capabilities: string[] = ['manageMetadata', 'manageMembers', 'manageRoles', 'manageConnections', 'manageViews'];
   canCreate: string[] = ['crm.deal'];
 
+  personalViews: { id: string; version: number; props: unknown }[] = [];
+
   constructor(public metadata: ResolvedMetadata) {}
+
+  /** Records of the object that pass the simple filters and search the tests use. */
+  private matching(i: Record<string, unknown>): RecordJson[] {
+    const filters = (i['filter'] as { field: string; op: string; value?: unknown }[] | undefined) ?? [];
+    const search = typeof i['search'] === 'string' ? i['search'].toLowerCase() : '';
+    return this.records.filter(
+      (r) =>
+        r.object === i['object'] &&
+        (search === '' || JSON.stringify(r.values).toLowerCase().includes(search)) &&
+        filters.every((f) => {
+          const v = r.values[f.field];
+          if (f.op === 'in') return (f.value as unknown[]).includes(v);
+          if (f.op === 'eq') return v === f.value;
+          if (f.op === 'contains') return typeof v === 'string' && v.toLowerCase().includes(String(f.value).toLowerCase());
+          return true;
+        }),
+    );
+  }
 
   readonly fetch = async (url: string, init: RequestInit): Promise<Response> => {
     const m = /\/v1\/workspaces\/[^/]+\/commands\/([\w.]+)$/.exec(url);
@@ -32,7 +52,21 @@ export class FakeApi {
       case 'workspace.settings':
         return { name: 'Kilimo Traders', timeZone: 'Africa/Nairobi' };
       case 'records.list':
-        return { records: this.records.filter((r) => r.object === i['object']) };
+        return { records: this.matching(i) };
+      case 'records.count':
+        return { total: this.matching(i).length };
+      case 'views.list':
+        return {
+          metadataVersion: this.metadata.version,
+          canManage: this.capabilities.includes('manageViews'),
+          workspace: [],
+          personal: this.personalViews,
+        };
+      case 'views.save': {
+        const v = { id: (i['id'] as string | undefined) ?? '0190f5a2-0000-7000-8000-0000000000f1', version: 1, props: i['props'] };
+        this.personalViews = [...this.personalViews.filter((x) => x.id !== v.id), v];
+        return v;
+      }
       case 'records.get':
         return this.records.find((r) => r.id === i['id']) ?? json(404, { code: 'NOT_FOUND', message: 'No such record' });
       case 'records.create': {

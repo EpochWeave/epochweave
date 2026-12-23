@@ -3,8 +3,9 @@
 The EpochWeave web app: a single-page app (Vite, React) that draws every screen from the
 workspace's metadata and does everything through the platform's commands (ADR 0015).
 
-- Records: lists with sortable ledger tables, a form for new records, record pages with the status
-  thread of each flow, history and sharing.
+- Records: views (docs/specs/views.md) with a view bar for search, filters, sorts, grouping,
+  fields and layout; a grid edited like a spreadsheet; a kanban board; saved views for you or the
+  workspace. Record pages with the status thread of each flow, history and sharing.
 - Work: the inbox of approvals and forms workflows wait on, and recent workflow runs.
 - Builder (people who manage metadata): objects and fields, layer-aware: changes to module
   components are kept as workspace patches and can be undone; history with roll back.

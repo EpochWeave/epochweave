@@ -5,7 +5,7 @@ import { Link, useNavigate, useParams } from 'react-router';
 import { describeError } from '../api/client';
 import { ErrorNote, Loading, PageHeader, Section } from '../app/ui';
 import { useRead, useWorkspace, useWrite } from '../app/workspace';
-import type { FlowInfo } from '../domain/metadata';
+import { flowStates, type FlowInfo } from '../domain/metadata';
 import { asText, displayValue, type RecordJson } from '../domain/values';
 import { RecordFields, useRecordForm } from './record-form';
 import { recordTitle, useRelationTitles } from './records';
@@ -28,19 +28,9 @@ interface HistoryEntry {
   readonly after: Record<string, unknown> | null;
 }
 
-/** States of a flow in the order a record usually meets them: from the start, following transitions. */
+/** A flow's states for the status thread. */
 export function flowOrder(flow: FlowInfo): ThreadState[] {
-  const states = flow.props.states;
-  const seen: string[] = [];
-  const queue = [flow.props.initial];
-  while (queue.length > 0) {
-    const k = queue.shift() ?? '';
-    if (seen.includes(k) || !(k in states)) continue;
-    seen.push(k);
-    for (const t of Object.values(states[k]?.on ?? {})) queue.push(t.target);
-  }
-  for (const k of Object.keys(states)) if (!seen.includes(k)) seen.push(k);
-  return seen.map((k) => ({ key: k, label: states[k]?.label ?? k, ...(states[k]?.type === 'final' ? { final: true } : {}) }));
+  return flowStates(flow).map((st) => ({ key: st.key, label: st.label, ...(st.final ? { final: true } : {}) }));
 }
 
 export function RecordPage(): ReactElement {

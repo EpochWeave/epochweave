@@ -1,6 +1,16 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { Button, CommandMenu, FormField, Input, LedgerTable, StatusThread, UiProvider, notify, type Command } from '../../src/index';
+import {
+  Button,
+  CommandMenu,
+  FormField,
+  Input,
+  LedgerTable,
+  StatusThread,
+  UiProvider,
+  notify,
+  type CommandMenuItem,
+} from '../../src/index';
 
 afterEach(cleanup);
 
@@ -86,7 +96,7 @@ describe('CommandMenu', () => {
   it('filters as you type, including keywords, and runs the chosen command with the keyboard', async () => {
     const run = vi.fn();
     const onOpenChange = vi.fn();
-    const commands: Command[] = [
+    const commands: CommandMenuItem[] = [
       { id: 'go-accounts', label: 'Accounts', group: 'Go to', run },
       { id: 'go-settings', label: 'Settings', group: 'Go to', keywords: ['preferences'], run },
       { id: 'new-account', label: 'New account', group: 'Create', run },

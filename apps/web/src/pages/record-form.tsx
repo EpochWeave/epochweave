@@ -14,10 +14,21 @@ export interface FormState {
   readonly reset: () => void;
 }
 
-export function useRecordForm(fields: readonly FieldInfo[], initial?: Readonly<Record<string, unknown>>): FormState {
+/**
+ * Form state for a record's fields. `initial`: the record being edited (only changed fields are
+ * sent). `defaults`: starting values of a new record, such as those its list's filters imply.
+ */
+export function useRecordForm(
+  fields: readonly FieldInfo[],
+  initial?: Readonly<Record<string, unknown>>,
+  defaults?: Readonly<Record<string, unknown>>,
+): FormState {
   const start = (): Record<string, Draft> =>
     Object.fromEntries(
-      fields.map((f) => [f.props.key, toDraft(f.props, initial?.[f.props.key] ?? (initial ? undefined : f.props.defaultValue))]),
+      fields.map((f) => [
+        f.props.key,
+        toDraft(f.props, initial ? initial[f.props.key] : (defaults?.[f.props.key] ?? f.props.defaultValue)),
+      ]),
     );
   const [drafts, setDrafts] = useState<Record<string, Draft>>(start);
   const [base, setBase] = useState<Record<string, Draft>>(start);

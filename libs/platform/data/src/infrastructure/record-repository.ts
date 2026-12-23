@@ -287,8 +287,9 @@ export class RecordRepository {
       if (fl.op === 'contains' || fl.op === 'notContains') {
         const negate = fl.op === 'notContains';
         if (type === 'multiSelect') {
-          params.push(value);
-          where.push(negate ? `NOT ($${params.length} = ANY(coalesce(${c}, '{}')))` : `$${params.length} = ANY(${c})`);
+          // One choice, or a list: any of them.
+          params.push(Array.isArray(value) ? value.map(String) : [String(value)]);
+          where.push(negate ? `NOT (coalesce(${c}, '{}') && $${params.length}::text[])` : `${c} && $${params.length}::text[]`);
         } else {
           params.push(like(value));
           where.push(negate ? `(${c} IS NULL OR ${c} NOT ILIKE $${params.length})` : `${c} ILIKE $${params.length}`);

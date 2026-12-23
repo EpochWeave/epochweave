@@ -1,4 +1,4 @@
-import { Button, type Column, EmptyState, LedgerTable, SimpleDialog, useToast } from '@ew/ui/components';
+import { Button, SimpleDialog, useToast } from '@ew/ui/components';
 import { useInfiniteQuery, useQueries } from '@tanstack/react-query';
 import { Plus } from 'lucide-react';
 import { useState, type ReactElement } from 'react';
@@ -6,9 +6,14 @@ import { useNavigate, useParams, useSearchParams } from 'react-router';
 import { describeError } from '../api/client';
 import { useSession } from '../app/session';
 import { ErrorNote, PageHeader } from '../app/ui';
-import { useWorkspace, useWrite } from '../app/workspace';
+import { useRead, useWorkspace, useWrite } from '../app/workspace';
 import type { FieldInfo, WorkspaceMeta } from '../domain/metadata';
-import { asText, displayValue, type RecordJson } from '../domain/values';
+import { asText, type RecordJson } from '../domain/values';
+import { DataGrid } from '../views/data-grid';
+import { Kanban } from '../views/kanban';
+import { useViews } from '../views/use-views';
+import { ViewBar } from '../views/view-bar';
+import { prefillFromFilters, toApiFilter } from '../views/view-model';
 import { RecordFields, useRecordForm } from './record-form';
 
 interface Page {
@@ -45,23 +50,40 @@ export function recordTitle(meta: WorkspaceMeta, r: RecordJson): string {
 
 export function RecordList(): ReactElement {
   const { object = '' } = useParams();
-  const { id: ws, meta, access, settings } = useWorkspace();
-  const { api } = useSession();
-  const navigate = useNavigate();
-  const [params, setParams] = useSearchParams();
+  const { meta } = useWorkspace();
   const o = meta.object(object);
-  const view = meta.views(object, 'table')[0];
-  const [sort, setSort] = useState<{ key: string; direction: 'asc' | 'desc' } | undefined>(() => {
-    const s = view?.props.sort?.[0];
-    return s ? { key: s.field, direction: s.direction } : undefined;
-  });
-  const columnsMeta = meta.listColumns(object, view);
-  const titles = useRelationTitles(columnsMeta);
+  if (!o)
+    return (
+      <div className="p-6">
+        <ErrorNote error={new Error(`This workspace has no object "${object}".`)} />
+      </div>
+    );
+  // A new object starts fresh: its views, filters and selection never carry over.
+  return <ObjectRecords key={object} object={object} />;
+}
+
+function ObjectRecords({ object }: { object: string }): ReactElement {
+  const { id: ws, meta, access } = useWorkspace();
+  const { api } = useSession();
+  const [params, setParams] = useSearchParams();
+  const views = useViews(object);
+  const [search, setSearch] = useState('');
+  const [prefill, setPrefill] = useState<Record<string, unknown>>();
+  const o = meta.object(object);
+  const s = views.state;
+  const typeOf = (k: string) => meta.field(object, k)?.props.type;
+  const filters = toApiFilter(s.filters, typeOf);
+  const shown = s.columns
+    .filter((c) => c.hidden !== true)
+    .map((c) => meta.field(object, c.field))
+    .filter((f): f is FieldInfo => f !== undefined);
+  const titles = useRelationTitles(shown);
   const input = {
     object,
-    ...(sort ? { sort: [{ field: sort.key, direction: sort.direction }] } : {}),
-    ...(view?.props.filter ? { filter: view.props.filter } : {}),
-    limit: 50,
+    ...(filters.length > 0 ? { filter: filters } : {}),
+    ...(s.sorts.length > 0 ? { sort: s.sorts.map((x) => ({ field: x.field, direction: x.direction })) } : {}),
+    ...(search.trim() !== '' ? { search: search.trim() } : {}),
+    limit: 100,
   };
   const list = useInfiniteQuery({
     queryKey: [ws, 'records.list', input],
@@ -69,104 +91,109 @@ export function RecordList(): ReactElement {
       api.command<Page>(ws, 'records.list', { ...input, ...(pageParam !== undefined ? { after: pageParam } : {}) }),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (last) => last.next,
-    enabled: o !== undefined,
+    enabled: s.kind === 'table',
   });
-  if (!o)
-    return (
-      <div className="p-6">
-        <ErrorNote error={new Error(`This workspace has no object "${object}".`)} />
-      </div>
-    );
+  const count = useRead<{ total: number }>(
+    'records.count',
+    { object, ...(filters.length > 0 ? { filter: filters } : {}), ...(search.trim() !== '' ? { search: search.trim() } : {}) },
+    { enabled: s.kind === 'table' },
+  );
   const rows = list.data?.pages.flatMap((p) => p.records) ?? [];
-  const ctx = { timeZone: settings.timeZone, relationTitle: titles };
-  const numeric = new Set(['integer', 'decimal', 'money']);
-  const columns: Column<RecordJson>[] = columnsMeta.map((f, i) => ({
-    key: f.props.key,
-    label: f.props.label,
-    sortable: f.props.type !== 'json' && f.props.type !== 'multiSelect',
-    ...(numeric.has(f.props.type) ? { align: 'end' as const } : {}),
-    render: (r) =>
-      i === 0 ? displayValue(f.props, r.values[f.props.key], ctx) || 'Untitled' : displayValue(f.props, r.values[f.props.key], ctx),
-  }));
   const canCreate = access.canCreate.includes(object);
-  const creating = params.get('new') === '1';
-  const setCreating = (v: boolean): void => {
-    const next = new URLSearchParams(params);
-    if (v) next.set('new', '1');
-    else next.delete('new');
-    setParams(next, { replace: true });
+  const creating = params.get('new') === '1' || prefill !== undefined;
+  const openNew = (values?: Record<string, unknown>): void => {
+    setPrefill({ ...prefillFromFilters(s.filters, (k) => meta.field(object, k)), ...values });
+  };
+  const closeNew = (): void => {
+    setPrefill(undefined);
+    if (params.get('new') === '1') {
+      const next = new URLSearchParams(params);
+      next.delete('new');
+      setParams(next, { replace: true });
+    }
   };
   return (
-    <>
+    <div className="flex h-dvh flex-col md:h-dvh">
       <PageHeader
-        title={o.props.labelPlural}
-        description={o.props.description}
+        title={o?.props.labelPlural}
+        description={o?.props.description}
         actions={
           canCreate ? (
             <Button
               onClick={() => {
-                setCreating(true);
+                openNew();
               }}
             >
               <Plus aria-hidden />
-              New {o.props.labelSingular.toLowerCase()}
+              New {o?.props.labelSingular.toLowerCase()}
             </Button>
           ) : undefined
         }
       />
-      <div className="px-6 py-4">
-        {list.error ? <ErrorNote error={list.error} /> : null}
-        {columns.length === 0 ? (
-          <EmptyState title={`${o.props.labelPlural} have no fields yet`}>
-            Add fields in the builder to choose what each record holds.
-          </EmptyState>
-        ) : (
-          <LedgerTable
-            caption={o.props.labelPlural}
-            columns={columns}
-            rows={rows}
-            rowKey={(r) => r.id}
-            sort={sort}
-            onSortChange={setSort}
-            onOpen={(r) => void navigate(`/w/${ws}/o/${object}/${r.id}`)}
-            loading={list.isLoading || list.isFetchingNextPage}
-            empty={
-              <EmptyState
-                title={`No ${o.props.labelPlural.toLowerCase()} yet`}
-                action={
-                  canCreate ? (
-                    <Button
-                      variant="outline"
-                      onClick={() => {
-                        setCreating(true);
-                      }}
-                    >
-                      New {o.props.labelSingular.toLowerCase()}
-                    </Button>
-                  ) : undefined
+      <ViewBar object={object} views={views} search={search} onSearchChange={setSearch} />
+      {views.error ? (
+        <div className="px-6 pt-3">
+          <ErrorNote error={views.error} />
+        </div>
+      ) : null}
+      {list.error ? (
+        <div className="px-6 pt-3">
+          <ErrorNote error={list.error} />
+        </div>
+      ) : null}
+      {s.kind === 'kanban' ? (
+        <Kanban
+          object={object}
+          state={s}
+          filters={filters}
+          search={search}
+          relationTitle={titles}
+          onNew={canCreate ? openNew : undefined}
+        />
+      ) : (
+        <DataGrid
+          object={object}
+          state={s}
+          onStateChange={views.setState}
+          rows={rows}
+          total={count.data?.total}
+          loading={list.isLoading || list.isFetchingNextPage}
+          hasMore={list.hasNextPage}
+          onLoadMore={() => void list.fetchNextPage()}
+          onNew={
+            canCreate
+              ? () => {
+                  openNew();
                 }
-              >
-                {canCreate ? `Records you add appear here.` : `There is nothing here you can see.`}
-              </EmptyState>
-            }
-          />
-        )}
-        {list.hasNextPage ? (
-          <Button variant="outline" className="mt-3" onClick={() => void list.fetchNextPage()} disabled={list.isFetchingNextPage}>
-            Show more
-          </Button>
-        ) : null}
-      </div>
-      {canCreate ? <CreateRecord key={String(creating)} object={object} open={creating} onOpenChange={setCreating} /> : null}
-    </>
+              : undefined
+          }
+          relationTitle={titles}
+        />
+      )}
+      {canCreate && creating ? (
+        <CreateRecord object={object} initial={prefill ?? prefillFromFilters(s.filters, (k) => meta.field(object, k))} onClose={closeNew} />
+      ) : null}
+    </div>
   );
 }
 
-function CreateRecord({ object, open, onOpenChange }: { object: string; open: boolean; onOpenChange: (v: boolean) => void }): ReactElement {
+function CreateRecord({
+  object,
+  initial,
+  onClose,
+}: {
+  object: string;
+  initial: Record<string, unknown>;
+  onClose: () => void;
+}): ReactElement {
+  const open = true;
+  const onOpenChange = (v: boolean): void => {
+    if (!v) onClose();
+  };
   const { id: ws, meta } = useWorkspace();
   const o = meta.object(object);
   const fields = meta.formFields(object);
-  const form = useRecordForm(fields);
+  const form = useRecordForm(fields, undefined, initial);
   const create = useWrite<{ object: string; values: Record<string, unknown>; id: string }, RecordJson>('records.create');
   const toast = useToast();
   const navigate = useNavigate();

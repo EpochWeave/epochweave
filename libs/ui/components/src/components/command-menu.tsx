@@ -10,7 +10,7 @@ import {
 } from '../shadcn/command';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '../shadcn/dialog';
 
-export interface Command {
+export interface CommandMenuItem {
   readonly id: string;
   readonly label: string;
   /** Heading the command is listed under (e.g. "Go to", "Create"). */
@@ -45,7 +45,7 @@ export function CommandMenu({
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  commands: readonly Command[];
+  commands: readonly CommandMenuItem[];
 }): ReactElement {
   const [query, setQuery] = useState('');
   const groups = [...new Set(commands.map((c) => c.group))];

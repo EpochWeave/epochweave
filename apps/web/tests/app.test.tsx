@@ -80,18 +80,64 @@ describe('web app', () => {
 
   it('draws lists from metadata: columns, labels and exact amounts', async () => {
     open(`/w/${WS}/o/crm.deal`);
-    const table = await screen.findByRole('table', { name: 'Deals' });
+    const grid = await screen.findByRole('grid', { name: 'Deals' });
     expect(
-      within(table)
+      within(grid)
         .getAllByRole('columnheader')
-        .map((h) => h.textContent),
+        .map((h) => h.textContent)
+        .filter(Boolean),
     ).toEqual(['Name', 'Amount', 'Stage']);
     await waitFor(() => {
-      expect(within(table).getByRole('button', { name: 'Acme mill' })).toBeTruthy();
+      expect(within(grid).getByRole('button', { name: 'Acme mill' })).toBeTruthy();
     });
-    expect(within(table).getByText(/KES\s?1,250,000\.50/)).toBeTruthy();
-    expect(within(table).getByText('Open')).toBeTruthy();
-    expect(screen.getByRole('link', { name: 'Deals' })).toBeTruthy();
+    expect(within(grid).getByText(/KES\s?1,250,000\.50/)).toBeTruthy();
+    expect(within(grid).getByText('Open')).toBeTruthy();
+    expect(await screen.findByText('1 record')).toBeTruthy();
+  });
+
+  it('filters from the view bar, prefills new records from the filter, and saves the view for you', async () => {
+    const first = api.records[0];
+    if (!first) throw new Error('fixture missing');
+    api.records.push({ ...first, id: '0190f5a2-0000-7000-8000-0000000000a2', values: { name: 'Birch farm', status: 'won' } });
+    open(`/w/${WS}/o/crm.deal`);
+    const grid = await screen.findByRole('grid', { name: 'Deals' });
+    await within(grid).findByRole('button', { name: 'Birch farm' });
+    fireEvent.click(screen.getByRole('button', { name: 'Filter' }));
+    fireEvent.click(await screen.findByRole('option', { name: 'Stage' }));
+    fireEvent.click(await screen.findByRole('option', { name: 'Open' }));
+    await waitFor(() => {
+      expect(within(grid).queryByRole('button', { name: 'Birch farm' })).toBeNull();
+    });
+    const listed = api.calls.filter((c) => c.name === 'records.list').at(-1);
+    expect(listed?.input['filter']).toEqual([{ field: 'status', op: 'in', value: ['open'] }]);
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
+    expect(await screen.findByRole('button', { name: 'Stage is any of Open' })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Save as new view' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Save as a new view' });
+    fireEvent.change(within(dialog).getByLabelText('Name'), { target: { value: 'Open deals' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Save view' }));
+    await waitFor(() => {
+      expect(api.calls.find((c) => c.name === 'views.save')?.input).toMatchObject({
+        visibility: 'personal',
+        props: { object: 'crm.deal', name: 'Open deals', kind: 'table', filter: [{ field: 'status', op: 'in', value: ['open'] }] },
+      });
+    });
+  });
+
+  it('shows records as a kanban board with a column per stage and a count', async () => {
+    open(`/w/${WS}/o/crm.deal`);
+    await screen.findByRole('grid', { name: 'Deals' });
+    fireEvent.pointerDown(screen.getByRole('button', { name: 'Options' }), { button: 0, ctrlKey: false });
+    fireEvent.click(await screen.findByRole('menuitemradio', { name: 'Kanban' }));
+    const board = await screen.findByRole('list', { name: 'Deals by Stage' });
+    expect(
+      within(board)
+        .getAllByRole('listitem')
+        .map((c) => c.getAttribute('aria-label')),
+    ).toEqual(['Open', 'Qualified', 'Won']);
+    const open_ = within(board).getByRole('listitem', { name: 'Open' });
+    expect(await within(open_).findByRole('button', { name: 'Acme mill' })).toBeTruthy();
   });
 
   it('creates a record with a retry-safe id, then moves it along its flow', async () => {
@@ -132,7 +178,7 @@ describe('web app', () => {
     api.capabilities = [];
     api.canCreate = [];
     open(`/w/${WS}/o/crm.deal`);
-    await screen.findByRole('table', { name: 'Deals' });
+    await screen.findByRole('grid', { name: 'Deals' });
     expect(screen.queryByRole('button', { name: 'New deal' })).toBeNull();
     expect(screen.queryByRole('link', { name: 'Builder' })).toBeNull();
   });
