@@ -1,0 +1,884 @@
+import type { PoolClient } from 'pg';
+import type { Engine, ModelDefinition, ValueJson } from '@ew/kernel';
+import type { CommandAccess, CommandContext } from '@ew/platform/commands';
+import type { EventHandler } from '@ew/platform/events';
+import type { ResolvedComponent } from '@ew/platform/layering';
+import type { TenantDatabase } from '@ew/platform/tenancy';
+import {
+  APPROVAL_OUTPUT_TYPE,
+  expressionModel,
+  FORM_FIELD_ENGINE_TYPE,
+  recordEngineType,
+  workflowPropsSchema,
+  type Actor,
+  type EngineType,
+  type FieldProps,
+  type WorkflowProps,
+  type WorkflowStep,
+  type WorkflowValue,
+} from '@ew/shared/contracts';
+import { DomainError, isDomainError, systemClock, uuidv7, type Clock } from '@ew/shared/utils';
+import { addDuration, resolveValue, stableUuid } from '../domain/values';
+
+/** Workflows that start workflows stop at this depth. */
+export const MAX_DEPTH = 5;
+/** Retries for infrastructure failures (database, network) before a run fails. */
+const MAX_ATTEMPTS = 10;
+const LEASE_MS = 120_000;
+const MAX_ITEMS = 100;
+
+export interface WorkflowEngineDeps {
+  readonly db: TenantDatabase;
+  /** Runs commands as the run's actor (the command bus). */
+  readonly execute: (ctx: CommandContext, command: string, input: unknown) => Promise<unknown>;
+  /** Access checks for an actor in a workspace. */
+  readonly access: (tenantId: string, actor: Actor) => CommandAccess;
+  /** The workspace's resolved metadata. */
+  readonly components: (tenantId: string) => Promise<ReadonlyMap<string, ResolvedComponent>>;
+  readonly engine: Engine;
+  readonly clock?: Clock;
+}
+
+export type RunStatus = 'running' | 'waiting' | 'completed' | 'failed' | 'cancelled';
+
+export interface RunTrigger {
+  readonly type: 'recordEvent' | 'manual';
+  readonly event?: string;
+  readonly object?: string;
+  /** The record as it was when the run started (values plus id). */
+  readonly record?: Record<string, unknown> | null;
+  readonly before?: Record<string, unknown> | null;
+}
+
+export interface WorkflowRun {
+  readonly id: string;
+  readonly workflow: string;
+  readonly status: RunStatus;
+  readonly trigger: RunTrigger;
+  readonly actor: Actor;
+  readonly depth: number;
+  readonly startedAt: string;
+  readonly finishedAt?: string;
+  readonly wakeAt?: string;
+  readonly error?: { readonly step?: string; readonly code: string; readonly message: string };
+}
+
+export interface WorkflowTask {
+  readonly id: string;
+  readonly runId: string;
+  readonly kind: 'approval' | 'form';
+  readonly title: string;
+  readonly description?: unknown;
+  readonly roles: readonly string[];
+  readonly users: readonly string[];
+  readonly fields?: readonly { key: string; label: string; type: string; required?: boolean }[];
+  readonly status: 'open' | 'done' | 'expired' | 'cancelled';
+  readonly result?: Record<string, unknown>;
+  readonly createdAt: string;
+  readonly dueAt?: string;
+}
+
+interface RunRow {
+  id: string;
+  tenant_id: string;
+  workflow: string;
+  definition: WorkflowProps;
+  trigger: RunTrigger;
+  actor: Actor;
+  depth: number;
+  status: RunStatus;
+  wake_at: Date | null;
+  attempts: number;
+  error: WorkflowRun['error'] | null;
+  started_at: Date;
+  finished_at: Date | null;
+}
+
+interface JournalEntry {
+  status: 'started' | 'waiting' | 'done';
+  output: unknown;
+  wake_at: Date | null;
+}
+
+interface TaskRow {
+  id: string;
+  run_id: string;
+  path: string;
+  kind: 'approval' | 'form';
+  title: string;
+  description: unknown;
+  roles: string[];
+  users: string[];
+  fields: WorkflowTask['fields'] | null;
+  status: WorkflowTask['status'];
+  result: Record<string, unknown> | null;
+  created_at: Date;
+  due_at: Date | null;
+}
+
+/** Not a failure: a run stops here and continues when woken (at `until`, or when a task is answered). */
+class Wait extends Error {
+  constructor(readonly until: Date | undefined) {
+    super('waiting');
+  }
+}
+
+const iso = (d: Date | null | undefined): string | undefined => (d ? new Date(d).toISOString() : undefined);
+
+const toRun = (r: RunRow): WorkflowRun => ({
+  id: r.id,
+  workflow: r.workflow,
+  status: r.status,
+  trigger: r.trigger,
+  actor: r.actor,
+  depth: r.depth,
+  startedAt: new Date(r.started_at).toISOString(),
+  ...(r.finished_at ? { finishedAt: new Date(r.finished_at).toISOString() } : {}),
+  ...(r.wake_at ? { wakeAt: new Date(r.wake_at).toISOString() } : {}),
+  ...(r.error ? { error: r.error } : {}),
+});
+
+const toTask = (r: TaskRow): WorkflowTask => ({
+  id: r.id,
+  runId: r.run_id,
+  kind: r.kind,
+  title: r.title,
+  ...(r.description !== null && r.description !== undefined ? { description: r.description } : {}),
+  roles: r.roles,
+  users: r.users,
+  ...(r.fields ? { fields: r.fields } : {}),
+  status: r.status,
+  ...(r.result ? { result: r.result } : {}),
+  createdAt: new Date(r.created_at).toISOString(),
+  ...(r.due_at ? { dueAt: new Date(r.due_at).toISOString() } : {}),
+});
+
+const personOf = (a: Actor): string | undefined => (a.type === 'user' ? a.id : a.type === 'agent' ? a.onBehalfOf : undefined);
+
+/**
+ * Durable workflows on Postgres. A run replays its steps from the start each time it is woken:
+ * steps already in the journal return their recorded output instead of running again, so a run
+ * survives restarts and deploys. Side effects are safe to replay: creates use an id derived from
+ * the run and step, updates and transitions are skipped when the record moved on since the step
+ * started. Plain command steps run at least once.
+ */
+export class WorkflowEngine {
+  private readonly clock: Clock;
+
+  constructor(private readonly deps: WorkflowEngineDeps) {
+    this.clock = deps.clock ?? systemClock;
+  }
+
+  // ---------------------------------------------------------------- starting runs
+
+  /** Start a run. Pass the caller's transaction to start it atomically with something else. */
+  async start(
+    tenantId: string,
+    input: { workflow: string; definition: WorkflowProps; trigger: RunTrigger; actor: Actor; depth: number },
+    c?: PoolClient,
+  ): Promise<string> {
+    const id = uuidv7();
+    const now = this.clock.now().toISOString();
+    const tooDeep = input.depth > MAX_DEPTH;
+    const sql = `INSERT INTO ew.workflow_runs (id, tenant_id, workflow, definition, trigger, actor, depth, status, error, started_at, updated_at, finished_at)
+      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$10,$11)`;
+    const params = [
+      id,
+      tenantId,
+      input.workflow,
+      JSON.stringify(input.definition),
+      JSON.stringify(input.trigger),
+      JSON.stringify(input.actor),
+      input.depth,
+      tooDeep ? 'failed' : 'running',
+      tooDeep
+        ? JSON.stringify({ code: 'LIMIT', message: `Workflows started each other ${MAX_DEPTH} levels deep; stopped to prevent a loop` })
+        : null,
+      now,
+      tooDeep ? now : null,
+    ];
+    if (c) await c.query(sql, params);
+    else await this.deps.db.withTenant(tenantId, (tx) => tx.query(sql, params));
+    return id;
+  }
+
+  /** Start a workflow with a manual trigger, as the caller, optionally on one record. */
+  async startManually(ctx: CommandContext, workflowId: string, recordId?: string): Promise<string> {
+    const components = await this.deps.components(ctx.tenantId);
+    const comp = components.get(workflowId);
+    const def = comp?.type === 'workflow' ? workflowPropsSchema.safeParse(comp.props) : undefined;
+    if (!def?.success) throw new DomainError('NOT_FOUND', `No workflow ${workflowId}`);
+    if (def.data.trigger.type !== 'manual')
+      throw new DomainError('VALIDATION_FAILED', `${def.data.name} starts on its own; it cannot be started by hand`);
+    if (def.data.enabled === false) throw new DomainError('CONFLICT', `${def.data.name} is switched off`);
+    const object = def.data.trigger.object;
+    let record: Record<string, unknown> | null = null;
+    if (object !== undefined) {
+      if (recordId === undefined)
+        throw new DomainError('VALIDATION_FAILED', `${def.data.name} runs on a ${object} record; say which`, { field: 'recordId' });
+      const r = (await this.deps.execute(ctx, 'records.get', { object, id: recordId })) as { id: string; values: Record<string, unknown> };
+      record = { ...r.values, id: r.id };
+    }
+    return this.start(ctx.tenantId, {
+      workflow: workflowId,
+      definition: def.data,
+      trigger: { type: 'manual', ...(object !== undefined ? { object } : {}), record },
+      actor: stripVia(ctx.actor),
+      depth: (ctx.actor.type === 'user' || ctx.actor.type === 'agent' ? (ctx.actor.via?.depth ?? 0) : 0) + 1,
+    });
+  }
+
+  /**
+   * Event handlers that start the workflows listening to record events. They run in the event's
+   * inbox transaction, so each event starts its runs exactly once.
+   */
+  triggerHandlers(): EventHandler[] {
+    return (['created', 'updated', 'deleted', 'transitioned'] as const).map((event) => ({
+      name: `workflows.start.${event}`,
+      type: `record.${event}`,
+      version: 1,
+      handle: async (e, tx) => {
+        const p = e.payload as {
+          object: string;
+          id: string;
+          before: Record<string, unknown> | null;
+          after: Record<string, unknown> | null;
+          transition?: { event: string; to: string };
+        };
+        const actor = e.actor;
+        if (actor.type !== 'user' && actor.type !== 'agent') return; // nobody to act as
+        const components = await this.deps.components(e.tenantId);
+        for (const c of components.values()) {
+          if (c.type !== 'workflow') continue;
+          const def = workflowPropsSchema.safeParse(c.props);
+          if (!def.success || def.data.enabled === false) continue;
+          const t = def.data.trigger;
+          if (t.type !== 'recordEvent' || t.object !== p.object || t.event !== event) continue;
+          if (t.transitionEvent !== undefined && p.transition?.event !== t.transitionEvent) continue;
+          if (t.toState !== undefined && p.transition?.to !== t.toState) continue;
+          const record = p.after ? { ...p.after, id: p.id } : null;
+          const before = p.before ? { ...p.before, id: p.id } : null;
+          if (t.condition !== undefined) {
+            const fields = fieldsOf(components, p.object);
+            const scope = new Scope(
+              { today: 'date', record: recordEngineType(fields), ...(event === 'updated' ? { before: recordEngineType(fields) } : {}) },
+              { today: this.today(), record: record ?? before, before },
+            );
+            if ((await this.evaluate(t.condition, scope)) !== true) continue;
+          }
+          await this.start(
+            e.tenantId,
+            {
+              workflow: c.id,
+              definition: def.data,
+              trigger: { type: 'recordEvent', event, object: p.object, record: record ?? before, before },
+              actor: stripVia(actor),
+              depth: (actor.via?.depth ?? 0) + 1,
+            },
+            tx,
+          );
+        }
+      },
+    }));
+  }
+
+  // ---------------------------------------------------------------- running
+
+  /**
+   * Run every run that is due (new, woken by a task, or past its wake time), up to `limit`.
+   * Safe in several processes: each run is leased to one of them.
+   */
+  async tick(limit = 20): Promise<{ ran: number }> {
+    const now = this.clock.now();
+    const claimed = (
+      await this.deps.db.owner.query<RunRow>(
+        `UPDATE ew.workflow_runs SET lease_until = $2, wake_requested = false
+         WHERE id IN (
+           SELECT id FROM ew.workflow_runs
+           WHERE ((status = 'running' AND (wake_at IS NULL OR wake_at <= $1)) OR (status = 'waiting' AND wake_at <= $1))
+             AND (lease_until IS NULL OR lease_until < $1)
+           ORDER BY updated_at LIMIT $3 FOR UPDATE SKIP LOCKED)
+         RETURNING *`,
+        [now.toISOString(), new Date(now.getTime() + LEASE_MS).toISOString(), limit],
+      )
+    ).rows;
+    for (const r of claimed) await this.execute(r);
+    return { ran: claimed.length };
+  }
+
+  private async execute(run: RunRow): Promise<void> {
+    const journal = await this.deps.db.withTenant(run.tenant_id, async (c) => {
+      const rows = (
+        await c.query<JournalEntry & { path: string }>('SELECT path, status, output, wake_at FROM ew.workflow_journal WHERE run_id = $1', [
+          run.id,
+        ])
+      ).rows;
+      return new Map(rows.map((r) => [r.path, r]));
+    });
+    const components = await this.deps.components(run.tenant_id);
+    const t = run.trigger;
+    const recordType = t.object !== undefined ? recordEngineType(fieldsOf(components, t.object)) : undefined;
+    const scope = new Scope(
+      {
+        today: 'date',
+        ...(recordType && t.record !== undefined ? { record: recordType } : {}),
+        ...(recordType && t.before ? { before: recordType } : {}),
+      },
+      { today: this.today(), record: t.record ?? null, before: t.before ?? null },
+    );
+    const exec = new Execution(this, run, journal, components);
+    try {
+      await exec.steps(run.definition.steps, '', scope);
+      await this.finish(run, 'completed');
+    } catch (e) {
+      if (e instanceof Wait) await this.pause(run, e.until);
+      else if (isDomainError(e))
+        await this.finish(run, 'failed', {
+          ...(exec.current !== undefined ? { step: exec.current } : {}),
+          code: e.code,
+          message: e.message,
+        });
+      else await this.retry(run, e);
+    }
+  }
+
+  private async finish(run: RunRow, status: 'completed' | 'failed', error?: WorkflowRun['error']): Promise<void> {
+    const now = this.clock.now().toISOString();
+    await this.deps.db.withTenant(run.tenant_id, (c) =>
+      c.query(
+        'UPDATE ew.workflow_runs SET status = $2, error = $3, finished_at = $4, updated_at = $4, lease_until = NULL, wake_at = NULL WHERE id = $1 AND status <> $5',
+        [run.id, status, error ? JSON.stringify(error) : null, now, 'cancelled'],
+      ),
+    );
+  }
+
+  /** Wait; a task answered while this run was executing wakes it again at once. */
+  private async pause(run: RunRow, until: Date | undefined): Promise<void> {
+    await this.deps.db.withTenant(run.tenant_id, (c) =>
+      c.query(
+        `UPDATE ew.workflow_runs SET status = CASE WHEN wake_requested THEN 'running' ELSE 'waiting' END,
+           wake_at = CASE WHEN wake_requested THEN NULL ELSE $2::timestamptz END, wake_requested = false,
+           lease_until = NULL, attempts = 0, updated_at = $3 WHERE id = $1 AND status <> 'cancelled'`,
+        [run.id, until ? until.toISOString() : null, this.clock.now().toISOString()],
+      ),
+    );
+  }
+
+  private async retry(run: RunRow, e: unknown): Promise<void> {
+    const attempts = run.attempts + 1;
+    const message = e instanceof Error ? e.message : String(e);
+    if (attempts >= MAX_ATTEMPTS) {
+      await this.finish(run, 'failed', { code: 'INTERNAL', message: `Gave up after ${attempts} attempts: ${message}` });
+      return;
+    }
+    const wake = new Date(this.clock.now().getTime() + Math.min(2 ** attempts * 1000, 600_000));
+    await this.deps.db.withTenant(run.tenant_id, (c) =>
+      c.query(
+        "UPDATE ew.workflow_runs SET status = 'running', attempts = $2, wake_at = $3, lease_until = NULL, error = $4, updated_at = $5 WHERE id = $1 AND status <> 'cancelled'",
+        [run.id, attempts, wake.toISOString(), JSON.stringify({ code: 'RETRYING', message }), this.clock.now().toISOString()],
+      ),
+    );
+  }
+
+  /** @internal */
+  today(): string {
+    return this.clock.now().toISOString().slice(0, 10);
+  }
+
+  /** @internal */
+  now(): Date {
+    return this.clock.now();
+  }
+
+  /** @internal Evaluate a formula with the variables in scope. */
+  evaluate(formula: string, scope: Scope): Promise<unknown> {
+    const { model, output } = expressionModel(formula, scope.types);
+    try {
+      const r = this.deps.engine.evaluate(
+        model as unknown as ModelDefinition,
+        Object.fromEntries(Object.keys(scope.types).map((k) => [k, (scope.values[k] ?? null) as ValueJson])),
+        {
+          asOf: this.today(),
+        },
+      );
+      return Promise.resolve(r.outputs[output] ?? null);
+    } catch (e) {
+      return Promise.reject(
+        new DomainError('VALIDATION_FAILED', `The formula ${formula} failed: ${e instanceof Error ? e.message : String(e)}`),
+      );
+    }
+  }
+
+  /** @internal The engine type of a formula in a scope (undefined if it does not check). */
+  typeOf(formula: string, scope: Scope): EngineType | undefined {
+    const { model, output } = expressionModel(formula, scope.types);
+    const r = this.deps.engine.check(model as unknown as ModelDefinition);
+    return r.valid ? (r.types?.[output] as EngineType | undefined) : undefined;
+  }
+
+  /** @internal */
+  get internals(): WorkflowEngineDeps {
+    return this.deps;
+  }
+
+  // ---------------------------------------------------------------- people
+
+  /** Open tasks the actor may answer. */
+  async tasks(ctx: CommandContext): Promise<WorkflowTask[]> {
+    const rows = await this.deps.db.withTenant(
+      ctx.tenantId,
+      async (c) => (await c.query<TaskRow>("SELECT * FROM ew.workflow_tasks WHERE status = 'open' ORDER BY created_at LIMIT 500")).rows,
+    );
+    const out: WorkflowTask[] = [];
+    for (const r of rows) if (await this.mayAnswer(ctx, r)) out.push(toTask(r));
+    return out;
+  }
+
+  private async mayAnswer(ctx: CommandContext, t: Pick<TaskRow, 'roles' | 'users'>): Promise<boolean> {
+    const person = personOf(ctx.actor);
+    if (person !== undefined && t.users.includes(person)) return true;
+    return t.roles.length > 0 && ctx.access.holdsAnyRole(t.roles);
+  }
+
+  /** Answer an approval (decision and comment) or a form (values). The run continues. */
+  async answer(
+    ctx: CommandContext,
+    taskId: string,
+    answer: { decision?: 'approved' | 'rejected'; comment?: string; values?: Record<string, unknown> },
+  ): Promise<WorkflowTask> {
+    const person = personOf(ctx.actor);
+    if (person === undefined) throw new DomainError('FORBIDDEN', 'Only people and their agents answer tasks');
+    const task = await this.deps.db.withTenant(
+      ctx.tenantId,
+      async (c) => (await c.query<TaskRow>('SELECT * FROM ew.workflow_tasks WHERE id = $1', [taskId])).rows[0],
+    );
+    if (!task || !(await this.mayAnswer(ctx, task))) throw new DomainError('NOT_FOUND', 'No such task for you');
+    if (task.status !== 'open') throw new DomainError('CONFLICT', `This task is ${task.status} already`);
+    let result: Record<string, unknown>;
+    if (task.kind === 'approval') {
+      if (answer.decision === undefined) throw new DomainError('VALIDATION_FAILED', 'Approve or reject', { field: 'decision' });
+      result = { decision: answer.decision, comment: answer.comment ?? '', decidedBy: person };
+    } else {
+      result = { ...formValues(task.fields ?? [], answer.values ?? {}), submittedBy: person };
+    }
+    const now = this.clock.now().toISOString();
+    return this.deps.db.withTenant(ctx.tenantId, async (c) => {
+      const row = (
+        await c.query<TaskRow>(
+          "UPDATE ew.workflow_tasks SET status = 'done', result = $2, decided_by = $3, decided_at = $4 WHERE id = $1 AND status = 'open' RETURNING *",
+          [taskId, JSON.stringify(result), JSON.stringify(stripVia(ctx.actor)), now],
+        )
+      ).rows[0];
+      if (!row) throw new DomainError('CONFLICT', 'Someone answered this task just now');
+      await c.query(
+        "UPDATE ew.workflow_runs SET status = 'running', wake_at = NULL, wake_requested = true, updated_at = $2 WHERE id = $1 AND status IN ('running', 'waiting')",
+        [row.run_id, now],
+      );
+      return toTask(row);
+    });
+  }
+
+  // ---------------------------------------------------------------- reading and stopping
+
+  async runs(tenantId: string, filter: { workflow?: string; status?: RunStatus; limit?: number } = {}): Promise<WorkflowRun[]> {
+    return this.deps.db.withTenant(tenantId, async (c) =>
+      (
+        await c.query<RunRow>(
+          'SELECT * FROM ew.workflow_runs WHERE ($1::text IS NULL OR workflow = $1) AND ($2::text IS NULL OR status = $2) ORDER BY started_at DESC LIMIT $3',
+          [filter.workflow ?? null, filter.status ?? null, Math.min(filter.limit ?? 50, 500)],
+        )
+      ).rows.map(toRun),
+    );
+  }
+
+  /** A run with its journal: which steps ran, what they gave, what it waits for. */
+  async run(
+    tenantId: string,
+    runId: string,
+  ): Promise<WorkflowRun & { steps: { path: string; status: string; output: unknown; at: string }[]; tasks: WorkflowTask[] }> {
+    return this.deps.db.withTenant(tenantId, async (c) => {
+      const r = (await c.query<RunRow>('SELECT * FROM ew.workflow_runs WHERE id = $1', [runId])).rows[0];
+      if (!r) throw new DomainError('NOT_FOUND', `No run ${runId}`);
+      const steps = (
+        await c.query<{ path: string; status: string; output: unknown; at: Date }>(
+          'SELECT path, status, output, at FROM ew.workflow_journal WHERE run_id = $1 ORDER BY at, path',
+          [runId],
+        )
+      ).rows;
+      const tasks = (await c.query<TaskRow>('SELECT * FROM ew.workflow_tasks WHERE run_id = $1 ORDER BY created_at', [runId])).rows.map(
+        toTask,
+      );
+      return { ...toRun(r), steps: steps.map((s) => ({ ...s, at: new Date(s.at).toISOString() })), tasks };
+    });
+  }
+
+  async cancel(tenantId: string, runId: string): Promise<void> {
+    const now = this.clock.now().toISOString();
+    await this.deps.db.withTenant(tenantId, async (c) => {
+      const r = await c.query(
+        "UPDATE ew.workflow_runs SET status = 'cancelled', finished_at = $2, updated_at = $2, wake_at = NULL WHERE id = $1 AND status IN ('running', 'waiting')",
+        [runId, now],
+      );
+      if (r.rowCount === 0) throw new DomainError('CONFLICT', 'Only running or waiting runs can be cancelled');
+      await c.query("UPDATE ew.workflow_tasks SET status = 'cancelled' WHERE run_id = $1 AND status = 'open'", [runId]);
+    });
+  }
+
+  // ---------------------------------------------------------------- journal (used by Execution)
+
+  /** @internal */
+  async record(run: RunRow, path: string, status: JournalEntry['status'], output: unknown, wakeAt?: Date): Promise<void> {
+    await this.deps.db.withTenant(run.tenant_id, (c) =>
+      c.query(
+        `INSERT INTO ew.workflow_journal (run_id, tenant_id, path, status, output, wake_at, at) VALUES ($1,$2,$3,$4,$5,$6,$7)
+         ON CONFLICT (run_id, path) DO UPDATE SET status = EXCLUDED.status, output = EXCLUDED.output, wake_at = EXCLUDED.wake_at, at = EXCLUDED.at`,
+        [
+          run.id,
+          run.tenant_id,
+          path,
+          status,
+          JSON.stringify(output ?? null),
+          wakeAt ? wakeAt.toISOString() : null,
+          this.clock.now().toISOString(),
+        ],
+      ),
+    );
+  }
+
+  /** @internal */
+  async taskAt(run: RunRow, path: string): Promise<TaskRow | undefined> {
+    return this.deps.db.withTenant(
+      run.tenant_id,
+      async (c) => (await c.query<TaskRow>('SELECT * FROM ew.workflow_tasks WHERE run_id = $1 AND path = $2', [run.id, path])).rows[0],
+    );
+  }
+
+  /** @internal */
+  async createTask(
+    run: RunRow,
+    path: string,
+    t: Omit<TaskRow, 'id' | 'run_id' | 'path' | 'status' | 'result' | 'created_at'>,
+  ): Promise<void> {
+    await this.deps.db.withTenant(run.tenant_id, (c) =>
+      c.query(
+        `INSERT INTO ew.workflow_tasks (id, tenant_id, run_id, path, kind, title, description, roles, users, fields, status, created_at, due_at)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,'open',$11,$12) ON CONFLICT (run_id, path) DO NOTHING`,
+        [
+          stableUuid(run.id, path, 'task'),
+          run.tenant_id,
+          run.id,
+          path,
+          t.kind,
+          t.title,
+          t.description === undefined ? null : JSON.stringify(t.description),
+          t.roles,
+          t.users,
+          t.fields ? JSON.stringify(t.fields) : null,
+          this.clock.now().toISOString(),
+          iso(t.due_at) ?? null,
+        ],
+      ),
+    );
+  }
+
+  /** @internal */
+  async expireTask(run: RunRow, taskId: string): Promise<void> {
+    await this.deps.db.withTenant(run.tenant_id, (c) =>
+      c.query("UPDATE ew.workflow_tasks SET status = 'expired', decided_at = $2 WHERE id = $1 AND status = 'open'", [
+        taskId,
+        this.clock.now().toISOString(),
+      ]),
+    );
+  }
+}
+
+/** The variables formulas can see, with their engine types. */
+class Scope {
+  constructor(
+    readonly types: Readonly<Record<string, EngineType>>,
+    readonly values: Readonly<Record<string, unknown>>,
+  ) {}
+
+  with(name: string, type: EngineType | undefined, value: unknown): Scope {
+    if (type === undefined) return this;
+    return new Scope({ ...this.types, [name]: type }, { ...this.values, [name]: value });
+  }
+}
+
+function fieldsOf(components: ReadonlyMap<string, ResolvedComponent>, object: string): FieldProps[] {
+  return [...components.values()]
+    .filter((c) => c.type === 'field' && c.props['object'] === object)
+    .map((c) => c.props as unknown as FieldProps);
+}
+
+/** Record JSON as formulas see it: values plus id. */
+function asVariable(r: unknown): Record<string, unknown> {
+  const rec = r as { id: string; values: Record<string, unknown> };
+  return { ...rec.values, id: rec.id };
+}
+
+function stripVia(a: Actor): Actor {
+  if (a.type === 'user') return { type: 'user', id: a.id };
+  if (a.type === 'agent') return { type: 'agent', id: a.id, onBehalfOf: a.onBehalfOf };
+  return a;
+}
+
+const DECIMAL = /^-?\d+(\.\d+)?$/;
+
+function formValues(fields: NonNullable<TaskRow['fields']>, given: Record<string, unknown>): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  const errors: string[] = [];
+  for (const f of fields) {
+    const v = given[f.key];
+    if (v === undefined || v === null || v === '') {
+      if (f.required) errors.push(`${f.label} is required`);
+      out[f.key] = null;
+      continue;
+    }
+    const ok =
+      (f.type === 'text' && typeof v === 'string' && v.length <= 10_000) ||
+      (f.type === 'number' && typeof v === 'string' && DECIMAL.test(v)) ||
+      (f.type === 'bool' && typeof v === 'boolean') ||
+      (f.type === 'date' && typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v)) ||
+      (f.type === 'money' &&
+        typeof v === 'object' &&
+        typeof (v as { amount?: unknown }).amount === 'string' &&
+        DECIMAL.test((v as { amount: string }).amount) &&
+        /^[A-Z]{3}$/.test(String((v as { currency?: unknown }).currency)));
+    if (!ok) errors.push(`${f.label} is not a valid ${f.type}`);
+    out[f.key] = v;
+  }
+  const unknown = Object.keys(given).filter((k) => !fields.some((f) => f.key === k));
+  if (unknown.length > 0) errors.push(`Unknown fields: ${unknown.join(', ')}`);
+  if (errors.length > 0) throw new DomainError('VALIDATION_FAILED', errors.join('; '));
+  return out;
+}
+
+/** One replay of one run. */
+class Execution {
+  current: string | undefined;
+
+  constructor(
+    private readonly w: WorkflowEngine,
+    private readonly run: RunRow,
+    private readonly journal: Map<string, JournalEntry>,
+    private readonly components: ReadonlyMap<string, ResolvedComponent>,
+  ) {}
+
+  private ctx(): CommandContext {
+    const a = this.run.actor;
+    const via = { workflow: this.run.workflow, run: this.run.id, depth: this.run.depth };
+    const actor: Actor = a.type === 'user' ? { ...a, via } : a.type === 'agent' ? { ...a, via } : a;
+    return { tenantId: this.run.tenant_id, actor, access: this.w.internals.access(this.run.tenant_id, actor) };
+  }
+
+  private exec(command: string, input: unknown): Promise<unknown> {
+    return this.w.internals.execute(this.ctx(), command, input);
+  }
+
+  private async done(path: string, output: unknown): Promise<void> {
+    await this.w.record(this.run, path, 'done', output);
+    this.journal.set(path, { status: 'done', output, wake_at: null });
+  }
+
+  private resolve(v: WorkflowValue | undefined, scope: Scope): Promise<unknown> {
+    return resolveValue(v, (f) => this.w.evaluate(f, scope));
+  }
+
+  private recordType(object: string): EngineType {
+    return recordEngineType(fieldsOf(this.components, object));
+  }
+
+  async steps(steps: readonly WorkflowStep[], prefix: string, scope: Scope): Promise<Scope> {
+    let s = scope;
+    for (const step of steps) s = await this.step(step, `${prefix}${step.id}`, s);
+    return scope; // outputs inside a block are not visible after it
+  }
+
+  private async step(step: WorkflowStep, path: string, scope: Scope): Promise<Scope> {
+    this.current = path;
+    const st = step as WorkflowStep & Record<string, unknown>;
+    const entry = this.journal.get(path);
+    const object = st['object'] as string | undefined;
+    if (entry?.status === 'done' && step.type !== 'branch' && step.type !== 'iterator')
+      return scope.with(step.id, this.outputType(st), entry.output);
+    switch (step.type) {
+      case 'recordCreate': {
+        const values = (await this.resolve(st['values'] as WorkflowValue, scope)) as Record<string, unknown>;
+        const id = stableUuid(this.run.id, path);
+        let rec: unknown;
+        try {
+          rec = await this.exec('records.create', { object, values, id });
+        } catch (e) {
+          // Created before a restart: the id is ours.
+          if (!(isDomainError(e) && e.code === 'CONFLICT' && e.details['reason'] === 'id')) throw e;
+          rec = await this.exec('records.get', { object, id });
+        }
+        const out = asVariable(rec);
+        await this.done(path, out);
+        return scope.with(step.id, this.recordType(object ?? ''), out);
+      }
+      case 'recordUpdate':
+      case 'recordTransition': {
+        const id = await this.w.evaluate((st['record'] as { $formula: string }).$formula, scope);
+        if (typeof id !== 'string') throw new DomainError('VALIDATION_FAILED', `${path}: the record formula gave no id`);
+        const current = (await this.exec('records.get', { object, id })) as { version: number };
+        // Started before a restart and the record moved on since: the step already happened.
+        if (entry?.status === 'started' && current.version !== (entry.output as { version: number }).version) {
+          const out = asVariable(current);
+          await this.done(path, out);
+          return scope.with(step.id, this.recordType(object ?? ''), out);
+        }
+        await this.w.record(this.run, path, 'started', { version: current.version });
+        const rec =
+          step.type === 'recordUpdate'
+            ? await this.exec('records.update', {
+                object,
+                id,
+                version: current.version,
+                values: await this.resolve(st['values'] as WorkflowValue, scope),
+              })
+            : await this.exec('records.transition', { object, id, version: current.version, event: st['event'] });
+        const out = asVariable(rec);
+        await this.done(path, out);
+        return scope.with(step.id, this.recordType(object ?? ''), out);
+      }
+      case 'recordFind': {
+        const filter = await Promise.all(
+          ((st['filter'] as { field: string; op: string; value?: WorkflowValue }[] | undefined) ?? []).map(async (f) => ({
+            field: f.field,
+            op: f.op,
+            value: await this.resolve(f.value, scope),
+          })),
+        );
+        const page = (await this.exec('records.list', { object, filter, limit: (st['limit'] as number | undefined) ?? MAX_ITEMS })) as {
+          records: unknown[];
+        };
+        const out = page.records.map(asVariable);
+        await this.done(path, out);
+        return scope.with(step.id, { list: this.recordType(object ?? '') }, out);
+      }
+      case 'command': {
+        const out = await this.exec(st['command'] as string, await this.resolve(st['input'] as WorkflowValue, scope));
+        await this.done(path, out ?? null);
+        return scope;
+      }
+      case 'branch': {
+        let choice: number;
+        const chosen = this.journal.get(`${path}#choice`);
+        if (chosen) choice = chosen.output as number;
+        else {
+          const branches = st['branches'] as { when: string }[];
+          choice = -1;
+          for (const [i, b] of branches.entries()) {
+            if ((await this.w.evaluate(b.when, scope)) === true) {
+              choice = i;
+              break;
+            }
+          }
+          await this.w.record(this.run, `${path}#choice`, 'done', choice);
+        }
+        const steps =
+          choice >= 0 ? (st['branches'] as { steps: WorkflowStep[] }[])[choice]?.steps : (st['otherwise'] as WorkflowStep[] | undefined);
+        await this.steps(steps ?? [], `${path}/${choice}/`, scope);
+        if (entry?.status !== 'done') await this.done(path, { branch: choice });
+        return scope;
+      }
+      case 'iterator': {
+        let items: unknown[];
+        const saved = this.journal.get(`${path}#items`);
+        if (saved) items = saved.output as unknown[];
+        else {
+          const v = await this.w.evaluate((st['over'] as { $formula: string }).$formula, scope);
+          if (!Array.isArray(v)) throw new DomainError('VALIDATION_FAILED', `${path}: "over" did not give a list`);
+          if (v.length > MAX_ITEMS) throw new DomainError('VALIDATION_FAILED', `${path}: at most ${MAX_ITEMS} items per iterator`);
+          items = v;
+          await this.w.record(this.run, `${path}#items`, 'done', items);
+        }
+        const overType = this.w.typeOf((st['over'] as { $formula: string }).$formula, scope);
+        const itemType = overType !== undefined && typeof overType === 'object' && 'list' in overType ? overType.list : undefined;
+        for (const [i, item] of items.entries())
+          await this.steps(st['steps'] as WorkflowStep[], `${path}[${i}]/`, scope.with('item', itemType, item));
+        if (entry?.status !== 'done') await this.done(path, { items: items.length });
+        return scope;
+      }
+      case 'delay': {
+        const now = this.w.now();
+        let wake = entry?.wake_at ? new Date(entry.wake_at) : undefined;
+        if (!wake) {
+          if (st['for'] !== undefined) wake = addDuration(now, st['for'] as string);
+          else {
+            const d = await this.w.evaluate((st['until'] as { $formula: string }).$formula, scope);
+            if (typeof d !== 'string') throw new DomainError('VALIDATION_FAILED', `${path}: "until" gave no date`);
+            wake = new Date(`${d}T00:00:00Z`);
+          }
+          await this.w.record(this.run, path, 'waiting', null, wake);
+        }
+        if (wake > now) throw new Wait(wake);
+        await this.done(path, { waitedUntil: wake.toISOString() });
+        return scope;
+      }
+      case 'approval':
+      case 'form': {
+        const task = await this.w.taskAt(this.run, path);
+        if (!task) {
+          const users = await Promise.all(
+            ((st['assignees'] as { users?: { $formula: string }[] }).users ?? []).map((u) => this.w.evaluate(u.$formula, scope)),
+          );
+          const due = st['timeout'] !== undefined ? addDuration(this.w.now(), st['timeout'] as string) : null;
+          await this.w.createTask(this.run, path, {
+            kind: step.type,
+            title: st['title'] as string,
+            description: st['description'] !== undefined ? await this.resolve(st['description'] as WorkflowValue, scope) : undefined,
+            roles: (st['assignees'] as { roles?: string[] }).roles ?? [],
+            users: users.filter((u): u is string => typeof u === 'string' && /^[0-9a-f-]{36}$/.test(u)),
+            fields: (st['fields'] as TaskRow['fields'] | undefined) ?? null,
+            due_at: due,
+          });
+          await this.w.record(this.run, path, 'waiting', null, due ?? undefined);
+          throw new Wait(due ?? undefined);
+        }
+        let out: Record<string, unknown>;
+        if (task.status === 'done' && task.result) out = task.result;
+        else if (task.status === 'open' && task.due_at && new Date(task.due_at) <= this.w.now()) {
+          await this.w.expireTask(this.run, task.id);
+          if (st['onTimeout'] === 'fail') throw new DomainError('CONFLICT', `${st['title'] as string}: nobody answered in time`);
+          out =
+            step.type === 'approval'
+              ? { decision: 'expired', comment: '', decidedBy: '' }
+              : {
+                  ...Object.fromEntries(((st['fields'] as { key: string }[] | undefined) ?? []).map((f) => [f.key, null])),
+                  submittedBy: '',
+                };
+        } else if (task.status === 'open') throw new Wait(task.due_at ? new Date(task.due_at) : undefined);
+        else throw new DomainError('CONFLICT', `${st['title'] as string} was ${task.status}`);
+        await this.done(path, out);
+        return scope.with(step.id, this.outputType(st), out);
+      }
+      default:
+        throw new DomainError('VALIDATION_FAILED', `"${step.type}" steps are not available yet`);
+    }
+  }
+
+  private outputType(st: WorkflowStep & Record<string, unknown>): EngineType | undefined {
+    const object = st['object'] as string | undefined;
+    switch (st.type) {
+      case 'recordCreate':
+      case 'recordUpdate':
+      case 'recordTransition':
+        return this.recordType(object ?? '');
+      case 'recordFind':
+        return { list: this.recordType(object ?? '') };
+      case 'approval':
+        return APPROVAL_OUTPUT_TYPE;
+      case 'form': {
+        const record: Record<string, EngineType> = { submittedBy: 'text' };
+        for (const f of st['fields'] as { key: string; type: keyof typeof FORM_FIELD_ENGINE_TYPE }[])
+          record[f.key] = FORM_FIELD_ENGINE_TYPE[f.type];
+        return { record };
+      }
+      default:
+        return undefined;
+    }
+  }
+}

@@ -33,7 +33,12 @@ describe('Money', () => {
     const amt = fc.bigInt({ min: -(10n ** 12n), max: 10n ** 12n }).map((b) => Money.of(b, 'KES'));
     await fc.assert(
       fc.property(amt, amt, amt, (a, b, c) => {
-        expect(a.add(b).add(c).equals(a.add(b.add(c)))).toBe(true);
+        expect(
+          a
+            .add(b)
+            .add(c)
+            .equals(a.add(b.add(c))),
+        ).toBe(true);
         expect(a.add(b).equals(b.add(a))).toBe(true);
       }),
     );

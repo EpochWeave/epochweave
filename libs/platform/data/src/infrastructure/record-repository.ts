@@ -113,14 +113,27 @@ export class RecordRepository {
 
   private mapDbError(e: unknown): never {
     const code = typeof e === 'object' && e !== null ? (e as { code?: string }).code : undefined;
-    if (code === '23505') throw new DomainError('CONFLICT', 'Another record already has this value for a unique field');
+    if (code === '23505') {
+      const constraint = (e as { constraint?: string }).constraint ?? '';
+      if (constraint.endsWith('_pkey')) throw new DomainError('CONFLICT', 'A record with this id already exists', { reason: 'id' });
+      throw new DomainError('CONFLICT', 'Another record already has this value for a unique field');
+    }
     if (code === '23503') throw new DomainError('VALIDATION_FAILED', 'A related record does not exist');
     throw e;
   }
 
-  async create(ctx: RecordContext, m: ObjectModel, input: Record<string, unknown>): Promise<RecordJson> {
+  /**
+   * Create a record. A caller may choose the id (a UUID) to make creation idempotent: a second
+   * create with the same id fails with CONFLICT and changes nothing.
+   */
+  async create(
+    ctx: RecordContext,
+    m: ObjectModel,
+    input: Record<string, unknown>,
+    opts: { readonly id?: string } = {},
+  ): Promise<RecordJson> {
     const cols = encodeValues(m.fields, m.table.columns, input, false);
-    const id = uuidv7();
+    const id = opts.id ?? uuidv7();
     const names = Object.keys(cols);
     const actor = JSON.stringify(ctx.actor);
     const params: unknown[] = [id, ctx.tenantId, actor, actor, ...names.map((n) => cols[n])];

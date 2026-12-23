@@ -12,7 +12,7 @@ apps/ (api, worker, web, admin, mobile)          thin shells: wiring and config
   ├── libs/ui         design system and views (React)
   ├── libs/platform   identity, metadata, layering, change pipeline, tenancy, data, api-gen,
   │                   authz, events, commands, ai-gateway
-  ├── libs/runtime    flows (XState), workflows (Restate), wasm-host, module-host (installs and
+  ├── libs/runtime    flows, workflows (durable, on Postgres), wasm-host, server (composition), module-host (installs and
   │                   runs modules)
   ├── libs/kernel     logic engine: Rust -> one WebAssembly build; @ew/kernel loads it
   ├── libs/sdk        public module SDK; @ew/sdk/testing installs modules for tests
@@ -53,8 +53,8 @@ workspace asks for ["fixture-calc-extension"]
 
 ## Write path (target)
 
-auth -> tenant context (RLS) -> OpenFGA check -> resolved metadata -> validation models -> XState
-transition -> calculation models -> one transaction (record + audit + outbox) -> relay ->
+auth -> tenant context (RLS) -> OpenFGA check -> resolved metadata -> validation models -> status
+flow transition -> calculation models -> one transaction (record + audit + outbox) -> relay ->
 handlers and workflows (exactly once via inbox).
 
 ## Change path (target)

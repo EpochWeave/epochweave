@@ -11,6 +11,10 @@ const schema = z.object({
   OPENFGA_TOKEN: z.string().min(1).optional(),
   /** How often queued permission changes are applied to OpenFGA (the API also applies them at once). */
   AUTHZ_FLUSH_EVERY_MS: z.coerce.number().int().min(100).max(600_000).default(5_000),
+  /** Directory of the development module registry (packages in production). */
+  MODULE_REGISTRY: z.string().min(1),
+  /** How often due workflow runs are picked up. */
+  WORKFLOW_TICK_MS: z.coerce.number().int().min(50).max(60_000).default(500),
   RELAY_BATCH: z.coerce.number().int().min(1).max(10_000).default(100),
 });
 

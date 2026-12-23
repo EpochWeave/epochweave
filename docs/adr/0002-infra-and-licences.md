@@ -13,7 +13,8 @@ complicate distribution of the offline app.
   Python/PSF, Zlib, CC-BY-4.0 (data only). `pnpm check:licenses` fails on anything else unless it is
   listed with a reason in tools/scripts/license-exceptions.json.
 - Local infra (infra/compose.yml): PostgreSQL 17 (logical WAL for PowerSync), Valkey 8 instead of
-  Redis (Redis 7.4+ is not on the allowlist), OpenFGA, Restate, ClickHouse, PowerSync.
+  Redis (Redis 7.4+ is not on the allowlist), OpenFGA, ClickHouse, PowerSync. (Restate was removed
+  by [0012](0012-workflows-on-postgres.md).)
 - MinIO is excluded (AGPL). Object storage is any S3-compatible service, configured per environment.
 
 ## Consequences

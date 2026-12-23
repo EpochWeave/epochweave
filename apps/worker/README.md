@@ -1,10 +1,15 @@
 # worker
 
-Background process. Today it runs the event relay (`RelayLoop`): it drains the outbox to
-subscribed handlers, waits when idle, and retries failed deliveries on a timer. Several workers
-can run at once; the inbox keeps handling exactly once. It also applies queued permission
-changes to OpenFGA (`AccessControl.flush`) so a change the API could not apply is retried. Workflows (WP-14) will run here too.
+Background process on the shared platform (`@ew/runtime/server`):
 
-Configuration (environment): `DATABASE_OWNER_URL`, `DATABASE_APP_URL`, `LOG_LEVEL`,
-`OPENFGA_URL`, `OPENFGA_STORE`, `OPENFGA_TOKEN`,
-`AUTHZ_FLUSH_EVERY_MS`, `RELAY_IDLE_MS`, `RELAY_RETRY_EVERY_MS`, `RELAY_BATCH`. Run: `pnpm nx serve worker`.
+- the event relay (`RelayLoop`): outbox → handlers, idle back-off, timed retries; record events
+  start workflows (exactly once per event, through the inbox);
+- workflows (`WorkflowEngine.tick`): new, woken and due runs;
+- permission changes the API could not apply to OpenFGA (`AccessControl.flush`).
+
+Several workers can run at once: events and runs are leased to one of them.
+
+Configuration (environment): `DATABASE_OWNER_URL`, `DATABASE_APP_URL`, `OPENFGA_URL`,
+`OPENFGA_STORE`, `OPENFGA_TOKEN`, `MODULE_REGISTRY`, `LOG_LEVEL`, `WORKFLOW_TICK_MS`,
+`AUTHZ_FLUSH_EVERY_MS`, `RELAY_IDLE_MS`, `RELAY_RETRY_EVERY_MS`, `RELAY_BATCH`.
+Run: `pnpm nx serve worker`.

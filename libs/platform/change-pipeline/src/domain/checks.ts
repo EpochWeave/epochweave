@@ -1,4 +1,4 @@
-import { flowPropsSchema, PROPS_SCHEMA_BY_TYPE } from '@ew/shared/contracts';
+import { FIELD_ENGINE_TYPE, flowPropsSchema, PROPS_SCHEMA_BY_TYPE, type FieldType } from '@ew/shared/contracts';
 import type { ResolvedComponent, ResolutionIssue } from '@ew/platform/layering';
 import { stableStringify } from '@ew/shared/utils';
 import type { ComponentChange, Issue } from './report';
@@ -124,25 +124,6 @@ export function destructiveChanges(diff: readonly ComponentChange[]): string[] {
   return diff.filter((d) => d.change === 'removed' && (d.type === 'object' || d.type === 'field')).map((d) => d.componentId);
 }
 
-/** The engine type a model input needs to read a field of each type; json fields cannot be inputs. */
-const INPUT_TYPE: Readonly<Record<string, unknown>> = {
-  text: 'text',
-  longText: 'text',
-  email: 'text',
-  phone: 'text',
-  url: 'text',
-  select: 'text',
-  status: 'text',
-  relation: 'text',
-  datetime: 'text',
-  integer: 'number',
-  decimal: 'number',
-  money: 'money',
-  boolean: 'bool',
-  date: 'date',
-  multiSelect: { list: 'text' },
-};
-
 function fieldsOf(components: Components, object: string): Map<string, string> {
   const out = new Map<string, string>();
   for (const c of components.values()) {
@@ -230,7 +211,7 @@ export function recordModelIssues(components: Components): Issue[] {
     for (const el of elements) {
       if (el['kind'] !== 'input' || typeof el['name'] !== 'string') continue;
       const type = fields.get(el['name']);
-      const need = type !== undefined ? INPUT_TYPE[type] : undefined;
+      const need = type !== undefined ? FIELD_ENGINE_TYPE[type as FieldType] : undefined;
       if (type === undefined)
         out.push({
           severity: 'error',

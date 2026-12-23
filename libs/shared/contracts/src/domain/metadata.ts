@@ -202,71 +202,250 @@ export const flowPropsSchema = z.object({
 });
 export type FlowProps = z.infer<typeof flowPropsSchema>;
 
-export const workflowStepSchema: z.ZodType<WorkflowStep> = z.lazy(() =>
-  z.object({
-    id: z.string().min(1).max(80),
-    type: z.enum([
-      'recordCreate',
-      'recordUpdate',
-      'recordFind',
-      'sendEmail',
-      'sendMessage',
-      'httpRequest',
-      'code',
-      'branch',
-      'iterator',
-      'aiAgent',
-      'delay',
-      'form',
-      'approval',
-      'command',
-    ]),
-    name: z.string().max(120).optional(),
-    config: z.record(z.string(), z.unknown()),
-    /** branch: condition formula (logic engine) -> step ids. */
-    branches: z.array(z.object({ when: z.string(), steps: z.array(workflowStepSchema) })).optional(),
-    steps: z.array(workflowStepSchema).optional(),
-  }),
+/**
+ * Values in workflow steps: plain JSON, where `{ "$formula": "..." }` anywhere inside is replaced
+ * by the result of that formula (logic engine). Formulas see the trigger `record` (and `before` for
+ * updates), the outputs of earlier steps by step id, and `item` inside an iterator.
+ */
+export const formulaRefSchema = z.object({ $formula: z.string().min(1).max(4000) }).strict();
+export type WorkflowValue = null | string | number | boolean | { $formula: string } | WorkflowValue[] | { [key: string]: WorkflowValue };
+export const workflowValueSchema: z.ZodType<WorkflowValue> = z.lazy(() =>
+  z.union([
+    z.null(),
+    z.string().max(10_000),
+    z.number(),
+    z.boolean(),
+    formulaRefSchema,
+    z.array(workflowValueSchema).max(500),
+    z.record(z.string(), workflowValueSchema),
+  ]),
 );
+
+/** Who a human task goes to: anyone holding one of the roles, or the listed people (formulas giving user ids). */
+export const assigneesSchema = z
+  .object({
+    roles: z
+      .array(z.string().regex(/^[a-z][a-z0-9_]{1,39}$/))
+      .max(20)
+      .optional(),
+    users: z.array(formulaRefSchema).max(20).optional(),
+  })
+  .strict()
+  .refine((a) => (a.roles?.length ?? 0) + (a.users?.length ?? 0) > 0, 'Name at least one role or person');
+
+/** ISO 8601 duration: P1D, PT4H, P1DT12H, PT30M. */
+export const durationSchema = z.string().regex(/^P(?!$)(\d+D)?(T(?=\d)(\d+H)?(\d+M)?(\d+S)?)?$/, 'ISO 8601 duration, e.g. PT4H or P2D');
+
+const stepId = identSchema;
+const stepBase = { id: stepId, name: z.string().max(120).optional() };
+
 export interface WorkflowStep {
   id: string;
+  name?: string | undefined;
   type:
     | 'recordCreate'
     | 'recordUpdate'
+    | 'recordTransition'
     | 'recordFind'
+    | 'command'
+    | 'branch'
+    | 'iterator'
+    | 'delay'
+    | 'approval'
+    | 'form'
     | 'sendEmail'
     | 'sendMessage'
     | 'httpRequest'
     | 'code'
-    | 'branch'
-    | 'iterator'
-    | 'aiAgent'
-    | 'delay'
-    | 'form'
-    | 'approval'
-    | 'command';
-  name?: string | undefined;
-  config: Record<string, unknown>;
-  branches?: { when: string; steps: WorkflowStep[] }[] | undefined;
-  steps?: WorkflowStep[] | undefined;
+    | 'aiAgent';
+  [key: string]: unknown;
 }
 
+/** Steps that later packages provide; the change pipeline rejects them until then. */
+export const UNAVAILABLE_STEP_TYPES = {
+  sendEmail: 'WP-32',
+  sendMessage: 'WP-32',
+  httpRequest: 'WP-32',
+  code: 'WP-15',
+  aiAgent: 'WP-26',
+} as const;
+
+export const workflowStepSchema: z.ZodType<WorkflowStep> = z.lazy(() =>
+  z.discriminatedUnion('type', [
+    z
+      .object({ ...stepBase, type: z.literal('recordCreate'), object: objectKeySchema, values: z.record(identSchema, workflowValueSchema) })
+      .strict(),
+    z
+      .object({
+        ...stepBase,
+        type: z.literal('recordUpdate'),
+        object: objectKeySchema,
+        record: formulaRefSchema,
+        values: z.record(identSchema, workflowValueSchema),
+      })
+      .strict(),
+    z
+      .object({
+        ...stepBase,
+        type: z.literal('recordTransition'),
+        object: objectKeySchema,
+        record: formulaRefSchema,
+        event: z.string().min(1).max(60),
+      })
+      .strict(),
+    z
+      .object({
+        ...stepBase,
+        type: z.literal('recordFind'),
+        object: objectKeySchema,
+        filter: z
+          .array(
+            z
+              .object({
+                field: identSchema,
+                op: z.enum(['eq', 'neq', 'gt', 'gte', 'lt', 'lte', 'contains', 'in', 'isNull']),
+                value: workflowValueSchema.optional(),
+              })
+              .strict(),
+          )
+          .max(20)
+          .optional(),
+        limit: z.number().int().min(1).max(100).optional(),
+      })
+      .strict(),
+    z
+      .object({
+        ...stepBase,
+        type: z.literal('command'),
+        command: z.string().regex(/^[a-z][a-zA-Z0-9]*(\.[a-z][a-zA-Z0-9]*)+$/),
+        input: workflowValueSchema,
+      })
+      .strict(),
+    z
+      .object({
+        ...stepBase,
+        type: z.literal('branch'),
+        branches: z
+          .array(
+            z
+              .object({
+                when: z.string().min(1).max(4000),
+                label: z.string().max(120).optional(),
+                steps: z.array(workflowStepSchema).max(200),
+              })
+              .strict(),
+          )
+          .min(1)
+          .max(20),
+        otherwise: z.array(workflowStepSchema).max(200).optional(),
+      })
+      .strict(),
+    z
+      .object({ ...stepBase, type: z.literal('iterator'), over: formulaRefSchema, steps: z.array(workflowStepSchema).min(1).max(200) })
+      .strict(),
+    z
+      .object({ ...stepBase, type: z.literal('delay'), for: durationSchema.optional(), until: formulaRefSchema.optional() })
+      .strict()
+      .refine((d) => (d.for === undefined) !== (d.until === undefined), 'Give either "for" or "until"'),
+    z
+      .object({
+        ...stepBase,
+        type: z.literal('approval'),
+        title: z.string().min(1).max(200),
+        description: workflowValueSchema.optional(),
+        assignees: assigneesSchema,
+        timeout: durationSchema.optional(),
+        /** What happens when nobody decides in time: continue with decision "expired", or fail the run. */
+        onTimeout: z.enum(['continue', 'fail']).optional(),
+      })
+      .strict(),
+    z
+      .object({
+        ...stepBase,
+        type: z.literal('form'),
+        title: z.string().min(1).max(200),
+        assignees: assigneesSchema,
+        fields: z
+          .array(
+            z
+              .object({
+                key: identSchema,
+                label: z.string().min(1).max(120),
+                type: z.enum(['text', 'number', 'money', 'bool', 'date']),
+                required: z.boolean().optional(),
+              })
+              .strict(),
+          )
+          .min(1)
+          .max(50),
+        timeout: durationSchema.optional(),
+        onTimeout: z.enum(['continue', 'fail']).optional(),
+      })
+      .strict(),
+    ...(['sendEmail', 'sendMessage', 'httpRequest', 'code', 'aiAgent'] as const).map((t) =>
+      z.looseObject({ ...stepBase, type: z.literal(t) }),
+    ),
+  ]),
+);
+
 export const workflowTriggerSchema = z.discriminatedUnion('type', [
-  z.object({ type: z.literal('recordEvent'), object: objectKeySchema, event: z.enum(['created', 'updated', 'deleted', 'transitioned']) }),
-  z.object({ type: z.literal('manual'), object: objectKeySchema.optional() }),
-  z.object({ type: z.literal('schedule'), cron: z.string().min(9).max(120) }),
-  z.object({ type: z.literal('webhook'), path: z.string().regex(/^[a-z0-9-]{3,60}$/) }),
-  z.object({ type: z.literal('moduleEvent'), event: z.string().min(3).max(120) }),
+  z
+    .object({
+      type: z.literal('recordEvent'),
+      object: objectKeySchema,
+      event: z.enum(['created', 'updated', 'deleted', 'transitioned']),
+      /** Start only when this formula (over `record`, and `before` for updates) is true. */
+      condition: z.string().min(1).max(4000).optional(),
+      /** transitioned: only for this event or target state. */
+      transitionEvent: z.string().max(60).optional(),
+      toState: z.string().max(60).optional(),
+    })
+    .strict(),
+  z.object({ type: z.literal('manual'), object: objectKeySchema.optional() }).strict(),
+  z.object({ type: z.literal('schedule'), cron: z.string().min(9).max(120) }).strict(),
+  z.object({ type: z.literal('webhook'), path: z.string().regex(/^[a-z0-9-]{3,60}$/) }).strict(),
+  z.object({ type: z.literal('moduleEvent'), event: z.string().min(3).max(120) }).strict(),
 ]);
 export type WorkflowTrigger = z.infer<typeof workflowTriggerSchema>;
 
+/** Triggers that need a later package; the change pipeline rejects them until then. */
+export const UNAVAILABLE_TRIGGERS = { schedule: 'WP-14b', webhook: 'WP-14b', moduleEvent: 'WP-14b' } as const;
+
+/**
+ * A workflow: steps that run when something happens. A run acts as the person (or agent) whose
+ * change started it, so automation never does more than that person may.
+ */
 export const workflowPropsSchema = z.object({
   name: z.string().min(1).max(120),
+  description: z.string().max(2000).optional(),
   trigger: workflowTriggerSchema,
-  steps: z.array(workflowStepSchema),
+  steps: z.array(workflowStepSchema).min(1).max(200),
   enabled: z.boolean().optional(),
 });
 export type WorkflowProps = z.infer<typeof workflowPropsSchema>;
+
+/**
+ * The engine type that holds a field's value (record values use the engine's JSON conventions).
+ * json fields have none: formulas cannot read them.
+ */
+export const FIELD_ENGINE_TYPE: Readonly<Record<FieldType, unknown>> = {
+  text: 'text',
+  longText: 'text',
+  email: 'text',
+  phone: 'text',
+  url: 'text',
+  select: 'text',
+  status: 'text',
+  relation: 'text',
+  datetime: 'text',
+  integer: 'number',
+  decimal: 'number',
+  money: 'money',
+  boolean: 'bool',
+  date: 'date',
+  multiSelect: { list: 'text' },
+  json: undefined,
+};
 
 export const COMPONENT_TYPES = ['object', 'field', 'view', 'model', 'flow', 'workflow'] as const;
 export const componentTypeSchema = z.enum(COMPONENT_TYPES);

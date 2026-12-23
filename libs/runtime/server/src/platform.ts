@@ -1,5 +1,6 @@
 import { buildSchema, type GraphQLSchema } from 'graphql';
 import type { Layer } from '@ew/shared/contracts';
+import type { ResolvedComponent } from '@ew/platform/layering';
 import { ChangePipeline, PgMetadataStore, type ModuleLayers } from '@ew/platform/change-pipeline';
 import { AccessControl, AUTHZ_MIGRATIONS, OpenFgaStore, type RelationshipStore } from '@ew/platform/authz';
 import {
@@ -10,30 +11,36 @@ import {
   metadataCommands,
   recordCommands,
   roleCommands,
+  workflowCommands,
   type RecordRulesPort,
 } from '@ew/platform/commands';
 import { metadataStorage, objectModels, RecordRepository, type ObjectModel } from '@ew/platform/data';
 import { graphqlPlan, mcpTools, openApi, type GraphqlPlan, type McpTool } from '@ew/platform/api-gen';
 import { IDENTITY_MIGRATIONS, IdentityService } from '@ew/platform/identity';
-import { EVENTS_MIGRATIONS } from '@ew/platform/events';
+import { EVENTS_MIGRATIONS, EventBus, EventRegistry, PLATFORM_EVENTS } from '@ew/platform/events';
 import { resolveLayers } from '@ew/platform/layering';
 import { PLATFORM_MIGRATIONS, TenantDatabase } from '@ew/platform/tenancy';
 import { RecordRules } from '@ew/runtime/flows';
+import { WORKFLOW_MIGRATIONS, WorkflowEngine } from '@ew/runtime/workflows';
 import { DirectoryModuleSource, registryModuleLayers } from '@ew/runtime/module-host';
 import { createNodeEngine, type Engine } from '@ew/kernel';
 import { systemClock, type Clock } from '@ew/shared/utils';
 
 export interface WorkspaceView {
   readonly version: number;
+  readonly components: ReadonlyMap<string, ResolvedComponent>;
   readonly models: ReadonlyMap<string, ObjectModel>;
   /** Status flows and validation models of this metadata version. */
   readonly rules: RecordRules;
   readonly graphql: GraphqlPlan & { readonly schema: GraphQLSchema };
 }
 
-/** Everything the API needs, wired once. Framework-free so it can be tested and reused by other shells. */
+/** Everything the API and the worker need, wired once. Framework-free so it can be tested and reused. */
 export interface Platform {
   readonly db: TenantDatabase;
+  /** Delivers record and module events to their handlers (workflow triggers included). */
+  readonly events: EventBus;
+  readonly workflows: WorkflowEngine;
   readonly access: AccessControl;
   readonly identity: IdentityService;
   readonly bus: CommandBus;
@@ -59,7 +66,7 @@ export interface PlatformParams {
 export async function createPlatform(params: PlatformParams): Promise<Platform> {
   const clock = params.clock ?? systemClock;
   const db = TenantDatabase.fromUrls(params.ownerUrl, params.appUrl);
-  await db.migrate([...PLATFORM_MIGRATIONS, ...IDENTITY_MIGRATIONS, ...EVENTS_MIGRATIONS, ...AUTHZ_MIGRATIONS]);
+  await db.migrate([...PLATFORM_MIGRATIONS, ...IDENTITY_MIGRATIONS, ...EVENTS_MIGRATIONS, ...AUTHZ_MIGRATIONS, ...WORKFLOW_MIGRATIONS]);
   const relationships = 'store' in params.openFga ? params.openFga.store : await OpenFgaStore.connect(params.openFga);
   const access = new AccessControl(db, relationships);
   const identity = new IdentityService(db, clock, access.identityHooks());
@@ -85,6 +92,7 @@ export async function createPlatform(params: PlatformParams): Promise<Platform> 
     const plan = graphqlPlan(models);
     const view: WorkspaceView = {
       version: meta.version,
+      components,
       models,
       rules: new RecordRules(components, engine, clock),
       graphql: { ...plan, schema: buildSchema(plan.sdl) },
@@ -106,18 +114,39 @@ export async function createPlatform(params: PlatformParams): Promise<Platform> 
       (await rulesOf(ctx.tenantId)).transition(m.object.key, m.fields, r.values, event, (roles) => ctx.access.holdsAnyRole(roles), field),
   };
 
+  // Workflows run commands through the same bus as everyone else, as the person who caused them.
+  const late: { bus?: CommandBus } = {};
+  const workflows = new WorkflowEngine({
+    db,
+    execute: (ctx, command, input) => {
+      if (!late.bus) throw new Error('command bus not ready');
+      return late.bus.execute(ctx, command, input);
+    },
+    access: (tenantId, actor) => access.for(tenantId, actor),
+    components: async (tenantId) => (await workspace(tenantId)).components,
+    engine,
+    clock,
+  });
+  const events = new EventBus(db, new EventRegistry().register(...PLATFORM_EVENTS), clock);
+  for (const h of workflows.triggerHandlers()) events.subscribe(h);
+
   const registry = new CommandRegistry().register(
     ...recordCommands({ repo, models: async (tenantId) => (await workspace(tenantId)).models, rules: rulesPort }),
     ...metadataCommands({ pipeline }),
     ...roleCommands({ roles: access }),
     ...memberCommands({ members: identity, roles: access }),
     ...agentCommands({ agents: identity, roles: access }),
+    ...workflowCommands({ workflows }),
   );
+  const bus = new CommandBus(registry);
+  late.bus = bus;
   return {
     db,
+    events,
+    workflows,
     access,
     identity,
-    bus: new CommandBus(registry),
+    bus,
     registry,
     mcpTools: mcpTools(registry),
     openApi: openApi(registry, { title: 'EpochWeave API', version: '1' }),

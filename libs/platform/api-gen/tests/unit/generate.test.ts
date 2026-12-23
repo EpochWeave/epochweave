@@ -8,6 +8,7 @@ import {
   parityIssues,
   recordCommands,
   roleCommands,
+  workflowCommands,
   type MetadataPipeline,
   type RecordStore,
   type RoleStore,
@@ -34,6 +35,7 @@ const registry = new CommandRegistry().register(
   ...roleCommands({ roles }),
   ...memberCommands({ members: { members: unused, invite: unused, setRole: unused }, roles }),
   ...agentCommands({ agents: { createAgent: unused, agents: unused, revokeAgent: unused }, roles }),
+  ...workflowCommands({ workflows: { startManually: unused, tasks: unused, answer: unused, runs: unused, run: unused, cancel: unused } }),
 );
 
 describe('API surfaces from one command registry', () => {

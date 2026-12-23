@@ -1,4 +1,9 @@
 /**
- * Public API of @ew/runtime/workflows. Everything not exported here is private.
+ * Public API of @ew/runtime/workflows: durable workflows on Postgres. Runs start from record
+ * events or by hand, act as the person who caused them, survive restarts by replaying a journal,
+ * and wait for time, approvals and forms.
  */
-export {};
+export { WorkflowEngine, MAX_DEPTH } from './infrastructure/workflow-engine';
+export type { WorkflowEngineDeps, WorkflowRun, WorkflowTask, RunStatus, RunTrigger } from './infrastructure/workflow-engine';
+export { WORKFLOW_MIGRATIONS } from './infrastructure/workflow-migrations';
+export { stableUuid, addDuration } from './domain/values';

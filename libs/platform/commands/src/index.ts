@@ -6,7 +6,14 @@ export { defineCommand } from './domain/command';
 export type { AnyCommand, CommandAccess, CommandContext, CommandDefinition, CommandRequirement } from './domain/command';
 export { CommandBus, CommandRegistry, parityIssues } from './application/command-bus';
 export type { CommandAudit } from './application/command-bus';
-export { recordCommands, metadataCommands, roleCommands, memberCommands, agentCommands } from './application/platform-commands';
+export {
+  recordCommands,
+  metadataCommands,
+  roleCommands,
+  memberCommands,
+  agentCommands,
+  workflowCommands,
+} from './application/platform-commands';
 export type {
   RecordStore,
   RecordRulesPort,
@@ -15,4 +22,5 @@ export type {
   RoleStore,
   MemberDirectory,
   AgentDirectory,
+  WorkflowsPort,
 } from './application/platform-commands';

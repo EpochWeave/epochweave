@@ -1,0 +1,5 @@
+/**
+ * Public API of @ew/runtime/server: the platform wired once for the API and the worker.
+ */
+export { createPlatform } from './platform';
+export type { Platform, PlatformParams, WorkspaceView } from './platform';

@@ -3,7 +3,7 @@ import { graphql } from 'graphql';
 import { z } from 'zod';
 import type { CommandContext } from '@ew/platform/commands';
 import { DomainError } from '@ew/shared/utils';
-import type { Platform } from '../platform';
+import type { Platform } from '@ew/runtime/server';
 import { bearer, workspaceContext } from './auth';
 import type { RateLimiter } from './rate-limit';
 import { AUTH_LIMITER, PLATFORM } from './tokens';

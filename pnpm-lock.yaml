@@ -50,12 +50,6 @@ importers:
       '@radix-ui/react-tooltip':
         specifier: ^1.5.1
         version: 1.5.1(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
-      '@restatedev/restate-sdk':
-        specifier: ^1.19.1
-        version: 1.19.1
-      '@restatedev/restate-sdk-clients':
-        specifier: ^1.19.1
-        version: 1.19.1
       class-variance-authority:
         specifier: ^0.7.1
         version: 0.7.1
@@ -2346,15 +2340,6 @@ packages:
 
   '@repeaterjs/repeater@3.1.0':
     resolution: {integrity: sha512-TaoVksZRSx2KWYYpyLQtMQXXeS98VsgZImzW65xmiVgbYhXLk+aEsmzPLirqVuE4/XuUapH2iMtxUzaBNDzdSQ==}
-
-  '@restatedev/restate-sdk-clients@1.19.1':
-    resolution: {integrity: sha512-JjEf2Kfkpw66B9inHI06G9EON5IkA0nMwgErHFs2nv6uIQWSzPHDJmMbUG0DhuSe9gKxUh+zsXL5yY6xD+DXvw==}
-
-  '@restatedev/restate-sdk-core@1.19.1':
-    resolution: {integrity: sha512-MRp4v0cCNusk0q/m68ww7tzvu6v+/m1iItk5l0ECUfE6ng0CRaDK3aE0p6gz34OWZZffBzTHIPmr5QO1wLus7Q==}
-
-  '@restatedev/restate-sdk@1.19.1':
-    resolution: {integrity: sha512-8DGmJ2MjtrcGXUpkVM725ra0bbpMSkoXwVbnvIHXzhZO/OyQDkcCxijgM2nZQGMPdpJvHG7jhxB+Jk/YXJx9tQ==}
 
   '@rolldown/binding-android-arm-eabi@1.5.1':
     resolution: {integrity: sha512-ZGJ1GJMeVhFHiNbnHbct7YzanG2lBXfP1hiKVck278QOe2jQhPttXQ+euA1UbwrR9QgL057bMzJZVICpFnbXAQ==}
@@ -6930,16 +6915,6 @@ snapshots:
       react-dom: 19.3.1(react@19.3.1)
 
   '@repeaterjs/repeater@3.1.0': {}
-
-  '@restatedev/restate-sdk-clients@1.19.1':
-    dependencies:
-      '@restatedev/restate-sdk-core': 1.19.1
-
-  '@restatedev/restate-sdk-core@1.19.1': {}
-
-  '@restatedev/restate-sdk@1.19.1':
-    dependencies:
-      '@restatedev/restate-sdk-core': 1.19.1
 
   '@rolldown/binding-android-arm-eabi@1.5.1':
     optional: true

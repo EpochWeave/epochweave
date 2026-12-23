@@ -54,20 +54,6 @@ services:
       timeout: 3s
       retries: 30
 
-  restate:
-    image: docker.restate.dev/restatedev/restate:1.4
-    environment:
-      RESTATE_LOG_FORMAT: json
-    ports: ["58070:8080", "59070:9070"]
-    extra_hosts:
-      - "host.docker.internal:host-gateway"
-    volumes:
-      - restatedata:/restate-data
-    healthcheck:
-      test: ["CMD", "curl", "-fsS", "http://localhost:9070/health"]
-      interval: 3s
-      timeout: 3s
-      retries: 30
 
   clickhouse:
     image: clickhouse/clickhouse-server:25.3-alpine
@@ -104,4 +90,3 @@ services:
 
 volumes:
   pgdata:
-  restatedata:

@@ -18,7 +18,9 @@ export type IssueCode =
   | 'ORPHANED_CUSTOMIZATION'
   | 'STORAGE_BLOCKED'
   | 'FLOW_INVALID'
-  | 'FLOW_UNREACHABLE';
+  | 'FLOW_UNREACHABLE'
+  | 'WORKFLOW_INVALID'
+  | 'WORKFLOW_FORMULA';
 
 export interface Issue {
   readonly severity: IssueSeverity;

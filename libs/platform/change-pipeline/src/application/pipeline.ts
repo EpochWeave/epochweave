@@ -2,6 +2,7 @@ import { changeSetInputSchema, modelPropsSchema, type Actor, type ChangeSetInput
 import { conflictKey, mergeUpgrade, resolveLayers, type ResolvedComponent } from '@ew/platform/layering';
 import { EngineError, type Engine, type ModelDefinition, type ModelElement } from '@ew/kernel';
 import { DomainError, stableStringify, type Clock } from '@ew/shared/utils';
+import { workflowIssues } from './workflow-checks';
 import {
   destructiveChanges,
   diffComponents,
@@ -306,6 +307,8 @@ export class ChangePipeline {
     const models: ModelCheck[] = [];
     const changed = new Set([...changedIds, ...diff.map((d) => d.componentId)]);
     for (const c of candidate.components.values()) {
+      if (c.type === 'workflow' && (modulesChanged || changed.has(c.id) || diff.length > 0))
+        issues.push(...workflowIssues(this.deps.engine, candidate.components, c));
       if (c.type !== 'model') continue;
       if (!modulesChanged && !changed.has(c.id)) continue;
       models.push(this.checkModel(c, issues));

@@ -12,15 +12,15 @@ Target architecture: docs/architecture.md. Decisions: docs/adr/.
 - apps/api: NestJS (Fastify). Auth, tenant context (RLS), OpenFGA checks.
   GraphQL via GraphQL Yoga with a per-workspace schema generated from resolved
   metadata (cached by metadata version), plus REST at /rest and MCP at /mcp. Stateless.
-- apps/worker: NestJS standalone context. Outbox relay, Restate service endpoints
-  (workflows, agents, schedules), module event handlers (inbox). Stateless.
+- apps/worker: outbox relay, event handlers (inbox; they start workflows), the workflow
+  loop and the permission flush, on the shared composition `@ew/runtime/server`. Stateless.
 - apps/web: React SPA (Vite). apps/admin: internal console. apps/mobile: Expo +
   PowerSync (writes go through api).
-- Infra (infra/compose.yml): PostgreSQL, Valkey (Redis protocol, BSD licence), Restate,
+- Infra (infra/compose.yml): PostgreSQL, Valkey (Redis protocol, BSD licence),
   OpenFGA, PowerSync, ClickHouse. Object storage is S3-compatible and configured per
   environment (MinIO is excluded: AGPL).
 - Write path: auth -> tenant context -> OpenFGA -> resolved metadata -> validation
-  models -> XState transition -> calculation models -> ONE transaction (record +
+  models -> status flow transition -> calculation models -> ONE transaction (record +
   audit + outbox) -> relay -> handlers/workflows (exactly once via inbox).
 - Change path: change set -> change pipeline -> new metadata version -> cache
   invalidation event -> schema and UI refresh without deploy.
@@ -131,7 +131,8 @@ human review) -> Wasm at an extension point. Module code only maps inputs and ou
 - Triggers: record event, manual, schedule, webhook, module event.
 - Actions: record ops, send email, HTTP request, code (JS compiled to Wasm),
   branches, iterator, AI agent, delay, form. Runs panel with step inputs/outputs.
-- Workflows run on Restate and only orchestrate. Business rules never live in steps.
+- Workflows run durably on Postgres (ADR 0012) and only orchestrate. Business rules never live
+  in steps; they live in models that steps and flows use.
 - AI chatbot with page context and an "Ask AI" permission. Agents get roles.
   Skills are reusable instructions. MCP at /mcp (OAuth or API key). Model choice
   per workspace through the model gateway (@ew/platform/ai-gateway): the workspace
@@ -172,7 +173,7 @@ human review) -> Wasm at an extension point. Module code only maps inputs and ou
 
 ## Architecture rules (never break)
 
-- Business logic lives in calculation models, XState flows or Wasm at extension points.
+- Business logic lives in calculation models, status flows or Wasm at extension points.
   Never inside workflow steps, module code or the engine.
 - Every metadata change goes through the change pipeline.
 - Components resolve by layer: platform -> modules (dependency order) -> tenant.

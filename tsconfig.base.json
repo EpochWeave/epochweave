@@ -37,6 +37,7 @@
       "@ew/platform/events": ["./libs/platform/events/src/index.ts"],
       "@ew/platform/commands": ["./libs/platform/commands/src/index.ts"],
       "@ew/platform/ai-gateway": ["./libs/platform/ai-gateway/src/index.ts"],
+      "@ew/runtime/server": ["./libs/runtime/server/src/index.ts"],
       "@ew/runtime/flows": ["./libs/runtime/flows/src/index.ts"],
       "@ew/runtime/workflows": ["./libs/runtime/workflows/src/index.ts"],
       "@ew/runtime/wasm-host": ["./libs/runtime/wasm-host/src/index.ts"],

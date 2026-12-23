@@ -2,7 +2,7 @@ import { fileURLToPath } from 'node:url';
 import pino from 'pino';
 import { loadConfig } from './config';
 import { createApp } from './http/create-app';
-import { createPlatform } from './platform';
+import { createPlatform } from '@ew/runtime/server';
 
 const config = loadConfig();
 const log = pino({ level: config.LOG_LEVEL, redact: ['req.headers.authorization', 'password', 'token'] });

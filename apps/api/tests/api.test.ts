@@ -8,7 +8,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { NestFastifyApplication } from '@nestjs/platform-fastify';
 import { createTestDatabase, type TestDatabase } from '@ew/platform/tenancy';
 import { createApp } from '../src/http/create-app';
-import { createPlatform, type Platform } from '../src/platform';
+import { createPlatform, type Platform } from '@ew/runtime/server';
 
 let t: TestDatabase;
 let platform: Platform;

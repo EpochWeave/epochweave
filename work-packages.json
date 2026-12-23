@@ -13,7 +13,7 @@
     },
     {
       "id": "WP-02",
-      "title": "Local infra: PostgreSQL, Valkey, Restate, OpenFGA, PowerSync, ClickHouse",
+      "title": "Local infra: PostgreSQL, Valkey, OpenFGA, PowerSync, ClickHouse",
       "deps": ["WP-01"],
       "status": "done",
       "review": "pending",
@@ -121,8 +121,17 @@
     },
     {
       "id": "WP-14",
-      "title": "Workflows on Restate: interpreter, waits, approvals, AI steps",
+      "title": "Workflows: durable runs on Postgres, triggers, waits, approvals and forms",
       "deps": ["WP-10", "WP-13"],
+      "status": "done",
+      "review": "pending",
+      "test": "pnpm nx test runtime-workflows runtime-server platform-change-pipeline",
+      "notes": "Done 2026-12-23 (ADR 0012, Postgres instead of Restate): workflows as data with typed steps (record create/update/transition/find, command, branch, iterator, delay, approval, form); every formula type-checked by the engine at save; runs start from record events exactly once (inbox) or by hand, act as the person who caused them (changes carry via {workflow, run, depth}), keep the definition they started with, replay from a journal after restarts (idempotent creates by derived id, update/transition skipped when the record moved on), wait for time and tasks, time out, stop at depth 5; tasks for roles or people; runs visible to their person or metadata managers. Missing: schedule/webhook/module-event triggers (WP-14b), email/message/HTTP steps (WP-32), code steps (WP-15), AI steps (WP-26)."
+    },
+    {
+      "id": "WP-14b",
+      "title": "Workflow triggers: schedules (cron in the workspace time zone), signed webhooks, module events",
+      "deps": ["WP-14"],
       "status": "todo",
       "review": "none",
       "test": "pnpm nx test runtime-workflows"
@@ -272,6 +281,14 @@
       "review": "none",
       "test": "",
       "notes": "Depends on all other packages."
+    },
+    {
+      "id": "WP-32",
+      "title": "Connections and messaging: secrets vault, outbound HTTP with SSRF protection, email and SMS/WhatsApp providers as workspace connections, workflow steps for them",
+      "deps": ["WP-09", "WP-14"],
+      "status": "todo",
+      "review": "none",
+      "test": "pnpm nx test platform-connections"
     }
   ]
 }

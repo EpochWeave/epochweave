@@ -2,9 +2,11 @@ import { z } from 'zod';
 import { componentIdSchema, layerEntrySchema } from './metadata';
 
 /** Who did something. Agents always act on behalf of a user and never with more permissions. */
+/** A change made by a workflow run on someone's behalf; depth stops workflows triggering each other forever. */
+export const viaSchema = z.object({ workflow: z.string().max(200), run: z.uuid(), depth: z.number().int().min(1).max(100) });
 export const actorSchema = z.discriminatedUnion('type', [
-  z.object({ type: z.literal('user'), id: z.uuid() }),
-  z.object({ type: z.literal('agent'), id: z.string().min(1).max(80), onBehalfOf: z.uuid() }),
+  z.object({ type: z.literal('user'), id: z.uuid(), via: viaSchema.optional() }),
+  z.object({ type: z.literal('agent'), id: z.string().min(1).max(80), onBehalfOf: z.uuid(), via: viaSchema.optional() }),
   z.object({ type: z.literal('system'), id: z.string().min(1).max(80) }),
   z.object({ type: z.literal('module'), id: z.string().min(1).max(80) }),
 ]);

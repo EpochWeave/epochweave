@@ -2,7 +2,7 @@ import type { CommandContext } from '@ew/platform/commands';
 import { AGENT_TOKEN_PREFIX } from '@ew/platform/identity';
 import type { Actor } from '@ew/shared/contracts';
 import { DomainError, isUuid } from '@ew/shared/utils';
-import type { Platform } from '../platform';
+import type { Platform } from '@ew/runtime/server';
 
 export function bearer(header: string | undefined): string {
   const m = /^Bearer ([A-Za-z0-9_-]{20,200})$/.exec(header ?? '');
