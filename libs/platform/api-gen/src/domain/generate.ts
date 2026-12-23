@@ -46,7 +46,10 @@ export function openApi(registry: CommandRegistry, info: { title: string; versio
         responses: {
           '200': { description: 'Done', content: { 'application/json': { schema: {} } } },
           '401': { description: 'Not signed in', content: { 'application/json': { schema: errorSchema } } },
-          '403': { description: `Needs the "${c.permission}" permission`, content: { 'application/json': { schema: errorSchema } } },
+          '403': {
+            description: c.requires === 'member' ? 'Not allowed for this record or object' : `Needs the "${c.requires}" capability`,
+            content: { 'application/json': { schema: errorSchema } },
+          },
           '409': { description: 'Conflict (stale version, uniqueness)', content: { 'application/json': { schema: errorSchema } } },
           '422': { description: 'Invalid input', content: { 'application/json': { schema: errorSchema } } },
         },

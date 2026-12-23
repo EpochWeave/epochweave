@@ -164,6 +164,22 @@ describe('records', () => {
     });
     expect(big.records.map((r) => r.values['name']).sort()).toEqual(['P2', 'P3']);
   });
+
+  it('restricts a list to owned records and given ids', async () => {
+    const other: Actor = { type: 'user', id: '00000000-0000-7000-8000-0000000000c2' };
+    const viaAgent: Actor = { type: 'agent', id: 'helper', onBehalfOf: other.id };
+    const mine = await repo.create({ tenantId: A, actor: other }, model, { name: 'R-own' });
+    const byAgent = await repo.create({ tenantId: A, actor: viaAgent }, model, { name: 'R-agent' });
+    const shared = await repo.create(ctxA, model, { name: 'R-shared' });
+    await repo.create(ctxA, model, { name: 'R-hidden' });
+    const names = async (restrict: { ownedBy?: string; ids: string[] }): Promise<unknown[]> =>
+      (await repo.list(ctxA, model, { filter: [{ field: 'name', op: 'contains', value: 'R-' }], restrict })).records
+        .map((r) => r.values['name'])
+        .sort();
+    expect(await names({ ownedBy: other.id, ids: [shared.id] })).toEqual(['R-agent', 'R-own', 'R-shared']);
+    expect(await names({ ids: [mine.id, byAgent.id] })).toEqual(['R-agent', 'R-own']);
+    expect(await names({ ids: [] })).toEqual([]);
+  });
 });
 
 describe('schema changes from metadata', () => {

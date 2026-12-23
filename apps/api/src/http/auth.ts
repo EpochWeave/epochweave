@@ -1,5 +1,6 @@
 import type { CommandContext } from '@ew/platform/commands';
-import type { Session } from '@ew/platform/identity';
+import { AGENT_TOKEN_PREFIX } from '@ew/platform/identity';
+import type { Actor } from '@ew/shared/contracts';
 import { DomainError, isUuid } from '@ew/shared/utils';
 import type { Platform } from '../platform';
 
@@ -9,14 +10,22 @@ export function bearer(header: string | undefined): string {
   return m[1];
 }
 
-/** Who is calling, and their role in the workspace in the path. */
-export async function workspaceContext(
-  p: Platform,
-  authorization: string | undefined,
-  tenantId: string,
-): Promise<{ ctx: CommandContext; session: Session }> {
-  const session = await p.identity.authenticate(bearer(authorization));
+/**
+ * Who is calling the workspace in the path: a member with a session, or an agent token of that
+ * workspace (an agent works only in the workspace it was made in).
+ */
+export async function workspaceContext(p: Platform, authorization: string | undefined, tenantId: string): Promise<{ ctx: CommandContext }> {
+  const token = bearer(authorization);
   if (!isUuid(tenantId)) throw new DomainError('NOT_FOUND', 'No such workspace');
-  const role = await p.identity.roleIn(tenantId, session.user.id);
-  return { session, ctx: { tenantId, actor: { type: 'user', id: session.user.id }, role } };
+  let actor: Actor;
+  if (token.startsWith(AGENT_TOKEN_PREFIX)) {
+    const agent = await p.identity.authenticateAgent(token);
+    if (agent.tenantId !== tenantId) throw new DomainError('FORBIDDEN', 'This agent belongs to another workspace');
+    actor = { type: 'agent', id: agent.id, onBehalfOf: agent.userId };
+  } else {
+    const session = await p.identity.authenticate(token);
+    await p.identity.roleIn(tenantId, session.user.id); // members only
+    actor = { type: 'user', id: session.user.id };
+  }
+  return { ctx: { tenantId, actor, access: p.access.for(tenantId, actor) } };
 }

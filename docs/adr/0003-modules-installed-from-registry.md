@@ -3,12 +3,14 @@
 Status: Accepted, pending human review. Date: 2026-12-20.
 
 ## Context
+
 The first layout put business modules (ledger, payroll, ...) under libs/modules with path aliases,
 so they were compiled into the platform. That makes every workspace carry every module, lets
 platform code import module internals, and means official modules never exercise the install path
 that partner modules use. The product promise is a marketplace of modules a workspace installs.
 
 ## Decision
+
 - Five kinds of building block: platform (libs/platform, libs/runtime, libs/kernel: not modules);
   system modules (core-objects: always installed, locked); official first-party modules (signed,
   reviewed, may ship trusted TypeScript server code); partner/community modules (metadata, rules
@@ -28,6 +30,7 @@ that partner modules use. The product promise is a marketplace of modules a work
   `@ew/sdk/testing`.
 
 ## Consequences
+
 - Module tests are slower than unit tests of imported code, but they test what ships.
 - The development registry loads TypeScript sources through Vite/tsx. Production needs a packaging
   step (bundle, sign, publish), delivered with WP-16/WP-27.

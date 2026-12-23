@@ -11,6 +11,7 @@
 | 0007 | [Rules runtime: our interpreter on the pinned ZEN expression engine](0007-rules-runtime.md) | Superseded by 0009             |
 | 0008 | [Model-agnostic AI gateway, configured per workspace](0008-ai-gateway-per-workspace.md)     | Accepted, pending human review |
 | 0009 | [Logic engine: business methods are data, the engine only runs them](0009-logic-engine.md)  | Accepted, pending human review |
+| 0010 | [Access control: roles are data, relationships live in OpenFGA](0010-access-control.md)     | Accepted, pending human review |
 
 Statuses: Proposed, Accepted, Superseded by NNNN. "Pending human review" means an agent made the
 decision under the owner's standing "proceed and flag" instruction (2026-12-20); a human confirms it.

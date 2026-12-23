@@ -3,10 +3,12 @@
 Status: Accepted, pending human review. Date: 2026-12-20.
 
 ## Context
+
 The product is closed-source SaaS. AGPL/GPL components would force source disclosure or
 complicate distribution of the offline app.
 
 ## Decision
+
 - Allowlist: MIT, MIT-0, Apache-2.0, BSD-2/3-Clause, 0BSD, ISC, MPL-2.0, BlueOak, CC0, Unlicense,
   Python/PSF, Zlib, CC-BY-4.0 (data only). `pnpm check:licenses` fails on anything else unless it is
   listed with a reason in tools/scripts/license-exceptions.json.
@@ -15,5 +17,6 @@ complicate distribution of the offline app.
 - MinIO is excluded (AGPL). Object storage is any S3-compatible service, configured per environment.
 
 ## Consequences
+
 - Valkey speaks the Redis protocol, so ioredis works unchanged.
 - Services run on high ports (55432, 56379, 58080, ...) to avoid clashing with developer machines.

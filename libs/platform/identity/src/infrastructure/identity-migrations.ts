@@ -61,4 +61,25 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON ew.memberships TO ew_app;
 GRANT SELECT, INSERT, UPDATE ON ew.invitations TO ew_app;
 `,
   },
+  {
+    id: '0002_identity_agents',
+    sql: `
+-- An agent is a named credential a person creates for AI clients (MCP) and automations. It acts on
+-- behalf of that person and holds its own role; access control allows it only what both allow.
+CREATE TABLE ew.agents (
+  id uuid PRIMARY KEY,
+  tenant_id uuid NOT NULL REFERENCES ew.tenants(id),
+  user_id uuid NOT NULL REFERENCES ew.users(id),
+  name text NOT NULL CHECK (length(name) BETWEEN 1 AND 80),
+  role text NOT NULL,
+  token_hash text NOT NULL UNIQUE,
+  created_at timestamptz NOT NULL,
+  expires_at timestamptz,
+  last_used_at timestamptz,
+  revoked_at timestamptz
+);
+CREATE INDEX agents_tenant_user ON ew.agents (tenant_id, user_id);
+GRANT SELECT, INSERT, UPDATE ON ew.agents TO ew_app;
+`,
+  },
 ];

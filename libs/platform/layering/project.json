@@ -3,10 +3,7 @@
   "$schema": "../../../node_modules/nx/schemas/project-schema.json",
   "sourceRoot": "libs/platform/layering/src",
   "projectType": "library",
-  "tags": [
-    "scope:platform",
-    "type:lib"
-  ],
+  "tags": ["scope:platform", "type:lib"],
   "targets": {
     "typecheck": {},
     "lint": {},

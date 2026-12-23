@@ -1,33 +1,42 @@
 import type { z } from 'zod';
 import type { Actor } from '@ew/shared/contracts';
-import type { Role } from '@ew/platform/identity';
+import type { Access, Capability } from '@ew/platform/authz';
 
-/** What a command may do. Roles grant permissions; agents get at most their user's. */
-export const PERMISSIONS = ['read', 'write', 'manageMetadata', 'manageMembers'] as const;
-export type Permission = (typeof PERMISSIONS)[number];
-
-export const ROLE_PERMISSIONS: Readonly<Record<Role, readonly Permission[]>> = {
-  owner: ['read', 'write', 'manageMetadata', 'manageMembers'],
-  admin: ['read', 'write', 'manageMetadata', 'manageMembers'],
-  member: ['read', 'write'],
-  viewer: ['read'],
-};
+/** The permission checks a command can make (see @ew/platform/authz). */
+export type CommandAccess = Pick<
+  Access,
+  | 'can'
+  | 'assertCan'
+  | 'canCreate'
+  | 'assertCanCreate'
+  | 'canRecord'
+  | 'assertRecord'
+  | 'readScope'
+  | 'share'
+  | 'unshare'
+  | 'shares'
+  | 'holdsRole'
+>;
 
 export interface CommandContext {
   readonly tenantId: string;
   readonly actor: Actor;
-  /** The (human) user's role in the workspace. For an agent, the role of the user it acts for. */
-  readonly role: Role;
-  /** An agent's assigned scope. Effective permissions are the intersection with the role's. */
-  readonly agentScope?: readonly Permission[];
+  /** Checks for this actor in this workspace. For an agent, the intersection with its user's access. */
+  readonly access: CommandAccess;
 }
+
+/**
+ * What the bus checks before running a command: a workspace capability, or only membership
+ * (the handler then checks the records it touches, which the bus cannot know in advance).
+ */
+export type CommandRequirement = Capability | 'member';
 
 export interface CommandDefinition<I = unknown, O = unknown> {
   /** Dotted name, e.g. "records.create". */
   readonly name: string;
   readonly title: string;
   readonly description: string;
-  readonly permission: Permission;
+  readonly requires: CommandRequirement;
   readonly input: z.ZodType<I>;
   /** Reads only; safe to retry and to expose as GET. */
   readonly readOnly: boolean;
@@ -45,11 +54,4 @@ export interface AnyCommand extends Omit<CommandDefinition, 'input' | 'handler'>
 export function defineCommand<I, O>(def: CommandDefinition<I, O>): CommandDefinition<I, O> {
   if (!/^[a-z][a-zA-Z0-9]*(\.[a-z][a-zA-Z0-9]*)+$/.test(def.name)) throw new Error(`Invalid command name "${def.name}"`);
   return def;
-}
-
-export function effectivePermissions(ctx: CommandContext): Permission[] {
-  const fromRole = ROLE_PERMISSIONS[ctx.role];
-  if (ctx.actor.type !== 'agent') return [...fromRole];
-  const scope = ctx.agentScope ?? [];
-  return fromRole.filter((p) => scope.includes(p));
 }

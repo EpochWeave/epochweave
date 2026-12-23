@@ -34,8 +34,16 @@ jobs:
           --health-cmd "pg_isready -U ew_owner -d epochweave" --health-interval 2s --health-timeout 3s --health-retries 30
     env:
       EW_TEST_ADMIN_URL: postgres://ew_owner:ew_owner_dev@localhost:55432/postgres
+      EW_TEST_OPENFGA_URL: http://localhost:58080
     steps:
       - uses: actions/checkout@v4
+
+      # Same version as infra/compose.yml; in-memory, tests make their own stores.
+      - name: OpenFGA
+        run: |
+          docker run -d --name openfga -p 58080:8080 openfga/openfga:v1.23.1 run
+          for i in $(seq 1 60); do curl -fsS http://localhost:58080/healthz && exit 0; sleep 1; done
+          docker logs openfga; exit 1
 
       - uses: pnpm/action-setup@v4
 

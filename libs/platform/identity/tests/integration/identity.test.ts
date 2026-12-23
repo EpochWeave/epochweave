@@ -69,19 +69,20 @@ describe('identity', () => {
     const m = await ids.acceptInvitation(inv.token, invitee.session.user);
     expect(m).toEqual({ tenantId: owner.tenantId, workspaceName: 'Co', role: 'member' });
     expect(await code(ids.acceptInvitation(inv.token, invitee.session.user))).toBe('NOT_FOUND');
-    expect(await code(ids.invite(owner.tenantId, invitee.session.user.id, 'other@co.test', 'member'))).toBe('FORBIDDEN');
   });
 
-  it('a workspace always keeps an owner, and only owners create owners', async () => {
+  // Who may invite or change roles is decided by access control (see the members commands).
+  it('a workspace always keeps an owner', async () => {
     const owner = await ids.signUp({ email: 'own@w.test', password: PASS, displayName: 'O', workspaceName: 'W' });
     const inv = await ids.invite(owner.tenantId, owner.session.user.id, 'adm@w.test', 'admin');
     const admin = await ids.signUp({ email: 'adm@w.test', password: PASS, displayName: 'A', workspaceName: 'A' });
     await ids.acceptInvitation(inv.token, admin.session.user);
-    expect(await code(ids.setRole(owner.tenantId, owner.session.user.id, owner.session.user.id, 'admin'))).toBe('CONFLICT');
-    expect(await code(ids.setRole(owner.tenantId, admin.session.user.id, admin.session.user.id, 'owner'))).toBe('FORBIDDEN');
-    await ids.setRole(owner.tenantId, owner.session.user.id, admin.session.user.id, 'owner');
-    await ids.setRole(owner.tenantId, admin.session.user.id, owner.session.user.id, undefined);
+    expect(await code(ids.setRole(owner.tenantId, owner.session.user.id, 'admin'))).toBe('CONFLICT');
+    await ids.setRole(owner.tenantId, admin.session.user.id, 'owner');
+    expect((await ids.members(owner.tenantId)).map((m) => m.role).sort()).toEqual(['owner', 'owner']);
+    await ids.setRole(owner.tenantId, owner.session.user.id, undefined);
     expect(await code(ids.roleIn(owner.tenantId, owner.session.user.id))).toBe('FORBIDDEN');
+    expect(await code(ids.setRole(owner.tenantId, admin.session.user.id, undefined))).toBe('CONFLICT');
   });
 
   it('invitations of one workspace are invisible to another', async () => {
@@ -90,5 +91,38 @@ describe('identity', () => {
     await ids.invite(a.tenantId, a.session.user.id, 'guest@iso.test', 'viewer');
     const seen = await t.db.withTenant(b.tenantId, async (c) => (await c.query('SELECT * FROM ew.invitations')).rowCount);
     expect(seen).toBe(0);
+  });
+
+  it('agent tokens work until revoked, expired, or their person leaves', async () => {
+    const owner = await ids.signUp({ email: 'agents@w.test', password: PASS, displayName: 'O', workspaceName: 'W' });
+    const { agent, token } = await ids.createAgent({
+      tenantId: owner.tenantId,
+      userId: owner.session.user.id,
+      name: 'Helper',
+      role: 'member',
+    });
+    expect(await ids.authenticateAgent(token)).toMatchObject({ id: agent.id, userId: owner.session.user.id, role: 'member' });
+    expect(await code(ids.authenticateAgent('ewa_not-a-real-token-at-all'))).toBe('UNAUTHENTICATED');
+    expect(await code(ids.authenticate(token))).toBe('UNAUTHENTICATED');
+    const soon = await ids.createAgent({
+      tenantId: owner.tenantId,
+      userId: owner.session.user.id,
+      name: 'Short',
+      role: 'member',
+      expiresAt: new Date(clock.now().getTime() + 1000).toISOString(),
+    });
+    clock.advance(2000);
+    expect(await code(ids.authenticateAgent(soon.token))).toBe('UNAUTHENTICATED');
+    expect((await ids.agents(owner.tenantId)).map((a) => a.name)).toEqual(['Helper', 'Short']);
+    await ids.revokeAgent(owner.tenantId, agent.id);
+    expect(await code(ids.authenticateAgent(token))).toBe('UNAUTHENTICATED');
+    expect(await code(ids.revokeAgent(owner.tenantId, agent.id))).toBe('NOT_FOUND');
+
+    const inv = await ids.invite(owner.tenantId, owner.session.user.id, 'leaver@w.test', 'member');
+    const leaver = await ids.signUp({ email: 'leaver@w.test', password: PASS, displayName: 'L', workspaceName: 'L' });
+    await ids.acceptInvitation(inv.token, leaver.session.user);
+    const theirs = await ids.createAgent({ tenantId: owner.tenantId, userId: leaver.session.user.id, name: 'Theirs', role: 'member' });
+    await ids.setRole(owner.tenantId, leaver.session.user.id, undefined);
+    expect(await code(ids.authenticateAgent(theirs.token))).toBe('UNAUTHENTICATED');
   });
 });

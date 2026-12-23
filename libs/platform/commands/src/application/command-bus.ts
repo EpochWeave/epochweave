@@ -1,5 +1,5 @@
 import { DomainError } from '@ew/shared/utils';
-import { effectivePermissions, type AnyCommand, type CommandContext } from '../domain/command';
+import type { AnyCommand, CommandContext } from '../domain/command';
 
 export class CommandRegistry {
   private readonly commands = new Map<string, AnyCommand>();
@@ -37,7 +37,7 @@ export interface CommandAudit {
 
 /**
  * The one way to run a capability, whoever asks (UI, API, MCP, an agent): validate the input,
- * check the effective permissions, run, audit.
+ * check the required capability (handlers check the records they touch), run, audit.
  */
 export class CommandBus {
   constructor(
@@ -49,8 +49,11 @@ export class CommandBus {
     const cmd = this.registry.get(name);
     if (!cmd) throw new DomainError('NOT_FOUND', `There is no command "${name}"`);
     try {
-      if (!effectivePermissions(ctx).includes(cmd.permission)) {
-        throw new DomainError('FORBIDDEN', `${cmd.title} needs the "${cmd.permission}" permission`, { command: name });
+      if (cmd.requires !== 'member' && !(await ctx.access.can(cmd.requires))) {
+        throw new DomainError('FORBIDDEN', `${cmd.title} needs the "${cmd.requires}" capability`, {
+          command: name,
+          capability: cmd.requires,
+        });
       }
       const parsed = cmd.input.safeParse(rawInput);
       if (!parsed.success) {

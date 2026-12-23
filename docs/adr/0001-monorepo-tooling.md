@@ -3,10 +3,12 @@
 Status: Accepted, pending human review. Date: 2026-12-20.
 
 ## Context
+
 The plan asks for one repository with enforced dependency rules between platform, runtime, kernel,
 SDK, modules, composer and UI, run by AI agents in many short sessions.
 
 ## Decision
+
 - pnpm 10 workspace with a single root package.json (Nx "integrated" style); Nx 24 for task
   orchestration, caching and `@nx/enforce-module-boundaries` with scope tags.
 - TypeScript 6.0 (not 7: typescript-eslint supports < 6.1), ESM, `moduleResolution: bundler`,
@@ -20,6 +22,7 @@ SDK, modules, composer and UI, run by AI agents in many short sessions.
   tests/integration, README.md.
 
 ## Consequences
+
 - No per-library package.json or build step during development; apps bundle what they use.
 - Boundary violations fail lint, so agents cannot quietly couple layers.
 - Upgrading to TypeScript 7 waits for typescript-eslint.

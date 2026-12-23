@@ -111,13 +111,23 @@ describe('layer resolution (WP-05 acceptance)', () => {
         const deal = r.components.get('object:crm.deal');
         expect(deal?.props['description']).toBe('base');
         expect(deal?.props['key']).toBe('crm.deal');
-        expect(r.issues.filter((i) => i.kind === 'lockedProperty').map((i) => i.prop).sort()).toEqual(['description', 'key']);
+        expect(
+          r.issues
+            .filter((i) => i.kind === 'lockedProperty')
+            .map((i) => i.prop)
+            .sort(),
+        ).toEqual(['description', 'key']);
       }),
     );
   });
 
   it('reports duplicate definitions and orphan patches without applying them', () => {
-    const dup: LayerEntry = { op: 'define', id: 'object:crm.deal', type: 'object', props: { key: 'crm.deal', labelSingular: 'X', labelPlural: 'Xs' } };
+    const dup: LayerEntry = {
+      op: 'define',
+      id: 'object:crm.deal',
+      type: 'object',
+      props: { key: 'crm.deal', labelSingular: 'X', labelPlural: 'Xs' },
+    };
     const r = resolveLayers([
       platformLayer(),
       { id: 'tenant', kind: 'tenant', entries: [dup, { op: 'patch', id: 'object:crm.ghost', props: { labelSingular: 'G' } }] },
@@ -172,12 +182,20 @@ describe('three-way upgrade merge', () => {
   const tenant: Layer = {
     id: 'tenant',
     kind: 'tenant',
-    entries: [{ op: 'patch', id: 'object:crm.lead', props: { labelSingular: 'Enquiry', labelPlural: 'Enquiries', description: 'mine', icon: 'star' } }],
+    entries: [
+      {
+        op: 'patch',
+        id: 'object:crm.lead',
+        props: { labelSingular: 'Enquiry', labelPlural: 'Enquiries', description: 'mine', icon: 'star' },
+      },
+    ],
   };
 
   it('keeps tenant-owned and untouched-by-module values, drops newly locked ones, and reports conflicts', () => {
     const r = mergeUpgrade({ below: [], oldLayer: oldModule, newLayer: newModule, above: [], tenant });
-    expect(r.conflicts).toEqual([{ componentId: 'object:crm.lead', prop: 'labelSingular', base: 'Lead', module: 'Prospect', tenant: 'Enquiry' }]);
+    expect(r.conflicts).toEqual([
+      { componentId: 'object:crm.lead', prop: 'labelSingular', base: 'Lead', module: 'Prospect', tenant: 'Enquiry' },
+    ]);
     expect(r.notices).toContainEqual({ kind: 'propertyNowLocked', componentId: 'object:crm.lead', prop: 'description' });
     const kept = r.tenantEntries[0];
     expect(kept?.op === 'patch' ? kept.props : undefined).toEqual({ labelSingular: 'Enquiry', labelPlural: 'Enquiries', icon: 'star' });

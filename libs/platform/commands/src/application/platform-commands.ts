@@ -1,7 +1,9 @@
 import { z } from 'zod';
 import { changeSetInputSchema } from '@ew/shared/contracts';
+import { OWNER_ROLE, roleInputSchema, roleKeySchema, type AccessControl, type RecordRef } from '@ew/platform/authz';
 import type { ChangePipeline } from '@ew/platform/change-pipeline';
-import type { ObjectModel, RecordRepository } from '@ew/platform/data';
+import type { ObjectModel, RecordJson, RecordRepository } from '@ew/platform/data';
+import type { IdentityService } from '@ew/platform/identity';
 import { DomainError } from '@ew/shared/utils';
 import { defineCommand, type AnyCommand, type CommandContext } from '../domain/command';
 
@@ -16,6 +18,9 @@ const filter = z.object({
 /** Record commands work on any metadata-defined object of the workspace. */
 export type RecordStore = Pick<RecordRepository, 'create' | 'update' | 'delete' | 'get' | 'list' | 'history'>;
 export type MetadataPipeline = Pick<ChangePipeline, 'check' | 'apply' | 'history' | 'rollback'>;
+export type RoleStore = Pick<AccessControl, 'roles' | 'defineRole' | 'removeRole' | 'flush'>;
+export type MemberDirectory = Pick<IdentityService, 'members' | 'invite' | 'setRole'>;
+export type AgentDirectory = Pick<IdentityService, 'createAgent' | 'agents' | 'revokeAgent'>;
 
 export function recordCommands(deps: {
   repo: RecordStore;
@@ -27,37 +32,59 @@ export function recordCommands(deps: {
     return m;
   };
   const rc = (ctx: CommandContext): { tenantId: string; actor: CommandContext['actor'] } => ({ tenantId: ctx.tenantId, actor: ctx.actor });
+  /** Load a record and check the action on it; unreadable records look missing. */
+  const load = async (ctx: CommandContext, m: ObjectModel, id: string, action: 'read' | 'update' | 'delete'): Promise<RecordJson> => {
+    const r = await deps.repo.get(rc(ctx), m, id);
+    if (!r) throw new DomainError('NOT_FOUND', `No ${m.object.key} record ${id}`);
+    await ctx.access.assertRecord(m.object.key, r, action);
+    return r;
+  };
+  const ref = (r: RecordJson): RecordRef => ({ id: r.id, createdBy: r.createdBy });
+  const target = z.discriminatedUnion('type', [
+    z.object({ type: z.literal('user'), id: z.uuid() }),
+    z.object({ type: z.literal('role'), key: roleKeySchema }),
+  ]);
   return [
     defineCommand({
       name: 'records.create',
       title: 'Create a record',
       description: 'Create a record of an object with field values.',
-      permission: 'write',
+      requires: 'member',
       readOnly: false,
       surfaces: { ui: 'Object list > New', ai: true },
       input: z.object({ object: objectKey, values }),
-      handler: async (ctx, i) => deps.repo.create(rc(ctx), await model(ctx, i.object), i.values),
+      handler: async (ctx, i) => {
+        const m = await model(ctx, i.object);
+        await ctx.access.assertCanCreate(i.object);
+        return deps.repo.create(rc(ctx), m, i.values);
+      },
     }),
     defineCommand({
       name: 'records.update',
       title: 'Update a record',
       description: 'Change field values of a record; give the version you read.',
-      permission: 'write',
+      requires: 'member',
       readOnly: false,
       surfaces: { ui: 'Record > Edit', ai: true },
       input: z.object({ object: objectKey, id: z.uuid(), version: z.number().int().min(1), values }),
-      handler: async (ctx, i) => deps.repo.update(rc(ctx), await model(ctx, i.object), i.id, i.version, i.values),
+      handler: async (ctx, i) => {
+        const m = await model(ctx, i.object);
+        await load(ctx, m, i.id, 'update');
+        return deps.repo.update(rc(ctx), m, i.id, i.version, i.values);
+      },
     }),
     defineCommand({
       name: 'records.delete',
       title: 'Delete a record',
       description: 'Delete a record (kept in history); give the version you read.',
-      permission: 'write',
+      requires: 'member',
       readOnly: false,
       surfaces: { ui: 'Record > Delete', ai: true },
       input: z.object({ object: objectKey, id: z.uuid(), version: z.number().int().min(1) }),
       handler: async (ctx, i) => {
-        await deps.repo.delete(rc(ctx), await model(ctx, i.object), i.id, i.version);
+        const m = await model(ctx, i.object);
+        await load(ctx, m, i.id, 'delete');
+        await deps.repo.delete(rc(ctx), m, i.id, i.version);
         return { deleted: true };
       },
     }),
@@ -65,21 +92,17 @@ export function recordCommands(deps: {
       name: 'records.get',
       title: 'Open a record',
       description: 'Read one record by id.',
-      permission: 'read',
+      requires: 'member',
       readOnly: true,
       surfaces: { ui: 'Record page', ai: true },
       input: z.object({ object: objectKey, id: z.uuid() }),
-      handler: async (ctx, i) => {
-        const r = await deps.repo.get(rc(ctx), await model(ctx, i.object), i.id);
-        if (!r) throw new DomainError('NOT_FOUND', `Record ${i.id} does not exist`);
-        return r;
-      },
+      handler: async (ctx, i) => load(ctx, await model(ctx, i.object), i.id, 'read'),
     }),
     defineCommand({
       name: 'records.list',
       title: 'List records',
       description: 'List records of an object with filters, sorting and pages.',
-      permission: 'read',
+      requires: 'member',
       readOnly: true,
       surfaces: { ui: 'Object list', ai: true },
       input: z.object({
@@ -94,18 +117,69 @@ export function recordCommands(deps: {
       }),
       handler: async (ctx, i) => {
         const { object, ...q } = i;
-        return deps.repo.list(rc(ctx), await model(ctx, object), q);
+        const m = await model(ctx, object);
+        const scope = await ctx.access.readScope(object);
+        return deps.repo.list(
+          rc(ctx),
+          m,
+          scope.all ? q : { ...q, restrict: { ...(scope.ownedBy !== undefined ? { ownedBy: scope.ownedBy } : {}), ids: scope.ids } },
+        );
       },
     }),
     defineCommand({
       name: 'records.history',
       title: 'Record history',
       description: 'Who changed a record, when, and what changed.',
-      permission: 'read',
+      requires: 'member',
       readOnly: true,
       surfaces: { ui: 'Record > History', ai: true },
       input: z.object({ object: objectKey, id: z.uuid() }),
-      handler: async (ctx, i) => deps.repo.history(rc(ctx), await model(ctx, i.object), i.id),
+      handler: async (ctx, i) => {
+        const m = await model(ctx, i.object);
+        await load(ctx, m, i.id, 'read');
+        return deps.repo.history(rc(ctx), m, i.id);
+      },
+    }),
+    defineCommand({
+      name: 'records.share',
+      title: 'Share a record',
+      description: 'Let a person or everyone with a role view or edit one record. Needs edit rights on it.',
+      requires: 'member',
+      readOnly: false,
+      surfaces: { ui: 'Record > Share', ai: true },
+      input: z.object({ object: objectKey, id: z.uuid(), with: target, level: z.enum(['viewer', 'editor']) }),
+      handler: async (ctx, i) => {
+        const r = await load(ctx, await model(ctx, i.object), i.id, 'update');
+        await ctx.access.share(i.object, ref(r), i.with, i.level);
+        return { shared: true };
+      },
+    }),
+    defineCommand({
+      name: 'records.unshare',
+      title: 'Stop sharing a record',
+      description: 'Remove a person or role from a record they were shared with.',
+      requires: 'member',
+      readOnly: false,
+      surfaces: { ui: 'Record > Share', ai: true },
+      input: z.object({ object: objectKey, id: z.uuid(), with: target }),
+      handler: async (ctx, i) => {
+        const r = await load(ctx, await model(ctx, i.object), i.id, 'update');
+        await ctx.access.unshare(i.object, ref(r), i.with);
+        return { shared: false };
+      },
+    }),
+    defineCommand({
+      name: 'records.shares',
+      title: 'Who a record is shared with',
+      description: 'People and roles a record is shared with directly, and at which level.',
+      requires: 'member',
+      readOnly: true,
+      surfaces: { ui: 'Record > Share', ai: true },
+      input: z.object({ object: objectKey, id: z.uuid() }),
+      handler: async (ctx, i) => {
+        const r = await load(ctx, await model(ctx, i.object), i.id, 'read');
+        return ctx.access.shares(i.object, ref(r));
+      },
     }),
   ];
 }
@@ -117,7 +191,7 @@ export function metadataCommands(deps: { pipeline: MetadataPipeline }): AnyComma
       name: 'metadata.check',
       title: 'Check a change',
       description: 'Check a change set against the whole workspace without applying it.',
-      permission: 'manageMetadata',
+      requires: 'manageMetadata',
       readOnly: true,
       surfaces: { ui: 'Builder > Review changes', ai: true },
       input: z.object({ changeSet: changeSetInputSchema }),
@@ -127,7 +201,7 @@ export function metadataCommands(deps: { pipeline: MetadataPipeline }): AnyComma
       name: 'metadata.apply',
       title: 'Apply a change',
       description: 'Apply a checked change set as the next metadata version.',
-      permission: 'manageMetadata',
+      requires: 'manageMetadata',
       readOnly: false,
       surfaces: { ui: 'Builder > Apply', ai: true },
       input: z.object({ changeSet: changeSetInputSchema, expectedVersion: z.number().int().min(0) }),
@@ -137,7 +211,7 @@ export function metadataCommands(deps: { pipeline: MetadataPipeline }): AnyComma
       name: 'metadata.history',
       title: 'Change history',
       description: 'Every applied metadata version with who made it.',
-      permission: 'read',
+      requires: 'member',
       readOnly: true,
       surfaces: { ui: 'Builder > History', ai: true },
       input: z.object({}),
@@ -147,11 +221,188 @@ export function metadataCommands(deps: { pipeline: MetadataPipeline }): AnyComma
       name: 'metadata.rollback',
       title: 'Roll back',
       description: 'Restore an earlier metadata version as a new, fully checked version.',
-      permission: 'manageMetadata',
+      requires: 'manageMetadata',
       readOnly: false,
       surfaces: { ui: 'Builder > History > Restore', ai: true },
       input: z.object({ toVersion: z.number().int().min(1), expectedVersion: z.number().int().min(1) }),
       handler: (ctx, i) => deps.pipeline.rollback(ctx.tenantId, i.toVersion, ctx.actor, i.expectedVersion),
+    }),
+  ];
+}
+
+/** Roles are workspace data: list them, define your own, remove unused ones. */
+export function roleCommands(deps: { roles: RoleStore }): AnyCommand[] {
+  return [
+    defineCommand({
+      name: 'roles.list',
+      title: 'Roles',
+      description: 'The roles of this workspace and what each grants.',
+      requires: 'member',
+      readOnly: true,
+      surfaces: { ui: 'Settings > Roles', ai: true },
+      input: z.object({}),
+      handler: (ctx) => deps.roles.roles(ctx.tenantId),
+    }),
+    defineCommand({
+      name: 'roles.define',
+      title: 'Define a role',
+      description:
+        'Create a role or change one (give the version you read). Grants say what holders may do per object or for all objects ("*").',
+      requires: 'manageRoles',
+      readOnly: false,
+      surfaces: { ui: 'Settings > Roles > Edit', ai: true },
+      input: z.object({ role: roleInputSchema, version: z.number().int().min(1).optional() }),
+      handler: async (ctx, i) => {
+        // Nobody hands out a workspace capability they do not hold themselves.
+        for (const c of i.role.grants.capabilities) {
+          if (!(await ctx.access.can(c))) throw new DomainError('FORBIDDEN', `You cannot grant ${c}: your own role does not have it`);
+        }
+        return deps.roles.defineRole(ctx.tenantId, i.role, i.version);
+      },
+    }),
+    defineCommand({
+      name: 'roles.remove',
+      title: 'Remove a role',
+      description: 'Remove a role that nobody holds. Built-in roles stay.',
+      requires: 'manageRoles',
+      readOnly: false,
+      surfaces: { ui: 'Settings > Roles > Remove', ai: true },
+      input: z.object({ key: roleKeySchema }),
+      handler: async (ctx, i) => {
+        await deps.roles.removeRole(ctx.tenantId, i.key);
+        return { removed: true };
+      },
+    }),
+  ];
+}
+
+/** Members and invitations. Only owners give or take the owner role. */
+export function memberCommands(deps: { members: MemberDirectory; roles: RoleStore }): AnyCommand[] {
+  const assertOwnerRules = async (ctx: CommandContext, roles: readonly (string | undefined)[]): Promise<void> => {
+    if (roles.includes(OWNER_ROLE) && !(await ctx.access.holdsRole(OWNER_ROLE)))
+      throw new DomainError('FORBIDDEN', 'Only an owner can give or take the owner role');
+  };
+  const actorUser = (ctx: CommandContext): string => {
+    if (ctx.actor.type === 'user') return ctx.actor.id;
+    if (ctx.actor.type === 'agent') return ctx.actor.onBehalfOf;
+    throw new DomainError('FORBIDDEN', 'Only people and their agents manage members');
+  };
+  const change = async (ctx: CommandContext, userId: string, to: string | undefined): Promise<void> => {
+    const current = (await deps.members.members(ctx.tenantId)).find((m) => m.user.id === userId);
+    if (!current) throw new DomainError('NOT_FOUND', 'That person is not a member of this workspace');
+    await assertOwnerRules(ctx, [current.role, to]);
+    await deps.members.setRole(ctx.tenantId, userId, to);
+    await deps.roles.flush();
+  };
+  return [
+    defineCommand({
+      name: 'members.list',
+      title: 'Members',
+      description: 'People in this workspace and their roles.',
+      requires: 'member',
+      readOnly: true,
+      surfaces: { ui: 'Settings > Members', ai: true },
+      input: z.object({}),
+      handler: (ctx) => deps.members.members(ctx.tenantId),
+    }),
+    defineCommand({
+      name: 'members.invite',
+      title: 'Invite someone',
+      description: 'Invite a person by email with a role. Returns the invitation token once, for the link.',
+      requires: 'manageMembers',
+      readOnly: false,
+      surfaces: { ui: 'Settings > Members > Invite', ai: true },
+      input: z.object({ email: z.string().max(320), role: roleKeySchema }),
+      handler: async (ctx, i) => {
+        await assertOwnerRules(ctx, [i.role]);
+        return deps.members.invite(ctx.tenantId, actorUser(ctx), i.email, i.role);
+      },
+    }),
+    defineCommand({
+      name: 'members.setRole',
+      title: 'Change a role',
+      description: "Change a member's role.",
+      requires: 'manageMembers',
+      readOnly: false,
+      surfaces: { ui: 'Settings > Members > Role', ai: true },
+      input: z.object({ userId: z.uuid(), role: roleKeySchema }),
+      handler: async (ctx, i) => {
+        await change(ctx, i.userId, i.role);
+        return { role: i.role };
+      },
+    }),
+    defineCommand({
+      name: 'members.remove',
+      title: 'Remove a member',
+      description: 'Remove a person from this workspace. A workspace always keeps an owner.',
+      requires: 'manageMembers',
+      readOnly: false,
+      surfaces: { ui: 'Settings > Members > Remove', ai: true },
+      input: z.object({ userId: z.uuid() }),
+      handler: async (ctx, i) => {
+        await change(ctx, i.userId, undefined);
+        return { removed: true };
+      },
+    }),
+  ];
+}
+
+/**
+ * Agents: credentials people create for AI clients (MCP) and automations. An agent acts for the
+ * person who made it, with its own role, and is allowed only what both are allowed.
+ */
+export function agentCommands(deps: { agents: AgentDirectory; roles: RoleStore }): AnyCommand[] {
+  const person = (ctx: CommandContext): string => {
+    if (ctx.actor.type !== 'user') throw new DomainError('FORBIDDEN', 'Only people create and manage agents');
+    return ctx.actor.id;
+  };
+  return [
+    defineCommand({
+      name: 'agents.create',
+      title: 'Create an agent',
+      description: 'Create an agent that acts for you with a role. Returns its token once.',
+      requires: 'member',
+      readOnly: false,
+      surfaces: { ui: 'Settings > Agents > New', ai: true },
+      input: z.object({ name: z.string().max(80), role: roleKeySchema, expiresAt: z.iso.datetime().optional() }),
+      handler: async (ctx, i) => {
+        const r = await deps.agents.createAgent({
+          tenantId: ctx.tenantId,
+          userId: person(ctx),
+          name: i.name,
+          role: i.role,
+          ...(i.expiresAt ? { expiresAt: i.expiresAt } : {}),
+        });
+        await deps.roles.flush();
+        return r;
+      },
+    }),
+    defineCommand({
+      name: 'agents.list',
+      title: 'Agents',
+      description: 'Your agents; everyone’s if you manage members.',
+      requires: 'member',
+      readOnly: true,
+      surfaces: { ui: 'Settings > Agents', ai: true },
+      input: z.object({}),
+      handler: async (ctx) => deps.agents.agents(ctx.tenantId, (await ctx.access.can('manageMembers')) ? undefined : person(ctx)),
+    }),
+    defineCommand({
+      name: 'agents.revoke',
+      title: 'Revoke an agent',
+      description: 'Stop an agent at once. You can revoke your own; members managers can revoke any.',
+      requires: 'member',
+      readOnly: false,
+      surfaces: { ui: 'Settings > Agents > Revoke', ai: true },
+      input: z.object({ agentId: z.uuid() }),
+      handler: async (ctx, i) => {
+        const me = person(ctx);
+        const mine = (await deps.agents.agents(ctx.tenantId, me)).some((a) => a.id === i.agentId);
+        if (!mine && !(await ctx.access.can('manageMembers'))) throw new DomainError('NOT_FOUND', 'No such agent');
+        await deps.agents.revokeAgent(ctx.tenantId, i.agentId);
+        await deps.roles.flush();
+        return { revoked: true };
+      },
     }),
   ];
 }

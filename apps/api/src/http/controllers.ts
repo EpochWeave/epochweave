@@ -34,6 +34,7 @@ export class AuthController {
   async signUp(@Body() body: unknown, @Ip() ip: string): Promise<unknown> {
     this.limiter.hit(`sign-up:${ip}`);
     const r = await this.p.identity.signUp(parse(signUpBody, body));
+    await this.p.access.flush();
     return { token: r.token, expiresAt: r.session.expiresAt, user: r.session.user, workspaceId: r.tenantId };
   }
 
@@ -44,6 +45,16 @@ export class AuthController {
     this.limiter.hit(`sign-in:${ip}:${b.email.trim().toLowerCase()}`);
     const r = await this.p.identity.signIn(b.email, b.password);
     return { token: r.token, expiresAt: r.session.expiresAt, user: r.session.user };
+  }
+
+  /** Accept an invitation as the signed-in user. */
+  @Post('invitations/accept')
+  @HttpCode(200)
+  async accept(@Headers('authorization') auth: string | undefined, @Body() body: unknown): Promise<unknown> {
+    const s = await this.p.identity.authenticate(bearer(auth));
+    const m = await this.p.identity.acceptInvitation(parse(z.object({ token: z.string().min(20).max(200) }), body).token, s.user);
+    await this.p.access.flush();
+    return m;
   }
 
   @Post('sign-out')

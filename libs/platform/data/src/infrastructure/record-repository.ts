@@ -32,6 +32,11 @@ export interface ListQuery {
   readonly limit?: number;
   /** Opaque cursor from a previous page. */
   readonly after?: string;
+  /**
+   * Limit to records the caller may read when they may not read them all: records owned by
+   * `ownedBy` (created by that user, or by an agent for them) and the records in `ids`.
+   */
+  readonly restrict?: { readonly ownedBy?: string; readonly ids: readonly string[] };
 }
 
 /**
@@ -224,6 +229,21 @@ export class RecordRepository {
       const op = { eq: '=', neq: '<>', gt: '>', gte: '>=', lt: '<', lte: '<=' }[fl.op];
       params.push(value);
       where.push(`${c} ${op} $${params.length}`);
+    }
+    if (q.restrict) {
+      const any: string[] = [];
+      if (q.restrict.ownedBy !== undefined) {
+        params.push(q.restrict.ownedBy);
+        any.push(
+          `(created_by->>'type' = 'user' AND created_by->>'id' = $${params.length})`,
+          `(created_by->>'type' = 'agent' AND created_by->>'onBehalfOf' = $${params.length})`,
+        );
+      }
+      if (q.restrict.ids.length > 0) {
+        params.push(q.restrict.ids);
+        any.push(`id = ANY($${params.length}::uuid[])`);
+      }
+      where.push(any.length > 0 ? `(${any.join(' OR ')})` : 'false');
     }
     const order = [
       ...(q.sort ?? []).map((s) => `${ident(col(s.field).column)} ${s.direction === 'desc' ? 'DESC' : 'ASC'} NULLS LAST`),

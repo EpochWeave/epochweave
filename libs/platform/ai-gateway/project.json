@@ -3,11 +3,7 @@
   "$schema": "../../../node_modules/nx/schemas/project-schema.json",
   "sourceRoot": "libs/platform/ai-gateway/src",
   "projectType": "library",
-  "tags": [
-    "scope:platform",
-    "type:lib",
-    "expose:composer"
-  ],
+  "tags": ["scope:platform", "type:lib", "expose:composer"],
   "targets": {
     "typecheck": {},
     "lint": {},

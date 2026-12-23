@@ -78,9 +78,10 @@
       "id": "WP-09",
       "title": "Permissions on OpenFGA: tenant roles, record sharing, agent scopes",
       "deps": ["WP-04", "WP-07"],
-      "status": "todo",
-      "review": "none",
-      "test": "pnpm nx test platform-authz"
+      "status": "done",
+      "review": "pending",
+      "test": "pnpm nx test platform-authz platform-commands api",
+      "notes": "Done 2026-12-23 (ADR 0010): roles are workspace data with grants (capabilities manageMetadata/manageMembers/manageRoles; per object or \"*\": read/update/delete all|own, create); starter roles editable except the built-in owner; OpenFGA model with contextual tuples for record parent/owner (no write per record); tuple changes through a Postgres outbox (ew.authz_changes) applied in order with idempotent writes, retried by the worker; record sharing to people and roles; record commands check per record (unreadable looks missing) and lists are limited to readable records; agents with their own token and role, checked as both agent and person, scoped to one workspace; members/roles/agents commands; no granting capabilities you lack; only owners manage owners. Tested against real OpenFGA and Postgres. Missing: teams commands, field-level permissions, share cleanup when a person leaves."
     },
     {
       "id": "WP-10",

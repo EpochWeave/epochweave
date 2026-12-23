@@ -6,6 +6,11 @@ const schema = z.object({
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
   RELAY_IDLE_MS: z.coerce.number().int().min(10).max(60_000).default(500),
   RELAY_RETRY_EVERY_MS: z.coerce.number().int().min(1000).max(3_600_000).default(30_000),
+  OPENFGA_URL: z.url(),
+  OPENFGA_STORE: z.string().min(1).max(64).default('epochweave'),
+  OPENFGA_TOKEN: z.string().min(1).optional(),
+  /** How often queued permission changes are applied to OpenFGA (the API also applies them at once). */
+  AUTHZ_FLUSH_EVERY_MS: z.coerce.number().int().min(100).max(600_000).default(5_000),
   RELAY_BATCH: z.coerce.number().int().min(1).max(10_000).default(100),
 });
 

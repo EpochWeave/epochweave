@@ -13,7 +13,13 @@ export interface UpgradeConflict {
   readonly tenant: unknown;
 }
 
-export type UpgradeNoticeKind = 'tenantValueKept' | 'redundantPatchDropped' | 'propertyNowLocked' | 'componentRemovedByModule' | 'resolvedTakeModule' | 'resolvedKeepTenant';
+export type UpgradeNoticeKind =
+  | 'tenantValueKept'
+  | 'redundantPatchDropped'
+  | 'propertyNowLocked'
+  | 'componentRemovedByModule'
+  | 'resolvedTakeModule'
+  | 'resolvedKeepTenant';
 
 export interface UpgradeNotice {
   readonly kind: UpgradeNoticeKind;
@@ -76,7 +82,15 @@ export function mergeUpgrade(params: {
 
     const keptProps: Record<string, unknown> = {};
     for (const [prop, tenantValue] of Object.entries(entry.props ?? {})) {
-      const decision = decideProp(entry.id, prop, before?.props[prop], after.props[prop], tenantValue, ownershipOf(after.type, after.ownership, prop), resolutions);
+      const decision = decideProp(
+        entry.id,
+        prop,
+        before?.props[prop],
+        after.props[prop],
+        tenantValue,
+        ownershipOf(after.type, after.ownership, prop),
+        resolutions,
+      );
       if (decision.notice) notices.push(decision.notice);
       if (decision.conflict) conflicts.push(decision.conflict);
       if (decision.keep) keptProps[prop] = tenantValue;

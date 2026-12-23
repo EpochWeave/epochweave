@@ -2,7 +2,7 @@ import { hash, verify } from '@node-rs/argon2';
 import type { PoolClient } from 'pg';
 import type { TenantDatabase } from '@ew/platform/tenancy';
 import { DomainError, randomToken, sha256, systemClock, uuidv7, type Clock } from '@ew/shared/utils';
-import { assertRoleChange, canManageMembers, checkPassword, normalizeEmail, type Role } from '../domain/policy';
+import { checkPassword, normalizeEmail, OWNER_ROLE, type Role } from '../domain/policy';
 
 export interface User {
   readonly id: string;
@@ -22,6 +22,62 @@ export interface Membership {
   readonly role: Role;
 }
 
+/**
+ * Called inside identity's own transactions, so whatever they write commits or rolls back with
+ * the change. Access control uses them to create a workspace's roles and to follow memberships.
+ */
+export interface IdentityHooks {
+  workspaceCreated?(c: PoolClient, tenantId: string, ownerId: string): Promise<void>;
+  membershipChanged?(c: PoolClient, change: { tenantId: string; userId: string; from?: Role; to?: Role }): Promise<void>;
+  agentChanged?(c: PoolClient, change: { tenantId: string; agentId: string; from?: Role; to?: Role }): Promise<void>;
+}
+
+export interface Agent {
+  readonly id: string;
+  readonly tenantId: string;
+  /** The person the agent acts for. */
+  readonly userId: string;
+  readonly name: string;
+  readonly role: Role;
+  readonly createdAt: string;
+  readonly expiresAt?: string;
+  readonly lastUsedAt?: string;
+}
+
+/** Agent tokens start with this, so a token's kind is clear without a lookup. */
+export const AGENT_TOKEN_PREFIX = 'ewa_';
+
+interface AgentRow {
+  id: string;
+  tenant_id: string;
+  user_id: string;
+  name: string;
+  role: string;
+  created_at: Date;
+  expires_at: Date | null;
+  last_used_at: Date | null;
+  revoked_at: Date | null;
+}
+
+const toAgent = (r: AgentRow): Agent => ({
+  id: r.id,
+  tenantId: r.tenant_id,
+  userId: r.user_id,
+  name: r.name,
+  role: r.role,
+  createdAt: new Date(r.created_at).toISOString(),
+  ...(r.expires_at ? { expiresAt: new Date(r.expires_at).toISOString() } : {}),
+  ...(r.last_used_at ? { lastUsedAt: new Date(r.last_used_at).toISOString() } : {}),
+});
+
+/** A foreign-key or check failure on the role column means the workspace has no such role. */
+function unknownRole(e: unknown, role: string): unknown {
+  const code = (e as { code?: string }).code;
+  return code === '23503' || code === '23514'
+    ? new DomainError('VALIDATION_FAILED', `This workspace has no role "${role}"`, { field: 'role' })
+    : e;
+}
+
 const ARGON = { memoryCost: 19456, timeCost: 2, parallelism: 1 };
 const SESSION_DAYS = 14;
 const INVITE_DAYS = 7;
@@ -36,6 +92,7 @@ export class IdentityService {
   constructor(
     private readonly db: TenantDatabase,
     private readonly clock: Clock = systemClock,
+    private readonly hooks: IdentityHooks = {},
   ) {}
 
   private async global<T>(fn: (c: PoolClient) => Promise<T>): Promise<T> {
@@ -100,7 +157,9 @@ export class IdentityService {
           throw new DomainError('CONFLICT', 'An account with this email already exists; sign in instead');
         throw e;
       }
-      await c.query("INSERT INTO ew.memberships (tenant_id, user_id, role) VALUES ($1, $2, 'owner')", [tenantId, user.id]);
+      await this.hooks.workspaceCreated?.(c, tenantId, user.id);
+      await c.query('INSERT INTO ew.memberships (tenant_id, user_id, role) VALUES ($1, $2, $3)', [tenantId, user.id, OWNER_ROLE]);
+      await this.hooks.membershipChanged?.(c, { tenantId, userId: user.id, to: OWNER_ROLE });
       const s = await this.newSession(c, user);
       return { ...s, tenantId };
     });
@@ -193,29 +252,29 @@ export class IdentityService {
     return role;
   }
 
-  /** Invite someone by email. The token is returned once, for the invitation link. */
+  /**
+   * Invite someone by email with a role of the workspace. The token is returned once, for the
+   * invitation link. Callers decide who may invite (see the members commands).
+   */
   async invite(
     tenantId: string,
-    actorId: string,
+    invitedBy: string,
     emailInput: string,
-    role: Exclude<Role, 'owner'>,
+    role: Role,
   ): Promise<{ invitationId: string; token: string; expiresAt: string }> {
-    const actorRole = await this.roleIn(tenantId, actorId);
-    if (!canManageMembers(actorRole)) throw new DomainError('FORBIDDEN', 'Only owners and admins can invite people');
     const email = normalizeEmail(emailInput);
     const token = randomToken(32);
     const id = uuidv7();
     const expires = new Date(this.clock.now().getTime() + INVITE_DAYS * 86_400_000).toISOString();
     await this.db.withTenant(tenantId, (c) =>
-      c.query('INSERT INTO ew.invitations (id, tenant_id, email, role, token_hash, invited_by, expires_at) VALUES ($1,$2,$3,$4,$5,$6,$7)', [
-        id,
-        tenantId,
-        email,
-        role,
-        sha256(token),
-        actorId,
-        expires,
-      ]),
+      c
+        .query(
+          'INSERT INTO ew.invitations (id, tenant_id, email, role, token_hash, invited_by, expires_at) VALUES ($1,$2,$3,$4,$5,$6,$7)',
+          [id, tenantId, email, role, sha256(token), invitedBy, expires],
+        )
+        .catch((e: unknown) => {
+          throw unknownRole(e, role);
+        }),
     );
     return { invitationId: id, token, expiresAt: expires };
   }
@@ -236,10 +295,11 @@ export class IdentityService {
     if (inv.email !== user.email) throw new DomainError('FORBIDDEN', 'This invitation was sent to a different email address');
     await this.db.withTenant(inv.tenant_id, async (c) => {
       await c.query('UPDATE ew.invitations SET accepted_at = $2 WHERE id = $1', [inv.id, this.clock.now().toISOString()]);
-      await c.query(
+      const added = await c.query(
         'INSERT INTO ew.memberships (tenant_id, user_id, role) VALUES ($1, $2, $3) ON CONFLICT (tenant_id, user_id) DO NOTHING',
         [inv.tenant_id, user.id, inv.role],
       );
+      if (added.rowCount === 1) await this.hooks.membershipChanged?.(c, { tenantId: inv.tenant_id, userId: user.id, to: inv.role });
     });
     return (
       (await this.workspaces(user.id)).find((m) => m.tenantId === inv.tenant_id) ?? {
@@ -250,10 +310,24 @@ export class IdentityService {
     );
   }
 
-  /** Change a member's role (or remove them with `to` undefined). A workspace always keeps an owner. */
-  async setRole(tenantId: string, actorId: string, userId: string, to: Role | undefined): Promise<void> {
-    const actorRole = await this.roleIn(tenantId, actorId);
-    await this.global(async (c) => {
+  /** Members of a workspace with their roles. */
+  async members(tenantId: string): Promise<{ user: User; role: Role }[]> {
+    return this.global(async (c) =>
+      (
+        await c.query<{ id: string; email: string; display_name: string; role: Role }>(
+          'SELECT u.id, u.email, u.display_name, m.role FROM ew.memberships m JOIN ew.users u ON u.id = m.user_id WHERE m.tenant_id = $1 ORDER BY u.display_name, u.email',
+          [tenantId],
+        )
+      ).rows.map((r) => ({ user: { id: r.id, email: r.email, displayName: r.display_name }, role: r.role })),
+    );
+  }
+
+  /**
+   * Change a member's role (or remove them with `to` undefined). Callers decide who may do this;
+   * identity keeps the one invariant: a workspace always keeps an owner.
+   */
+  async setRole(tenantId: string, userId: string, to: Role | undefined): Promise<{ from: Role }> {
+    return this.global(async (c) => {
       const rows = (
         await c.query<{ user_id: string; role: Role }>('SELECT user_id, role FROM ew.memberships WHERE tenant_id = $1 FOR UPDATE', [
           tenantId,
@@ -261,12 +335,106 @@ export class IdentityService {
       ).rows;
       const from = rows.find((r) => r.user_id === userId)?.role;
       if (from === undefined) throw new DomainError('NOT_FOUND', 'That person is not a member of this workspace');
-      assertRoleChange(actorRole, from, to);
-      if (from === 'owner' && to !== 'owner' && rows.filter((r) => r.role === 'owner').length === 1) {
+      if (from === to) return { from };
+      if (from === OWNER_ROLE && rows.filter((r) => r.role === OWNER_ROLE).length === 1) {
         throw new DomainError('CONFLICT', 'A workspace needs at least one owner; make someone else owner first');
       }
+      await c.query("SELECT set_config('app.tenant_id', $1, true)", [tenantId]);
       if (to === undefined) await c.query('DELETE FROM ew.memberships WHERE tenant_id = $1 AND user_id = $2', [tenantId, userId]);
-      else await c.query('UPDATE ew.memberships SET role = $3 WHERE tenant_id = $1 AND user_id = $2', [tenantId, userId, to]);
+      else {
+        await c
+          .query('UPDATE ew.memberships SET role = $3 WHERE tenant_id = $1 AND user_id = $2', [tenantId, userId, to])
+          .catch((e: unknown) => {
+            throw unknownRole(e, to);
+          });
+      }
+      await this.hooks.membershipChanged?.(c, { tenantId, userId, from, ...(to !== undefined ? { to } : {}) });
+      return { from };
+    });
+  }
+
+  /** Create an agent acting for `userId` with a role of the workspace. The token is returned once. */
+  async createAgent(input: {
+    tenantId: string;
+    userId: string;
+    name: string;
+    role: Role;
+    expiresAt?: string;
+  }): Promise<{ agent: Agent; token: string }> {
+    const name = input.name.trim();
+    if (name.length < 1 || name.length > 80)
+      throw new DomainError('VALIDATION_FAILED', 'Name the agent (up to 80 characters)', { field: 'name' });
+    if (input.expiresAt !== undefined && new Date(input.expiresAt) <= this.clock.now())
+      throw new DomainError('VALIDATION_FAILED', 'The expiry must be in the future', { field: 'expiresAt' });
+    await this.roleIn(input.tenantId, input.userId);
+    const token = `${AGENT_TOKEN_PREFIX}${randomToken(32)}`;
+    const id = uuidv7();
+    const row = await this.global(async (c) => {
+      const r = (
+        await c
+          .query<AgentRow>(
+            'INSERT INTO ew.agents (id, tenant_id, user_id, name, role, token_hash, created_at, expires_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING *',
+            [id, input.tenantId, input.userId, name, input.role, sha256(token), this.clock.now().toISOString(), input.expiresAt ?? null],
+          )
+          .catch((e: unknown) => {
+            throw unknownRole(e, input.role);
+          })
+      ).rows[0];
+      await this.hooks.agentChanged?.(c, { tenantId: input.tenantId, agentId: id, to: input.role });
+      return r;
+    });
+    if (!row) throw new Error('agent insert returned nothing');
+    return { agent: toAgent(row), token };
+  }
+
+  /**
+   * The agent for a token, or UNAUTHENTICATED. An agent stops working when it is revoked or
+   * expires, and when its person leaves the workspace or is disabled.
+   */
+  async authenticateAgent(token: string): Promise<Agent> {
+    const fail = new DomainError('UNAUTHENTICATED', 'This agent token is not valid');
+    if (!token.startsWith(AGENT_TOKEN_PREFIX)) throw fail;
+    const row = await this.global(async (c) => {
+      const r = (
+        await c.query<AgentRow & { member: boolean; disabled_at: Date | null }>(
+          `SELECT a.*, u.disabled_at, EXISTS (SELECT 1 FROM ew.memberships m WHERE m.tenant_id = a.tenant_id AND m.user_id = a.user_id) AS member
+           FROM ew.agents a JOIN ew.users u ON u.id = a.user_id WHERE a.token_hash = $1`,
+          [sha256(token)],
+        )
+      ).rows[0];
+      if (r && r.revoked_at === null && (!r.last_used_at || this.clock.now().getTime() - new Date(r.last_used_at).getTime() > 60_000)) {
+        await c.query('UPDATE ew.agents SET last_used_at = $2 WHERE id = $1', [r.id, this.clock.now().toISOString()]);
+      }
+      return r;
+    });
+    if (!row || row.revoked_at !== null || row.disabled_at !== null || !row.member) throw fail;
+    if (row.expires_at !== null && new Date(row.expires_at) <= this.clock.now()) throw fail;
+    return toAgent(row);
+  }
+
+  /** Agents of a workspace that are not revoked; only one person's when `userId` is given. */
+  async agents(tenantId: string, userId?: string): Promise<Agent[]> {
+    return this.global(async (c) =>
+      (
+        await c.query<AgentRow>(
+          'SELECT * FROM ew.agents WHERE tenant_id = $1 AND revoked_at IS NULL AND ($2::uuid IS NULL OR user_id = $2) ORDER BY created_at',
+          [tenantId, userId ?? null],
+        )
+      ).rows.map(toAgent),
+    );
+  }
+
+  /** Revoke an agent; its token stops working at once. */
+  async revokeAgent(tenantId: string, agentId: string): Promise<void> {
+    await this.global(async (c) => {
+      const r = (
+        await c.query<{ role: string }>(
+          'UPDATE ew.agents SET revoked_at = $3 WHERE tenant_id = $1 AND id = $2 AND revoked_at IS NULL RETURNING role',
+          [tenantId, agentId, this.clock.now().toISOString()],
+        )
+      ).rows[0];
+      if (!r) throw new DomainError('NOT_FOUND', 'No such agent');
+      await this.hooks.agentChanged?.(c, { tenantId, agentId, from: r.role });
     });
   }
 }

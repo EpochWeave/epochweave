@@ -9,6 +9,11 @@ const log = pino({ level: config.LOG_LEVEL, redact: ['req.headers.authorization'
 const platform = await createPlatform({
   ownerUrl: config.DATABASE_OWNER_URL,
   appUrl: config.DATABASE_APP_URL,
+  openFga: {
+    apiUrl: config.OPENFGA_URL,
+    storeName: config.OPENFGA_STORE,
+    ...(config.OPENFGA_TOKEN ? { apiToken: config.OPENFGA_TOKEN } : {}),
+  },
   registryDir: fileURLToPath(new URL(config.MODULE_REGISTRY, `file://${process.cwd()}/`)),
 });
 const app = await createApp(platform, config, (e) => {

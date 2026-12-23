@@ -6,6 +6,10 @@ const schema = z.object({
   HOST: z.string().default('0.0.0.0'),
   DATABASE_OWNER_URL: z.url(),
   DATABASE_APP_URL: z.url(),
+  OPENFGA_URL: z.url(),
+  /** One OpenFGA store holds every workspace of this deployment. */
+  OPENFGA_STORE: z.string().min(1).max(64).default('epochweave'),
+  OPENFGA_TOKEN: z.string().min(1).optional(),
   /** Directory of the development module registry (packages in production). */
   MODULE_REGISTRY: z.string().min(1),
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),

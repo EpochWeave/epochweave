@@ -1,7 +1,16 @@
 import { buildSchema, type GraphQLSchema } from 'graphql';
 import type { Layer } from '@ew/shared/contracts';
 import { ChangePipeline, PgMetadataStore, type ModuleLayers } from '@ew/platform/change-pipeline';
-import { CommandBus, CommandRegistry, metadataCommands, recordCommands } from '@ew/platform/commands';
+import { AccessControl, AUTHZ_MIGRATIONS, OpenFgaStore, type RelationshipStore } from '@ew/platform/authz';
+import {
+  agentCommands,
+  CommandBus,
+  CommandRegistry,
+  memberCommands,
+  metadataCommands,
+  recordCommands,
+  roleCommands,
+} from '@ew/platform/commands';
 import { metadataStorage, objectModels, RecordRepository, type ObjectModel } from '@ew/platform/data';
 import { graphqlPlan, mcpTools, openApi, type GraphqlPlan, type McpTool } from '@ew/platform/api-gen';
 import { IDENTITY_MIGRATIONS, IdentityService } from '@ew/platform/identity';
@@ -21,6 +30,7 @@ export interface WorkspaceView {
 /** Everything the API needs, wired once. Framework-free so it can be tested and reused by other shells. */
 export interface Platform {
   readonly db: TenantDatabase;
+  readonly access: AccessControl;
   readonly identity: IdentityService;
   readonly bus: CommandBus;
   readonly registry: CommandRegistry;
@@ -31,16 +41,24 @@ export interface Platform {
   close(): Promise<void>;
 }
 
-export async function createPlatform(params: {
-  ownerUrl: string;
-  appUrl: string;
-  registryDir: string;
-  clock?: Clock;
-  engine?: Engine;
-}): Promise<Platform> {
+export interface PlatformParams {
+  readonly ownerUrl: string;
+  readonly appUrl: string;
+  readonly registryDir: string;
+  /** OpenFGA to connect to, or a ready relationship store. */
+  readonly openFga:
+    { readonly apiUrl: string; readonly storeName: string; readonly apiToken?: string } | { readonly store: RelationshipStore };
+  readonly clock?: Clock;
+  readonly engine?: Engine;
+}
+
+export async function createPlatform(params: PlatformParams): Promise<Platform> {
   const clock = params.clock ?? systemClock;
   const db = TenantDatabase.fromUrls(params.ownerUrl, params.appUrl);
-  await db.migrate([...PLATFORM_MIGRATIONS, ...IDENTITY_MIGRATIONS, ...EVENTS_MIGRATIONS]);
+  await db.migrate([...PLATFORM_MIGRATIONS, ...IDENTITY_MIGRATIONS, ...EVENTS_MIGRATIONS, ...AUTHZ_MIGRATIONS]);
+  const relationships = 'store' in params.openFga ? params.openFga.store : await OpenFgaStore.connect(params.openFga);
+  const access = new AccessControl(db, relationships);
+  const identity = new IdentityService(db, clock, access.identityHooks());
   const engine = params.engine ?? (await createNodeEngine());
   const modules: ModuleLayers = registryModuleLayers(new DirectoryModuleSource(params.registryDir));
   const store = new PgMetadataStore(db);
@@ -68,10 +86,14 @@ export async function createPlatform(params: {
   const registry = new CommandRegistry().register(
     ...recordCommands({ repo, models: async (tenantId) => (await workspace(tenantId)).models }),
     ...metadataCommands({ pipeline }),
+    ...roleCommands({ roles: access }),
+    ...memberCommands({ members: identity, roles: access }),
+    ...agentCommands({ agents: identity, roles: access }),
   );
   return {
     db,
-    identity: new IdentityService(db, clock),
+    access,
+    identity,
     bus: new CommandBus(registry),
     registry,
     mcpTools: mcpTools(registry),
