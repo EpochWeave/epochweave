@@ -12,6 +12,8 @@ export interface CallScope {
   readonly extension: string;
   /** Objects the extension declared it reads. */
   readonly reads: readonly string[];
+  /** Whether it declared it calls the workspace's web API connections. */
+  readonly network?: boolean;
 }
 
 /** The platform as plugins see it. Each function gets the call's scope. */
@@ -19,6 +21,11 @@ export interface HostServices {
   log(scope: CallScope, level: string, message: string): void;
   evaluateModel(scope: CallScope, request: { model: string; input: unknown }): Promise<unknown>;
   readRecords(scope: CallScope, request: { object: string; filter?: unknown; limit?: number }): Promise<unknown>;
+  /** Call a web API connection of the workspace (only for extensions that declared network). */
+  http(
+    scope: CallScope,
+    request: { connection: string; method: string; path: string; query?: unknown; headers?: unknown; body?: unknown },
+  ): Promise<unknown>;
 }
 
 export interface PluginSource {
@@ -31,7 +38,7 @@ export interface PluginSource {
 }
 
 /** Host functions a plugin may import from "extism:host/user". */
-export const HOST_FUNCTIONS = ['ew_log', 'ew_model', 'ew_records'] as const;
+export const HOST_FUNCTIONS = ['ew_log', 'ew_model', 'ew_records', 'ew_http'] as const;
 
 const MAX_OUTPUT = 1_000_000;
 const MAX_LOG_LINES = 50;
@@ -176,6 +183,19 @@ export class PluginHost {
               reply(cx, off, (scope, r) => {
                 if (typeof r['model'] !== 'string') throw new Error('give "model": a model component id');
                 return host.evaluateModel(scope, { model: r['model'], input: r['input'] });
+              }),
+            ew_http: (cx: CallContext, off: bigint) =>
+              reply(cx, off, (scope, r) => {
+                if (!scope.network) throw new Error('this extension did not declare network access');
+                if (typeof r['connection'] !== 'string' || typeof r['path'] !== 'string') throw new Error('give "connection" and "path"');
+                return host.http(scope, {
+                  connection: r['connection'],
+                  method: typeof r['method'] === 'string' ? r['method'] : 'GET',
+                  path: r['path'],
+                  ...(r['query'] !== undefined ? { query: r['query'] } : {}),
+                  ...(r['headers'] !== undefined ? { headers: r['headers'] } : {}),
+                  ...(r['body'] !== undefined ? { body: r['body'] } : {}),
+                });
               }),
             ew_records: (cx: CallContext, off: bigint) =>
               reply(cx, off, (scope, r) => {

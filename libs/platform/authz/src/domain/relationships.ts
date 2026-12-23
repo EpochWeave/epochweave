@@ -27,6 +27,7 @@ export const CAPABILITY_RELATION: Readonly<Record<Capability, string>> = {
   manageMetadata: 'metadata_manager',
   manageMembers: 'member_manager',
   manageRoles: 'role_manager',
+  manageConnections: 'connection_manager',
 };
 
 /** The object-level relation for each action and scope. */

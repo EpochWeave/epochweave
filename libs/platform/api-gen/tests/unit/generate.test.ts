@@ -10,6 +10,7 @@ import {
   roleCommands,
   workflowCommands,
   workspaceCommands,
+  connectionCommands,
   type MetadataPipeline,
   type RecordStore,
   type RoleStore,
@@ -49,6 +50,7 @@ const registry = new CommandRegistry().register(
     },
   }),
   ...workspaceCommands({ settings: { get: unused, setTimeZone: unused } }),
+  ...connectionCommands({ connections: { list: unused, define: unused, remove: unused, test: unused } }),
 );
 
 describe('API surfaces from one command registry', () => {

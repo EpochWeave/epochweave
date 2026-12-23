@@ -16,6 +16,7 @@ export interface InstalledExtension {
   readonly export: string;
   readonly object?: string;
   readonly reads: readonly string[];
+  readonly network: boolean;
   readonly file: string;
   readonly sha256: string;
   readonly memoryMb: number;
@@ -32,6 +33,7 @@ export function extensionsOf(manifests: readonly ModuleManifest[]): InstalledExt
       export: p.export,
       ...(p.object !== undefined ? { object: p.object } : {}),
       reads: p.reads,
+      network: p.network,
       file: m.extensions?.file ?? '',
       sha256: m.extensions?.sha256 ?? '',
       memoryMb: m.extensions?.limits.memoryMb ?? 16,
@@ -57,6 +59,12 @@ export interface ExtensionDeps {
   readonly engine: Engine;
   readonly clock: Clock;
   readonly log?: (entry: { tenantId: string; module: string; extension: string; level: string; message: string }) => void;
+  /** Web API calls for extensions that declared network access. */
+  readonly http?: (
+    tenantId: string,
+    connection: string,
+    call: { method: string; path: string; query?: unknown; headers?: unknown; body?: unknown },
+  ) => Promise<unknown>;
 }
 
 /**
@@ -86,6 +94,11 @@ export class ExtensionRunner {
           asOf: d.clock.now().toISOString().slice(0, 10),
         }).outputs;
       },
+      http: (scope, r) => {
+        const d = get();
+        if (!d.http) throw new Error('web API connections are not set up on this server');
+        return d.http(scope.tenantId, r.connection, r);
+      },
       readRecords: (scope, r) => {
         const d = get();
         const actor = scope.actor as Actor;
@@ -110,7 +123,7 @@ export class ExtensionRunner {
       },
       x.export,
       input,
-      { tenantId: ctx.tenantId, actor: ctx.actor, module: x.module, extension: x.id, reads: x.reads },
+      { tenantId: ctx.tenantId, actor: ctx.actor, module: x.module, extension: x.id, reads: x.reads, network: x.network },
     );
   }
 

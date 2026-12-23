@@ -14,6 +14,9 @@ const schema = z.object({
   /** Directory of the development module registry (packages in production). */
   MODULE_REGISTRY: z.string().min(1),
   SECRETS_KEYS: z.string().min(1).optional(),
+  /** Development only: connections may reach private addresses and plain http. Refused in production. */
+  ALLOW_PRIVATE_NETWORKS: z.enum(['true', 'false']).default('false'),
+  NODE_ENV: z.string().default('development'),
   /** How often due schedules fire. */
   SCHEDULE_TICK_MS: z.coerce.number().int().min(1000).max(300_000).default(15_000),
   /** How often workspaces whose triggers missed a metadata change are synced again. */
@@ -28,5 +31,7 @@ export type WorkerConfig = z.infer<typeof schema>;
 export function loadConfig(env: Record<string, string | undefined> = process.env): WorkerConfig {
   const r = schema.safeParse(env);
   if (!r.success) throw new Error(`Invalid configuration: ${r.error.issues.map((i) => `${i.path.join('.')} ${i.message}`).join('; ')}`);
+  if (r.data.ALLOW_PRIVATE_NETWORKS === 'true' && r.data.NODE_ENV === 'production')
+    throw new Error('ALLOW_PRIVATE_NETWORKS must not be set in production');
   return r.data;
 }

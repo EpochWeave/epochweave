@@ -177,6 +177,22 @@ export function workflowIssues(engine: Engine, components: Components, c: Resolv
         case 'command':
           values(st['input'] as WorkflowValue, local, `${at}.input`);
           break;
+        case 'httpRequest': {
+          for (const k of ['path', 'query', 'headers', 'body'] as const) values(st[k] as WorkflowValue | undefined, local, `${at}.${k}`);
+          const outputs = (st['outputs'] as Record<string, keyof typeof FORM_FIELD_ENGINE_TYPE> | undefined) ?? {};
+          local[s.id] = {
+            record: {
+              status: 'number',
+              ok: 'bool',
+              ...Object.fromEntries(Object.entries(outputs).map(([k, t]) => [k, FORM_FIELD_ENGINE_TYPE[t]])),
+            },
+          };
+          break;
+        }
+        case 'sendEmail':
+          for (const k of ['to', 'cc', 'subject', 'text', 'html'] as const) values(st[k] as WorkflowValue | undefined, local, `${at}.${k}`);
+          local[s.id] = { record: { messageId: 'text' } };
+          break;
         case 'code':
         case 'extension': {
           values(st['input'] as WorkflowValue | undefined, local, `${at}.input`);

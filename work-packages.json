@@ -288,9 +288,10 @@
       "id": "WP-32",
       "title": "Connections and messaging: secrets vault, outbound HTTP with SSRF protection, email and SMS/WhatsApp providers as workspace connections, workflow steps for them",
       "deps": ["WP-09", "WP-14"],
-      "status": "todo",
-      "review": "none",
-      "test": "pnpm nx test platform-connections"
+      "status": "done",
+      "review": "pending",
+      "test": "pnpm nx test platform-connections platform-secrets runtime-server",
+      "notes": "Done 2026-12-23 (ADR 0014): workspace connections of kind http (base URL, auth none/bearer/basic/header/query) and smtp; secrets sealed with @ew/platform/secrets, write-only, merged on update; capability manageConnections; safeRequest: https only, private/loopback/link-local/CGNAT/reserved addresses refused after DNS (IPv4, IPv6, mapped, NAT64), vetted address pinned, redirects re-vetted with credentials dropped across hosts, paths kept under the base URL, owned headers protected, time and size caps; SMTP hosts vetted the same way; workflow steps httpRequest (outputs from JSON body, failOnError) and sendEmail with idempotency key and Message-ID from run and step; plugins call ew_http only when their extension point declares network. SMS/WhatsApp/payments are provider modules (WP-22) using connections."
     }
   ]
 }

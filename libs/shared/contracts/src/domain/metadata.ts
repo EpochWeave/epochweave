@@ -268,9 +268,8 @@ export interface WorkflowStep {
 
 /** Steps that later packages provide; the change pipeline rejects them until then. */
 export const UNAVAILABLE_STEP_TYPES = {
-  sendEmail: 'WP-32',
-  sendMessage: 'WP-32',
-  httpRequest: 'WP-32',
+  /** SMS and WhatsApp come from messaging modules (their extension steps), not the platform. */
+  sendMessage: 'WP-22',
   aiAgent: 'WP-26',
 } as const;
 
@@ -409,7 +408,39 @@ export const workflowStepSchema: z.ZodType<WorkflowStep> = z.lazy(() =>
         outputs: stepOutputsSchema.optional(),
       })
       .strict(),
-    ...(['sendEmail', 'sendMessage', 'httpRequest', 'aiAgent'] as const).map((t) => z.looseObject({ ...stepBase, type: z.literal(t) })),
+    z
+      .object({
+        ...stepBase,
+        type: z.literal('httpRequest'),
+        /** A web API connection of the workspace (its key). */
+        connection: z.string().regex(/^[a-z][a-zA-Z0-9]{1,39}$/),
+        method: z.enum(['GET', 'POST', 'PUT', 'PATCH', 'DELETE']),
+        /** Path under the connection's base URL. */
+        path: workflowValueSchema,
+        query: z.record(z.string().regex(/^[A-Za-z0-9_.-]{1,64}$/), workflowValueSchema).optional(),
+        headers: z.record(z.string().regex(/^[A-Za-z0-9-]{1,64}$/), workflowValueSchema).optional(),
+        body: workflowValueSchema.optional(),
+        /** Fields of the JSON response that later steps use; status and ok are always there. */
+        outputs: stepOutputsSchema.optional(),
+        /** Fail the run on a 4xx or 5xx answer (default). With false, later steps check `ok`. */
+        failOnError: z.boolean().optional(),
+      })
+      .strict(),
+    z
+      .object({
+        ...stepBase,
+        type: z.literal('sendEmail'),
+        /** An SMTP connection of the workspace (its key). */
+        connection: z.string().regex(/^[a-z][a-zA-Z0-9]{1,39}$/),
+        /** One address or a list. */
+        to: workflowValueSchema,
+        cc: workflowValueSchema.optional(),
+        subject: workflowValueSchema,
+        text: workflowValueSchema,
+        html: workflowValueSchema.optional(),
+      })
+      .strict(),
+    ...(['sendMessage', 'aiAgent'] as const).map((t) => z.looseObject({ ...stepBase, type: z.literal(t) })),
   ]),
 );
 

@@ -37,6 +37,7 @@ const services: HostServices = {
   log: (s, level, message) => logs.push(`${s.tenantId} ${level} ${message}`),
   evaluateModel: (s, r) => Promise.resolve({ tenant: s.tenantId, model: r.model, input: r.input }),
   readRecords: (s, r) => Promise.resolve({ records: [{ object: r.object, tenant: s.tenantId }] }),
+  http: () => Promise.resolve({ status: 200 }),
 };
 const scope = (tenantId: string): CallScope => ({
   tenantId,

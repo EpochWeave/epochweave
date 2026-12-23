@@ -2,6 +2,7 @@
 ;; prepare  -> {"values":{"code":"FW-1"}}
 ;; validate -> an error when the input contains REJECT, else no errors
 ;; step     -> passes its input to the ew_model host function and returns the reply
+;; fetch    -> passes its input to the ew_http host function and returns the reply
 (module
   (import "extism:host/env" "input_length" (func $input_length (result i64)))
   (import "extism:host/env" "input_load_u8" (func $input_load_u8 (param i64) (result i32)))
@@ -10,6 +11,7 @@
   (import "extism:host/env" "length" (func $length (param i64) (result i64)))
   (import "extism:host/env" "output_set" (func $output_set (param i64 i64)))
   (import "extism:host/user" "ew_model" (func $ew_model (param i64) (result i64)))
+  (import "extism:host/user" "ew_http" (func $ew_http (param i64) (result i64)))
   (memory (export "memory") 1)
   (data (i32.const 0) "{\"values\":{\"code\":\"FW-1\"}}")
   (data (i32.const 64) "{\"errors\":[{\"field\":\"title\",\"message\":\"A title may not say REJECT\"}]}")
@@ -51,6 +53,10 @@
     (i32.const 0))
   (func (export "step") (result i32) (local $o i64)
     (local.set $o (call $ew_model (call $copy_input)))
+    (call $output_set (local.get $o) (call $length (local.get $o)))
+    (i32.const 0))
+  (func (export "fetch") (result i32) (local $o i64)
+    (local.set $o (call $ew_http (call $copy_input)))
     (call $output_set (local.get $o) (call $length (local.get $o)))
     (i32.const 0))
 )

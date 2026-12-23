@@ -41,6 +41,25 @@ export interface WorkflowEngineDeps {
   readonly code?: { run(source: string, input: unknown, limits: { timeoutMs: number }): Promise<unknown> };
   /** Runs extension steps of installed modules. Without it extension steps fail. */
   readonly extension?: (ctx: CommandContext, ref: string, input: unknown) => Promise<unknown>;
+  /** Calls a web API connection of the workspace. Without it httpRequest steps fail. */
+  readonly http?: (
+    tenantId: string,
+    connection: string,
+    call: {
+      method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
+      path: string;
+      query?: Record<string, string>;
+      headers?: Record<string, string>;
+      body?: unknown;
+      idempotencyKey?: string;
+    },
+  ) => Promise<{ status: number; ok: boolean; body: unknown }>;
+  /** Sends email through an SMTP connection. Without it sendEmail steps fail. */
+  readonly email?: (
+    tenantId: string,
+    connection: string,
+    msg: { to: string[]; cc?: string[]; subject: string; text: string; html?: string; messageId?: string },
+  ) => Promise<{ messageId: string }>;
 }
 
 export type RunStatus = 'running' | 'waiting' | 'completed' | 'failed' | 'cancelled';
@@ -933,6 +952,69 @@ class Execution {
         await this.done(path, out ?? null);
         return scope.with(step.id, this.outputType(st), out);
       }
+      case 'httpRequest': {
+        const http = this.w.internals.http;
+        if (!http) throw new DomainError('NOT_CONFIGURED', 'Web API steps are not set up on this server');
+        const text = (v: unknown, what: string): string => {
+          if (typeof v === 'string') return v;
+          if (typeof v === 'number' || typeof v === 'boolean') return String(v);
+          throw new DomainError('VALIDATION_FAILED', `${path}: ${what} must be text`);
+        };
+        const strings = async (rec: unknown, what: string): Promise<Record<string, string> | undefined> => {
+          if (rec === undefined) return undefined;
+          const r = (await this.resolve(rec as WorkflowValue, scope)) as Record<string, unknown>;
+          return Object.fromEntries(Object.entries(r).map(([k, v]) => [k, text(v, `${what}.${k}`)]));
+        };
+        const query = await strings(st['query'], 'query');
+        const headers = await strings(st['headers'], 'headers');
+        const res = await http(this.run.tenant_id, st['connection'] as string, {
+          method: st['method'] as 'GET',
+          path: text(await this.resolve(st['path'] as WorkflowValue, scope), 'path'),
+          ...(query ? { query } : {}),
+          ...(headers ? { headers } : {}),
+          ...(st['body'] !== undefined ? { body: await this.resolve(st['body'] as WorkflowValue, scope) } : {}),
+          // A retried step sends the same key, so APIs that honour it do not act twice.
+          idempotencyKey: stableUuid(this.run.id, path),
+        });
+        if (!res.ok && st['failOnError'] !== false)
+          throw new DomainError('UPSTREAM_FAILED', `${st['connection'] as string} answered ${res.status}`, {
+            status: res.status,
+            body: typeof res.body === 'string' ? res.body.slice(0, 500) : res.body,
+          });
+        const outputs = st['outputs'] as Record<string, keyof typeof FORM_FIELD_ENGINE_TYPE> | undefined;
+        const fields =
+          outputs && res.ok ? conform(res.body, outputs, path) : Object.fromEntries(Object.keys(outputs ?? {}).map((k) => [k, null]));
+        const out = { status: String(res.status), ok: res.ok, ...fields, ...(outputs ? {} : { body: res.body }) };
+        await this.done(path, out);
+        return scope.with(step.id, this.outputType(st), out);
+      }
+      case 'sendEmail': {
+        const email = this.w.internals.email;
+        if (!email) throw new DomainError('NOT_CONFIGURED', 'Email steps are not set up on this server');
+        const list = async (v: unknown): Promise<string[]> => {
+          const r = await this.resolve(v as WorkflowValue, scope);
+          const all = (Array.isArray(r) ? r : [r]).filter((x) => x !== null && x !== '');
+          if (!all.every((x): x is string => typeof x === 'string'))
+            throw new DomainError('VALIDATION_FAILED', `${path}: recipients must be email addresses`);
+          return all;
+        };
+        const textOf = async (v: unknown): Promise<string> => {
+          const r = await this.resolve(v as WorkflowValue, scope);
+          return typeof r === 'string' ? r : r === null ? '' : JSON.stringify(r);
+        };
+        const cc = st['cc'] !== undefined ? await list(st['cc']) : [];
+        const sent = await email(this.run.tenant_id, st['connection'] as string, {
+          to: await list(st['to']),
+          ...(cc.length > 0 ? { cc } : {}),
+          subject: await textOf(st['subject']),
+          text: await textOf(st['text']),
+          ...(st['html'] !== undefined ? { html: await textOf(st['html']) } : {}),
+          messageId: stableUuid(this.run.id, path),
+        });
+        const out = { messageId: sent.messageId };
+        await this.done(path, out);
+        return scope.with(step.id, this.outputType(st), out);
+      }
       default:
         throw new DomainError('VALIDATION_FAILED', `"${step.type}" steps are not available yet`);
     }
@@ -955,6 +1037,18 @@ class Execution {
           record[f.key] = FORM_FIELD_ENGINE_TYPE[f.type];
         return { record };
       }
+      case 'httpRequest': {
+        const outputs = (st['outputs'] as Record<string, keyof typeof FORM_FIELD_ENGINE_TYPE> | undefined) ?? {};
+        return {
+          record: {
+            status: 'number',
+            ok: 'bool',
+            ...Object.fromEntries(Object.entries(outputs).map(([k, t]) => [k, FORM_FIELD_ENGINE_TYPE[t]])),
+          },
+        };
+      }
+      case 'sendEmail':
+        return { record: { messageId: 'text' } };
       case 'code':
       case 'extension': {
         const outputs = st['outputs'] as Record<string, keyof typeof FORM_FIELD_ENGINE_TYPE> | undefined;

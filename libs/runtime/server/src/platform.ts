@@ -13,6 +13,7 @@ import {
   roleCommands,
   workflowCommands,
   workspaceCommands,
+  connectionCommands,
   type RecordRulesPort,
 } from '@ew/platform/commands';
 import { metadataStorage, objectModels, RecordRepository, type ObjectModel } from '@ew/platform/data';
@@ -22,6 +23,7 @@ import { EVENTS_MIGRATIONS, EventBus, EventRegistry, PLATFORM_EVENTS } from '@ew
 import { resolveLayers } from '@ew/platform/layering';
 import { PLATFORM_MIGRATIONS, TenantDatabase, WorkspaceSettingsStore } from '@ew/platform/tenancy';
 import type { SecretBox } from '@ew/platform/secrets';
+import { CONNECTIONS_MIGRATIONS, Connections, type HttpCall } from '@ew/platform/connections';
 import { RecordRules } from '@ew/runtime/flows';
 import { WORKFLOW_MIGRATIONS, WorkflowEngine, WorkflowTriggers } from '@ew/runtime/workflows';
 import { DirectoryModuleSource, registryModuleLayers } from '@ew/runtime/module-host';
@@ -72,14 +74,23 @@ export interface PlatformParams {
   readonly engine?: Engine;
   /** Where extension log lines go. */
   readonly extensionLog?: ExtensionDeps['log'];
-  /** Seals secrets at rest (webhook signing secrets). Without it webhook triggers are refused. */
+  /** Seals secrets at rest (webhook and connection secrets). Without it those are refused. */
   readonly secrets?: SecretBox;
+  /** Development and tests only: let connections reach private addresses and plain http. */
+  readonly allowPrivateNetworks?: boolean;
 }
 
 export async function createPlatform(params: PlatformParams): Promise<Platform> {
   const clock = params.clock ?? systemClock;
   const db = TenantDatabase.fromUrls(params.ownerUrl, params.appUrl);
-  await db.migrate([...PLATFORM_MIGRATIONS, ...IDENTITY_MIGRATIONS, ...EVENTS_MIGRATIONS, ...AUTHZ_MIGRATIONS, ...WORKFLOW_MIGRATIONS]);
+  await db.migrate([
+    ...PLATFORM_MIGRATIONS,
+    ...IDENTITY_MIGRATIONS,
+    ...EVENTS_MIGRATIONS,
+    ...AUTHZ_MIGRATIONS,
+    ...WORKFLOW_MIGRATIONS,
+    ...CONNECTIONS_MIGRATIONS,
+  ]);
   const relationships = 'store' in params.openFga ? params.openFga.store : await OpenFgaStore.connect(params.openFga);
   const access = new AccessControl(db, relationships);
   const identity = new IdentityService(db, clock, access.identityHooks());
@@ -88,6 +99,10 @@ export async function createPlatform(params: PlatformParams): Promise<Platform> 
   const modules: ModuleLayers = registryModuleLayers(source);
   const store = new PgMetadataStore(db);
   const settings = new WorkspaceSettingsStore(db);
+  const connections = new Connections(db, params.secrets, {
+    clock,
+    ...(params.allowPrivateNetworks ? { allowPrivateNetworks: true } : {}),
+  });
   const followers: { triggers?: WorkflowTriggers } = {};
   const pipeline = new ChangePipeline({
     store,
@@ -145,6 +160,7 @@ export async function createPlatform(params: PlatformParams): Promise<Platform> 
     engine,
     clock,
     ...(params.extensionLog ? { log: params.extensionLog } : {}),
+    http: (tenantId, connection, call) => connections.http(tenantId, connection, httpCall(call)),
   };
   const extensions = new ExtensionRunner(extensionDeps);
 
@@ -179,6 +195,8 @@ export async function createPlatform(params: PlatformParams): Promise<Platform> 
     execute,
     code,
     extension: (ctx, ref, input) => extensions.step(ctx, ref, input),
+    http: (tenantId, connection, call) => connections.http(tenantId, connection, call),
+    email: (tenantId, connection, msg) => connections.email(tenantId, connection, msg),
     access: (tenantId, actor) => access.for(tenantId, actor),
     components: async (tenantId) => (await workspace(tenantId)).components,
     engine,
@@ -207,6 +225,15 @@ export async function createPlatform(params: PlatformParams): Promise<Platform> 
         ...workflowsPort(workflows),
         webhookSecret: (tenantId, workflow) => triggers.webhookSecret(tenantId, workflow),
         rotateWebhookSecret: (tenantId, workflow) => triggers.rotateWebhookSecret(tenantId, workflow),
+      },
+    }),
+    ...connectionCommands({
+      connections: {
+        list: (tenantId) => connections.list(tenantId),
+        define: (tenantId, input, actor, version) =>
+          connections.define(tenantId, input as Parameters<Connections['define']>[1], actor, version),
+        remove: (tenantId, key) => connections.remove(tenantId, key),
+        test: (tenantId, key) => connections.test(tenantId, key),
       },
     }),
     ...workspaceCommands({
@@ -252,5 +279,28 @@ function workflowsPort(
     runs: (tenantId, filter) => w.runs(tenantId, filter),
     run: (tenantId, runId) => w.run(tenantId, runId),
     cancel: (tenantId, runId) => w.cancel(tenantId, runId),
+  };
+}
+
+const METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'] as const;
+
+/** A web API call from a plugin, checked into the shape the connection client takes. */
+function httpCall(r: { method: string; path: string; query?: unknown; headers?: unknown; body?: unknown }): HttpCall {
+  const method = METHODS.find((m) => m === r.method.toUpperCase());
+  if (!method) throw new Error(`method must be one of ${METHODS.join(', ')}`);
+  const strings = (v: unknown, what: string): Record<string, string> | undefined => {
+    if (v === undefined || v === null) return undefined;
+    if (typeof v !== 'object' || Array.isArray(v) || !Object.values(v).every((x) => typeof x === 'string'))
+      throw new Error(`${what} must map names to text`);
+    return v as Record<string, string>;
+  };
+  const query = strings(r.query, 'query');
+  const headers = strings(r.headers, 'headers');
+  return {
+    method,
+    path: r.path,
+    ...(query ? { query } : {}),
+    ...(headers ? { headers } : {}),
+    ...(r.body !== undefined ? { body: r.body } : {}),
   };
 }

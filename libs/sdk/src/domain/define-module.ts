@@ -1,8 +1,8 @@
-import type { LayerEntry, ModuleManifest } from '@ew/shared/contracts';
+import type { LayerEntry, ModuleManifest, ModuleManifestInput } from '@ew/shared/contracts';
 import { validateModule, type ModuleContext } from '@ew/runtime/module-host';
 
 export interface ModuleDefinitionInput<S> {
-  manifest: Omit<ModuleManifest, 'requires' | 'provides' | 'events'> & Partial<Pick<ModuleManifest, 'requires' | 'provides' | 'events'>>;
+  manifest: ModuleManifestInput;
   /** Metadata the module contributes: objects, fields, views, calculation models, flows, workflows. */
   layer: LayerEntry[];
   /** Trusted server services (system and official tiers only). */

@@ -46,8 +46,12 @@ Each takes and returns a JSON string in Extism memory. Replies are `{ "ok": ... 
 - `ew_model({ model, input })`: evaluate a calculation model of the workspace.
 - `ew_records({ object, filter?, limit? })`: read records of an object listed in `reads`, with the
   access of the person whose action led to the call (at most 50).
+- `ew_http({ connection, method, path, query?, headers?, body? })`: call one of the workspace's
+  web API connections (only for points that declare `network: true`). The connection adds its
+  own authentication; the platform's network guard applies. Reply `{ ok: { status, ok, headers, body } }`.
+  This is how provider modules (SMS, WhatsApp, payments) talk to their providers.
 
 ## Limits
 
-No files, no network, no WASI. Memory is capped by the host (you need not set a maximum). A call
+No files, no direct network (only `ew_http` through connections), no WASI. Memory is capped by the host (you need not set a maximum). A call
 past its deadline is stopped. State does not survive between workspaces; do not rely on it at all.

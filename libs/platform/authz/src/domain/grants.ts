@@ -7,7 +7,7 @@ import { z } from 'zod';
  */
 
 /** Workspace-wide abilities that are not about records. */
-export const CAPABILITIES = ['manageMetadata', 'manageMembers', 'manageRoles'] as const;
+export const CAPABILITIES = ['manageMetadata', 'manageMembers', 'manageRoles', 'manageConnections'] as const;
 export type Capability = (typeof CAPABILITIES)[number];
 
 /** Record actions. Read, update and delete can be granted on every record or only on records you own. */

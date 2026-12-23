@@ -14,6 +14,7 @@ export {
   agentCommands,
   workflowCommands,
   workspaceCommands,
+  connectionCommands,
 } from './application/platform-commands';
 export type {
   RecordStore,
@@ -25,4 +26,5 @@ export type {
   AgentDirectory,
   WorkflowsPort,
   WorkspaceSettingsPort,
+  ConnectionsPort,
 } from './application/platform-commands';

@@ -60,6 +60,8 @@ export const moduleExtensionsSchema = z
               .array(z.string().regex(/^[a-z][a-z0-9]{0,19}\.[a-z][a-zA-Z0-9]{0,39}$/))
               .max(20)
               .default([]),
+            /** May call the workspace's web API connections through the ew_http host function. */
+            network: z.boolean().default(false),
           })
           .strict()
           .refine(
@@ -95,6 +97,8 @@ export const moduleManifestSchema = z.object({
   extensions: moduleExtensionsSchema.optional(),
 });
 export type ModuleManifest = z.infer<typeof moduleManifestSchema>;
+/** A manifest as a module author writes it: fields with defaults may be left out. */
+export type ModuleManifestInput = z.input<typeof moduleManifestSchema>;
 
 export const moduleLayerSchema = z.array(layerEntrySchema);
 
