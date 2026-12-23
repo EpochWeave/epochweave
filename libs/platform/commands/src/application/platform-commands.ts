@@ -39,7 +39,7 @@ export interface RecordRulesPort {
   transition(ctx: CommandContext, m: ObjectModel, record: RecordJson, event: string, field?: string): Promise<StatusMove>;
 }
 export type MetadataPipeline = Pick<ChangePipeline, 'check' | 'apply' | 'history' | 'rollback' | 'resolved' | 'preview'>;
-export type RoleStore = Pick<AccessControl, 'roles' | 'defineRole' | 'removeRole' | 'flush'>;
+export type RoleStore = Pick<AccessControl, 'roles' | 'defineRole' | 'removeRole' | 'settle'>;
 export type MemberDirectory = Pick<IdentityService, 'members' | 'invite' | 'setRole'>;
 export type AgentDirectory = Pick<IdentityService, 'createAgent' | 'agents' | 'revokeAgent'>;
 
@@ -430,7 +430,7 @@ export function memberCommands(deps: { members: MemberDirectory; roles: RoleStor
     if (!current) throw new DomainError('NOT_FOUND', 'That person is not a member of this workspace');
     await assertOwnerRules(ctx, [current.role, to]);
     await deps.members.setRole(ctx.tenantId, userId, to);
-    await deps.roles.flush();
+    await deps.roles.settle();
   };
   return [
     defineCommand({
@@ -511,7 +511,7 @@ export function agentCommands(deps: { agents: AgentDirectory; roles: RoleStore }
           role: i.role,
           ...(i.expiresAt ? { expiresAt: i.expiresAt } : {}),
         });
-        await deps.roles.flush();
+        await deps.roles.settle();
         return r;
       },
     }),
@@ -538,7 +538,7 @@ export function agentCommands(deps: { agents: AgentDirectory; roles: RoleStore }
         const mine = (await deps.agents.agents(ctx.tenantId, me)).some((a) => a.id === i.agentId);
         if (!mine && !(await ctx.access.can('manageMembers'))) throw new DomainError('NOT_FOUND', 'No such agent');
         await deps.agents.revokeAgent(ctx.tenantId, i.agentId);
-        await deps.roles.flush();
+        await deps.roles.settle();
         return { revoked: true };
       },
     }),

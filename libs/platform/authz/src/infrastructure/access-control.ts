@@ -125,17 +125,78 @@ export class AccessControl {
 
   /**
    * Apply queued relationship changes to OpenFGA, oldest first. One process applies at a time;
-   * a failure stops the run (order matters) and is retried on the next call. Never throws.
+   * when another holds the turn this returns at once (the background worker's way). A failure
+   * stops the run (order matters) and is retried on the next call. Never throws.
    */
-  async flush(batch = 200): Promise<FlushResult> {
+  flush(batch = 200): Promise<FlushResult> {
+    return this.applyQueued(batch, undefined);
+  }
+
+  /**
+   * Apply everything queued so far before returning, for changes the caller relies on at once
+   * (a new owner, an accepted invitation, a role change). Waits for another process's turn, up to
+   * waitMs in all, then applies batch after batch until every change queued before the call is in
+   * OpenFGA; changes queued later do not keep it waiting. Never throws: on a failure or timeout the
+   * changes stay queued for the worker. `pending` counts the changes from before the call still
+   * waiting.
+   */
+  async settle(waitMs = 5_000): Promise<FlushResult> {
+    const until = Date.now() + waitMs;
+    const mark = (await this.db.owner.query<{ id: string | null }>('SELECT max(id)::text AS id FROM ew.authz_changes')).rows[0]?.id ?? null;
+    if (mark === null) return { applied: 0, pending: 0 };
+    let applied = 0;
+    for (;;) {
+      const waiting = await this.pendingThrough(mark);
+      if (waiting === 0) return { applied, pending: 0 };
+      const left = until - Date.now();
+      if (left <= 0) return { applied, pending: waiting, error: `Not all changes applied within ${String(waitMs)} ms` };
+      const r = await this.applyQueued(200, left);
+      applied += r.applied;
+      if (r.error !== undefined) return { applied, pending: await this.pendingThrough(mark), error: r.error };
+    }
+  }
+
+  private async pendingThrough(mark: string): Promise<number> {
+    return Number(
+      (await this.db.owner.query<{ n: string }>('SELECT count(*) AS n FROM ew.authz_changes WHERE applied_at IS NULL AND id <= $1', [mark]))
+        .rows[0]?.n ?? 0,
+    );
+  }
+
+  /**
+   * One turn: take the lock (or wait up to waitMs for it), then apply up to batch changes. Holds one
+   * pooled connection, and counts what is left only after giving it back: asking the pool for a
+   * second connection while holding one deadlocks when every caller does the same.
+   */
+  private async applyQueued(batch: number, waitMs: number | undefined): Promise<FlushResult> {
+    const turn = await this.oneTurn(batch, waitMs);
+    return {
+      applied: turn.applied,
+      pending: turn.failed ? -1 : await this.pending(),
+      ...(turn.error !== undefined ? { error: turn.error } : {}),
+    };
+  }
+
+  private async oneTurn(batch: number, waitMs: number | undefined): Promise<{ applied: number; error?: string; failed?: true }> {
     const c = await this.db.owner.connect();
     let applied = 0;
     try {
       await c.query('BEGIN');
-      const locked = (await c.query<{ ok: boolean }>('SELECT pg_try_advisory_xact_lock(7465747) AS ok')).rows[0]?.ok;
-      if (!locked) {
-        await c.query('ROLLBACK');
-        return { applied: 0, pending: await this.pending() };
+      if (waitMs === undefined) {
+        const locked = (await c.query<{ ok: boolean }>('SELECT pg_try_advisory_xact_lock(7465747) AS ok')).rows[0]?.ok;
+        if (!locked) {
+          await c.query('ROLLBACK');
+          return { applied: 0 };
+        }
+      } else {
+        await c.query(`SET LOCAL lock_timeout = ${String(Math.max(1, Math.ceil(waitMs)))}`);
+        try {
+          await c.query('SELECT pg_advisory_xact_lock(7465747)');
+        } catch (e) {
+          if ((e as { code?: string }).code !== '55P03') throw e;
+          await c.query('ROLLBACK');
+          return { applied: 0, error: `Another process kept the queue for more than ${String(waitMs)} ms` };
+        }
       }
       const rows = (
         await c.query<{ id: string; writes: Tuple[]; deletes: Tuple[] }>(
@@ -156,10 +217,10 @@ export class AccessControl {
         }
       }
       await c.query('COMMIT');
-      return { applied, pending: await this.pending(), ...(error !== undefined ? { error } : {}) };
+      return { applied, ...(error !== undefined ? { error } : {}) };
     } catch (e) {
       await c.query('ROLLBACK').catch(() => undefined);
-      return { applied, pending: -1, error: e instanceof Error ? e.message : String(e) };
+      return { applied, error: e instanceof Error ? e.message : String(e), failed: true };
     } finally {
       c.release();
     }
@@ -214,7 +275,7 @@ export class AccessControl {
       if (!row) throw new Error('role write returned nothing');
       return toRole(row);
     });
-    await this.flush();
+    await this.settle();
     return role;
   }
 
@@ -237,13 +298,13 @@ export class AccessControl {
       await c.query('DELETE FROM ew.roles WHERE key = $1', [key]);
       await enqueue(c, tenantId, [], grantTuples(tenantId, key, grantsSchema.parse(cur.grants)));
     });
-    await this.flush();
+    await this.settle();
   }
 
   /** Queue relationship changes in their own transaction and apply them. */
   async enqueueFor(tenantId: string, writes: readonly Tuple[], deletes: readonly Tuple[]): Promise<void> {
     await this.db.withTenant(tenantId, (c) => enqueue(c, tenantId, writes, deletes));
-    await this.flush();
+    await this.settle();
   }
 
   /** The checks for one actor in one workspace. */

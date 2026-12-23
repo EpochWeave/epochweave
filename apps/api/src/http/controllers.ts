@@ -35,7 +35,7 @@ export class AuthController {
   async signUp(@Body() body: unknown, @Ip() ip: string): Promise<unknown> {
     this.limiter.hit(`sign-up:${ip}`);
     const r = await this.p.identity.signUp(parse(signUpBody, body));
-    await this.p.access.flush();
+    await this.p.access.settle();
     return { token: r.token, expiresAt: r.session.expiresAt, user: r.session.user, workspaceId: r.tenantId };
   }
 
@@ -54,7 +54,7 @@ export class AuthController {
   async accept(@Headers('authorization') auth: string | undefined, @Body() body: unknown): Promise<unknown> {
     const s = await this.p.identity.authenticate(bearer(auth));
     const m = await this.p.identity.acceptInvitation(parse(z.object({ token: z.string().min(20).max(200) }), body).token, s.user);
-    await this.p.access.flush();
+    await this.p.access.settle();
     return m;
   }
 

@@ -207,4 +207,63 @@ describe('access control', () => {
     expect(r).toMatchObject({ applied: 0, pending: 1, error: 'openfga down' });
     expect((await ac.flush()).pending).toBe(0);
   });
+
+  describe('when another process holds the queue', () => {
+    /** Hold the queue's turn in a transaction of its own, as a busy worker would. */
+    async function hold(): Promise<() => Promise<void>> {
+      const c = await t.db.owner.connect();
+      await c.query('BEGIN');
+      await c.query('SELECT pg_advisory_xact_lock(7465747)');
+      return async () => {
+        await c.query('COMMIT');
+        c.release();
+      };
+    }
+
+    it('flush returns at once, settle waits its turn and applies', async () => {
+      const x = uuidv7();
+      const release = await hold();
+      await t.db.withTenant(tenant, (c) => ac.enqueue(c, tenant, [assignmentTuple(tenant, 'admin', authzIds.user(x))], []));
+      expect(await ac.flush()).toMatchObject({ applied: 0 });
+      const settling = ac.settle();
+      setTimeout(() => void release(), 150);
+      expect(await settling).toMatchObject({ pending: 0 });
+      expect(await ac.for(tenant, user(x)).can('manageRoles')).toBe(true);
+    });
+
+    it('settle gives up after its time, keeps the changes queued, and never throws', async () => {
+      const x = uuidv7();
+      const release = await hold();
+      await t.db.withTenant(tenant, (c) => ac.enqueue(c, tenant, [assignmentTuple(tenant, 'viewer', authzIds.user(x))], []));
+      const r = await ac.settle(200);
+      expect(r.pending).toBe(1);
+      expect(r.error).toMatch(/more than|within/);
+      await release();
+      expect(await ac.settle()).toMatchObject({ pending: 0 });
+    });
+
+    it('many callers at once never wait on each other for a pooled connection', async () => {
+      // More callers than the owner pool has connections (4), each with a change of its own.
+      const people = Array.from({ length: 8 }, () => uuidv7());
+      for (const x of people)
+        await t.db.withTenant(tenant, (c) => ac.enqueue(c, tenant, [assignmentTuple(tenant, 'viewer', authzIds.user(x))], []));
+      const results = await Promise.all([...people.map(() => ac.settle()), ...people.map(() => ac.flush())]);
+      expect(results.every((r) => r.error === undefined)).toBe(true);
+      expect((await ac.settle()).pending).toBe(0);
+      for (const x of people) expect(await ac.for(tenant, user(x)).readScope('custom.task')).toEqual({ all: true });
+    }, 20_000);
+
+    it('a role change is in effect when it returns, even while the worker is busy', async () => {
+      const release = await hold();
+      setTimeout(() => void release(), 150);
+      await ac.defineRole(tenant, {
+        key: 'auditor',
+        label: 'Auditor',
+        description: '',
+        grants: { capabilities: ['manageRoles'], objects: {} },
+      });
+      const x = await member(tenant, owner, 'auditor@ac.test', 'auditor');
+      expect(await ac.for(tenant, user(x)).can('manageRoles')).toBe(true);
+    });
+  });
 });

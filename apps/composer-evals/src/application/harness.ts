@@ -135,18 +135,13 @@ async function evalWorkspace(p: Platform, id: string): Promise<CommandContext> {
   return { tenantId: r.tenantId, actor, access: p.access.for(r.tenantId, actor) };
 }
 
-/** Wait until the new owner's grants reach the relationship store; another run may hold the flush. */
-async function settled(p: Platform, waitMs = 15_000): Promise<void> {
-  const until = Date.now() + waitMs;
-  let last: { pending: number; error?: string } = { pending: -1 };
-  while (Date.now() < until) {
-    last = await p.access.flush();
-    if (last.pending === 0) return;
-    await new Promise((r) => setTimeout(r, 25));
-  }
-  throw new Error(
-    `Access changes did not reach the relationship store in ${String(waitMs)} ms (${String(last.pending)} pending${last.error !== undefined ? `; last error: ${last.error}` : ''})`,
-  );
+/** The new owner's grants must reach the relationship store before the first command. */
+async function settled(p: Platform): Promise<void> {
+  const r = await p.access.settle(15_000);
+  if (r.pending !== 0)
+    throw new Error(
+      `Access changes did not reach the relationship store (${String(r.pending)} pending${r.error !== undefined ? `: ${r.error}` : ''})`,
+    );
 }
 
 async function setUpModel(p: Platform, ctx: CommandContext, m: EvalModel): Promise<void> {

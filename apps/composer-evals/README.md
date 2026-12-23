@@ -37,6 +37,9 @@ server on this machine (never in production). A throwaway database is used unles
 `EW_EVAL_API_KEY` and the variables `EW_EVAL_PROVIDER` and `EW_EVAL_MODEL`. Results are kept as an
 artifact for 90 days and the report appears on the run's summary page.
 
+Scheduled and manual runs start only from the default branch. To check the setup from a `build/`
+branch, push a commit whose message contains `[evals-smoke]`: that runs the first 3 cases.
+
 To compare runs, a person reviews a good run and commits its `results.json` as
 `apps/composer-evals/baseline.json`. Later runs then fail when a rate falls beyond the tolerance
 (`TOLERANCE` in `src/domain/score.ts`); cases that stopped being built are listed. Update the

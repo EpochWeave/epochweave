@@ -173,6 +173,31 @@ describe('API', () => {
     );
   });
 
+  it('a new owner can use owner commands at once, even while another process is applying access changes', async () => {
+    // Hold the access queue's turn, as a busy worker would, and let go shortly after sign-up starts.
+    const holder = await t.db.owner.connect();
+    await holder.query('BEGIN');
+    await holder.query('SELECT pg_advisory_xact_lock(7465747)');
+    const signUps = [1, 2, 3].map((i) =>
+      call('POST', '/v1/auth/sign-up', { email: `busy${String(i)}@api.test`, password: PASS, displayName: 'B', workspaceName: 'Busy' }),
+    );
+    setTimeout(() => {
+      void holder.query('COMMIT').then(() => {
+        holder.release();
+      });
+    }, 150);
+    for (const r of await Promise.all(signUps)) {
+      expect(r.status).toBe(201);
+      const listed = await call(
+        'POST',
+        `/v1/workspaces/${String(r.json['workspaceId'])}/commands/connections.list`,
+        {},
+        String(r.json['token']),
+      );
+      expect(listed.status).toBe(200);
+    }
+  });
+
   it('maps errors to statuses and never leaks internals', async () => {
     expect(
       (await call('POST', ws('commands/records.get'), { object: 'custom.task', id: '00000000-0000-7000-8000-000000000999' }, owner.token))

@@ -24,8 +24,12 @@ relationship-based access.
 3. **Postgres and OpenFGA stay consistent through an outbox.** Every tuple change is written to
    `ew.authz_changes` in the same transaction as the data it follows (roles, memberships, agents,
    shares) and applied to OpenFGA in order by one process at a time, with idempotent writes
-   (OpenFGA ≥ 1.10 ignores duplicates and missing deletes). The API applies right after a change;
-   the worker retries failures.
+   (OpenFGA ≥ 1.10 ignores duplicates and missing deletes). Changes people rely on at once
+   (sign-up, accepting an invitation, role, member and agent changes) are applied with `settle`
+   before the request returns: it waits for another process's turn (up to 5 s) and applies until
+   every change queued before it is in OpenFGA. The worker's `flush` never waits and retries
+   failures. If OpenFGA is down, the change stays queued and the request still succeeds. Applying
+   holds one pooled connection at a time, never two (the owner pool is small).
 4. **Commands check access.** A command declares a workspace capability or `member`; record
    commands check each record (`can_read`, `can_update`, `can_delete`). A record you cannot read
    looks missing. Lists are limited to what you may read: everything, or your own records plus the

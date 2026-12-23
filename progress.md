@@ -59,6 +59,18 @@ CI runs a Postgres service for the integration tests.
 
 ## Session 3 (2026-12-22 to 23): API, worker, access control
 
+- Access fix (owner approved; still needs review before main): `flush()` returned at once when
+  another process held the queue, so a person who signed up, accepted an invitation or had a role
+  changed at that moment could be refused until the worker's next run. New `AccessControl.settle()`
+  waits its turn (up to 5 s) and applies until every change queued before the call is in OpenFGA;
+  sign-up, invitations, role, member and agent changes use it. Tests hold the queue's lock and show
+  each path now works (they fail with the old behaviour). ADR 0010 updated.
+- Deadlock fixed in the same code (found by the eval harness hanging in CI): applying changes held
+  one owner-pool connection and asked the pool for another to count what was left. The owner pool
+  has 4 connections, so 4 callers at once (such as sign-ups during a worker run) waited on each
+  other for ever. The count now runs after the connection is given back; a test runs 16 callers
+  at once (it hangs with the old code).
+
 - WP-30: composer evals (`apps/composer-evals`). 100 business descriptions with the concepts and
   status flows a good design must have; each runs on the real platform in its own workspace
   (model set up as in Settings > AI, interview, draft, preview with pipeline checks and scenario
@@ -151,7 +163,7 @@ CI runs a Postgres service for the integration tests.
 
 - ADRs 0001 to 0004, 0008, 0010 to 0016 (0009 approved by the owner).
 - Security-sensitive packages (permissions, isolation, sandbox): WP-04, WP-07, WP-08, WP-09, WP-15,
-  WP-32, WP-26 are `review: pending`.
+  WP-32, WP-26 are `review: pending`. WP-09 now includes `AccessControl.settle()` (2026-12-23).
 - WP-03 stays deferred until a lawyer reviews the clean-room process.
 
 ## Next (in order)
@@ -167,12 +179,6 @@ CI runs a Postgres service for the integration tests.
 4. Rate limits backed by Valkey when the API runs in more than one process.
 
 ## Open problems
-
-- Access changes after sign-up can lag (permissions; needs owner approval to change). `flush()`
-  takes a try-lock and returns at once when another flush holds it, so a person who signs up
-  during another flush may be refused owner commands until the worker's next periodic flush. The
-  eval harness waits until nothing is pending; the API does not. Options: wait for the lock in
-  sign-up and invitations, or check pending grants for the caller's own workspace.
 
 - Database pools now handle idle connections the server ends (a warning, not a crash; this was
   the occasional "terminating connection" error in API tests). A test helper still leaves one
