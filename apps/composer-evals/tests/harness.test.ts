@@ -127,6 +127,9 @@ describe('composer eval harness', () => {
 
     expect(wrong).toMatchObject({ reached: 'preview', built: false, previewPassed: false });
     expect(wrong?.scenarios.failedNames).toEqual(['Expects the wrong name']);
+    expect(wrong?.scenarios.failures).toEqual([
+      { name: 'Expects the wrong name', origin: 'blueprint', step: 1, message: expect.stringContaining('Y') as string },
+    ]);
 
     // The gateway asks three times, then the draft fails.
     expect(broken).toMatchObject({ reached: 'interview', built: false, error: { stage: 'draft', code: 'UPSTREAM_FAILED' } });

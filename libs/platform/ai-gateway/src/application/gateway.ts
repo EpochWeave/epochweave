@@ -10,7 +10,7 @@ export type ConnectionHttp = (
   tenantId: string,
   connection: string,
   call: { method: 'POST'; path: string; headers: Record<string, string>; body: unknown; timeoutMs: number },
-) => Promise<{ status: number; ok: boolean; body: unknown }>;
+) => Promise<{ status: number; ok: boolean; body: unknown; headers?: Readonly<Record<string, string>> }>;
 
 export interface GatewayStore {
   settings(tenantId: string): Promise<AiSettings | undefined>;
@@ -24,6 +24,21 @@ export type DirectModel = (call: ProviderCall) => Promise<ModelAnswer>;
 /** How many times a wrong answer is sent back with the reason before giving up. */
 const RETRIES = 2;
 
+/** Statuses that mean "busy, ask again later": rate limited, unavailable, overloaded. */
+const BUSY = new Set([429, 503, 529]);
+const BUSY_RETRIES = 4;
+const MAX_BUSY_WAIT_MS = 90_000;
+
+/** How long to wait before asking again: what the provider says (seconds or a date), else 2, 4, 8, 16 s. */
+export function waitFor(retryAfter: string | undefined, attempt: number): number {
+  const fallback = 2_000 * 2 ** attempt;
+  if (retryAfter === undefined || retryAfter.trim() === '') return fallback;
+  const seconds = Number(retryAfter);
+  if (Number.isFinite(seconds) && seconds >= 0) return Math.min(Math.ceil(seconds * 1000), 60_000);
+  const at = Date.parse(retryAfter);
+  return Number.isFinite(at) ? Math.min(Math.max(at - Date.now(), 0), 60_000) : fallback;
+}
+
 /**
  * The only way the platform calls a model. It picks the workspace's provider and model, asks for
  * an answer in a given shape, checks the answer, and records what each call cost.
@@ -36,6 +51,8 @@ export class AiGateway {
       /** Replaces providers entirely (tests, evals). */
       direct?: DirectModel;
       timeoutMs?: number;
+      /** Waits between retries of a busy provider (tests pass a fake). */
+      sleep?: (ms: number) => Promise<void>;
     },
   ) {}
 
@@ -102,13 +119,26 @@ export class AiGateway {
     if (!settings) throw new DomainError('NOT_CONFIGURED', 'AI is not set up in this workspace');
     const p = PROVIDERS[settings.provider];
     const req = p.request(call);
-    const res = await this.deps.http(tenantId, settings.connection, {
-      method: 'POST',
-      path: req.path,
-      headers: { ...req.headers },
-      body: req.body,
-      timeoutMs: this.deps.timeoutMs ?? 170_000,
-    });
+    const send = () =>
+      this.deps.http(tenantId, settings.connection, {
+        method: 'POST',
+        path: req.path,
+        headers: { ...req.headers },
+        body: req.body,
+        timeoutMs: this.deps.timeoutMs ?? 170_000,
+      });
+    // A busy provider (rate limited or overloaded) is asked again a few times, as long as it says
+    // to wait (retry-after) or with growing pauses, within a bounded total wait.
+    const sleep = this.deps.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
+    let res = await send();
+    let waited = 0;
+    for (let attempt = 0; attempt < BUSY_RETRIES && BUSY.has(res.status); attempt++) {
+      const ms = waitFor(res.headers?.['retry-after'], attempt);
+      if (waited + ms > MAX_BUSY_WAIT_MS) break;
+      await sleep(ms);
+      waited += ms;
+      res = await send();
+    }
     if (!res.ok) throw providerError(res.status, res.body);
     return p.answer(res.body);
   }

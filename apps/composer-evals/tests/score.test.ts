@@ -138,14 +138,30 @@ describe('summary and comparison', () => {
   });
 
   it('writes a report that names what was not built and what was missing', () => {
-    const rs = [result('a'), result('b', { built: false, error: { stage: 'draft', code: 'UPSTREAM_FAILED', message: 'Bad | shape' } })];
+    const rs = [
+      result('a'),
+      result('b', { built: false, error: { stage: 'draft', code: 'UPSTREAM_FAILED', message: 'Bad | shape' } }),
+      result('c', {
+        built: false,
+        previewPassed: false,
+        scenarios: {
+          passed: 4,
+          failed: 1,
+          failedNames: ['A lease can be created with its required fields'],
+          failures: [
+            { name: 'A lease can be created with its required fields', origin: 'generated', step: 0, message: 'Unit is required' },
+          ],
+        },
+      }),
+    ];
     const md = markdownReport(
       { startedAt: '2026-12-23T00:00:00Z', promptVersion: 'p1', model: 'anthropic/m', caseSet: 'x.json' },
       summarize(rs),
       rs,
       compare(rs, rs),
     );
-    expect(md).toContain('| Built (passed every check and test) | 50.0% |');
+    expect(md).toContain('| Built (passed every check and test) | 33.3% |');
+    expect(md).toContain('| c | A lease can be created with its required fields | our generator | 1 | Unit is required |');
     expect(md).toContain('| b | draft | Bad \\| shape |');
     expect(md).toContain('No regressions.');
   });

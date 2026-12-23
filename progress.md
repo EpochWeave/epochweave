@@ -59,6 +59,15 @@ CI runs a Postgres service for the integration tests.
 
 ## Session 3 (2026-12-22 to 23): API, worker, access control
 
+- First real eval runs (Claude Sonnet 5.5 on Microsoft Foundry, 3 cases): the setup works end to
+  end. Fixes from them: the Anthropic answer tool is offered (tool_choice auto) rather than forced,
+  which some models and platforms refuse; provider errors carry the provider's reason, and a 403
+  no longer says the key was refused; busy providers (429, 503, 529) are asked again up to 4 times,
+  as retry-after says or after 2, 4, 8, 16 s, within 90 s. Generated tests now create linked records
+  that need links of their own first (Lease -> Unit -> Property), which made valid designs fail;
+  cycles of required links are skipped; "An assignment". The eval report lists each failed test's
+  first failing step and whether our generator or the model wrote it.
+
 - Access fix (owner approved; still needs review before main): `flush()` returned at once when
   another process held the queue, so a person who signed up, accepted an invitation or had a role
   changed at that moment could be refused until the worker's next run. New `AccessControl.settle()`

@@ -51,6 +51,14 @@ export function markdownReport(info: RunInfo, summary: Summary, results: readonl
       lines.push(`| ${r.id} | ${r.error?.stage ?? 'preview'} | ${cell(why)} |`);
     }
   }
+  const failing = results.flatMap((r) => (r.scenarios.failures ?? []).map((f) => ({ id: r.id, ...f })));
+  if (failing.length > 0) {
+    lines.push('', '## Failed tests', '', '| Case | Test | Written by | Step | What happened |', '| --- | --- | --- | --- | --- |');
+    for (const f of failing)
+      lines.push(
+        `| ${f.id} | ${cell(f.name)} | ${f.origin === 'generated' ? 'our generator' : 'the model'} | ${String(f.step + 1)} | ${cell(f.message)} |`,
+      );
+  }
   const missing = results.filter((r) => r.design && (r.design.concepts.missing.length > 0 || r.design.flowsExpected.missing.length > 0));
   if (missing.length > 0) {
     lines.push('', '## Missing from designs', '', '| Case | Concepts | Status flows |', '| --- | --- | --- |');

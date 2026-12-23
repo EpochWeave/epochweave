@@ -95,6 +95,10 @@ async function main(): Promise<number> {
       onResult: (r, done) => {
         const mark = r.built ? 'built' : r.error ? `stopped at ${r.error.stage}: ${r.error.message}` : 'not built';
         process.stdout.write(`[${String(done)}/${String(cases.length)}] ${r.id}: ${mark}\n`);
+        for (const f of r.scenarios.failures ?? [])
+          process.stdout.write(
+            `    ${f.origin === 'generated' ? 'generated' : 'model'} test "${f.name}", step ${String(f.step + 1)}: ${f.message}\n`,
+          );
       },
     });
   } finally {

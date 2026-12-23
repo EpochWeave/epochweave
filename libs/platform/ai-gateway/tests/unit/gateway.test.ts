@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import type { Actor } from '@ew/shared/contracts';
 import { AiGateway, PROVIDERS, providerError, scriptedModel, type AiSettings, type GatewayStore, type Usage } from '../../src';
+import { waitFor } from '../../src/application/gateway';
 
 const T = '00000000-0000-7000-8000-000000000001';
 const actor: Actor = { type: 'user', id: '00000000-0000-7000-8000-00000000000a' };
@@ -117,5 +118,41 @@ describe('AI gateway', () => {
     const req = PROVIDERS.openai.request({ model: 'm', system: 's', messages: [], schemaName: 'answer', jsonSchema: {}, maxTokens: 10 });
     expect(req.path).toBe('chat/completions');
     expect(req.body).toMatchObject({ messages: [{ role: 'system', content: 's' }], response_format: { type: 'json_schema' } });
+  });
+
+  it('asks a busy provider again, as long as it says to wait, and gives up after a few tries', async () => {
+    const settings: AiSettings = { provider: 'anthropic', model: 'claude-test', connection: 'claude' };
+    const answer = { content: [{ type: 'tool_use', input: { name: 'x', count: 1 } }], usage: { input_tokens: 1, output_tokens: 1 } };
+    const replies = [
+      { status: 429, ok: false, body: { error: { message: 'slow down' } }, headers: { 'retry-after': '3' } },
+      { status: 529, ok: false, body: { error: { message: 'overloaded' } } },
+      { status: 200, ok: true, body: answer },
+    ];
+    const waits: number[] = [];
+    const busy = new AiGateway({
+      store: store(settings),
+      http: () => Promise.resolve(replies.shift() ?? { status: 500, ok: false, body: {} }),
+      sleep: (ms) => {
+        waits.push(ms);
+        return Promise.resolve();
+      },
+    });
+    expect((await busy.generate(T, actor, request)).value).toEqual({ name: 'x', count: 1 });
+    expect(waits).toEqual([3_000, 4_000]);
+
+    const always = new AiGateway({
+      store: store(settings),
+      http: () => Promise.resolve({ status: 429, ok: false, body: { message: 'Rate limit exceeded' } }),
+      sleep: () => Promise.resolve(),
+    });
+    expect(await code(always.generate(T, actor, request))).toBe('RATE_LIMITED');
+  });
+
+  it('reads retry-after as seconds or a date, within limits', () => {
+    expect(waitFor('2', 0)).toBe(2_000);
+    expect(waitFor('600', 0)).toBe(60_000);
+    expect(waitFor(undefined, 2)).toBe(8_000);
+    expect(waitFor('soon', 1)).toBe(4_000);
+    expect(waitFor(new Date(Date.now() - 5_000).toUTCString(), 0)).toBe(0);
   });
 });

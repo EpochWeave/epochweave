@@ -16,11 +16,25 @@ export interface CaseResult {
   readonly design?: DesignScore;
   /** Problems found by compiling the blueprint or by the change pipeline. */
   readonly problems: readonly string[];
-  readonly scenarios: { readonly passed: number; readonly failed: number; readonly failedNames: readonly string[] };
+  readonly scenarios: {
+    readonly passed: number;
+    readonly failed: number;
+    readonly failedNames: readonly string[];
+    /** The first failing step of each failed scenario: whose test it was, and what went wrong. */
+    readonly failures?: readonly ScenarioFailure[];
+  };
   readonly previewPassed: boolean;
   readonly built: boolean;
   readonly tokens: { readonly input: number; readonly output: number; readonly calls: number };
   readonly ms: number;
+}
+
+export interface ScenarioFailure {
+  readonly name: string;
+  /** "generated": a test our code writes from the design; "blueprint": one the model wrote. */
+  readonly origin: 'blueprint' | 'generated';
+  readonly step: number;
+  readonly message: string;
 }
 
 export interface DesignScore {

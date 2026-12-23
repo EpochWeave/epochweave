@@ -148,38 +148,25 @@ function sample(f: Field): unknown {
 export function generatedScenarios(compiled: Compiled): ScenarioInput[] {
   const out: ScenarioInput[] = [];
   for (const o of compiled.objects.filter((x) => !x.reused)) {
-    // Related records a new record needs first (required relations), created with their own required values.
-    const setup: ScenarioStep[] = [];
-    const values = (skip?: string): Record<string, unknown> => {
-      const v: Record<string, unknown> = {};
-      for (const f of o.fields) {
-        if (!f.required || f.key === skip || f.type === 'status') continue;
-        if (f.type === 'relation') v[f.key] = { $ref: `rel${f.key.charAt(0).toUpperCase()}${f.key.slice(1)}`.slice(0, 40) };
-        else v[f.key] = sample(f);
-      }
-      return v;
-    };
-    for (const f of o.fields.filter((x) => x.required && x.type === 'relation')) {
-      const target = compiled.objects.find((x) => x.key === f.target);
-      if (!target) continue;
-      const tv: Record<string, unknown> = {};
-      for (const tf of target.fields) if (tf.required && tf.type !== 'relation' && tf.type !== 'status') tv[tf.key] = sample(tf);
-      setup.push({ do: 'create', object: target.key, as: `rel${f.key.charAt(0).toUpperCase()}${f.key.slice(1)}`.slice(0, 40), values: tv });
-    }
-    const unresolved = o.fields.some((f) => f.required && f.type === 'relation' && !compiled.objects.some((x) => x.key === f.target));
-    if (unresolved) continue;
+    const full = prepare(compiled, o.key);
+    // A required link to an object that does not exist, or a cycle of required links: no record
+    // of this object can be created first, so there is nothing to test here.
+    if (full === undefined) continue;
+    const a = article(o.name);
     out.push({
-      name: `A ${o.name.toLowerCase()} can be created with its required fields`,
+      name: `${a} ${o.name.toLowerCase()} can be created with its required fields`,
       origin: 'generated',
-      steps: [...setup, { do: 'create', object: o.key, as: 'record', values: values() }],
+      steps: [...full.steps, { do: 'create', object: o.key, as: 'record', values: full.values }],
     });
     for (const f of o.fields.filter((x) => x.required && x.type !== 'status')) {
+      const without = prepare(compiled, o.key, f.key);
+      if (without === undefined) continue;
       out.push({
-        name: `A ${o.name.toLowerCase()} needs ${f.name.toLowerCase()}`,
+        name: `${a} ${o.name.toLowerCase()} needs ${f.name.toLowerCase()}`,
         origin: 'generated',
         steps: [
-          ...setup,
-          { do: 'expectRefused', step: { do: 'create', object: o.key, as: 'record', values: values(f.key) }, because: 'required' },
+          ...without.steps,
+          { do: 'expectRefused', step: { do: 'create', object: o.key, as: 'record', values: without.values }, because: 'required' },
         ],
       });
     }
@@ -204,8 +191,8 @@ export function generatedScenarios(compiled: Compiled): ScenarioInput[] {
         name: `A ${o.name.toLowerCase()} can reach "${st.name}"`,
         origin: 'generated',
         steps: [
-          ...setup,
-          { do: 'create', object: o.key, as: 'record', values: values() },
+          ...full.steps,
+          { do: 'create', object: o.key, as: 'record', values: full.values },
           ...path.map((event): ScenarioStep => ({ do: 'transition', record: 'record', event, field })),
           { do: 'expect', record: 'record', field, equals: st.key },
         ],
@@ -213,4 +200,42 @@ export function generatedScenarios(compiled: Compiled): ScenarioInput[] {
     }
   }
   return out;
+}
+
+/**
+ * The values of a new record of an object with every required field filled in (but `skip`), and
+ * the steps that first create the records its required links point to, themselves with their
+ * required fields and links, depth first. Undefined when that cannot be done: a link to an object
+ * that does not exist, or a cycle of required links.
+ */
+function prepare(
+  compiled: Compiled,
+  key: string,
+  skip?: string,
+  trail: readonly string[] = [],
+  names = { next: 1 },
+): { steps: ScenarioStep[]; values: Record<string, unknown> } | undefined {
+  const o = compiled.objects.find((x) => x.key === key);
+  if (!o || trail.includes(key)) return undefined;
+  const steps: ScenarioStep[] = [];
+  const values: Record<string, unknown> = {};
+  for (const f of o.fields) {
+    if (!f.required || f.key === skip || f.type === 'status') continue;
+    if (f.type !== 'relation') {
+      values[f.key] = sample(f);
+      continue;
+    }
+    if (f.target === undefined) return undefined;
+    const linked = prepare(compiled, f.target, undefined, [...trail, key], names);
+    if (linked === undefined) return undefined;
+    const as = `linked${String(names.next++)}`;
+    steps.push(...linked.steps, { do: 'create', object: f.target, as, values: linked.values });
+    values[f.key] = { $ref: as };
+  }
+  return { steps, values };
+}
+
+/** "An" before a vowel sound as written, else "A": "An assignment", "A lease". */
+function article(name: string): string {
+  return /^[aeiou]/i.test(name.trim()) ? 'An' : 'A';
 }

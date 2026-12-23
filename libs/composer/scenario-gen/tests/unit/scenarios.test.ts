@@ -79,4 +79,56 @@ describe('scenario generation', () => {
     expect(ended?.steps.map((x) => x.do)).toEqual(['create', 'create', 'transition', 'transition', 'expect']);
     expect(ended?.steps[0]).toMatchObject({ object: 'custom.tenant', values: { fullName: 'Example' } });
   });
+
+  it('creates linked records that need links of their own first, and skips cycles of required links', () => {
+    const chain = compileBlueprint(
+      blueprintSchema.parse({
+        summary: 'Rentals',
+        objects: [
+          {
+            name: 'Lease',
+            plural: 'Leases',
+            fields: [
+              { name: 'Unit', type: 'relation', linksTo: 'Unit', required: true },
+              { name: 'Tenant', type: 'relation', linksTo: 'Tenant', required: true },
+            ],
+          },
+          {
+            name: 'Unit',
+            plural: 'Units',
+            fields: [
+              { name: 'Number', type: 'text', required: true },
+              { name: 'Property', type: 'relation', linksTo: 'Property', required: true },
+            ],
+          },
+          { name: 'Property', plural: 'Properties', fields: [{ name: 'Name', type: 'text', required: true }] },
+          { name: 'Tenant', plural: 'Tenants', fields: [{ name: 'Name', type: 'text', required: true }] },
+          { name: 'Assignment', plural: 'Assignments', fields: [{ name: 'Name', type: 'text', required: true }] },
+          { name: 'Egg', plural: 'Eggs', fields: [{ name: 'Hen', type: 'relation', linksTo: 'Hen', required: true }] },
+          { name: 'Hen', plural: 'Hens', fields: [{ name: 'Egg', type: 'relation', linksTo: 'Egg', required: true }] },
+        ],
+      }),
+      [],
+    );
+    const generated = generatedScenarios(chain);
+    for (const s of generated) expect(scenarioSchema.safeParse(s).success).toBe(true);
+    const lease = generated.find((s) => s.name === 'A lease can be created with its required fields');
+    expect(lease?.steps).toEqual([
+      { do: 'create', object: 'custom.property', as: 'linked1', values: { name: 'Example' } },
+      { do: 'create', object: 'custom.unit', as: 'linked2', values: { number: 'Example', property: { $ref: 'linked1' } } },
+      { do: 'create', object: 'custom.tenant', as: 'linked3', values: { name: 'Example' } },
+      {
+        do: 'create',
+        object: 'custom.lease',
+        as: 'record',
+        values: { unit: { $ref: 'linked2' }, tenant: { $ref: 'linked3' }, name: 'Example' },
+      },
+    ]);
+    // Without the unit, nothing is created for it.
+    const noUnit = generated.find((s) => s.name === 'A lease needs unit');
+    expect(noUnit?.steps.map((x) => (x.do === 'create' ? x.object : x.do))).toEqual(['custom.tenant', 'expectRefused']);
+    expect(generated.map((s) => s.name)).toContain('An assignment needs name');
+    // Eggs need hens and hens need eggs: no record of either could be created first.
+    expect(generated.some((s) => /egg|hen/.test(s.name))).toBe(false);
+  });
 });

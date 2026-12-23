@@ -91,7 +91,15 @@ export async function runCase(p: Platform, c: EvalCase, opts: HarnessOptions = {
     questions,
     ...(design ? { design } : {}),
     problems,
-    scenarios: { passed: results.length - failed.length, failed: failed.length, failedNames: failed.map((r) => r.name) },
+    scenarios: {
+      passed: results.length - failed.length,
+      failed: failed.length,
+      failedNames: failed.map((r) => r.name),
+      failures: failed.map((r) => {
+        const step = r.steps.find((x) => !x.ok);
+        return { name: r.name, origin: r.origin, step: step?.index ?? -1, message: step?.message ?? 'failed' };
+      }),
+    },
     previewPassed,
     built,
     tokens: await usage(p, ctx),
