@@ -199,6 +199,28 @@ describe('API', () => {
       ).json['code'],
     ).toBe('FORBIDDEN');
 
+    // What the app needs to draw itself: metadata after layering, and what this person may do.
+    const ownerMeta = (await call('POST', ws('commands/metadata.resolved'), {}, owner.token)).json['result'] as {
+      version: number;
+      components: { id: string; type: string; definedBy: string; propSources: Record<string, string> }[];
+      tenantEntries: unknown[];
+    };
+    expect(ownerMeta.version).toBe(1);
+    const title = ownerMeta.components.find((c) => c.id === 'field:custom.task.title');
+    expect(title).toMatchObject({ type: 'field', definedBy: 'tenant', propSources: { label: 'tenant' } });
+    expect(ownerMeta.tenantEntries).toHaveLength(3);
+    const viewerMeta = (await call('POST', ws('commands/metadata.resolved'), {}, vtoken)).json['result'] as {
+      components: { type: string }[];
+      tenantEntries: unknown[];
+    };
+    expect(viewerMeta.components.map((c) => c.type).sort()).toEqual(['field', 'field', 'object']);
+    expect(viewerMeta.tenantEntries).toEqual([]);
+    expect((await call('POST', ws('commands/workspace.myAccess'), {}, vtoken)).json['result']).toEqual({ capabilities: [], canCreate: [] });
+    expect((await call('POST', ws('commands/workspace.myAccess'), {}, owner.token)).json['result']).toEqual({
+      capabilities: ['manageMetadata', 'manageMembers', 'manageRoles', 'manageConnections'],
+      canCreate: ['custom.task'],
+    });
+
     const defined = await call(
       'POST',
       ws('commands/roles.define'),

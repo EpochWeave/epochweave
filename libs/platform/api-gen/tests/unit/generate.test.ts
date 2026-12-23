@@ -30,7 +30,7 @@ const repo: RecordStore = {
   transition: unused,
 };
 const roles: RoleStore = { roles: unused, defineRole: unused, removeRole: unused, flush: unused };
-const pipeline: MetadataPipeline = { check: unused, apply: unused, history: unused, rollback: unused };
+const pipeline: MetadataPipeline = { check: unused, apply: unused, history: unused, rollback: unused, resolved: unused };
 const registry = new CommandRegistry().register(
   ...recordCommands({ repo, models: () => Promise.resolve(new Map()) }),
   ...metadataCommands({ pipeline }),

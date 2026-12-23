@@ -26,6 +26,13 @@ interface Candidate {
   readonly issues: Issue[];
 }
 
+export interface ResolvedMetadata {
+  readonly version: number;
+  readonly modules: readonly PlannedModule[];
+  readonly components: readonly ResolvedComponent[];
+  readonly tenantEntries: readonly LayerEntry[];
+}
+
 export interface ApplyResult {
   readonly version: number;
   readonly report: ChangeReport;
@@ -99,6 +106,22 @@ export class ChangePipeline {
       { title: `Roll back to version ${toVersion}`, source: 'user', ops: [], approveDestructive: true },
       expectedVersion,
     );
+  }
+
+  /**
+   * The workspace's effective metadata as of its current version: every component after layering,
+   * with the layer that defined it and the layer behind each property's value (for editors that
+   * show what a customization overrides), and the workspace's own layer entries.
+   */
+  async resolved(tenantId: string): Promise<ResolvedMetadata> {
+    const current = await this.deps.store.load(tenantId);
+    const c = await this.build(current.requested, current.tenantEntries, new Set());
+    return {
+      version: current.version,
+      modules: c.modules,
+      components: [...c.components.values()],
+      tenantEntries: current.tenantEntries,
+    };
   }
 
   history(tenantId: string): Promise<MetadataVersion[]> {

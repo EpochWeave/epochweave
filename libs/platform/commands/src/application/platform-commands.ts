@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { changeSetInputSchema } from '@ew/shared/contracts';
-import { OWNER_ROLE, roleInputSchema, roleKeySchema, type AccessControl, type RecordRef } from '@ew/platform/authz';
+import { CAPABILITIES, OWNER_ROLE, roleInputSchema, roleKeySchema, type AccessControl, type RecordRef } from '@ew/platform/authz';
 import type { ChangePipeline } from '@ew/platform/change-pipeline';
 import type { ObjectModel, RecordJson, RecordRepository } from '@ew/platform/data';
 import type { IdentityService } from '@ew/platform/identity';
@@ -37,7 +37,7 @@ export interface RecordRulesPort {
   options(ctx: CommandContext, m: ObjectModel, record: RecordJson): Promise<unknown[]>;
   transition(ctx: CommandContext, m: ObjectModel, record: RecordJson, event: string, field?: string): Promise<StatusMove>;
 }
-export type MetadataPipeline = Pick<ChangePipeline, 'check' | 'apply' | 'history' | 'rollback'>;
+export type MetadataPipeline = Pick<ChangePipeline, 'check' | 'apply' | 'history' | 'rollback' | 'resolved'>;
 export type RoleStore = Pick<AccessControl, 'roles' | 'defineRole' | 'removeRole' | 'flush'>;
 export type MemberDirectory = Pick<IdentityService, 'members' | 'invite' | 'setRole'>;
 export type AgentDirectory = Pick<IdentityService, 'createAgent' | 'agents' | 'revokeAgent'>;
@@ -256,7 +256,49 @@ export function recordCommands(deps: {
 
 /** Metadata commands: every customization, by a person or the AI, goes through the change pipeline. */
 export function metadataCommands(deps: { pipeline: MetadataPipeline }): AnyCommand[] {
+  /** Components every member may see to use the workspace; models and workflows are builder material. */
+  const MEMBER_TYPES = new Set(['object', 'field', 'view', 'flow']);
   return [
+    defineCommand({
+      name: 'metadata.resolved',
+      title: 'Workspace metadata',
+      description:
+        'The objects, fields, views and status flows of this workspace after layering, with the layer behind each property. People who manage metadata also get models, workflows and the workspace’s own layer.',
+      requires: 'member',
+      readOnly: true,
+      surfaces: { ui: 'Every page (what objects and fields exist)', ai: true },
+      input: z.object({}),
+      handler: async (ctx) => {
+        const r = await deps.pipeline.resolved(ctx.tenantId);
+        if (await ctx.access.can('manageMetadata')) return r;
+        return {
+          version: r.version,
+          modules: r.modules,
+          components: r.components.filter((c) => MEMBER_TYPES.has(c.type)),
+          tenantEntries: [],
+        };
+      },
+    }),
+    defineCommand({
+      name: 'workspace.myAccess',
+      title: 'What you may do',
+      description: 'Your workspace capabilities and the objects you may create records of, to show only actions you can take.',
+      requires: 'member',
+      readOnly: true,
+      surfaces: { ui: 'Every page (which actions to show)', ai: true },
+      input: z.object({}),
+      handler: async (ctx) => {
+        const r = await deps.pipeline.resolved(ctx.tenantId);
+        const capabilities: string[] = [];
+        for (const c of CAPABILITIES) if (await ctx.access.can(c)) capabilities.push(c);
+        const canCreate: string[] = [];
+        for (const c of r.components) {
+          const key = c.type === 'object' ? c.props['key'] : undefined;
+          if (typeof key === 'string' && (await ctx.access.canCreate(key))) canCreate.push(key);
+        }
+        return { capabilities, canCreate };
+      },
+    }),
     defineCommand({
       name: 'metadata.check',
       title: 'Check a change',
