@@ -54,20 +54,21 @@ export function CommandMenu({
   const [active, setActive] = useState(0);
   const listId = useId();
   const shown = useMemo(() => filterCommands(commands, query), [commands, query]);
-  useEffect(() => {
-    if (!open) {
+  // Each opening starts with an empty search.
+  const change = (next: boolean): void => {
+    if (!next) {
       setQuery('');
       setActive(0);
     }
-  }, [open]);
+    onOpenChange(next);
+  };
   const run = (c: Command | undefined): void => {
     if (!c) return;
-    onOpenChange(false);
+    change(false);
     c.run();
   };
-  let lastGroup = '';
   return (
-    <D.Root open={open} onOpenChange={onOpenChange}>
+    <D.Root open={open} onOpenChange={change}>
       <D.Portal>
         <D.Overlay className="fixed inset-0 z-40 bg-[rgb(17_24_39/0.35)]" />
         <D.Content className="fixed left-1/2 top-[14vh] z-50 w-[calc(100vw-2rem)] max-w-xl -translate-x-1/2 rounded-overlay border border-rule bg-surface shadow-overlay">
@@ -107,8 +108,7 @@ export function CommandMenu({
           <ul id={listId} role="listbox" aria-label="Results" className="max-h-80 overflow-y-auto p-1">
             {shown.length === 0 ? <li className="px-3 py-6 text-ink-muted">Nothing matches “{query}”.</li> : null}
             {shown.map((c, i) => {
-              const heading = c.group !== lastGroup ? c.group : undefined;
-              lastGroup = c.group;
+              const heading = shown[i - 1]?.group !== c.group ? c.group : undefined;
               return (
                 <li key={c.id} role="presentation">
                   {heading !== undefined ? <div className="px-2 pb-1 pt-2 text-xs text-ink-faint">{heading}</div> : null}

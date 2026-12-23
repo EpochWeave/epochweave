@@ -1,17 +1,22 @@
 # Architecture decision records
 
-| #    | Title                                                                                       | Status                         |
-| ---- | ------------------------------------------------------------------------------------------- | ------------------------------ |
-| 0001 | [Monorepo: pnpm + Nx, TypeScript 6, ESM](0001-monorepo-tooling.md)                          | Accepted, pending human review |
-| 0002 | [Infrastructure choices and the licence allowlist](0002-infra-and-licences.md)              | Accepted, pending human review |
-| 0003 | [Modules are installed at runtime from a registry](0003-modules-installed-from-registry.md) | Accepted, pending human review |
-| 0004 | [Layered metadata](0004-layered-metadata.md)                                                | Accepted, pending human review |
-| 0005 | [Rust kernel build: one crate, native addon and WASM](0005-rust-kernel-build.md)            | Superseded by 0009             |
-| 0006 | [Kernel holds primitives; business logic is data](0006-kernel-primitives-logic-as-data.md)  | Superseded by 0009             |
-| 0007 | [Rules runtime: our interpreter on the pinned ZEN expression engine](0007-rules-runtime.md) | Superseded by 0009             |
-| 0008 | [Model-agnostic AI gateway, configured per workspace](0008-ai-gateway-per-workspace.md)     | Accepted, pending human review |
-| 0009 | [Logic engine: business methods are data, the engine only runs them](0009-logic-engine.md)  | Accepted, pending human review |
-| 0010 | [Access control: roles are data, relationships live in OpenFGA](0010-access-control.md)     | Accepted, pending human review |
+| #    | Title                                                                                                    | Status                         |
+| ---- | -------------------------------------------------------------------------------------------------------- | ------------------------------ |
+| 0001 | [Monorepo: pnpm + Nx, TypeScript 6, ESM](0001-monorepo-tooling.md)                                       | Accepted, pending human review |
+| 0002 | [Infrastructure choices and the licence allowlist](0002-infra-and-licences.md)                           | Accepted, pending human review |
+| 0003 | [Modules are installed at runtime from a registry](0003-modules-installed-from-registry.md)              | Accepted, pending human review |
+| 0004 | [Layered metadata](0004-layered-metadata.md)                                                             | Accepted, pending human review |
+| 0005 | [Rust kernel build: one crate, native addon and WASM](0005-rust-kernel-build.md)                         | Superseded by 0009             |
+| 0006 | [Kernel holds primitives; business logic is data](0006-kernel-primitives-logic-as-data.md)               | Superseded by 0009             |
+| 0007 | [Rules runtime: our interpreter on the pinned ZEN expression engine](0007-rules-runtime.md)              | Superseded by 0009             |
+| 0008 | [Model-agnostic AI gateway, configured per workspace](0008-ai-gateway-per-workspace.md)                  | Accepted, pending human review |
+| 0009 | [Logic engine: business methods are data, the engine only runs them](0009-logic-engine.md)               | Accepted, pending human review |
+| 0010 | [Access control: roles are data, relationships live in OpenFGA](0010-access-control.md)                  | Accepted, pending human review |
+| 0011 | [Status flows run on our interpreter; the format stays XState-compatible](0011-status-flows.md)          | Accepted, pending human review |
+| 0012 | [Durable workflows on Postgres instead of Restate](0012-workflows-on-postgres.md)                        | Accepted, pending human review |
+| 0013 | [Sandboxed code: Extism plugins at extension points, QuickJS for code steps](0013-sandboxed-code.md)     | Accepted, pending human review |
+| 0014 | [Connections: protocols in the platform, providers in modules, one guarded way out](0014-connections.md) | Accepted, pending human review |
+| 0015 | [Web app: a metadata-driven single-page app over the command API](0015-web-app.md)                       | Accepted, pending human review |
 
 Statuses: Proposed, Accepted, Superseded by NNNN. "Pending human review" means an agent made the
 decision under the owner's standing "proceed and flag" instruction (2026-12-20); a human confirms it.

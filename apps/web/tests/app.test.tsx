@@ -1,0 +1,177 @@
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { RouterProvider, createMemoryRouter } from 'react-router';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { Providers } from '../src/app/providers';
+import { routes } from '../src/app/router';
+import type { Component, ResolvedMetadata } from '../src/domain/metadata';
+import { FakeApi } from './fake-api';
+
+const WS = '0190f5a2-0000-7000-8000-000000000001';
+const comp = (id: string, type: Component['type'], props: Record<string, unknown>): Component => ({
+  id,
+  type,
+  props,
+  ownership: {},
+  definedBy: 'module:crm',
+  propSources: {},
+});
+
+const metadata = (): ResolvedMetadata => ({
+  version: 7,
+  modules: [{ key: 'crm', version: '1.0.0' }],
+  components: [
+    comp('object:crm.deal', 'object', { key: 'crm.deal', labelSingular: 'Deal', labelPlural: 'Deals', titleField: 'name' }),
+    comp('field:crm.deal.name', 'field', { object: 'crm.deal', key: 'name', type: 'text', label: 'Name', required: true }),
+    comp('field:crm.deal.amount', 'field', { object: 'crm.deal', key: 'amount', type: 'money', label: 'Amount' }),
+    comp('field:crm.deal.status', 'field', { object: 'crm.deal', key: 'status', type: 'status', label: 'Stage' }),
+    comp('flow:crm.deal', 'flow', {
+      object: 'crm.deal',
+      field: 'status',
+      name: 'Deal stages',
+      initial: 'open',
+      states: {
+        open: { label: 'Open', on: { qualify: { target: 'qualified', label: 'Qualify' }, win: { target: 'won' } } },
+        qualified: { label: 'Qualified' },
+        won: { label: 'Won', type: 'final' },
+      },
+    }),
+  ],
+  tenantEntries: [],
+});
+
+let api: FakeApi;
+
+function open(path: string): void {
+  const router = createMemoryRouter(routes, { initialEntries: [path] });
+  render(
+    <Providers fetchImpl={api.fetch}>
+      <RouterProvider router={router} />
+    </Providers>,
+  );
+}
+
+beforeEach(() => {
+  api = new FakeApi(metadata());
+  api.records = [
+    {
+      id: '0190f5a2-0000-7000-8000-0000000000a1',
+      object: 'crm.deal',
+      version: 1,
+      createdAt: '',
+      updatedAt: '',
+      createdBy: { type: 'user', id: 'u1' },
+      updatedBy: { type: 'user', id: 'u1' },
+      values: { name: 'Acme mill', amount: { amount: '1250000.5', currency: 'KES' }, status: 'open' },
+    },
+  ];
+  window.localStorage.setItem('ew.session', JSON.stringify({ token: 'tok', expiresAt: '2999-01-01T00:00:00Z' }));
+});
+afterEach(() => {
+  cleanup();
+  window.localStorage.clear();
+});
+
+describe('web app', () => {
+  it('sends people without a session to sign in, and back afterwards', async () => {
+    window.localStorage.clear();
+    open(`/w/${WS}/o/crm.deal`);
+    expect(await screen.findByRole('heading', { name: 'Sign in' })).toBeTruthy();
+  });
+
+  it('draws lists from metadata: columns, labels and exact amounts', async () => {
+    open(`/w/${WS}/o/crm.deal`);
+    const table = await screen.findByRole('table', { name: 'Deals' });
+    expect(
+      within(table)
+        .getAllByRole('columnheader')
+        .map((h) => h.textContent),
+    ).toEqual(['Name', 'Amount', 'Stage']);
+    await waitFor(() => {
+      expect(within(table).getByRole('button', { name: 'Acme mill' })).toBeTruthy();
+    });
+    expect(within(table).getByText(/KES\s?1,250,000\.50/)).toBeTruthy();
+    expect(within(table).getByText('Open')).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Deals' })).toBeTruthy();
+  });
+
+  it('creates a record with a retry-safe id, then moves it along its flow', async () => {
+    open(`/w/${WS}/o/crm.deal`);
+    fireEvent.click(await screen.findByRole('button', { name: 'New deal' }));
+    const dialog = await screen.findByRole('dialog', { name: 'New deal' });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Create deal' }));
+    expect(await within(dialog).findByText('Enter name')).toBeTruthy();
+    fireEvent.change(within(dialog).getByLabelText(/Name/), { target: { value: 'Birch farm' } });
+    fireEvent.change(within(dialog).getByLabelText('Amount'), { target: { value: '200' } });
+    fireEvent.change(within(dialog).getByLabelText('Amount currency'), { target: { value: 'kes' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Create deal' }));
+
+    expect(await screen.findByRole('heading', { name: 'Birch farm' })).toBeTruthy();
+    const created = api.calls.find((c) => c.name === 'records.create');
+    expect(created?.input).toMatchObject({
+      object: 'crm.deal',
+      values: { name: 'Birch farm', amount: { amount: '200', currency: 'KES' } },
+    });
+    expect(created?.input['id']).toMatch(/^[0-9a-f-]{36}$/);
+
+    const thread = await screen.findByRole('region', { name: 'Deal stages' });
+    expect(within(thread).getByText('Open').closest('li')?.getAttribute('aria-current')).toBe('step');
+    expect(within(thread).getByText('Add an amount first')).toBeTruthy();
+    fireEvent.click(await within(thread).findByRole('button', { name: 'Qualify' }));
+    await waitFor(() => {
+      expect(api.calls.find((c) => c.name === 'records.transition')?.input).toMatchObject({
+        object: 'crm.deal',
+        event: 'qualify',
+        field: 'status',
+        version: 1,
+      });
+    });
+    expect(await screen.findByText('Moved to Qualified')).toBeTruthy();
+  });
+
+  it('shows only actions you may take', async () => {
+    api.capabilities = [];
+    api.canCreate = [];
+    open(`/w/${WS}/o/crm.deal`);
+    await screen.findByRole('table', { name: 'Deals' });
+    expect(screen.queryByRole('button', { name: 'New deal' })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Builder' })).toBeNull();
+  });
+
+  it('adds a field in the builder as a checked change at the version you saw', async () => {
+    open(`/w/${WS}/builder/crm.deal`);
+    fireEvent.click(await screen.findByRole('button', { name: 'New field' }));
+    const dialog = await screen.findByRole('dialog', { name: 'New field' });
+    fireEvent.change(within(dialog).getByLabelText('Label'), { target: { value: 'Close date' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Add field' }));
+    await waitFor(() => {
+      expect(api.calls.find((c) => c.name === 'metadata.apply')?.input).toEqual({
+        expectedVersion: 7,
+        changeSet: {
+          title: 'Add field Close date',
+          source: 'user',
+          ops: [
+            {
+              op: 'upsertEntry',
+              entry: {
+                op: 'define',
+                id: 'field:crm.deal.closeDate',
+                type: 'field',
+                props: { key: 'closeDate', type: 'text', label: 'Close date', required: false, hidden: false, object: 'crm.deal' },
+              },
+            },
+          ],
+        },
+      });
+    });
+  });
+
+  it('opens the command menu with Ctrl+K and goes where you pick', async () => {
+    open(`/w/${WS}`);
+    await screen.findByRole('heading', { name: 'Start here' });
+    fireEvent.keyDown(window, { key: 'k', ctrlKey: true });
+    const box = await screen.findByRole('combobox', { name: 'Find a page or an action' });
+    fireEvent.change(box, { target: { value: 'settings' } });
+    fireEvent.keyDown(box, { key: 'Enter' });
+    expect(await screen.findByRole('heading', { name: 'Settings' })).toBeTruthy();
+  });
+});

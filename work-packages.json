@@ -222,9 +222,10 @@
       "id": "WP-24",
       "title": "Web app: views, forms, portals, command menu, layer-aware editors",
       "deps": ["WP-08", "WP-11", "WP-13", "WP-16", "WP-23"],
-      "status": "todo",
+      "status": "done",
       "review": "none",
-      "test": ""
+      "test": "pnpm nx test web",
+      "notes": "Metadata-driven SPA over the command API (ADR 0015): records (ledger lists, forms, record pages with status threads, history, sharing), inbox and runs, layer-aware builder for objects and fields with roll back, settings (time zone, members, roles, agents, connections), Ctrl+K. Still to do: flow and workflow editors, kanban and calendar views, http-only cookie sessions."
     },
     {
       "id": "WP-25",

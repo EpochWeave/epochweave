@@ -1,0 +1,137 @@
+import { describe, expect, it } from 'vitest';
+import { changeProps, defineField, keyFromLabel, removeComponent, restoreProps } from '../src/domain/changes';
+import { WorkspaceMeta, layerName, type Component, type ResolvedMetadata } from '../src/domain/metadata';
+import { displayValue, fromDraft, toDraft } from '../src/domain/values';
+import { flowOrder } from '../src/pages/record';
+
+const c = (
+  id: string,
+  type: Component['type'],
+  props: Record<string, unknown>,
+  definedBy = 'tenant',
+  propSources: Record<string, string> = {},
+): Component => ({
+  id,
+  type,
+  props,
+  ownership: {},
+  definedBy,
+  propSources,
+});
+
+const resolved: ResolvedMetadata = {
+  version: 4,
+  modules: [{ key: 'crm', version: '1.0.0' }],
+  components: [
+    c('object:crm.deal', 'object', { key: 'crm.deal', labelSingular: 'Deal', labelPlural: 'Deals' }, 'module:crm', {
+      labelPlural: 'tenant',
+    }),
+    c('field:crm.deal.name', 'field', { object: 'crm.deal', key: 'name', type: 'text', label: 'Name' }, 'module:crm'),
+    c('field:crm.deal.amount', 'field', { object: 'crm.deal', key: 'amount', type: 'money', label: 'Amount' }, 'module:crm'),
+    c('field:crm.deal.status', 'field', { object: 'crm.deal', key: 'status', type: 'status', label: 'Status' }, 'module:crm'),
+    c('field:crm.deal.secret', 'field', { object: 'crm.deal', key: 'secret', type: 'text', label: 'Secret', hidden: true }, 'module:crm'),
+    c('object:custom.site', 'object', { key: 'custom.site', labelSingular: 'Site', labelPlural: 'Sites', hidden: true }),
+  ],
+  tenantEntries: [{ op: 'patch', id: 'object:crm.deal', props: { labelPlural: 'Opportunities' } }],
+};
+const meta = new WorkspaceMeta(resolved);
+
+describe('workspace metadata', () => {
+  it('lists only visible objects and fields, and picks the naming field', () => {
+    expect(meta.objects().map((o) => o.props.key)).toEqual(['crm.deal']);
+    expect(meta.allObjects()).toHaveLength(2);
+    expect(meta.fields('crm.deal').map((f) => f.props.key)).toEqual(['name', 'amount', 'status']);
+    expect(meta.titleField('crm.deal')?.props.key).toBe('name');
+  });
+
+  it('never asks people to type a status; it moves through transitions', () => {
+    expect(meta.formFields('crm.deal').map((f) => f.props.key)).toEqual(['name', 'amount']);
+  });
+
+  it('names layers in plain words', () => {
+    expect(layerName('tenant')).toBe('This workspace');
+    expect(layerName('module:crm')).toBe('Module crm');
+  });
+});
+
+describe('changes', () => {
+  it('derives keys from labels', () => {
+    expect(keyFromLabel('Due date')).toBe('dueDate');
+    expect(keyFromLabel('1. Contact phone!')).toBe('contactPhone');
+    expect(keyFromLabel('2nd line')).toBe('ndLine');
+    expect(keyFromLabel('123')).toBe('');
+    expect(keyFromLabel('Café owner')).toBe('cafeOwner');
+  });
+
+  it('patches a module component and keeps earlier workspace changes', () => {
+    const deal = meta.object('crm.deal');
+    expect(deal).toBeDefined();
+    if (!deal) return;
+    expect(changeProps(meta, deal, { labelSingular: 'Opportunity' })).toEqual({
+      op: 'upsertEntry',
+      entry: { op: 'patch', id: 'object:crm.deal', props: { labelPlural: 'Opportunities', labelSingular: 'Opportunity' } },
+    });
+  });
+
+  it('restores the module value by dropping the workspace patch', () => {
+    const deal = meta.object('crm.deal');
+    if (!deal) throw new Error('missing');
+    expect(restoreProps(meta, deal, ['labelPlural'])).toEqual({ op: 'removeEntry', id: 'object:crm.deal' });
+  });
+
+  it('deletes what the workspace defined, and hides what a module defined', () => {
+    const site = meta.object('custom.site');
+    const name = meta.field('crm.deal', 'name');
+    if (!site || !name) throw new Error('missing');
+    expect(removeComponent(meta, site)).toEqual({ op: 'removeEntry', id: 'object:custom.site' });
+    expect(removeComponent(meta, name)).toEqual({
+      op: 'upsertEntry',
+      entry: { op: 'patch', id: 'field:crm.deal.name', props: { hidden: true } },
+    });
+    expect(defineField('custom.site', { key: 'code', type: 'text', label: 'Code' }).op).toBe('upsertEntry');
+  });
+});
+
+describe('values', () => {
+  const money = { key: 'amount', type: 'money' as const, label: 'Amount' };
+  it('round-trips money as exact text', () => {
+    const d = toDraft(money, { amount: '1500.50', currency: 'KES' });
+    expect(fromDraft(money, d)).toEqual({ ok: true, value: { amount: '1500.50', currency: 'KES' } });
+    expect(fromDraft(money, { amount: '1,234.5', currency: 'kes' })).toEqual({ ok: true, value: { amount: '1234.5', currency: 'KES' } });
+    expect(fromDraft(money, { amount: 'lots', currency: 'KES' })).toEqual({ ok: false, error: 'Enter an amount, such as 1500.00' });
+  });
+
+  it('says what a required field needs', () => {
+    expect(fromDraft({ key: 'name', type: 'text', label: 'Name', required: true }, '')).toEqual({ ok: false, error: 'Enter name' });
+    expect(fromDraft({ key: 'n', type: 'integer', label: 'Count' }, '1.5')).toEqual({ ok: false, error: 'Enter a whole number' });
+    expect(fromDraft({ key: 'n', type: 'decimal', label: 'Rate' }, '0.075')).toEqual({ ok: true, value: '0.075' });
+  });
+
+  it('shows choices by label and relations by title', () => {
+    const f = { key: 's', type: 'select' as const, label: 'Size', options: [{ id: 'l', label: 'Large' }] };
+    expect(displayValue(f, 'l', { timeZone: 'UTC' })).toBe('Large');
+    expect(displayValue({ key: 'r', type: 'relation', label: 'Owner' }, 'id-1', { timeZone: 'UTC', relationTitle: () => 'Wanjiku' })).toBe(
+      'Wanjiku',
+    );
+  });
+});
+
+describe('status flow order', () => {
+  it('follows transitions from the initial state, then lists the rest', () => {
+    const flow = c('flow:crm.deal', 'flow', {
+      object: 'crm.deal',
+      field: 'status',
+      name: 'Deal stages',
+      initial: 'open',
+      states: {
+        lost: { type: 'final', label: 'Lost' },
+        won: { type: 'final', label: 'Won' },
+        open: { label: 'Open', on: { qualify: { target: 'qualified' } } },
+        qualified: { label: 'Qualified', on: { win: { target: 'won' }, lose: { target: 'lost' } } },
+        parked: { label: 'Parked' },
+      },
+    }) as Parameters<typeof flowOrder>[0];
+    expect(flowOrder(flow).map((s) => s.key)).toEqual(['open', 'qualified', 'won', 'lost', 'parked']);
+    expect(flowOrder(flow).find((s) => s.key === 'won')?.final).toBe(true);
+  });
+});

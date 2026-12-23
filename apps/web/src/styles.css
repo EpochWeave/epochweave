@@ -1,0 +1,4 @@
+@import '../../../libs/ui/tokens/src/tokens.css';
+
+/* Tailwind finds the classes used by the shared components here. */
+@source '../../../libs/ui/components/src';

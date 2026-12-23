@@ -1,0 +1,235 @@
+import { Checkbox, Input, Select, Textarea } from '@ew/ui/components';
+import type { ReactElement } from 'react';
+import { useRead, useWorkspace } from '../app/workspace';
+import type { FieldInfo } from '../domain/metadata';
+import { asText, type Draft, type RecordJson } from '../domain/values';
+
+interface ControlProps {
+  id: string;
+  'aria-describedby'?: string;
+  'aria-invalid'?: boolean;
+  required?: boolean;
+}
+
+/** The control for one field, chosen by its type. */
+export function FieldInput({
+  field,
+  value,
+  onChange,
+  control,
+  disabled,
+}: {
+  field: FieldInfo;
+  value: Draft;
+  onChange: (d: Draft) => void;
+  control: ControlProps;
+  disabled?: boolean;
+}): ReactElement {
+  const f = field.props;
+  const text = typeof value === 'string' ? value : '';
+  const common = { ...control, ...(disabled !== undefined ? { disabled } : {}) };
+  switch (f.type) {
+    case 'longText':
+      return (
+        <Textarea
+          {...common}
+          value={text}
+          onChange={(e) => {
+            onChange(e.target.value);
+          }}
+        />
+      );
+    case 'json':
+      return (
+        <Textarea
+          {...common}
+          className="font-mono text-sm"
+          value={text}
+          onChange={(e) => {
+            onChange(e.target.value);
+          }}
+        />
+      );
+    case 'boolean':
+      return (
+        <Checkbox
+          {...common}
+          checked={value === true}
+          onChange={(e) => {
+            onChange(e.target.checked);
+          }}
+        />
+      );
+    case 'integer':
+    case 'decimal':
+      return (
+        <Input
+          {...common}
+          inputMode="decimal"
+          className="text-right"
+          value={text}
+          onChange={(e) => {
+            onChange(e.target.value);
+          }}
+        />
+      );
+    case 'date':
+      return (
+        <Input
+          {...common}
+          type="date"
+          value={text}
+          onChange={(e) => {
+            onChange(e.target.value);
+          }}
+        />
+      );
+    case 'datetime':
+      return (
+        <Input
+          {...common}
+          type="datetime-local"
+          value={text}
+          onChange={(e) => {
+            onChange(e.target.value);
+          }}
+        />
+      );
+    case 'email':
+      return (
+        <Input
+          {...common}
+          type="email"
+          autoComplete="off"
+          value={text}
+          onChange={(e) => {
+            onChange(e.target.value);
+          }}
+        />
+      );
+    case 'phone':
+      return (
+        <Input
+          {...common}
+          type="tel"
+          value={text}
+          onChange={(e) => {
+            onChange(e.target.value);
+          }}
+        />
+      );
+    case 'url':
+      return (
+        <Input
+          {...common}
+          type="url"
+          value={text}
+          onChange={(e) => {
+            onChange(e.target.value);
+          }}
+        />
+      );
+    case 'select':
+    case 'status':
+      return (
+        <Select
+          {...common}
+          value={text === '' ? undefined : text}
+          onValueChange={onChange}
+          options={(f.options ?? []).map((o) => ({ value: o.id, label: o.label }))}
+          placeholder="Choose"
+        />
+      );
+    case 'multiSelect': {
+      const chosen = Array.isArray(value) ? value : [];
+      return (
+        <fieldset {...common} className="flex flex-wrap gap-x-4 gap-y-1">
+          {(f.options ?? []).map((o) => (
+            <label key={o.id} className="inline-flex items-center gap-1.5 text-ink">
+              <Checkbox
+                checked={chosen.includes(o.id)}
+                {...(disabled !== undefined ? { disabled } : {})}
+                onChange={(e) => {
+                  onChange(e.target.checked ? [...chosen, o.id] : chosen.filter((c) => c !== o.id));
+                }}
+              />
+              {o.label}
+            </label>
+          ))}
+        </fieldset>
+      );
+    }
+    case 'money': {
+      const m = typeof value === 'object' && !Array.isArray(value) ? value : { amount: '', currency: f.currency ?? '' };
+      return (
+        <div className="flex gap-2">
+          <Input
+            {...common}
+            inputMode="decimal"
+            className="text-right"
+            value={m.amount}
+            onChange={(e) => {
+              onChange({ ...m, amount: e.target.value });
+            }}
+          />
+          {f.currency !== undefined ? (
+            <span className="inline-flex h-8 items-center text-ink-muted">{f.currency}</span>
+          ) : (
+            <Input
+              aria-label={`${f.label} currency`}
+              className="w-20 uppercase"
+              maxLength={3}
+              placeholder="KES"
+              value={m.currency}
+              {...(disabled !== undefined ? { disabled } : {})}
+              onChange={(e) => {
+                onChange({ ...m, currency: e.target.value });
+              }}
+            />
+          )}
+        </div>
+      );
+    }
+    case 'relation':
+      return <RelationInput field={field} value={text} onChange={onChange} control={common} />;
+    default:
+      return (
+        <Input
+          {...common}
+          maxLength={f.maxLength}
+          value={text}
+          onChange={(e) => {
+            onChange(e.target.value);
+          }}
+        />
+      );
+  }
+}
+
+/** Pick a related record by its title. */
+function RelationInput({
+  field,
+  value,
+  onChange,
+  control,
+}: {
+  field: FieldInfo;
+  value: string;
+  onChange: (d: Draft) => void;
+  control: ControlProps & { disabled?: boolean };
+}): ReactElement {
+  const { meta } = useWorkspace();
+  const target = field.props.target ?? '';
+  const list = useRead<{ records: RecordJson[] }>('records.list', { object: target, limit: 200 }, { enabled: target !== '' });
+  const title = meta.titleField(target);
+  const options = (list.data?.records ?? []).map((r) => ({ value: r.id, label: title ? asText(r.values[title.props.key]) || r.id : r.id }));
+  return (
+    <Select
+      {...control}
+      value={value === '' ? undefined : value}
+      onValueChange={onChange}
+      options={options}
+      placeholder={list.isLoading ? 'Loading' : 'Choose'}
+    />
+  );
+}

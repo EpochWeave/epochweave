@@ -49,6 +49,7 @@ local wasm32 target still unavailable here (CI builds WebAssembly).
 | WP-07 tenancy + data            | Forced row-level security, runtime role without BYPASSRLS, per-tenant schemas; storage planned from metadata; records with validation, optimistic locking, audit and outbox in one transaction                                           | `platform-tenancy`, `platform-data` (real Postgres) |
 | WP-04 identity                  | Accounts, workspace owner on sign-up, Argon2id, hashed session and invitation tokens, roles with a guaranteed owner                                                                                                                      | `platform-identity`                                 |
 | WP-23 design system             | Tokens (light and dark, AA contrast tested), Radix components, ledger table, ⌘K command menu, status thread, exact-decimal formatting                                                                                                    | `ui-tokens`, `ui-components`                        |
+| WP-24 web app                   | Metadata-driven screens: lists, forms, record pages with status threads, history, sharing, inbox, runs, layer-aware builder with roll back, settings, Ctrl+K                                                                             | `web`, `api` (end to end in Chrome)                 |
 | WP-10 events                    | Versioned contracts, outbox relay (SKIP LOCKED), exactly-once inbox, retries and dead letters                                                                                                                                            | `platform-events`                                   |
 | WP-08 commands + API generation | Typed commands with permissions and agent scopes, parity test, MCP tools, OpenAPI, GraphQL SDL                                                                                                                                           | `platform-commands`, `platform-api-gen`             |
 
@@ -56,6 +57,12 @@ CI runs a Postgres service for the integration tests.
 
 ## Session 3 (2026-12-22 to 23): API, worker, access control
 
+- WP-24: the web app (`apps/web`, ADR 0015). Every screen comes from `metadata.resolved` and
+  `workspace.myAccess` (new commands); writes go through the same commands as every client.
+  The builder keeps changes to module components as workspace patches, so they can be undone and
+  survive upgrades. Checked end to end in Chrome against a running API (sign up, build an object,
+  create a record, move it through a flow, edit it, light, dark and phone widths).
+  React hooks lint rules now apply to UI code.
 - WP-23: design system (`@ew/ui/tokens`, `@ew/ui/components`). Paper, ink and rules with one
   indigo accent, the thread; status flows are drawn as a thread with knots. System fonts with
   tabular figures: SIL OFL fonts are not on the licence allowlist, so a bundled typeface needs an
@@ -110,14 +117,18 @@ CI runs a Postgres service for the integration tests.
 
 ## Next (in order)
 
-1. WP-23/24 design system and web app (layer-aware editors, role, flow, workflow and model editors,
-   connection settings), WP-26 AI composer on top of the commands.
+1. WP-26 AI composer on top of the commands. Web app follow-ups: flow, workflow and model editors,
+   kanban and calendar views, http-only cookie sessions (ADR 0015).
 2. WP-16 module event contracts (then module-event triggers), signed registry packages (WP-27).
 3. Access follow-ups: teams commands, field-level permissions, share cleanup when a person leaves,
    refresh starter-role grants when capabilities are added.
 4. Rate limits backed by Valkey when the API runs in more than one process.
 
 ## Open problems
+
+- The API test suite sometimes logs "terminating connection due to administrator command" while
+  dropping its database at the end (all tests pass): a pool still holds a connection when the
+  test drops the database. Find which pool `Platform.close` misses.
 
 - Licence review: the PowerSync service (offline sync) is not under an allowlisted licence;
   decide before WP-25 whether to keep it, license it, or replace it (Restate was replaced, ADR 0012).

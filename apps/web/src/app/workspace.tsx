@@ -1,0 +1,102 @@
+import { useMutation, useQuery, useQueryClient, type UseQueryResult } from '@tanstack/react-query';
+import { createContext, useContext, useMemo, type ReactElement, type ReactNode } from 'react';
+import { WorkspaceMeta, type ResolvedMetadata } from '../domain/metadata';
+import { useSession } from './session';
+
+export interface MyAccess {
+  readonly capabilities: readonly string[];
+  readonly canCreate: readonly string[];
+}
+
+export interface WorkspaceSettings {
+  readonly name: string;
+  readonly timeZone: string;
+}
+
+interface WorkspaceValue {
+  readonly id: string;
+  readonly meta: WorkspaceMeta;
+  readonly access: MyAccess;
+  readonly settings: WorkspaceSettings;
+  readonly can: (capability: string) => boolean;
+}
+
+const WorkspaceContext = createContext<WorkspaceValue | undefined>(undefined);
+
+/** Run a read command of the current workspace, cached by name and input. */
+export function useRead<T>(name: string, input: unknown = {}, options: { enabled?: boolean } = {}): UseQueryResult<T> {
+  const { api } = useSession();
+  const id = useContext(WorkspaceIdContext);
+  return useQuery({
+    queryKey: [id, name, input],
+    queryFn: () => api.command<T>(id, name, input),
+    enabled: options.enabled ?? true,
+  });
+}
+
+/**
+ * Run a write command. Afterwards every cached read of the workspace is refreshed: a write can
+ * change what many screens show (lists, counts, access), and reads are cheap.
+ */
+export function useWrite<I, T = unknown>(name: string) {
+  const { api } = useSession();
+  const id = useContext(WorkspaceIdContext);
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: I) => api.command<T>(id, name, input),
+    // Refresh in the background: waiting would let the refresh remount the page before the
+    // caller's own success handling (a confirmation, a navigation) runs.
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: [id] });
+    },
+  });
+}
+
+const WorkspaceIdContext = createContext<string>('');
+
+/** Loads what every page needs (metadata, your access, settings) before drawing the workspace. */
+export function WorkspaceProvider({
+  id,
+  children,
+  fallback,
+}: {
+  id: string;
+  children: ReactNode;
+  fallback: (state: { error?: unknown }) => ReactElement;
+}): ReactElement {
+  return (
+    <WorkspaceIdContext.Provider value={id}>
+      <WorkspaceLoader id={id} fallback={fallback}>
+        {children}
+      </WorkspaceLoader>
+    </WorkspaceIdContext.Provider>
+  );
+}
+
+function WorkspaceLoader({
+  id,
+  children,
+  fallback,
+}: {
+  id: string;
+  children: ReactNode;
+  fallback: (state: { error?: unknown }) => ReactElement;
+}): ReactElement {
+  const meta = useRead<ResolvedMetadata>('metadata.resolved');
+  const access = useRead<MyAccess>('workspace.myAccess');
+  const settings = useRead<WorkspaceSettings>('workspace.settings');
+  const value = useMemo<WorkspaceValue | undefined>(() => {
+    if (!meta.data || !access.data || !settings.data) return undefined;
+    const caps = new Set(access.data.capabilities);
+    return { id, meta: new WorkspaceMeta(meta.data), access: access.data, settings: settings.data, can: (c) => caps.has(c) };
+  }, [id, meta.data, access.data, settings.data]);
+  const error = meta.error ?? access.error ?? settings.error;
+  if (!value) return fallback(error ? { error } : {});
+  return <WorkspaceContext.Provider value={value}>{children}</WorkspaceContext.Provider>;
+}
+
+export function useWorkspace(): WorkspaceValue {
+  const w = useContext(WorkspaceContext);
+  if (!w) throw new Error('useWorkspace needs a WorkspaceProvider');
+  return w;
+}

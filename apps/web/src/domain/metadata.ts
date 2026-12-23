@@ -1,0 +1,148 @@
+import type { FieldProps, FlowProps, LayerEntry, ObjectProps, Ownership, ViewProps } from '@ew/shared/contracts';
+
+/** A component after layering, as metadata.resolved returns it. */
+export interface Component<P = Record<string, unknown>> {
+  readonly id: string;
+  readonly type: 'object' | 'field' | 'view' | 'model' | 'flow' | 'workflow';
+  readonly props: P;
+  readonly ownership: Readonly<Record<string, Ownership>>;
+  /** "platform", "module:<key>" or "tenant". */
+  readonly definedBy: string;
+  readonly propSources: Readonly<Record<string, string>>;
+}
+
+export interface ResolvedMetadata {
+  readonly version: number;
+  readonly modules: readonly { key: string; version: string }[];
+  readonly components: readonly Component[];
+  readonly tenantEntries: readonly LayerEntry[];
+}
+
+export type ObjectInfo = Component<ObjectProps>;
+export type FieldInfo = Component<FieldProps>;
+export type ViewInfo = Component<ViewProps>;
+export type FlowInfo = Component<FlowProps>;
+
+/** Where a value comes from, in words people use. */
+export function layerName(layer: string | undefined): string {
+  if (layer === undefined || layer === 'platform') return 'Built in';
+  if (layer === 'tenant') return 'This workspace';
+  return layer.startsWith('module:') ? `Module ${layer.slice('module:'.length)}` : layer;
+}
+
+/** Fields whose values move only through status transitions, or that people never type. */
+const NOT_TYPED: ReadonlySet<string> = new Set(['status']);
+
+/**
+ * The workspace's metadata, read for drawing screens. Everything here comes from data: there is
+ * no object, field or label the app knows in advance.
+ */
+export class WorkspaceMeta {
+  private readonly byId: ReadonlyMap<string, Component>;
+
+  constructor(readonly resolved: ResolvedMetadata) {
+    // A status field's choices are the states of its flow, labelled there.
+    const flows = resolved.components.filter((c) => c.type === 'flow') as unknown as FlowInfo[];
+    const withStates = resolved.components.map((c) => {
+      if (c.type !== 'field' || c.props['type'] !== 'status' || c.props['options'] !== undefined) return c;
+      const flow = flows.find((f) => f.props.object === c.props['object'] && (f.props.field ?? 'status') === c.props['key']);
+      if (!flow) return c;
+      const options = Object.entries(flow.props.states).map(([id, st]) => ({
+        id,
+        label: st.label ?? id,
+        ...(st.color !== undefined ? { color: st.color } : {}),
+      }));
+      return { ...c, props: { ...c.props, options } };
+    });
+    this.byId = new Map(withStates.map((c) => [c.id, c]));
+    this.components = withStates;
+  }
+
+  private readonly components: readonly Component[];
+
+  get version(): number {
+    return this.resolved.version;
+  }
+
+  component(id: string): Component | undefined {
+    return this.byId.get(id);
+  }
+
+  private ofType<P>(type: Component['type']): Component<P>[] {
+    return this.components.filter((c) => c.type === type) as unknown as Component<P>[];
+  }
+
+  /** Every object, hidden ones too (for the builder), by plural label. */
+  allObjects(): ObjectInfo[] {
+    return this.ofType<ObjectProps>('object').sort((a, b) => a.props.labelPlural.localeCompare(b.props.labelPlural));
+  }
+
+  /** Objects people can open. */
+  objects(): ObjectInfo[] {
+    return this.allObjects().filter((o) => o.props.hidden !== true);
+  }
+
+  object(key: string): ObjectInfo | undefined {
+    return this.byId.get(`object:${key}`) as ObjectInfo | undefined;
+  }
+
+  /** Every field of an object, in the order the layers defined them. */
+  allFields(objectKey: string): FieldInfo[] {
+    return this.ofType<FieldProps>('field').filter((f) => f.props.object === objectKey);
+  }
+
+  fields(objectKey: string): FieldInfo[] {
+    return this.allFields(objectKey).filter((f) => f.props.hidden !== true);
+  }
+
+  field(objectKey: string, key: string): FieldInfo | undefined {
+    return this.byId.get(`field:${objectKey}.${key}`) as FieldInfo | undefined;
+  }
+
+  views(objectKey: string, kind?: ViewProps['kind']): ViewInfo[] {
+    return this.ofType<ViewProps>('view').filter(
+      (v) => v.props.object === objectKey && v.props.hidden !== true && (kind === undefined || v.props.kind === kind),
+    );
+  }
+
+  flows(objectKey: string): FlowInfo[] {
+    return this.ofType<FlowProps>('flow').filter((f) => f.props.object === objectKey);
+  }
+
+  /** The field that names a record: the object's title field, else its first text field. */
+  titleField(objectKey: string): FieldInfo | undefined {
+    const o = this.object(objectKey);
+    const explicit = o?.props.titleField !== undefined ? this.field(objectKey, o.props.titleField) : undefined;
+    return explicit ?? this.fields(objectKey).find((f) => f.props.type === 'text');
+  }
+
+  /** Columns of a list: the object's first table view, else the title and the next few fields. */
+  listColumns(objectKey: string, view?: ViewInfo): FieldInfo[] {
+    const v = view ?? this.views(objectKey, 'table')[0];
+    if (v) {
+      return [...v.props.elements]
+        .filter((e) => e.hidden !== true && e.field !== undefined)
+        .sort((a, b) => (a.position ?? 0) - (b.position ?? 0))
+        .map((e) => this.field(objectKey, e.field ?? ''))
+        .filter((f): f is FieldInfo => f !== undefined && f.props.hidden !== true);
+    }
+    const title = this.titleField(objectKey);
+    const rest = this.fields(objectKey).filter((f) => f.id !== title?.id && f.props.type !== 'json' && f.props.type !== 'longText');
+    return [...(title ? [title] : []), ...rest].slice(0, 6);
+  }
+
+  /** Fields people fill in on a form: the object's first form view, else every typed field. */
+  formFields(objectKey: string): FieldInfo[] {
+    const v = this.views(objectKey, 'form')[0];
+    const pick = (f: FieldInfo | undefined): f is FieldInfo =>
+      f !== undefined && f.props.hidden !== true && f.props.readOnly !== true && !NOT_TYPED.has(f.props.type);
+    if (v) {
+      return [...v.props.elements]
+        .filter((e) => e.hidden !== true)
+        .sort((a, b) => (a.position ?? 0) - (b.position ?? 0))
+        .map((e) => this.field(objectKey, e.field ?? ''))
+        .filter(pick);
+    }
+    return this.fields(objectKey).filter(pick);
+  }
+}
