@@ -30,6 +30,7 @@ import { useRead, useWorkspace } from '../app/workspace';
 import type { FieldInfo } from '../domain/metadata';
 import { displayValue, type RecordJson } from '../domain/values';
 import type { ApiFilter, ViewState } from './view-model';
+import { OptionMark } from './option-mark';
 
 const NONE = '∅';
 
@@ -44,6 +45,7 @@ interface TransitionOption {
 interface Column {
   readonly key: string;
   readonly label: string;
+  readonly color?: string | undefined;
 }
 
 export interface KanbanProps {
@@ -68,7 +70,7 @@ export function Kanban({ object, state, filters, search, relationTitle, onNew }:
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }), useSensor(KeyboardSensor));
 
   const columns: Column[] = field
-    ? [...(field.props.options ?? []).map((o) => ({ key: o.id, label: o.label })), { key: NONE, label: 'No value' }]
+    ? [...(field.props.options ?? []).map((o) => ({ key: o.id, label: o.label, color: o.color })), { key: NONE, label: 'No value' }]
     : [];
   const base = {
     ...(state.sorts.length > 0 ? { sort: state.sorts.map((s) => ({ field: s.field, direction: s.direction })) } : {}),
@@ -191,7 +193,7 @@ export function Kanban({ object, state, filters, search, relationTitle, onNew }:
       onDragEnd={onDragEnd}
     >
       <div
-        className="flex min-h-0 flex-1 gap-3 overflow-x-auto px-6 py-4"
+        className="flex min-h-0 flex-1 gap-3 overflow-x-auto bg-paper px-5 py-4"
         role="list"
         aria-label={`${meta.object(object)?.props.labelPlural ?? ''} by ${field.props.label}`}
       >
@@ -249,11 +251,16 @@ function ColumnDrop({
       role="listitem"
       aria-label={column.label}
       ref={setNodeRef}
-      className={cn('flex w-72 shrink-0 flex-col gap-2 rounded-lg bg-muted/40 p-2', isOver && 'bg-accent ring-2 ring-primary/40')}
+      className={cn(
+        'flex w-72 shrink-0 flex-col gap-2 rounded-sheet bg-sunken p-2 transition-colors',
+        isOver && 'bg-accent ring-2 ring-primary/40',
+      )}
     >
-      <header className="flex items-center justify-between px-1">
-        <h3 className="text-sm font-medium">
-          {column.label} <span className="font-normal text-muted-foreground">{count ?? ''}</span>
+      <header className="flex h-7 items-center justify-between gap-2 px-1.5">
+        <h3 className="flex min-w-0 items-center gap-2 text-sm font-semibold">
+          {column.key === NONE ? null : <OptionMark color={column.color} />}
+          <span className="truncate">{column.label}</span>
+          <span className="rounded-full bg-surface px-1.5 text-xs font-medium text-muted-foreground tabular-nums">{count ?? ''}</span>
         </h3>
         {onAdd ? (
           <Button variant="ghost" size="icon-sm" aria-label={`New record in ${column.label}`} onClick={onAdd}>
@@ -289,7 +296,10 @@ function Card({
     // The whole card drags with a pointer; the handle is the keyboard's way to drag it.
     <article
       ref={setNodeRef}
-      className={cn('group rounded-md border bg-card p-2 text-sm shadow-xs', isDragging && 'opacity-40')}
+      className={cn(
+        'group rounded-md border border-transparent bg-card p-2.5 text-sm shadow-sheet transition-colors hover:border-rule-strong',
+        isDragging && 'opacity-40',
+      )}
       {...listeners}
     >
       <div className="flex items-start gap-1">

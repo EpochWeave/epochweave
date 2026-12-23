@@ -35,7 +35,7 @@ describe('tokens', () => {
   it('text and controls meet WCAG AA contrast on their backgrounds', () => {
     for (const theme of ['light', 'dark'] as const) {
       const p = palette[theme];
-      for (const bg of [p.paper, p.surface, p.sunken]) {
+      for (const bg of [p.ground, p.paper, p.surface, p.sunken]) {
         expect(contrast(p.ink, bg)).toBeGreaterThanOrEqual(7);
         expect(contrast(p.inkMuted, bg)).toBeGreaterThanOrEqual(4.5);
       }

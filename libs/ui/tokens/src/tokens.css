@@ -8,20 +8,21 @@
 @import 'shadcn/tailwind.css';
 
 :root {
-  --ew-paper: #f6f8f7;
+  --ew-ground: #e7ebf1;
+  --ew-paper: #fdfdfe;
   --ew-surface: #ffffff;
-  --ew-sunken: #eef2f0;
-  --ew-ink: #22302c;
-  --ew-ink-muted: #5b6b66;
-  --ew-ink-faint: #8a9893;
-  --ew-rule: #d3dcd7;
-  --ew-rule-strong: #b7c4be;
-  --ew-thread: #2f4b9a;
+  --ew-sunken: #f3f5f9;
+  --ew-ink: #1a2233;
+  --ew-ink-muted: #556074;
+  --ew-ink-faint: #8a93a3;
+  --ew-rule: #e3e7ee;
+  --ew-rule-strong: #c9d0db;
+  --ew-thread: #3446ae;
   --ew-thread-ink: #ffffff;
-  --ew-thread-soft: #e6ebf7;
-  --ew-settled: #276b43;
-  --ew-settled-soft: #e3f1e8;
-  --ew-attention: #865710;
+  --ew-thread-soft: #eaedfb;
+  --ew-settled: #226640;
+  --ew-settled-soft: #e2f2e8;
+  --ew-attention: #82540f;
   --ew-attention-soft: #fbf0dc;
   --ew-refused: #b4232c;
   --ew-refused-soft: #fbe5e6;
@@ -30,17 +31,18 @@
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme='light']) {
-    --ew-paper: #11161f;
-    --ew-surface: #171e29;
-    --ew-sunken: #0d1219;
-    --ew-ink: #e4e9ef;
-    --ew-ink-muted: #a3aebb;
-    --ew-ink-faint: #6e7a88;
-    --ew-rule: #2a3341;
-    --ew-rule-strong: #3a4555;
-    --ew-thread: #8fa6e8;
-    --ew-thread-ink: #0d1219;
-    --ew-thread-soft: #1e2a47;
+    --ew-ground: #0a0d13;
+    --ew-paper: #121823;
+    --ew-surface: #161d29;
+    --ew-sunken: #0f141d;
+    --ew-ink: #e6eaf1;
+    --ew-ink-muted: #a3acbb;
+    --ew-ink-faint: #6c7686;
+    --ew-rule: #242c39;
+    --ew-rule-strong: #364050;
+    --ew-thread: #9aabf2;
+    --ew-thread-ink: #0a0d13;
+    --ew-thread-soft: #1f2849;
     --ew-settled: #6cc392;
     --ew-settled-soft: #14301f;
     --ew-attention: #e2b260;
@@ -52,17 +54,18 @@
 }
 
 :root[data-theme='dark'] {
-  --ew-paper: #11161f;
-  --ew-surface: #171e29;
-  --ew-sunken: #0d1219;
-  --ew-ink: #e4e9ef;
-  --ew-ink-muted: #a3aebb;
-  --ew-ink-faint: #6e7a88;
-  --ew-rule: #2a3341;
-  --ew-rule-strong: #3a4555;
-  --ew-thread: #8fa6e8;
-  --ew-thread-ink: #0d1219;
-  --ew-thread-soft: #1e2a47;
+  --ew-ground: #0a0d13;
+  --ew-paper: #121823;
+  --ew-surface: #161d29;
+  --ew-sunken: #0f141d;
+  --ew-ink: #e6eaf1;
+  --ew-ink-muted: #a3acbb;
+  --ew-ink-faint: #6c7686;
+  --ew-rule: #242c39;
+  --ew-rule-strong: #364050;
+  --ew-thread: #9aabf2;
+  --ew-thread-ink: #0a0d13;
+  --ew-thread-soft: #1f2849;
   --ew-settled: #6cc392;
   --ew-settled-soft: #14301f;
   --ew-attention: #e2b260;
@@ -101,6 +104,7 @@
 
 /* Tailwind theme from the tokens: bg-paper, text-ink, border-rule, bg-thread, ... */
 @theme inline {
+  --color-ground: var(--ew-ground);
   --color-paper: var(--ew-paper);
   --color-surface: var(--ew-surface);
   --color-sunken: var(--ew-sunken);
@@ -151,6 +155,8 @@
   --radius-xl: calc(var(--radius) + 4px);
   --radius-control: 4px;
   --radius-overlay: 6px;
+  --shadow-sheet: 0 1px 2px rgb(26 34 51 / 0.06), 0 0 0 1px rgb(26 34 51 / 0.04);
+  --radius-sheet: 10px;
   --shadow-overlay: 0 8px 28px -6px rgb(17 24 39 / 0.22), 0 2px 6px -2px rgb(17 24 39 / 0.12);
   --ease-ew: cubic-bezier(0.2, 0.7, 0.2, 1);
 }
@@ -162,7 +168,7 @@
     border-color: var(--border);
   }
   html {
-    background: var(--ew-paper);
+    background: var(--ew-ground);
     color: var(--ew-ink);
     font-family: var(--font-sans);
     font-size: 13.5px;

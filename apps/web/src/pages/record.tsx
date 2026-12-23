@@ -1,5 +1,5 @@
 import { ActionMenu, Button, OptionSelect, SimpleDialog, StatusBadge, StatusThread, type ThreadState, useToast } from '@ew/ui/components';
-import { MoreHorizontal } from 'lucide-react';
+import { MoreHorizontal, Table2 } from 'lucide-react';
 import { useState, type ReactElement } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { describeError } from '../api/client';
@@ -84,8 +84,9 @@ function RecordView({ record }: { record: RecordJson }): ReactElement {
     <>
       <PageHeader
         title={recordTitle(meta, record)}
-        description={
-          <Link className="hover:underline" to={`/w/${ws}/o/${record.object}`}>
+        icon={Table2}
+        context={
+          <Link className="hover:text-ink hover:underline" to={`/w/${ws}/o/${record.object}`}>
             {o?.props.labelPlural}
           </Link>
         }
@@ -115,23 +116,26 @@ function RecordView({ record }: { record: RecordJson }): ReactElement {
           />
         }
       />
-      {/* Status first on small screens; beside the fields on wide ones. */}
-      <div className="grid gap-8 px-6 py-6 lg:grid-cols-[minmax(0,1fr)_20rem] lg:gap-x-12">
+      {/* Status, fields, then history on small screens; status and history in a side pane on wide ones. */}
+      <div className="grid flex-1 lg:grid-cols-[minmax(0,1fr)_22rem] lg:grid-rows-[auto_1fr]">
         {flows.length > 0 ? (
-          <div className="flex flex-col gap-8 lg:col-start-2 lg:row-start-1">
+          <div className="order-1 flex flex-col gap-8 border-b border-rule bg-sunken/60 px-5 pt-6 pb-6 lg:order-none lg:col-start-2 lg:row-start-1 lg:border-b-0 lg:border-l lg:pb-0">
             {flows.map((f) => (
               <FlowPanel key={f.id} flow={f} record={record} />
             ))}
           </div>
         ) : null}
+        <div className="order-3 px-5 py-6 lg:order-none lg:col-start-2 lg:row-start-2 lg:border-l lg:border-rule lg:bg-sunken/60">
+          <History record={record} timeZone={settings.timeZone} />
+        </div>
         <form
-          className="flex max-w-xl flex-col gap-4 lg:col-start-1 lg:row-span-2 lg:row-start-1"
+          className="order-2 flex max-w-3xl flex-col gap-5 px-6 py-6 lg:order-none lg:col-start-1 lg:row-span-2 lg:row-start-1"
           onSubmit={(e) => {
             e.preventDefault();
             save();
           }}
         >
-          <RecordFields fields={fields} form={form} />
+          <RecordFields fields={fields} form={form} columns={2} />
           {update.error ? <ErrorNote error={update.error} /> : null}
           <div className="flex gap-2">
             <Button type="submit" disabled={!form.dirty || update.isPending}>
@@ -144,9 +148,6 @@ function RecordView({ record }: { record: RecordJson }): ReactElement {
             ) : null}
           </div>
         </form>
-        <div className="lg:col-start-2">
-          <History record={record} timeZone={settings.timeZone} />
-        </div>
       </div>
       <SimpleDialog
         open={confirmDelete}

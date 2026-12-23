@@ -6,15 +6,19 @@ import { ErrorNote } from '../app/ui';
 
 function AuthFrame({ title, children, footer }: { title: string; children: ReactNode; footer: ReactNode }): ReactElement {
   return (
-    <main className="flex min-h-dvh items-start justify-center bg-paper px-4 pt-[12vh]">
+    <main className="flex min-h-dvh items-start justify-center bg-ground px-4 pt-[10vh] pb-10">
       <div className="w-full max-w-sm">
-        <p className="mb-8 text-md font-semibold text-ink">
-          <span aria-hidden className="mr-2 inline-block size-2.5 rounded-full bg-thread align-middle" />
+        <p className="mb-6 flex items-center gap-2.5 px-1 text-md font-semibold text-ink">
+          <span aria-hidden className="grid size-7 place-items-center rounded-control bg-thread text-sm text-thread-ink">
+            E
+          </span>
           EpochWeave
         </p>
-        <h1 className="mb-6 text-xl font-semibold text-ink">{title}</h1>
-        {children}
-        <p className="mt-6 text-ink-muted">{footer}</p>
+        <div className="rounded-sheet bg-paper p-6 shadow-sheet">
+          <h1 className="mb-5 text-xl font-semibold text-ink">{title}</h1>
+          {children}
+        </div>
+        <p className="mt-5 px-1 text-ink-muted">{footer}</p>
       </div>
     </main>
   );

@@ -72,7 +72,8 @@ export class WorkspaceMeta {
       const options = flowStates(flow).map((st) => ({
         id: st.key,
         label: st.label,
-        ...(st.color !== undefined ? { color: st.color } : {}),
+        // Without a colour, a state is marked by its place in the flow.
+        color: st.color ?? (st.final ? 'final' : st.key === flow.props.initial ? 'initial' : 'thread'),
       }));
       return { ...c, props: { ...c.props, options } };
     });
@@ -167,4 +168,20 @@ export class WorkspaceMeta {
     }
     return this.fields(objectKey).filter(pick);
   }
+}
+
+/** How an option is marked: a tone, and a shape that says where a status stands in its flow. */
+export interface OptionMark {
+  readonly tone: 'neutral' | 'thread' | 'settled' | 'attention' | 'refused';
+  readonly shape: 'ring' | 'dot' | 'square';
+}
+
+const TONE_NAMES = new Set<OptionMark['tone']>(['neutral', 'thread', 'settled', 'attention', 'refused']);
+
+/** The mark of an option from its metadata colour; unknown colours are neutral dots. */
+export function optionMark(color: string | undefined): OptionMark {
+  if (color === 'initial') return { tone: 'neutral', shape: 'ring' };
+  if (color === 'final') return { tone: 'neutral', shape: 'square' };
+  if (color !== undefined && TONE_NAMES.has(color as OptionMark['tone'])) return { tone: color as OptionMark['tone'], shape: 'dot' };
+  return { tone: 'neutral', shape: 'dot' };
 }

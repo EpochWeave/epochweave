@@ -4,37 +4,40 @@
  * primary action. One source: CSS variables (tokens.css) and Tailwind's theme are written from it.
  */
 export const palette = {
+  // ground: behind the work, around the rail. paper and surface: the sheet the work sits on.
   light: {
-    paper: '#F6F8F7',
+    ground: '#E7EBF1',
+    paper: '#FDFDFE',
     surface: '#FFFFFF',
-    sunken: '#EEF2F0',
-    ink: '#22302C',
-    inkMuted: '#5B6B66',
-    inkFaint: '#8A9893',
-    rule: '#D3DCD7',
-    ruleStrong: '#B7C4BE',
-    thread: '#2F4B9A',
+    sunken: '#F3F5F9',
+    ink: '#1A2233',
+    inkMuted: '#556074',
+    inkFaint: '#8A93A3',
+    rule: '#E3E7EE',
+    ruleStrong: '#C9D0DB',
+    thread: '#3446AE',
     threadInk: '#FFFFFF',
-    threadSoft: '#E6EBF7',
-    settled: '#276B43',
-    settledSoft: '#E3F1E8',
-    attention: '#865710',
+    threadSoft: '#EAEDFB',
+    settled: '#226640',
+    settledSoft: '#E2F2E8',
+    attention: '#82540F',
     attentionSoft: '#FBF0DC',
     refused: '#B4232C',
     refusedSoft: '#FBE5E6',
   },
   dark: {
-    paper: '#11161F',
-    surface: '#171E29',
-    sunken: '#0D1219',
-    ink: '#E4E9EF',
-    inkMuted: '#A3AEBB',
-    inkFaint: '#6E7A88',
-    rule: '#2A3341',
-    ruleStrong: '#3A4555',
-    thread: '#8FA6E8',
-    threadInk: '#0D1219',
-    threadSoft: '#1E2A47',
+    ground: '#0A0D13',
+    paper: '#121823',
+    surface: '#161D29',
+    sunken: '#0F141D',
+    ink: '#E6EAF1',
+    inkMuted: '#A3ACBB',
+    inkFaint: '#6C7686',
+    rule: '#242C39',
+    ruleStrong: '#364050',
+    thread: '#9AABF2',
+    threadInk: '#0A0D13',
+    threadSoft: '#1F2849',
     settled: '#6CC392',
     settledSoft: '#14301F',
     attention: '#E2B260',
@@ -70,11 +73,14 @@ export const space = {
   16: '64px',
 } as const;
 
-/** One small radius for controls; panels and tables are square, like a ledger page. */
-export const radius = { control: '4px', overlay: '6px', none: '0' } as const;
+/** A small radius for controls, a softer one for the sheet; tables stay square, like a ledger page. */
+export const radius = { control: '4px', overlay: '6px', sheet: '10px', none: '0' } as const;
 
 /** Only overlays float. */
-export const shadow = { overlay: '0 8px 28px -6px rgb(17 24 39 / 0.22), 0 2px 6px -2px rgb(17 24 39 / 0.12)' } as const;
+export const shadow = {
+  sheet: '0 1px 2px rgb(26 34 51 / 0.06), 0 0 0 1px rgb(26 34 51 / 0.04)',
+  overlay: '0 8px 28px -6px rgb(17 24 39 / 0.22), 0 2px 6px -2px rgb(17 24 39 / 0.12)',
+} as const;
 
 /** Motion answers actions only: opening, closing, a status moving. */
 export const motion = { quick: '120ms', move: '220ms', ease: 'cubic-bezier(0.2, 0.7, 0.2, 1)' } as const;

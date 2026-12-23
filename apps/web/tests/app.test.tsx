@@ -213,7 +213,7 @@ describe('web app', () => {
 
   it('opens the command menu with Ctrl+K and goes where you pick', async () => {
     open(`/w/${WS}`);
-    await screen.findByRole('heading', { name: 'Start here' });
+    await screen.findByRole('heading', { name: 'Kilimo Traders', level: 1 });
     fireEvent.keyDown(window, { key: 'k', ctrlKey: true });
     const box = await screen.findByRole('combobox', { name: 'Find a page or an action' });
     fireEvent.change(box, { target: { value: 'settings' } });

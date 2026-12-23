@@ -1,3 +1,4 @@
+import { Settings as SettingsIcon } from 'lucide-react';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@ew/ui/components';
 import type { ReactElement } from 'react';
 import { useNavigate, useParams } from 'react-router';
@@ -27,7 +28,7 @@ export function Settings(): ReactElement {
   ];
   return (
     <>
-      <PageHeader title="Settings" />
+      <PageHeader icon={SettingsIcon} title="Settings" />
       <Tabs value={tab} onValueChange={(t) => void navigate(`/w/${id}/settings/${t}`)} className="px-6">
         <TabsList variant="line" aria-label="Settings">
           {tabs.map((t) => (

@@ -1,3 +1,4 @@
+import { Inbox as InboxIcon, Workflow } from 'lucide-react';
 import { Button, EmptyState, FormField, Input, LedgerTable, StatusBadge, Textarea, useToast } from '@ew/ui/components';
 import { useState, type ReactElement } from 'react';
 import { ErrorNote, PageHeader } from '../app/ui';
@@ -33,7 +34,7 @@ export function Inbox(): ReactElement {
   const open = (tasks.data ?? []).filter((t) => t.status === 'open');
   return (
     <>
-      <PageHeader title="Inbox" description="Approvals and forms that workflows are waiting on you for." />
+      <PageHeader icon={InboxIcon} title="Inbox" description="Approvals and forms that workflows are waiting on you for." />
       <div className="flex max-w-3xl flex-col gap-6 px-6 py-6">
         {tasks.error ? <ErrorNote error={tasks.error} /> : null}
         {tasks.data && open.length === 0 ? (
@@ -159,7 +160,7 @@ export function Runs(): ReactElement {
   };
   return (
     <>
-      <PageHeader title="Workflow runs" description="Yours, or everyone’s if you manage the workspace." />
+      <PageHeader icon={Workflow} title="Workflow runs" description="Yours, or everyone’s if you manage the workspace." />
       <div className="px-6 py-4">
         {runs.error ? <ErrorNote error={runs.error} /> : null}
         <LedgerTable

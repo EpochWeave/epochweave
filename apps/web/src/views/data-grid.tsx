@@ -31,6 +31,7 @@ import type { FieldInfo } from '../domain/metadata';
 import { displayValue, fromDraft, toDraft, type Draft, type RecordJson } from '../domain/values';
 import { FieldInput } from '../pages/field-input';
 import type { ViewColumn, ViewState } from './view-model';
+import { OptionMark } from './option-mark';
 
 const DEFAULT_WIDTH = 180;
 const NUMERIC = new Set(['integer', 'decimal', 'money']);
@@ -63,11 +64,17 @@ function StatusCell({ record, field, text }: { record: RecordJson; field: FieldI
       <DropdownMenuTrigger asChild>
         <button
           type="button"
-          className="inline-flex h-full w-full items-center justify-between gap-1 truncate text-left"
+          className="group/status inline-flex h-full w-full items-center justify-between gap-1 truncate text-left"
           aria-label={`${field.props.label}: ${text || 'empty'}. Change`}
         >
-          <span className="truncate">{text}</span>
-          <ChevronDown className="size-3 shrink-0 text-muted-foreground" aria-hidden />
+          <span className="inline-flex min-w-0 items-center gap-2">
+            {text !== '' ? <OptionMark color={field.props.options?.find((o) => o.id === record.values[field.props.key])?.color} /> : null}
+            <span className="truncate">{text}</span>
+          </span>
+          <ChevronDown
+            className="size-3 shrink-0 text-muted-foreground opacity-0 group-hover/status:opacity-100 group-focus-visible/status:opacity-100"
+            aria-hidden
+          />
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="w-60">
@@ -159,7 +166,7 @@ function HeaderCell({
       aria-sort={sort === 'asc' ? 'ascending' : sort === 'desc' ? 'descending' : undefined}
       style={{ width, transform: CSS.Translate.toString(transform), transition, zIndex: isDragging ? 2 : undefined }}
       className={cn(
-        'group relative h-8 border-r border-b bg-muted/40 p-0 text-left font-medium text-muted-foreground last:border-r-0',
+        'group relative h-8 border-r border-b bg-sunken p-0 text-left font-medium text-muted-foreground last:border-r-0',
         isDragging && 'opacity-80',
       )}
     >
@@ -523,9 +530,9 @@ export function DataGrid({
             aria-rowcount={total ?? rows.length}
             className="w-max min-w-full table-fixed border-collapse text-sm"
           >
-            <thead className="sticky top-0 z-10 bg-background">
+            <thead className="sticky top-0 z-10 bg-sunken">
               <tr>
-                <th scope="col" className="h-8 w-9 border-r border-b bg-muted/40 px-2">
+                <th scope="col" className="h-8 w-9 border-r border-b bg-sunken px-2">
                   <Checkbox
                     aria-label="Select all"
                     checked={allSelected}
@@ -568,7 +575,7 @@ export function DataGrid({
                     );
                   })}
                 </SortableContext>
-                <th className="border-b bg-muted/40" aria-hidden />
+                <th className="border-b bg-sunken" aria-hidden />
               </tr>
             </thead>
             {groups.map((g) => (
@@ -604,7 +611,7 @@ export function DataGrid({
                       <tr
                         key={r.id}
                         aria-selected={selected.has(r.id)}
-                        className={cn('h-8 hover:bg-muted/30', selected.has(r.id) && 'bg-accent/40')}
+                        className={cn('h-9 hover:bg-sunken/70', selected.has(r.id) && 'bg-accent/50')}
                       >
                         <td className="border-r border-b px-2">
                           <Checkbox
@@ -636,7 +643,7 @@ export function DataGrid({
                                 if (editable(col)) setEditing({ row: rowIndex, col });
                               }}
                               className={cn(
-                                'h-8 max-w-0 truncate border-r border-b px-2 outline-none last:border-r-0',
+                                'h-9 max-w-0 truncate border-r border-b px-2.5 outline-none last:border-r-0',
                                 NUMERIC.has(f.props.type) && 'text-right',
                                 isActive && !isEditing && 'ring-2 ring-primary/60 ring-inset',
                                 isEditing && 'p-0',

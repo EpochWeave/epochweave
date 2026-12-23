@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { changeProps, defineField, keyFromLabel, removeComponent, restoreProps } from '../src/domain/changes';
-import { WorkspaceMeta, layerName, type Component, type ResolvedMetadata } from '../src/domain/metadata';
+import { WorkspaceMeta, layerName, optionMark, type Component, type ResolvedMetadata } from '../src/domain/metadata';
 import { displayValue, fromDraft, toDraft } from '../src/domain/values';
 import { flowOrder } from '../src/pages/record';
 
@@ -133,5 +133,35 @@ describe('status flow order', () => {
     }) as Parameters<typeof flowOrder>[0];
     expect(flowOrder(flow).map((s) => s.key)).toEqual(['open', 'qualified', 'won', 'lost', 'parked']);
     expect(flowOrder(flow).find((s) => s.key === 'won')?.final).toBe(true);
+  });
+});
+
+describe('option marks', () => {
+  it('marks status options by their place in the flow unless metadata names a colour', () => {
+    const deals = new WorkspaceMeta({
+      version: 1,
+      modules: [],
+      tenantEntries: [],
+      components: [
+        c('field:crm.deal.status', 'field', { object: 'crm.deal', key: 'status', label: 'Stage', type: 'status' }),
+        c('flow:crm.deal', 'flow', {
+          object: 'crm.deal',
+          name: 'Deal stages',
+          initial: 'open',
+          states: {
+            open: { label: 'Open', on: { win: { target: 'won' }, lose: { target: 'lost' } } },
+            won: { type: 'final', label: 'Won', color: 'settled' },
+            lost: { type: 'final', label: 'Lost' },
+          },
+        }),
+      ],
+    });
+    const marks = Object.fromEntries((deals.field('crm.deal', 'status')?.props.options ?? []).map((o) => [o.id, optionMark(o.color)]));
+    expect(marks).toEqual({
+      open: { tone: 'neutral', shape: 'ring' },
+      won: { tone: 'settled', shape: 'dot' },
+      lost: { tone: 'neutral', shape: 'square' },
+    });
+    expect(optionMark('chartreuse')).toEqual({ tone: 'neutral', shape: 'dot' });
   });
 });

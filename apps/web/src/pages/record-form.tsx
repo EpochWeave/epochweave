@@ -67,18 +67,20 @@ export function useRecordForm(
   };
 }
 
-/** Fields of a record as a form, one column, labels above controls. */
+/** Fields of a record as a form, labels above controls; two columns on wide screens if asked. */
 export function RecordFields({
   fields,
   form,
   disabled,
+  columns = 1,
 }: {
   fields: readonly FieldInfo[];
   form: FormState;
   disabled?: boolean;
+  columns?: 1 | 2;
 }): ReactElement {
   return (
-    <div className="flex flex-col gap-4">
+    <div className={columns === 2 ? 'grid gap-x-6 gap-y-4 sm:grid-cols-2' : 'flex flex-col gap-4'}>
       {fields.map((f) => (
         <FormField
           key={f.id}

@@ -29,7 +29,9 @@ possible for the AI and API clients, through the same commands and checks.
 6. **Retry-safe writes**: records are created with an id chosen in the browser, so a retried save
    never creates twice.
 7. **Components** come from shadcn/ui (style radix-mira), installed with the shadcn CLI and never
-   edited; our tokens give them the EpochWeave look (AGENTS.md).
+   edited; our tokens give them the EpochWeave look (AGENTS.md). The frame is a rail on a tinted
+   `ground` with the work on a raised `paper` sheet; option marks (ring, dot, square) come from
+   metadata colour or a status's place in its flow, never from what a state is called.
 8. **Views** (docs/specs/views.md): workspace views are `view` metadata, saved through the change
    pipeline (needs `manageViews`); personal views are stored per person. Filters, sorts, grouping,
    columns, layout and search run in the database under the caller's access. Editing in the table

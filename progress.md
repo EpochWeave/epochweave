@@ -1,6 +1,6 @@
 # Progress
 
-Last updated: 2026-12-20. Branch: `build/walking-skeleton`.
+Last updated: 2026-12-23. Branch: `build/walking-skeleton`.
 Status of every package, with notes: [work-packages.json](work-packages.json).
 
 ## Latest session (2026-12-20): the logic engine
@@ -58,6 +58,18 @@ local wasm32 target still unavailable here (CI builds WebAssembly).
 CI runs a Postgres service for the integration tests.
 
 ## Session 3 (2026-12-22 to 23): API, worker, access control
+
+- Visual pass with the third-party taste-skill (installed for the agent only, not in this repo; its
+  scripts were reviewed first, and its font advice was not taken because SIL OFL is not on the
+  licence allowlist). The app now sits on a tinted ground with the work on a raised sheet (new
+  `ground` token, `shadow-sheet`, `radius-sheet`); the palette moved to indigo thread on cool
+  linen, with contrast tested on every ground. The rail has one-colour icons and a workspace tile;
+  page headers are compact with an icon and context; the record page has a side pane for stages and
+  history (stages, fields, history on phones); the start page offers "Describe your business" or
+  "Add an object yourself"; sign-in sits on a sheet. Options carry a mark from metadata colour: ring
+  where a flow starts, dot on the way, square where it ends; a named tone (settled, attention,
+  refused, thread) wins, so no business meaning is guessed. Kanban lanes and grid headers are tinted.
+  shadcn files untouched. Checked in Chrome at desktop, phone and dark.
 
 - WP-26: AI composer (ADR 0016). AI gateway per workspace (provider, model, key in a connection,
   usage and monthly budget). Describe a system, answer a few questions, edit the blueprint the AI

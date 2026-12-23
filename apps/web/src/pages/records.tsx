@@ -1,6 +1,6 @@
 import { Button, SimpleDialog, useToast } from '@ew/ui/components';
 import { useInfiniteQuery, useQueries } from '@tanstack/react-query';
-import { Plus } from 'lucide-react';
+import { Plus, Table2 } from 'lucide-react';
 import { useState, type ReactElement } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router';
 import { describeError } from '../api/client';
@@ -113,9 +113,10 @@ function ObjectRecords({ object }: { object: string }): ReactElement {
     }
   };
   return (
-    <div className="flex h-dvh flex-col md:h-dvh">
+    <div className="flex min-h-0 flex-1 flex-col">
       <PageHeader
         title={o?.props.labelPlural}
+        icon={Table2}
         description={o?.props.description}
         actions={
           canCreate ? (

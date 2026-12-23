@@ -1,4 +1,5 @@
 import { Spinner } from '@ew/ui/components';
+import type { LucideIcon } from 'lucide-react';
 import type { ReactElement, ReactNode } from 'react';
 import { describeError } from '../api/client';
 
@@ -7,16 +8,30 @@ export function PageHeader({
   title,
   description,
   actions,
+  icon: Icon,
+  context,
 }: {
   title: ReactNode;
   description?: ReactNode;
   actions?: ReactNode;
+  /** A one-colour icon for what the page holds. */
+  icon?: LucideIcon;
+  /** Where the page sits, such as the object a record belongs to. */
+  context?: ReactNode;
 }): ReactElement {
   return (
-    <header className="flex flex-wrap items-end justify-between gap-3 border-b border-rule px-6 pb-4 pt-6">
-      <div className="min-w-0">
-        <h1 className="truncate text-xl font-semibold text-ink">{title}</h1>
-        {description !== undefined ? <p className="mt-1 max-w-prose text-ink-muted">{description}</p> : null}
+    <header className="flex shrink-0 flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-rule px-5 py-3">
+      <div className="flex min-w-0 items-center gap-3">
+        {Icon !== undefined ? (
+          <span aria-hidden className="grid size-8 shrink-0 place-items-center rounded-control bg-thread-soft text-thread">
+            <Icon className="size-4" strokeWidth={1.75} />
+          </span>
+        ) : null}
+        <div className="min-w-0">
+          {context !== undefined ? <p className="truncate text-xs text-ink-muted">{context}</p> : null}
+          <h1 className="truncate text-lg font-semibold leading-tight text-ink">{title}</h1>
+          {description !== undefined ? <p className="truncate text-sm text-ink-muted">{description}</p> : null}
+        </div>
       </div>
       {actions !== undefined ? <div className="flex items-center gap-2">{actions}</div> : null}
     </header>
@@ -44,8 +59,8 @@ export function Loading({ label }: { label?: string }): ReactElement {
 export function Section({ title, children, actions }: { title: string; children: ReactNode; actions?: ReactNode }): ReactElement {
   return (
     <section className="flex flex-col gap-3">
-      <div className="flex items-center justify-between gap-2 border-b border-rule pb-1.5">
-        <h2 className="text-md font-medium text-ink">{title}</h2>
+      <div className="flex items-center justify-between gap-2 border-b border-rule pb-2">
+        <h2 className="text-md font-semibold text-ink">{title}</h2>
         {actions}
       </div>
       {children}

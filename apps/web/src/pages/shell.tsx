@@ -1,6 +1,6 @@
 import { Button, type CommandMenuItem, CommandMenu, Kbd, SimpleDialog, useCommandShortcut } from '@ew/ui/components';
 import { useQuery } from '@tanstack/react-query';
-import { Menu as MenuIcon, Search } from 'lucide-react';
+import { Inbox, Menu as MenuIcon, Search, Settings, Shapes, Sparkles, Table2, Workflow, type LucideIcon } from 'lucide-react';
 import { useMemo, useState, type ReactElement } from 'react';
 import { NavLink, Navigate, Outlet, useLocation, useNavigate, useParams } from 'react-router';
 import { useSession } from '../app/session';
@@ -58,18 +58,19 @@ export function WorkspaceShell(): ReactElement {
 interface NavItem {
   readonly to: string;
   readonly label: string;
+  readonly icon: LucideIcon;
 }
 
 function useNav(): { group: string; items: NavItem[] }[] {
   const { id, meta, can } = useWorkspace();
   const base = `/w/${id}`;
   return [
-    { group: 'Records', items: meta.objects().map((o) => ({ to: `${base}/o/${o.props.key}`, label: o.props.labelPlural })) },
+    { group: 'Records', items: meta.objects().map((o) => ({ to: `${base}/o/${o.props.key}`, label: o.props.labelPlural, icon: Table2 })) },
     {
       group: 'Work',
       items: [
-        { to: `${base}/inbox`, label: 'Inbox' },
-        { to: `${base}/runs`, label: 'Workflow runs' },
+        { to: `${base}/inbox`, label: 'Inbox', icon: Inbox },
+        { to: `${base}/runs`, label: 'Workflow runs', icon: Workflow },
       ],
     },
     {
@@ -77,14 +78,19 @@ function useNav(): { group: string; items: NavItem[] }[] {
       items: [
         ...(can('manageMetadata')
           ? [
-              { to: `${base}/builder`, label: 'Builder' },
-              { to: `${base}/compose`, label: 'Build with AI' },
+              { to: `${base}/builder`, label: 'Builder', icon: Shapes },
+              { to: `${base}/compose`, label: 'Build with AI', icon: Sparkles },
             ]
           : []),
-        { to: `${base}/settings`, label: 'Settings' },
+        { to: `${base}/settings`, label: 'Settings', icon: Settings },
       ],
     },
   ];
+}
+
+/** The first letter of the workspace's name, for its tile. */
+function initial(name: string): string {
+  return (name.trim()[0] ?? 'W').toUpperCase();
 }
 
 function Frame(): ReactElement {
@@ -114,22 +120,23 @@ function Frame(): ReactElement {
   }, [nav, meta, access, id, navigate, end]);
 
   const links = (onPick?: () => void): ReactElement => (
-    <nav aria-label="Workspace" className="flex flex-col gap-5">
+    <nav aria-label="Workspace" className="flex flex-col gap-4">
       {nav.map((g) =>
         g.items.length === 0 ? null : (
           <div key={g.group}>
-            <p className="px-2 pb-1 text-xs text-ink-faint">{g.group}</p>
-            <ul>
+            <p className="px-2 pb-1 text-xs font-medium text-ink-faint">{g.group}</p>
+            <ul className="flex flex-col gap-px">
               {g.items.map((i) => (
                 <li key={i.to}>
                   <NavLink
                     to={i.to}
                     {...(onPick !== undefined ? { onClick: onPick } : {})}
                     className={({ isActive }) =>
-                      `relative flex h-8 items-center rounded-control px-2 ${isActive ? 'bg-thread-soft font-medium text-ink before:absolute before:inset-y-1.5 before:-left-3 before:w-0.5 before:bg-thread' : 'text-ink-muted hover:bg-sunken hover:text-ink'}`
+                      `flex h-8 items-center gap-2.5 rounded-control px-2 transition-colors ${isActive ? 'bg-surface font-medium text-ink shadow-sheet [&>svg]:text-thread' : 'text-ink-muted hover:bg-surface/60 hover:text-ink'}`
                     }
                   >
-                    {i.label}
+                    <i.icon aria-hidden className="size-4 shrink-0" strokeWidth={1.75} />
+                    <span className="truncate">{i.label}</span>
                   </NavLink>
                 </li>
               ))}
@@ -141,27 +148,32 @@ function Frame(): ReactElement {
   );
 
   return (
-    <div className="flex min-h-dvh bg-paper text-ink">
-      <aside className="sticky top-0 hidden h-dvh w-60 shrink-0 flex-col gap-5 overflow-y-auto border-r border-rule bg-surface px-3 py-4 md:flex">
-        <p className="truncate px-2 font-semibold text-ink">
-          <span aria-hidden className="mr-2 inline-block size-2 rounded-full bg-thread align-middle" />
-          {settings.name}
-        </p>
+    <div className="flex h-dvh bg-ground text-ink md:p-2 md:pl-0">
+      <aside className="hidden w-60 shrink-0 flex-col gap-4 overflow-y-auto px-3 py-2 md:flex">
+        <div className="flex items-center gap-2.5 px-1 py-1.5">
+          <span
+            aria-hidden
+            className="grid size-7 shrink-0 place-items-center rounded-control bg-thread text-sm font-semibold text-thread-ink"
+          >
+            {initial(settings.name)}
+          </span>
+          <p className="truncate font-semibold text-ink">{settings.name}</p>
+        </div>
         <button
           type="button"
           onClick={() => {
             setFinding(true);
           }}
-          className="flex h-8 items-center gap-2 rounded-control border border-rule-strong bg-paper px-2 text-ink-muted hover:text-ink"
+          className="flex h-8 items-center gap-2 rounded-control bg-surface/70 px-2 text-ink-muted shadow-sheet hover:bg-surface hover:text-ink"
         >
-          <Search className="size-4" aria-hidden />
+          <Search className="size-4" aria-hidden strokeWidth={1.75} />
           <span className="flex-1 text-left">Find</span>
           <Kbd>Ctrl K</Kbd>
         </button>
         {links()}
       </aside>
-      <div className="flex min-w-0 flex-1 flex-col">
-        <div className="flex h-12 items-center gap-2 border-b border-rule bg-surface px-3 md:hidden">
+      <div className="flex min-w-0 flex-1 flex-col overflow-hidden bg-paper md:rounded-sheet md:shadow-sheet">
+        <div className="flex h-12 shrink-0 items-center gap-2 border-b border-rule px-3 md:hidden">
           <Button
             variant="ghost"
             size="icon"
@@ -184,7 +196,7 @@ function Frame(): ReactElement {
             <Search aria-hidden />
           </Button>
         </div>
-        <main className="min-w-0 flex-1" data-metadata-version={meta.version}>
+        <main className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto" data-metadata-version={meta.version}>
           <Outlet />
         </main>
       </div>
@@ -200,37 +212,90 @@ function Frame(): ReactElement {
 
 /** The workspace's start page: where to go next. */
 export function WorkspaceHome(): ReactElement {
-  const { id, meta, can } = useWorkspace();
+  const { id, meta, can, settings } = useWorkspace();
   const objects = meta.objects();
+  const base = `/w/${id}`;
   return (
-    <div className="px-6 py-6">
-      <h1 className="text-xl font-semibold">Start here</h1>
+    <div className="mx-auto flex w-full max-w-4xl flex-col gap-8 px-6 py-10">
+      <div>
+        <h1 className="text-2xl font-semibold tracking-tight">{settings.name}</h1>
+        <p className="mt-1 text-ink-muted">
+          {objects.length === 0
+            ? 'Nothing is kept here yet. Start by deciding what this workspace keeps.'
+            : 'What this workspace keeps. Open one to see its records.'}
+        </p>
+      </div>
       {objects.length === 0 ? (
-        <div className="mt-4 max-w-prose text-ink-muted">
-          <p>
-            This workspace has no records yet because it has no objects. Objects are the kinds of things you keep: customers, orders,
-            properties, anything.
-          </p>
-          {can('manageMetadata') ? (
-            <Button asChild className="mt-4">
-              <NavLink to={`/w/${id}/builder`}>Add an object</NavLink>
-            </Button>
-          ) : (
-            <p className="mt-2">Ask someone who manages the workspace to add one, or to install a module.</p>
-          )}
-        </div>
+        can('manageMetadata') ? (
+          <div className="grid gap-3 sm:grid-cols-2">
+            <StartPath
+              to={`${base}/compose`}
+              icon={Sparkles}
+              title="Describe your business"
+              text="Say what you do and how work moves. You get a design to change, tested before anything is built."
+              main
+            />
+            <StartPath
+              to={`${base}/builder`}
+              icon={Shapes}
+              title="Add an object yourself"
+              text="Objects are the kinds of things you keep: customers, orders, properties, anything."
+            />
+          </div>
+        ) : (
+          <p className="text-ink-muted">Ask someone who manages the workspace to add an object, or to install a module.</p>
+        )
       ) : (
-        <ul className="mt-4 grid max-w-3xl gap-x-8 sm:grid-cols-2">
+        <ul className="divide-y divide-rule overflow-hidden rounded-sheet border border-rule bg-surface">
           {objects.map((o) => (
-            <li key={o.id} className="border-b border-rule py-2.5">
-              <NavLink className="font-medium text-ink hover:underline" to={`/w/${id}/o/${o.props.key}`}>
-                {o.props.labelPlural}
+            <li key={o.id}>
+              <NavLink to={`${base}/o/${o.props.key}`} className="flex items-center gap-3 px-4 py-3 hover:bg-sunken">
+                <span aria-hidden className="grid size-8 shrink-0 place-items-center rounded-control bg-thread-soft text-thread">
+                  <Table2 className="size-4" strokeWidth={1.75} />
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block font-medium text-ink">{o.props.labelPlural}</span>
+                  {o.props.description !== undefined ? (
+                    <span className="block truncate text-sm text-ink-muted">{o.props.description}</span>
+                  ) : null}
+                </span>
               </NavLink>
-              {o.props.description !== undefined ? <p className="text-sm text-ink-muted">{o.props.description}</p> : null}
             </li>
           ))}
         </ul>
       )}
     </div>
+  );
+}
+
+function StartPath({
+  to,
+  icon: Icon,
+  title,
+  text,
+  main,
+}: {
+  to: string;
+  icon: LucideIcon;
+  title: string;
+  text: string;
+  main?: boolean;
+}): ReactElement {
+  return (
+    <NavLink
+      to={to}
+      className={`flex flex-col gap-3 rounded-sheet border p-5 transition-colors ${main === true ? 'border-thread/30 bg-thread-soft hover:border-thread/60' : 'border-rule bg-surface hover:border-rule-strong'}`}
+    >
+      <span
+        aria-hidden
+        className={`grid size-9 place-items-center rounded-control ${main === true ? 'bg-thread text-thread-ink' : 'bg-sunken text-ink-muted'}`}
+      >
+        <Icon className="size-4.5" strokeWidth={1.75} />
+      </span>
+      <span>
+        <span className="block font-semibold text-ink">{title}</span>
+        <span className="mt-1 block text-sm text-ink-muted">{text}</span>
+      </span>
+    </NavLink>
   );
 }
