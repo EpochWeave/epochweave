@@ -153,11 +153,12 @@ export async function createPlatform(params: PlatformParams): Promise<Platform> 
       (await rulesOf(ctx.tenantId)).transition(m.object.key, m.fields, r.values, event, (roles) => ctx.access.holdsAnyRole(roles), field),
   };
 
+  const code = await CodeRunner.create();
   // Workflows run commands through the same bus as everyone else, as the person who caused them.
   const workflows = new WorkflowEngine({
     db,
     execute,
-    code: await CodeRunner.create(),
+    code,
     extension: (ctx, ref, input) => extensions.step(ctx, ref, input),
     access: (tenantId, actor) => access.for(tenantId, actor),
     components: async (tenantId) => (await workspace(tenantId)).components,
@@ -190,6 +191,7 @@ export async function createPlatform(params: PlatformParams): Promise<Platform> 
     workspace,
     close: async () => {
       await extensionDeps.host.close();
+      await code.close();
       await db.close();
     },
   };

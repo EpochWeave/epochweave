@@ -32,7 +32,10 @@ other tenants' data.
    validate.
 5. **Workflow code steps run JavaScript in QuickJS compiled to WebAssembly**
    (`quickjs-emscripten-core`, MIT): no build step for workspaces; memory limit, interrupt at the
-   deadline, no platform globals. Declared outputs are type-checked and usable in formulas.
+   deadline, no platform globals. QuickJS checks the deadline only between operations (a test
+   overran it by seconds on a slow machine), so code runs in a worker thread that is terminated
+   250 ms past the deadline: the deadline is hard. Declared outputs are type-checked and usable in
+   formulas.
 
 ## Consequences
 

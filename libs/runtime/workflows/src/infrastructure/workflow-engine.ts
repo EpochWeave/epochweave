@@ -38,7 +38,7 @@ export interface WorkflowEngineDeps {
   readonly engine: Engine;
   readonly clock?: Clock;
   /** Runs code steps (sandboxed JavaScript). Without it code steps fail. */
-  readonly code?: { run(source: string, input: unknown, limits: { timeoutMs: number }): unknown };
+  readonly code?: { run(source: string, input: unknown, limits: { timeoutMs: number }): Promise<unknown> };
   /** Runs extension steps of installed modules. Without it extension steps fail. */
   readonly extension?: (ctx: CommandContext, ref: string, input: unknown) => Promise<unknown>;
 }
@@ -905,7 +905,7 @@ class Execution {
         if (step.type === 'code') {
           const runner = this.w.internals.code;
           if (!runner) throw new DomainError('NOT_CONFIGURED', 'Code steps are not set up on this server');
-          raw = runner.run(st['source'] as string, input, { timeoutMs: (st['timeoutMs'] as number | undefined) ?? 1000 });
+          raw = await runner.run(st['source'] as string, input, { timeoutMs: (st['timeoutMs'] as number | undefined) ?? 1000 });
         } else {
           const ext = this.w.internals.extension;
           if (!ext) throw new DomainError('NOT_CONFIGURED', 'Extension steps are not set up on this server');
