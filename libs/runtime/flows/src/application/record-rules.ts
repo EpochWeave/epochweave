@@ -37,11 +37,19 @@ export type RoleCheck = (roles: readonly string[]) => Promise<boolean>;
 
 type Values = Readonly<Record<string, unknown>>;
 
+/**
+ * Linked records the caller loaded for rules that read them, by link field: the record's id and
+ * values, or null when the link is empty or the caller may not read it.
+ */
+export type LinkedRecords = Readonly<Record<string, (Values & { readonly id: string }) | null>>;
+
 interface RecordModel {
   readonly id: string;
   readonly props: ModelProps;
   readonly definition: ModelDefinition;
   readonly inputs: readonly string[];
+  /** Inputs that are a linked record (a link field read as { record: {...} }), with the types of its fields. */
+  readonly linked: ReadonlyMap<string, Readonly<Record<string, unknown>>>;
 }
 
 /**
@@ -72,6 +80,16 @@ export class RecordRules {
           props: p.data,
           definition: { ...(p.data.outputs ? { outputs: p.data.outputs } : {}), elements },
           inputs: elements.filter((e) => e.kind === 'input').map((e) => e.name),
+          linked: new Map(
+            elements
+              .filter((e) => e.kind === 'input')
+              .flatMap((e) => {
+                const t = (e as { type?: unknown }).type;
+                return t !== null && typeof t === 'object' && 'record' in t
+                  ? [[e.name, (t as { record: Record<string, unknown> }).record] as const]
+                  : [];
+              }),
+          ),
         });
       }
     }
@@ -81,8 +99,20 @@ export class RecordRules {
     return this.flows.get(object) ?? [];
   }
 
+  /** The link fields whose records the rules of an object read; callers load them (LinkedRecords). */
+  linkedFields(object: string): string[] {
+    const guards = new Set(
+      this.flowsOf(object).flatMap((f) =>
+        [...f.states.values()].flatMap((s) => s.transitions.flatMap((t) => (t.guard !== undefined ? [t.guard] : []))),
+      ),
+    );
+    const names = new Set<string>();
+    for (const m of this.models.values()) if (m.props.object === object || guards.has(m.id)) for (const k of m.linked.keys()) names.add(k);
+    return [...names];
+  }
+
   /** New records start in each flow's initial state; nobody picks another one. Then save rules run. */
-  prepareCreate(object: string, fields: readonly FieldProps[], values: Values): Record<string, unknown> {
+  prepareCreate(object: string, fields: readonly FieldProps[], values: Values, linked?: LinkedRecords): Record<string, unknown> {
     const out: Record<string, unknown> = { ...values };
     for (const f of this.flowsOf(object)) {
       const given = values[f.field];
@@ -92,27 +122,33 @@ export class RecordRules {
         });
       out[f.field] = f.initial;
     }
-    this.assertValid(object, fields, out, 'save');
+    this.assertValid(object, fields, out, 'save', linked);
     return out;
   }
 
   /** Status fields change only through transitions. Save rules run on the record as it would be. */
-  checkUpdate(object: string, fields: readonly FieldProps[], current: Values, changes: Values): void {
+  checkUpdate(object: string, fields: readonly FieldProps[], current: Values, changes: Values, linked?: LinkedRecords): void {
     for (const f of this.flowsOf(object)) {
       if (f.field in changes && changes[f.field] !== current[f.field])
         throw new DomainError('VALIDATION_FAILED', `Change "${f.field}" with a transition of ${f.name}, not by editing it`, {
           field: f.field,
         });
     }
-    this.assertValid(object, fields, { ...current, ...changes }, 'save');
+    this.assertValid(object, fields, { ...current, ...changes }, 'save', linked);
   }
 
   /** The transitions out of the record's current states, each with whether the caller may make it. */
-  async options(object: string, fields: readonly FieldProps[], values: Values, holds: RoleCheck): Promise<TransitionOption[]> {
+  async options(
+    object: string,
+    fields: readonly FieldProps[],
+    values: Values,
+    holds: RoleCheck,
+    linked?: LinkedRecords,
+  ): Promise<TransitionOption[]> {
     const out: TransitionOption[] = [];
     for (const f of this.flowsOf(object)) {
       for (const t of transitionsFrom(f, values[f.field] as string | null | undefined)) {
-        const reasons = await this.reasonsAgainst(object, fields, values, f, t, holds);
+        const reasons = await this.reasonsAgainst(object, fields, values, f, t, holds, linked);
         out.push({
           field: f.field,
           event: t.event,
@@ -135,6 +171,7 @@ export class RecordRules {
     event: string,
     holds: RoleCheck,
     field?: string,
+    linked?: LinkedRecords,
   ): Promise<TransitionResult> {
     const candidates = this.flowsOf(object).filter((f) => field === undefined || f.field === field);
     if (candidates.length === 0)
@@ -156,7 +193,7 @@ export class RecordRules {
       throw new DomainError('VALIDATION_FAILED', `"${event}" exists in several flows of ${object}; say which field`, { event });
     if (hit.t.roles && !(await holds(hit.t.roles)))
       throw new DomainError('FORBIDDEN', `Only ${hit.t.roles.join(', ')} can ${hit.t.label ?? event}`, { roles: [...hit.t.roles] });
-    const failures = this.transitionFailures(object, fields, values, hit.f, hit.t);
+    const failures = this.transitionFailures(object, fields, values, hit.f, hit.t, linked);
     if (failures.length > 0) throw rulesFailed(failures);
     return { field: hit.f.field, event, from: hit.t.from, to: hit.t.target };
   }
@@ -168,19 +205,27 @@ export class RecordRules {
     f: Flow,
     t: Transition,
     holds: RoleCheck,
+    linked?: LinkedRecords,
   ): Promise<string[]> {
     if (t.roles && !(await holds(t.roles))) return [`Only ${t.roles.join(', ')} can do this`];
-    return this.transitionFailures(object, fields, values, f, t).map((x) => x.message);
+    return this.transitionFailures(object, fields, values, f, t, linked).map((x) => x.message);
   }
 
   /** The guard and the object's transition rules, run on the record as it will be after the move. */
-  private transitionFailures(object: string, fields: readonly FieldProps[], values: Values, f: Flow, t: Transition): RuleFailure[] {
+  private transitionFailures(
+    object: string,
+    fields: readonly FieldProps[],
+    values: Values,
+    f: Flow,
+    t: Transition,
+    linked?: LinkedRecords,
+  ): RuleFailure[] {
     const after = { ...values, [f.field]: t.target };
     const ids = new Set(this.rulesFor(object, 'transition').map((m) => m.id));
     if (t.guard !== undefined) ids.add(t.guard);
     return [...ids].flatMap((id) => {
       const m = this.models.get(id);
-      return m ? this.run(m, fields, after) : [{ model: id, message: `The rule ${id} is missing` }];
+      return m ? this.run(m, fields, after, linked) : [{ model: id, message: `The rule ${id} is missing` }];
     });
   }
 
@@ -198,19 +243,27 @@ export class RecordRules {
     );
   }
 
-  private assertValid(object: string, fields: readonly FieldProps[], values: Values, on: 'save'): void {
-    const failures = this.rulesFor(object, on).flatMap((m) => this.run(m, fields, values));
+  private assertValid(object: string, fields: readonly FieldProps[], values: Values, on: 'save', linked?: LinkedRecords): void {
+    const failures = this.rulesFor(object, on).flatMap((m) => this.run(m, fields, values, linked));
     if (failures.length > 0) throw rulesFailed(failures);
   }
 
   /** Run one model on record values; every failed check is a failure. */
-  private run(m: RecordModel, fields: readonly FieldProps[], values: Values): RuleFailure[] {
+  private run(m: RecordModel, fields: readonly FieldProps[], values: Values, linked?: LinkedRecords): RuleFailure[] {
     const input: Record<string, ValueJson> = {};
-    for (const name of m.inputs)
+    for (const name of m.inputs) {
+      const types = m.linked.get(name);
+      if (types !== undefined) {
+        // A linked record: its fields as the model asks for them; empty when not loaded or not linked.
+        const rec = values[name] === undefined || values[name] === null ? null : (linked?.[name] ?? null);
+        input[name] = rec === null ? null : Object.fromEntries(Object.entries(types).map(([k, t]) => [k, bySpec(t, rec[k])]));
+        continue;
+      }
       input[name] = toEngine(
         fields.find((f) => f.key === name),
         values[name],
       );
+    }
     try {
       const r = this.engine.evaluate(m.definition, input, { asOf: this.clock.now().toISOString().slice(0, 10), allChecks: true });
       return (r.failedChecks ?? []).map((d) => ({
@@ -230,6 +283,13 @@ export class RecordRules {
 function toEngine(field: FieldProps | undefined, v: unknown): ValueJson {
   if (v === undefined || v === null || field === undefined) return null;
   if ((field.type === 'integer' || field.type === 'decimal') && typeof v === 'number') return String(v);
+  return v as ValueJson;
+}
+
+/** A value of a linked record in the engine's conventions, by the type the model declares. */
+function bySpec(t: unknown, v: unknown): ValueJson {
+  if (v === undefined || v === null) return null;
+  if (t === 'number' && typeof v === 'number') return String(v);
   return v as ValueJson;
 }
 

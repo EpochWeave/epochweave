@@ -297,6 +297,7 @@ function ObjectEditor({
   onChange,
   onRemove,
   objectNames,
+  allObjects,
 }: {
   object: BlueprintObject;
   match: Match | undefined;
@@ -305,6 +306,7 @@ function ObjectEditor({
   onChange: (o: BlueprintObject) => void;
   onRemove: () => void;
   objectNames: readonly string[];
+  allObjects: readonly BlueprintObject[];
 }): ReactElement {
   const decisionOptions = [
     { value: 'create', label: `Create ${object.plural || 'a new object'}` },
@@ -410,7 +412,7 @@ function ObjectEditor({
           ) : null}
         </div>
       </div>
-      <RulesEditor object={object} onChange={onChange} />
+      <RulesEditor object={object} objects={allObjects} onChange={onChange} />
     </section>
   );
 }
@@ -439,6 +441,7 @@ export function BlueprintEditor({
           key={i}
           object={o}
           objectNames={objectNames}
+          allObjects={blueprint.objects}
           match={matches.find((m) => m.name === o.name)}
           decision={decisions[o.name] ?? { action: 'create' }}
           onDecision={(d) => {

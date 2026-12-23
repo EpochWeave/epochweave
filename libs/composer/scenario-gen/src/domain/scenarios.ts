@@ -283,7 +283,7 @@ function prepare(
   names = { next: 1 },
 ): { steps: ScenarioStep[]; values: Record<string, unknown> } | undefined {
   const o = compiled.objects.find((x) => x.key === key);
-  if (!o || trail.includes(key)) return undefined;
+  if (!o || trail.includes(key) || readsLinked(o)) return undefined;
   const keys = new Set([...filledOnCreate(o)].filter((k) => k !== skip));
   const values = solve(o, [...keys], saveConditions(o, keys));
   const linked = fillValues(
@@ -325,6 +325,11 @@ function fieldOf(o: CompiledObject, key: string): Field | undefined {
 
 function fieldsOf(c: CompiledCondition): string[] {
   return c.is === 'empty' ? [] : [c.field, ...(c.otherField !== undefined ? [c.otherField] : [])];
+}
+
+/** Whether the object's rules read linked records: sample values cannot be chosen for those. */
+function readsLinked(o: CompiledObject): boolean {
+  return o.rules.some((r) => [...r.conditions, ...(r.when ?? [])].some((c) => c.field.includes('.') || (c.otherField ?? '').includes('.')));
 }
 
 /** The fields a generated record fills on creation: required ones, and those a save rule wants filled. */

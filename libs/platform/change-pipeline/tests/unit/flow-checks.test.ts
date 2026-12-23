@@ -77,4 +77,29 @@ describe('flow checks', () => {
       'MODEL_INVALID: model:t.bad: input "meta" reads a json field, so its type must be unsupported (json fields cannot be inputs)',
     ]);
   });
+
+  it('record models may read a link as the linked record, with its fields and types', () => {
+    const linked = [
+      c('object:t.vendor', 'object', { key: 't.vendor', labelSingular: 'Vendor', labelPlural: 'Vendors' }),
+      c('field:t.vendor.limit', 'field', { object: 't.vendor', key: 'limit', type: 'money', label: 'Limit' }),
+      c('field:t.req.vendor', 'field', { object: 't.req', key: 'vendor', type: 'relation', label: 'Vendor', target: 't.vendor' }),
+    ];
+    const good = c('model:t.good', 'model', {
+      name: 'Good',
+      object: 't.req',
+      purpose: 'validation',
+      elements: [{ id: '1', kind: 'input', name: 'vendor', type: { record: { id: 'text', limit: 'money' } } }],
+    });
+    expect(recordModelIssues(new Map([...base, ...linked, good]))).toEqual([]);
+    const bad = c('model:t.bad', 'model', {
+      name: 'Bad',
+      object: 't.req',
+      purpose: 'validation',
+      elements: [{ id: '1', kind: 'input', name: 'vendor', type: { record: { id: 'text', limit: 'number', ghost: 'text' } } }],
+    });
+    expect(codes(recordModelIssues(new Map([...base, ...linked, bad])))).toEqual([
+      'MODEL_INVALID: model:t.bad: input "vendor" reads "limit" of the linked record, so its type must be "money"',
+      'MODEL_INVALID: model:t.bad: input "vendor" reads "ghost", which is not a field of t.vendor',
+    ]);
+  });
 });

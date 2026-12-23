@@ -65,6 +65,10 @@ CI runs a Postgres service for the integration tests.
   End to end in the API test: the preview runs the rules, and the built system refuses signing
   without a deposit and a zero rent with the rules' messages. Rules across records (overlaps,
   credit limits, stock) need related records in validation models: next platform step.
+  Rules read linked records too ("Customer.Credit limit", "Matter.Status", one link deep): the
+  record rules runner gets them from the caller (LinkedRecords), the platform loads them with the
+  caller's read access, the scenario runner from its records, and the pipeline checks the linked
+  fields and types. Prompt 2026-12-23.5; the editor offers linked fields.
   Full eval run with rules: 90% built, 97.6% concepts, 100% flows, 98.9% tests (the new baseline).
   Fixes it found: rule guards are on: manual (on: transition runs them on every move); the
   scenario runner gives rules the linked record's id, not the scenario's name for it; links compare
@@ -200,7 +204,7 @@ CI runs a Postgres service for the integration tests.
 
 ## Next (in order)
 
-1. Composer follow-ups: related records in rules (credit limits, overlaps, stock); scenario editing in the UI, workflows in
+1. Composer follow-ups: rules over many records (overlaps, stock, totals); scenario editing in the UI, workflows in
    tests (needs sandbox workspaces, WP-06), AI chat and agents on the same gateway. Web app follow-ups: flow, workflow and model editors,
    calendar view, OR filter groups, favourites, record page layouts, http-only cookie sessions
    (ADR 0015).

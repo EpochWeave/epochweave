@@ -5,5 +5,5 @@
 export { compileFlow, transitionsFrom, toXStateConfig } from './domain/flow';
 export type { Flow, Transition } from './domain/flow';
 export { RecordRules } from './application/record-rules';
-export type { RuleFailure, TransitionOption, TransitionResult, RoleCheck } from './application/record-rules';
+export type { RuleFailure, TransitionOption, TransitionResult, RoleCheck, LinkedRecords } from './application/record-rules';
 export { ScenarioRunner } from './application/scenario-runner';

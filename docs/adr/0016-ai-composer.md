@@ -46,8 +46,11 @@ not equal, more or less than a value or another field), checked on every save or
 Plain code compiles them into validation models (`model:<object>.saveRules`, and
 `model:<object>.<move>Rules` as that move's guard); neither the model nor people write formula
 text. On save a comparison waits until its fields are filled; before a move an empty field fails
-it. Rules that need other records (overlaps, credit limits, stock) are not expressible yet; the
-composer names them as rules to add later. Generated tests choose sample values that pass simple
+it. A condition may read a field or the stage of a record a link points to ("Customer.Credit
+limit", "Matter.Status"), one link deep: the model reads the link as a record, and the platform
+loads it with the caller's access (a record the person may not read is empty to the rule), so
+rules never reveal more than the person could open. Rules over many records (overlaps, stock,
+totals) are not expressible yet; the composer names them as rules to add later. Generated tests choose sample values that pass simple
 rules and skip what such values cannot pass.
 
 ## Evaluation

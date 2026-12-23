@@ -338,4 +338,67 @@ describe('compileBlueprint', () => {
       [{ field: 'fee', is: 'greaterOrEqual', value: 5000, currency: 'KES' }],
     ]);
   });
+
+  it('reads fields and the stage of linked records, and the link itself by id', () => {
+    const firm = blueprintSchema.parse({
+      summary: 'Firm',
+      objects: [
+        {
+          name: 'Time entry',
+          plural: 'Time entries',
+          fields: [
+            { name: 'Hours', type: 'decimal', required: true },
+            { name: 'Matter', type: 'relation', linksTo: 'Matter', required: true },
+            { name: 'Partner', type: 'relation', linksTo: 'Person' },
+          ],
+          rules: [
+            {
+              name: 'Open matters only',
+              conditions: [{ field: 'Matter.Status', is: 'notEqual', value: 'Closed' }],
+              message: 'The matter is closed',
+            },
+            {
+              name: 'Within the budget',
+              conditions: [{ field: 'Hours', is: 'lessOrEqual', otherField: 'Matter.Hour budget' }],
+              message: 'Over budget',
+            },
+            { name: 'Not the lead', conditions: [{ field: 'Partner', is: 'notEqual', otherField: 'Matter' }], message: 'm' },
+            { name: 'Deep', conditions: [{ field: 'Matter.Client', is: 'filled' }], message: 'm' },
+          ],
+        },
+        {
+          name: 'Matter',
+          plural: 'Matters',
+          fields: [
+            { name: 'Title', type: 'text', required: true },
+            { name: 'Hour budget', type: 'decimal' },
+            { name: 'Client', type: 'relation', linksTo: 'Person' },
+          ],
+          statusFlow: {
+            name: 'Matter stages',
+            start: 'Open',
+            states: [{ name: 'Open' }, { name: 'Closed', final: true }],
+            moves: [{ name: 'Close', from: 'Open', to: 'Closed' }],
+          },
+        },
+        { name: 'Person', plural: 'People', fields: [{ name: 'Name', type: 'text', required: true }] },
+      ],
+    });
+    const c = compileBlueprint(firm, []);
+    expect(c.problems).toEqual([
+      'Time entry: rule "Not the lead": "Partner" and "Matter" are different kinds of value',
+      'Time entry: rule "Deep": a rule cannot follow a link from "Matter.Client" to another record',
+    ]);
+    const model = c.ops.find((o) => o.entry.id === 'model:custom.timeEntry.saveRules')?.entry as unknown as {
+      props: { elements: { name: string; type?: unknown; formula?: string }[] };
+    };
+    expect(model.props.elements.filter((e) => e.type !== undefined)).toEqual([
+      { id: 'in.matter', kind: 'input', name: 'matter', type: { record: { id: 'text', status: 'text', hourBudget: 'number' } } },
+      { id: 'in.hours', kind: 'input', name: 'hours', type: 'number' },
+    ]);
+    expect(model.props.elements.filter((e) => e.formula).map((e) => e.formula)).toEqual([
+      '(ISBLANK(matter.status) OR (matter.status <> "closed"))',
+      '(ISBLANK(hours) OR ISBLANK(matter.hourBudget) OR (hours <= matter.hourBudget))',
+    ]);
+  });
 });

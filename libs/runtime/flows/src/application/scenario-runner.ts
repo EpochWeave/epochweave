@@ -3,7 +3,7 @@ import { decodeValues, encodeValues, objectModels, type ObjectModel } from '@ew/
 import type { ResolvedComponent } from '@ew/platform/layering';
 import type { Scenario, ScenarioResult, ScenarioStep, ScenarioStepResult } from '@ew/shared/contracts';
 import { DomainError, systemClock, uuidv7, type Clock } from '@ew/shared/utils';
-import { RecordRules } from './record-rules';
+import { RecordRules, type LinkedRecords } from './record-rules';
 
 type Values = Record<string, unknown>;
 type Action = Extract<ScenarioStep, { do: 'create' | 'update' | 'transition' }>;
@@ -111,6 +111,17 @@ export class ScenarioRunner {
     return m;
   }
 
+  /** The scenario's records that the object's rules read through link fields. */
+  private linkedFor(records: Map<string, Rec>, object: string, values: Values): LinkedRecords {
+    const out: Record<string, (Values & { id: string }) | null> = {};
+    for (const k of this.rules.linkedFields(object)) {
+      const id = values[k];
+      const hit = typeof id === 'string' ? [...records.values()].find((x) => x.id === id) : undefined;
+      out[k] = hit ? { ...hit.values, id: hit.id } : null;
+    }
+    return out;
+  }
+
   /** Values with { $ref } replaced by the ids of the scenario's records. */
   private resolveRefs(records: Map<string, Rec>, values: Values): Values {
     const resolved: Values = {};
@@ -133,7 +144,8 @@ export class ScenarioRunner {
     if (a.do === 'create') {
       const m = this.model(a.object);
       // Links name records of the scenario; rules see their ids, as they do on a real save.
-      const prepared = this.rules.prepareCreate(a.object, m.fields, this.resolveRefs(records, a.values));
+      const given = this.resolveRefs(records, a.values);
+      const prepared = this.rules.prepareCreate(a.object, m.fields, given, this.linkedFor(records, a.object, given));
       const values = this.normalize(records, m, prepared, false);
       records.set(a.as, { id: uuidv7(), object: a.object, values });
       return;
@@ -142,11 +154,19 @@ export class ScenarioRunner {
     const m = this.model(r.object);
     if (a.do === 'update') {
       const changes = this.normalize(records, m, a.values, true);
-      this.rules.checkUpdate(r.object, m.fields, r.values, changes);
+      this.rules.checkUpdate(r.object, m.fields, r.values, changes, this.linkedFor(records, r.object, { ...r.values, ...changes }));
       r.values = { ...r.values, ...changes };
       return;
     }
-    const t = await this.rules.transition(r.object, m.fields, r.values, a.event, () => Promise.resolve(true), a.field);
+    const t = await this.rules.transition(
+      r.object,
+      m.fields,
+      r.values,
+      a.event,
+      () => Promise.resolve(true),
+      a.field,
+      this.linkedFor(records, r.object, r.values),
+    );
     r.values = { ...r.values, [t.field]: t.to };
   }
 }

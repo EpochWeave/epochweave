@@ -17,6 +17,7 @@ import {
   viewCommands,
   aiCommands,
   type AnyCommand,
+  type CommandContext,
   type MetadataPipeline,
   type RecordRulesPort,
 } from '@ew/platform/commands';
@@ -35,7 +36,7 @@ import { resolveLayers } from '@ew/platform/layering';
 import { PLATFORM_MIGRATIONS, TenantDatabase, WorkspaceSettingsStore } from '@ew/platform/tenancy';
 import type { SecretBox } from '@ew/platform/secrets';
 import { CONNECTIONS_MIGRATIONS, Connections, type HttpCall } from '@ew/platform/connections';
-import { RecordRules, ScenarioRunner } from '@ew/runtime/flows';
+import { RecordRules, ScenarioRunner, type LinkedRecords } from '@ew/runtime/flows';
 import { AI_MIGRATIONS, AiGateway, AiStore, type DirectModel } from '@ew/platform/ai-gateway';
 import { WORKFLOW_MIGRATIONS, WorkflowEngine, WorkflowTriggers } from '@ew/runtime/workflows';
 import { DirectoryModuleSource, registryModuleLayers } from '@ew/runtime/module-host';
@@ -203,11 +204,33 @@ export async function createPlatform(params: PlatformParams): Promise<Platform> 
 
   // The workspace's flows and validation models, for the record commands.
   const rulesOf = async (tenantId: string): Promise<RecordRules> => (await workspace(tenantId)).rules;
+  // Linked records the object's rules read, as the caller sees them: a record the caller may not
+  // read is empty to the rule, so rules never reveal more than the person could open.
+  const linkedFor = async (ctx: CommandContext, m: ObjectModel, values: Readonly<Record<string, unknown>>): Promise<LinkedRecords> => {
+    const view = await workspace(ctx.tenantId);
+    const out: Record<string, (Record<string, unknown> & { id: string }) | null> = {};
+    for (const k of view.rules.linkedFields(m.object.key)) {
+      const target = m.fields.find((f) => f.key === k)?.target;
+      const tm = target !== undefined ? view.models.get(target) : undefined;
+      const id = values[k];
+      out[k] = null;
+      if (!tm || typeof id !== 'string') continue;
+      const r = await repo.get({ tenantId: ctx.tenantId, actor: ctx.actor }, tm, id);
+      if (!r) continue;
+      try {
+        await ctx.access.assertRecord(tm.object.key, r, 'read');
+        out[k] = { ...r.values, id: r.id };
+      } catch {
+        // Not readable by this person: empty to the rule.
+      }
+    }
+    return out;
+  };
   const rulesPort: RecordRulesPort = {
     // Order on save: extensions prepare values, flows and validation models check, extensions validate.
     prepareCreate: async (ctx, m, values) => {
       const prepared = await extensions.prepare(ctx, m.object.key, 'create', values);
-      const out = (await rulesOf(ctx.tenantId)).prepareCreate(m.object.key, m.fields, prepared);
+      const out = (await rulesOf(ctx.tenantId)).prepareCreate(m.object.key, m.fields, prepared, await linkedFor(ctx, m, prepared));
       await extensions.validate(ctx, m.object.key, 'create', out);
       return out;
     },
@@ -215,14 +238,34 @@ export async function createPlatform(params: PlatformParams): Promise<Platform> 
       const merged = await extensions.prepare(ctx, m.object.key, 'update', { ...current.values, ...changes }, current.values);
       const next: Record<string, unknown> = { ...changes };
       for (const [k, v] of Object.entries(merged)) if (JSON.stringify(v) !== JSON.stringify(current.values[k])) next[k] = v;
-      (await rulesOf(ctx.tenantId)).checkUpdate(m.object.key, m.fields, current.values, next);
+      (await rulesOf(ctx.tenantId)).checkUpdate(
+        m.object.key,
+        m.fields,
+        current.values,
+        next,
+        await linkedFor(ctx, m, { ...current.values, ...next }),
+      );
       await extensions.validate(ctx, m.object.key, 'update', { ...current.values, ...next }, current.values);
       return next;
     },
     options: async (ctx, m, r) =>
-      (await rulesOf(ctx.tenantId)).options(m.object.key, m.fields, r.values, (roles) => ctx.access.holdsAnyRole(roles)),
+      (await rulesOf(ctx.tenantId)).options(
+        m.object.key,
+        m.fields,
+        r.values,
+        (roles) => ctx.access.holdsAnyRole(roles),
+        await linkedFor(ctx, m, r.values),
+      ),
     transition: async (ctx, m, r, event, field) =>
-      (await rulesOf(ctx.tenantId)).transition(m.object.key, m.fields, r.values, event, (roles) => ctx.access.holdsAnyRole(roles), field),
+      (await rulesOf(ctx.tenantId)).transition(
+        m.object.key,
+        m.fields,
+        r.values,
+        event,
+        (roles) => ctx.access.holdsAnyRole(roles),
+        field,
+        await linkedFor(ctx, m, r.values),
+      ),
   };
 
   const code = await CodeRunner.create();

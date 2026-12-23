@@ -124,6 +124,17 @@ export function destructiveChanges(diff: readonly ComponentChange[]): string[] {
   return diff.filter((d) => d.change === 'removed' && (d.type === 'object' || d.type === 'field')).map((d) => d.componentId);
 }
 
+function isRecordType(t: unknown): t is { record: Record<string, unknown> } {
+  return t !== null && typeof t === 'object' && 'record' in t && typeof (t).record === 'object';
+}
+
+/** The object a link field of an object points to. */
+function linkTarget(components: Components, object: string, key: string): string | undefined {
+  for (const c of components.values())
+    if (c.type === 'field' && c.props['object'] === object && c.props['key'] === key) return str(c.props['target']);
+  return undefined;
+}
+
 function fieldsOf(components: Components, object: string): Map<string, string> {
   const out = new Map<string, string>();
   for (const c of components.values()) {
@@ -220,7 +231,25 @@ export function recordModelIssues(components: Components): Issue[] {
           element: el['name'],
           message: `${c.id}: input "${el['name']}" is not a field of ${object}`,
         });
-      else if (need === undefined || stableStringify(need) !== stableStringify(el['type']))
+      else if (type === 'relation' && isRecordType(el['type'])) {
+        // A link read as the linked record: its id, and fields of the linked object by their types.
+        const target = linkTarget(components, object, el['name']);
+        const linked = target !== undefined ? fieldsOf(components, target) : new Map<string, string>();
+        for (const [k, t] of Object.entries(el['type'].record)) {
+          const want = k === 'id' ? 'text' : linked.has(k) ? FIELD_ENGINE_TYPE[linked.get(k) as FieldType] : undefined;
+          if (want === undefined || stableStringify(want) !== stableStringify(t))
+            out.push({
+              severity: 'error',
+              code: 'MODEL_INVALID',
+              componentId: c.id,
+              element: el['name'],
+              message:
+                want === undefined
+                  ? `${c.id}: input "${el['name']}" reads "${k}", which is not a field of ${target ?? 'the linked object'}`
+                  : `${c.id}: input "${el['name']}" reads "${k}" of the linked record, so its type must be ${stableStringify(want)}`,
+            });
+        }
+      } else if (need === undefined || stableStringify(need) !== stableStringify(el['type']))
         out.push({
           severity: 'error',
           code: 'MODEL_INVALID',

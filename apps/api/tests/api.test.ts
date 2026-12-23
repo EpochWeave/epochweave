@@ -731,6 +731,11 @@ describe('API', () => {
               message: 'Take the deposit before signing',
             },
             {
+              name: 'No blacklisted renters',
+              conditions: [{ field: 'Tenant.Blacklisted', is: 'notEqual', value: true }],
+              message: 'This renter cannot rent',
+            },
+            {
               name: 'Big deposits need a unit',
               when: [{ field: 'Deposit', is: 'greater', value: 200000 }],
               conditions: [{ field: 'Unit', is: 'filled' }],
@@ -744,6 +749,7 @@ describe('API', () => {
           fields: [
             { name: 'Full name', type: 'text', required: true },
             { name: 'Phone', type: 'phone' },
+            { name: 'Blacklisted', type: 'boolean' },
           ],
         },
       ],
@@ -759,6 +765,13 @@ describe('API', () => {
             { do: 'move', record: 'flat', move: 'Sign' },
             { do: 'move', record: 'flat', move: 'End' },
             { do: 'check', record: 'flat', field: 'Status', equals: 'Ended' },
+          ],
+        },
+        {
+          name: 'Blacklisted renters cannot rent',
+          steps: [
+            { do: 'create', object: 'Renter', as: 'zed', values: { 'Full name': 'Zed', Blacklisted: true } },
+            { do: 'cannotCreate', object: 'Rental', as: 'no', values: { Unit: '6D', 'Monthly rent': 50000, Tenant: 'zed' } },
           ],
         },
         {
@@ -791,7 +804,9 @@ describe('API', () => {
     expect(preview.report.ok).toBe(true);
     expect(preview.results.filter((r) => !r.ok)).toEqual([]);
     expect(preview.results.map((r) => r.origin)).toEqual(expect.arrayContaining(['blueprint', 'generated']));
-    expect(preview.results.length).toBeGreaterThan(5);
+    // Rentals read their renter in a rule, so the generator writes no tests for them (it cannot
+    // choose linked values); renters still get theirs.
+    expect(preview.results.length).toBeGreaterThanOrEqual(5);
     expect(preview.passed).toBe(true);
     // Nothing was stored by the preview.
     expect((await run('metadata.resolved', {})).json['result']).toMatchObject({ version: preview.metadataVersion });
@@ -846,6 +861,17 @@ describe('API', () => {
       values: { unit: '5C', monthlyRent: { amount: '0', currency: 'KES' }, tenant: renter.id },
     });
     expect(free.json).toMatchObject({ code: 'VALIDATION_FAILED', message: 'Rent must be more than zero' });
+    // A rule reading the linked renter, loaded by the platform as the caller sees it.
+    const zed = (await run('records.create', { object: 'custom.renter', values: { fullName: 'Zed', blacklisted: true } })).json[
+      'result'
+    ] as {
+      id: string;
+    };
+    const refusedRenter = await run('records.create', {
+      object: 'custom.rental',
+      values: { unit: '6D', monthlyRent: { amount: '50000', currency: 'KES' }, tenant: zed.id },
+    });
+    expect(refusedRenter.json).toMatchObject({ code: 'VALIDATION_FAILED', message: 'This renter cannot rent' });
     await run('records.update', {
       object: 'custom.rental',
       id: flat.id,

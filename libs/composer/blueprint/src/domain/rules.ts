@@ -8,6 +8,19 @@ export interface RuleField {
   readonly type: string;
   readonly options: readonly { id: string; label: string }[];
   readonly currency?: string;
+  /** For a link: the object it points to. */
+  readonly target?: string;
+}
+
+/** A field a condition names: one of the record's own, or "Link.Field" of the record a link points to. */
+interface Ref {
+  /** How the formula reads it. */
+  readonly expr: string;
+  readonly field: RuleField;
+  /** The record's own field it goes through (the link, for a linked field). */
+  readonly own: string;
+  /** For a linked field: its key on the linked record. */
+  readonly sub?: string;
 }
 
 /** A condition with keys, for tests that need to know what a rule asks. */
@@ -48,6 +61,7 @@ function inputType(type: string): 'text' | 'number' | 'money' | 'date' | 'bool' 
     case 'url':
     case 'select':
     case 'relation':
+    case 'status':
     case 'datetime':
       // A date and time is stored as one ISO instant in UTC, so text order is time order.
       return 'text';
@@ -80,7 +94,9 @@ function allows(type: string, is: string): boolean {
   if (is === 'filled' || is === 'empty') return true;
   // Links compare with links (the same record or not), by id.
   if (type === 'relation') return is === 'equal' || is === 'notEqual';
-  if (type === 'multiSelect' || type === 'status') return false;
+  // A stage is one of its states: the same, or not.
+  if (type === 'status') return is === 'equal' || is === 'notEqual';
+  if (type === 'multiSelect') return false;
   if (ORDER.has(is)) return ['integer', 'decimal', 'money', 'date', 'datetime'].includes(type);
   return true;
 }
@@ -124,7 +140,8 @@ function literal(
       if (/^(true|yes)$/i.test(String(v))) return { ok: 'TRUE', value: true };
       if (/^(false|no)$/i.test(String(v))) return { ok: 'FALSE', value: false };
       return { error: `"${String(v)}" is not true or false` };
-    case 'select': {
+    case 'select':
+    case 'status': {
       const o = f.options.find((x) => sameName(x.label, String(v)) || x.id === v);
       return o ? { ok: `"${o.id}"`, value: o.id } : { error: `"${String(v)}" is not one of the choices of ${f.name}` };
     }
@@ -147,7 +164,39 @@ export function compileRules(
   fields: readonly RuleField[],
   moves: readonly { name: string; event: string }[],
   problems: string[],
+  linkedFieldsOf: (target: string) => readonly RuleField[] | undefined = () => undefined,
 ): { save?: RuleModel; byMove: ReadonlyMap<string, RuleModel>; compiled: CompiledRule[] } {
+  // Links that rules read as records ("Customer.Credit limit"): the model gets the linked record,
+  // and the link itself is read as its id.
+  const own = (name: string): RuleField | undefined => fields.find((x) => sameName(x.name, name) || x.key === name);
+  const asRecord = new Set<string>();
+  const subTypes = new Map<string, Map<string, string>>();
+  for (const r of rules)
+    for (const c of [...r.conditions, ...(r.when ?? [])])
+      for (const n of [c.field, c.otherField]) {
+        const dot = n?.indexOf('.') ?? -1;
+        const link = n !== undefined && dot > 0 ? own(n.slice(0, dot)) : undefined;
+        if (link?.type === 'relation') asRecord.add(link.key);
+      }
+  const resolve = (name: string): Ref | string => {
+    const dot = name.indexOf('.');
+    if (dot > 0 && !own(name)) {
+      const link = own(name.slice(0, dot));
+      if (link?.type !== 'relation' || link.target === undefined) return `${objectName} has no link field "${name.slice(0, dot)}"`;
+      const subName = name.slice(dot + 1);
+      const targetFields = linkedFieldsOf(link.target) ?? [];
+      // The stage answers to "Status", "Stage" or "Stages" as well.
+      const sub =
+        targetFields.find((x) => sameName(x.name, subName) || x.key === subName) ??
+        (['status', 'stage', 'stages'].some((n) => sameName(n, subName)) ? targetFields.find((x) => x.type === 'status') : undefined);
+      if (!sub) return `the record "${link.name}" links to has no field "${name.slice(dot + 1)}"`;
+      if (sub.type === 'relation') return `a rule cannot follow a link from "${name}" to another record`;
+      return { expr: `${link.key}.${sub.key}`, field: sub, own: link.key, sub: sub.key };
+    }
+    const f = own(name);
+    if (!f) return `${objectName} has no field "${name}"`;
+    return { expr: asRecord.has(f.key) ? `${f.key}.id` : f.key, field: f, own: f.key };
+  };
   const save: { inputs: Set<string>; checks: Record<string, unknown>[] } = { inputs: new Set(), checks: [] };
   const byMove = new Map<string, { inputs: Set<string>; checks: Record<string, unknown>[] }>();
   const compiled: CompiledRule[] = [];
@@ -164,10 +213,10 @@ export function compileRules(
       move = m.event;
     }
     const used = new Set<string>();
-    const main = conditionsFormula(where, objectName, r.conditions, fields, move === undefined ? 'save' : 'move', used, problems);
+    const main = conditionsFormula(where, r.conditions, resolve, move === undefined ? 'save' : 'move', used, subTypes, problems);
     // "When" conditions hold only on filled fields: a blank field means the rule does not apply.
     const when =
-      r.when !== undefined && r.when.length > 0 ? conditionsFormula(where, objectName, r.when, fields, 'move', used, problems) : undefined;
+      r.when !== undefined && r.when.length > 0 ? conditionsFormula(where, r.when, resolve, 'move', used, subTypes, problems) : undefined;
     const ok = main !== undefined && (r.when === undefined || r.when.length === 0 || when !== undefined);
     const parts = main ? [when ? `IF(${when.formula}, ${main.formula}, TRUE)` : main.formula] : [];
     const conds = main?.conditions ?? [];
@@ -196,7 +245,9 @@ export function compileRules(
         id: `in.${k}`,
         kind: 'input',
         name: k,
-        type: inputType(fields.find((f) => f.key === k)?.type ?? ''),
+        type: asRecord.has(k)
+          ? { record: { id: 'text', ...Object.fromEntries(subTypes.get(k) ?? []) } }
+          : inputType(fields.find((f) => f.key === k)?.type ?? ''),
       })),
       ...m.checks,
     ],
@@ -215,20 +266,34 @@ export function compileRules(
  */
 function conditionsFormula(
   where: string,
-  objectName: string,
   list: readonly BlueprintCondition[],
-  fields: readonly RuleField[],
+  resolve: (name: string) => Ref | string,
   mode: 'save' | 'move',
   used: Set<string>,
+  subTypes: Map<string, Map<string, string>>,
   problems: string[],
 ): { formula: string; conditions: CompiledCondition[] } | undefined {
   const parts: string[] = [];
   const conds: CompiledCondition[] = [];
   let ok = true;
+  const use = (r: Ref): void => {
+    used.add(r.own);
+    if (r.sub !== undefined) {
+      const m = subTypes.get(r.own) ?? new Map<string, string>();
+      m.set(r.sub, inputType(r.field.type) ?? 'text');
+      subTypes.set(r.own, m);
+    }
+  };
   for (const c of list) {
-    const f = fields.find((x) => sameName(x.name, c.field) || x.key === c.field);
-    if (!f || inputType(f.type) === undefined) {
-      problems.push(f ? `${where}: a rule cannot look at "${c.field}" (${f.type})` : `${where}: ${objectName} has no field "${c.field}"`);
+    const ref = resolve(c.field);
+    if (typeof ref === 'string') {
+      problems.push(`${where}: ${ref}`);
+      ok = false;
+      continue;
+    }
+    const f = ref.field;
+    if (inputType(f.type) === undefined) {
+      problems.push(`${where}: a rule cannot look at "${c.field}" (${f.type})`);
       ok = false;
       continue;
     }
@@ -237,37 +302,42 @@ function conditionsFormula(
       ok = false;
       continue;
     }
-    used.add(f.key);
+    use(ref);
     if (c.is === 'filled' || c.is === 'empty') {
-      parts.push(c.is === 'filled' ? `NOT ISBLANK(${f.key})` : `ISBLANK(${f.key})`);
-      conds.push({ field: f.key, is: c.is });
+      parts.push(c.is === 'filled' ? `NOT ISBLANK(${ref.expr})` : `ISBLANK(${ref.expr})`);
+      conds.push({ field: ref.expr, is: c.is });
       continue;
     }
     let right: string;
     let value: string | number | boolean | undefined;
     let currency: string | undefined;
-    const refs = [f.key];
+    let other: string | undefined;
+    const refs = [ref.expr];
     if (c.otherField !== undefined) {
-      const g = fields.find((x) => sameName(x.name, c.otherField ?? '') || x.key === c.otherField);
+      const g = resolve(c.otherField);
       const same = (t: string): string => (t === 'integer' || t === 'decimal' ? 'number' : t);
-      if (!g || inputType(g.type) === undefined || same(g.type) !== same(f.type)) {
+      if (
+        typeof g === 'string' ||
+        inputType(g.field.type) === undefined ||
+        same(g.field.type) !== same(f.type) ||
+        (f.type === 'relation' && g.field.target !== f.target)
+      ) {
         problems.push(
-          g
-            ? `${where}: "${c.field}" and "${c.otherField}" are different kinds of value`
-            : `${where}: ${objectName} has no field "${c.otherField}"`,
+          typeof g === 'string' ? `${where}: ${g}` : `${where}: "${c.field}" and "${c.otherField}" are different kinds of value`,
         );
         ok = false;
         continue;
       }
-      used.add(g.key);
-      refs.push(g.key);
-      right = g.key;
+      use(g);
+      refs.push(g.expr);
+      right = g.expr;
+      other = g.expr;
     } else if (f.type === 'relation') {
       problems.push(`${where}: "${c.field}" can only be compared with another link field`);
       ok = false;
       continue;
     } else if (c.value !== undefined) {
-      const lit = literal(f, c.value, f.key);
+      const lit = literal(f, c.value, ref.expr);
       if ('error' in lit) {
         problems.push(`${where}: ${lit.error}`);
         ok = false;
@@ -282,16 +352,16 @@ function conditionsFormula(
       ok = false;
       continue;
     }
-    const cmp = `${f.key} ${OP[c.is] ?? '='} ${right}`;
+    const cmp = `${ref.expr} ${OP[c.is] ?? '='} ${right}`;
     parts.push(
       mode === 'save'
         ? `(${[...refs.map((x) => `ISBLANK(${x})`), `(${cmp})`].join(' OR ')})`
         : `(${[...refs.map((x) => `NOT ISBLANK(${x})`), `(${cmp})`].join(' AND ')})`,
     );
     conds.push({
-      field: f.key,
+      field: ref.expr,
       is: c.is,
-      ...(c.otherField !== undefined ? { otherField: right } : {}),
+      ...(other !== undefined ? { otherField: other } : {}),
       ...(value !== undefined ? { value } : {}),
       ...(currency !== undefined ? { currency } : {}),
     });

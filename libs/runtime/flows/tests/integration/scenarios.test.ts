@@ -18,6 +18,7 @@ const components = new Map<string, ResolvedComponent>([
   c('object:test.request', 'object', { key: O, labelSingular: 'Request', labelPlural: 'Requests' }),
   c('object:test.supplier', 'object', { key: 'test.supplier', labelSingular: 'Supplier', labelPlural: 'Suppliers' }),
   c('field:test.supplier.name', 'field', { object: 'test.supplier', key: 'name', type: 'text', label: 'Name', required: true }),
+  c('field:test.supplier.limit', 'field', { object: 'test.supplier', key: 'limit', type: 'money', label: 'Limit' }),
   c('field:test.request.title', 'field', { object: O, key: 'title', type: 'text', label: 'Title', required: true }),
   c('field:test.request.amount', 'field', { object: O, key: 'amount', type: 'money', label: 'Amount' }),
   c('field:test.request.reason', 'field', { object: O, key: 'reason', type: 'longText', label: 'Reason' }),
@@ -53,6 +54,24 @@ const components = new Map<string, ResolvedComponent>([
     elements: [
       { id: 'i1', kind: 'input', name: 'supplier', type: 'text' },
       { id: 'c1', kind: 'check', name: 'known', formula: 'ISBLANK(supplier) OR supplier <> ""', message: 'Pick a supplier' },
+    ],
+  }),
+  // Reads the linked supplier's fields.
+  c('model:test.withinLimit', 'model', {
+    name: 'Within the supplier limit',
+    object: O,
+    purpose: 'validation',
+    on: 'save',
+    elements: [
+      { id: 'i1', kind: 'input', name: 'supplier', type: { record: { id: 'text', limit: 'money' } } },
+      { id: 'i2', kind: 'input', name: 'amount', type: 'money' },
+      {
+        id: 'c1',
+        kind: 'check',
+        name: 'within',
+        formula: 'ISBLANK(amount) OR ISBLANK(supplier.limit) OR amount <= supplier.limit',
+        message: 'Over the supplier limit',
+      },
     ],
   }),
   c('model:test.positive', 'model', {
@@ -160,5 +179,38 @@ describe('scenario runner', () => {
       },
     ]);
     expect(r?.steps.filter((s) => !s.ok)).toEqual([]);
+  });
+
+  it('gives rules the fields of linked records', async () => {
+    const [r] = await run([
+      {
+        name: 'Limits',
+        steps: [
+          { do: 'create', object: 'test.supplier', as: 'acme', values: { name: 'Acme', limit: { amount: '1000', currency: 'KES' } } },
+          {
+            do: 'expectRefused',
+            step: {
+              do: 'create',
+              object: O,
+              as: 'big',
+              values: { title: 'Desks', amount: { amount: '1200', currency: 'KES' }, supplier: { $ref: 'acme' } },
+            },
+            because: 'Over the supplier limit',
+          },
+          {
+            do: 'create',
+            object: O,
+            as: 'small',
+            values: { title: 'Chairs', amount: { amount: '900', currency: 'KES' }, supplier: { $ref: 'acme' } },
+          },
+          {
+            do: 'expectRefused',
+            step: { do: 'update', record: 'small', values: { amount: { amount: '1500', currency: 'KES' } } },
+            because: 'Over the supplier limit',
+          },
+        ],
+      },
+    ]);
+    expect(r?.steps.filter((x) => !x.ok)).toEqual([]);
   });
 });

@@ -1,7 +1,7 @@
 import type { ComponentType, LayerEntry } from '@ew/shared/contracts';
 import type { Blueprint, BlueprintObject } from './blueprint';
 import { keyOf, sameName } from './keys';
-import { compileRules, type CompiledRule } from './rules';
+import { compileRules, type CompiledRule, type RuleField } from './rules';
 
 /** An object that already exists in the workspace, as the compiler needs to see it. */
 export interface ExistingObject {
@@ -95,8 +95,42 @@ export function compileBlueprint(
     plan.find((p) => sameName(p.o.name, name) || sameName(p.o.plural, name))?.key ??
     existing.find((e) => sameName(e.labelSingular, name) || sameName(e.labelPlural, name) || e.key === name)?.key;
 
+  // Rules may read fields of linked records, which may be compiled after them: a first pass (whose
+  // output is dropped) learns every object's field keys, the same ones the real pass gives them.
+  const known = new Map<string, readonly RuleField[]>();
+  // A record's stage is a field rules may read too ("Matter.Status is not Closed").
+  const status = (key: string | undefined, states: readonly { key: string; name: string }[]): RuleField[] =>
+    key === undefined ? [] : [{ name: 'Status', key, type: 'status', options: states.map((x) => ({ id: x.key, label: x.name })) }];
+  for (const e of existing)
+    known.set(e.key, [
+      ...e.fields
+        .filter((f) => f.type !== 'status')
+        .map((f) => ({
+          name: f.label,
+          key: f.key,
+          type: f.type,
+          options: f.options ?? [],
+          ...(f.currency ? { currency: f.currency } : {}),
+          ...(f.target ? { target: f.target } : {}),
+        })),
+      ...status(e.statusField, e.flow?.states.map((x) => ({ key: x.key, name: x.label })) ?? []),
+    ]);
+  for (const { o, key, reused } of plan) {
+    const first = compileObject(
+      o,
+      key,
+      reused,
+      objectKeyFor,
+      () => undefined,
+      [],
+      () => undefined,
+    );
+    known.set(key, [...first.fields, ...status(first.statusField, first.states)]);
+  }
+  const linkedFieldsOf = (target: string): readonly RuleField[] | undefined => known.get(target);
+
   const objects: CompiledObject[] = [];
-  for (const { o, key, reused } of plan) objects.push(compileObject(o, key, reused, objectKeyFor, define, problems));
+  for (const { o, key, reused } of plan) objects.push(compileObject(o, key, reused, objectKeyFor, define, problems, linkedFieldsOf));
 
   const created = bp.objects.filter((o) => (decisions[o.name] ?? { action: 'create' }).action === 'create').map((o) => o.plural);
   const added = objects.filter((o) => o.reused).map((o) => o.name);
@@ -117,6 +151,7 @@ function compileObject(
   objectKeyFor: (name: string) => string | undefined,
   define: (id: string, type: ComponentType, props: Record<string, unknown>) => void,
   problems: string[],
+  linkedFieldsOf: (target: string) => readonly RuleField[] | undefined,
 ): CompiledObject {
   const fields: {
     name: string;
@@ -248,7 +283,7 @@ function compileObject(
       on[from] = { ...on[from], [event]: { target: to, label: m.name } };
       moves.push({ name: m.name, event, from, to });
     }
-    ruleSet = compileRules(o.name, o.rules ?? [], fields, moves, problems);
+    ruleSet = compileRules(o.name, o.rules ?? [], fields, moves, problems, linkedFieldsOf);
     for (const [event, model] of ruleSet.byMove) {
       const m = moves.find((x) => x.event === event);
       const move = m ? on[m.from]?.[event] : undefined;
@@ -293,7 +328,7 @@ function compileObject(
     }
   }
   // Rules of an object without its own flow here can only be checked on save.
-  ruleSet ??= compileRules(o.name, o.rules ?? [], fields, [], problems);
+  ruleSet ??= compileRules(o.name, o.rules ?? [], fields, [], problems, linkedFieldsOf);
   if (ruleSet.save)
     define(`model:${key}.saveRules`, 'model', {
       name: `${o.name} rules`,

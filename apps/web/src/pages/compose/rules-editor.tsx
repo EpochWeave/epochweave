@@ -107,9 +107,26 @@ function ConditionRow({
 }
 
 /** An object's rules: what must hold on every save, or before a move of its stages. */
-export function RulesEditor({ object, onChange }: { object: BlueprintObject; onChange: (o: BlueprintObject) => void }): ReactElement {
+export function RulesEditor({
+  object,
+  objects = [],
+  onChange,
+}: {
+  object: BlueprintObject;
+  /** The blueprint's objects, so conditions can read fields of linked records ("Customer.Credit limit"). */
+  objects?: readonly BlueprintObject[];
+  onChange: (o: BlueprintObject) => void;
+}): ReactElement {
   const rules = object.rules ?? [];
-  const fields = object.fields.map((f) => f.name);
+  const linked = object.fields.flatMap((f) => {
+    const target = f.type === 'relation' ? objects.find((o) => o.name === f.linksTo || o.plural === f.linksTo) : undefined;
+    if (!target) return [];
+    return [
+      ...target.fields.filter((x) => x.type !== 'relation').map((x) => `${f.name}.${x.name}`),
+      ...(target.statusFlow ? [`${f.name}.Status`] : []),
+    ];
+  });
+  const fields = [...object.fields.map((f) => f.name), ...linked];
   const moves = object.statusFlow?.moves.map((m) => m.name) ?? [];
   const set = (next: BlueprintRule[]): void => {
     const { rules: _r, ...rest } = object;
@@ -117,7 +134,7 @@ export function RulesEditor({ object, onChange }: { object: BlueprintObject; onC
   };
   return (
     <div className="border-t px-4 py-3">
-      <p className="mb-2 text-xs text-muted-foreground">Rules (they look at this record&apos;s own fields)</p>
+      <p className="mb-2 text-xs text-muted-foreground">Rules (on this record&apos;s fields, and fields of records it links to)</p>
       <div className="flex flex-col gap-3">
         {rules.map((r, i) => (
           <div key={i} role="group" aria-label={`Rule ${r.name}`} className="flex flex-col gap-2 rounded-md border bg-muted/30 p-3">
