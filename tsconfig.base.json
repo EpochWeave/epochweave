@@ -35,6 +35,7 @@
       "@ew/platform/api-gen": ["./libs/platform/api-gen/src/index.ts"],
       "@ew/platform/authz": ["./libs/platform/authz/src/index.ts"],
       "@ew/platform/events": ["./libs/platform/events/src/index.ts"],
+      "@ew/platform/secrets": ["./libs/platform/secrets/src/index.ts"],
       "@ew/platform/commands": ["./libs/platform/commands/src/index.ts"],
       "@ew/platform/ai-gateway": ["./libs/platform/ai-gateway/src/index.ts"],
       "@ew/runtime/server": ["./libs/runtime/server/src/index.ts"],

@@ -1,8 +1,9 @@
-import { Body, Controller, Get, Headers, HttpCode, Inject, Ip, Param, Post } from '@nestjs/common';
+import { Body, Controller, Get, Headers, HttpCode, Inject, Ip, Param, Post, Req } from '@nestjs/common';
+import type { FastifyRequest } from 'fastify';
 import { graphql } from 'graphql';
 import { z } from 'zod';
 import type { CommandContext } from '@ew/platform/commands';
-import { DomainError } from '@ew/shared/utils';
+import { DomainError, isUuid } from '@ew/shared/utils';
 import type { Platform } from '@ew/runtime/server';
 import { bearer, workspaceContext } from './auth';
 import type { RateLimiter } from './rate-limit';
@@ -202,6 +203,48 @@ export class WorkspaceController {
       return { content: [{ type: 'text', text: JSON.stringify(result) }], structuredContent: { result } };
     } catch (e) {
       if (e instanceof DomainError) return { isError: true, content: [{ type: 'text', text: `${e.code}: ${e.message}` }] };
+      throw e;
+    }
+  }
+}
+
+/**
+ * Webhook triggers: anyone may call, but only a request signed with the workflow's secret
+ * starts a run. See WorkflowTriggers.receive for the headers.
+ */
+@Controller('v1/hooks')
+export class HookController {
+  constructor(
+    @Inject(PLATFORM) private readonly p: Platform,
+    @Inject(AUTH_LIMITER) private readonly limiter: RateLimiter,
+  ) {}
+
+  @Post(':workspaceId/:path')
+  @HttpCode(202)
+  async receive(
+    @Param('workspaceId') workspaceId: string,
+    @Param('path') path: string,
+    @Headers('x-ew-timestamp') timestamp: string | undefined,
+    @Headers('x-ew-signature') signature: string | undefined,
+    @Headers('x-ew-delivery') delivery: string | undefined,
+    @Req() req: FastifyRequest,
+    @Ip() ip: string,
+  ): Promise<unknown> {
+    if (!isUuid(workspaceId) || !/^[a-z0-9-]{3,60}$/.test(path)) throw new DomainError('NOT_FOUND', 'No such webhook');
+    // Failed signatures count against the caller, like failed sign-ins.
+    try {
+      return await this.p.triggers.receive(
+        workspaceId,
+        path,
+        {
+          ...(timestamp !== undefined ? { timestamp } : {}),
+          ...(signature !== undefined ? { signature } : {}),
+          ...(delivery !== undefined ? { delivery } : {}),
+        },
+        (req as { rawBody?: string }).rawBody ?? '',
+      );
+    } catch (e) {
+      if (e instanceof DomainError && e.code === 'UNAUTHENTICATED') this.limiter.hit(`hook:${ip}`);
       throw e;
     }
   }

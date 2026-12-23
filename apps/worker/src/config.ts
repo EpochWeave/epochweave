@@ -13,6 +13,11 @@ const schema = z.object({
   AUTHZ_FLUSH_EVERY_MS: z.coerce.number().int().min(100).max(600_000).default(5_000),
   /** Directory of the development module registry (packages in production). */
   MODULE_REGISTRY: z.string().min(1),
+  SECRETS_KEYS: z.string().min(1).optional(),
+  /** How often due schedules fire. */
+  SCHEDULE_TICK_MS: z.coerce.number().int().min(1000).max(300_000).default(15_000),
+  /** How often workspaces whose triggers missed a metadata change are synced again. */
+  TRIGGER_HEAL_MS: z.coerce.number().int().min(10_000).max(3_600_000).default(300_000),
   /** How often due workflow runs are picked up. */
   WORKFLOW_TICK_MS: z.coerce.number().int().min(50).max(60_000).default(500),
   RELAY_BATCH: z.coerce.number().int().min(1).max(10_000).default(100),

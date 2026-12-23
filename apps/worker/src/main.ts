@@ -1,5 +1,6 @@
 import { fileURLToPath } from 'node:url';
 import pino from 'pino';
+import { SecretBox } from '@ew/platform/secrets';
 import { createPlatform } from '@ew/runtime/server';
 import { loadConfig } from './config';
 import { PeriodicTask } from './periodic-task';
@@ -10,6 +11,7 @@ const log = pino({ level: config.LOG_LEVEL });
 const platform = await createPlatform({
   ownerUrl: config.DATABASE_OWNER_URL,
   appUrl: config.DATABASE_APP_URL,
+  ...(config.SECRETS_KEYS ? { secrets: SecretBox.fromEnv(config.SECRETS_KEYS) } : {}),
   openFga: {
     apiUrl: config.OPENFGA_URL,
     storeName: config.OPENFGA_STORE,
@@ -43,6 +45,28 @@ const workflows = new PeriodicTask(
   },
 );
 
+// Schedules: start the runs that are due; and heal triggers that missed a metadata change.
+const schedules = new PeriodicTask(
+  async () => {
+    const fired = await platform.triggers.fire();
+    if (fired > 0) log.info({ fired }, 'schedules fired');
+  },
+  config.SCHEDULE_TICK_MS,
+  (e) => {
+    log.error({ err: e }, 'schedule tick failed');
+  },
+);
+const heal = new PeriodicTask(
+  async () => {
+    const healed = await platform.triggers.heal();
+    if (healed > 0) log.warn({ healed }, 'workflow triggers re-synced');
+  },
+  config.TRIGGER_HEAL_MS,
+  (e) => {
+    log.error({ err: e }, 'trigger heal failed');
+  },
+);
+
 // Permissions: changes the API could not apply to OpenFGA at once.
 const authzFlush = new PeriodicTask(
   async () => {
@@ -58,11 +82,13 @@ const authzFlush = new PeriodicTask(
 
 relay.start();
 workflows.start();
+schedules.start();
+heal.start();
 authzFlush.start();
 log.info('worker started');
 
 for (const signal of ['SIGTERM', 'SIGINT'] as const) {
   process.once(signal, () => {
-    void Promise.all([relay.stop(), workflows.stop(), authzFlush.stop()]).then(() => platform.close());
+    void Promise.all([relay.stop(), workflows.stop(), schedules.stop(), heal.stop(), authzFlush.stop()]).then(() => platform.close());
   });
 }

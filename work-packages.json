@@ -130,11 +130,12 @@
     },
     {
       "id": "WP-14b",
-      "title": "Workflow triggers: schedules (cron in the workspace time zone), signed webhooks, module events",
+      "title": "Workflow triggers: schedules in the workspace time zone, signed webhooks",
       "deps": ["WP-14"],
-      "status": "todo",
-      "review": "none",
-      "test": "pnpm nx test runtime-workflows"
+      "status": "done",
+      "review": "pending",
+      "test": "pnpm nx test runtime-server api platform-secrets platform-change-pipeline",
+      "notes": "Done 2026-12-23: schedule triggers (five-field cron, optional time zone, default the workspace setting) fire once per due time including after downtime; webhook triggers verify HMAC-SHA256 over timestamp and raw body with a per-workflow secret sealed by @ew/platform/secrets, refuse stale timestamps (5 min), dedupe by delivery id, map declared JSON fields to a typed payload; both follow metadata (sync after apply, heal by sync version) and run as the person who last saved the workflow; secrets can be read and rotated by metadata managers. Module-event triggers moved to WP-16 (needs module event contracts)."
     },
     {
       "id": "WP-15",

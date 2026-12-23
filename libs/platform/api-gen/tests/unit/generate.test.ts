@@ -9,6 +9,7 @@ import {
   recordCommands,
   roleCommands,
   workflowCommands,
+  workspaceCommands,
   type MetadataPipeline,
   type RecordStore,
   type RoleStore,
@@ -35,7 +36,19 @@ const registry = new CommandRegistry().register(
   ...roleCommands({ roles }),
   ...memberCommands({ members: { members: unused, invite: unused, setRole: unused }, roles }),
   ...agentCommands({ agents: { createAgent: unused, agents: unused, revokeAgent: unused }, roles }),
-  ...workflowCommands({ workflows: { startManually: unused, tasks: unused, answer: unused, runs: unused, run: unused, cancel: unused } }),
+  ...workflowCommands({
+    workflows: {
+      startManually: unused,
+      tasks: unused,
+      answer: unused,
+      runs: unused,
+      run: unused,
+      cancel: unused,
+      webhookSecret: unused,
+      rotateWebhookSecret: unused,
+    },
+  }),
+  ...workspaceCommands({ settings: { get: unused, setTimeZone: unused } }),
 );
 
 describe('API surfaces from one command registry', () => {

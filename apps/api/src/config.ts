@@ -10,6 +10,8 @@ const schema = z.object({
   /** One OpenFGA store holds every workspace of this deployment. */
   OPENFGA_STORE: z.string().min(1).max(64).default('epochweave'),
   OPENFGA_TOKEN: z.string().min(1).optional(),
+  /** Keys that seal secrets at rest: "keyId:base64(32 bytes),..."; the first seals. Needed for webhooks. */
+  SECRETS_KEYS: z.string().min(1).optional(),
   /** Directory of the development module registry (packages in production). */
   MODULE_REGISTRY: z.string().min(1),
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),

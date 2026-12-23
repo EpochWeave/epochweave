@@ -16,6 +16,8 @@ import {
   type WorkflowStep,
   type WorkflowValue,
 } from '@ew/shared/contracts';
+import { Cron } from 'croner';
+import { isTimeZone } from '@ew/platform/tenancy';
 import type { Issue } from '../domain/report';
 
 type Components = ReadonlyMap<string, ResolvedComponent>;
@@ -94,6 +96,27 @@ export function workflowIssues(engine: Engine, components: Components, c: Resolv
   const t = w.trigger;
   // `today` is the date a step runs; it is kept in the run's journal, so replays see the same date.
   const base: Record<string, EngineType> = { today: 'date' };
+  if (t.type === 'schedule') {
+    base['scheduledAt'] = 'text';
+    if (t.cron.trim().split(/\s+/).length !== 5) err('the schedule needs five cron fields: minute hour day month weekday', 'trigger.cron');
+    else {
+      try {
+        new Cron(t.cron, { paused: true, ...(t.timeZone !== undefined && isTimeZone(t.timeZone) ? { timezone: t.timeZone } : {}) }).stop();
+      } catch (e) {
+        err(`the schedule "${t.cron}" is not valid cron: ${e instanceof Error ? e.message : String(e)}`, 'trigger.cron');
+      }
+    }
+    if (t.timeZone !== undefined && !isTimeZone(t.timeZone)) err(`"${t.timeZone}" is not a time zone`, 'trigger.timeZone');
+  }
+  if (t.type === 'webhook') {
+    base['payload'] = { record: Object.fromEntries(Object.entries(t.fields).map(([k, ty]) => [k, FORM_FIELD_ENGINE_TYPE[ty]])) };
+    for (const other of components.values()) {
+      if (other.id === c.id || other.type !== 'workflow') continue;
+      const o = workflowPropsSchema.safeParse(other.props);
+      if (o.success && o.data.trigger.type === 'webhook' && o.data.trigger.path === t.path)
+        err(`the webhook path "${t.path}" is also used by ${other.id}`, 'trigger.path');
+    }
+  }
   if (t.type in UNAVAILABLE_TRIGGERS)
     err(`"${t.type}" triggers are not available yet (${UNAVAILABLE_TRIGGERS[t.type as keyof typeof UNAVAILABLE_TRIGGERS]})`);
   if (t.type === 'recordEvent' || (t.type === 'manual' && t.object !== undefined)) {

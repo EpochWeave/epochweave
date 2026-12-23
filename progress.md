@@ -60,6 +60,9 @@ CI runs a Postgres service for the integration tests.
 - WP-09: identity no longer knows role names; roles, grants, sharing and agents live in
   `@ew/platform/authz` on OpenFGA v1.23.1 (bumped from 1.8.16 for idempotent writes).
 - The provenance allowlist is empty: the UUID helper was rewritten, not excused.
+- WP-14b: schedule and webhook triggers; workspace time zone setting; `@ew/platform/secrets`
+  (AES-256-GCM with key rotation) seals webhook secrets. Scheduled and webhook runs act as the
+  person who last saved the workflow. Module-event triggers wait for module event contracts (WP-16).
 - WP-15: sandboxed code. The Extism SDK does not cap a plugin's own memory; the host rewrites
   the module's memory section instead. Plugin author guide: docs/extensions.md.
 - WP-14: workflows on Postgres instead of Restate (BSL licence, one service fewer; ADR 0012).
@@ -83,6 +86,7 @@ CI runs a Postgres service for the integration tests.
 | WP-13 status flows                     | Flows as data on status fields, guards and save/transition rules from validation models, role-limited transitions, `record.transitioned` events (ADR 0011)           | `runtime-flows`, `api`                                       |
 | WP-14 workflows                        | Durable runs on Postgres: typed steps checked at save, record-event triggers (exactly once), approvals/forms/delays, replay-safe side effects, loop limit (ADR 0012) | `runtime-workflows`, `runtime-server`                        |
 | WP-15 sandboxed code                   | Extism plugins at record.prepare/validate and workflow.step with capped memory, deadlines, scoped host functions; JavaScript code steps in QuickJS (ADR 0013)        | `runtime-wasm-host`, `runtime-server`, `module-fixture-wasm` |
+| WP-14b workflow triggers               | Schedules in the workspace time zone (fire once per due time, heal missed syncs), HMAC-signed webhooks with sealed secrets and delivery ids                          | `runtime-server`, `api`, `platform-secrets`                  |
 | WP-10 events                           | See above                                                                                                                                                            | `platform-events`                                            |
 | WP-11 models in the platform (partial) | `model` components, element-level layering, `ctx.models`                                                                                                             | `runtime-module-host`, `module-fixture-calc-extension`       |
 | WP-12 logic engine                     | Typed formula language, calculation models, exact numbers, trace, limits, WebAssembly                                                                                | `kernel-rs`, `kernel-ts`, `pnpm check:kernel-purity`         |
@@ -97,8 +101,8 @@ CI runs a Postgres service for the integration tests.
 
 ## Next (in order)
 
-1. WP-14b schedule/webhook/module-event triggers; WP-32 connections (secrets, HTTP, email and
-   messaging steps).
+1. WP-32 connections: secrets store on `@ew/platform/secrets`, outbound HTTP with SSRF
+   protection, email and messaging providers, workflow steps for them.
 2. WP-23/24 design system and web app (layer-aware editors, role editor, model editor with
    diagnostics and trace), WP-26 AI composer on top of the commands.
 3. Access follow-ups: teams commands (the model has teams), field-level permissions, removing

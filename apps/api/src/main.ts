@@ -2,6 +2,7 @@ import { fileURLToPath } from 'node:url';
 import pino from 'pino';
 import { loadConfig } from './config';
 import { createApp } from './http/create-app';
+import { SecretBox } from '@ew/platform/secrets';
 import { createPlatform } from '@ew/runtime/server';
 
 const config = loadConfig();
@@ -9,6 +10,7 @@ const log = pino({ level: config.LOG_LEVEL, redact: ['req.headers.authorization'
 const platform = await createPlatform({
   ownerUrl: config.DATABASE_OWNER_URL,
   appUrl: config.DATABASE_APP_URL,
+  ...(config.SECRETS_KEYS ? { secrets: SecretBox.fromEnv(config.SECRETS_KEYS) } : {}),
   openFga: {
     apiUrl: config.OPENFGA_URL,
     storeName: config.OPENFGA_STORE,

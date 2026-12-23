@@ -2,7 +2,8 @@
  * The API end to end, in-process: sign up, customize the workspace through a command, store and
  * read records through REST, GraphQL and MCP, and check permissions and errors.
  */
-import { randomBytes } from 'node:crypto';
+import { createHmac, randomBytes } from 'node:crypto';
+import { SecretBox } from '@ew/platform/secrets';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { NestFastifyApplication } from '@nestjs/platform-fastify';
@@ -44,6 +45,7 @@ beforeAll(async () => {
     ownerUrl: owner_.connectionString,
     appUrl: app_.connectionString,
     registryDir,
+    secrets: new SecretBox({ k1: randomBytes(32).toString('base64') }, 'k1'),
     openFga: {
       apiUrl: process.env['EW_TEST_OPENFGA_URL'] ?? 'http://localhost:58080',
       storeName: `ew-api-test-${randomBytes(6).toString('hex')}`,
@@ -482,6 +484,71 @@ describe('API', () => {
       { field: 'status', event: 'submit', from: 'draft', to: 'submitted' },
       { field: 'status', event: 'approve', from: 'submitted', to: 'approved' },
     ]);
+  });
+
+  it('webhooks: a request signed over the exact body starts a run; anything else is refused', async () => {
+    const history = (await call('POST', ws('commands/metadata.history'), {}, owner.token)).json['result'] as { version: number }[];
+    const applied = await call(
+      'POST',
+      ws('commands/metadata.apply'),
+      {
+        expectedVersion: Math.max(0, ...history.map((h) => h.version)),
+        changeSet: {
+          title: 'Shop orders',
+          source: 'user',
+          ops: [
+            {
+              op: 'upsertEntry',
+              entry: {
+                op: 'define',
+                id: 'workflow:custom.shop',
+                type: 'workflow',
+                props: {
+                  name: 'Shop orders',
+                  trigger: { type: 'webhook', path: 'shop', fields: { ref: 'text' } },
+                  steps: [
+                    { id: 'mk', type: 'recordCreate', object: 'custom.task', values: { title: { $formula: '"Shop " & payload.ref' } } },
+                  ],
+                },
+              },
+            },
+          ],
+        },
+      },
+      owner.token,
+    );
+    expect(applied.status).toBe(200);
+    const { secret } = (await call('POST', ws('commands/workflows.webhookSecret'), { workflow: 'workflow:custom.shop' }, owner.token)).json[
+      'result'
+    ] as { secret: string };
+    const hook = async (body: string, signWith: string, ts = String(Date.now())) => {
+      const res = await app
+        .getHttpAdapter()
+        .getInstance()
+        .inject({
+          method: 'POST',
+          url: `/v1/hooks/${owner.workspaceId}/shop`,
+          payload: body,
+          headers: {
+            'content-type': 'application/json',
+            'x-ew-timestamp': ts,
+            'x-ew-signature': `sha256=${createHmac('sha256', signWith).update(`${ts}.${body}`).digest('hex')}`,
+          },
+        });
+      return { status: res.statusCode, json: JSON.parse(res.body) as Record<string, unknown> };
+    };
+    // Spacing is part of what is signed: the raw body is checked, not a re-serialised one.
+    const body = '{ "ref" : "S-1" }';
+    const ok = await hook(body, secret);
+    expect(ok.status).toBe(202);
+    expect(ok.json).toMatchObject({ duplicate: false });
+    expect((await hook(body, 'not the secret')).status).toBe(401);
+    expect((await hook(body, secret, String(Date.now() - 3_600_000))).status).toBe(401);
+    await platform.workflows.tick();
+    const tasks = (await call('POST', ws('commands/records.list'), { object: 'custom.task' }, owner.token)).json['result'] as {
+      records: { values: { title: string } }[];
+    };
+    expect(tasks.records.map((r) => r.values.title)).toContain('Shop S-1');
   });
 
   it('rate-limits repeated sign-in attempts', async () => {

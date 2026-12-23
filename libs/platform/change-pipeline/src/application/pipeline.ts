@@ -45,7 +45,15 @@ function keyOf(requested: string): string {
  */
 export class ChangePipeline {
   constructor(
-    private readonly deps: { store: MetadataStore; modules: ModuleLayers; engine: Engine; clock: Clock; storage?: StoragePort },
+    private readonly deps: {
+      store: MetadataStore;
+      modules: ModuleLayers;
+      engine: Engine;
+      clock: Clock;
+      storage?: StoragePort;
+      /** Called after a new version is stored (e.g. to sync workflow schedules). Its failure does not undo the change. */
+      onApplied?: (tenantId: string, version: number, actor: Actor) => Promise<void>;
+    },
   ) {}
 
   /** Check a change set without storing anything. */
@@ -126,6 +134,8 @@ export class ChangePipeline {
     // Storage first: additive steps are harmless if the commit then fails; destructive ones need approval.
     await this.deps.storage?.apply(current.tenantId, candidate.components, { approveDestructive: input.approveDestructive === true });
     await this.deps.store.commit(next, expectedVersion, record);
+    // The change is stored; followers that fail here catch up on their own later.
+    await this.deps.onApplied?.(current.tenantId, version, actor).catch(() => undefined);
     return { version, report };
   }
 

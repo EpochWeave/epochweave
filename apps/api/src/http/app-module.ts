@@ -1,7 +1,7 @@
 import { Module, type DynamicModule } from '@nestjs/common';
 import type { ApiConfig } from '../config';
 import type { Platform } from '@ew/runtime/server';
-import { AuthController, HealthController, WorkspaceController } from './controllers';
+import { AuthController, HealthController, HookController, WorkspaceController } from './controllers';
 import { RateLimiter } from './rate-limit';
 import { AUTH_LIMITER, CONFIG, PLATFORM } from './tokens';
 
@@ -11,7 +11,7 @@ export class AppModule {
   static with(platform: Platform, config: Pick<ApiConfig, 'AUTH_RATE_LIMIT'>): DynamicModule {
     return {
       module: AppModule,
-      controllers: [AuthController, WorkspaceController, HealthController],
+      controllers: [AuthController, WorkspaceController, HookController, HealthController],
       providers: [
         { provide: PLATFORM, useValue: platform },
         { provide: CONFIG, useValue: config },

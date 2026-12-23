@@ -427,18 +427,35 @@ export const workflowTriggerSchema = z.discriminatedUnion('type', [
     })
     .strict(),
   z.object({ type: z.literal('manual'), object: objectKeySchema.optional() }).strict(),
-  z.object({ type: z.literal('schedule'), cron: z.string().min(9).max(120) }).strict(),
-  z.object({ type: z.literal('webhook'), path: z.string().regex(/^[a-z0-9-]{3,60}$/) }).strict(),
+  z
+    .object({
+      type: z.literal('schedule'),
+      /** Five-field cron ("minute hour day month weekday"), e.g. "30 8 * * 1-5". */
+      cron: z.string().min(9).max(120),
+      /** IANA time zone; default: the workspace's. */
+      timeZone: z.string().max(64).optional(),
+    })
+    .strict(),
+  z
+    .object({
+      type: z.literal('webhook'),
+      /** The URL path: POST /v1/hooks/<workspace>/<path>, signed with the workflow's secret. */
+      path: z.string().regex(/^[a-z0-9-]{3,60}$/),
+      /** The JSON fields of the request body that formulas see as `payload` (others are ignored). */
+      fields: stepOutputsSchema.default({}),
+    })
+    .strict(),
   z.object({ type: z.literal('moduleEvent'), event: z.string().min(3).max(120) }).strict(),
 ]);
 export type WorkflowTrigger = z.infer<typeof workflowTriggerSchema>;
 
 /** Triggers that need a later package; the change pipeline rejects them until then. */
-export const UNAVAILABLE_TRIGGERS = { schedule: 'WP-14b', webhook: 'WP-14b', moduleEvent: 'WP-14b' } as const;
+export const UNAVAILABLE_TRIGGERS = { moduleEvent: 'WP-16' } as const;
 
 /**
  * A workflow: steps that run when something happens. A run acts as the person (or agent) whose
- * change started it, so automation never does more than that person may.
+ * change started it, so automation never does more than that person may. Scheduled and webhook
+ * runs act as the person who last saved the workflow.
  */
 export const workflowPropsSchema = z.object({
   name: z.string().min(1).max(120),

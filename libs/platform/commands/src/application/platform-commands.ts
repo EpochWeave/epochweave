@@ -492,6 +492,8 @@ export interface WorkflowsPort {
   ): Promise<{ actor: CommandContext['actor'] }[]>;
   run(tenantId: string, runId: string): Promise<{ actor: CommandContext['actor'] }>;
   cancel(tenantId: string, runId: string): Promise<void>;
+  webhookSecret(tenantId: string, workflow: string): Promise<{ path: string; secret: string; rotatedAt: string }>;
+  rotateWebhookSecret(tenantId: string, workflow: string): Promise<{ path: string; secret: string; rotatedAt: string }>;
 }
 
 /**
@@ -562,6 +564,26 @@ export function workflowCommands(deps: { workflows: WorkflowsPort }): AnyCommand
       },
     }),
     defineCommand({
+      name: 'workflows.webhookSecret',
+      title: 'Webhook secret',
+      description: 'The signing secret and path of a webhook workflow, to set up the sender.',
+      requires: 'manageMetadata',
+      readOnly: true,
+      surfaces: { ui: 'Automations > Workflow > Webhook', ai: true },
+      input: z.object({ workflow: z.string().regex(/^workflow:[a-zA-Z0-9._-]{3,160}$/) }),
+      handler: (ctx, i) => deps.workflows.webhookSecret(ctx.tenantId, i.workflow),
+    }),
+    defineCommand({
+      name: 'workflows.rotateWebhookSecret',
+      title: 'New webhook secret',
+      description: 'Replace a webhook’s signing secret; requests signed with the old one stop working.',
+      requires: 'manageMetadata',
+      readOnly: false,
+      surfaces: { ui: 'Automations > Workflow > Webhook > Rotate', ai: true },
+      input: z.object({ workflow: z.string().regex(/^workflow:[a-zA-Z0-9._-]{3,160}$/) }),
+      handler: (ctx, i) => deps.workflows.rotateWebhookSecret(ctx.tenantId, i.workflow),
+    }),
+    defineCommand({
       name: 'workflows.tasks',
       title: 'My tasks',
       description: 'Approvals and forms waiting for you.',
@@ -587,6 +609,45 @@ export function workflowCommands(deps: { workflows: WorkflowsPort }): AnyCommand
       handler: (ctx, i) => {
         const { taskId, ...answer } = i;
         return deps.workflows.answer(ctx, taskId, answer);
+      },
+    }),
+  ];
+}
+
+/** What the workspace commands need (implemented by @ew/platform/tenancy). */
+export interface WorkspaceSettingsPort {
+  get(tenantId: string): Promise<{ name: string; timeZone: string }>;
+  setTimeZone(tenantId: string, timeZone: string): Promise<{ name: string; timeZone: string }>;
+}
+
+/** Workspace settings: its time zone decides when schedules fire. */
+export function workspaceCommands(deps: {
+  settings: WorkspaceSettingsPort;
+  onTimeZoneChanged?: (tenantId: string, actor: CommandContext['actor']) => Promise<void>;
+}): AnyCommand[] {
+  return [
+    defineCommand({
+      name: 'workspace.settings',
+      title: 'Workspace settings',
+      description: 'The workspace name and time zone.',
+      requires: 'member',
+      readOnly: true,
+      surfaces: { ui: 'Settings > Workspace', ai: true },
+      input: z.object({}),
+      handler: (ctx) => deps.settings.get(ctx.tenantId),
+    }),
+    defineCommand({
+      name: 'workspace.setTimeZone',
+      title: 'Set the time zone',
+      description: 'The IANA time zone (e.g. Africa/Nairobi) schedules use unless they name their own.',
+      requires: 'manageMetadata',
+      readOnly: false,
+      surfaces: { ui: 'Settings > Workspace > Time zone', ai: true },
+      input: z.object({ timeZone: z.string().min(1).max(64) }),
+      handler: async (ctx, i) => {
+        const out = await deps.settings.setTimeZone(ctx.tenantId, i.timeZone);
+        await deps.onTimeZoneChanged?.(ctx.tenantId, ctx.actor);
+        return out;
       },
     }),
   ];

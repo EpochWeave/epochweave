@@ -75,4 +75,12 @@ GRANT SELECT, INSERT, UPDATE ON ew.workspace_metadata, ew.metadata_versions, ew.
 GRANT SELECT, INSERT ON ew.audit_log TO ew_app;
 `,
   },
+  {
+    id: '0001_platform_settings',
+    sql: `
+-- Workspace settings the platform needs. The time zone decides when schedules fire.
+ALTER TABLE ew.tenants ADD COLUMN time_zone text NOT NULL DEFAULT 'UTC' CHECK (length(time_zone) BETWEEN 1 AND 64);
+GRANT UPDATE (time_zone) ON ew.tenants TO ew_app;
+`,
+  },
 ];

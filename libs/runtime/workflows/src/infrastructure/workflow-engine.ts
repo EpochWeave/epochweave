@@ -46,7 +46,11 @@ export interface WorkflowEngineDeps {
 export type RunStatus = 'running' | 'waiting' | 'completed' | 'failed' | 'cancelled';
 
 export interface RunTrigger {
-  readonly type: 'recordEvent' | 'manual';
+  readonly type: 'recordEvent' | 'manual' | 'schedule' | 'webhook';
+  /** schedule: the time the run was due. */
+  readonly scheduledAt?: string;
+  /** webhook: the declared fields of the request body. */
+  readonly payload?: Record<string, unknown>;
   readonly event?: string;
   readonly object?: string;
   /** The record as it was when the run started (values plus id). */
@@ -322,13 +326,26 @@ export class WorkflowEngine {
     const components = await this.deps.components(run.tenant_id);
     const t = run.trigger;
     const recordType = t.object !== undefined ? recordEngineType(fieldsOf(components, t.object)) : undefined;
+    const dt = run.definition.trigger;
+    const payloadType: EngineType | undefined =
+      dt.type === 'webhook'
+        ? { record: Object.fromEntries(Object.entries(dt.fields).map(([k, ty]) => [k, FORM_FIELD_ENGINE_TYPE[ty]])) }
+        : undefined;
     const scope = new Scope(
       {
         today: 'date',
         ...(recordType && t.record !== undefined ? { record: recordType } : {}),
         ...(recordType && t.before ? { before: recordType } : {}),
+        ...(t.type === 'schedule' ? { scheduledAt: 'text' } : {}),
+        ...(payloadType ? { payload: payloadType } : {}),
       },
-      { today: this.today(), record: t.record ?? null, before: t.before ?? null },
+      {
+        today: this.today(),
+        record: t.record ?? null,
+        before: t.before ?? null,
+        scheduledAt: t.scheduledAt ?? null,
+        payload: t.payload ?? null,
+      },
     );
     const exec = new Execution(this, run, journal, components);
     try {

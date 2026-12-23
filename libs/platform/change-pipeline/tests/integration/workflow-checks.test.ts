@@ -103,9 +103,32 @@ describe('workflow checks', () => {
     ]);
   });
 
-  it('refuses triggers that are not available yet', () => {
+  it('checks schedules and webhooks, and refuses triggers that are not available yet', () => {
+    const wait = [{ id: 'w', type: 'delay', for: 'PT1H' }];
+    // scheduledAt is in scope for schedules.
     expect(
-      issues({ name: 'Nightly', trigger: { type: 'schedule', cron: '0 2 * * *  ' }, steps: [{ id: 'w', type: 'delay', for: 'PT1H' }] }),
-    ).toEqual(['WORKFLOW_INVALID: "schedule" triggers are not available yet (WP-14b)']);
+      issues({
+        name: 'Nightly',
+        trigger: { type: 'schedule', cron: '0 2 * * *', timeZone: 'Africa/Nairobi' },
+        steps: [{ id: 'gate', type: 'branch', branches: [{ when: 'scheduledAt <> ""', steps: wait }] }],
+      }),
+    ).toEqual([]);
+    expect(issues({ name: 'Bad', trigger: { type: 'schedule', cron: '* * * * * *', timeZone: 'Mars/Base' }, steps: wait })).toEqual([
+      'WORKFLOW_INVALID: the schedule needs five cron fields: minute hour day month weekday',
+      'WORKFLOW_INVALID: "Mars/Base" is not a time zone',
+    ]);
+    expect(issues({ name: 'Bad', trigger: { type: 'schedule', cron: '61 25 * * *' }, steps: wait })[0]).toMatch(/is not valid cron/);
+    expect(
+      issues({
+        name: 'Hook',
+        trigger: { type: 'webhook', path: 'orders', fields: { ref: 'text', total: 'number' } },
+        steps: [
+          { id: 'mk', type: 'recordCreate', object: 't.task', values: { title: { $formula: 'payload.ref & " " & TEXT(payload.total)' } } },
+        ],
+      }),
+    ).toEqual([]);
+    expect(issues({ name: 'Event', trigger: { type: 'moduleEvent', event: 'x.happened@1' }, steps: wait })).toEqual([
+      'WORKFLOW_INVALID: "moduleEvent" triggers are not available yet (WP-16)',
+    ]);
   });
 });

@@ -13,6 +13,7 @@ export {
   memberCommands,
   agentCommands,
   workflowCommands,
+  workspaceCommands,
 } from './application/platform-commands';
 export type {
   RecordStore,
@@ -23,4 +24,5 @@ export type {
   MemberDirectory,
   AgentDirectory,
   WorkflowsPort,
+  WorkspaceSettingsPort,
 } from './application/platform-commands';

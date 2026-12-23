@@ -71,4 +71,60 @@ DO $$ DECLARE t text; BEGIN
 END $$;
 `,
   },
+  {
+    id: '0006_workflow_triggers',
+    sql: `
+-- Schedules and webhooks follow the workspace metadata (synced after every change). A scheduled or
+-- webhook run acts as run_as: the person who last saved the workflow.
+CREATE TABLE ew.workflow_schedules (
+  tenant_id uuid NOT NULL REFERENCES ew.tenants(id),
+  workflow text NOT NULL,
+  cron text NOT NULL,
+  time_zone text NOT NULL,
+  definition_hash text NOT NULL,
+  run_as jsonb NOT NULL,
+  next_at timestamptz NOT NULL,
+  last_at timestamptz,
+  metadata_version integer NOT NULL,
+  PRIMARY KEY (tenant_id, workflow)
+);
+CREATE INDEX workflow_schedules_due ON ew.workflow_schedules (next_at);
+CREATE TABLE ew.workflow_webhooks (
+  tenant_id uuid NOT NULL REFERENCES ew.tenants(id),
+  workflow text NOT NULL,
+  path text NOT NULL,
+  secret text NOT NULL,
+  definition_hash text NOT NULL,
+  run_as jsonb NOT NULL,
+  metadata_version integer NOT NULL,
+  rotated_at timestamptz NOT NULL,
+  PRIMARY KEY (tenant_id, workflow),
+  UNIQUE (tenant_id, path)
+);
+-- The metadata version each workspace's triggers were last synced to; the worker heals lags.
+CREATE TABLE ew.workflow_trigger_sync (
+  tenant_id uuid PRIMARY KEY REFERENCES ew.tenants(id),
+  metadata_version integer NOT NULL,
+  synced_at timestamptz NOT NULL
+);
+CREATE TABLE ew.workflow_deliveries (
+  tenant_id uuid NOT NULL REFERENCES ew.tenants(id),
+  workflow text NOT NULL,
+  delivery text NOT NULL,
+  run_id uuid NOT NULL,
+  received_at timestamptz NOT NULL,
+  PRIMARY KEY (tenant_id, workflow, delivery)
+);
+DO $$ DECLARE t text; BEGIN
+  FOREACH t IN ARRAY ARRAY['workflow_schedules', 'workflow_webhooks', 'workflow_deliveries', 'workflow_trigger_sync'] LOOP
+    EXECUTE format('ALTER TABLE ew.%I ENABLE ROW LEVEL SECURITY', t);
+    EXECUTE format('ALTER TABLE ew.%I FORCE ROW LEVEL SECURITY', t);
+    EXECUTE format($p$CREATE POLICY tenant_isolation ON ew.%I
+      USING (tenant_id = nullif(current_setting('app.tenant_id', true), '')::uuid)
+      WITH CHECK (tenant_id = nullif(current_setting('app.tenant_id', true), '')::uuid)$p$, t);
+    EXECUTE format('GRANT SELECT, INSERT, UPDATE, DELETE ON ew.%I TO ew_app', t);
+  END LOOP;
+END $$;
+`,
+  },
 ];

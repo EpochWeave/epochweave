@@ -12,6 +12,7 @@ import {
   recordCommands,
   roleCommands,
   workflowCommands,
+  workspaceCommands,
   type RecordRulesPort,
 } from '@ew/platform/commands';
 import { metadataStorage, objectModels, RecordRepository, type ObjectModel } from '@ew/platform/data';
@@ -19,9 +20,10 @@ import { graphqlPlan, mcpTools, openApi, type GraphqlPlan, type McpTool } from '
 import { IDENTITY_MIGRATIONS, IdentityService } from '@ew/platform/identity';
 import { EVENTS_MIGRATIONS, EventBus, EventRegistry, PLATFORM_EVENTS } from '@ew/platform/events';
 import { resolveLayers } from '@ew/platform/layering';
-import { PLATFORM_MIGRATIONS, TenantDatabase } from '@ew/platform/tenancy';
+import { PLATFORM_MIGRATIONS, TenantDatabase, WorkspaceSettingsStore } from '@ew/platform/tenancy';
+import type { SecretBox } from '@ew/platform/secrets';
 import { RecordRules } from '@ew/runtime/flows';
-import { WORKFLOW_MIGRATIONS, WorkflowEngine } from '@ew/runtime/workflows';
+import { WORKFLOW_MIGRATIONS, WorkflowEngine, WorkflowTriggers } from '@ew/runtime/workflows';
 import { DirectoryModuleSource, registryModuleLayers } from '@ew/runtime/module-host';
 import { CodeRunner, PluginHost } from '@ew/runtime/wasm-host';
 import { ExtensionRunner, extensionsOf, type ExtensionDeps, type InstalledExtension } from './extensions';
@@ -45,6 +47,9 @@ export interface Platform {
   /** Delivers record and module events to their handlers (workflow triggers included). */
   readonly events: EventBus;
   readonly workflows: WorkflowEngine;
+  /** Schedules and webhooks of workflows. */
+  readonly triggers: WorkflowTriggers;
+  readonly settings: WorkspaceSettingsStore;
   readonly access: AccessControl;
   readonly identity: IdentityService;
   readonly bus: CommandBus;
@@ -67,6 +72,8 @@ export interface PlatformParams {
   readonly engine?: Engine;
   /** Where extension log lines go. */
   readonly extensionLog?: ExtensionDeps['log'];
+  /** Seals secrets at rest (webhook signing secrets). Without it webhook triggers are refused. */
+  readonly secrets?: SecretBox;
 }
 
 export async function createPlatform(params: PlatformParams): Promise<Platform> {
@@ -80,7 +87,19 @@ export async function createPlatform(params: PlatformParams): Promise<Platform> 
   const source = new DirectoryModuleSource(params.registryDir);
   const modules: ModuleLayers = registryModuleLayers(source);
   const store = new PgMetadataStore(db);
-  const pipeline = new ChangePipeline({ store, modules, engine, clock, storage: metadataStorage(db) });
+  const settings = new WorkspaceSettingsStore(db);
+  const followers: { triggers?: WorkflowTriggers } = {};
+  const pipeline = new ChangePipeline({
+    store,
+    modules,
+    engine,
+    clock,
+    storage: metadataStorage(db),
+    // Workflow schedules and webhooks follow every metadata change (the worker heals misses).
+    onApplied: async (tenantId, version, actor) => {
+      await followers.triggers?.sync(tenantId, version, actor);
+    },
+  });
   const repo = new RecordRepository(db, clock);
 
   const cache = new Map<string, WorkspaceView>();
@@ -165,6 +184,15 @@ export async function createPlatform(params: PlatformParams): Promise<Platform> 
     engine,
     clock,
   });
+  const triggers = new WorkflowTriggers({
+    db,
+    engine: workflows,
+    components: async (tenantId) => (await workspace(tenantId)).components,
+    timeZone: async (tenantId) => (await settings.get(tenantId)).timeZone,
+    ...(params.secrets ? { secrets: params.secrets } : {}),
+    clock,
+  });
+  followers.triggers = triggers;
   const events = new EventBus(db, new EventRegistry().register(...PLATFORM_EVENTS), clock);
   for (const h of workflows.triggerHandlers()) events.subscribe(h);
 
@@ -174,7 +202,21 @@ export async function createPlatform(params: PlatformParams): Promise<Platform> 
     ...roleCommands({ roles: access }),
     ...memberCommands({ members: identity, roles: access }),
     ...agentCommands({ agents: identity, roles: access }),
-    ...workflowCommands({ workflows }),
+    ...workflowCommands({
+      workflows: {
+        ...workflowsPort(workflows),
+        webhookSecret: (tenantId, workflow) => triggers.webhookSecret(tenantId, workflow),
+        rotateWebhookSecret: (tenantId, workflow) => triggers.rotateWebhookSecret(tenantId, workflow),
+      },
+    }),
+    ...workspaceCommands({
+      settings,
+      // A new time zone moves every schedule that uses the workspace's.
+      onTimeZoneChanged: async (tenantId, actor) => {
+        const meta = await store.load(tenantId);
+        await triggers.sync(tenantId, meta.version, actor);
+      },
+    }),
   );
   const bus = new CommandBus(registry);
   late.bus = bus;
@@ -182,6 +224,8 @@ export async function createPlatform(params: PlatformParams): Promise<Platform> 
     db,
     events,
     workflows,
+    triggers,
+    settings,
     access,
     identity,
     bus,
@@ -194,5 +238,19 @@ export async function createPlatform(params: PlatformParams): Promise<Platform> 
       await code.close();
       await db.close();
     },
+  };
+}
+
+/** The engine's methods the workflow commands use (bound, so they keep `this`). */
+function workflowsPort(
+  w: WorkflowEngine,
+): Omit<Parameters<typeof workflowCommands>[0]['workflows'], 'webhookSecret' | 'rotateWebhookSecret'> {
+  return {
+    startManually: (ctx, workflow, recordId) => w.startManually(ctx, workflow, recordId),
+    tasks: (ctx) => w.tasks(ctx),
+    answer: (ctx, taskId, answer) => w.answer(ctx, taskId, answer),
+    runs: (tenantId, filter) => w.runs(tenantId, filter),
+    run: (tenantId, runId) => w.run(tenantId, runId),
+    cancel: (tenantId, runId) => w.cancel(tenantId, runId),
   };
 }
