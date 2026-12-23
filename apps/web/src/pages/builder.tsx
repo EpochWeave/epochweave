@@ -1,16 +1,16 @@
 import {
-  Badge,
   Button,
   Checkbox,
-  Dialog,
-  Field,
+  FormField,
   Input,
   LedgerTable,
-  Select,
-  Tab,
-  TabList,
-  TabPanel,
+  OptionSelect,
+  SimpleDialog,
+  StatusBadge,
   Tabs,
+  TabsContent,
+  TabsList,
+  TabsTrigger,
   Textarea,
   useToast,
 } from '@ew/ui/components';
@@ -71,7 +71,7 @@ function useApply() {
     );
   };
   const confirm = (
-    <Dialog
+    <SimpleDialog
       open={pending !== undefined}
       onOpenChange={(o) => {
         if (!o) setPending(undefined);
@@ -81,6 +81,7 @@ function useApply() {
       actions={
         <>
           <Button
+            variant="outline"
             onClick={() => {
               setPending(undefined);
             }}
@@ -88,7 +89,7 @@ function useApply() {
             Keep the data
           </Button>
           <Button
-            tone="danger"
+            variant="destructive"
             onClick={() => {
               if (pending) run(pending.title, pending.ops, pending.done, true);
             }}
@@ -101,7 +102,7 @@ function useApply() {
       <p className="text-ink-muted">
         The values stored in what you remove are deleted. You can roll back the metadata later, but not the deleted values.
       </p>
-    </Dialog>
+    </SimpleDialog>
   );
   return { run, error: pending ? undefined : apply.error, busy: apply.isPending, confirm };
 }
@@ -110,7 +111,7 @@ function useApply() {
 function Source({ c, prop }: { c: Component; prop: string }): ReactElement | null {
   const from = c.propSources[prop];
   if (from === undefined || from === c.definedBy) return null;
-  return <Badge tone="thread">Changed in {layerName(from).toLowerCase()}</Badge>;
+  return <StatusBadge tone="thread">Changed in {layerName(from).toLowerCase()}</StatusBadge>;
 }
 
 export function Builder(): ReactElement {
@@ -125,16 +126,16 @@ export function Builder(): ReactElement {
         description="The objects, fields and status flows of this workspace. Each change is checked first and becomes a version you can roll back."
       />
       <Tabs value={tab} onValueChange={(t) => void navigate(`/w/${id}/builder${t === 'objects' ? '' : `/~/${t}`}`)} className="px-6">
-        <TabList label="Builder">
-          <Tab value="objects">Objects</Tab>
-          <Tab value="history">History</Tab>
-        </TabList>
-        <TabPanel value="objects" className="py-6">
+        <TabsList variant="line" aria-label="Builder">
+          <TabsTrigger value="objects">Objects</TabsTrigger>
+          <TabsTrigger value="history">History</TabsTrigger>
+        </TabsList>
+        <TabsContent value="objects" className="py-6">
           <Objects />
-        </TabPanel>
-        <TabPanel value="history" className="py-6">
+        </TabsContent>
+        <TabsContent value="history" className="py-6">
           <MetadataHistory />
-        </TabPanel>
+        </TabsContent>
       </Tabs>
       <p className="px-6 pb-6 text-sm text-ink-muted">
         Version {meta.version}
@@ -154,7 +155,7 @@ function Objects(): ReactElement {
       actions={
         <Button
           size="sm"
-          tone="primary"
+
           onClick={() => {
             setAdding(true);
           }}
@@ -181,7 +182,7 @@ function Objects(): ReactElement {
           { key: 'key', label: 'Key', render: (o) => <span className="text-ink-muted">{o.props.key}</span> },
           { key: 'fields', label: 'Fields', align: 'end', render: (o) => meta.allFields(o.props.key).length },
           { key: 'from', label: 'From', render: (o) => layerName(o.definedBy) },
-          { key: 'hidden', label: '', render: (o) => (o.props.hidden === true ? <Badge>Hidden</Badge> : null) },
+          { key: 'hidden', label: '', render: (o) => (o.props.hidden === true ? <StatusBadge>Hidden</StatusBadge> : null) },
         ]}
       />
       {adding ? (
@@ -220,7 +221,7 @@ function NewObject({ onClose }: { onClose: () => void }): ReactElement {
     );
   };
   return (
-    <Dialog
+    <SimpleDialog
       open
       onOpenChange={(o) => {
         if (!o) onClose();
@@ -229,8 +230,10 @@ function NewObject({ onClose }: { onClose: () => void }): ReactElement {
       description="An object is a kind of thing you keep records of."
       actions={
         <>
-          <Button onClick={onClose}>Cancel</Button>
-          <Button tone="primary" disabled={busy || keyFromLabel(singular) === '' || taken} onClick={create}>
+          <Button variant="outline" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button disabled={busy || keyFromLabel(singular) === '' || taken} onClick={create}>
             Create object
           </Button>
         </>
@@ -238,7 +241,7 @@ function NewObject({ onClose }: { onClose: () => void }): ReactElement {
     >
       <div className="flex flex-col gap-4">
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field
+          <FormField
             label="Name of one"
             hint={keyFromLabel(singular) ? `Key: ${key}` : 'Such as Property'}
             error={taken ? 'An object with this key exists' : undefined}
@@ -252,8 +255,8 @@ function NewObject({ onClose }: { onClose: () => void }): ReactElement {
                 }}
               />
             )}
-          </Field>
-          <Field label="Name of many" hint="Such as Properties">
+          </FormField>
+          <FormField label="Name of many" hint="Such as Properties">
             {(p) => (
               <Input
                 {...p}
@@ -264,9 +267,9 @@ function NewObject({ onClose }: { onClose: () => void }): ReactElement {
                 }}
               />
             )}
-          </Field>
+          </FormField>
         </div>
-        <Field label="Description">
+        <FormField label="Description">
           {(p) => (
             <Textarea
               {...p}
@@ -276,11 +279,11 @@ function NewObject({ onClose }: { onClose: () => void }): ReactElement {
               }}
             />
           )}
-        </Field>
+        </FormField>
         {error ? <ErrorNote error={error} /> : null}
       </div>
       {confirm}
-    </Dialog>
+    </SimpleDialog>
   );
 }
 
@@ -322,10 +325,10 @@ function ObjectBuilder({ objectKey }: { objectKey: string }): ReactElement {
         }
         actions={
           <>
-            <Button asChild tone="quiet">
+            <Button asChild variant="ghost">
               <NavLink to={`/w/${id}/o/${objectKey}`}>Open records</NavLink>
             </Button>
-            <Button tone="danger" disabled={busy} onClick={removeObject}>
+            <Button variant="destructive" disabled={busy} onClick={removeObject}>
               {o.definedBy === 'tenant' ? 'Delete object' : 'Hide object'}
             </Button>
           </>
@@ -335,7 +338,7 @@ function ObjectBuilder({ objectKey }: { objectKey: string }): ReactElement {
         {error ? <ErrorNote error={error} /> : null}
         <Section title="Names">
           <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="Name of one" hint={<Source c={o} prop="labelSingular" />}>
+            <FormField label="Name of one" hint={<Source c={o} prop="labelSingular" />}>
               {(p) => (
                 <Input
                   {...p}
@@ -345,8 +348,8 @@ function ObjectBuilder({ objectKey }: { objectKey: string }): ReactElement {
                   }}
                 />
               )}
-            </Field>
-            <Field label="Name of many" hint={<Source c={o} prop="labelPlural" />}>
+            </FormField>
+            <FormField label="Name of many" hint={<Source c={o} prop="labelPlural" />}>
               {(p) => (
                 <Input
                   {...p}
@@ -356,13 +359,13 @@ function ObjectBuilder({ objectKey }: { objectKey: string }): ReactElement {
                   }}
                 />
               )}
-            </Field>
+            </FormField>
           </div>
           <div className="flex flex-wrap items-end gap-2">
             <div className="w-64">
-              <Field label="Records are named by">
+              <FormField label="Records are named by">
                 {(p) => (
-                  <Select
+                  <OptionSelect
                     {...p}
                     value={o.props.titleField}
                     placeholder="First text field"
@@ -372,10 +375,9 @@ function ObjectBuilder({ objectKey }: { objectKey: string }): ReactElement {
                     }}
                   />
                 )}
-              </Field>
+              </FormField>
             </div>
             <Button
-              tone="primary"
               disabled={!labelsChanged || busy}
               onClick={() => {
                 run(`Rename ${o.props.labelPlural}`, [changeProps(meta, o, { labelSingular: singular, labelPlural: plural })]);
@@ -385,7 +387,7 @@ function ObjectBuilder({ objectKey }: { objectKey: string }): ReactElement {
             </Button>
             {o.definedBy !== 'tenant' && (o.propSources['labelSingular'] === 'tenant' || o.propSources['labelPlural'] === 'tenant') ? (
               <Button
-                tone="quiet"
+                variant="ghost"
                 onClick={() => {
                   const op = restoreProps(meta, o, ['labelSingular', 'labelPlural']);
                   if (op) run('Restore the module’s names', [op]);
@@ -401,7 +403,7 @@ function ObjectBuilder({ objectKey }: { objectKey: string }): ReactElement {
           actions={
             <Button
               size="sm"
-              tone="primary"
+
               onClick={() => {
                 setEditing('new');
               }}
@@ -428,7 +430,9 @@ function ObjectBuilder({ objectKey }: { objectKey: string }): ReactElement {
                 render: (f) => (
                   <span className="inline-flex flex-wrap items-center gap-1">
                     {layerName(f.definedBy)}
-                    {Object.entries(f.propSources).some(([, s]) => s !== f.definedBy) ? <Badge tone="thread">Changed here</Badge> : null}
+                    {Object.entries(f.propSources).some(([, s]) => s !== f.definedBy) ? (
+                      <StatusBadge tone="thread">Changed here</StatusBadge>
+                    ) : null}
                   </span>
                 ),
               },
@@ -437,8 +441,8 @@ function ObjectBuilder({ objectKey }: { objectKey: string }): ReactElement {
                 label: '',
                 render: (f) => (
                   <span className="inline-flex gap-1">
-                    {f.props.required === true ? <Badge>Required</Badge> : null}
-                    {f.props.hidden === true ? <Badge>Hidden</Badge> : null}
+                    {f.props.required === true ? <StatusBadge>Required</StatusBadge> : null}
+                    {f.props.hidden === true ? <StatusBadge>Hidden</StatusBadge> : null}
                   </span>
                 ),
               },
@@ -519,7 +523,7 @@ function FieldEditor({
           .map(([k]) => k)
       : [];
   return (
-    <Dialog
+    <SimpleDialog
       open
       onOpenChange={(o) => {
         if (!o) onClose();
@@ -534,7 +538,7 @@ function FieldEditor({
         <>
           {field?.definedBy === 'tenant' ? (
             <Button
-              tone="danger"
+              variant="destructive"
               disabled={busy}
               onClick={() => {
                 run(`Delete field ${field.props.label}`, [removeComponent(meta, field)], onClose);
@@ -545,7 +549,7 @@ function FieldEditor({
           ) : null}
           {ownChanges.length > 0 && field ? (
             <Button
-              tone="quiet"
+              variant="ghost"
               disabled={busy}
               onClick={() => {
                 const op = restoreProps(meta, field, ownChanges);
@@ -555,8 +559,10 @@ function FieldEditor({
               Undo my changes
             </Button>
           ) : null}
-          <Button onClick={onClose}>Cancel</Button>
-          <Button tone="primary" disabled={busy || label === '' || key === ''} onClick={save}>
+          <Button variant="outline" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button disabled={busy || label === '' || key === ''} onClick={save}>
             {isNew ? 'Add field' : 'Save field'}
           </Button>
         </>
@@ -564,7 +570,7 @@ function FieldEditor({
     >
       <div className="flex flex-col gap-4">
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Label" hint={field ? <Source c={field} prop="label" /> : key ? `Key: ${key}` : undefined}>
+          <FormField label="Label" hint={field ? <Source c={field} prop="label" /> : key ? `Key: ${key}` : undefined}>
             {(p) => (
               <Input
                 {...p}
@@ -575,10 +581,10 @@ function FieldEditor({
                 }}
               />
             )}
-          </Field>
-          <Field label="Type" hint={isNew ? undefined : 'The type cannot change once records may hold values.'}>
+          </FormField>
+          <FormField label="Type" hint={isNew ? undefined : 'The type cannot change once records may hold values.'}>
             {(p) => (
-              <Select
+              <OptionSelect
                 {...p}
                 disabled={!isNew}
                 value={type}
@@ -588,9 +594,9 @@ function FieldEditor({
                 options={FIELD_TYPES.map((t) => ({ value: t, label: TYPE_LABEL[t] }))}
               />
             )}
-          </Field>
+          </FormField>
         </div>
-        <Field label="Description" hint="Shown under the field on forms.">
+        <FormField label="Description" hint="Shown under the field on forms.">
           {(p) => (
             <Textarea
               {...p}
@@ -601,9 +607,9 @@ function FieldEditor({
               }}
             />
           )}
-        </Field>
+        </FormField>
         {withOptions ? (
-          <Field label="Choices" hint="One per line.">
+          <FormField label="Choices" hint="One per line.">
             {(p) => (
               <Textarea
                 {...p}
@@ -614,12 +620,12 @@ function FieldEditor({
                 }}
               />
             )}
-          </Field>
+          </FormField>
         ) : null}
         {type === 'relation' ? (
-          <Field label="Links to">
+          <FormField label="Links to">
             {(p) => (
-              <Select
+              <OptionSelect
                 {...p}
                 disabled={!isNew}
                 value={target}
@@ -628,10 +634,10 @@ function FieldEditor({
                 options={meta.objects().map((o) => ({ value: o.props.key, label: o.props.labelPlural }))}
               />
             )}
-          </Field>
+          </FormField>
         ) : null}
         {type === 'money' ? (
-          <Field label="Currency" hint="Leave empty to choose a currency on each record.">
+          <FormField label="Currency" hint="Leave empty to choose a currency on each record.">
             {(p) => (
               <Input
                 {...p}
@@ -643,14 +649,14 @@ function FieldEditor({
                 }}
               />
             )}
-          </Field>
+          </FormField>
         ) : null}
         <label className="inline-flex items-center gap-2">
           <Checkbox
             disabled={locked('required')}
             checked={required}
-            onChange={(e) => {
-              setRequired(e.target.checked);
+            onCheckedChange={(v) => {
+              setRequired(v === true);
             }}
           />
           Required
@@ -659,8 +665,8 @@ function FieldEditor({
           <Checkbox
             disabled={locked('hidden')}
             checked={hidden}
-            onChange={(e) => {
-              setHidden(e.target.checked);
+            onCheckedChange={(v) => {
+              setHidden(v === true);
             }}
           />
           Hidden from lists and forms
@@ -668,7 +674,7 @@ function FieldEditor({
         {error ? <ErrorNote error={error} /> : null}
       </div>
       {confirm}
-    </Dialog>
+    </SimpleDialog>
   );
 }
 
@@ -711,11 +717,11 @@ function MetadataHistory(): ReactElement {
             width: '8rem',
             render: (v) =>
               v.version === meta.version ? (
-                <Badge tone="settled">Current</Badge>
+                <StatusBadge tone="settled">Current</StatusBadge>
               ) : (
                 <Button
                   size="sm"
-                  tone="quiet"
+                  variant="ghost"
                   disabled={rollback.isPending}
                   onClick={() => {
                     rollback.mutate(

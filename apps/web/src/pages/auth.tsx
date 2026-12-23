@@ -1,4 +1,4 @@
-import { Button, Field, Input } from '@ew/ui/components';
+import { Button, FormField, Input } from '@ew/ui/components';
 import { useState, type ReactElement, type ReactNode } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { useSession } from '../app/session';
@@ -56,7 +56,7 @@ export function SignIn(): ReactElement {
       }
     >
       <form className="flex flex-col gap-4" onSubmit={(e) => void submit(e)}>
-        <Field label="Email">
+        <FormField label="Email">
           {(p) => (
             <Input
               {...p}
@@ -68,8 +68,8 @@ export function SignIn(): ReactElement {
               }}
             />
           )}
-        </Field>
-        <Field label="Password">
+        </FormField>
+        <FormField label="Password">
           {(p) => (
             <Input
               {...p}
@@ -81,9 +81,9 @@ export function SignIn(): ReactElement {
               }}
             />
           )}
-        </Field>
+        </FormField>
         {error !== undefined ? <ErrorNote error={error} /> : null}
-        <Button tone="primary" type="submit" disabled={busy}>
+        <Button type="submit" disabled={busy}>
           {busy ? 'Signing in' : 'Sign in'}
         </Button>
       </form>
@@ -127,18 +127,20 @@ export function SignUp(): ReactElement {
       }
     >
       <form className="flex flex-col gap-4" onSubmit={(e) => void submit(e)}>
-        <Field label="Your name">
+        <FormField label="Your name">
           {(p) => <Input {...p} autoComplete="name" value={form.displayName} onChange={set('displayName')} />}
-        </Field>
-        <Field label="Email">{(p) => <Input {...p} type="email" autoComplete="email" value={form.email} onChange={set('email')} />}</Field>
-        <Field label="Password" hint="At least 12 characters. A phrase you remember works well.">
+        </FormField>
+        <FormField label="Email">
+          {(p) => <Input {...p} type="email" autoComplete="email" value={form.email} onChange={set('email')} />}
+        </FormField>
+        <FormField label="Password" hint="At least 12 characters. A phrase you remember works well.">
           {(p) => <Input {...p} type="password" autoComplete="new-password" value={form.password} onChange={set('password')} />}
-        </Field>
-        <Field label="Workspace name" hint="Usually your organization. You can change it later.">
+        </FormField>
+        <FormField label="Workspace name" hint="Usually your organization. You can change it later.">
           {(p) => <Input {...p} value={form.workspaceName} onChange={set('workspaceName')} />}
-        </Field>
+        </FormField>
         {error !== undefined ? <ErrorNote error={error} /> : null}
-        <Button tone="primary" type="submit" disabled={busy}>
+        <Button type="submit" disabled={busy}>
           {busy ? 'Creating' : 'Create workspace'}
         </Button>
       </form>

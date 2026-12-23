@@ -3,6 +3,7 @@
  * Keep in step with src/domain/tokens.ts (a test checks they match).
  */
 @import 'tailwindcss';
+@import 'tw-animate-css';
 
 :root {
   --ew-paper: #f6f8f7;
@@ -69,6 +70,33 @@
   color-scheme: dark;
 }
 
+/*
+ * The theme names shadcn/ui components use, pointed at our tokens. Components keep their own class
+ * names; the look comes from here, so light and dark follow the tokens. See SEMANTIC in tokens.ts.
+ */
+:root {
+  --background: var(--ew-paper);
+  --foreground: var(--ew-ink);
+  --card: var(--ew-surface);
+  --card-foreground: var(--ew-ink);
+  --popover: var(--ew-surface);
+  --popover-foreground: var(--ew-ink);
+  --primary: var(--ew-thread);
+  --primary-foreground: var(--ew-thread-ink);
+  --secondary: var(--ew-sunken);
+  --secondary-foreground: var(--ew-ink);
+  --muted: var(--ew-sunken);
+  --muted-foreground: var(--ew-ink-muted);
+  --accent: var(--ew-thread-soft);
+  --accent-foreground: var(--ew-ink);
+  --destructive: var(--ew-refused);
+  --border: var(--ew-rule);
+  --input: var(--ew-rule-strong);
+  --ring: var(--ew-thread);
+  /* 6px: controls (rounded-md) get 4px, overlays (rounded-lg) 6px. */
+  --radius: 6px;
+}
+
 /* Tailwind theme from the tokens: bg-paper, text-ink, border-rule, bg-thread, ... */
 @theme inline {
   --color-paper: var(--ew-paper);
@@ -97,6 +125,28 @@
   --text-lg: 18px;
   --text-xl: 23px;
   --text-2xl: 30px;
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
   --radius-control: 4px;
   --radius-overlay: 6px;
   --shadow-overlay: 0 8px 28px -6px rgb(17 24 39 / 0.22), 0 2px 6px -2px rgb(17 24 39 / 0.12);
@@ -104,6 +154,11 @@
 }
 
 @layer base {
+  *,
+  ::before,
+  ::after {
+    border-color: var(--border);
+  }
   html {
     background: var(--ew-paper);
     color: var(--ew-ink);

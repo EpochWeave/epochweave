@@ -1,4 +1,4 @@
-import { Badge, Button, Checkbox, Dialog, Field, Input, Select, useToast } from '@ew/ui/components';
+import { Button, Checkbox, FormField, Input, OptionSelect, SimpleDialog, StatusBadge, useToast } from '@ew/ui/components';
 import { useState, type ReactElement } from 'react';
 import { ErrorNote, Section } from '../../app/ui';
 import { useRead, useWrite } from '../../app/workspace';
@@ -36,6 +36,7 @@ export function Connections(): ReactElement {
       actions={
         <div className="flex gap-1">
           <Button
+            variant="outline"
             size="sm"
             onClick={() => {
               setEditing('http');
@@ -44,6 +45,7 @@ export function Connections(): ReactElement {
             Add web API
           </Button>
           <Button
+            variant="outline"
             size="sm"
             onClick={() => {
               setEditing('smtp');
@@ -64,13 +66,14 @@ export function Connections(): ReactElement {
           <li key={c.key} className="flex flex-wrap items-center justify-between gap-3 border-b border-rule py-3">
             <div className="min-w-0">
               <p className="font-medium">
-                {c.name} <Badge>{c.kind === 'http' ? 'Web API' : 'Mail server'}</Badge>
+                {c.name} <StatusBadge>{c.kind === 'http' ? 'Web API' : 'Mail server'}</StatusBadge>
               </p>
               <p className="truncate text-sm text-ink-muted">{describe(c)}</p>
               {c.secretsSet.length > 0 ? <p className="text-sm text-ink-muted">Secrets set: {c.secretsSet.join(', ')}</p> : null}
             </div>
             <div className="flex gap-1">
               <Button
+                variant="outline"
                 size="sm"
                 disabled={test.isPending}
                 onClick={() => {
@@ -90,6 +93,7 @@ export function Connections(): ReactElement {
                 Test
               </Button>
               <Button
+                variant="outline"
                 size="sm"
                 onClick={() => {
                   setEditing(c);
@@ -99,7 +103,7 @@ export function Connections(): ReactElement {
               </Button>
               <Button
                 size="sm"
-                tone="quiet"
+                variant="ghost"
                 onClick={() => {
                   remove.mutate({ key: c.key });
                 }}
@@ -147,7 +151,7 @@ function ConnectionEditor({
   // Secrets start empty: leaving one empty keeps the stored value.
   const [secrets, setSecrets] = useState<Record<string, string>>({});
   const secret = (k: string, label: string): ReactElement => (
-    <Field key={k} label={label} hint={existing?.secretsSet.includes(k) === true ? 'Set. Leave empty to keep it.' : undefined}>
+    <FormField key={k} label={label} hint={existing?.secretsSet.includes(k) === true ? 'Set. Leave empty to keep it.' : undefined}>
       {(p) => (
         <Input
           {...p}
@@ -159,7 +163,7 @@ function ConnectionEditor({
           }}
         />
       )}
-    </Field>
+    </FormField>
   );
   const filled = Object.fromEntries(Object.entries(secrets).filter(([, v]) => v !== ''));
   const connection =
@@ -179,7 +183,7 @@ function ConnectionEditor({
           ...(Object.keys(filled).length > 0 ? { secrets: filled } : {}),
         };
   return (
-    <Dialog
+    <SimpleDialog
       open
       onOpenChange={(o) => {
         if (!o) onClose();
@@ -187,9 +191,10 @@ function ConnectionEditor({
       title={existing ? `Edit ${existing.name}` : kind === 'http' ? 'Add a web API' : 'Add a mail server'}
       actions={
         <>
-          <Button onClick={onClose}>Cancel</Button>
+          <Button variant="outline" onClick={onClose}>
+            Cancel
+          </Button>
           <Button
-            tone="primary"
             disabled={define.isPending}
             onClick={() => {
               define.mutate(
@@ -209,7 +214,7 @@ function ConnectionEditor({
       }
     >
       <div className="flex flex-col gap-4">
-        <Field label="Name">
+        <FormField label="Name">
           {(p) => (
             <Input
               {...p}
@@ -219,8 +224,8 @@ function ConnectionEditor({
               }}
             />
           )}
-        </Field>
-        <Field label="Key" hint="How workflows refer to it, such as payments. Cannot change later.">
+        </FormField>
+        <FormField label="Key" hint="How workflows refer to it, such as payments. Cannot change later.">
           {(p) => (
             <Input
               {...p}
@@ -231,10 +236,10 @@ function ConnectionEditor({
               }}
             />
           )}
-        </Field>
+        </FormField>
         {kind === 'http' ? (
           <>
-            <Field label="Base URL">
+            <FormField label="Base URL">
               {(p) => (
                 <Input
                   {...p}
@@ -245,10 +250,10 @@ function ConnectionEditor({
                   }}
                 />
               )}
-            </Field>
-            <Field label="Authentication">
+            </FormField>
+            <FormField label="Authentication">
               {(p) => (
-                <Select
+                <OptionSelect
                   {...p}
                   value={auth.scheme}
                   onValueChange={(s) => {
@@ -269,9 +274,9 @@ function ConnectionEditor({
                   ]}
                 />
               )}
-            </Field>
+            </FormField>
             {auth.scheme === 'header' ? (
-              <Field label="Header name">
+              <FormField label="Header name">
                 {(p) => (
                   <Input
                     {...p}
@@ -281,10 +286,10 @@ function ConnectionEditor({
                     }}
                   />
                 )}
-              </Field>
+              </FormField>
             ) : null}
             {auth.scheme === 'query' ? (
-              <Field label="Parameter name">
+              <FormField label="Parameter name">
                 {(p) => (
                   <Input
                     {...p}
@@ -294,7 +299,7 @@ function ConnectionEditor({
                     }}
                   />
                 )}
-              </Field>
+              </FormField>
             ) : null}
             {auth.scheme === 'bearer' ? secret('token', 'Token') : null}
             {auth.scheme === 'basic' ? [secret('username', 'User name'), secret('password', 'Password')] : null}
@@ -303,7 +308,7 @@ function ConnectionEditor({
         ) : (
           <>
             <div className="grid grid-cols-[1fr_6rem] gap-2">
-              <Field label="Host">
+              <FormField label="Host">
                 {(p) => (
                   <Input
                     {...p}
@@ -313,8 +318,8 @@ function ConnectionEditor({
                     }}
                   />
                 )}
-              </Field>
-              <Field label="Port">
+              </FormField>
+              <FormField label="Port">
                 {(p) => (
                   <Input
                     {...p}
@@ -325,18 +330,18 @@ function ConnectionEditor({
                     }}
                   />
                 )}
-              </Field>
+              </FormField>
             </div>
             <label className="inline-flex items-center gap-2">
               <Checkbox
                 checked={secure}
-                onChange={(e) => {
-                  setSecure(e.target.checked);
+                onCheckedChange={(v) => {
+                  setSecure(v === true);
                 }}
               />
               TLS from the start (usually port 465). Otherwise STARTTLS is required.
             </label>
-            <Field label="From address">
+            <FormField label="From address">
               {(p) => (
                 <Input
                   {...p}
@@ -347,13 +352,13 @@ function ConnectionEditor({
                   }}
                 />
               )}
-            </Field>
+            </FormField>
             {secret('username', 'User name')}
             {secret('password', 'Password')}
           </>
         )}
         {define.error ? <ErrorNote error={define.error} /> : null}
       </div>
-    </Dialog>
+    </SimpleDialog>
   );
 }

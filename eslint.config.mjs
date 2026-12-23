@@ -124,4 +124,23 @@ export default tseslint.config(
     rules: { '@nx/enforce-module-boundaries': 'off' },
   },
   prettier,
+  // shadcn/ui components are installed by the shadcn CLI and never edited (MIT, see the folder's LICENSE.md) so
+  // updates stay easy; their CSS-variable style objects use type assertions.
+  // They import each other through the library's own alias, as the shadcn CLI writes them.
+  {
+    files: ['libs/ui/components/src/shadcn/**'],
+    rules: {
+      '@typescript-eslint/consistent-type-assertions': 'off',
+      '@nx/enforce-module-boundaries': [
+        'error',
+        {
+          enforceBuildableLibDependency: false,
+          allow: [],
+          depConstraints: allowedByScope,
+          banTransitiveDependencies: false,
+          allowCircularSelfDependency: true,
+        },
+      ],
+    },
+  },
 );

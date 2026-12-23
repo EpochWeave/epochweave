@@ -1,4 +1,4 @@
-import { ToastProvider, TooltipProvider } from '@ew/ui/components';
+import { UiProvider } from '@ew/ui/components';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useState, type ReactElement, type ReactNode } from 'react';
 import { ApiError, type Fetch } from '../api/client';
@@ -19,9 +19,7 @@ export function Providers({ children, fetchImpl }: { children: ReactNode; fetchI
   return (
     <QueryClientProvider client={client}>
       <SessionProvider {...(fetchImpl ? { fetchImpl } : {})}>
-        <TooltipProvider>
-          <ToastProvider>{children}</ToastProvider>
-        </TooltipProvider>
+        <UiProvider>{children}</UiProvider>
       </SessionProvider>
     </QueryClientProvider>
   );

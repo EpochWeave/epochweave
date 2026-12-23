@@ -1,4 +1,4 @@
-import { Tab, TabList, TabPanel, Tabs } from '@ew/ui/components';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@ew/ui/components';
 import type { ReactElement } from 'react';
 import { useNavigate, useParams } from 'react-router';
 import { PageHeader } from '../../app/ui';
@@ -23,17 +23,17 @@ export function Settings(): ReactElement {
     <>
       <PageHeader title="Settings" />
       <Tabs value={tab} onValueChange={(t) => void navigate(`/w/${id}/settings/${t}`)} className="px-6">
-        <TabList label="Settings">
+        <TabsList variant="line" aria-label="Settings">
           {tabs.map((t) => (
-            <Tab key={t.key} value={t.key}>
+            <TabsTrigger key={t.key} value={t.key}>
               {t.label}
-            </Tab>
+            </TabsTrigger>
           ))}
-        </TabList>
+        </TabsList>
         {tabs.map((t) => (
-          <TabPanel key={t.key} value={t.key} className="max-w-4xl py-6">
+          <TabsContent key={t.key} value={t.key} className="max-w-4xl py-6">
             {t.page}
-          </TabPanel>
+          </TabsContent>
         ))}
       </Tabs>
     </>

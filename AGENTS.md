@@ -118,6 +118,11 @@ human review) -> Wasm at an extension point. Module code only maps inputs and ou
 - Tests: unit (domain), integration (real Postgres), contract (between modules),
   property (fast-check invariants), e2e (UI, Playwright), load. Every failure path has a test.
 - WCAG 2.2 AA. English and Swahili. TSDoc on public APIs. README per lib.
+- UI: every building block (button, input, dialog, table, menu, ...) is a shadcn/ui component
+  installed with the shadcn CLI into `libs/ui/components/src/shadcn` (from the repository root:
+  `npx shadcn@latest add <name>`, style `radix-mira`) and never edited or hand-written. The look comes from
+  `@ew/ui/tokens`. EpochWeave components (status thread, view bar, kanban) are composed from
+  those parts in `libs/ui/components/src/components`. Screens use `@ew/ui/components` only.
 
 ## Users and AI can do the same things
 

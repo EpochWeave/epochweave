@@ -1,4 +1,4 @@
-import { Badge, Button, EmptyState, Field, Input, LedgerTable, Textarea, useToast } from '@ew/ui/components';
+import { Button, EmptyState, FormField, Input, LedgerTable, StatusBadge, Textarea, useToast } from '@ew/ui/components';
 import { useState, type ReactElement } from 'react';
 import { ErrorNote, PageHeader } from '../app/ui';
 import { useRead, useWorkspace, useWrite } from '../app/workspace';
@@ -84,7 +84,7 @@ function TaskCard({ task }: { task: Task }): ReactElement {
       {typeof task.description === 'string' ? <p className="max-w-prose text-ink-muted">{task.description}</p> : null}
       {task.kind === 'form'
         ? (task.fields ?? []).map((f) => (
-            <Field key={f.key} label={f.label} required={f.required === true}>
+            <FormField key={f.key} label={f.label} required={f.required === true}>
               {(p) => (
                 <Input
                   {...p}
@@ -94,10 +94,10 @@ function TaskCard({ task }: { task: Task }): ReactElement {
                   }}
                 />
               )}
-            </Field>
+            </FormField>
           ))
         : null}
-      <Field label="Comment">
+      <FormField label="Comment">
         {(p) => (
           <Textarea
             {...p}
@@ -107,13 +107,13 @@ function TaskCard({ task }: { task: Task }): ReactElement {
             }}
           />
         )}
-      </Field>
+      </FormField>
       {answer.error ? <ErrorNote error={answer.error} /> : null}
       <div className="flex gap-2">
         {task.kind === 'approval' ? (
           <>
             <Button
-              tone="danger"
+              variant="destructive"
               disabled={answer.isPending}
               onClick={() => {
                 send('rejected');
@@ -122,7 +122,6 @@ function TaskCard({ task }: { task: Task }): ReactElement {
               Reject
             </Button>
             <Button
-              tone="primary"
               disabled={answer.isPending}
               onClick={() => {
                 send('approved');
@@ -133,7 +132,6 @@ function TaskCard({ task }: { task: Task }): ReactElement {
           </>
         ) : (
           <Button
-            tone="primary"
             disabled={answer.isPending}
             onClick={() => {
               send();
@@ -172,7 +170,11 @@ export function Runs(): ReactElement {
           empty="No workflow has run yet."
           columns={[
             { key: 'workflow', label: 'Workflow', render: (r) => nameOf(r.workflow) },
-            { key: 'status', label: 'Status', render: (r) => <Badge tone={STATUS_TONE[r.status]}>{STATUS_LABEL[r.status]}</Badge> },
+            {
+              key: 'status',
+              label: 'Status',
+              render: (r) => <StatusBadge tone={STATUS_TONE[r.status]}>{STATUS_LABEL[r.status]}</StatusBadge>,
+            },
             { key: 'started', label: 'Started', render: (r) => when(r.startedAt, settings.timeZone) },
             {
               key: 'error',

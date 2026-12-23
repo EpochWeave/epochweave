@@ -12,7 +12,18 @@ export class TenantDatabase {
   constructor(
     readonly owner: Pool,
     readonly app: Pool,
-  ) {}
+    /**
+     * An idle pooled connection failed (the server restarted, failed over or ended it). The pool
+     * has already dropped it and opens a new one when needed. Without a listener, node-postgres
+     * raises this as an unhandled error and the process stops.
+     */
+    onIdleError: (e: Error) => void = (e) => {
+      process.emitWarning(`An idle database connection was closed: ${e.message}`, 'DatabaseWarning');
+    },
+  ) {
+    owner.on('error', onIdleError);
+    app.on('error', onIdleError);
+  }
 
   static fromUrls(ownerUrl: string, appUrl: string): TenantDatabase {
     return new TenantDatabase(new Pool({ connectionString: ownerUrl, max: 4 }), new Pool({ connectionString: appUrl, max: 20 }));

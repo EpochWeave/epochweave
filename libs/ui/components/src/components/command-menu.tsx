@@ -1,8 +1,14 @@
-import * as D from '@radix-ui/react-dialog';
-import { Search } from 'lucide-react';
-import { useEffect, useId, useMemo, useState, type ReactElement } from 'react';
-import { cn } from '../domain/cn';
-import { Kbd } from './display';
+import { useEffect, useState, type ReactElement } from 'react';
+import {
+  Command as CommandRoot,
+  CommandEmpty,
+  CommandGroup,
+  CommandInput,
+  CommandItem,
+  CommandList,
+  CommandShortcut,
+} from '../shadcn/command';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '../shadcn/dialog';
 
 export interface Command {
   readonly id: string;
@@ -13,15 +19,6 @@ export interface Command {
   /** Other words people may type for it. */
   readonly keywords?: readonly string[];
   readonly run: () => void;
-}
-
-/** Commands whose label or keywords contain every typed word. */
-export function filterCommands(commands: readonly Command[], query: string): Command[] {
-  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
-  return commands.filter((c) => {
-    const hay = [c.label, c.group, ...(c.keywords ?? [])].join(' ').toLowerCase();
-    return words.every((w) => hay.includes(w));
-  });
 }
 
 /** Open the command menu with Ctrl+K or ⌘K. */
@@ -51,91 +48,50 @@ export function CommandMenu({
   commands: readonly Command[];
 }): ReactElement {
   const [query, setQuery] = useState('');
-  const [active, setActive] = useState(0);
-  const listId = useId();
-  const shown = useMemo(() => filterCommands(commands, query), [commands, query]);
+  const groups = [...new Set(commands.map((c) => c.group))];
   // Each opening starts with an empty search.
   const change = (next: boolean): void => {
-    if (!next) {
-      setQuery('');
-      setActive(0);
-    }
+    if (!next) setQuery('');
     onOpenChange(next);
   };
-  const run = (c: Command | undefined): void => {
-    if (!c) return;
-    change(false);
-    c.run();
-  };
   return (
-    <D.Root open={open} onOpenChange={change}>
-      <D.Portal>
-        <D.Overlay className="fixed inset-0 z-40 bg-[rgb(17_24_39/0.35)]" />
-        <D.Content className="fixed left-1/2 top-[14vh] z-50 w-[calc(100vw-2rem)] max-w-xl -translate-x-1/2 rounded-overlay border border-rule bg-surface shadow-overlay">
-          <D.Title className="sr-only">Command menu</D.Title>
-          <D.Description className="sr-only">Type to find a page or an action, then press Enter.</D.Description>
-          <div className="flex items-center gap-2 border-b border-rule px-3">
-            <Search className="size-4 text-ink-muted" aria-hidden />
-            <input
-              autoFocus
-              role="combobox"
-              aria-expanded="true"
-              aria-controls={listId}
-              aria-activedescendant={shown[active] ? `${listId}-${shown[active].id}` : undefined}
-              aria-label="Find a page or an action"
-              placeholder="Find a page or an action"
-              value={query}
-              onChange={(e) => {
-                setQuery(e.target.value);
-                setActive(0);
-              }}
-              onKeyDown={(e) => {
-                if (e.key === 'ArrowDown') {
-                  e.preventDefault();
-                  setActive((a) => Math.min(a + 1, shown.length - 1));
-                } else if (e.key === 'ArrowUp') {
-                  e.preventDefault();
-                  setActive((a) => Math.max(a - 1, 0));
-                } else if (e.key === 'Enter') {
-                  e.preventDefault();
-                  run(shown[active]);
-                }
-              }}
-              className="h-11 flex-1 bg-transparent text-md text-ink outline-none placeholder:text-ink-faint"
-            />
-            <Kbd>Esc</Kbd>
-          </div>
-          <ul id={listId} role="listbox" aria-label="Results" className="max-h-80 overflow-y-auto p-1">
-            {shown.length === 0 ? <li className="px-3 py-6 text-ink-muted">Nothing matches “{query}”.</li> : null}
-            {shown.map((c, i) => {
-              const heading = shown[i - 1]?.group !== c.group ? c.group : undefined;
-              return (
-                <li key={c.id} role="presentation">
-                  {heading !== undefined ? <div className="px-2 pb-1 pt-2 text-xs text-ink-faint">{heading}</div> : null}
-                  <div
-                    id={`${listId}-${c.id}`}
-                    role="option"
-                    aria-selected={i === active}
-                    onMouseMove={() => {
-                      setActive(i);
-                    }}
-                    onClick={() => {
-                      run(c);
-                    }}
-                    className={cn(
-                      'flex h-9 cursor-default items-center justify-between rounded-control px-2 text-ink',
-                      i === active && 'bg-thread-soft',
-                    )}
-                  >
-                    <span>{c.label}</span>
-                    {c.hint !== undefined ? <span className="text-sm text-ink-muted">{c.hint}</span> : null}
-                  </div>
-                </li>
-              );
-            })}
-          </ul>
-        </D.Content>
-      </D.Portal>
-    </D.Root>
+    <Dialog open={open} onOpenChange={change}>
+      <DialogContent className="overflow-hidden p-0" showCloseButton={false}>
+        <DialogHeader className="sr-only">
+          <DialogTitle>Find a page or an action</DialogTitle>
+          <DialogDescription>Type to filter, use the arrow keys to choose, and press Enter.</DialogDescription>
+        </DialogHeader>
+        {/* The label names the search box for screen readers. */}
+        <CommandRoot
+          label="Find a page or an action"
+          className="[&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:text-muted-foreground [&_[cmdk-item]]:py-2"
+        >
+          <CommandInput placeholder="Find a page or an action" value={query} onValueChange={setQuery} />
+          <CommandList>
+            <CommandEmpty>Nothing matches “{query}”.</CommandEmpty>
+            {groups.map((g) => (
+              <CommandGroup key={g} heading={g}>
+                {commands
+                  .filter((c) => c.group === g)
+                  .map((c) => (
+                    <CommandItem
+                      key={c.id}
+                      value={`${c.label} ${c.id}`}
+                      keywords={[c.group, ...(c.keywords ?? [])]}
+                      onSelect={() => {
+                        change(false);
+                        c.run();
+                      }}
+                    >
+                      {c.label}
+                      {c.hint !== undefined ? <CommandShortcut>{c.hint}</CommandShortcut> : null}
+                    </CommandItem>
+                  ))}
+              </CommandGroup>
+            ))}
+          </CommandList>
+        </CommandRoot>
+      </DialogContent>
+    </Dialog>
   );
 }

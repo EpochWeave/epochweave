@@ -1,4 +1,4 @@
-import { Badge, Button, Dialog, Menu, Select, StatusThread, useToast, type ThreadState } from '@ew/ui/components';
+import { ActionMenu, Button, OptionSelect, SimpleDialog, StatusBadge, StatusThread, type ThreadState, useToast } from '@ew/ui/components';
 import { MoreHorizontal } from 'lucide-react';
 import { useState, type ReactElement } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
@@ -100,10 +100,10 @@ function RecordView({ record }: { record: RecordJson }): ReactElement {
           </Link>
         }
         actions={
-          <Menu
+          <ActionMenu
             label="More actions"
             trigger={
-              <Button tone="quiet" size="icon">
+              <Button variant="ghost" size="icon">
                 <MoreHorizontal aria-hidden />
               </Button>
             }
@@ -144,17 +144,21 @@ function RecordView({ record }: { record: RecordJson }): ReactElement {
           <RecordFields fields={fields} form={form} />
           {update.error ? <ErrorNote error={update.error} /> : null}
           <div className="flex gap-2">
-            <Button tone="primary" type="submit" disabled={!form.dirty || update.isPending}>
+            <Button type="submit" disabled={!form.dirty || update.isPending}>
               {update.isPending ? 'Saving' : 'Save changes'}
             </Button>
-            {form.dirty ? <Button onClick={form.reset}>Discard</Button> : null}
+            {form.dirty ? (
+              <Button type="button" variant="outline" onClick={form.reset}>
+                Discard
+              </Button>
+            ) : null}
           </div>
         </form>
         <div className="lg:col-start-2">
           <History record={record} timeZone={settings.timeZone} />
         </div>
       </div>
-      <Dialog
+      <SimpleDialog
         open={confirmDelete}
         onOpenChange={setConfirmDelete}
         title={`Delete this ${label.toLowerCase()}?`}
@@ -162,6 +166,7 @@ function RecordView({ record }: { record: RecordJson }): ReactElement {
         actions={
           <>
             <Button
+              variant="outline"
               onClick={() => {
                 setConfirmDelete(false);
               }}
@@ -169,7 +174,7 @@ function RecordView({ record }: { record: RecordJson }): ReactElement {
               Keep it
             </Button>
             <Button
-              tone="danger"
+              variant="destructive"
               disabled={remove.isPending}
               onClick={() => {
                 remove.mutate(
@@ -193,7 +198,7 @@ function RecordView({ record }: { record: RecordJson }): ReactElement {
         ) : (
           <p className="text-ink-muted">“{recordTitle(meta, record)}” will be deleted.</p>
         )}
-      </Dialog>
+      </SimpleDialog>
       {sharing ? (
         <ShareDialog
           record={record}
@@ -321,7 +326,7 @@ function ShareDialog({ record, onClose }: { record: RecordJson; onClose: () => v
   ];
   const parse = (v: string): ShareTarget => (v.startsWith('user:') ? { type: 'user', id: v.slice(5) } : { type: 'role', key: v.slice(5) });
   return (
-    <Dialog
+    <SimpleDialog
       open
       onOpenChange={(o) => {
         if (!o) onClose();
@@ -332,7 +337,7 @@ function ShareDialog({ record, onClose }: { record: RecordJson; onClose: () => v
       <div className="flex flex-col gap-4">
         <div className="flex flex-wrap items-end gap-2">
           <div className="min-w-56 flex-1">
-            <Select
+            <OptionSelect
               aria-label="Person or role"
               value={target}
               onValueChange={setTarget}
@@ -341,7 +346,7 @@ function ShareDialog({ record, onClose }: { record: RecordJson; onClose: () => v
             />
           </div>
           <div className="w-32">
-            <Select
+            <OptionSelect
               aria-label="Access"
               value={level}
               onValueChange={(v) => {
@@ -354,7 +359,6 @@ function ShareDialog({ record, onClose }: { record: RecordJson; onClose: () => v
             />
           </div>
           <Button
-            tone="primary"
             disabled={target === undefined || share.isPending}
             onClick={() => {
               if (target !== undefined)
@@ -380,9 +384,9 @@ function ShareDialog({ record, onClose }: { record: RecordJson; onClose: () => v
             >
               <span>{nameOf(s.target)}</span>
               <span className="flex items-center gap-2">
-                <Badge tone="thread">{s.level === 'editor' ? 'Can edit' : 'Can view'}</Badge>
+                <StatusBadge tone="thread">{s.level === 'editor' ? 'Can edit' : 'Can view'}</StatusBadge>
                 <Button
-                  tone="quiet"
+                  variant="ghost"
                   size="sm"
                   onClick={() => {
                     unshare.mutate({ object: record.object, id: record.id, with: s.target });
@@ -396,6 +400,6 @@ function ShareDialog({ record, onClose }: { record: RecordJson; onClose: () => v
           {shares.data?.length === 0 ? <li className="text-ink-muted">Not shared with anyone directly.</li> : null}
         </ul>
       </div>
-    </Dialog>
+    </SimpleDialog>
   );
 }

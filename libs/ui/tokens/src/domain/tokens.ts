@@ -87,3 +87,28 @@ export function cssVariables(theme: 'light' | 'dark'): Record<string, string> {
   for (const [k, v] of Object.entries(palette[theme])) out[`--ew-${kebab(k)}`] = v;
   return out;
 }
+
+/**
+ * The theme names of shadcn/ui components, and the token each one uses. Components keep their
+ * class names (bg-primary, text-muted-foreground, ...); this mapping gives them our look.
+ */
+export const SEMANTIC = {
+  background: 'paper',
+  foreground: 'ink',
+  card: 'surface',
+  'card-foreground': 'ink',
+  popover: 'surface',
+  'popover-foreground': 'ink',
+  primary: 'thread',
+  'primary-foreground': 'threadInk',
+  secondary: 'sunken',
+  'secondary-foreground': 'ink',
+  muted: 'sunken',
+  'muted-foreground': 'inkMuted',
+  accent: 'threadSoft',
+  'accent-foreground': 'ink',
+  destructive: 'refused',
+  border: 'rule',
+  input: 'ruleStrong',
+  ring: 'thread',
+} as const satisfies Record<string, ColorToken>;

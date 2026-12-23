@@ -1,4 +1,4 @@
-import { Button, CommandMenu, Dialog, Kbd, useCommandShortcut, type Command } from '@ew/ui/components';
+import { Button, type Command, CommandMenu, Kbd, SimpleDialog, useCommandShortcut } from '@ew/ui/components';
 import { useQuery } from '@tanstack/react-query';
 import { Menu as MenuIcon, Search } from 'lucide-react';
 import { useMemo, useState, type ReactElement } from 'react';
@@ -158,7 +158,7 @@ function Frame(): ReactElement {
       <div className="flex min-w-0 flex-1 flex-col">
         <div className="flex h-12 items-center gap-2 border-b border-rule bg-surface px-3 md:hidden">
           <Button
-            tone="quiet"
+            variant="ghost"
             size="icon"
             aria-label="Open navigation"
             onClick={() => {
@@ -169,7 +169,7 @@ function Frame(): ReactElement {
           </Button>
           <p className="flex-1 truncate font-semibold">{settings.name}</p>
           <Button
-            tone="quiet"
+            variant="ghost"
             size="icon"
             aria-label="Find"
             onClick={() => {
@@ -184,11 +184,11 @@ function Frame(): ReactElement {
         </main>
       </div>
       <CommandMenu open={finding} onOpenChange={setFinding} commands={commands} />
-      <Dialog open={menu} onOpenChange={setMenu} title={settings.name}>
+      <SimpleDialog open={menu} onOpenChange={setMenu} title={settings.name}>
         {links(() => {
           setMenu(false);
         })}
-      </Dialog>
+      </SimpleDialog>
     </div>
   );
 }
@@ -207,7 +207,7 @@ export function WorkspaceHome(): ReactElement {
             properties, anything.
           </p>
           {can('manageMetadata') ? (
-            <Button asChild tone="primary" className="mt-4">
+            <Button asChild className="mt-4">
               <NavLink to={`/w/${id}/builder`}>Add an object</NavLink>
             </Button>
           ) : (

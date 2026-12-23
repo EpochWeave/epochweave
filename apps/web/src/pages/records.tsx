@@ -1,4 +1,4 @@
-import { Button, Dialog, EmptyState, LedgerTable, useToast, type Column } from '@ew/ui/components';
+import { Button, type Column, EmptyState, LedgerTable, SimpleDialog, useToast } from '@ew/ui/components';
 import { useInfiniteQuery, useQueries } from '@tanstack/react-query';
 import { Plus } from 'lucide-react';
 import { useState, type ReactElement } from 'react';
@@ -104,7 +104,6 @@ export function RecordList(): ReactElement {
         actions={
           canCreate ? (
             <Button
-              tone="primary"
               onClick={() => {
                 setCreating(true);
               }}
@@ -137,6 +136,7 @@ export function RecordList(): ReactElement {
                 action={
                   canCreate ? (
                     <Button
+                      variant="outline"
                       onClick={() => {
                         setCreating(true);
                       }}
@@ -152,7 +152,7 @@ export function RecordList(): ReactElement {
           />
         )}
         {list.hasNextPage ? (
-          <Button className="mt-3" onClick={() => void list.fetchNextPage()} disabled={list.isFetchingNextPage}>
+          <Button variant="outline" className="mt-3" onClick={() => void list.fetchNextPage()} disabled={list.isFetchingNextPage}>
             Show more
           </Button>
         ) : null}
@@ -188,20 +188,21 @@ function CreateRecord({ object, open, onOpenChange }: { object: string; open: bo
     );
   };
   return (
-    <Dialog
+    <SimpleDialog
       open={open}
       onOpenChange={onOpenChange}
       title={`New ${label.toLowerCase()}`}
       actions={
         <>
           <Button
+            variant="outline"
             onClick={() => {
               onOpenChange(false);
             }}
           >
             Cancel
           </Button>
-          <Button tone="primary" onClick={save} disabled={create.isPending}>
+          <Button onClick={save} disabled={create.isPending}>
             {create.isPending ? 'Creating' : `Create ${label.toLowerCase()}`}
           </Button>
         </>
@@ -222,6 +223,6 @@ function CreateRecord({ object, open, onOpenChange }: { object: string; open: bo
         ) : null}
         <button type="submit" hidden />
       </form>
-    </Dialog>
+    </SimpleDialog>
   );
 }

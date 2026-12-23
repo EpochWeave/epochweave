@@ -1,4 +1,4 @@
-import { Field } from '@ew/ui/components';
+import { FormField } from '@ew/ui/components';
 import { useState, type ReactElement } from 'react';
 import type { FieldInfo } from '../domain/metadata';
 import { fromDraft, toDraft, type Draft } from '../domain/values';
@@ -69,7 +69,7 @@ export function RecordFields({
   return (
     <div className="flex flex-col gap-4">
       {fields.map((f) => (
-        <Field
+        <FormField
           key={f.id}
           label={f.props.label}
           hint={f.props.description}
@@ -87,7 +87,7 @@ export function RecordFields({
               {...(disabled !== undefined ? { disabled } : {})}
             />
           )}
-        </Field>
+        </FormField>
       ))}
     </div>
   );

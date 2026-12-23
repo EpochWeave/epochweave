@@ -6,6 +6,7 @@ export function preset(options: { environment?: 'node' | 'jsdom'; timeoutMs?: nu
     resolve: { tsconfigPaths: true },
     test: {
       environment: options.environment ?? 'node',
+      ...(options.environment === 'jsdom' ? { setupFiles: [new URL('./vitest.jsdom-setup.ts', import.meta.url).pathname] } : {}),
       include: ['tests/**/*.test.ts', 'tests/**/*.test.tsx', 'src/**/*.test.ts'],
       testTimeout: options.timeoutMs ?? 30_000,
       hookTimeout: options.timeoutMs ?? 60_000,

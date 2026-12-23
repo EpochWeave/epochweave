@@ -1,4 +1,4 @@
-import { Badge, Button, Checkbox, Dialog, Field, Input, Select, Textarea, useToast } from '@ew/ui/components';
+import { Button, Checkbox, FormField, Input, OptionSelect, SimpleDialog, StatusBadge, Textarea, useToast } from '@ew/ui/components';
 import { useState, type ReactElement } from 'react';
 import { ErrorNote, Section } from '../../app/ui';
 import { useRead, useWorkspace, useWrite } from '../../app/workspace';
@@ -54,6 +54,7 @@ export function Roles(): ReactElement {
       actions={
         manage ? (
           <Button
+            variant="outline"
             size="sm"
             onClick={() => {
               setEditing('new');
@@ -71,7 +72,7 @@ export function Roles(): ReactElement {
           <li key={r.key} className="flex flex-wrap items-start justify-between gap-3 border-b border-rule py-3">
             <div className="min-w-0">
               <p className="font-medium">
-                {r.label} {r.system ? <Badge>Built in</Badge> : null}
+                {r.label} {r.system ? <StatusBadge>Built in</StatusBadge> : null}
               </p>
               {r.description !== '' ? <p className="text-sm text-ink-muted">{r.description}</p> : null}
               <ul className="mt-1 text-sm text-ink-muted">
@@ -86,6 +87,7 @@ export function Roles(): ReactElement {
             {manage && !r.system ? (
               <div className="flex gap-1">
                 <Button
+                  variant="outline"
                   size="sm"
                   onClick={() => {
                     setEditing(r);
@@ -95,7 +97,7 @@ export function Roles(): ReactElement {
                 </Button>
                 <Button
                   size="sm"
-                  tone="quiet"
+                  variant="ghost"
                   onClick={() => {
                     remove.mutate({ key: r.key });
                   }}
@@ -141,7 +143,7 @@ function RoleEditor({ role, onClose }: { role: Role | undefined; onClose: () => 
     setObjects(Object.keys(clean).length > 0 ? { ...rest, [k]: clean } : rest);
   };
   const scopeSelect = (k: string, action: 'read' | 'update' | 'delete'): ReactElement => (
-    <Select
+    <OptionSelect
       aria-label={`${action} ${k}`}
       value={objects[k]?.[action] ?? 'none'}
       options={scopeOptions}
@@ -151,7 +153,7 @@ function RoleEditor({ role, onClose }: { role: Role | undefined; onClose: () => 
     />
   );
   return (
-    <Dialog
+    <SimpleDialog
       open
       wide
       onOpenChange={(o) => {
@@ -160,9 +162,10 @@ function RoleEditor({ role, onClose }: { role: Role | undefined; onClose: () => 
       title={role ? `Edit ${role.label}` : 'New role'}
       actions={
         <>
-          <Button onClick={onClose}>Cancel</Button>
+          <Button variant="outline" onClick={onClose}>
+            Cancel
+          </Button>
           <Button
-            tone="primary"
             disabled={define.isPending}
             onClick={() => {
               define.mutate(
@@ -183,7 +186,7 @@ function RoleEditor({ role, onClose }: { role: Role | undefined; onClose: () => 
     >
       <div className="flex flex-col gap-5">
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Name">
+          <FormField label="Name">
             {(p) => (
               <Input
                 {...p}
@@ -193,8 +196,8 @@ function RoleEditor({ role, onClose }: { role: Role | undefined; onClose: () => 
                 }}
               />
             )}
-          </Field>
-          <Field label="Key" hint="Lowercase letters, digits and _. Cannot change later.">
+          </FormField>
+          <FormField label="Key" hint="Lowercase letters, digits and _. Cannot change later.">
             {(p) => (
               <Input
                 {...p}
@@ -205,9 +208,9 @@ function RoleEditor({ role, onClose }: { role: Role | undefined; onClose: () => 
                 }}
               />
             )}
-          </Field>
+          </FormField>
         </div>
-        <Field label="Description">
+        <FormField label="Description">
           {(p) => (
             <Textarea
               {...p}
@@ -217,15 +220,15 @@ function RoleEditor({ role, onClose }: { role: Role | undefined; onClose: () => 
               }}
             />
           )}
-        </Field>
+        </FormField>
         <fieldset className="flex flex-col gap-1.5">
           <legend className="mb-1 text-sm font-medium">Workspace abilities</legend>
           {Object.entries(CAPABILITY_LABEL).map(([c, text]) => (
             <label key={c} className="inline-flex items-center gap-2">
               <Checkbox
                 checked={caps.includes(c)}
-                onChange={(e) => {
-                  setCaps(e.target.checked ? [...caps, c] : caps.filter((x) => x !== c));
+                onCheckedChange={(v) => {
+                  setCaps(v === true ? [...caps, c] : caps.filter((x) => x !== c));
                 }}
               />
               {text}
@@ -255,8 +258,8 @@ function RoleEditor({ role, onClose }: { role: Role | undefined; onClose: () => 
                     <Checkbox
                       aria-label={`create ${k}`}
                       checked={objects[k]?.create === true}
-                      onChange={(e) => {
-                        setGrant(k, { ...objects[k], create: e.target.checked });
+                      onCheckedChange={(v) => {
+                        setGrant(k, { ...objects[k], create: v === true });
                       }}
                     />
                   </td>
@@ -269,6 +272,6 @@ function RoleEditor({ role, onClose }: { role: Role | undefined; onClose: () => 
         </div>
         {define.error ? <ErrorNote error={define.error} /> : null}
       </div>
-    </Dialog>
+    </SimpleDialog>
   );
 }

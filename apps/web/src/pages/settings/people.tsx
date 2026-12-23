@@ -1,4 +1,4 @@
-import { Badge, Button, Dialog, Field, Input, LedgerTable, Select, useToast } from '@ew/ui/components';
+import { Button, FormField, Input, LedgerTable, OptionSelect, SimpleDialog, StatusBadge, useToast } from '@ew/ui/components';
 import { useState, type ReactElement } from 'react';
 import { ErrorNote, Section } from '../../app/ui';
 import { useRead, useWorkspace, useWrite } from '../../app/workspace';
@@ -36,6 +36,7 @@ export function Members(): ReactElement {
       actions={
         manage ? (
           <Button
+            variant="outline"
             size="sm"
             onClick={() => {
               setInviting(true);
@@ -62,7 +63,7 @@ export function Members(): ReactElement {
             width: '12rem',
             render: (m) =>
               manage ? (
-                <Select
+                <OptionSelect
                   aria-label={`Role of ${m.user.displayName}`}
                   value={m.role}
                   options={roleOptions}
@@ -89,7 +90,7 @@ export function Members(): ReactElement {
                   width: '6rem',
                   render: (m: Member) => (
                     <Button
-                      tone="quiet"
+                      variant="ghost"
                       size="sm"
                       onClick={() => {
                         remove.mutate({ userId: m.user.id });
@@ -121,7 +122,7 @@ function InviteDialog({ roles, onClose }: { roles: { value: string; label: strin
   const [role, setRole] = useState(roles.find((r) => r.value === 'member')?.value ?? roles[0]?.value ?? '');
   const link = invite.data ? `${window.location.origin}/invite/${invite.data.token}` : undefined;
   return (
-    <Dialog
+    <SimpleDialog
       open
       onOpenChange={(o) => {
         if (!o) onClose();
@@ -131,9 +132,10 @@ function InviteDialog({ roles, onClose }: { roles: { value: string; label: strin
       actions={
         link === undefined ? (
           <>
-            <Button onClick={onClose}>Cancel</Button>
+            <Button variant="outline" onClick={onClose}>
+              Cancel
+            </Button>
             <Button
-              tone="primary"
               disabled={invite.isPending || email === ''}
               onClick={() => {
                 invite.mutate({ email, role });
@@ -143,15 +145,13 @@ function InviteDialog({ roles, onClose }: { roles: { value: string; label: strin
             </Button>
           </>
         ) : (
-          <Button tone="primary" onClick={onClose}>
-            Done
-          </Button>
+          <Button onClick={onClose}>Done</Button>
         )
       }
     >
       {link === undefined ? (
         <div className="flex flex-col gap-4">
-          <Field label="Email">
+          <FormField label="Email">
             {(p) => (
               <Input
                 {...p}
@@ -162,8 +162,8 @@ function InviteDialog({ roles, onClose }: { roles: { value: string; label: strin
                 }}
               />
             )}
-          </Field>
-          <Field label="Role">{(p) => <Select {...p} value={role} onValueChange={setRole} options={roles} />}</Field>
+          </FormField>
+          <FormField label="Role">{(p) => <OptionSelect {...p} value={role} onValueChange={setRole} options={roles} />}</FormField>
           {invite.error ? <ErrorNote error={invite.error} /> : null}
         </div>
       ) : (
@@ -179,7 +179,7 @@ function InviteDialog({ roles, onClose }: { roles: { value: string; label: strin
           />
         </div>
       )}
-    </Dialog>
+    </SimpleDialog>
   );
 }
 
@@ -200,7 +200,7 @@ export function Agents(): ReactElement {
       </p>
       <div className="flex flex-wrap items-end gap-2">
         <div className="w-56">
-          <Field label="Name">
+          <FormField label="Name">
             {(p) => (
               <Input
                 {...p}
@@ -210,12 +210,12 @@ export function Agents(): ReactElement {
                 }}
               />
             )}
-          </Field>
+          </FormField>
         </div>
         <div className="w-44">
-          <Field label="Role">
+          <FormField label="Role">
             {(p) => (
-              <Select
+              <OptionSelect
                 {...p}
                 value={role}
                 onValueChange={setRole}
@@ -223,10 +223,9 @@ export function Agents(): ReactElement {
                 options={(roles.data ?? []).map((r) => ({ value: r.key, label: r.label }))}
               />
             )}
-          </Field>
+          </FormField>
         </div>
         <Button
-          tone="primary"
           disabled={name === '' || role === undefined || create.isPending}
           onClick={() => {
             if (role !== undefined)
@@ -266,7 +265,11 @@ export function Agents(): ReactElement {
         empty="No agents yet."
         columns={[
           { key: 'name', label: 'Name', render: (a) => a.name },
-          { key: 'role', label: 'Role', render: (a) => <Badge>{roles.data?.find((r) => r.key === a.role)?.label ?? a.role}</Badge> },
+          {
+            key: 'role',
+            label: 'Role',
+            render: (a) => <StatusBadge>{roles.data?.find((r) => r.key === a.role)?.label ?? a.role}</StatusBadge>,
+          },
           { key: 'used', label: 'Last used', render: (a) => when(a.lastUsedAt) || 'Never' },
           {
             key: 'revoke',
@@ -274,7 +277,7 @@ export function Agents(): ReactElement {
             width: '6rem',
             render: (a) => (
               <Button
-                tone="quiet"
+                variant="ghost"
                 size="sm"
                 onClick={() => {
                   revoke.mutate({ agentId: a.id });

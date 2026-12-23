@@ -1,23 +1,70 @@
 /**
- * Public API of @ew/ui/components: the EpochWeave design system ("ledger and loom") on Radix.
- * Styles use the tokens of @ew/ui/tokens through Tailwind.
+ * Public API of @ew/ui/components: the one component library of EpochWeave.
+ *
+ * - shadcn/ui parts (MIT, vendored in ./shadcn, see its LICENSE.md), themed by @ew/ui/tokens.
+ * - Compositions the app uses everywhere (FormField, OptionSelect, SimpleDialog, ...).
+ * - EpochWeave components: LedgerTable, CommandMenu, StatusThread.
+ * Screens use these and nothing else, so the interface looks and behaves the same everywhere.
  */
-export { cn } from './domain/cn';
+export { cn } from 'cn';
 export { formatNumber, formatMoney, formatDate, formatDateTime } from './domain/format';
-export { Button } from './components/button';
-export type { ButtonProps } from './components/button';
-export { Input, Textarea, Label, Field, Checkbox } from './components/field';
-export type { FieldProps } from './components/field';
-export { Select } from './components/select';
-export type { SelectOption, SelectProps } from './components/select';
-export { Dialog, Menu, Tooltip, TooltipProvider } from './components/overlays';
-export type { DialogProps, MenuItem } from './components/overlays';
-export { Badge, Spinner, EmptyState, Kbd, Tabs, TabList, Tab, TabPanel } from './components/display';
+
+// shadcn/ui
+export * from './shadcn/alert-dialog';
+export * from './shadcn/badge';
+export * from './shadcn/button';
+export * from './shadcn/checkbox';
+export * from './shadcn/command';
+export * from './shadcn/dialog';
+export * from './shadcn/dropdown-menu';
+export * from './shadcn/empty';
+export * from './shadcn/field';
+export * from './shadcn/input';
+export * from './shadcn/input-group';
+export * from './shadcn/kbd';
+export * from './shadcn/label';
+export * from './shadcn/popover';
+export * from './shadcn/scroll-area';
+export * from './shadcn/select';
+export * from './shadcn/separator';
+export * from './shadcn/sheet';
+export * from './shadcn/skeleton';
+export * from './shadcn/spinner';
+export * from './shadcn/switch';
+export * from './shadcn/table';
+export * from './shadcn/tabs';
+export * from './shadcn/textarea';
+export * from './shadcn/toggle';
+export * from './shadcn/toggle-group';
+export * from './shadcn/tooltip';
+
+// Compositions
+export {
+  ActionMenu,
+  EmptyState,
+  FormField,
+  Hint,
+  OptionSelect,
+  SimpleDialog,
+  StatusBadge,
+  UiProvider,
+  notify,
+  useToast,
+} from './components/composed';
+export type {
+  ActionItem,
+  ControlProps,
+  FormFieldProps,
+  Notice,
+  OptionSelectProps,
+  SelectOption,
+  SimpleDialogProps,
+} from './components/composed';
+
+// EpochWeave components
 export { LedgerTable } from './components/ledger-table';
 export type { Column, LedgerTableProps } from './components/ledger-table';
-export { CommandMenu, filterCommands, useCommandShortcut } from './components/command-menu';
+export { CommandMenu, useCommandShortcut } from './components/command-menu';
 export type { Command } from './components/command-menu';
 export { StatusThread } from './components/status-thread';
 export type { ThreadMove, ThreadState, StatusThreadProps } from './components/status-thread';
-export { ToastProvider, useToast } from './components/toast';
-export type { Toast } from './components/toast';

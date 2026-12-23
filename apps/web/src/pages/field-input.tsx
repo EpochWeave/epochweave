@@ -1,4 +1,4 @@
-import { Checkbox, Input, Select, Textarea } from '@ew/ui/components';
+import { Checkbox, Input, OptionSelect, Textarea } from '@ew/ui/components';
 import type { ReactElement } from 'react';
 import { useRead, useWorkspace } from '../app/workspace';
 import type { FieldInfo } from '../domain/metadata';
@@ -55,8 +55,8 @@ export function FieldInput({
         <Checkbox
           {...common}
           checked={value === true}
-          onChange={(e) => {
-            onChange(e.target.checked);
+          onCheckedChange={(v) => {
+            onChange(v === true);
           }}
         />
       );
@@ -132,7 +132,7 @@ export function FieldInput({
     case 'select':
     case 'status':
       return (
-        <Select
+        <OptionSelect
           {...common}
           value={text === '' ? undefined : text}
           onValueChange={onChange}
@@ -149,8 +149,8 @@ export function FieldInput({
               <Checkbox
                 checked={chosen.includes(o.id)}
                 {...(disabled !== undefined ? { disabled } : {})}
-                onChange={(e) => {
-                  onChange(e.target.checked ? [...chosen, o.id] : chosen.filter((c) => c !== o.id));
+                onCheckedChange={(v) => {
+                  onChange(v === true ? [...chosen, o.id] : chosen.filter((c) => c !== o.id));
                 }}
               />
               {o.label}
@@ -224,7 +224,7 @@ function RelationInput({
   const title = meta.titleField(target);
   const options = (list.data?.records ?? []).map((r) => ({ value: r.id, label: title ? asText(r.values[title.props.key]) || r.id : r.id }));
   return (
-    <Select
+    <OptionSelect
       {...control}
       value={value === '' ? undefined : value}
       onValueChange={onChange}

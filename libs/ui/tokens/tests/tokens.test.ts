@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { cssVariables, palette } from '../src';
+import { SEMANTIC, cssVariables, palette } from '../src';
 
 // Tests run from the repository root or from this library.
 const cssPath = ['src/tokens.css', 'libs/ui/tokens/src/tokens.css'].map((p) => join(process.cwd(), p)).find((p) => existsSync(p)) ?? '';
@@ -25,6 +25,11 @@ describe('tokens', () => {
       for (const [name, value] of Object.entries(cssVariables(theme)))
         expect(css.toLowerCase()).toContain(`${name}: ${value};`.toLowerCase());
     }
+  });
+
+  it('points every shadcn theme name at its token', () => {
+    const kebab = (t: string): string => t.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`);
+    for (const [name, token] of Object.entries(SEMANTIC)) expect(css).toContain(`--${name}: var(--ew-${kebab(token)});`);
   });
 
   it('text and controls meet WCAG AA contrast on their backgrounds', () => {

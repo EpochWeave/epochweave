@@ -33,8 +33,9 @@ export function ErrorNote({ error }: { error: unknown }): ReactElement {
 
 export function Loading({ label }: { label?: string }): ReactElement {
   return (
-    <div className="px-6 py-6">
-      <Spinner {...(label !== undefined ? { label } : {})} />
+    <div role="status" className="flex items-center gap-2 px-6 py-6 text-muted-foreground">
+      <Spinner />
+      <span className="sr-only">{label ?? 'Loading'}</span>
     </div>
   );
 }

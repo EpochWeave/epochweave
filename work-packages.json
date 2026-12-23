@@ -228,6 +228,15 @@
       "notes": "Metadata-driven SPA over the command API (ADR 0015): records (ledger lists, forms, record pages with status threads, history, sharing), inbox and runs, layer-aware builder for objects and fields with roll back, settings (time zone, members, roles, agents, connections), Ctrl+K. Still to do: flow and workflow editors, kanban and calendar views, http-only cookie sessions."
     },
     {
+      "id": "WP-24b",
+      "title": "Views: saved views (workspace and personal), view bar with filters, sorts, grouping and columns, editing in the table, kanban",
+      "deps": ["WP-24"],
+      "status": "in-progress",
+      "review": "none",
+      "test": "pnpm nx test web",
+      "notes": "Spec: docs/specs/views.md (from Twenty's public user guide, no source read). UI on shadcn/ui installed by the CLI."
+    },
+    {
       "id": "WP-25",
       "title": "Mobile offline: Expo, PowerSync, the logic engine and models on device",
       "deps": ["WP-11", "WP-12", "WP-19", "WP-20", "WP-23"],

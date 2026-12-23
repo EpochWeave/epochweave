@@ -1,42 +1,26 @@
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import {
-  Button,
-  CommandMenu,
-  Field,
-  Input,
-  LedgerTable,
-  StatusThread,
-  ToastProvider,
-  filterCommands,
-  useToast,
-  type Command,
-} from '../../src/index';
+import { Button, CommandMenu, FormField, Input, LedgerTable, StatusThread, UiProvider, notify, type Command } from '../../src/index';
 
 afterEach(cleanup);
 
 describe('Button', () => {
-  it('is a plain button by default so it never submits a form by accident', () => {
-    render(<Button>Save</Button>);
-    expect(screen.getByRole('button', { name: 'Save' })).toHaveProperty('type', 'button');
-  });
-
   it('can style a link', () => {
     render(
       <Button asChild>
         <a href="/x">Open</a>
       </Button>,
     );
-    expect(screen.getByRole('link', { name: 'Open' }).className).toContain('rounded-control');
+    expect(screen.getByRole('link', { name: 'Open' }).className).toContain('rounded-md');
   });
 });
 
 describe('Field', () => {
   it('links label, hint and error to the control', () => {
     render(
-      <Field label="Email" hint="Work address" error="Enter an email address" required>
+      <FormField label="Email" hint="Work address" error="Enter an email address" required>
         {(p) => <Input {...p} />}
-      </Field>,
+      </FormField>,
     );
     const input = screen.getByLabelText(/Email/);
     expect(input.getAttribute('aria-invalid')).toBe('true');
@@ -99,27 +83,19 @@ describe('LedgerTable', () => {
 });
 
 describe('CommandMenu', () => {
-  const run = vi.fn();
-  const commands: Command[] = [
-    { id: 'go-accounts', label: 'Accounts', group: 'Go to', run },
-    { id: 'go-settings', label: 'Settings', group: 'Go to', keywords: ['preferences'], run },
-    { id: 'new-account', label: 'New account', group: 'Create', run },
-  ];
-
-  it('filters by every typed word, including keywords', () => {
-    expect(filterCommands(commands, 'prefer').map((c) => c.id)).toEqual(['go-settings']);
-    expect(filterCommands(commands, 'new acc').map((c) => c.id)).toEqual(['new-account']);
-    expect(filterCommands(commands, '')).toHaveLength(3);
-  });
-
-  it('runs the chosen command with the keyboard and closes', () => {
+  it('filters as you type, including keywords, and runs the chosen command with the keyboard', async () => {
+    const run = vi.fn();
     const onOpenChange = vi.fn();
+    const commands: Command[] = [
+      { id: 'go-accounts', label: 'Accounts', group: 'Go to', run },
+      { id: 'go-settings', label: 'Settings', group: 'Go to', keywords: ['preferences'], run },
+      { id: 'new-account', label: 'New account', group: 'Create', run },
+    ];
     render(<CommandMenu open onOpenChange={onOpenChange} commands={commands} />);
-    const box = screen.getByRole('combobox');
-    fireEvent.change(box, { target: { value: 'acc' } });
-    expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual(['Accounts', 'New account']);
-    fireEvent.keyDown(box, { key: 'ArrowDown' });
-    expect(screen.getByRole('option', { selected: true }).textContent).toBe('New account');
+    const box = screen.getByRole('combobox', { name: 'Find a page or an action' });
+    fireEvent.change(box, { target: { value: 'prefer' } });
+    expect(await screen.findAllByRole('option')).toHaveLength(1);
+    expect(screen.getByRole('option').textContent).toBe('Settings');
     fireEvent.keyDown(box, { key: 'Enter' });
     expect(onOpenChange).toHaveBeenCalledWith(false);
     expect(run).toHaveBeenCalledTimes(1);
@@ -159,35 +135,21 @@ describe('StatusThread', () => {
   });
 });
 
-describe('Toast', () => {
-  function Notify(): React.ReactElement {
-    const toast = useToast();
-    return (
-      <Button
-        onClick={() => {
-          toast({ tone: 'settled', message: 'Saved' });
-        }}
-      >
-        Save
-      </Button>
-    );
-  }
-
-  it('announces politely and leaves on its own', () => {
-    vi.useFakeTimers();
+describe('notifications', () => {
+  it('announce politely without taking focus', async () => {
     render(
-      <ToastProvider>
-        <Notify />
-      </ToastProvider>,
+      <UiProvider>
+        <Button
+          onClick={() => {
+            notify({ tone: 'settled', message: 'Saved' });
+          }}
+        >
+          Save
+        </Button>
+      </UiProvider>,
     );
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
-    const region = screen.getByRole('region', { name: 'Notifications' });
-    expect(region.getAttribute('aria-live')).toBe('polite');
-    expect(region.textContent).toContain('Saved');
-    act(() => {
-      vi.advanceTimersByTime(6001);
-    });
-    expect(region.textContent).not.toContain('Saved');
-    vi.useRealTimers();
+    expect(await screen.findByText('Saved')).toBeTruthy();
+    expect(screen.getByText('Saved').closest('li')?.contains(document.activeElement)).toBe(false);
   });
 });

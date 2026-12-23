@@ -1,4 +1,4 @@
-import { Button, Field, Select, useToast } from '@ew/ui/components';
+import { Button, FormField, OptionSelect, useToast } from '@ew/ui/components';
 import { useState, type ReactElement } from 'react';
 import { ErrorNote, Section } from '../../app/ui';
 import { useWorkspace, useWrite } from '../../app/workspace';
@@ -22,9 +22,9 @@ export function GeneralSettings(): ReactElement {
       <p className="max-w-prose text-ink-muted">Dates and times show in this zone, and scheduled workflows run by its clock.</p>
       <div className="flex max-w-md items-end gap-2">
         <div className="flex-1">
-          <Field label="Workspace time zone">
+          <FormField label="Workspace time zone">
             {(p) => (
-              <Select
+              <OptionSelect
                 {...p}
                 disabled={!editable}
                 value={zone}
@@ -32,11 +32,10 @@ export function GeneralSettings(): ReactElement {
                 options={zones().map((z) => ({ value: z, label: z.replace(/_/g, ' ') }))}
               />
             )}
-          </Field>
+          </FormField>
         </div>
         {editable ? (
           <Button
-            tone="primary"
             disabled={zone === settings.timeZone || save.isPending}
             onClick={() => {
               save.mutate(

@@ -1,6 +1,6 @@
 import type { ReactElement } from 'react';
-import { cn } from '../domain/cn';
-import { Button } from './button';
+import { cn } from 'cn';
+import { Button } from '../shadcn/button';
 
 export interface ThreadState {
   readonly key: string;
@@ -40,7 +40,7 @@ export function StatusThread({ states, current, moves, onMove, busy, label = 'St
     <div key={m.event} className="flex flex-col gap-0.5">
       <div>
         <Button
-          tone={m.allowed ? 'primary' : 'secondary'}
+          variant={m.allowed ? 'default' : 'outline'}
           size="sm"
           disabled={!m.allowed || busy === true}
           onClick={() => {
@@ -51,7 +51,7 @@ export function StatusThread({ states, current, moves, onMove, busy, label = 'St
         </Button>
       </div>
       {!m.allowed && m.reasons.length > 0 ? (
-        <ul className="text-sm text-ink-muted">
+        <ul className="text-sm text-muted-foreground">
           {m.reasons.map((r) => (
             <li key={r}>{r}</li>
           ))}
@@ -84,7 +84,7 @@ export function StatusThread({ states, current, moves, onMove, busy, label = 'St
                 )}
               />
               <div className="flex min-w-0 flex-col gap-1.5">
-                <span className={cn('leading-6', isCurrent ? 'font-medium text-ink' : reachable ? 'text-thread' : 'text-ink-muted')}>
+                <span className={cn('leading-6', isCurrent ? 'font-medium text-ink' : reachable ? 'text-thread' : 'text-muted-foreground')}>
                   {s.label}
                   {isCurrent ? <span className="sr-only"> (current)</span> : null}
                   {s.final === true ? <span className="text-sm text-ink-faint"> · final</span> : null}
@@ -97,7 +97,7 @@ export function StatusThread({ states, current, moves, onMove, busy, label = 'St
       </ol>
       {stray.map((m) => moveButton(m, m.to))}
       {moves.length === 0 ? (
-        <p className="text-sm text-ink-muted">{isFinal ? 'This is a final status.' : 'No moves are possible from here.'}</p>
+        <p className="text-sm text-muted-foreground">{isFinal ? 'This is a final status.' : 'No moves are possible from here.'}</p>
       ) : null}
     </section>
   );

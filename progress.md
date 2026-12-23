@@ -57,6 +57,9 @@ CI runs a Postgres service for the integration tests.
 
 ## Session 3 (2026-12-22 to 23): API, worker, access control
 
+- UI rebuilt on shadcn/ui (style radix-mira), installed with the shadcn CLI and never edited; our
+  tokens give it the EpochWeave look (AGENTS.md rule). Views spec written from Twenty's public
+  docs only: docs/specs/views.md (WP-24b, in progress).
 - WP-24: the web app (`apps/web`, ADR 0015). Every screen comes from `metadata.resolved` and
   `workspace.myAccess` (new commands); writes go through the same commands as every client.
   The builder keeps changes to module components as workspace patches, so they can be undone and
@@ -126,9 +129,9 @@ CI runs a Postgres service for the integration tests.
 
 ## Open problems
 
-- The API test suite sometimes logs "terminating connection due to administrator command" while
-  dropping its database at the end (all tests pass): a pool still holds a connection when the
-  test drops the database. Find which pool `Platform.close` misses.
+- Database pools now handle idle connections the server ends (a warning, not a crash; this was
+  the occasional "terminating connection" error in API tests). A test helper still leaves one
+  pool open when the test drops its database: find it (it shows as a DatabaseWarning).
 
 - Licence review: the PowerSync service (offline sync) is not under an allowlisted licence;
   decide before WP-25 whether to keep it, license it, or replace it (Restate was replaced, ADR 0012).
