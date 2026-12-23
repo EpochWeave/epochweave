@@ -121,7 +121,7 @@ describe('scenario generation', () => {
         do: 'create',
         object: 'custom.lease',
         as: 'record',
-        values: { unit: { $ref: 'linked2' }, tenant: { $ref: 'linked3' }, name: 'Example' },
+        values: { unit: { $ref: 'linked2' }, tenant: { $ref: 'linked3' } },
       },
     ]);
     // Without the unit, nothing is created for it.

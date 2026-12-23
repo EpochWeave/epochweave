@@ -191,8 +191,9 @@ function compileObject(
   let titleField = fields.find((f) => f.type === 'text')?.key;
   if (!reused && titleField === undefined) {
     titleField = takenFields.has('name') ? 'recordName' : 'name';
-    fields.unshift({ name: 'Name', key: titleField, type: 'text', required: true, options: [] });
-    define(`field:${key}.${titleField}`, 'field', { object: key, key: titleField, type: 'text', label: 'Name', required: true });
+    // Added for a title only; the blueprint's scenarios do not know it, so it must not be required.
+    fields.unshift({ name: 'Name', key: titleField, type: 'text', required: false, options: [] });
+    define(`field:${key}.${titleField}`, 'field', { object: key, key: titleField, type: 'text', label: 'Name' });
   }
   if (!reused) {
     define(`object:${key}`, 'object', {
