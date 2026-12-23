@@ -70,7 +70,7 @@ export async function safeRequest(req: SafeRequest, opts: NetworkOptions = {}): 
     let res: Omit<SafeResponse, 'url'> | undefined;
     for (const [i, target] of targets.entries()) {
       try {
-        res = await once(url, method, headers, body, target, Math.max(1, deadline - Date.now()), req.maxResponseBytes);
+        res = await once(url, method, headers, body, target, Math.max(1, deadline - Date.now()), req.maxResponseBytes, req.timeoutMs);
         break;
       } catch (e) {
         if (i === targets.length - 1 || !(e instanceof DomainError) || !UNREACHABLE.test(e.message)) throw e;
@@ -106,6 +106,8 @@ function once(
   target: { address: string; family: 4 | 6 },
   timeoutMs: number,
   maxBytes: number,
+  /** The request's whole time limit, for the message (timeoutMs is what is left of it). */
+  limitMs: number,
 ): Promise<Omit<SafeResponse, 'url'>> {
   // Pin the vetted address: the socket connects there whatever DNS says now.
   const lookup: LookupFunction = (_host, options, cb) => {
@@ -143,13 +145,13 @@ function once(
       },
     );
     const timer = setTimeout(() => {
-      r.destroy(new DomainError('UPSTREAM_FAILED', `No answer within ${timeoutMs} ms`));
+      r.destroy(new DomainError('UPSTREAM_FAILED', `No answer within ${limitMs} ms`));
     }, timeoutMs);
     r.on('close', () => {
       clearTimeout(timer);
     });
     r.on('timeout', () => {
-      r.destroy(new DomainError('UPSTREAM_FAILED', `No answer within ${timeoutMs} ms`));
+      r.destroy(new DomainError('UPSTREAM_FAILED', `No answer within ${limitMs} ms`));
     });
     r.on('error', (e) => {
       reject(e instanceof DomainError ? e : new DomainError('UPSTREAM_FAILED', `The request failed: ${e.message}`));
