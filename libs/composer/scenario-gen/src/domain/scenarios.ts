@@ -112,7 +112,11 @@ export function compileScenarios(bp: Blueprint, compiled: Compiled): { scenarios
         const t = { do: 'transition' as const, record: b.record, event: m.event, field: o.statusField };
         return b.do === 'move' ? t : { do: 'expectRefused', step: t };
       }
-      if (o.statusField !== undefined && isStatus(o, b.field)) {
+      // The status by any of its names, or, in any language, an unknown field whose expected value
+      // is a state of the object's flow ("Hali ya mkataba" is "Imesainiwa").
+      const unknownField = !o.fields.some((x) => sameName(x.name, b.field) || x.key === b.field);
+      const aState = o.states.some((x) => sameName(x.name, String(b.equals)) || x.key === b.equals);
+      if (o.statusField !== undefined && (isStatus(o, b.field) || (unknownField && aState))) {
         const st = o.states.find((x) => sameName(x.name, String(b.equals)) || x.key === b.equals);
         if (!st) problems.push(`${where}: "${String(b.equals)}" is not a state of ${o.name}`);
         return { do: 'expect', record: b.record, field: o.statusField, equals: st?.key ?? b.equals };

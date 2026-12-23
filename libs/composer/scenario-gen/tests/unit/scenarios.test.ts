@@ -187,18 +187,22 @@ describe('scenario generation', () => {
             { do: 'move', record: 'r1', move: 'Finish' },
             { do: 'check', record: 'r1', field: 'Repair status', equals: 'Done' },
             { do: 'check', record: 'r1', field: 'Price', equals: '2,500' },
+            { do: 'check', record: 'r1', field: 'Hali ya matengenezo', equals: 'Done' },
+            { do: 'check', record: 'r1', field: 'Colour', equals: 'Red' },
           ],
         },
       ],
     });
     const { scenarios, problems } = compileScenarios(shop, compileBlueprint(shop, []));
-    expect(problems).toEqual([]);
+    // An unknown field that expects a state is the status; one that does not is still reported.
+    expect(problems).toEqual(['Scenario "A repair", step 7: Repair has no field "Colour"']);
     expect(scenarios[0]?.steps).toMatchObject([
       { do: 'create', values: { price: { amount: '2500', currency: 'KES' } } },
       { do: 'expect', field: 'status', equals: 'booked' },
       { do: 'transition' },
       { do: 'expect', field: 'status', equals: 'done' },
       { do: 'expect', field: 'price', equals: { amount: '2500', currency: 'KES' } },
+      { do: 'expect', field: 'status', equals: 'done' },
     ]);
   });
 });
