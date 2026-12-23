@@ -46,6 +46,7 @@ describe('workspace views from a module', () => {
     const unused = (): Promise<never> => Promise.reject(new Error('not used'));
     const pipeline: MetadataPipeline = {
       check: unused,
+      preview: unused,
       history: unused,
       rollback: unused,
       resolved: () => Promise.resolve({ version: 3, modules: [], components: [moduleView], tenantEntries: [] }),

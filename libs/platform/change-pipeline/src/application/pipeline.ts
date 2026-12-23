@@ -69,6 +69,16 @@ export class ChangePipeline {
     return (await this.evaluate(current, input)).report;
   }
 
+  /**
+   * Check a change set and return the metadata the workspace would have after it, for previews and
+   * for scenario tests that run on the proposed metadata before anything is stored.
+   */
+  async preview(tenantId: string, input: unknown): Promise<{ report: ChangeReport; components?: ReadonlyMap<string, ResolvedComponent> }> {
+    const current = await this.deps.store.load(tenantId);
+    const { report, candidate } = await this.evaluate(current, input);
+    return { report, ...(candidate ? { components: candidate.components } : {}) };
+  }
+
   /** Check and store a change set as the next version. Throws VALIDATION_FAILED with the report on errors. */
   async apply(tenantId: string, input: unknown, actor: Actor, expectedVersion: number): Promise<ApplyResult> {
     const current = await this.deps.store.load(tenantId);

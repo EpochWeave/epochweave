@@ -1,0 +1,142 @@
+import type { Engine } from '@ew/kernel';
+import { decodeValues, encodeValues, objectModels, type ObjectModel } from '@ew/platform/data';
+import type { ResolvedComponent } from '@ew/platform/layering';
+import type { Scenario, ScenarioResult, ScenarioStep, ScenarioStepResult } from '@ew/shared/contracts';
+import { DomainError, systemClock, uuidv7, type Clock } from '@ew/shared/utils';
+import { RecordRules } from './record-rules';
+
+type Values = Record<string, unknown>;
+type Action = Extract<ScenarioStep, { do: 'create' | 'update' | 'transition' }>;
+
+interface Rec {
+  readonly id: string;
+  readonly object: string;
+  values: Values;
+}
+
+const describe = (e: unknown): string => {
+  if (e instanceof DomainError) {
+    const fields = e.details['fields'] as Record<string, string> | undefined;
+    const failures = e.details['failures'] as { message: string }[] | undefined;
+    const extra = fields ? Object.entries(fields).map(([k, v]) => `${k} ${v}`) : (failures ?? []).map((f) => f.message);
+    return extra.length > 0 ? `${e.message}: ${extra.join('; ')}` : e.message;
+  }
+  return e instanceof Error ? e.message : String(e);
+};
+
+const same = (a: unknown, b: unknown): boolean => {
+  const norm = (v: unknown): unknown => {
+    if (v === undefined) return null;
+    if (v !== null && typeof v === 'object' && !Array.isArray(v) && 'amount' in v) {
+      const m = v as { amount: unknown; currency?: unknown };
+      return { amount: Number(m.amount), currency: m.currency };
+    }
+    return typeof v === 'string' && /^-?\d+(\.\d+)?$/.test(v) ? Number(v) : v;
+  };
+  return JSON.stringify(norm(a)) === JSON.stringify(norm(b));
+};
+
+/**
+ * Runs scenarios on metadata in memory: field checks, status flows and validation models, exactly
+ * as saves and transitions apply them, without storing anything or running workflows. Used to
+ * test proposed metadata before it is applied. Role limits on transitions are taken as held.
+ */
+export class ScenarioRunner {
+  private readonly rules: RecordRules;
+  private readonly models: ReadonlyMap<string, ObjectModel>;
+
+  constructor(components: ReadonlyMap<string, ResolvedComponent>, engine: Engine, clock: Clock = systemClock) {
+    this.rules = new RecordRules(components, engine, clock);
+    this.models = objectModels(components);
+  }
+
+  async run(scenarios: readonly Scenario[]): Promise<ScenarioResult[]> {
+    const out: ScenarioResult[] = [];
+    for (const s of scenarios) out.push(await this.one(s));
+    return out;
+  }
+
+  private async one(s: Scenario): Promise<ScenarioResult> {
+    const records = new Map<string, Rec>();
+    const steps: ScenarioStepResult[] = [];
+    for (const [index, step] of s.steps.entries()) {
+      try {
+        if (step.do === 'expect') {
+          const r = this.record(records, step.record);
+          const actual = r.values[step.field];
+          if (!same(actual, step.equals))
+            throw new Error(`${step.record}.${step.field} is ${JSON.stringify(actual ?? null)}, expected ${JSON.stringify(step.equals)}`);
+          steps.push({ index, ok: true, message: `${step.record}.${step.field} is ${JSON.stringify(step.equals)}` });
+        } else if (step.do === 'expectRefused') {
+          let refusal: string | undefined;
+          try {
+            await this.act(records, step.step);
+          } catch (e) {
+            refusal = describe(e);
+          }
+          if (refusal === undefined) throw new Error(`${this.label(step.step)} was allowed, but should have been refused`);
+          if (step.because !== undefined && !refusal.toLowerCase().includes(step.because.toLowerCase()))
+            throw new Error(`${this.label(step.step)} was refused, but for another reason: ${refusal}`);
+          steps.push({ index, ok: true, message: `${this.label(step.step)} was refused: ${refusal}` });
+        } else {
+          await this.act(records, step);
+          steps.push({ index, ok: true, message: this.label(step) });
+        }
+      } catch (e) {
+        steps.push({ index, ok: false, message: describe(e) });
+        // Later steps depend on this one; stop here.
+        return { name: s.name, origin: s.origin, ok: false, steps };
+      }
+    }
+    return { name: s.name, origin: s.origin, ok: true, steps };
+  }
+
+  private label(a: Action): string {
+    return a.do === 'create' ? `Create ${a.as} (${a.object})` : a.do === 'update' ? `Update ${a.record}` : `${a.event} on ${a.record}`;
+  }
+
+  private record(records: Map<string, Rec>, ref: string): Rec {
+    const r = records.get(ref);
+    if (!r) throw new Error(`No record named ${ref} was created earlier in this scenario`);
+    return r;
+  }
+
+  private model(object: string): ObjectModel {
+    const m = this.models.get(object);
+    if (!m) throw new DomainError('NOT_FOUND', `There is no object "${object}"`);
+    return m;
+  }
+
+  /** Resolve { $ref } values to the ids of the scenario's records, then check them like a save. */
+  private normalize(records: Map<string, Rec>, m: ObjectModel, values: Values, partial: boolean): Values {
+    const resolved: Values = {};
+    for (const [k, v] of Object.entries(values)) {
+      if (v !== null && typeof v === 'object' && !Array.isArray(v) && '$ref' in v)
+        resolved[k] = this.record(records, String((v).$ref)).id;
+      else resolved[k] = v;
+    }
+    const encoded = encodeValues(m.fields, m.table.columns, resolved, partial);
+    const decoded = decodeValues(m.fields, m.table.columns, encoded);
+    return partial ? Object.fromEntries(Object.keys(resolved).map((k) => [k, decoded[k] ?? null])) : decoded;
+  }
+
+  private async act(records: Map<string, Rec>, a: Action): Promise<void> {
+    if (a.do === 'create') {
+      const m = this.model(a.object);
+      const prepared = this.rules.prepareCreate(a.object, m.fields, { ...a.values });
+      const values = this.normalize(records, m, prepared, false);
+      records.set(a.as, { id: uuidv7(), object: a.object, values });
+      return;
+    }
+    const r = this.record(records, a.record);
+    const m = this.model(r.object);
+    if (a.do === 'update') {
+      const changes = this.normalize(records, m, a.values, true);
+      this.rules.checkUpdate(r.object, m.fields, r.values, changes);
+      r.values = { ...r.values, ...changes };
+      return;
+    }
+    const t = await this.rules.transition(r.object, m.fields, r.values, a.event, () => Promise.resolve(true), a.field);
+    r.values = { ...r.values, [t.field]: t.to };
+  }
+}

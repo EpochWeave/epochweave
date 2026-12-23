@@ -1,0 +1,48 @@
+# 0016. AI composer: a blueprint compiled into checked, tested change sets
+
+Status: Accepted, pending human review. Date: 2026-12-23. Touches credentials and spending on an
+outside service: needs human approval before merge (AGENTS.md).
+
+## Context
+
+People should be able to describe a business system in plain words and get a working one, while
+the AI only assists: everything it proposes must be visible, editable and done through the same
+commands people use, and nothing it does may bypass the change pipeline. Workspaces choose their
+own model provider (ADR 0008).
+
+## Decision
+
+1. **AI gateway** (`@ew/platform/ai-gateway`). A workspace's AI settings name a provider
+   (`anthropic`, or `openai` for any OpenAI-compatible API, including local servers), a model and
+   a **connection** holding the key. Keys therefore live in connections (sealed, write-only,
+   ADR 0014) and every request goes through the guarded outbound client. The gateway asks for
+   structured output (a JSON Schema generated from zod), validates the answer, and retries with the
+   validation errors at most twice. Every call is logged with its token counts; an optional monthly
+   token budget stops calls when reached. Tests and evals use a scripted fake provider. AI
+   settings need `manageConnections`.
+2. **Composer** (`@ew/composer/*`), five steps, each a command any client can call:
+   - *interview*: the model asks a few questions about the description, each with a suggested
+     answer;
+   - *blueprint*: the model writes a structured blueprint (objects, fields, status flows, views,
+     scenarios) in people's words; the blueprint is data the person can edit;
+   - *matching*: deterministic suggestions to reuse or link existing objects instead of creating
+     duplicates; the person decides;
+   - *compile*: plain code (no model) turns the blueprint and decisions into a change set: keys,
+     component ids, layer entries;
+   - *preview and test*: the change pipeline checks the change set against the whole workspace,
+     and scenario tests run on the proposed metadata **in memory** (record rules, status flows,
+     validation models), so nothing is stored and no workflow fires.
+   Applying is `metadata.apply` with source `ai`, by the person, after the preview.
+3. **Scenarios** are a contract (`@ew/shared/contracts`): steps create, update, transition and
+   expect (values, states, refusals). They come from the blueprint, plus generated ones: each
+   status flow's paths and each required field.
+4. Composer commands are registered by the apps (`createPlatform({ commands })`), because platform
+   and runtime code may not depend on the composer.
+
+## Consequences
+
+- The model never writes metadata directly; a wrong answer at worst produces a blueprint the
+  person rejects, or a change set the pipeline refuses.
+- Workflows are not run in scenario tests yet (they need a sandbox workspace, WP-06).
+- Prompts are versioned in code and covered by tests with the fake provider; real-model evals are
+  a follow-up.

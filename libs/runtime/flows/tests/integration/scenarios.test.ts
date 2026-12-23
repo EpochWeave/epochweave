@@ -1,0 +1,151 @@
+/**
+ * Scenarios run in memory on real metadata and the real logic engine: the same field checks,
+ * flows and validation models as saves, nothing stored.
+ */
+import { beforeAll, describe, expect, it } from 'vitest';
+import { createNodeEngine, type Engine } from '@ew/kernel';
+import type { ResolvedComponent } from '@ew/platform/layering';
+import { scenarioSchema, type ScenarioInput } from '@ew/shared/contracts';
+import { FixedClock } from '@ew/shared/utils';
+import { ScenarioRunner } from '../../src';
+
+const O = 'test.request';
+const c = (id: string, type: ResolvedComponent['type'], props: Record<string, unknown>): [string, ResolvedComponent] => [
+  id,
+  { id, type, props, ownership: {}, definedBy: 'test', propSources: {} },
+];
+const components = new Map<string, ResolvedComponent>([
+  c('object:test.request', 'object', { key: O, labelSingular: 'Request', labelPlural: 'Requests' }),
+  c('object:test.supplier', 'object', { key: 'test.supplier', labelSingular: 'Supplier', labelPlural: 'Suppliers' }),
+  c('field:test.supplier.name', 'field', { object: 'test.supplier', key: 'name', type: 'text', label: 'Name', required: true }),
+  c('field:test.request.title', 'field', { object: O, key: 'title', type: 'text', label: 'Title', required: true }),
+  c('field:test.request.amount', 'field', { object: O, key: 'amount', type: 'money', label: 'Amount' }),
+  c('field:test.request.reason', 'field', { object: O, key: 'reason', type: 'longText', label: 'Reason' }),
+  c('field:test.request.supplier', 'field', { object: O, key: 'supplier', type: 'relation', label: 'Supplier', target: 'test.supplier' }),
+  c('field:test.request.status', 'field', { object: O, key: 'status', type: 'status', label: 'Status' }),
+  c('flow:test.request', 'flow', {
+    object: O,
+    field: 'status',
+    name: 'Request approval',
+    initial: 'draft',
+    states: {
+      draft: { on: { submit: { target: 'submitted', guard: 'model:test.ready' } } },
+      submitted: { on: { approve: { target: 'approved' } } },
+      approved: { type: 'final' },
+    },
+  }),
+  c('model:test.ready', 'model', {
+    name: 'Ready to submit',
+    object: O,
+    purpose: 'validation',
+    on: 'manual',
+    elements: [
+      { id: 'i1', kind: 'input', name: 'reason', type: 'text' },
+      { id: 'c1', kind: 'check', name: 'hasReason', formula: 'NOT ISBLANK(reason)', message: 'Say why you need it' },
+    ],
+  }),
+  c('model:test.positive', 'model', {
+    name: 'Positive amounts',
+    object: O,
+    purpose: 'validation',
+    on: 'save',
+    elements: [
+      { id: 'i1', kind: 'input', name: 'amount', type: 'money' },
+      {
+        id: 'c1',
+        kind: 'check',
+        name: 'positive',
+        formula: 'ISBLANK(amount) OR amount > MONEY(0, CURRENCY(amount))',
+        message: 'The amount must be positive',
+      },
+    ],
+  }),
+]);
+
+let engine: Engine;
+beforeAll(async () => {
+  engine = await createNodeEngine();
+});
+const run = (s: ScenarioInput[]) =>
+  new ScenarioRunner(components, engine, new FixedClock(new Date('2026-12-23T08:00:00Z'))).run(s.map((x) => scenarioSchema.parse(x)));
+
+describe('scenario runner', () => {
+  it('follows a happy path through the flow with guards and links between records', async () => {
+    const [r] = await run([
+      {
+        name: 'A request goes through approval',
+        steps: [
+          { do: 'create', object: 'test.supplier', as: 'acme', values: { name: 'Acme' } },
+          {
+            do: 'create',
+            object: O,
+            as: 'req',
+            values: { title: 'Chairs', amount: { amount: '1200', currency: 'KES' }, supplier: { $ref: 'acme' } },
+          },
+          { do: 'expect', record: 'req', field: 'status', equals: 'draft' },
+          { do: 'expectRefused', step: { do: 'transition', record: 'req', event: 'submit' }, because: 'say why' },
+          { do: 'update', record: 'req', values: { reason: 'The old ones broke' } },
+          { do: 'transition', record: 'req', event: 'submit' },
+          { do: 'transition', record: 'req', event: 'approve' },
+          { do: 'expect', record: 'req', field: 'status', equals: 'approved' },
+          { do: 'expect', record: 'req', field: 'amount', equals: { amount: '1200.00', currency: 'KES' } },
+        ],
+      },
+    ]);
+    expect(r?.steps.filter((s) => !s.ok)).toEqual([]);
+    expect(r?.ok).toBe(true);
+    expect(r?.steps[3]?.message).toContain('Say why you need it');
+  });
+
+  it('reports the first failing step with the reason, and stops there', async () => {
+    const [missing, wrong, notRefused] = await run([
+      {
+        name: 'Title is required',
+        steps: [
+          { do: 'create', object: O, as: 'req', values: {} },
+          { do: 'transition', record: 'req', event: 'submit' },
+        ],
+      },
+      {
+        name: 'Wrong expectation',
+        steps: [
+          { do: 'create', object: O, as: 'req', values: { title: 'x' } },
+          { do: 'expect', record: 'req', field: 'status', equals: 'approved' },
+        ],
+      },
+      {
+        name: 'Expected a refusal',
+        steps: [{ do: 'expectRefused', step: { do: 'create', object: O, as: 'req', values: { title: 'Fine' } } }],
+      },
+    ]);
+    expect(missing).toMatchObject({ ok: false, steps: [{ index: 0, ok: false }] });
+    expect(missing?.steps[0]?.message).toContain('title is required');
+    expect(wrong?.steps[1]?.message).toBe('req.status is "draft", expected "approved"');
+    expect(notRefused?.steps[0]?.message).toContain('should have been refused');
+  });
+
+  it('refuses what the save rules and the flow refuse', async () => {
+    const [r] = await run([
+      {
+        name: 'Rules hold',
+        steps: [
+          {
+            do: 'expectRefused',
+            step: { do: 'create', object: O, as: 'neg', values: { title: 'x', amount: { amount: '-5', currency: 'KES' } } },
+            because: 'positive',
+          },
+          {
+            do: 'expectRefused',
+            step: { do: 'create', object: O, as: 'skip', values: { title: 'x', status: 'approved' } },
+            because: 'start as',
+          },
+          { do: 'create', object: O, as: 'ok', values: { title: 'x' } },
+          { do: 'expectRefused', step: { do: 'update', record: 'ok', values: { status: 'approved' } }, because: 'transition' },
+          { do: 'expectRefused', step: { do: 'transition', record: 'ok', event: 'approve' }, because: 'not possible' },
+          { do: 'expectRefused', step: { do: 'create', object: 'test.nothing', as: 'x', values: {} } },
+        ],
+      },
+    ]);
+    expect(r?.steps.filter((s) => !s.ok)).toEqual([]);
+  });
+});

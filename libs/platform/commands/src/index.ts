@@ -16,6 +16,7 @@ export {
   workspaceCommands,
   connectionCommands,
   viewCommands,
+  aiCommands,
 } from './application/platform-commands';
 export type {
   RecordStore,
@@ -29,4 +30,5 @@ export type {
   WorkspaceSettingsPort,
   ConnectionsPort,
   PersonalViewsPort,
+  AiSettingsPort,
 } from './application/platform-commands';

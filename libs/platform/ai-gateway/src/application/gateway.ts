@@ -1,0 +1,133 @@
+import { z } from 'zod';
+import type { Actor } from '@ew/shared/contracts';
+import { DomainError } from '@ew/shared/utils';
+import type { ChatMessage, ModelAnswer, ProviderCall, StructuredRequest, Usage } from '../domain/request';
+import type { AiSettings } from '../domain/settings';
+import { PROVIDERS, providerError } from '../infrastructure/providers';
+
+/** Send a request through a workspace connection (implemented by @ew/platform/connections). */
+export type ConnectionHttp = (
+  tenantId: string,
+  connection: string,
+  call: { method: 'POST'; path: string; headers: Record<string, string>; body: unknown; timeoutMs: number },
+) => Promise<{ status: number; ok: boolean; body: unknown }>;
+
+export interface GatewayStore {
+  settings(tenantId: string): Promise<AiSettings | undefined>;
+  record(tenantId: string, entry: { actor: Actor; purpose: string; provider: string; model: string; usage: Usage }): Promise<void>;
+  month(tenantId: string): Promise<{ inputTokens: number; outputTokens: number }>;
+}
+
+/** A model the gateway can call directly, instead of a provider over HTTP (the fake in tests). */
+export type DirectModel = (call: ProviderCall) => Promise<ModelAnswer>;
+
+/** How many times a wrong answer is sent back with the reason before giving up. */
+const RETRIES = 2;
+
+/**
+ * The only way the platform calls a model. It picks the workspace's provider and model, asks for
+ * an answer in a given shape, checks the answer, and records what each call cost.
+ */
+export class AiGateway {
+  constructor(
+    private readonly deps: {
+      store: GatewayStore;
+      http: ConnectionHttp;
+      /** Replaces providers entirely (tests, evals). */
+      direct?: DirectModel;
+      timeoutMs?: number;
+    },
+  ) {}
+
+  async configured(tenantId: string): Promise<boolean> {
+    return this.deps.direct !== undefined || (await this.deps.store.settings(tenantId)) !== undefined;
+  }
+
+  async generate<T>(tenantId: string, actor: Actor, req: StructuredRequest<T>): Promise<{ value: T; usage: Usage }> {
+    const settings = await this.deps.store.settings(tenantId);
+    if (!settings && !this.deps.direct)
+      throw new DomainError('NOT_CONFIGURED', 'AI is not set up in this workspace. Choose a provider and model under Settings, AI.');
+    if (settings?.monthlyTokenLimit !== undefined) {
+      const used = await this.deps.store.month(tenantId);
+      if (used.inputTokens + used.outputTokens >= settings.monthlyTokenLimit)
+        throw new DomainError(
+          'RATE_LIMITED',
+          'This workspace has used its AI tokens for the month. An owner can raise the limit under Settings, AI.',
+        );
+    }
+    const jsonSchema = z.toJSONSchema(req.schema, { target: 'draft-7', unrepresentable: 'any' }) as Record<string, unknown>;
+    const messages: ChatMessage[] = [...req.messages];
+    const total = { inputTokens: 0, outputTokens: 0 };
+    for (let attempt = 0; ; attempt++) {
+      const call: ProviderCall = {
+        model: settings?.model ?? 'fake',
+        system: req.system,
+        messages,
+        schemaName: req.schemaName,
+        jsonSchema,
+        maxTokens: req.maxTokens ?? 8000,
+      };
+      const answer = await this.call(tenantId, settings, call);
+      total.inputTokens += answer.usage.inputTokens;
+      total.outputTokens += answer.usage.outputTokens;
+      await this.deps.store.record(tenantId, {
+        actor,
+        purpose: req.purpose,
+        provider: settings?.provider ?? 'direct',
+        model: call.model,
+        usage: answer.usage,
+      });
+      const parsed = req.schema.safeParse(answer.json);
+      if (parsed.success) return { value: parsed.data, usage: total };
+      if (attempt >= RETRIES)
+        throw new DomainError('UPSTREAM_FAILED', `The model's answer did not have the expected shape after ${String(RETRIES + 1)} tries`, {
+          issues: parsed.error.issues.slice(0, 10).map((i) => `${i.path.join('.')}: ${i.message}`),
+        });
+      // Tell the model what was wrong, and ask again.
+      messages.push(
+        { role: 'assistant', content: JSON.stringify(answer.json).slice(0, 20_000) },
+        {
+          role: 'user',
+          content: `That answer does not match the required shape:\n${parsed.error.issues
+            .slice(0, 20)
+            .map((i) => `- ${i.path.join('.') || '(answer)'}: ${i.message}`)
+            .join('\n')}\nAnswer again, fixing these.`,
+        },
+      );
+    }
+  }
+
+  private async call(tenantId: string, settings: AiSettings | undefined, call: ProviderCall): Promise<ModelAnswer> {
+    if (this.deps.direct) return this.deps.direct(call);
+    if (!settings) throw new DomainError('NOT_CONFIGURED', 'AI is not set up in this workspace');
+    const p = PROVIDERS[settings.provider];
+    const req = p.request(call);
+    const res = await this.deps.http(tenantId, settings.connection, {
+      method: 'POST',
+      path: req.path,
+      headers: { ...req.headers },
+      body: req.body,
+      timeoutMs: this.deps.timeoutMs ?? 170_000,
+    });
+    if (!res.ok) throw providerError(res.status, res.body);
+    return p.answer(res.body);
+  }
+}
+
+/**
+ * A scripted model for tests and evals: each call gets the next answer (`{ json }`, or `{ from }`
+ * computed from the call), so prompts and retries can be tested without a provider.
+ */
+export type ScriptedAnswer = { readonly json: unknown } | { readonly from: (call: ProviderCall) => unknown };
+
+export function scriptedModel(answers: readonly ScriptedAnswer[]): DirectModel & { calls: ProviderCall[] } {
+  const calls: ProviderCall[] = [];
+  const fn = (call: ProviderCall): Promise<ModelAnswer> => {
+    calls.push(call);
+    const next = answers[calls.length - 1];
+    if (next === undefined) return Promise.reject(new Error(`The scripted model has no answer for call ${String(calls.length)}`));
+    const json = 'from' in next ? next.from(call) : next.json;
+    return Promise.resolve({ json, usage: { inputTokens: 100, outputTokens: 50 } });
+  };
+  return Object.assign(fn, { calls });
+}

@@ -1,5 +1,5 @@
 import { buildSchema, type GraphQLSchema } from 'graphql';
-import type { Layer } from '@ew/shared/contracts';
+import { scenarioSchema, type Layer, type ScenarioInput, type ScenarioResult } from '@ew/shared/contracts';
 import type { ResolvedComponent } from '@ew/platform/layering';
 import { ChangePipeline, PgMetadataStore, type ModuleLayers } from '@ew/platform/change-pipeline';
 import { AccessControl, AUTHZ_MIGRATIONS, OpenFgaStore, type RelationshipStore } from '@ew/platform/authz';
@@ -15,6 +15,9 @@ import {
   workspaceCommands,
   connectionCommands,
   viewCommands,
+  aiCommands,
+  type AnyCommand,
+  type MetadataPipeline,
   type RecordRulesPort,
 } from '@ew/platform/commands';
 import {
@@ -32,7 +35,8 @@ import { resolveLayers } from '@ew/platform/layering';
 import { PLATFORM_MIGRATIONS, TenantDatabase, WorkspaceSettingsStore } from '@ew/platform/tenancy';
 import type { SecretBox } from '@ew/platform/secrets';
 import { CONNECTIONS_MIGRATIONS, Connections, type HttpCall } from '@ew/platform/connections';
-import { RecordRules } from '@ew/runtime/flows';
+import { RecordRules, ScenarioRunner } from '@ew/runtime/flows';
+import { AI_MIGRATIONS, AiGateway, AiStore, type DirectModel } from '@ew/platform/ai-gateway';
 import { WORKFLOW_MIGRATIONS, WorkflowEngine, WorkflowTriggers } from '@ew/runtime/workflows';
 import { DirectoryModuleSource, registryModuleLayers } from '@ew/runtime/module-host';
 import { CodeRunner, PluginHost } from '@ew/runtime/wasm-host';
@@ -64,6 +68,7 @@ export interface Platform {
   readonly identity: IdentityService;
   readonly bus: CommandBus;
   readonly registry: CommandRegistry;
+  readonly ai: AiGateway;
   readonly mcpTools: McpTool[];
   readonly openApi: Record<string, unknown>;
   /** The workspace's resolved objects and GraphQL schema, cached per metadata version. */
@@ -86,6 +91,28 @@ export interface PlatformParams {
   readonly secrets?: SecretBox;
   /** Development and tests only: let connections reach private addresses and plain http. */
   readonly allowPrivateNetworks?: boolean;
+  /** Tests and evals: answer every model call with this instead of the workspace's provider. */
+  readonly aiModel?: DirectModel;
+  /**
+   * More commands, given the platform's services. The apps register the AI composer's commands
+   * here, because platform and runtime code may not depend on the composer (ADR 0016).
+   */
+  readonly commands?: (services: PlatformServices) => readonly AnyCommand[];
+}
+
+/** Services commands outside the platform (the composer) build on. */
+export interface PlatformServices {
+  readonly pipeline: MetadataPipeline;
+  readonly ai: AiGateway;
+  /**
+   * Check a change set and run scenarios on the metadata it would produce, in memory. Without a
+   * valid candidate (the change set has errors) no scenario runs.
+   */
+  readonly scenarios: (
+    tenantId: string,
+    changeSet: unknown,
+    scenarios: readonly ScenarioInput[],
+  ) => Promise<{ report: unknown; results: ScenarioResult[] }>;
 }
 
 export async function createPlatform(params: PlatformParams): Promise<Platform> {
@@ -99,6 +126,7 @@ export async function createPlatform(params: PlatformParams): Promise<Platform> 
     ...WORKFLOW_MIGRATIONS,
     ...CONNECTIONS_MIGRATIONS,
     ...PERSONAL_VIEWS_MIGRATIONS,
+    ...AI_MIGRATIONS,
   ]);
   const relationships = 'store' in params.openFga ? params.openFga.store : await OpenFgaStore.connect(params.openFga);
   const access = new AccessControl(db, relationships);
@@ -223,6 +251,23 @@ export async function createPlatform(params: PlatformParams): Promise<Platform> 
   const events = new EventBus(db, new EventRegistry().register(...PLATFORM_EVENTS), clock);
   for (const h of workflows.triggerHandlers()) events.subscribe(h);
 
+  const aiStore = new AiStore(db, clock);
+  const ai = new AiGateway({
+    store: aiStore,
+    http: (tenantId, connection, call) => connections.http(tenantId, connection, call),
+    ...(params.aiModel ? { direct: params.aiModel } : {}),
+  });
+  const services: PlatformServices = {
+    pipeline,
+    ai,
+    scenarios: async (tenantId, changeSet, scenarios) => {
+      const preview = await pipeline.preview(tenantId, changeSet);
+      if (!preview.components || !(preview.report as { ok: boolean }).ok) return { report: preview.report, results: [] };
+      const runner = new ScenarioRunner(preview.components, engine, clock);
+      return { report: preview.report, results: await runner.run(scenarios.map((x) => scenarioSchema.parse(x))) };
+    },
+  };
+
   const registry = new CommandRegistry().register(
     ...recordCommands({ repo, models: async (tenantId) => (await workspace(tenantId)).models, rules: rulesPort }),
     ...metadataCommands({ pipeline }),
@@ -246,6 +291,17 @@ export async function createPlatform(params: PlatformParams): Promise<Platform> 
         test: (tenantId, key) => connections.test(tenantId, key),
       },
     }),
+    ...aiCommands({
+      ai: {
+        settings: (tenantId) => aiStore.settings(tenantId),
+        configure: (tenantId, settings, actor) => aiStore.configure(tenantId, settings, actor),
+        clear: (tenantId) => aiStore.clear(tenantId),
+        month: (tenantId) => aiStore.month(tenantId),
+        connectionKind: async (tenantId, key) => (await connections.list(tenantId)).find((c) => c.key === key)?.kind,
+        configured: (tenantId) => ai.configured(tenantId),
+      },
+    }),
+    ...(params.commands ? params.commands(services) : []),
     ...workspaceCommands({
       settings,
       // A new time zone moves every schedule that uses the workspace's.
@@ -267,6 +323,7 @@ export async function createPlatform(params: PlatformParams): Promise<Platform> 
     identity,
     bus,
     registry,
+    ai,
     mcpTools: mcpTools(registry),
     openApi: openApi(registry, { title: 'EpochWeave API', version: '1' }),
     workspace,

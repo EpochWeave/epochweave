@@ -25,6 +25,11 @@ export interface HttpCall {
   readonly body?: unknown;
   /** Sent as Idempotency-Key so APIs that support it never act twice. */
   readonly idempotencyKey?: string;
+  /**
+   * For platform callers only (such as the AI gateway, whose calls run long): a longer time limit
+   * than the connection's own, up to three minutes. Workflow steps never set it.
+   */
+  readonly timeoutMs?: number;
 }
 
 export interface HttpResult {
@@ -196,7 +201,7 @@ export class Connections {
         method: call.method,
         headers,
         ...(body !== undefined ? { body } : {}),
-        timeoutMs: cfg.timeoutMs,
+        timeoutMs: Math.min(Math.max(call.timeoutMs ?? cfg.timeoutMs, cfg.timeoutMs), 180_000),
         maxResponseBytes: MAX_RESPONSE,
       },
       this.opts,
