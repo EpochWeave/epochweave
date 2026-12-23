@@ -89,6 +89,8 @@ describe('scenario runner', () => {
           { do: 'transition', record: 'req', event: 'approve' },
           { do: 'expect', record: 'req', field: 'status', equals: 'approved' },
           { do: 'expect', record: 'req', field: 'amount', equals: { amount: '1200.00', currency: 'KES' } },
+          // A link is expected by naming the record it points to.
+          { do: 'expect', record: 'req', field: 'supplier', equals: { $ref: 'acme' } },
         ],
       },
     ]);

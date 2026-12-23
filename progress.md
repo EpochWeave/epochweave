@@ -66,7 +66,9 @@ CI runs a Postgres service for the integration tests.
   as retry-after says or after 2, 4, 8, 16 s, within 90 s. Generated tests now create linked records
   that need links of their own first (Lease -> Unit -> Property), which made valid designs fail;
   cycles of required links are skipped; "An assignment". The eval report lists each failed test's
-  first failing step and whether our generator or the model wrote it.
+  first failing step and whether our generator or the model wrote it. The Name field the compiler
+  adds for a title is optional (the model's scenarios never fill it), and scenario checks on a link
+  compare with the linked record's id ({ $ref }). After these, 3 of 3 cases: 99% of tests pass.
 
 - Access fix (owner approved; still needs review before main): `flush()` returned at once when
   another process held the queue, so a person who signed up, accepted an invitation or had a role

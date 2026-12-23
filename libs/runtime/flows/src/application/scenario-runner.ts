@@ -64,7 +64,11 @@ export class ScenarioRunner {
         if (step.do === 'expect') {
           const r = this.record(records, step.record);
           const actual = r.values[step.field];
-          if (!same(actual, step.equals))
+          // A link is expected as { $ref }: compare with that record's id.
+          const e = step.equals;
+          const expected =
+            e !== null && typeof e === 'object' && !Array.isArray(e) && '$ref' in e ? this.record(records, String(e.$ref)).id : step.equals;
+          if (!same(actual, expected))
             throw new Error(`${step.record}.${step.field} is ${JSON.stringify(actual ?? null)}, expected ${JSON.stringify(step.equals)}`);
           steps.push({ index, ok: true, message: `${step.record}.${step.field} is ${JSON.stringify(step.equals)}` });
         } else if (step.do === 'expectRefused') {
@@ -111,8 +115,7 @@ export class ScenarioRunner {
   private normalize(records: Map<string, Rec>, m: ObjectModel, values: Values, partial: boolean): Values {
     const resolved: Values = {};
     for (const [k, v] of Object.entries(values)) {
-      if (v !== null && typeof v === 'object' && !Array.isArray(v) && '$ref' in v)
-        resolved[k] = this.record(records, String((v).$ref)).id;
+      if (v !== null && typeof v === 'object' && !Array.isArray(v) && '$ref' in v) resolved[k] = this.record(records, String(v.$ref)).id;
       else resolved[k] = v;
     }
     const encoded = encodeValues(m.fields, m.table.columns, resolved, partial);
