@@ -65,6 +65,10 @@ CI runs a Postgres service for the integration tests.
   End to end in the API test: the preview runs the rules, and the built system refuses signing
   without a deposit and a zero rent with the rules' messages. Rules across records (overlaps,
   credit limits, stock) need related records in validation models: next platform step.
+  Full eval run with rules: 90% built, 97.6% concepts, 100% flows, 98.9% tests (the new baseline).
+  Fixes it found: rule guards are on: manual (on: transition runs them on every move); the
+  scenario runner gives rules the linked record's id, not the scenario's name for it; links compare
+  with links (a reviewer who is not the preparer); samples take the currency a rule names.
 
 - First real eval runs (Claude Sonnet 5.5 on Microsoft Foundry, 3 cases): the setup works end to
   end. Fixes from them: the Anthropic answer tool is offered (tool_choice auto) rather than forced,

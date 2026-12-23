@@ -37,6 +37,7 @@ export async function runCase(p: Platform, c: EvalCase, opts: HarnessOptions = {
   let reached: Stage | undefined;
   let questions = 0;
   let design: DesignScore | undefined;
+  let drafted: Blueprint | undefined;
   let problems: readonly string[] = [];
   let results: readonly ScenarioResult[] = [];
   let previewPassed = false;
@@ -53,8 +54,9 @@ export async function runCase(p: Platform, c: EvalCase, opts: HarnessOptions = {
       .map((q) => ({ question: q.question, answer: q.suggestedAnswer || 'Do what is usual.' }));
 
     stage = 'draft';
-    const drafted = (await run('composer.draft', { description: c.description, answers })) as { blueprint: Blueprint };
-    const blueprint = blueprintSchema.parse(drafted.blueprint);
+    const draft = (await run('composer.draft', { description: c.description, answers })) as { blueprint: Blueprint };
+    const blueprint = blueprintSchema.parse(draft.blueprint);
+    drafted = blueprint;
     design = scoreDesign(c, blueprint);
     reached = 'draft';
 
@@ -90,6 +92,7 @@ export async function runCase(p: Platform, c: EvalCase, opts: HarnessOptions = {
     ...(error ? { error } : {}),
     questions,
     ...(design ? { design } : {}),
+    ...(drafted ? { blueprint: drafted } : {}),
     problems,
     scenarios: {
       passed: results.length - failed.length,

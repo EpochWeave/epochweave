@@ -20,6 +20,8 @@ export interface CompiledCondition {
    * as ISO text, a choice's id, true or false, or text.
    */
   readonly value?: string | number | boolean;
+  /** For an amount of money compared with: its currency, when the rule names one. */
+  readonly currency?: string;
 }
 
 export interface CompiledRule {
@@ -76,7 +78,9 @@ const OP: Record<string, string> = {
 /** The comparisons a field type allows besides filled and empty. */
 function allows(type: string, is: string): boolean {
   if (is === 'filled' || is === 'empty') return true;
-  if (type === 'relation' || type === 'multiSelect' || type === 'status') return false;
+  // Links compare with links (the same record or not), by id.
+  if (type === 'relation') return is === 'equal' || is === 'notEqual';
+  if (type === 'multiSelect' || type === 'status') return false;
   if (ORDER.has(is)) return ['integer', 'decimal', 'money', 'date', 'datetime'].includes(type);
   return true;
 }
@@ -241,6 +245,7 @@ function conditionsFormula(
     }
     let right: string;
     let value: string | number | boolean | undefined;
+    let currency: string | undefined;
     const refs = [f.key];
     if (c.otherField !== undefined) {
       const g = fields.find((x) => sameName(x.name, c.otherField ?? '') || x.key === c.otherField);
@@ -257,6 +262,10 @@ function conditionsFormula(
       used.add(g.key);
       refs.push(g.key);
       right = g.key;
+    } else if (f.type === 'relation') {
+      problems.push(`${where}: "${c.field}" can only be compared with another link field`);
+      ok = false;
+      continue;
     } else if (c.value !== undefined) {
       const lit = literal(f, c.value, f.key);
       if ('error' in lit) {
@@ -266,6 +275,8 @@ function conditionsFormula(
       }
       right = lit.ok;
       value = lit.value;
+      const cur = f.type === 'money' ? /MONEY\([^,]+, "([A-Z]{3})"\)/.exec(lit.ok)?.[1] : undefined;
+      if (cur !== undefined) currency = cur;
     } else {
       problems.push(`${where}: say what "${c.field}" is compared with`);
       ok = false;
@@ -282,6 +293,7 @@ function conditionsFormula(
       is: c.is,
       ...(c.otherField !== undefined ? { otherField: right } : {}),
       ...(value !== undefined ? { value } : {}),
+      ...(currency !== undefined ? { currency } : {}),
     });
   }
   return ok && parts.length > 0 ? { formula: parts.join(' AND '), conditions: conds } : undefined;

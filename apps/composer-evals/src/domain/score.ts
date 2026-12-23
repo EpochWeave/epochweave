@@ -14,6 +14,8 @@ export interface CaseResult {
   readonly error?: { readonly stage: Stage; readonly code: string; readonly message: string };
   readonly questions: number;
   readonly design?: DesignScore;
+  /** The blueprint the model wrote, for reviewing why a case went as it did. */
+  readonly blueprint?: unknown;
   /** Problems found by compiling the blueprint or by the change pipeline. */
   readonly problems: readonly string[];
   readonly scenarios: {

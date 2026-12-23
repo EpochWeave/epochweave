@@ -111,13 +111,19 @@ export class ScenarioRunner {
     return m;
   }
 
-  /** Resolve { $ref } values to the ids of the scenario's records, then check them like a save. */
-  private normalize(records: Map<string, Rec>, m: ObjectModel, values: Values, partial: boolean): Values {
+  /** Values with { $ref } replaced by the ids of the scenario's records. */
+  private resolveRefs(records: Map<string, Rec>, values: Values): Values {
     const resolved: Values = {};
     for (const [k, v] of Object.entries(values)) {
       if (v !== null && typeof v === 'object' && !Array.isArray(v) && '$ref' in v) resolved[k] = this.record(records, String(v.$ref)).id;
       else resolved[k] = v;
     }
+    return resolved;
+  }
+
+  /** Resolve { $ref } values to the ids of the scenario's records, then check them like a save. */
+  private normalize(records: Map<string, Rec>, m: ObjectModel, values: Values, partial: boolean): Values {
+    const resolved = this.resolveRefs(records, values);
     const encoded = encodeValues(m.fields, m.table.columns, resolved, partial);
     const decoded = decodeValues(m.fields, m.table.columns, encoded);
     return partial ? Object.fromEntries(Object.keys(resolved).map((k) => [k, decoded[k] ?? null])) : decoded;
@@ -126,7 +132,8 @@ export class ScenarioRunner {
   private async act(records: Map<string, Rec>, a: Action): Promise<void> {
     if (a.do === 'create') {
       const m = this.model(a.object);
-      const prepared = this.rules.prepareCreate(a.object, m.fields, { ...a.values });
+      // Links name records of the scenario; rules see their ids, as they do on a real save.
+      const prepared = this.rules.prepareCreate(a.object, m.fields, this.resolveRefs(records, a.values));
       const values = this.normalize(records, m, prepared, false);
       records.set(a.as, { id: uuidv7(), object: a.object, values });
       return;

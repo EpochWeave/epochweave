@@ -366,14 +366,14 @@ function ord(f: Field, v: unknown): number | undefined {
   }
 }
 
-function unord(f: Field, n: number): unknown {
+function unord(f: Field, n: number, currency?: string): unknown {
   switch (f.type) {
     case 'integer':
       return Math.round(n);
     case 'decimal':
       return String(n);
     case 'money':
-      return { amount: String(n), currency: f.currency ?? 'XTS' };
+      return { amount: String(n), currency: f.currency ?? currency ?? 'XTS' };
     case 'date':
       return new Date(n * DAY).toISOString().slice(0, 10);
     default:
@@ -411,6 +411,16 @@ function solve(o: CompiledObject, keys: readonly string[], conds: readonly Compi
   }
   const filled = new Set(keys);
   for (const c of conds) if (c.is === 'empty' && filled.has(c.field)) return undefined;
+  // Two links that must be the same record: separate sample records cannot be.
+  if (conds.some((c) => c.is === 'equal' && c.otherField !== undefined && fieldOf(o, c.field)?.type === 'relation')) return undefined;
+  // Money without a fixed currency takes the currency its rules name, so amounts can be compared.
+  const hint = new Map<string, string>();
+  for (const c of conds) if (c.currency !== undefined) hint.set(c.field, c.currency);
+  for (const k of Object.keys(values)) {
+    const f = fieldOf(o, k);
+    const cur = conds.find((c) => c.field === k && c.currency !== undefined)?.currency;
+    if (f?.type === 'money' && f.currency === undefined && cur !== undefined) values[k] = { ...(values[k] as object), currency: cur };
+  }
   // Constants first, one field at a time.
   for (const k of Object.keys(values)) {
     const f = fieldOf(o, k);
@@ -420,7 +430,7 @@ function solve(o: CompiledObject, keys: readonly string[], conds: readonly Compi
     );
     const eq = mine.find((c) => c.is === 'equal');
     const step = f.type === 'datetime' ? 60_000 : 1;
-    if (eq) values[k] = ord(f, eq.value) !== undefined ? unord(f, ord(f, eq.value) ?? 0) : eq.value;
+    if (eq) values[k] = ord(f, eq.value) !== undefined ? unord(f, ord(f, eq.value) ?? 0, hint.get(f.key)) : eq.value;
     else if (ord(f, values[k]) !== undefined) {
       let n = ord(f, values[k]) ?? 0;
       for (const c of mine) {
@@ -431,7 +441,7 @@ function solve(o: CompiledObject, keys: readonly string[], conds: readonly Compi
         if (c.is === 'lessOrEqual' && !(n <= v)) n = v;
         if (c.is === 'notEqual' && n === v) n = v + step;
       }
-      values[k] = unord(f, n);
+      values[k] = unord(f, n, hint.get(f.key));
     } else {
       for (const c of mine)
         if (c.is === 'notEqual' && JSON.stringify(values[k]) === JSON.stringify(c.value))
@@ -456,7 +466,11 @@ function solve(o: CompiledObject, keys: readonly string[], conds: readonly Compi
     const step = f.type === 'datetime' ? 60_000 : 1;
     const l = ord(f, values[c.field]) ?? 0;
     if (!holds(c.is, l, r))
-      values[c.field] = unord(f, c.is === 'greater' ? r + step : c.is === 'less' ? r - step : c.is === 'notEqual' ? r + step : r);
+      values[c.field] = unord(
+        f,
+        c.is === 'greater' ? r + step : c.is === 'less' ? r - step : c.is === 'notEqual' ? r + step : r,
+        hint.get(f.key),
+      );
   }
   // Everything must hold now, or these values cannot be found this simply.
   for (const c of conds) {
@@ -495,6 +509,7 @@ function testCurrency(bp: Blueprint): string {
       if (m?.[1] !== undefined) seen.add(m[1].toUpperCase());
     }
   };
+  for (const o of bp.objects) for (const r of o.rules ?? []) for (const c of [...r.conditions, ...(r.when ?? [])]) scan(c.value);
   for (const sc of bp.scenarios)
     for (const st of sc.steps) {
       if ('values' in st) for (const v of Object.values(st.values ?? {})) scan(v);

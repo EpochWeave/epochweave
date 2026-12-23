@@ -304,4 +304,38 @@ describe('compileBlueprint', () => {
     );
     expect(c.objects[0]?.rules[0]?.when).toEqual([{ field: 'payment', is: 'equal', value: 'onCredit' }]);
   });
+
+  it('compares links with links, and keeps the currency a rule names', () => {
+    const work = blueprintSchema.parse({
+      summary: 'Engagements',
+      objects: [
+        { name: 'Person', plural: 'People', fields: [{ name: 'Name', type: 'text', required: true }] },
+        {
+          name: 'Engagement',
+          plural: 'Engagements',
+          fields: [
+            { name: 'Title', type: 'text', required: true },
+            { name: 'Preparer', type: 'relation', linksTo: 'Person' },
+            { name: 'Reviewer', type: 'relation', linksTo: 'Person' },
+            { name: 'Fee', type: 'money' },
+          ],
+          rules: [
+            {
+              name: 'Four eyes',
+              conditions: [{ field: 'Reviewer', is: 'notEqual', otherField: 'Preparer' }],
+              message: 'Someone else reviews',
+            },
+            { name: 'Minimum fee', conditions: [{ field: 'Fee', is: 'greaterOrEqual', value: '5000 KES' }], message: 'At least 5,000' },
+            { name: 'Bad', conditions: [{ field: 'Reviewer', is: 'equal', value: 'Amani' }], message: 'm' },
+          ],
+        },
+      ],
+    });
+    const c = compileBlueprint(work, []);
+    expect(c.problems).toEqual(['Engagement: rule "Bad": "Reviewer" can only be compared with another link field']);
+    expect(c.objects[1]?.rules.map((r) => r.conditions)).toEqual([
+      [{ field: 'reviewer', is: 'notEqual', otherField: 'preparer' }],
+      [{ field: 'fee', is: 'greaterOrEqual', value: 5000, currency: 'KES' }],
+    ]);
+  });
 });

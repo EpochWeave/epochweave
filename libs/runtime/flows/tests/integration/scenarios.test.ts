@@ -44,6 +44,17 @@ const components = new Map<string, ResolvedComponent>([
       { id: 'c1', kind: 'check', name: 'hasReason', formula: 'NOT ISBLANK(reason)', message: 'Say why you need it' },
     ],
   }),
+  // Reads a link: rules must see the linked record's id, not the scenario's name for it.
+  c('model:test.supplierKnown', 'model', {
+    name: 'Supplier is a record',
+    object: O,
+    purpose: 'validation',
+    on: 'save',
+    elements: [
+      { id: 'i1', kind: 'input', name: 'supplier', type: 'text' },
+      { id: 'c1', kind: 'check', name: 'known', formula: 'ISBLANK(supplier) OR supplier <> ""', message: 'Pick a supplier' },
+    ],
+  }),
   c('model:test.positive', 'model', {
     name: 'Positive amounts',
     object: O,

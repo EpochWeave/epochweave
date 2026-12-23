@@ -278,4 +278,25 @@ describe('scenario generation', () => {
     });
     expect(generatedScenarios(compileBlueprint(strict, [])).filter((x) => x.name.startsWith('A repair'))).toEqual([]);
   });
+
+  it('gives money the currency its rule names, so samples compare', () => {
+    const fees = blueprintSchema.parse({
+      summary: 'Fees',
+      objects: [
+        {
+          name: 'Fee',
+          plural: 'Fees',
+          fields: [
+            { name: 'Label', type: 'text', required: true },
+            { name: 'Amount', type: 'money', required: true },
+          ],
+          rules: [{ name: 'Minimum', conditions: [{ field: 'Amount', is: 'greaterOrEqual', value: '5000 KES' }], message: 'm' }],
+        },
+      ],
+    });
+    const created = generatedScenarios(compileBlueprint(fees, [])).find((x) => x.name === 'A fee can be created with its required fields');
+    expect(created?.steps).toEqual([
+      { do: 'create', object: 'custom.fee', as: 'record', values: { label: 'Example', amount: { amount: '5000', currency: 'KES' } } },
+    ]);
+  });
 });
