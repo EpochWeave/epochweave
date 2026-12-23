@@ -32,7 +32,8 @@ export interface StatusMove {
  */
 export interface RecordRulesPort {
   prepareCreate(ctx: CommandContext, m: ObjectModel, values: Record<string, unknown>): Promise<Record<string, unknown>>;
-  checkUpdate(ctx: CommandContext, m: ObjectModel, current: RecordJson, changes: Record<string, unknown>): Promise<void>;
+  /** Checks an update and returns the changes to save (extensions may add values). */
+  checkUpdate(ctx: CommandContext, m: ObjectModel, current: RecordJson, changes: Record<string, unknown>): Promise<Record<string, unknown>>;
   options(ctx: CommandContext, m: ObjectModel, record: RecordJson): Promise<unknown[]>;
   transition(ctx: CommandContext, m: ObjectModel, record: RecordJson, event: string, field?: string): Promise<StatusMove>;
 }
@@ -92,8 +93,8 @@ export function recordCommands(deps: {
       handler: async (ctx, i) => {
         const m = await model(ctx, i.object);
         const current = await load(ctx, m, i.id, 'update');
-        await deps.rules?.checkUpdate(ctx, m, current, i.values);
-        return deps.repo.update(rc(ctx), m, i.id, i.version, i.values);
+        const changes = deps.rules ? await deps.rules.checkUpdate(ctx, m, current, i.values) : i.values;
+        return deps.repo.update(rc(ctx), m, i.id, i.version, changes);
       },
     }),
     defineCommand({

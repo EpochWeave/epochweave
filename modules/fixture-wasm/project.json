@@ -1,0 +1,8 @@
+{
+  "name": "module-fixture-wasm",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "modules/fixture-wasm/src",
+  "projectType": "library",
+  "tags": ["scope:module", "type:module", "tier:partner"],
+  "targets": { "typecheck": {}, "lint": {}, "test": {} }
+}

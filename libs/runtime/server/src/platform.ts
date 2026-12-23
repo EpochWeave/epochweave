@@ -23,6 +23,8 @@ import { PLATFORM_MIGRATIONS, TenantDatabase } from '@ew/platform/tenancy';
 import { RecordRules } from '@ew/runtime/flows';
 import { WORKFLOW_MIGRATIONS, WorkflowEngine } from '@ew/runtime/workflows';
 import { DirectoryModuleSource, registryModuleLayers } from '@ew/runtime/module-host';
+import { CodeRunner, PluginHost } from '@ew/runtime/wasm-host';
+import { ExtensionRunner, extensionsOf, type ExtensionDeps, type InstalledExtension } from './extensions';
 import { createNodeEngine, type Engine } from '@ew/kernel';
 import { systemClock, type Clock } from '@ew/shared/utils';
 
@@ -30,6 +32,8 @@ export interface WorkspaceView {
   readonly version: number;
   readonly components: ReadonlyMap<string, ResolvedComponent>;
   readonly models: ReadonlyMap<string, ObjectModel>;
+  /** Extensions of the installed modules (Wasm at extension points). */
+  readonly extensions: readonly InstalledExtension[];
   /** Status flows and validation models of this metadata version. */
   readonly rules: RecordRules;
   readonly graphql: GraphqlPlan & { readonly schema: GraphQLSchema };
@@ -61,6 +65,8 @@ export interface PlatformParams {
     { readonly apiUrl: string; readonly storeName: string; readonly apiToken?: string } | { readonly store: RelationshipStore };
   readonly clock?: Clock;
   readonly engine?: Engine;
+  /** Where extension log lines go. */
+  readonly extensionLog?: ExtensionDeps['log'];
 }
 
 export async function createPlatform(params: PlatformParams): Promise<Platform> {
@@ -71,7 +77,8 @@ export async function createPlatform(params: PlatformParams): Promise<Platform> 
   const access = new AccessControl(db, relationships);
   const identity = new IdentityService(db, clock, access.identityHooks());
   const engine = params.engine ?? (await createNodeEngine());
-  const modules: ModuleLayers = registryModuleLayers(new DirectoryModuleSource(params.registryDir));
+  const source = new DirectoryModuleSource(params.registryDir);
+  const modules: ModuleLayers = registryModuleLayers(source);
   const store = new PgMetadataStore(db);
   const pipeline = new ChangePipeline({ store, modules, engine, clock, storage: metadataStorage(db) });
   const repo = new RecordRepository(db, clock);
@@ -82,6 +89,8 @@ export async function createPlatform(params: PlatformParams): Promise<Platform> 
     const hit = cache.get(tenantId);
     if (hit?.version === meta.version) return hit;
     const planned = await modules.plan(meta.requested);
+    const available = await source.available();
+    const manifests = planned.flatMap((pm) => available.filter((m) => m.key === pm.key && m.version === pm.version));
     const layers: Layer[] = [
       { id: 'platform', kind: 'platform', entries: [] },
       ...(await Promise.all(planned.map((m) => modules.layer(m)))),
@@ -94,6 +103,7 @@ export async function createPlatform(params: PlatformParams): Promise<Platform> 
       version: meta.version,
       components,
       models,
+      extensions: extensionsOf(manifests),
       rules: new RecordRules(components, engine, clock),
       graphql: { ...plan, schema: buildSchema(plan.sdl) },
     };
@@ -101,12 +111,41 @@ export async function createPlatform(params: PlatformParams): Promise<Platform> 
     return view;
   }
 
+  // Extensions: sandboxed plugins of installed modules, with host functions scoped to each call.
+  const late: { bus?: CommandBus } = {};
+  const execute = (ctx: Parameters<CommandBus['execute']>[0], command: string, input: unknown): Promise<unknown> => {
+    if (!late.bus) throw new Error('command bus not ready');
+    return late.bus.execute(ctx, command, input);
+  };
+  const extensionDeps: ExtensionDeps = {
+    host: new PluginHost(ExtensionRunner.services(() => extensionDeps)),
+    source,
+    workspace,
+    execute,
+    access: (tenantId, actor) => access.for(tenantId, actor),
+    engine,
+    clock,
+    ...(params.extensionLog ? { log: params.extensionLog } : {}),
+  };
+  const extensions = new ExtensionRunner(extensionDeps);
+
   // The workspace's flows and validation models, for the record commands.
   const rulesOf = async (tenantId: string): Promise<RecordRules> => (await workspace(tenantId)).rules;
   const rulesPort: RecordRulesPort = {
-    prepareCreate: async (ctx, m, values) => (await rulesOf(ctx.tenantId)).prepareCreate(m.object.key, m.fields, values),
+    // Order on save: extensions prepare values, flows and validation models check, extensions validate.
+    prepareCreate: async (ctx, m, values) => {
+      const prepared = await extensions.prepare(ctx, m.object.key, 'create', values);
+      const out = (await rulesOf(ctx.tenantId)).prepareCreate(m.object.key, m.fields, prepared);
+      await extensions.validate(ctx, m.object.key, 'create', out);
+      return out;
+    },
     checkUpdate: async (ctx, m, current, changes) => {
-      (await rulesOf(ctx.tenantId)).checkUpdate(m.object.key, m.fields, current.values, changes);
+      const merged = await extensions.prepare(ctx, m.object.key, 'update', { ...current.values, ...changes }, current.values);
+      const next: Record<string, unknown> = { ...changes };
+      for (const [k, v] of Object.entries(merged)) if (JSON.stringify(v) !== JSON.stringify(current.values[k])) next[k] = v;
+      (await rulesOf(ctx.tenantId)).checkUpdate(m.object.key, m.fields, current.values, next);
+      await extensions.validate(ctx, m.object.key, 'update', { ...current.values, ...next }, current.values);
+      return next;
     },
     options: async (ctx, m, r) =>
       (await rulesOf(ctx.tenantId)).options(m.object.key, m.fields, r.values, (roles) => ctx.access.holdsAnyRole(roles)),
@@ -115,13 +154,11 @@ export async function createPlatform(params: PlatformParams): Promise<Platform> 
   };
 
   // Workflows run commands through the same bus as everyone else, as the person who caused them.
-  const late: { bus?: CommandBus } = {};
   const workflows = new WorkflowEngine({
     db,
-    execute: (ctx, command, input) => {
-      if (!late.bus) throw new Error('command bus not ready');
-      return late.bus.execute(ctx, command, input);
-    },
+    execute,
+    code: await CodeRunner.create(),
+    extension: (ctx, ref, input) => extensions.step(ctx, ref, input),
     access: (tenantId, actor) => access.for(tenantId, actor),
     components: async (tenantId) => (await workspace(tenantId)).components,
     engine,
@@ -151,6 +188,9 @@ export async function createPlatform(params: PlatformParams): Promise<Platform> 
     mcpTools: mcpTools(registry),
     openApi: openApi(registry, { title: 'EpochWeave API', version: '1' }),
     workspace,
-    close: () => db.close(),
+    close: async () => {
+      await extensionDeps.host.close();
+      await db.close();
+    },
   };
 }

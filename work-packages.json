@@ -138,11 +138,12 @@
     },
     {
       "id": "WP-15",
-      "title": "Wasm host on Extism: extension points, limits, scoped host functions",
+      "title": "Sandboxed code: Extism plugins at extension points, QuickJS code steps, limits, scoped host functions",
       "deps": ["WP-05", "WP-09"],
-      "status": "todo",
-      "review": "none",
-      "test": "pnpm nx test runtime-wasm-host"
+      "status": "done",
+      "review": "pending",
+      "test": "pnpm nx test runtime-wasm-host runtime-server module-fixture-wasm",
+      "notes": "Done 2026-12-23 (ADR 0013): extension points record.prepare, record.validate, workflow.step declared in module manifests with file checksum and limits; PluginHost runs Extism plugins in worker threads with deadlines, memory capped by rewriting the module memory section (Extism maxPages does not cap plugin memory), no WASI/files/network, only kernel and ew_log/ew_model/ew_records imports, instances per workspace; host functions scoped to the call (caller access, declared reads); outputs checked against contracts; code steps run JavaScript in QuickJS with memory limit and deadline, declared outputs typed for formulas. Author guide docs/extensions.md. Missing: more extension points as needed, signed registry packages (WP-27)."
     },
     {
       "id": "WP-16",

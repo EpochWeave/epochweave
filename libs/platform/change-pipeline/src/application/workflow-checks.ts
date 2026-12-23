@@ -154,6 +154,14 @@ export function workflowIssues(engine: Engine, components: Components, c: Resolv
         case 'command':
           values(st['input'] as WorkflowValue, local, `${at}.input`);
           break;
+        case 'code':
+        case 'extension': {
+          values(st['input'] as WorkflowValue | undefined, local, `${at}.input`);
+          const outputs = st['outputs'] as Record<string, keyof typeof FORM_FIELD_ENGINE_TYPE> | undefined;
+          if (outputs)
+            local[s.id] = { record: Object.fromEntries(Object.entries(outputs).map(([k, t]) => [k, FORM_FIELD_ENGINE_TYPE[t]])) };
+          break;
+        }
         case 'branch':
           for (const [i, b] of (st['branches'] as { when: string; steps: WorkflowStep[] }[]).entries()) {
             expect(b.when, local, `${at}.branches[${i}].when`, 'bool', 'true or false');

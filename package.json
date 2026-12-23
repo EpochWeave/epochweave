@@ -55,6 +55,8 @@
     "wabt": "^1.0.39"
   },
   "dependencies": {
+    "@extism/extism": "2.0.0-rc13",
+    "@jitl/quickjs-wasmfile-release-sync": "0.32.0",
     "@modelcontextprotocol/sdk": "^1.32.3",
     "@nestjs/common": "^12.7.3",
     "@nestjs/core": "^12.7.3",
@@ -78,6 +80,7 @@
     "lucide-react": "^1.94.0",
     "pg": "^8.23.1",
     "pino": "^10.4.0",
+    "quickjs-emscripten-core": "0.32.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "reflect-metadata": "^0.2.2",

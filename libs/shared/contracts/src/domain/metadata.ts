@@ -237,6 +237,10 @@ export const assigneesSchema = z
 export const durationSchema = z.string().regex(/^P(?!$)(\d+D)?(T(?=\d)(\d+H)?(\d+M)?(\d+S)?)?$/, 'ISO 8601 duration, e.g. PT4H or P2D');
 
 const stepId = identSchema;
+/** Named, typed outputs a step promises (code and extension steps). */
+export const stepOutputsSchema = z
+  .record(identSchema, z.enum(['text', 'number', 'money', 'bool', 'date']))
+  .refine((o) => Object.keys(o).length <= 50, 'At most 50 outputs');
 const stepBase = { id: stepId, name: z.string().max(120).optional() };
 
 export interface WorkflowStep {
@@ -257,6 +261,7 @@ export interface WorkflowStep {
     | 'sendMessage'
     | 'httpRequest'
     | 'code'
+    | 'extension'
     | 'aiAgent';
   [key: string]: unknown;
 }
@@ -266,7 +271,6 @@ export const UNAVAILABLE_STEP_TYPES = {
   sendEmail: 'WP-32',
   sendMessage: 'WP-32',
   httpRequest: 'WP-32',
-  code: 'WP-15',
   aiAgent: 'WP-26',
 } as const;
 
@@ -382,9 +386,30 @@ export const workflowStepSchema: z.ZodType<WorkflowStep> = z.lazy(() =>
         onTimeout: z.enum(['continue', 'fail']).optional(),
       })
       .strict(),
-    ...(['sendEmail', 'sendMessage', 'httpRequest', 'code', 'aiAgent'] as const).map((t) =>
-      z.looseObject({ ...stepBase, type: z.literal(t) }),
-    ),
+    z
+      .object({
+        ...stepBase,
+        type: z.literal('code'),
+        language: z.literal('javascript'),
+        /** A function body that receives `input` and returns JSON. Runs sandboxed: no network, no files, bounded time and memory. */
+        source: z.string().min(1).max(100_000),
+        input: workflowValueSchema.optional(),
+        /** Declared outputs: later steps can use them in formulas. Without them the output is kept but not typed. */
+        outputs: stepOutputsSchema.optional(),
+        timeoutMs: z.number().int().min(10).max(5000).optional(),
+      })
+      .strict(),
+    z
+      .object({
+        ...stepBase,
+        type: z.literal('extension'),
+        /** "<module key>.<extension id>" of a workflow.step extension of an installed module. */
+        extension: z.string().regex(/^[a-z][a-z0-9-]*\.[a-z][a-zA-Z0-9]{0,39}$/),
+        input: workflowValueSchema.optional(),
+        outputs: stepOutputsSchema.optional(),
+      })
+      .strict(),
+    ...(['sendEmail', 'sendMessage', 'httpRequest', 'aiAgent'] as const).map((t) => z.looseObject({ ...stepBase, type: z.literal(t) })),
   ]),
 );
 

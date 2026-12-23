@@ -37,6 +37,10 @@ export interface WorkflowEngineDeps {
   readonly components: (tenantId: string) => Promise<ReadonlyMap<string, ResolvedComponent>>;
   readonly engine: Engine;
   readonly clock?: Clock;
+  /** Runs code steps (sandboxed JavaScript). Without it code steps fail. */
+  readonly code?: { run(source: string, input: unknown, limits: { timeoutMs: number }): unknown };
+  /** Runs extension steps of installed modules. Without it extension steps fail. */
+  readonly extension?: (ctx: CommandContext, ref: string, input: unknown) => Promise<unknown>;
 }
 
 export type RunStatus = 'running' | 'waiting' | 'completed' | 'failed' | 'cancelled';
@@ -625,6 +629,45 @@ function stripVia(a: Actor): Actor {
 
 const DECIMAL = /^-?\d+(\.\d+)?$/;
 
+/**
+ * Make a code or extension step's result match the outputs it declared, so formulas can rely on
+ * them: numbers become exact decimal text, missing outputs become null, anything else is an error.
+ */
+function conform(
+  raw: unknown,
+  outputs: Readonly<Record<string, keyof typeof FORM_FIELD_ENGINE_TYPE>>,
+  path: string,
+): Record<string, unknown> {
+  if (raw === null || typeof raw !== 'object' || Array.isArray(raw))
+    throw new DomainError('VALIDATION_FAILED', `${path} must return an object with ${Object.keys(outputs).join(', ')}`);
+  const r = raw as Record<string, unknown>;
+  const out: Record<string, unknown> = {};
+  const bad: string[] = [];
+  const num = (v: unknown): string | undefined =>
+    typeof v === 'number' && Number.isFinite(v) ? String(v) : typeof v === 'string' && DECIMAL.test(v) ? v : undefined;
+  for (const [k, t] of Object.entries(outputs)) {
+    const v = r[k];
+    if (v === undefined || v === null) {
+      out[k] = null;
+      continue;
+    }
+    let ok: unknown;
+    if (t === 'text' && typeof v === 'string') ok = v;
+    else if (t === 'bool' && typeof v === 'boolean') ok = v;
+    else if (t === 'date' && typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v)) ok = v;
+    else if (t === 'number') ok = num(v);
+    else if (t === 'money' && typeof v === 'object') {
+      const m = v as { amount?: unknown; currency?: unknown };
+      const amount = num(m.amount);
+      if (amount !== undefined && typeof m.currency === 'string' && /^[A-Z]{3}$/.test(m.currency)) ok = { amount, currency: m.currency };
+    }
+    if (ok === undefined) bad.push(`${k} is not a ${t}`);
+    else out[k] = ok;
+  }
+  if (bad.length > 0) throw new DomainError('VALIDATION_FAILED', `${path} returned ${bad.join(', ')}`);
+  return out;
+}
+
 function formValues(fields: NonNullable<TaskRow['fields']>, given: Record<string, unknown>): Record<string, unknown> {
   const out: Record<string, unknown> = {};
   const errors: string[] = [];
@@ -855,6 +898,24 @@ class Execution {
         await this.done(path, out);
         return scope.with(step.id, this.outputType(st), out);
       }
+      case 'code':
+      case 'extension': {
+        const input = await this.resolve(st['input'] as WorkflowValue | undefined, scope);
+        let raw: unknown;
+        if (step.type === 'code') {
+          const runner = this.w.internals.code;
+          if (!runner) throw new DomainError('NOT_CONFIGURED', 'Code steps are not set up on this server');
+          raw = runner.run(st['source'] as string, input, { timeoutMs: (st['timeoutMs'] as number | undefined) ?? 1000 });
+        } else {
+          const ext = this.w.internals.extension;
+          if (!ext) throw new DomainError('NOT_CONFIGURED', 'Extension steps are not set up on this server');
+          raw = await ext(this.ctx(), st['extension'] as string, input);
+        }
+        const outputs = st['outputs'] as Record<string, keyof typeof FORM_FIELD_ENGINE_TYPE> | undefined;
+        const out = outputs ? conform(raw, outputs, path) : raw;
+        await this.done(path, out ?? null);
+        return scope.with(step.id, this.outputType(st), out);
+      }
       default:
         throw new DomainError('VALIDATION_FAILED', `"${step.type}" steps are not available yet`);
     }
@@ -876,6 +937,12 @@ class Execution {
         for (const f of st['fields'] as { key: string; type: keyof typeof FORM_FIELD_ENGINE_TYPE }[])
           record[f.key] = FORM_FIELD_ENGINE_TYPE[f.type];
         return { record };
+      }
+      case 'code':
+      case 'extension': {
+        const outputs = st['outputs'] as Record<string, keyof typeof FORM_FIELD_ENGINE_TYPE> | undefined;
+        if (!outputs) return undefined;
+        return { record: Object.fromEntries(Object.entries(outputs).map(([k, t]) => [k, FORM_FIELD_ENGINE_TYPE[t]])) };
       }
       default:
         return undefined;

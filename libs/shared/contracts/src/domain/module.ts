@@ -13,6 +13,66 @@ import { layerEntrySchema, type Layer, type LayerEntry } from './metadata';
 export const MODULE_TIERS = ['system', 'official', 'partner'] as const;
 export type ModuleTier = (typeof MODULE_TIERS)[number];
 
+/**
+ * Released extension points: where a module's Wasm may run, and the contract of each. Input and
+ * output are JSON. Plugins are sandboxed: no files, no network, bounded memory and time; they see
+ * the platform only through scoped host functions (log, evaluate a model, read declared objects).
+ * - record.validate: on create and update; output { errors: [{ field?, message }] }.
+ * - record.prepare: before create and update; output { values: {...} } to set on the record.
+ * - workflow.step: a step type for workflows; output any JSON.
+ */
+export const EXTENSION_POINTS = ['record.validate', 'record.prepare', 'workflow.step'] as const;
+export type ExtensionPoint = (typeof EXTENSION_POINTS)[number];
+
+export const MAX_EXTENSION_MEMORY_MB = 64;
+export const MAX_EXTENSION_TIMEOUT_MS = 5000;
+
+export const moduleExtensionsSchema = z
+  .object({
+    /** The Wasm file in the module package (an Extism plugin). */
+    file: z.string().regex(/^[a-zA-Z0-9_-]+(\/[a-zA-Z0-9_-]+)*\.wasm$/),
+    /** SHA-256 of the file, hex: the host refuses any other bytes. */
+    sha256: z.string().regex(/^[0-9a-f]{64}$/),
+    limits: z
+      .object({
+        memoryMb: z.number().int().min(1).max(MAX_EXTENSION_MEMORY_MB).default(16),
+        timeoutMs: z.number().int().min(10).max(MAX_EXTENSION_TIMEOUT_MS).default(1000),
+      })
+      .strict()
+      .default({ memoryMb: 16, timeoutMs: 1000 }),
+    points: z
+      .array(
+        z
+          .object({
+            /** Stable id, unique in the module; workflows name it as "<module>.<id>". */
+            id: z.string().regex(/^[a-z][a-zA-Z0-9]{0,39}$/),
+            point: z.enum(EXTENSION_POINTS),
+            /** The plugin function to call. */
+            export: z.string().regex(/^[a-zA-Z_][a-zA-Z0-9_]{0,63}$/),
+            /** record.*: the object it runs for. */
+            object: z
+              .string()
+              .regex(/^[a-z][a-z0-9]{0,19}\.[a-z][a-zA-Z0-9]{0,39}$/)
+              .optional(),
+            label: z.string().max(120).optional(),
+            /** Objects it may read through the host (with the caller's access). */
+            reads: z
+              .array(z.string().regex(/^[a-z][a-z0-9]{0,19}\.[a-z][a-zA-Z0-9]{0,39}$/))
+              .max(20)
+              .default([]),
+          })
+          .strict()
+          .refine(
+            (x) => (x.point === 'workflow.step') === (x.object === undefined),
+            'record.* points name an object; workflow.step does not',
+          ),
+      )
+      .min(1)
+      .max(50),
+  })
+  .strict();
+export type ModuleExtensions = z.infer<typeof moduleExtensionsSchema>;
+
 export const moduleManifestSchema = z.object({
   key: moduleKeySchema,
   name: z.string().min(1).max(120),
@@ -31,6 +91,8 @@ export const moduleManifestSchema = z.object({
       subscribes: z.array(z.string()).default([]),
     })
     .default({ publishes: [], subscribes: [] }),
+  /** Wasm at released extension points (any tier; the only code a partner module may ship). */
+  extensions: moduleExtensionsSchema.optional(),
 });
 export type ModuleManifest = z.infer<typeof moduleManifestSchema>;
 

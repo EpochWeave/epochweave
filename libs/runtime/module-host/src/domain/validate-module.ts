@@ -43,6 +43,11 @@ export function validateModule(input: { manifest: unknown; layer: unknown; hasSe
       `${manifest.key}: partner modules cannot ship server code; use calculation models, flows or Wasm at extension points`,
     );
   }
+  const points = new Set<string>();
+  for (const x of manifest.extensions?.points ?? []) {
+    if (points.has(x.id)) throw new ModuleValidationError(`${manifest.key}: extension "${x.id}" appears twice`);
+    points.add(x.id);
+  }
   const ns = moduleNamespace(manifest.key);
   const seen = new Set<string>();
   for (const entry of layer) {

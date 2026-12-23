@@ -7,6 +7,8 @@ export interface ModulePackage {
   readonly layer: readonly unknown[];
   /** Trusted server services: system and official tiers only. */
   readonly server?: ((ctx: ModuleContext) => unknown) | undefined;
+  /** Files of the package by path, for packages held in memory (tests, fetched packages). */
+  readonly files?: Readonly<Record<string, Uint8Array>> | undefined;
 }
 
 /** A module after the host has validated it. */
@@ -25,4 +27,6 @@ export interface ModuleSource {
   available(): Promise<ModuleManifest[]>;
   /** Load one version's package. */
   load(key: string, version: string): Promise<ModulePackage>;
+  /** A file shipped in a package (e.g. its extension plugin), by its path in the package. */
+  readFile(key: string, version: string, file: string): Promise<Uint8Array>;
 }

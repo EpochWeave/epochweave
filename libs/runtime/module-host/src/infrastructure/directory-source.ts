@@ -1,5 +1,5 @@
-import { readdir, stat } from 'node:fs/promises';
-import { join } from 'node:path';
+import { readdir, readFile, stat } from 'node:fs/promises';
+import { isAbsolute, join, relative, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { moduleManifestSchema, type ModuleManifest } from '@ew/shared/contracts';
 import type { ModulePackage, ModuleSource } from '../application/module-source';
@@ -21,6 +21,7 @@ function isPackage(value: unknown): value is ModulePackage {
  */
 export class DirectoryModuleSource implements ModuleSource {
   private cache: Map<string, ModulePackage> | undefined;
+  private readonly dirs = new Map<string, string>();
 
   constructor(private readonly root: string) {}
 
@@ -39,6 +40,7 @@ export class DirectoryModuleSource implements ModuleSource {
       if (!isPackage(pkg)) throw new Error(`${entry} must default-export a module (defineModule)`);
       const manifest = moduleManifestSchema.parse(pkg.manifest);
       found.set(`${manifest.key}@${manifest.version}`, pkg);
+      this.dirs.set(`${manifest.key}@${manifest.version}`, join(this.root, dir));
     }
     this.cache = found;
     return found;
@@ -52,6 +54,16 @@ export class DirectoryModuleSource implements ModuleSource {
     const pkg = (await this.scan()).get(`${key}@${version}`);
     if (!pkg) throw new Error(`Module ${key}@${version} is not in ${this.root}`);
     return pkg;
+  }
+
+  async readFile(key: string, version: string, file: string): Promise<Uint8Array> {
+    await this.scan();
+    const dir = this.dirs.get(`${key}@${version}`);
+    if (!dir) throw new Error(`Module ${key}@${version} is not in ${this.root}`);
+    const path = resolve(dir, file);
+    // Package files stay inside the package.
+    if (relative(dir, path).startsWith('..') || isAbsolute(relative(dir, path))) throw new Error(`${file} is outside the module package`);
+    return new Uint8Array(await readFile(path));
   }
 }
 
@@ -69,5 +81,11 @@ export class MemoryModuleSource implements ModuleSource {
       return m.key === key && m.version === version;
     });
     return pkg ? Promise.resolve(pkg) : Promise.reject(new Error(`Module ${key}@${version} is not available`));
+  }
+
+  async readFile(key: string, version: string, file: string): Promise<Uint8Array> {
+    const bytes = (await this.load(key, version)).files?.[file];
+    if (!bytes) throw new Error(`Module ${key}@${version} has no file ${file}`);
+    return bytes;
   }
 }
