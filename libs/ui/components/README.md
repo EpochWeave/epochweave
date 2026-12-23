@@ -29,7 +29,8 @@ aliases to this library (`@ew/ui/components/shadcn`). If a shadcn component need
 around it in `src/components/` instead of editing it. Class names are merged with shadcn's `cn`
 package.
 
-The CLI needs network access to `ui.shadcn.com`.
+The CLI needs network access to `ui.shadcn.com`. The styles also need `shadcn/tailwind.css` (imported by
+`@ew/ui/tokens`), which maps their `data-open`, `data-checked`, ... variants onto Radix's `data-state`.
 
 ## Rules
 

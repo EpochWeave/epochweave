@@ -220,4 +220,33 @@ describe('web app', () => {
     fireEvent.keyDown(box, { key: 'Enter' });
     expect(await screen.findByRole('heading', { name: 'Settings' })).toBeTruthy();
   });
+
+  it('builds with AI: questions, an editable blueprint, tests, then build', async () => {
+    window.localStorage.removeItem(`ew.compose.${WS}`);
+    open(`/w/${WS}/compose`);
+    fireEvent.change(await screen.findByLabelText('Description'), { target: { value: 'We rent out flats and track leases.' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+    const answer = await screen.findByLabelText('Do you take a deposit?');
+    expect((answer as HTMLTextAreaElement).value).toBe('Yes, one month');
+    fireEvent.change(answer, { target: { value: 'No deposit' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Write the blueprint' }));
+    const lease = await screen.findByRole('region', { name: 'Lease' });
+    expect(api.calls.find((c) => c.name === 'composer.draft')?.input).toEqual({
+      description: 'We rent out flats and track leases.',
+      answers: [{ question: 'Do you take a deposit?', answer: 'No deposit' }],
+    });
+    // People can change the design before it is tested.
+    fireEvent.click(within(lease).getByRole('button', { name: 'Add field' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Test the design' }));
+    expect(await screen.findByText('Tests: 2 of 2 passed')).toBeTruthy();
+    const previewed = api.calls.find((c) => c.name === 'composer.preview')?.input as { blueprint: { objects: { fields: unknown[] }[] } };
+    expect(previewed.blueprint.objects[0]?.fields).toHaveLength(2);
+    fireEvent.click(screen.getByRole('button', { name: 'Build it' }));
+    await waitFor(() => {
+      expect(api.calls.find((c) => c.name === 'composer.apply')?.input).toMatchObject({
+        expectedVersion: 7,
+        decisions: { Lease: { action: 'create' } },
+      });
+    });
+  });
 });

@@ -48,6 +48,7 @@
     "jsonc-eslint-parser": "^3.3.2",
     "nx": "24.1.1",
     "prettier": "^3.10.3",
+    "shadcn": "^4.24.1",
     "smtp-server": "3.23.1",
     "tailwindcss": "^4.3.5",
     "tsx": "^4.23.16",

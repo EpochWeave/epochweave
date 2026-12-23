@@ -21,18 +21,18 @@ own model provider (ADR 0008).
    token budget stops calls when reached. Tests and evals use a scripted fake provider. AI
    settings need `manageConnections`.
 2. **Composer** (`@ew/composer/*`), five steps, each a command any client can call:
-   - *interview*: the model asks a few questions about the description, each with a suggested
+   - _interview_: the model asks a few questions about the description, each with a suggested
      answer;
-   - *blueprint*: the model writes a structured blueprint (objects, fields, status flows, views,
+   - _blueprint_: the model writes a structured blueprint (objects, fields, status flows, views,
      scenarios) in people's words; the blueprint is data the person can edit;
-   - *matching*: deterministic suggestions to reuse or link existing objects instead of creating
+   - _matching_: deterministic suggestions to reuse or link existing objects instead of creating
      duplicates; the person decides;
-   - *compile*: plain code (no model) turns the blueprint and decisions into a change set: keys,
+   - _compile_: plain code (no model) turns the blueprint and decisions into a change set: keys,
      component ids, layer entries;
-   - *preview and test*: the change pipeline checks the change set against the whole workspace,
+   - _preview and test_: the change pipeline checks the change set against the whole workspace,
      and scenario tests run on the proposed metadata **in memory** (record rules, status flows,
      validation models), so nothing is stored and no workflow fires.
-   Applying is `metadata.apply` with source `ai`, by the person, after the preview.
+     Applying is `metadata.apply` with source `ai`, by the person, after the preview.
 3. **Scenarios** are a contract (`@ew/shared/contracts`): steps create, update, transition and
    expect (values, states, refusals). They come from the blueprint, plus generated ones: each
    status flow's paths and each required field.

@@ -124,6 +124,11 @@ export function Builder(): ReactElement {
       <PageHeader
         title="Builder"
         description="The objects, fields and status flows of this workspace. Each change is checked first and becomes a version you can roll back."
+        actions={
+          <Button asChild variant="outline">
+            <NavLink to={`/w/${id}/compose`}>Build with AI</NavLink>
+          </Button>
+        }
       />
       <Tabs value={tab} onValueChange={(t) => void navigate(`/w/${id}/builder${t === 'objects' ? '' : `/~/${t}`}`)} className="px-6">
         <TabsList variant="line" aria-label="Builder">

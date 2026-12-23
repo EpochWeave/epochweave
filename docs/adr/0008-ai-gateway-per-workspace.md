@@ -13,4 +13,4 @@ depends on one vendor.
 
 - Prompts and tool schemas are written provider-neutrally; provider adapters translate.
 - Cost and rate limits are tracked per workspace.
-- Status: not implemented yet (WP-26 prerequisites).
+- Implemented in WP-26 (ADR 0016): the key lives in a workspace connection; the fake provider is a scripted model.

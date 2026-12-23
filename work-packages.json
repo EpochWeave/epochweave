@@ -248,10 +248,10 @@
       "id": "WP-26",
       "title": "AI composer: interview, blueprint, change sets, schema matching, scenario tests",
       "deps": ["WP-06", "WP-16", "WP-24"],
-      "status": "todo",
-      "review": "none",
-      "test": "",
-      "notes": "Model-agnostic gateway configured per workspace (ADR 0008)."
+      "status": "done",
+      "review": "pending",
+      "test": "pnpm nx run-many -t test -p platform-ai-gateway composer-blueprint composer-matching composer-scenario-gen runtime-flows api web",
+      "notes": "Model-agnostic gateway configured per workspace (ADR 0008, 0016): Anthropic or OpenAI-compatible, key in a connection, usage log and monthly budget. Composer: interview, blueprint (editable), matching, compile, preview with in-memory scenario tests (blueprint and generated), apply as an AI change. Web: Settings > AI, Build with AI. Checked end to end in Chrome through a local OpenAI-compatible stand-in. Review: spending and credentials."
     },
     {
       "id": "WP-27",

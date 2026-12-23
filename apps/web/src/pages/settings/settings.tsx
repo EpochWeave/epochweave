@@ -3,6 +3,7 @@ import type { ReactElement } from 'react';
 import { useNavigate, useParams } from 'react-router';
 import { PageHeader } from '../../app/ui';
 import { useWorkspace } from '../../app/workspace';
+import { AiSettingsPage } from './ai';
 import { Connections } from './connections';
 import { GeneralSettings } from './general';
 import { Agents, Members } from './people';
@@ -17,7 +18,12 @@ export function Settings(): ReactElement {
     { key: 'members', label: 'Members', page: <Members /> },
     { key: 'roles', label: 'Roles', page: <Roles /> },
     { key: 'agents', label: 'Agents', page: <Agents /> },
-    ...(can('manageConnections') ? [{ key: 'connections', label: 'Connections', page: <Connections /> }] : []),
+    ...(can('manageConnections')
+      ? [
+          { key: 'connections', label: 'Connections', page: <Connections /> },
+          { key: 'ai', label: 'AI', page: <AiSettingsPage /> },
+        ]
+      : []),
   ];
   return (
     <>

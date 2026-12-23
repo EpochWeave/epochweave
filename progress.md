@@ -42,22 +42,31 @@ file. Confirm the CI run is green.
 Owner: "proceed with the rest; decisions yes". Recorded: ADR 0009 approved; exact big numbers;
 local wasm32 target still unavailable here (CI builds WebAssembly).
 
-| Package                         | Result                                                                                                                                                                                                                                   | Proof                                                |
-| ------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------- |
-| Engine                          | Exact numbers of any size (limit ~1,200 digits, LIMIT error); licence gate covers Rust crates                                                                                                                                            | `kernel-rs`, `pnpm check:licenses`                   |
-| WP-06 change pipeline           | Every metadata change checked against the whole workspace: schemas, layering, references, models (type check + all examples), module install/upgrade (three-way merge)/uninstall, data loss approval; versions, rollback; Postgres store | `platform-change-pipeline`, `runtime-module-host`    |
-| WP-07 tenancy + data            | Forced row-level security, runtime role without BYPASSRLS, per-tenant schemas; storage planned from metadata; records with validation, optimistic locking, audit and outbox in one transaction                                           | `platform-tenancy`, `platform-data` (real Postgres)  |
-| WP-04 identity                  | Accounts, workspace owner on sign-up, Argon2id, hashed session and invitation tokens, roles with a guaranteed owner                                                                                                                      | `platform-identity`                                  |
-| WP-23 design system             | Tokens (light and dark, AA contrast tested), Radix components, ledger table, ⌘K command menu, status thread, exact-decimal formatting                                                                                                    | `ui-tokens`, `ui-components`                         |
-| WP-24 web app                   | Metadata-driven screens: lists, forms, record pages with status threads, history, sharing, inbox, runs, layer-aware builder with roll back, settings, Ctrl+K                                                                             | `web`, `api` (end to end in Chrome)                  |
-| WP-24b views                    | Saved views (workspace and personal), filters, sorts, grouping, search, editable grid, kanban with flow-aware moves                                                                                                                      | `web`, `platform-data`, `api` (end to end in Chrome) |
-| WP-10 events                    | Versioned contracts, outbox relay (SKIP LOCKED), exactly-once inbox, retries and dead letters                                                                                                                                            | `platform-events`                                    |
-| WP-08 commands + API generation | Typed commands with permissions and agent scopes, parity test, MCP tools, OpenAPI, GraphQL SDL                                                                                                                                           | `platform-commands`, `platform-api-gen`              |
+| Package                         | Result                                                                                                                                                                                                                                   | Proof                                                              |
+| ------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------ |
+| Engine                          | Exact numbers of any size (limit ~1,200 digits, LIMIT error); licence gate covers Rust crates                                                                                                                                            | `kernel-rs`, `pnpm check:licenses`                                 |
+| WP-06 change pipeline           | Every metadata change checked against the whole workspace: schemas, layering, references, models (type check + all examples), module install/upgrade (three-way merge)/uninstall, data loss approval; versions, rollback; Postgres store | `platform-change-pipeline`, `runtime-module-host`                  |
+| WP-07 tenancy + data            | Forced row-level security, runtime role without BYPASSRLS, per-tenant schemas; storage planned from metadata; records with validation, optimistic locking, audit and outbox in one transaction                                           | `platform-tenancy`, `platform-data` (real Postgres)                |
+| WP-04 identity                  | Accounts, workspace owner on sign-up, Argon2id, hashed session and invitation tokens, roles with a guaranteed owner                                                                                                                      | `platform-identity`                                                |
+| WP-23 design system             | Tokens (light and dark, AA contrast tested), Radix components, ledger table, ⌘K command menu, status thread, exact-decimal formatting                                                                                                    | `ui-tokens`, `ui-components`                                       |
+| WP-24 web app                   | Metadata-driven screens: lists, forms, record pages with status threads, history, sharing, inbox, runs, layer-aware builder with roll back, settings, Ctrl+K                                                                             | `web`, `api` (end to end in Chrome)                                |
+| WP-24b views                    | Saved views (workspace and personal), filters, sorts, grouping, search, editable grid, kanban with flow-aware moves                                                                                                                      | `web`, `platform-data`, `api` (end to end in Chrome)               |
+| WP-26 AI composer               | Gateway (Anthropic or OpenAI-compatible, budget), interview, editable blueprint, matching, compile, in-memory scenario tests, apply                                                                                                      | `platform-ai-gateway`, `composer-*`, `runtime-flows`, `api`, `web` |
+| WP-10 events                    | Versioned contracts, outbox relay (SKIP LOCKED), exactly-once inbox, retries and dead letters                                                                                                                                            | `platform-events`                                                  |
+| WP-08 commands + API generation | Typed commands with permissions and agent scopes, parity test, MCP tools, OpenAPI, GraphQL SDL                                                                                                                                           | `platform-commands`, `platform-api-gen`                            |
 
 CI runs a Postgres service for the integration tests.
 
 ## Session 3 (2026-12-22 to 23): API, worker, access control
 
+- WP-26: AI composer (ADR 0016). AI gateway per workspace (provider, model, key in a connection,
+  usage and monthly budget). Describe a system, answer a few questions, edit the blueprint the AI
+  writes, then preview: plain code compiles it, the pipeline checks it, and its scenarios plus
+  generated tests (required fields, every flow state reachable) run in memory on the proposed
+  metadata. Building is an AI change people apply. Checked end to end in Chrome through a local
+  OpenAI-compatible stand-in (10 of 10 tests, then the built objects worked).
+- shadcn styles need `shadcn/tailwind.css` (its variants over Radix's data-state); it was missing,
+  so switches and checkbox fills did not show their state. Imported in @ew/ui/tokens.
 - UI rebuilt on shadcn/ui (style radix-mira), installed with the shadcn CLI and never edited; our
   tokens give it the EpochWeave look (AGENTS.md rule). Views spec written from Twenty's public
   docs only: docs/specs/views.md.
@@ -119,14 +128,15 @@ CI runs a Postgres service for the integration tests.
 
 ## Pending human review
 
-- ADRs 0001 to 0004, 0008, 0010 to 0014 (0009 approved by the owner).
+- ADRs 0001 to 0004, 0008, 0010 to 0016 (0009 approved by the owner).
 - Security-sensitive packages (permissions, isolation, sandbox): WP-04, WP-07, WP-08, WP-09, WP-15,
-  WP-32 are `review: pending`.
+  WP-32, WP-26 are `review: pending`.
 - WP-03 stays deferred until a lawyer reviews the clean-room process.
 
 ## Next (in order)
 
-1. WP-26 AI composer on top of the commands. Web app follow-ups: flow, workflow and model editors,
+1. Composer follow-ups: real-model evals for the prompts, scenario editing in the UI, workflows in
+   tests (needs sandbox workspaces, WP-06), AI chat and agents on the same gateway. Web app follow-ups: flow, workflow and model editors,
    calendar view, OR filter groups, favourites, record page layouts, http-only cookie sessions
    (ADR 0015).
 2. WP-16 module event contracts (then module-event triggers), signed registry packages (WP-27).

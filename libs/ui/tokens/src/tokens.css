@@ -4,6 +4,8 @@
  */
 @import 'tailwindcss';
 @import 'tw-animate-css';
+/* shadcn's variants (data-open, data-checked, ...) over Radix's data-state, which its styles need. */
+@import 'shadcn/tailwind.css';
 
 :root {
   --ew-paper: #f6f8f7;

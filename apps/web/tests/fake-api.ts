@@ -9,6 +9,31 @@ export class FakeApi {
   canCreate: string[] = ['crm.deal'];
 
   personalViews: { id: string; version: number; props: unknown }[] = [];
+  blueprint = {
+    summary: 'Leases of flats to tenants.',
+    objects: [
+      {
+        name: 'Lease',
+        plural: 'Leases',
+        fields: [{ name: 'Unit', type: 'text', required: true }],
+        statusFlow: {
+          name: 'Stages',
+          start: 'Draft',
+          states: [{ name: 'Draft' }, { name: 'Signed', final: true }],
+          moves: [{ name: 'Sign', from: 'Draft', to: 'Signed' }],
+        },
+      },
+    ],
+    scenarios: [
+      {
+        name: 'A lease is signed',
+        steps: [
+          { do: 'create', object: 'Lease', as: 'lease', values: { Unit: '4B' } },
+          { do: 'move', record: 'lease', move: 'Sign' },
+        ],
+      },
+    ],
+  };
 
   constructor(public metadata: ResolvedMetadata) {}
 
@@ -55,6 +80,45 @@ export class FakeApi {
         return { records: this.matching(i) };
       case 'records.count':
         return { total: this.matching(i).length };
+      case 'ai.status':
+        return { configured: true };
+      case 'composer.interview':
+        return {
+          summary: 'Leases of flats.',
+          questions: [
+            { id: 'deposit', question: 'Do you take a deposit?', why: 'Leases may hold a deposit', suggestedAnswer: 'Yes, one month' },
+          ],
+        };
+      case 'composer.draft':
+      case 'composer.revise':
+        return {
+          blueprint: this.blueprint,
+          matches: [{ name: 'Lease', suggestion: { action: 'create' }, reason: 'Nothing like it exists yet', candidates: [] }],
+        };
+      case 'composer.preview':
+        return {
+          title: 'Add Leases',
+          changeSet: {
+            ops: [{ entry: { id: 'object:custom.lease', type: 'object' } }, { entry: { id: 'field:custom.lease.unit', type: 'field' } }],
+          },
+          problems: [],
+          matches: [],
+          decisions: { Lease: { action: 'create' } },
+          report: { ok: true, issues: [] },
+          results: [
+            {
+              name: 'A lease can be created with its required fields',
+              origin: 'generated',
+              ok: true,
+              steps: [{ index: 0, ok: true, message: 'Create record (custom.lease)' }],
+            },
+            { name: 'A lease is signed', origin: 'blueprint', ok: true, steps: [{ index: 0, ok: true, message: 'sign on lease' }] },
+          ],
+          passed: true,
+          metadataVersion: this.metadata.version,
+        };
+      case 'composer.apply':
+        return { version: this.metadata.version + 1, title: 'Add Leases' };
       case 'views.list':
         return {
           metadataVersion: this.metadata.version,

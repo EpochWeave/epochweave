@@ -75,7 +75,12 @@ function useNav(): { group: string; items: NavItem[] }[] {
     {
       group: 'Workspace',
       items: [
-        ...(can('manageMetadata') ? [{ to: `${base}/builder`, label: 'Builder' }] : []),
+        ...(can('manageMetadata')
+          ? [
+              { to: `${base}/builder`, label: 'Builder' },
+              { to: `${base}/compose`, label: 'Build with AI' },
+            ]
+          : []),
         { to: `${base}/settings`, label: 'Settings' },
       ],
     },
