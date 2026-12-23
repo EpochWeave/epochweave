@@ -1,0 +1,3992 @@
+{
+  "info": {
+    "startedAt": "2026-12-23T19:11:06.230Z",
+    "promptVersion": "2026-12-23.2",
+    "model": "anthropic/claude-sonnet-5-5",
+    "caseSet": "business-descriptions.json"
+  },
+  "summary": {
+    "cases": 100,
+    "buildRate": 0.87,
+    "previewPassRate": 0.87,
+    "conceptCoverage": 0.9817,
+    "flowCoverage": 1,
+    "scenarioPassRate": 1,
+    "tooBig": 0,
+    "meanObjects": 5.16,
+    "failedAt": {
+      "interview": 0,
+      "draft": 1,
+      "preview": 0,
+      "build": 0
+    },
+    "tokens": {
+      "input": 744597,
+      "output": 627710,
+      "calls": 228
+    },
+    "medianMs": 35983
+  },
+  "results": [
+    {
+      "id": "property-rentals",
+      "industry": "property",
+      "lang": "en",
+      "reached": "build",
+      "questions": 6,
+      "design": {
+        "objects": 5,
+        "fields": 30,
+        "flows": 2,
+        "blueprintScenarios": 4,
+        "concepts": {
+          "expected": 3,
+          "found": 3,
+          "missing": []
+        },
+        "flowsExpected": {
+          "expected": 1,
+          "found": 1,
+          "missing": []
+        },
+        "tooBig": false
+      },
+      "problems": [],
+      "scenarios": {
+        "passed": 31,
+        "failed": 0,
+        "failedNames": [],
+        "failures": []
+      },
+      "previewPassed": true,
+      "built": true,
+      "tokens": {
+        "input": 5592,
+        "output": 5307,
+        "calls": 2
+      },
+      "ms": 32532
+    },
+    {
+      "id": "dairy-cooperative",
+      "industry": "agriculture",
+      "lang": "en",
+      "reached": "build",
+      "questions": 6,
+      "design": {
+        "objects": 6,
+        "fields": 27,
+        "flows": 1,
+        "blueprintScenarios": 4,
+        "concepts": {
+          "expected": 3,
+          "found": 3,
+          "missing": []
+        },
+        "flowsExpected": {
+          "expected": 0,
+          "found": 0,
+          "missing": []
+        },
+        "tooBig": false
+      },
+      "problems": [],
+      "scenarios": {
+        "passed": 33,
+        "failed": 0,
+        "failedNames": [],
+        "failures": []
+      },
+      "previewPassed": true,
+      "built": true,
+      "tokens": {
+        "input": 5617,
+        "output": 4788,
+        "calls": 2
+      },
+      "ms": 31412
+    },
+    {
+      "id": "matatu-sacco",
+      "industry": "transport",
+      "lang": "en",
+      "reached": "build",
+      "questions": 6,
+      "design": {
+        "objects": 7,
+        "fields": 33,
+        "flows": 3,
+        "blueprintScenarios": 5,
+        "concepts": {
+          "expected": 4,
+          "found": 4,
+          "missing": []
+        },
+        "flowsExpected": {
+          "expected": 0,
+          "found": 0,
+          "missing": []
+        },
+        "tooBig": false
+      },
+      "problems": [],
+      "scenarios": {
+        "passed": 43,
+        "failed": 0,
+        "failedNames": [],
+        "failures": []
+      },
+      "previewPassed": true,
+      "built": true,
+      "tokens": {
+        "input": 5669,
+        "output": 6317,
+        "calls": 2
+      },
+      "ms": 38359
+    },
+    {
+      "id": "hardware-shop",
+      "industry": "retail",
+      "lang": "en",
+      "reached": "build",
+      "questions": 6,
+      "design": {
+        "objects": 5,
+        "fields": 27,
+        "flows": 1,
+        "blueprintScenarios": 4,
+        "concepts": {
+          "expected": 3,
+          "found": 3,
+          "missing": []
+        },
+        "flowsExpected": {
+          "expected": 1,
+          "found": 1,
+          "missing": []
+        },
+        "tooBig": false
+      },
+      "problems": [],
+      "scenarios": {
+        "passed": 31,
+        "failed": 0,
+        "failedNames": [],
+        "failures": []
+      },
+      "previewPassed": true,
+      "built": true,
+      "tokens": {
+        "input": 13137,
+        "output": 9098,
+        "calls": 3
+      },
+      "ms": 53282
+    },
+    {
+      "id": "school-fees",
+      "industry": "education",
+      "lang": "en",
+      "reached": "build",
+      "questions": 6,
+      "design": {
+        "objects": 9,
+        "fields": 40,
+        "flows": 1,
+        "blueprintScenarios": 4,
+        "concepts": {
+          "expected": 3,
+          "found": 3,
+          "missing": []
+        },
+        "flowsExpected": {
+          "expected": 0,
+          "found": 0,
+          "missing": []
+        },
+        "tooBig": false
+      },
+      "problems": [],
+      "scenarios": {
+        "passed": 40,
+        "failed": 0,
+        "failedNames": [],
+        "failures": []
+      },
+      "previewPassed": true,
+      "built": true,
+      "tokens": {
+        "input": 14890,
+        "output": 12604,
+        "calls": 3
+      },
+      "ms": 96492
+    },
+    {
+      "id": "dental-clinic",
+      "industry": "health",
+      "lang": "en",
+      "reached": "build",
+      "questions": 6,
+      "design": {
+        "objects": 4,
+        "fields": 16,
+        "flows": 1,
+        "blueprintScenarios": 5,
+        "concepts": {
+          "expected": 3,
+          "found": 3,
+          "missing": []
+        },
+        "flowsExpected": {
+          "expected": 1,
+          "found": 1,
+          "missing": []
+        },
+        "tooBig": false
+      },
+      "problems": [],
+      "scenarios": {
+        "passed": 21,
+        "failed": 0,
+        "failedNames": [],
+        "failures": []
+      },
+      "previewPassed": true,
+      "built": true,
+      "tokens": {
+        "input": 6929,
+        "output": 4637,
+        "calls": 3
+      },
+      "ms": 28001
+    },
+    {
+      "id": "law-firm",
+      "industry": "professional services",
+      "lang": "en",
+      "reached": "build",
+      "questions": 6,
+      "design": {
+        "objects": 5,
+        "fields": 24,
+        "flows": 2,
+        "blueprintScenarios": 4,
+        "concepts": {
+          "expected": 3,
+          "found": 3,
+          "missing": []
+        },
+        "flowsExpected": {
+          "expected": 1,
+          "found": 1,
+          "missing": []
+        },
+        "tooBig": false
+      },
+      "problems": [],
+      "scenarios": {
+        "passed": 23,
+        "failed": 0,
+        "failedNames": [],
+        "failures": []
+      },
+      "previewPassed": true,
+      "built": true,
+      "tokens": {
+        "input": 13134,
+        "output": 8770,
+        "calls": 3
+      },
+      "ms": 50466
+    },
+    {
+      "id": "event-planning",
+      "industry": "events",
+      "lang": "en",
+      "reached": "build",
+      "questions": 6,
+      "design": {
+        "objects": 5,
+        "fields": 26,
+        "flows": 2,
+        "blueprintScenarios": 4,
+        "concepts": {
+          "expected": 3,
+          "found": 3,
+          "missing": []
+        },
+        "flowsExpected": {
+          "expected": 1,
+          "found": 1,
+          "missing": []
+        },
+        "tooBig": false
+      },
+      "problems": [],
+      "scenarios": {
+        "passed": 25,
+        "failed": 0,
+        "failedNames": [],
+        "failures": []
+      },
+      "previewPassed": true,
+      "built": true,
+      "tokens": {
+        "input": 5561,
+        "output": 4569,
+        "calls": 2
+      },
+      "ms": 34809
+    },
+    {
+      "id": "car-hire",
+      "industry": "transport",
+      "lang": "en",
+      "reached": "build",
+      "questions": 6,
+      "design": {
+        "objects": 5,
+        "fields": 28,
+        "flows": 2,
+        "blueprintScenarios": 4,
+        "concepts": {
+          "expected": 3,
+          "found": 3,
+          "missing": []
+        },
+        "flowsExpected": {
+          "expected": 1,
+          "found": 1,
+          "missing": []
+        },
+        "tooBig": false
+      },
+      "problems": [],
+      "scenarios": {
+        "passed": 29,
+        "failed": 0,
+        "failedNames": [],
+        "failures": []
+      },
+      "previewPassed": true,
+      "built": true,
+      "tokens": {
+        "input": 5509,
+        "output": 5415,
+        "calls": 2
+      },
+      "ms": 41192
+    },
+    {
+      "id": "boda-deliveries",
+      "industry": "logistics",
+      "lang": "en",
+      "reached": "build",
+      "questions": 6,
+      "design": {
+        "objects": 5,
+        "fields": 27,
+        "flows": 2,
+        "blueprintScenarios": 5,
+        "concepts": {
+          "expected": 3,
+          "found": 3,
+          "missing": []
+        },
+        "flowsExpected": {
+          "expected": 1,
+          "found": 1,
+          "missing": []
+        },
+        "tooBig": false
+      },
+      "problems": [],
+      "scenarios": {
+        "passed": 33,
+        "failed": 0,
+        "failedNames": [],
+        "failures": []
+      },
+      "previewPassed": true,
+      "built": true,
+      "tokens": {
+        "input": 5476,
+        "output": 5426,
+        "calls": 2
+      },
+      "ms": 33717
+    },
+    {
+      "id": "coffee-exporter",
+      "industry": "agriculture",
+      "lang": "en",
+      "reached": "build",
+      "questions": 6,
+      "design": {
+        "objects": 6,
+        "fields": 27,
+        "flows": 2,
+        "blueprintScenarios": 4,
+        "concepts": {
+          "expected": 4,
+          "found": 4,
+          "missing": []
+        },
+        "flowsExpected": {
+          "expected": 1,
+          "found": 1,
+          "missing": []
+        },
+        "tooBig": false
+      },
+      "problems": [],
+      "scenarios": {
+        "passed": 31,
+        "failed": 0,
+        "failedNames": [],
+        "failures": []
+      },
+      "previewPassed": true,
+      "built": true,
+      "tokens": {
+        "input": 5518,
+        "output": 5986,
+        "calls": 2
+      },
+      "ms": 36486
+    },
+    {
+      "id": "chama-loans",
+      "industry": "finance",
+      "lang": "en",
+      "reached": "build",
+      "questions": 6,
+      "design": {
+        "objects": 5,
+        "fields": 29,
+        "flows": 3,
+        "blueprintScenarios": 5,
+        "concepts": {
+          "expected": 4,
+          "found": 4,
+          "missing": []
+        },
+        "flowsExpected": {
+          "expected": 1,
+          "found": 1,
+          "missing": []
+        },
+        "tooBig": false
+      },
+      "problems": [],
+      "scenarios": {
+        "passed": 33,
+        "failed": 0,
+        "failedNames": [],
+        "failures": []
+      },
+      "previewPassed": true,
+      "built": true,
+      "tokens": {
+        "input": 13822,
+        "output": 10233,
+        "calls": 3
+      },
+      "ms": 58402
+    },
+    {
+      "id": "beauty-salon",
+      "industry": "services",
+      "lang": "en",
+      "reached": "preview",
+      "questions": 6,
+      "design": {
+        "objects": 5,
+        "fields": 16,
+        "flows": 1,
+        "blueprintScenarios": 4,
+        "concepts": {
+          "expected": 4,
+          "found": 4,
+          "missing": []
+        },
+        "flowsExpected": {
+          "expected": 1,
+          "found": 1,
+          "missing": []
+        },
+        "tooBig": false
+      },
+      "problems": [
+        "Scenario \"Booking is done and charged\", step 3: give Price with a currency, such as \"100 KES\"",
+        "Scenario \"Booking is done and charged\", step 6: Booking has no field \"Booking status\"",
+        "Scenario \"Booking is done and charged\", step 7: give Amount charged with a currency, such as \"100 KES\"",
+        "Scenario \"Booking is done and charged\", step 9: Booking has no field \"Booking status\"",
+        "Scenario \"Booking is done and charged\", step 10: give Amount charged with a currency, such as \"100 KES\"",
+        "Scenario \"Booking is cancelled with a reason\", step 3: give Price with a currency, such as \"100 KES\"",
+        "Scenario \"Booking is cancelled with a reason\", step 8: Booking has no field \"Booking status\"",
+        "Scenario \"Finished bookings cannot change\", step 3: give Price with a currency, such as \"100 KES\"",
+        "Scenario \"A booking needs a start time\", step 3: give Price with a currency, such as \"100 KES\""
+      ],
+      "scenarios": {
+        "passed": 21,
+        "failed": 0,
+        "failedNames": [],
+        "failures": []
+      },
+      "previewPassed": false,
+      "built": false,
+      "tokens": {
+        "input": 5344,
+        "output": 3847,
+        "calls": 2
+      },
+      "ms": 23259
+    },
+    {
+      "id": "recruitment-agency",
+      "industry": "professional services",
+      "lang": "en",
+      "reached": "build",
+      "questions": 6,
+      "design": {
+        "objects": 5,
+        "fields": 26,
+        "flows": 2,
+        "blueprintScenarios": 5,
+        "concepts": {
+          "expected": 4,
+          "found": 4,
+          "missing": []
+        },
+        "flowsExpected": {
+          "expected": 1,
+          "found": 1,
+          "missing": []
+        },
+        "tooBig": false
+      },
+      "problems": [],
+      "scenarios": {
+        "passed": 25,
+        "failed": 0,
+        "failedNames": [],
+        "failures": []
+      },
+      "previewPassed": true,
+      "built": true,
+      "tokens": {
+        "input": 5540,
+        "output": 5646,
+        "calls": 2
+      },
+      "ms": 39048
+    },
+    {
+      "id": "it-helpdesk",
+      "industry": "internal",
+      "lang": "en",
+      "reached": "build",
+      "questions": 6,
+      "design": {
+        "objects": 3,
+        "fields": 21,
+        "flows": 2,
+        "blueprintScenarios": 4,
+        "concepts": {
+          "expected": 3,
+          "found": 3,
+          "missing": []
+        },
+        "flowsExpected": {
+          "expected": 1,
+          "found": 1,
+          "missing": []
+        },
+        "tooBig": false
+      },
+      "problems": [],
+      "scenarios": {
+        "passed": 22,
+        "failed": 0,
+        "failedNames": [],
+        "failures": []
+      },
+      "previewPassed": true,
+      "built": true,
+      "tokens": {
+        "input": 5569,
+        "output": 4816,
+        "calls": 2
+      },
+      "ms": 32853
+    },
+    {
+      "id": "building-contractor",
+      "industry": "construction",
+      "lang": "en",
+      "reached": "build",
+      "questions": 6,
+      "design": {
+        "objects": 5,
+        "fields": 29,
+        "flows": 3,
+        "blueprintScenarios": 5,
+        "concepts": {
+          "expected": 3,
+          "found": 3,
+          "missing": []
+        },
+        "flowsExpected": {
+          "expected": 1,
+          "found": 1,
+          "missing": []
+        },
+        "tooBig": false
+      },
+      "problems": [],
+      "scenarios": {
+        "passed": 32,
+        "failed": 0,
+        "failedNames": [],
+        "failures": []
+      },
+      "previewPassed": true,
+      "built": true,
+      "tokens": {
+        "input": 5529,
+        "output": 6192,
+        "calls": 2
+      },
+      "ms": 37901
+    },
+    {
+      "id": "ngo-grants",
+      "industry": "non-profit",
+      "lang": "en",
+      "reached": "build",
+      "questions": 6,
+      "design": {
+        "objects": 3,
+        "fields": 20,
+        "flows": 2,
+        "blueprintScenarios": 5,
+        "concepts": {
+          "expected": 3,
+          "found": 3,
+          "missing": []
+        },
+        "flowsExpected": {
+          "expected": 1,
+          "found": 1,
+          "missing": []
+        },
+        "tooBig": false
+      },
+      "problems": [],
+      "scenarios": {
+        "passed": 25,
+        "failed": 0,
+        "failedNames": [],
+        "failures": []
+      },
+      "previewPassed": true,
+      "built": true,
+      "tokens": {
+        "input": 5461,
+        "output": 4400,
+        "calls": 2
+      },
+      "ms": 27033
+    },
+    {
+      "id": "catering-orders",
+      "industry": "food",
+      "lang": "en",
+      "reached": "build",
+      "questions": 6,
+      "design": {
+        "objects": 5,
+        "fields": 25,
+        "flows": 1,
+        "blueprintScenarios": 4,
+        "concepts": {
+          "expected": 3,
+          "found": 3,
+          "missing": []
+        },
+        "flowsExpected": {
+          "expected": 1,
+          "found": 1,
+          "missing": []
+        },
+        "tooBig": false
+      },
+      "problems": [],
+      "scenarios": {
+        "passed": 27,
+        "failed": 0,
+        "failedNames": [],
+        "failures": []
+      },
+      "previewPassed": true,
+      "built": true,
+      "tokens": {
+        "input": 5433,
+        "output": 4513,
+        "calls": 2
+      },
+      "ms": 28726
+    },
+    {
+      "id": "auto-garage",
+      "industry": "automotive",
+      "lang": "en",
+      "reached": "build",
+      "questions": 6,
+      "design": {
+        "objects": 5,
+        "fields": 22,
+        "flows": 1,
+        "blueprintScenarios": 4,
+        "concepts": {
+          "expected": 4,
+          "found": 4,
+          "missing": []
+        },
+        "flowsExpected": {
+          "expected": 1,
+          "found": 1,
+          "missing": []
+        },
+        "tooBig": false
+      },
+      "problems": [],
+      "scenarios": {
+        "passed": 27,
+        "failed": 0,
+        "failedNames": [],
+        "failures": []
+      },
+      "previewPassed": true,
+      "built": true,
+      "tokens": {
+        "input": 5551,
+        "output": 4555,
+        "calls": 2
+      },
+      "ms": 28750
+    },
+    {
+      "id": "freight-forwarding",
+      "industry": "logistics",
+      "lang": "en",
+      "reached": "build",
+      "questions": 6,
+      "design": {
+        "objects": 5,
+        "fields": 25,
+        "flows": 3,
+        "blueprintScenarios": 4,
+        "concepts": {
+          "expected": 3,
+          "found": 3,
+          "missing": []
+        },
+        "flowsExpected": {
+          "expected": 1,
+          "found": 1,
+          "missing": []
+        },
+        "tooBig": false
+      },
+      "problems": [],
+      "scenarios": {
+        "passed": 30,
+        "failed": 0,
+        "failedNames": [],
+        "failures": []
+      },
+      "previewPassed": true,
+      "built": true,
+      "tokens": {
+        "input": 5569,
+        "output": 5397,
+        "calls": 2
+      },
+      "ms": 47569
+    },
+    {
+      "id": "guest-house",
+      "industry": "hospitality",
+      "lang": "en",
+      "reached": "build",
+      "questions": 6,
+      "design": {
+        "objects": 4,
+        "fields": 20,
+        "flows": 1,
+        "blueprintScenarios": 4,
+        "concepts": {
+          "expected": 3,
+          "found": 3,
+          "missing": []
+        },
+        "flowsExpected": {
+          "expected": 1,
+          "found": 1,
+          "missing": []
+        },
+        "tooBig": false
+      },
+      "problems": [],
+      "scenarios": {
+        "passed": 23,
+        "failed": 0,
+        "failedNames": [],
+        "failures": []
+      },
+      "previewPassed": true,
+      "built": true,
+      "tokens": {
+        "input": 5540,
+        "output": 4163,
+        "calls": 2
+      },
+      "ms": 29836
+    },
+    {
+      "id": "gym",
+      "industry": "fitness",
+      "lang": "en",
+      "reached": "preview",
+      "questions": 6,
+      "design": {
+        "objects": 6,
+        "fields": 23,
+        "flows": 2,
+        "blueprintScenarios": 4,
+        "concepts": {
+          "expected": 3,
+          "found": 3,
+          "missing": []
+        },
+        "flowsExpected": {
+          "expected": 1,
+          "found": 1,
+          "missing": []
+        },
+        "tooBig": false
+      },
+      "problems": [
+        "Scenario \"Freeze a membership and move the expiry date\", step 2: give Price with a currency, such as \"100 KES\"",
+        "Scenario \"Freeze a membership and move the expiry date\", step 3: give Price paid with a currency, such as \"100 KES\"",
+        "Scenario \"A membership expires and cannot be frozen\", step 2: give Price with a currency, such as \"100 KES\"",
+        "Scenario \"A membership expires and cannot be frozen\", step 3: give Price paid with a currency, such as \"100 KES\""
+      ],
+      "scenarios": {
+        "passed": 31,
+        "failed": 0,
+        "failedNames": [],
+        "failures": []
+      },
+      "previewPassed": false,
+      "built": false,
+      "tokens": {
+        "input": 13357,
+        "output": 9441,
+        "calls": 3
+      },
+      "ms": 62332
+    },
+    {
+      "id": "church-members",
+      "industry": "faith",
+      "lang": "en",
+      "reached": "build",
+      "questions": 6,
+      "design": {
+        "objects": 4,
+        "fields": 16,
+        "flows": 2,
+        "blueprintScenarios": 5,
+        "concepts": {
+          "expected": 3,
+          "found": 3,
+          "missing": []
+        },
+        "flowsExpected": {
+          "expected": 0,
+          "found": 0,
+          "missing": []
+        },
+        "tooBig": false
+      },
+      "problems": [],
+      "scenarios": {
+        "passed": 26,
+        "failed": 0,
+        "failedNames": [],
+        "failures": []
+      },
+      "previewPassed": true,
+      "built": true,
+      "tokens": {
+        "input": 5454,
+        "output": 5086,
+        "calls": 2
+      },
+      "ms": 31730
+    },
+    {
+      "id": "agrovet",
+      "industry": "retail",
+      "lang": "en",
+      "reached": "build",
+      "questions": 6,
+      "design": {
+        "objects": 5,
+        "fields": 25,
+        "flows": 1,
+        "blueprintScenarios": 4,
+        "concepts": {
+          "expected": 4,
+          "found": 4,
+          "missing": []
+        },
+        "flowsExpected": {
+          "expected": 0,
+          "found": 0,
+          "missing": []
+        },
+        "tooBig": false
+      },
+      "problems": [],
+      "scenarios": {
+        "passed": 31,
+        "failed": 0,
+        "failedNames": [],
+        "failures": []
+      },
+      "previewPassed": true,
+      "built": true,
+      "tokens": {
+        "input": 5532,
+        "output": 5040,
+        "calls": 2
+      },
+      "ms": 31949
+    },
+    {
+      "id": "print-shop",
+      "industry": "services",
+      "lang": "en",
+      "reached": "build",
+      "questions": 6,
+      "design": {
+        "objects": 2,
+        "fields": 14,
+        "flows": 1,
+        "blueprintScenarios": 5,
+        "concepts": {
+          "expected": 2,
+          "found": 2,
+          "missing": []
+        },
+        "flowsExpected": {
+          "expected": 1,
+          "found": 1,
+          "missing": []
+        },
+        "tooBig": false
+      },
+      "problems": [],
+      "scenarios": {
+        "passed": 17,
+        "failed": 0,
+        "failedNames": [],
+        "failures": []
+      },
+      "previewPassed": true,
+      "built": true,
+      "tokens": {
+        "input": 5443,
+        "output": 3994,
+        "calls": 2
+      },
+      "ms": 25520
+    },
+    {
+      "id": "cleaning-company",
+      "industry": "services",
+      "lang": "en",
+      "reached": "build",
+      "questions": 6,
+      "design": {
+        "objects": 5,
+        "fields": 26,
+        "flows": 1,
+        "blueprintScenarios": 4,
+        "concepts": {
+          "expected": 4,
+          "found": 3,
+          "missing": ["contract"]
+        },
+        "flowsExpected": {
+          "expected": 1,
+          "found": 1,
+          "missing": []
+        },
+        "tooBig": false
+      },
+      "problems": [],
+      "scenarios": {
+        "passed": 25,
+        "failed": 0,
+        "failedNames": [],
+        "failures": []
+      },
+      "previewPassed": true,
+      "built": true,
+      "tokens": {
+        "input": 5571,
+        "output": 4600,
+        "calls": 2
+      },
+      "ms": 29555
+    },
+    {
+      "id": "solar-installer",
+      "industry": "energy",
+      "lang": "en",
+      "reached": "build",
+      "questions": 6,
+      "design": {
+        "objects": 6,
+        "fields": 33,
+        "flows": 2,
+        "blueprintScenarios": 5,
+        "concepts": {
+          "expected": 4,
+          "found": 4,
+          "missing": []
+        },
+        "flowsExpected": {
+          "expected": 1,
+          "found": 1,
+          "missing": []
+        },
+        "tooBig": false
+      },
+      "problems": [],
+      "scenarios": {
+        "passed": 34,
+        "failed": 0,
+        "failedNames": [],
+        "failures": []
+      },
+      "previewPassed": true,
+      "built": true,
+      "tokens": {
+        "input": 5588,
+        "output": 5964,
+        "calls": 2
+      },
+      "ms": 38974
+    },
+    {
+      "id": "water-delivery",
+      "industry": "utilities",
+      "lang": "en",
+      "reached": "build",
+      "questions": 6,
+      "design": {
+        "objects": 6,
+        "fields": 28,
+        "flows": 1,
+        "blueprintScenarios": 4,
+        "concepts": {
+          "expected": 3,
+          "found": 3,
+          "missing": []
+        },
+        "flowsExpected": {
+          "expected": 1,
+          "found": 1,
+          "missing": []
+        },
+        "tooBig": false
+      },
+      "problems": [],
+      "scenarios": {
+        "passed": 28,
+        "failed": 0,
+        "failedNames": [],
+        "failures": []
+      },
+      "previewPassed": true,
+      "built": true,
+      "tokens": {
+        "input": 5525,
+        "output": 5541,
+        "calls": 2
+      },
+      "ms": 34596
+    },
+    {
+      "id": "pharmacy",
+      "industry": "health",
+      "lang": "en",
+      "reached": "build",
+      "questions": 6,
+      "design": {
+        "objects": 9,
+        "fields": 39,
+        "flows": 3,
+        "blueprintScenarios": 5,
+        "concepts": {
+          "expected": 4,
+          "found": 4,
+          "missing": []
+        },
+        "flowsExpected": {
+          "expected": 0,
+          "found": 0,
+          "missing": []
+        },
+        "tooBig": false
+      },
+      "problems": [],
+      "scenarios": {
+        "passed": 43,
+        "failed": 0,
+        "failedNames": [],
+        "failures": []
+      },
+      "previewPassed": true,
+      "built": true,
+      "tokens": {
+        "input": 14462,
+        "output": 11778,
+        "calls": 3
+      },
+      "ms": 74020
+    },
+    {
+      "id": "vet-clinic",
+      "industry": "animals",
+      "lang": "en",
+      "reached": "build",
+      "questions": 6,
+      "design": {
+        "objects": 6,
+        "fields": 32,
+        "flows": 2,
+        "blueprintScenarios": 4,
+        "concepts": {
+          "expected": 4,
+          "found": 4,
+          "missing": []
+        },
+        "flowsExpected": {
+          "expected": 0,
+          "found": 0,
+          "missing": []
+        },
+        "tooBig": false
+      },
+      "problems": [],
+      "scenarios": {
+        "passed": 35,
+        "failed": 0,
+        "failedNames": [],
+        "failures": []
+      },
+      "previewPassed": true,
+      "built": true,
+      "tokens": {
+        "input": 13338,
+        "output": 9558,
+        "calls": 3
+      },
+      "ms": 53583
+    },
+    {
+      "id": "driving-school",
+      "industry": "education",
+      "lang": "en",
+      "reached": "build",
+      "questions": 6,
+      "design": {
+        "objects": 6,
+        "fields": 22,
+        "flows": 3,
+        "blueprintScenarios": 5,
+        "concepts": {
+          "expected": 4,
+          "found": 4,
+          "missing": []
+        },
+        "flowsExpected": {
+          "expected": 1,
+          "found": 1,
+          "missing": []
+        },
+        "tooBig": false
+      },
+      "problems": [],
+      "scenarios": {
+        "passed": 33,
+        "failed": 0,
+        "failedNames": [],
+        "failures": []
+      },
+      "previewPassed": true,
+      "built": true,
+      "tokens": {
+        "input": 5369,
+        "output": 6110,
+        "calls": 2
+      },
+      "ms": 36606
+    },
+    {
+      "id": "tour-operator",
+      "industry": "tourism",
+      "lang": "en",
+      "reached": "build",
+      "questions": 6,
+      "design": {
+        "objects": 6,
+        "fields": 28,
+        "flows": 1,
+        "blueprintScenarios": 4,
+        "concepts": {
+          "expected": 4,
+          "found": 4,
+          "missing": []
+        },
+        "flowsExpected": {
+          "expected": 1,
+          "found": 1,
+          "missing": []
+        },
+        "tooBig": false
+      },
+      "problems": [],
+      "scenarios": {
+        "passed": 30,
+        "failed": 0,
+        "failedNames": [],
+        "failures": []
+      },
+      "previewPassed": true,
+      "built": true,
+      "tokens": {
+        "input": 13281,
+        "output": 9048,
+        "calls": 3
+      },
+      "ms": 58109
+    },
+    {
+      "id": "security-guards",
+      "industry": "security",
+      "lang": "en",
+      "reached": "build",
+      "questions": 6,
+      "design": {
+        "objects": 6,
+        "fields": 29,
+        "flows": 2,
+        "blueprintScenarios": 5,
+        "concepts": {
+          "expected": 4,
+          "found": 4,
+          "missing": []
+        },
+        "flowsExpected": {
+          "expected": 0,
+          "found": 0,
+          "missing": []
+        },
+        "tooBig": false
+      },
+      "problems": [],
+      "scenarios": {
+        "passed": 37,
+        "failed": 0,
+        "failedNames": [],
+        "failures": []
+      },
+      "previewPassed": true,
+      "built": true,
+      "tokens": {
+        "input": 7488,
+        "output": 6841,
+        "calls": 3
+      },
+      "ms": 40890
+    },
+    {
+      "id": "tailor",
+      "industry": "fashion",
+      "lang": "en",
+      "reached": "build",
+      "questions": 6,
+      "design": {
+        "objects": 3,
+        "fields": 25,
+        "flows": 1,
+        "blueprintScenarios": 4,
+        "concepts": {
+          "expected": 3,
+          "found": 3,
+          "missing": []
+        },
+        "flowsExpected": {
+          "expected": 1,
+          "found": 1,
+          "missing": []
+        },
+        "tooBig": false
+      },
+      "problems": [],
+      "scenarios": {
+        "passed": 16,
+        "failed": 0,
+        "failedNames": [],
+        "failures": []
+      },
+      "previewPassed": true,
+      "built": true,
+      "tokens": {
+        "input": 12601,
+        "output": 7171,
+        "calls": 3
+      },
+      "ms": 40817
+    },
+    {
+      "id": "furniture-workshop",
+      "industry": "manufacturing",
+      "lang": "en",
+      "reached": "build",
+      "questions": 6,
+      "design": {
+        "objects": 4,
+        "fields": 22,
+        "flows": 1,
+        "blueprintScenarios": 5,
+        "concepts": {
+          "expected": 3,
+          "found": 3,
+          "missing": []
+        },
+        "flowsExpected": {
+          "expected": 1,
+          "found": 1,
+          "missing": []
+        },
+        "tooBig": false
+      },
+      "problems": [],
+      "scenarios": {
+        "passed": 22,
+        "failed": 0,
+        "failedNames": [],
+        "failures": []
+      },
+      "previewPassed": true,
+      "built": true,
+      "tokens": {
+        "input": 5476,
+        "output": 4433,
+        "calls": 2
+      },
+      "ms": 26647
+    },
+    {
+      "id": "equipment-rental",
+      "industry": "rental",
+      "lang": "en",
+      "reached": "build",
+      "questions": 6,
+      "design": {
+        "objects": 5,
+        "fields": 20,
+        "flows": 2,
+        "blueprintScenarios": 5,
+        "concepts": {
+          "expected": 3,
+          "found": 3,
+          "missing": []
+        },
+        "flowsExpected": {
+          "expected": 1,
+          "found": 1,
+          "missing": []
+        },
+        "tooBig": false
+      },
+      "problems": [],
+      "scenarios": {
+        "passed": 32,
+        "failed": 0,
+        "failedNames": [],
+        "failures": []
+      },
+      "previewPassed": true,
+      "built": true,
+      "tokens": {
+        "input": 12662,
+        "output": 7796,
+        "calls": 3
+      },
+      "ms": 44308
+    },
+    {
+      "id": "coworking",
+      "industry": "real estate",
+      "lang": "en",
+      "reached": "build",
+      "questions": 6,
+      "design": {
+        "objects": 7,
+        "fields": 26,
+        "flows": 3,
+        "blueprintScenarios": 4,
+        "concepts": {
+          "expected": 4,
+          "found": 3,
+          "missing": ["member"]
+        },
+        "flowsExpected": {
+          "expected": 0,
+          "found": 0,
+          "missing": []
+        },
+        "tooBig": false
+      },
+      "problems": [],
+      "scenarios": {
+        "passed": 36,
+        "failed": 0,
+        "failedNames": [],
+        "failures": []
+      },
+      "previewPassed": true,
+      "built": true,
+      "tokens": {
+        "input": 5547,
+        "output": 5586,
+        "calls": 2
+      },
+      "ms": 34659
+    },
+    {
+      "id": "research-lab",
+      "industry": "science",
+      "lang": "en",
+      "reached": "build",
+      "questions": 6,
+      "design": {
+        "objects": 5,
+        "fields": 22,
+        "flows": 2,
+        "blueprintScenarios": 4,
+        "concepts": {
+          "expected": 3,
+          "found": 3,
+          "missing": []
+        },
+        "flowsExpected": {
+          "expected": 1,
+          "found": 1,
+          "missing": []
+        },
+        "tooBig": false
+      },
+      "problems": [],
+      "scenarios": {
+        "passed": 25,
+        "failed": 0,
+        "failedNames": [],
+        "failures": []
+      },
+      "previewPassed": true,
+      "built": true,
+      "tokens": {
+        "input": 7544,
+        "output": 5791,
+        "calls": 3
+      },
+      "ms": 34880
+    },
+    {
+      "id": "tree-nursery",
+      "industry": "agriculture",
+      "lang": "en",
+      "reached": "build",
+      "questions": 6,
+      "design": {
+        "objects": 5,
+        "fields": 26,
+        "flows": 2,
+        "blueprintScenarios": 5,
+        "concepts": {
+          "expected": 3,
+          "found": 3,
+          "missing": []
+        },
+        "flowsExpected": {
+          "expected": 1,
+          "found": 1,
+          "missing": []
+        },
+        "tooBig": false
+      },
+      "problems": [],
+      "scenarios": {
+        "passed": 31,
+        "failed": 0,
+        "failedNames": [],
+        "failures": []
+      },
+      "previewPassed": true,
+      "built": true,
+      "tokens": {
+        "input": 5470,
+        "output": 4957,
+        "calls": 2
+      },
+      "ms": 29845
+    },
+    {
+      "id": "poultry-farm",
+      "industry": "agriculture",
+      "lang": "en",
+      "reached": "preview",
+      "questions": 6,
+      "design": {
+        "objects": 6,
+        "fields": 29,
+        "flows": 2,
+        "blueprintScenarios": 3,
+        "concepts": {
+          "expected": 4,
+          "found": 4,
+          "missing": []
+        },
+        "flowsExpected": {
+          "expected": 0,
+          "found": 0,
+          "missing": []
+        },
+        "tooBig": false
+      },
+      "problems": [
+        "Scenario \"A sale to a trader on credit\", step 2: give Price per tray with a currency, such as \"100 KES\"",
+        "Scenario \"A sale to a trader on credit\", step 6: give Amount paid with a currency, such as \"100 KES\"",
+        "Scenario \"A sale to a trader on credit\", step 8: give Amount paid with a currency, such as \"100 KES\""
+      ],
+      "scenarios": {
+        "passed": 33,
+        "failed": 0,
+        "failedNames": [],
+        "failures": []
+      },
+      "previewPassed": false,
+      "built": false,
+      "tokens": {
+        "input": 5404,
+        "output": 4150,
+        "calls": 2
+      },
+      "ms": 26121
+    },
+    {
+      "id": "fish-farm",
+      "industry": "agriculture",
+      "lang": "en",
+      "reached": "build",
+      "questions": 6,
+      "design": {
+        "objects": 7,
+        "fields": 31,
+        "flows": 2,
+        "blueprintScenarios": 4,
+        "concepts": {
+          "expected": 4,
+          "found": 4,
+          "missing": []
+        },
+        "flowsExpected": {
+          "expected": 0,
+          "found": 0,
+          "missing": []
+        },
+        "tooBig": false
+      },
+      "problems": [],
+      "scenarios": {
+        "passed": 34,
+        "failed": 0,
+        "failedNames": [],
+        "failures": []
+      },
+      "previewPassed": true,
+      "built": true,
+      "tokens": {
+        "input": 5626,
+        "output": 5651,
+        "calls": 2
+      },
+      "ms": 35011
+    },
+    {
+      "id": "tea-collection",
+      "industry": "agriculture",
+      "lang": "en",
+      "reached": "build",
+      "questions": 6,
+      "design": {
+        "objects": 6,
+        "fields": 32,
+        "flows": 1,
+        "blueprintScenarios": 4,
+        "concepts": {
+          "expected": 4,
+          "found": 4,
+          "missing": []
+        },
+        "flowsExpected": {
+          "expected": 0,
+          "found": 0,
+          "missing": []
+        },
+        "tooBig": false
+      },
+      "problems": [],
+      "scenarios": {
+        "passed": 27,
+        "failed": 0,
+        "failedNames": [],
+        "failures": []
+      },
+      "previewPassed": true,
+      "built": true,
+      "tokens": {
+        "input": 5596,
+        "output": 5445,
+        "calls": 2
+      },
+      "ms": 34526
+    },
+    {
+      "id": "courier-branches",
+      "industry": "logistics",
+      "lang": "en",
+      "reached": "build",
+      "questions": 6,
+      "design": {
+        "objects": 3,
+        "fields": 19,
+        "flows": 1,
+        "blueprintScenarios": 4,
+        "concepts": {
+          "expected": 3,
+          "found": 3,
+          "missing": []
+        },
+        "flowsExpected": {
+          "expected": 1,
+          "found": 1,
+          "missing": []
+        },
+        "tooBig": false
+      },
+      "problems": [],
+      "scenarios": {
+        "passed": 22,
+        "failed": 0,
+        "failedNames": [],
+        "failures": []
+      },
+      "previewPassed": true,
+      "built": true,
+      "tokens": {
+        "input": 5459,
+        "output": 4897,
+        "calls": 2
+      },
+      "ms": 30848
+    },
+    {
+      "id": "insurance-agency",
+      "industry": "finance",
+      "lang": "en",
+      "reached": "build",
+      "questions": 6,
+      "design": {
+        "objects": 7,
+        "fields": 37,
+        "flows": 2,
+        "blueprintScenarios": 5,
+        "concepts": {
+          "expected": 4,
+          "found": 4,
+          "missing": []
+        },
+        "flowsExpected": {
+          "expected": 1,
+          "found": 1,
+          "missing": []
+        },
+        "tooBig": false
+      },
+      "problems": [],
+      "scenarios": {
+        "passed": 36,
+        "failed": 0,
+        "failedNames": [],
+        "failures": []
+      },
+      "previewPassed": true,
+      "built": true,
+      "tokens": {
+        "input": 14411,
+        "output": 11214,
+        "calls": 3
+      },
+      "ms": 60497
+    },
+    {
+      "id": "real-estate-sales",
+      "industry": "property",
+      "lang": "en",
+      "reached": "build",
+      "questions": 6,
+      "design": {
+        "objects": 5,
+        "fields": 29,
+        "flows": 4,
+        "blueprintScenarios": 5,
+        "concepts": {
+          "expected": 4,
+          "found": 4,
+          "missing": []
+        },
+        "flowsExpected": {
+          "expected": 1,
+          "found": 1,
+          "missing": []
+        },
+        "tooBig": false
+      },
+      "problems": [],
+      "scenarios": {
+        "passed": 36,
+        "failed": 0,
+        "failedNames": [],
+        "failures": []
+      },
+      "previewPassed": true,
+      "built": true,
+      "tokens": {
+        "input": 14170,
+        "output": 11036,
+        "calls": 3
+      },
+      "ms": 78472
+    },
+    {
+      "id": "architects",
+      "industry": "professional services",
+      "lang": "en",
+      "reached": "build",
+      "questions": 6,
+      "design": {
+        "objects": 4,
+        "fields": 22,
+        "flows": 2,
+        "blueprintScenarios": 4,
+        "concepts": {
+          "expected": 3,
+          "found": 3,
+          "missing": []
+        },
+        "flowsExpected": {
+          "expected": 1,
+          "found": 1,
+          "missing": []
+        },
+        "tooBig": false
+      },
+      "problems": [],
+      "scenarios": {
+        "passed": 24,
+        "failed": 0,
+        "failedNames": [],
+        "failures": []
+      },
+      "previewPassed": true,
+      "built": true,
+      "tokens": {
+        "input": 5458,
+        "output": 4976,
+        "calls": 2
+      },
+      "ms": 30845
+    },
+    {
+      "id": "accounting-practice",
+      "industry": "professional services",
+      "lang": "en",
+      "reached": "build",
+      "questions": 6,
+      "design": {
+        "objects": 3,
+        "fields": 17,
+        "flows": 1,
+        "blueprintScenarios": 5,
+        "concepts": {
+          "expected": 2,
+          "found": 2,
+          "missing": []
+        },
+        "flowsExpected": {
+          "expected": 1,
+          "found": 1,
+          "missing": []
+        },
+        "tooBig": false
+      },
+      "problems": [],
+      "scenarios": {
+        "passed": 19,
+        "failed": 0,
+        "failedNames": [],
+        "failures": []
+      },
+      "previewPassed": true,
+      "built": true,
+      "tokens": {
+        "input": 5494,
+        "output": 3312,
+        "calls": 2
+      },
+      "ms": 19738
+    },
+    {
+      "id": "marketing-agency",
+      "industry": "professional services",
+      "lang": "en",
+      "reached": "build",
+      "questions": 6,
+      "design": {
+        "objects": 4,
+        "fields": 20,
+        "flows": 2,
+        "blueprintScenarios": 5,
+        "concepts": {
+          "expected": 3,
+          "found": 3,
+          "missing": []
+        },
+        "flowsExpected": {
+          "expected": 1,
+          "found": 1,
+          "missing": []
+        },
+        "tooBig": false
+      },
+      "problems": [],
+      "scenarios": {
+        "passed": 25,
+        "failed": 0,
+        "failedNames": [],
+        "failures": []
+      },
+      "previewPassed": true,
+      "built": true,
+      "tokens": {
+        "input": 5437,
+        "output": 4708,
+        "calls": 2
+      },
+      "ms": 27931
+    },
+    {
+      "id": "software-agency",
+      "industry": "technology",
+      "lang": "en",
+      "reached": "build",
+      "questions": 6,
+      "design": {
+        "objects": 5,
+        "fields": 25,
+        "flows": 2,
+        "blueprintScenarios": 5,
+        "concepts": {
+          "expected": 4,
+          "found": 4,
+          "missing": []
+        },
+        "flowsExpected": {
+          "expected": 1,
+          "found": 1,
+          "missing": []
+        },
+        "tooBig": false
+      },
+      "problems": [],
+      "scenarios": {
+        "passed": 27,
+        "failed": 0,
+        "failedNames": [],
+        "failures": []
+      },
+      "previewPassed": true,
+      "built": true,
+      "tokens": {
+        "input": 5451,
+        "output": 4680,
+        "calls": 2
+      },
+      "ms": 26700
+    },
+    {
+      "id": "bookshop",
+      "industry": "retail",
+      "lang": "en",
+      "reached": "build",
+      "questions": 6,
+      "design": {
+        "objects": 5,
+        "fields": 32,
+        "flows": 1,
+        "blueprintScenarios": 4,
+        "concepts": {
+          "expected": 3,
+          "found": 3,
+          "missing": []
+        },
+        "flowsExpected": {
+          "expected": 1,
+          "found": 1,
+          "missing": []
+        },
+        "tooBig": false
+      },
+      "problems": [],
+      "scenarios": {
+        "passed": 31,
+        "failed": 0,
+        "failedNames": [],
+        "failures": []
+      },
+      "previewPassed": true,
+      "built": true,
+      "tokens": {
+        "input": 13019,
+        "output": 8208,
+        "calls": 3
+      },
+      "ms": 55080
+    },
+    {
+      "id": "photography",
+      "industry": "creative",
+      "lang": "en",
+      "reached": "build",
+      "questions": 6,
+      "design": {
+        "objects": 3,
+        "fields": 20,
+        "flows": 1,
+        "blueprintScenarios": 4,
+        "concepts": {
+          "expected": 3,
+          "found": 2,
+          "missing": ["client"]
+        },
+        "flowsExpected": {
+          "expected": 1,
+          "found": 1,
+          "missing": []
+        },
+        "tooBig": false
+      },
+      "problems": [],
+      "scenarios": {
+        "passed": 23,
+        "failed": 0,
+        "failedNames": [],
+        "failures": []
+      },
+      "previewPassed": true,
+      "built": true,
+      "tokens": {
+        "input": 12682,
+        "output": 7636,
+        "calls": 3
+      },
+      "ms": 44252
+    },
+    {
+      "id": "music-school",
+      "industry": "education",
+      "lang": "en",
+      "reached": "preview",
+      "questions": 6,
+      "design": {
+        "objects": 10,
+        "fields": 44,
+        "flows": 5,
+        "blueprintScenarios": 5,
+        "concepts": {
+          "expected": 4,
+          "found": 4,
+          "missing": []
+        },
+        "flowsExpected": {
+          "expected": 0,
+          "found": 0,
+          "missing": []
+        },
+        "tooBig": false
+      },
+      "problems": [
+        "Scenario \"A new student goes from enquiry to leaving\", step 4: give Monthly fee with a currency, such as \"100 KES\"",
+        "Scenario \"A monthly invoice becomes overdue and is then paid\", step 5: give Amount with a currency, such as \"100 KES\"",
+        "Scenario \"Renting out and taking back an instrument\", step 5: give Monthly rent with a currency, such as \"100 KES\"",
+        "Scenario \"Renting out and taking back an instrument\", step 5: give Deposit with a currency, such as \"100 KES\""
+      ],
+      "scenarios": {
+        "passed": 52,
+        "failed": 0,
+        "failedNames": [],
+        "failures": []
+      },
+      "previewPassed": false,
+      "built": false,
+      "tokens": {
+        "input": 5560,
+        "output": 8034,
+        "calls": 2
+      },
+      "ms": 76925
+    },
+    {
+      "id": "football-academy",
+      "industry": "sports",
+      "lang": "en",
+      "reached": "build",
+      "questions": 6,
+      "design": {
+        "objects": 6,
+        "fields": 26,
+        "flows": 2,
+        "blueprintScenarios": 4,
+        "concepts": {
+          "expected": 4,
+          "found": 4,
+          "missing": []
+        },
+        "flowsExpected": {
+          "expected": 0,
+          "found": 0,
+          "missing": []
+        },
+        "tooBig": false
+      },
+      "problems": [],
+      "scenarios": {
+        "passed": 29,
+        "failed": 0,
+        "failedNames": [],
+        "failures": []
+      },
+      "previewPassed": true,
+      "built": true,
+      "tokens": {
+        "input": 5497,
+        "output": 5253,
+        "calls": 2
+      },
+      "ms": 32958
+    },
+    {
+      "id": "permit-applications",
+      "industry": "public sector",
+      "lang": "en",
+      "reached": "build",
+      "questions": 6,
+      "design": {
+        "objects": 5,
+        "fields": 26,
+        "flows": 2,
+        "blueprintScenarios": 5,
+        "concepts": {
+          "expected": 4,
+          "found": 4,
+          "missing": []
+        },
+        "flowsExpected": {
+          "expected": 1,
+          "found": 1,
+          "missing": []
+        },
+        "tooBig": false
+      },
+      "problems": [],
+      "scenarios": {
+        "passed": 34,
+        "failed": 0,
+        "failedNames": [],
+        "failures": []
+      },
+      "previewPassed": true,
+      "built": true,
+      "tokens": {
+        "input": 5416,
+        "output": 5737,
+        "calls": 2
+      },
+      "ms": 35821
+    },
+    {
+      "id": "maintenance-requests",
+      "industry": "property",
+      "lang": "en",
+      "reached": "build",
+      "questions": 6,
+      "design": {
+        "objects": 5,
+        "fields": 24,
+        "flows": 1,
+        "blueprintScenarios": 4,
+        "concepts": {
+          "expected": 3,
+          "found": 3,
+          "missing": []
+        },
+        "flowsExpected": {
+          "expected": 1,
+          "found": 1,
+          "missing": []
+        },
+        "tooBig": false
+      },
+      "problems": [],
+      "scenarios": {
+        "passed": 25,
+        "failed": 0,
+        "failedNames": [],
+        "failures": []
+      },
+      "previewPassed": true,
+      "built": true,
+      "tokens": {
+        "input": 5505,
+        "output": 5154,
+        "calls": 2
+      },
+      "ms": 31093
+    },
+    {
+      "id": "testing-lab",
+      "industry": "science",
+      "lang": "en",
+      "reached": "build",
+      "questions": 6,
+      "design": {
+        "objects": 7,
+        "fields": 34,
+        "flows": 3,
+        "blueprintScenarios": 5,
+        "concepts": {
+          "expected": 4,
+          "found": 4,
+          "missing": []
+        },
+        "flowsExpected": {
+          "expected": 1,
+          "found": 1,
+          "missing": []
+        },
+        "tooBig": false
+      },
+      "problems": [],
+      "scenarios": {
+        "passed": 38,
+        "failed": 0,
+        "failedNames": [],
+        "failures": []
+      },
+      "previewPassed": true,
+      "built": true,
+      "tokens": {
+        "input": 5571,
+        "output": 6577,
+        "calls": 2
+      },
+      "ms": 40044
+    },
+    {
+      "id": "car-dealer",
+      "industry": "automotive",
+      "lang": "en",
+      "reached": "build",
+      "questions": 6,
+      "design": {
+        "objects": 5,
+        "fields": 35,
+        "flows": 3,
+        "blueprintScenarios": 4,
+        "concepts": {
+          "expected": 3,
+          "found": 3,
+          "missing": []
+        },
+        "flowsExpected": {
+          "expected": 1,
+          "found": 1,
+          "missing": []
+        },
+        "tooBig": false
+      },
+      "problems": [],
+      "scenarios": {
+        "passed": 34,
+        "failed": 0,
+        "failedNames": [],
+        "failures": []
+      },
+      "previewPassed": true,
+      "built": true,
+      "tokens": {
+        "input": 5580,
+        "output": 5660,
+        "calls": 2
+      },
+      "ms": 35411
+    },
+    {
+      "id": "bakery-wholesale",
+      "industry": "food",
+      "lang": "en",
+      "reached": "build",
+      "questions": 6,
+      "design": {
+        "objects": 10,
+        "fields": 34,
+        "flows": 2,
+        "blueprintScenarios": 5,
+        "concepts": {
+          "expected": 4,
+          "found": 4,
+          "missing": []
+        },
+        "flowsExpected": {
+          "expected": 0,
+          "found": 0,
+          "missing": []
+        },
+        "tooBig": false
+      },
+      "problems": [],
+      "scenarios": {
+        "passed": 44,
+        "failed": 0,
+        "failedNames": [],
+        "failures": []
+      },
+      "previewPassed": true,
+      "built": true,
+      "tokens": {
+        "input": 5593,
+        "output": 6318,
+        "calls": 2
+      },
+      "ms": 37548
+    },
+    {
+      "id": "borehole-drilling",
+      "industry": "construction",
+      "lang": "en",
+      "reached": "build",
+      "questions": 6,
+      "design": {
+        "objects": 4,
+        "fields": 33,
+        "flows": 2,
+        "blueprintScenarios": 5,
+        "concepts": {
+          "expected": 3,
+          "found": 3,
+          "missing": []
+        },
+        "flowsExpected": {
+          "expected": 1,
+          "found": 1,
+          "missing": []
+        },
+        "tooBig": false
+      },
+      "problems": [],
+      "scenarios": {
+        "passed": 25,
+        "failed": 0,
+        "failedNames": [],
+        "failures": []
+      },
+      "previewPassed": true,
+      "built": true,
+      "tokens": {
+        "input": 5622,
+        "output": 5765,
+        "calls": 2
+      },
+      "ms": 54496
+    },
+    {
+      "id": "waste-collection",
+      "industry": "services",
+      "lang": "en",
+      "reached": "build",
+      "questions": 6,
+      "design": {
+        "objects": 7,
+        "fields": 26,
+        "flows": 3,
+        "blueprintScenarios": 4,
+        "concepts": {
+          "expected": 4,
+          "found": 4,
+          "missing": []
+        },
+        "flowsExpected": {
+          "expected": 0,
+          "found": 0,
+          "missing": []
+        },
+        "tooBig": false
+      },
+      "problems": [],
+      "scenarios": {
+        "passed": 40,
+        "failed": 0,
+        "failedNames": [],
+        "failures": []
+      },
+      "previewPassed": true,
+      "built": true,
+      "tokens": {
+        "input": 5562,
+        "output": 5861,
+        "calls": 2
+      },
+      "ms": 37569
+    },
+    {
+      "id": "internet-provider",
+      "industry": "telecom",
+      "lang": "en",
+      "reached": "build",
+      "questions": 6,
+      "design": {
+        "objects": 7,
+        "fields": 29,
+        "flows": 4,
+        "blueprintScenarios": 5,
+        "concepts": {
+          "expected": 4,
+          "found": 4,
+          "missing": []
+        },
+        "flowsExpected": {
+          "expected": 1,
+          "found": 1,
+          "missing": []
+        },
+        "tooBig": false
+      },
+      "problems": [],
+      "scenarios": {
+        "passed": 45,
+        "failed": 0,
+        "failedNames": [],
+        "failures": []
+      },
+      "previewPassed": true,
+      "built": true,
+      "tokens": {
+        "input": 5541,
+        "output": 6453,
+        "calls": 2
+      },
+      "ms": 37077
+    },
+    {
+      "id": "laundry",
+      "industry": "services",
+      "lang": "en",
+      "reached": "build",
+      "questions": 6,
+      "design": {
+        "objects": 5,
+        "fields": 31,
+        "flows": 1,
+        "blueprintScenarios": 4,
+        "concepts": {
+          "expected": 3,
+          "found": 2,
+          "missing": ["item"]
+        },
+        "flowsExpected": {
+          "expected": 1,
+          "found": 1,
+          "missing": []
+        },
+        "tooBig": false
+      },
+      "problems": [],
+      "scenarios": {
+        "passed": 30,
+        "failed": 0,
+        "failedNames": [],
+        "failures": []
+      },
+      "previewPassed": true,
+      "built": true,
+      "tokens": {
+        "input": 13228,
+        "output": 8860,
+        "calls": 3
+      },
+      "ms": 67365
+    },
+    {
+      "id": "daycare",
+      "industry": "childcare",
+      "lang": "en",
+      "reached": "build",
+      "questions": 6,
+      "design": {
+        "objects": 6,
+        "fields": 27,
+        "flows": 2,
+        "blueprintScenarios": 4,
+        "concepts": {
+          "expected": 4,
+          "found": 4,
+          "missing": []
+        },
+        "flowsExpected": {
+          "expected": 0,
+          "found": 0,
+          "missing": []
+        },
+        "tooBig": false
+      },
+      "problems": [],
+      "scenarios": {
+        "passed": 27,
+        "failed": 0,
+        "failedNames": [],
+        "failures": []
+      },
+      "previewPassed": true,
+      "built": true,
+      "tokens": {
+        "input": 13127,
+        "output": 8448,
+        "calls": 3
+      },
+      "ms": 50339
+    },
+    {
+      "id": "home-care",
+      "industry": "care",
+      "lang": "en",
+      "reached": "build",
+      "questions": 6,
+      "design": {
+        "objects": 3,
+        "fields": 22,
+        "flows": 1,
+        "blueprintScenarios": 4,
+        "concepts": {
+          "expected": 3,
+          "found": 3,
+          "missing": []
+        },
+        "flowsExpected": {
+          "expected": 1,
+          "found": 1,
+          "missing": []
+        },
+        "tooBig": false
+      },
+      "problems": [],
+      "scenarios": {
+        "passed": 16,
+        "failed": 0,
+        "failedNames": [],
+        "failures": []
+      },
+      "previewPassed": true,
+      "built": true,
+      "tokens": {
+        "input": 5507,
+        "output": 4595,
+        "calls": 2
+      },
+      "ms": 52243
+    },
+    {
+      "id": "translation-agency",
+      "industry": "professional services",
+      "lang": "en",
+      "reached": "build",
+      "questions": 6,
+      "design": {
+        "objects": 3,
+        "fields": 18,
+        "flows": 1,
+        "blueprintScenarios": 5,
+        "concepts": {
+          "expected": 3,
+          "found": 3,
+          "missing": []
+        },
+        "flowsExpected": {
+          "expected": 1,
+          "found": 1,
+          "missing": []
+        },
+        "tooBig": false
+      },
+      "problems": [],
+      "scenarios": {
+        "passed": 24,
+        "failed": 0,
+        "failedNames": [],
+        "failures": []
+      },
+      "previewPassed": true,
+      "built": true,
+      "tokens": {
+        "input": 5466,
+        "output": 5021,
+        "calls": 2
+      },
+      "ms": 51523
+    },
+    {
+      "id": "conference",
+      "industry": "events",
+      "lang": "en",
+      "reached": "preview",
+      "questions": 6,
+      "design": {
+        "objects": 6,
+        "fields": 31,
+        "flows": 2,
+        "blueprintScenarios": 4,
+        "concepts": {
+          "expected": 3,
+          "found": 3,
+          "missing": []
+        },
+        "flowsExpected": {
+          "expected": 1,
+          "found": 1,
+          "missing": []
+        },
+        "tooBig": false
+      },
+      "problems": [
+        "Scenario \"Registration paid and checked in\", step 2: give Price with a currency, such as \"100 KES\"",
+        "Scenario \"Cancelled and refunded registrations\", step 2: give Price with a currency, such as \"100 KES\""
+      ],
+      "scenarios": {
+        "passed": 29,
+        "failed": 0,
+        "failedNames": [],
+        "failures": []
+      },
+      "previewPassed": false,
+      "built": false,
+      "tokens": {
+        "input": 5548,
+        "output": 5186,
+        "calls": 2
+      },
+      "ms": 32013
+    },
+    {
+      "id": "volunteers",
+      "industry": "non-profit",
+      "lang": "en",
+      "reached": "build",
+      "questions": 6,
+      "design": {
+        "objects": 4,
+        "fields": 17,
+        "flows": 1,
+        "blueprintScenarios": 4,
+        "concepts": {
+          "expected": 3,
+          "found": 3,
+          "missing": []
+        },
+        "flowsExpected": {
+          "expected": 0,
+          "found": 0,
+          "missing": []
+        },
+        "tooBig": false
+      },
+      "problems": [],
+      "scenarios": {
+        "passed": 21,
+        "failed": 0,
+        "failedNames": [],
+        "failures": []
+      },
+      "previewPassed": true,
+      "built": true,
+      "tokens": {
+        "input": 5515,
+        "output": 4077,
+        "calls": 2
+      },
+      "ms": 25149
+    },
+    {
+      "id": "library",
+      "industry": "education",
+      "lang": "en",
+      "reached": "build",
+      "questions": 6,
+      "design": {
+        "objects": 5,
+        "fields": 22,
+        "flows": 3,
+        "blueprintScenarios": 4,
+        "concepts": {
+          "expected": 3,
+          "found": 3,
+          "missing": []
+        },
+        "flowsExpected": {
+          "expected": 1,
+          "found": 1,
+          "missing": []
+        },
+        "tooBig": false
+      },
+      "problems": [],
+      "scenarios": {
+        "passed": 31,
+        "failed": 0,
+        "failedNames": [],
+        "failures": []
+      },
+      "previewPassed": true,
+      "built": true,
+      "tokens": {
+        "input": 13101,
+        "output": 9268,
+        "calls": 3
+      },
+      "ms": 53463
+    },
+    {
+      "id": "factory-maintenance",
+      "industry": "manufacturing",
+      "lang": "en",
+      "reached": "preview",
+      "questions": 6,
+      "design": {
+        "objects": 6,
+        "fields": 31,
+        "flows": 1,
+        "blueprintScenarios": 4,
+        "concepts": {
+          "expected": 3,
+          "found": 3,
+          "missing": []
+        },
+        "flowsExpected": {
+          "expected": 1,
+          "found": 1,
+          "missing": []
+        },
+        "tooBig": false
+      },
+      "problems": [
+        "Scenario \"Scheduled maintenance from raised to closed\", step 9: give Labour cost with a currency, such as \"100 KES\"",
+        "Scenario \"Breakdown repair with parts, waiting and sent back\", step 3: give Unit cost with a currency, such as \"100 KES\""
+      ],
+      "scenarios": {
+        "passed": 29,
+        "failed": 0,
+        "failedNames": [],
+        "failures": []
+      },
+      "previewPassed": false,
+      "built": false,
+      "tokens": {
+        "input": 5574,
+        "output": 5956,
+        "calls": 2
+      },
+      "ms": 37216
+    },
+    {
+      "id": "quality-inspection",
+      "industry": "manufacturing",
+      "lang": "en",
+      "reached": "build",
+      "questions": 6,
+      "design": {
+        "objects": 5,
+        "fields": 21,
+        "flows": 1,
+        "blueprintScenarios": 4,
+        "concepts": {
+          "expected": 2,
+          "found": 2,
+          "missing": []
+        },
+        "flowsExpected": {
+          "expected": 1,
+          "found": 1,
+          "missing": []
+        },
+        "tooBig": false
+      },
+      "problems": [],
+      "scenarios": {
+        "passed": 32,
+        "failed": 0,
+        "failedNames": [],
+        "failures": []
+      },
+      "previewPassed": true,
+      "built": true,
+      "tokens": {
+        "input": 5468,
+        "output": 4587,
+        "calls": 2
+      },
+      "ms": 27789
+    },
+    {
+      "id": "procurement",
+      "industry": "internal",
+      "lang": "en",
+      "reached": "interview",
+      "error": {
+        "stage": "draft",
+        "code": "UPSTREAM_FAILED",
+        "message": "No answer within 170000 ms"
+      },
+      "questions": 6,
+      "problems": [],
+      "scenarios": {
+        "passed": 0,
+        "failed": 0,
+        "failedNames": [],
+        "failures": []
+      },
+      "previewPassed": false,
+      "built": false,
+      "tokens": {
+        "input": 5507,
+        "output": 6788,
+        "calls": 2
+      },
+      "ms": 250361
+    },
+    {
+      "id": "leave-requests",
+      "industry": "internal",
+      "lang": "en",
+      "reached": "build",
+      "questions": 6,
+      "design": {
+        "objects": 4,
+        "fields": 21,
+        "flows": 1,
+        "blueprintScenarios": 4,
+        "concepts": {
+          "expected": 2,
+          "found": 2,
+          "missing": []
+        },
+        "flowsExpected": {
+          "expected": 1,
+          "found": 1,
+          "missing": []
+        },
+        "tooBig": false
+      },
+      "problems": [],
+      "scenarios": {
+        "passed": 24,
+        "failed": 0,
+        "failedNames": [],
+        "failures": []
+      },
+      "previewPassed": true,
+      "built": true,
+      "tokens": {
+        "input": 12690,
+        "output": 7587,
+        "calls": 3
+      },
+      "ms": 45595
+    },
+    {
+      "id": "expense-claims",
+      "industry": "internal",
+      "lang": "en",
+      "reached": "build",
+      "questions": 6,
+      "design": {
+        "objects": 3,
+        "fields": 18,
+        "flows": 1,
+        "blueprintScenarios": 4,
+        "concepts": {
+          "expected": 2,
+          "found": 2,
+          "missing": []
+        },
+        "flowsExpected": {
+          "expected": 1,
+          "found": 1,
+          "missing": []
+        },
+        "tooBig": false
+      },
+      "problems": [],
+      "scenarios": {
+        "passed": 19,
+        "failed": 0,
+        "failedNames": [],
+        "failures": []
+      },
+      "previewPassed": true,
+      "built": true,
+      "tokens": {
+        "input": 5445,
+        "output": 5007,
+        "calls": 2
+      },
+      "ms": 31289
+    },
+    {
+      "id": "asset-register",
+      "industry": "internal",
+      "lang": "en",
+      "reached": "build",
+      "questions": 6,
+      "design": {
+        "objects": 3,
+        "fields": 19,
+        "flows": 1,
+        "blueprintScenarios": 4,
+        "concepts": {
+          "expected": 3,
+          "found": 3,
+          "missing": []
+        },
+        "flowsExpected": {
+          "expected": 0,
+          "found": 0,
+          "missing": []
+        },
+        "tooBig": false
+      },
+      "problems": [],
+      "scenarios": {
+        "passed": 18,
+        "failed": 0,
+        "failedNames": [],
+        "failures": []
+      },
+      "previewPassed": true,
+      "built": true,
+      "tokens": {
+        "input": 5366,
+        "output": 3786,
+        "calls": 2
+      },
+      "ms": 24058
+    },
+    {
+      "id": "fleet",
+      "industry": "transport",
+      "lang": "en",
+      "reached": "build",
+      "questions": 6,
+      "design": {
+        "objects": 6,
+        "fields": 47,
+        "flows": 3,
+        "blueprintScenarios": 5,
+        "concepts": {
+          "expected": 5,
+          "found": 5,
+          "missing": []
+        },
+        "flowsExpected": {
+          "expected": 0,
+          "found": 0,
+          "missing": []
+        },
+        "tooBig": false
+      },
+      "problems": [],
+      "scenarios": {
+        "passed": 33,
+        "failed": 0,
+        "failedNames": [],
+        "failures": []
+      },
+      "previewPassed": true,
+      "built": true,
+      "tokens": {
+        "input": 5505,
+        "output": 6475,
+        "calls": 2
+      },
+      "ms": 39104
+    },
+    {
+      "id": "flower-exporter",
+      "industry": "agriculture",
+      "lang": "en",
+      "reached": "build",
+      "questions": 6,
+      "design": {
+        "objects": 6,
+        "fields": 28,
+        "flows": 2,
+        "blueprintScenarios": 5,
+        "concepts": {
+          "expected": 3,
+          "found": 3,
+          "missing": []
+        },
+        "flowsExpected": {
+          "expected": 1,
+          "found": 1,
+          "missing": []
+        },
+        "tooBig": false
+      },
+      "problems": [],
+      "scenarios": {
+        "passed": 32,
+        "failed": 0,
+        "failedNames": [],
+        "failures": []
+      },
+      "previewPassed": true,
+      "built": true,
+      "tokens": {
+        "input": 5472,
+        "output": 5264,
+        "calls": 2
+      },
+      "ms": 32640
+    },
+    {
+      "id": "avocado-aggregator",
+      "industry": "agriculture",
+      "lang": "en",
+      "reached": "build",
+      "questions": 6,
+      "design": {
+        "objects": 9,
+        "fields": 35,
+        "flows": 3,
+        "blueprintScenarios": 4,
+        "concepts": {
+          "expected": 4,
+          "found": 4,
+          "missing": []
+        },
+        "flowsExpected": {
+          "expected": 0,
+          "found": 0,
+          "missing": []
+        },
+        "tooBig": false
+      },
+      "problems": [],
+      "scenarios": {
+        "passed": 39,
+        "failed": 0,
+        "failedNames": [],
+        "failures": []
+      },
+      "previewPassed": true,
+      "built": true,
+      "tokens": {
+        "input": 13720,
+        "output": 9976,
+        "calls": 3
+      },
+      "ms": 63218
+    },
+    {
+      "id": "honey-coop",
+      "industry": "agriculture",
+      "lang": "en",
+      "reached": "build",
+      "questions": 6,
+      "design": {
+        "objects": 9,
+        "fields": 41,
+        "flows": 3,
+        "blueprintScenarios": 4,
+        "concepts": {
+          "expected": 3,
+          "found": 3,
+          "missing": []
+        },
+        "flowsExpected": {
+          "expected": 0,
+          "found": 0,
+          "missing": []
+        },
+        "tooBig": false
+      },
+      "problems": [],
+      "scenarios": {
+        "passed": 43,
+        "failed": 0,
+        "failedNames": [],
+        "failures": []
+      },
+      "previewPassed": true,
+      "built": true,
+      "tokens": {
+        "input": 5542,
+        "output": 6118,
+        "calls": 2
+      },
+      "ms": 37982
+    },
+    {
+      "id": "student-hostel",
+      "industry": "property",
+      "lang": "en",
+      "reached": "build",
+      "questions": 6,
+      "design": {
+        "objects": 10,
+        "fields": 43,
+        "flows": 4,
+        "blueprintScenarios": 5,
+        "concepts": {
+          "expected": 4,
+          "found": 4,
+          "missing": []
+        },
+        "flowsExpected": {
+          "expected": 0,
+          "found": 0,
+          "missing": []
+        },
+        "tooBig": false
+      },
+      "problems": [],
+      "scenarios": {
+        "passed": 51,
+        "failed": 0,
+        "failedNames": [],
+        "failures": []
+      },
+      "previewPassed": true,
+      "built": true,
+      "tokens": {
+        "input": 5543,
+        "output": 7665,
+        "calls": 2
+      },
+      "ms": 45322
+    },
+    {
+      "id": "bus-tickets",
+      "industry": "transport",
+      "lang": "en",
+      "reached": "build",
+      "questions": 6,
+      "design": {
+        "objects": 4,
+        "fields": 20,
+        "flows": 1,
+        "blueprintScenarios": 4,
+        "concepts": {
+          "expected": 4,
+          "found": 3,
+          "missing": ["route"]
+        },
+        "flowsExpected": {
+          "expected": 1,
+          "found": 1,
+          "missing": []
+        },
+        "tooBig": false
+      },
+      "problems": [],
+      "scenarios": {
+        "passed": 23,
+        "failed": 0,
+        "failedNames": [],
+        "failures": []
+      },
+      "previewPassed": true,
+      "built": true,
+      "tokens": {
+        "input": 12655,
+        "output": 7803,
+        "calls": 3
+      },
+      "ms": 44144
+    },
+    {
+      "id": "film-production",
+      "industry": "creative",
+      "lang": "en",
+      "reached": "preview",
+      "questions": 6,
+      "design": {
+        "objects": 4,
+        "fields": 23,
+        "flows": 2,
+        "blueprintScenarios": 4,
+        "concepts": {
+          "expected": 3,
+          "found": 3,
+          "missing": []
+        },
+        "flowsExpected": {
+          "expected": 1,
+          "found": 1,
+          "missing": []
+        },
+        "tooBig": false
+      },
+      "problems": [
+        "Scenario \"A production goes forward to delivered\", step 3: Production has no field \"Production stages\"",
+        "Scenario \"A production goes forward to delivered\", step 8: Production has no field \"Production stages\"",
+        "Scenario \"A production on hold or cancelled\", step 4: Production has no field \"Production stages\"",
+        "Scenario \"A production on hold or cancelled\", step 7: Production has no field \"Production stages\"",
+        "Scenario \"Booking a crew member and a location\", step 6: Booking has no field \"Booking status\"",
+        "Scenario \"Booking a crew member and a location\", step 8: Booking has no field \"Booking status\"",
+        "Scenario \"Booking a crew member and a location\", step 13: Booking has no field \"Booking status\""
+      ],
+      "scenarios": {
+        "passed": 23,
+        "failed": 0,
+        "failedNames": [],
+        "failures": []
+      },
+      "previewPassed": false,
+      "built": false,
+      "tokens": {
+        "input": 5395,
+        "output": 4980,
+        "calls": 2
+      },
+      "ms": 47276
+    },
+    {
+      "id": "podcast-network",
+      "industry": "media",
+      "lang": "en",
+      "reached": "build",
+      "questions": 6,
+      "design": {
+        "objects": 6,
+        "fields": 23,
+        "flows": 2,
+        "blueprintScenarios": 5,
+        "concepts": {
+          "expected": 4,
+          "found": 4,
+          "missing": []
+        },
+        "flowsExpected": {
+          "expected": 1,
+          "found": 1,
+          "missing": []
+        },
+        "tooBig": false
+      },
+      "problems": [],
+      "scenarios": {
+        "passed": 27,
+        "failed": 0,
+        "failedNames": [],
+        "failures": []
+      },
+      "previewPassed": true,
+      "built": true,
+      "tokens": {
+        "input": 5533,
+        "output": 4798,
+        "calls": 2
+      },
+      "ms": 32546
+    },
+    {
+      "id": "magazine",
+      "industry": "media",
+      "lang": "en",
+      "reached": "build",
+      "questions": 6,
+      "design": {
+        "objects": 4,
+        "fields": 22,
+        "flows": 1,
+        "blueprintScenarios": 4,
+        "concepts": {
+          "expected": 3,
+          "found": 3,
+          "missing": []
+        },
+        "flowsExpected": {
+          "expected": 1,
+          "found": 1,
+          "missing": []
+        },
+        "tooBig": false
+      },
+      "problems": [],
+      "scenarios": {
+        "passed": 19,
+        "failed": 0,
+        "failedNames": [],
+        "failures": []
+      },
+      "previewPassed": true,
+      "built": true,
+      "tokens": {
+        "input": 12696,
+        "output": 7704,
+        "calls": 3
+      },
+      "ms": 45911
+    },
+    {
+      "id": "licence-tracking",
+      "industry": "compliance",
+      "lang": "en",
+      "reached": "build",
+      "questions": 6,
+      "design": {
+        "objects": 3,
+        "fields": 20,
+        "flows": 1,
+        "blueprintScenarios": 4,
+        "concepts": {
+          "expected": 2,
+          "found": 2,
+          "missing": []
+        },
+        "flowsExpected": {
+          "expected": 1,
+          "found": 1,
+          "missing": []
+        },
+        "tooBig": false
+      },
+      "problems": [],
+      "scenarios": {
+        "passed": 22,
+        "failed": 0,
+        "failedNames": [],
+        "failures": []
+      },
+      "previewPassed": true,
+      "built": true,
+      "tokens": {
+        "input": 5438,
+        "output": 5225,
+        "calls": 2
+      },
+      "ms": 32203
+    },
+    {
+      "id": "residents-association",
+      "industry": "community",
+      "lang": "en",
+      "reached": "build",
+      "questions": 6,
+      "design": {
+        "objects": 3,
+        "fields": 17,
+        "flows": 2,
+        "blueprintScenarios": 5,
+        "concepts": {
+          "expected": 3,
+          "found": 3,
+          "missing": []
+        },
+        "flowsExpected": {
+          "expected": 1,
+          "found": 1,
+          "missing": []
+        },
+        "tooBig": false
+      },
+      "problems": [],
+      "scenarios": {
+        "passed": 24,
+        "failed": 0,
+        "failedNames": [],
+        "failures": []
+      },
+      "previewPassed": true,
+      "built": true,
+      "tokens": {
+        "input": 5422,
+        "output": 4677,
+        "calls": 2
+      },
+      "ms": 28561
+    },
+    {
+      "id": "housing-coop",
+      "industry": "finance",
+      "lang": "en",
+      "reached": "build",
+      "questions": 6,
+      "design": {
+        "objects": 4,
+        "fields": 23,
+        "flows": 4,
+        "blueprintScenarios": 5,
+        "concepts": {
+          "expected": 4,
+          "found": 4,
+          "missing": []
+        },
+        "flowsExpected": {
+          "expected": 0,
+          "found": 0,
+          "missing": []
+        },
+        "tooBig": false
+      },
+      "problems": [],
+      "scenarios": {
+        "passed": 37,
+        "failed": 0,
+        "failedNames": [],
+        "failures": []
+      },
+      "previewPassed": true,
+      "built": true,
+      "tokens": {
+        "input": 5543,
+        "output": 5941,
+        "calls": 2
+      },
+      "ms": 35983
+    },
+    {
+      "id": "machinery-hire",
+      "industry": "agriculture",
+      "lang": "en",
+      "reached": "preview",
+      "questions": 6,
+      "design": {
+        "objects": 6,
+        "fields": 24,
+        "flows": 1,
+        "blueprintScenarios": 4,
+        "concepts": {
+          "expected": 4,
+          "found": 4,
+          "missing": []
+        },
+        "flowsExpected": {
+          "expected": 1,
+          "found": 1,
+          "missing": []
+        },
+        "tooBig": false
+      },
+      "problems": [
+        "Scenario \"A booking from request to paid\", step 2: give Rate per acre with a currency, such as \"100 KES\"",
+        "Scenario \"A booking from request to paid\", step 10: give Amount due with a currency, such as \"100 KES\"",
+        "Scenario \"A booking from request to paid\", step 14: give Amount with a currency, such as \"100 KES\"",
+        "Scenario \"Cancelling before the job starts\", step 2: give Rate per acre with a currency, such as \"100 KES\"",
+        "Scenario \"Cancelling a confirmed booking, but not one in progress\", step 2: give Rate per acre with a currency, such as \"100 KES\"",
+        "Scenario \"Order of stages is enforced and required details\", step 2: give Rate per acre with a currency, such as \"100 KES\""
+      ],
+      "scenarios": {
+        "passed": 32,
+        "failed": 0,
+        "failedNames": [],
+        "failures": []
+      },
+      "previewPassed": false,
+      "built": false,
+      "tokens": {
+        "input": 5512,
+        "output": 5204,
+        "calls": 2
+      },
+      "ms": 33073
+    },
+    {
+      "id": "milk-processor",
+      "industry": "food",
+      "lang": "en",
+      "reached": "build",
+      "questions": 6,
+      "design": {
+        "objects": 3,
+        "fields": 18,
+        "flows": 2,
+        "blueprintScenarios": 5,
+        "concepts": {
+          "expected": 3,
+          "found": 2,
+          "missing": ["test"]
+        },
+        "flowsExpected": {
+          "expected": 1,
+          "found": 1,
+          "missing": []
+        },
+        "tooBig": false
+      },
+      "problems": [],
+      "scenarios": {
+        "passed": 20,
+        "failed": 0,
+        "failedNames": [],
+        "failures": []
+      },
+      "previewPassed": true,
+      "built": true,
+      "tokens": {
+        "input": 13432,
+        "output": 7669,
+        "calls": 3
+      },
+      "ms": 44101
+    },
+    {
+      "id": "bicycle-shop",
+      "industry": "retail",
+      "lang": "en",
+      "reached": "preview",
+      "questions": 6,
+      "design": {
+        "objects": 5,
+        "fields": 27,
+        "flows": 2,
+        "blueprintScenarios": 4,
+        "concepts": {
+          "expected": 4,
+          "found": 4,
+          "missing": []
+        },
+        "flowsExpected": {
+          "expected": 1,
+          "found": 1,
+          "missing": []
+        },
+        "tooBig": false
+      },
+      "problems": [
+        "Scenario \"A repair from booking to collection\", step 3: give Quoted price with a currency, such as \"100 KES\"",
+        "Scenario \"A repair from booking to collection\", step 6: give Price with a currency, such as \"100 KES\"",
+        "Scenario \"A repair from booking to collection\", step 7: give Price with a currency, such as \"100 KES\"",
+        "Scenario \"Selling a new bike\", step 2: give Price with a currency, such as \"100 KES\""
+      ],
+      "scenarios": {
+        "passed": 28,
+        "failed": 0,
+        "failedNames": [],
+        "failures": []
+      },
+      "previewPassed": false,
+      "built": false,
+      "tokens": {
+        "input": 5452,
+        "output": 5263,
+        "calls": 2
+      },
+      "ms": 33928
+    },
+    {
+      "id": "scholarships",
+      "industry": "non-profit",
+      "lang": "en",
+      "reached": "build",
+      "questions": 6,
+      "design": {
+        "objects": 8,
+        "fields": 43,
+        "flows": 3,
+        "blueprintScenarios": 5,
+        "concepts": {
+          "expected": 3,
+          "found": 3,
+          "missing": []
+        },
+        "flowsExpected": {
+          "expected": 1,
+          "found": 1,
+          "missing": []
+        },
+        "tooBig": false
+      },
+      "problems": [],
+      "scenarios": {
+        "passed": 46,
+        "failed": 0,
+        "failedNames": [],
+        "failures": []
+      },
+      "previewPassed": true,
+      "built": true,
+      "tokens": {
+        "input": 14877,
+        "output": 12873,
+        "calls": 3
+      },
+      "ms": 71881
+    },
+    {
+      "id": "complaints-desk",
+      "industry": "customer service",
+      "lang": "en",
+      "reached": "build",
+      "questions": 6,
+      "design": {
+        "objects": 3,
+        "fields": 17,
+        "flows": 1,
+        "blueprintScenarios": 4,
+        "concepts": {
+          "expected": 2,
+          "found": 2,
+          "missing": []
+        },
+        "flowsExpected": {
+          "expected": 1,
+          "found": 1,
+          "missing": []
+        },
+        "tooBig": false
+      },
+      "problems": [],
+      "scenarios": {
+        "passed": 18,
+        "failed": 0,
+        "failedNames": [],
+        "failures": []
+      },
+      "previewPassed": true,
+      "built": true,
+      "tokens": {
+        "input": 5425,
+        "output": 4536,
+        "calls": 2
+      },
+      "ms": 28925
+    },
+    {
+      "id": "b2b-crm",
+      "industry": "sales",
+      "lang": "en",
+      "reached": "build",
+      "questions": 6,
+      "design": {
+        "objects": 3,
+        "fields": 19,
+        "flows": 1,
+        "blueprintScenarios": 5,
+        "concepts": {
+          "expected": 3,
+          "found": 3,
+          "missing": []
+        },
+        "flowsExpected": {
+          "expected": 1,
+          "found": 1,
+          "missing": []
+        },
+        "tooBig": false
+      },
+      "problems": [],
+      "scenarios": {
+        "passed": 17,
+        "failed": 0,
+        "failedNames": [],
+        "failures": []
+      },
+      "previewPassed": true,
+      "built": true,
+      "tokens": {
+        "input": 5359,
+        "output": 3832,
+        "calls": 2
+      },
+      "ms": 24637
+    },
+    {
+      "id": "subscription-box",
+      "industry": "retail",
+      "lang": "en",
+      "reached": "build",
+      "questions": 6,
+      "design": {
+        "objects": 4,
+        "fields": 17,
+        "flows": 2,
+        "blueprintScenarios": 4,
+        "concepts": {
+          "expected": 3,
+          "found": 3,
+          "missing": []
+        },
+        "flowsExpected": {
+          "expected": 1,
+          "found": 1,
+          "missing": []
+        },
+        "tooBig": false
+      },
+      "problems": [],
+      "scenarios": {
+        "passed": 25,
+        "failed": 0,
+        "failedNames": [],
+        "failures": []
+      },
+      "previewPassed": true,
+      "built": true,
+      "tokens": {
+        "input": 5469,
+        "output": 4896,
+        "calls": 2
+      },
+      "ms": 29000
+    },
+    {
+      "id": "art-gallery",
+      "industry": "creative",
+      "lang": "en",
+      "reached": "build",
+      "questions": 6,
+      "design": {
+        "objects": 6,
+        "fields": 28,
+        "flows": 2,
+        "blueprintScenarios": 5,
+        "concepts": {
+          "expected": 4,
+          "found": 4,
+          "missing": []
+        },
+        "flowsExpected": {
+          "expected": 0,
+          "found": 0,
+          "missing": []
+        },
+        "tooBig": false
+      },
+      "problems": [],
+      "scenarios": {
+        "passed": 30,
+        "failed": 0,
+        "failedNames": [],
+        "failures": []
+      },
+      "previewPassed": true,
+      "built": true,
+      "tokens": {
+        "input": 5512,
+        "output": 5496,
+        "calls": 2
+      },
+      "ms": 33563
+    },
+    {
+      "id": "small-shop-stock",
+      "industry": "retail",
+      "lang": "en",
+      "reached": "build",
+      "questions": 6,
+      "design": {
+        "objects": 4,
+        "fields": 21,
+        "flows": 0,
+        "blueprintScenarios": 3,
+        "concepts": {
+          "expected": 3,
+          "found": 3,
+          "missing": []
+        },
+        "flowsExpected": {
+          "expected": 0,
+          "found": 0,
+          "missing": []
+        },
+        "tooBig": false
+      },
+      "problems": [],
+      "scenarios": {
+        "passed": 23,
+        "failed": 0,
+        "failedNames": [],
+        "failures": []
+      },
+      "previewPassed": true,
+      "built": true,
+      "tokens": {
+        "input": 5386,
+        "output": 3679,
+        "calls": 2
+      },
+      "ms": 24346
+    },
+    {
+      "id": "hall-hire",
+      "industry": "events",
+      "lang": "en",
+      "reached": "build",
+      "questions": 6,
+      "design": {
+        "objects": 3,
+        "fields": 16,
+        "flows": 1,
+        "blueprintScenarios": 5,
+        "concepts": {
+          "expected": 2,
+          "found": 2,
+          "missing": []
+        },
+        "flowsExpected": {
+          "expected": 1,
+          "found": 1,
+          "missing": []
+        },
+        "tooBig": false
+      },
+      "problems": [],
+      "scenarios": {
+        "passed": 22,
+        "failed": 0,
+        "failedNames": [],
+        "failures": []
+      },
+      "previewPassed": true,
+      "built": true,
+      "tokens": {
+        "input": 5523,
+        "output": 4504,
+        "calls": 2
+      },
+      "ms": 28930
+    },
+    {
+      "id": "rentals-sw",
+      "industry": "property",
+      "lang": "sw",
+      "reached": "preview",
+      "questions": 6,
+      "design": {
+        "objects": 5,
+        "fields": 28,
+        "flows": 2,
+        "blueprintScenarios": 4,
+        "concepts": {
+          "expected": 3,
+          "found": 3,
+          "missing": []
+        },
+        "flowsExpected": {
+          "expected": 1,
+          "found": 1,
+          "missing": []
+        },
+        "tooBig": false
+      },
+      "problems": [
+        "Scenario \"Mkataba kutoka rasimu hadi mpangaji kuhama\", step 4: Mkataba has no field \"Hatua za mkataba\"",
+        "Scenario \"Mkataba kutoka rasimu hadi mpangaji kuhama\", step 12: Mkataba has no field \"Hatua za mkataba\"",
+        "Scenario \"Mkataba kuughairi kabla ya kuanza\", step 6: Mkataba has no field \"Hatua za mkataba\"",
+        "Scenario \"Kodi ya mwezi kulipwa kidogo kidogo\", step 5: Kodi has no field \"Hali ya kodi\"",
+        "Scenario \"Kodi ya mwezi kulipwa kidogo kidogo\", step 8: Kodi has no field \"Hali ya kodi\"",
+        "Scenario \"Kodi ya mwezi kulipwa kidogo kidogo\", step 11: Kodi has no field \"Hali ya kodi\"",
+        "Scenario \"Kodi iliyochelewa kisha kulipwa\", step 6: Kodi has no field \"Hali ya kodi\"",
+        "Scenario \"Kodi iliyochelewa kisha kulipwa\", step 10: Kodi has no field \"Hali ya kodi\""
+      ],
+      "scenarios": {
+        "passed": 32,
+        "failed": 0,
+        "failedNames": [],
+        "failures": []
+      },
+      "previewPassed": false,
+      "built": false,
+      "tokens": {
+        "input": 5977,
+        "output": 8005,
+        "calls": 2
+      },
+      "ms": 81018
+    },
+    {
+      "id": "chama-sw",
+      "industry": "finance",
+      "lang": "sw",
+      "reached": "preview",
+      "questions": 6,
+      "design": {
+        "objects": 4,
+        "fields": 25,
+        "flows": 2,
+        "blueprintScenarios": 5,
+        "concepts": {
+          "expected": 3,
+          "found": 3,
+          "missing": []
+        },
+        "flowsExpected": {
+          "expected": 1,
+          "found": 1,
+          "missing": []
+        },
+        "tooBig": false
+      },
+      "problems": [
+        "Scenario \"Mkopo unaoidhinishwa, unatolewa na kulipwa kikamilifu\", step 3: Mkopo has no field \"Hatua za mkopo\"",
+        "Scenario \"Mkopo unaoidhinishwa, unatolewa na kulipwa kikamilifu\", step 9: Mkopo has no field \"Hatua za mkopo\"",
+        "Scenario \"Mkopo unaoidhinishwa, unatolewa na kulipwa kikamilifu\", step 11: Mkopo has no field \"Hatua za mkopo\"",
+        "Scenario \"Mkopo unakataliwa na hauwezi kutolewa\", step 7: Mkopo has no field \"Hatua za mkopo\"",
+        "Scenario \"Mkopo unaghairiwa kabla ya kutolewa, na hauwezi kughairiwa baada ya kutolewa\", step 4: Mkopo has no field \"Hatua za mkopo\"",
+        "Scenario \"Awamu ya mkopo inalipwa\", step 4: Awamu ya mkopo has no field \"Hali ya awamu\"",
+        "Scenario \"Awamu ya mkopo inalipwa\", step 7: Awamu ya mkopo has no field \"Hali ya awamu\""
+      ],
+      "scenarios": {
+        "passed": 31,
+        "failed": 0,
+        "failedNames": [],
+        "failures": []
+      },
+      "previewPassed": false,
+      "built": false,
+      "tokens": {
+        "input": 8361,
+        "output": 8830,
+        "calls": 3
+      },
+      "ms": 52271
+    },
+    {
+      "id": "dairy-sw",
+      "industry": "agriculture",
+      "lang": "sw",
+      "reached": "preview",
+      "questions": 6,
+      "design": {
+        "objects": 5,
+        "fields": 24,
+        "flows": 1,
+        "blueprintScenarios": 5,
+        "concepts": {
+          "expected": 3,
+          "found": 3,
+          "missing": []
+        },
+        "flowsExpected": {
+          "expected": 0,
+          "found": 0,
+          "missing": []
+        },
+        "tooBig": false
+      },
+      "problems": [
+        "Scenario \"Malipo ya mwezi yanapitia hatua zote hadi kulipwa\", step 3: Malipo ya mwezi has no field \"Hatua za malipo\"",
+        "Scenario \"Malipo ya mwezi yanapitia hatua zote hadi kulipwa\", step 5: Malipo ya mwezi has no field \"Hatua za malipo\"",
+        "Scenario \"Malipo ya mwezi yanapitia hatua zote hadi kulipwa\", step 7: Malipo ya mwezi has no field \"Hatua za malipo\"",
+        "Scenario \"Malipo ya mwezi yanapitia hatua zote hadi kulipwa\", step 10: Malipo ya mwezi has no field \"Hatua za malipo\""
+      ],
+      "scenarios": {
+        "passed": 30,
+        "failed": 0,
+        "failedNames": [],
+        "failures": []
+      },
+      "previewPassed": false,
+      "built": false,
+      "tokens": {
+        "input": 5768,
+        "output": 5983,
+        "calls": 2
+      },
+      "ms": 51484
+    },
+    {
+      "id": "boda-sw",
+      "industry": "logistics",
+      "lang": "sw",
+      "reached": "build",
+      "questions": 6,
+      "design": {
+        "objects": 4,
+        "fields": 23,
+        "flows": 1,
+        "blueprintScenarios": 4,
+        "concepts": {
+          "expected": 3,
+          "found": 3,
+          "missing": []
+        },
+        "flowsExpected": {
+          "expected": 1,
+          "found": 1,
+          "missing": []
+        },
+        "tooBig": false
+      },
+      "problems": [],
+      "scenarios": {
+        "passed": 27,
+        "failed": 0,
+        "failedNames": [],
+        "failures": []
+      },
+      "previewPassed": true,
+      "built": true,
+      "tokens": {
+        "input": 8786,
+        "output": 9009,
+        "calls": 3
+      },
+      "ms": 56077
+    }
+  ]
+}

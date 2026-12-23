@@ -38,9 +38,12 @@ server on this machine (never in production). A throwaway database is used unles
 artifact for 90 days and the report appears on the run's summary page.
 
 Scheduled and manual runs start only from the default branch. To check the setup from a `build/`
-branch, push a commit whose message contains `[evals-smoke]` (the first 3 cases) or `[evals-full]` (all).
+branch, push a commit whose message contains `[evals-smoke]` (the first 3 cases), `[evals-full]` (all), or
+`[evals-only: id,id]` (the cases named).
 
 To compare runs, a person reviews a good run and commits its `results.json` as
-`apps/composer-evals/baseline.json`. Later runs then fail when a rate falls beyond the tolerance
+`apps/composer-evals/baseline.json` (the run's log also prints it between `EW-RESULTS-BEGIN` and
+`EW-RESULTS-END`). The current baseline is the 2026-12-23 run of prompt 2026-12-23.2 on Claude
+Sonnet 5.5 (Microsoft Foundry): 87% built, 98.2% of concepts, 100% of flows and tests. Later runs then fail when a rate falls beyond the tolerance
 (`TOLERANCE` in `src/domain/score.ts`); cases that stopped being built are listed. Update the
 baseline when the prompts (`PROMPT_VERSION`) or the model change on purpose.

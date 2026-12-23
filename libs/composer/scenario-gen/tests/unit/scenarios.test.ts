@@ -157,4 +157,48 @@ describe('scenario generation', () => {
     ]);
     expect(problems).toEqual(['Scenario "Times", step 4: "next Tuesday" is not a date and time, such as 2027-03-01T09:00:00Z']);
   });
+
+  it("takes the blueprint's one currency for bare amounts, and the flow's name for the status", () => {
+    const shop = blueprintSchema.parse({
+      summary: 'Repairs',
+      objects: [
+        {
+          name: 'Repair',
+          plural: 'Repairs',
+          fields: [
+            { name: 'Item', type: 'text', required: true },
+            { name: 'Price', type: 'money' },
+            { name: 'Deposit', type: 'money', currency: 'KES' },
+          ],
+          statusFlow: {
+            name: 'Repair stages',
+            start: 'Booked',
+            states: [{ name: 'Booked' }, { name: 'Done', final: true }],
+            moves: [{ name: 'Finish', from: 'Booked', to: 'Done' }],
+          },
+        },
+      ],
+      scenarios: [
+        {
+          name: 'A repair',
+          steps: [
+            { do: 'create', object: 'Repair', as: 'r1', values: { Item: 'Bike', Price: 2500 } },
+            { do: 'check', record: 'r1', field: 'Repair stages', equals: 'Booked' },
+            { do: 'move', record: 'r1', move: 'Finish' },
+            { do: 'check', record: 'r1', field: 'Repair status', equals: 'Done' },
+            { do: 'check', record: 'r1', field: 'Price', equals: '2,500' },
+          ],
+        },
+      ],
+    });
+    const { scenarios, problems } = compileScenarios(shop, compileBlueprint(shop, []));
+    expect(problems).toEqual([]);
+    expect(scenarios[0]?.steps).toMatchObject([
+      { do: 'create', values: { price: { amount: '2500', currency: 'KES' } } },
+      { do: 'expect', field: 'status', equals: 'booked' },
+      { do: 'transition' },
+      { do: 'expect', field: 'status', equals: 'done' },
+      { do: 'expect', field: 'price', equals: { amount: '2500', currency: 'KES' } },
+    ]);
+  });
 });

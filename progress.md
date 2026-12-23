@@ -75,6 +75,10 @@ CI runs a Postgres service for the integration tests.
   UTC), rules a blueprint cannot express yet (limits, overlaps, payment before a move; the prompt,
   version 2026-12-23.2, now puts order rules into stages and moves and names the rest as rules to
   add later), and a few slips. Next composer feature: conditions on moves and saves in blueprints.
+- Second full run (prompt 2026-12-23.2): 87% built, 98.2% concepts, 100% flows, 100% tests; it is
+  the committed baseline. Not built: bare amounts in a field without a currency (now the blueprint's
+  one currency, else XTS), the status named by its flow ("Hatua za mkataba"; now accepted), and one
+  draft over 170 s. `[evals-only: id,id]` reruns named cases from a branch.
 
 - Access fix (owner approved; still needs review before main): `flush()` returned at once when
   another process held the queue, so a person who signed up, accepted an invitation or had a role

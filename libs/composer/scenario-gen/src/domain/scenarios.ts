@@ -5,7 +5,7 @@ type Field = CompiledObject['fields'][number];
 type Value = string | number | boolean | readonly string[];
 
 /** A field value written the way people write it, as the API takes it. */
-function toValue(f: Field, v: Value, problems: string[], where: string): unknown {
+function toValue(f: Field, v: Value, problems: string[], where: string, currency = 'XTS'): unknown {
   switch (f.type) {
     case 'select':
     case 'status': {
@@ -20,16 +20,14 @@ function toValue(f: Field, v: Value, problems: string[], where: string): unknown
     case 'relation':
       return { $ref: String(v) };
     case 'money': {
-      if (typeof v === 'number') {
-        if (!f.currency) problems.push(`${where}: give ${f.name} with a currency, such as "100 KES"`);
-        return { amount: String(v), currency: f.currency ?? 'XTS' };
-      }
+      // A bare number: the field's currency, else the blueprint's one currency (see testCurrency).
+      if (typeof v === 'number') return { amount: String(v), currency: f.currency ?? currency };
       const m = /^\s*(-?[\d,]+(?:\.\d+)?)\s*([A-Za-z]{3})?\s*$/.exec(String(v));
       if (!m) {
         problems.push(`${where}: "${String(v)}" is not an amount of money`);
         return v;
       }
-      return { amount: (m[1] ?? '').replace(/,/g, ''), currency: (m[2] ?? f.currency ?? 'XTS').toUpperCase() };
+      return { amount: (m[1] ?? '').replace(/,/g, ''), currency: (m[2] ?? f.currency ?? currency).toUpperCase() };
     }
     case 'decimal':
       return String(v);
@@ -65,6 +63,16 @@ function dateTime(v: string): string | undefined {
 export function compileScenarios(bp: Blueprint, compiled: Compiled): { scenarios: ScenarioInput[]; problems: string[] } {
   const problems: string[] = [];
   const scenarios: ScenarioInput[] = [];
+  const currency = testCurrency(bp);
+  /** The status is named as "Status", "Stage", the flow's name ("Lease stages") or "<object> status". */
+  const isStatus = (o: CompiledObject, name: string): boolean => {
+    const flow = bp.objects.find((x) => sameName(x.name, o.name))?.statusFlow?.name;
+    return (
+      name === o.statusField ||
+      ['status', 'stage', 'stages', `${o.name} status`, `${o.name} stage`, `${o.name} stages`].some((n) => sameName(n, name)) ||
+      (flow !== undefined && sameName(flow, name))
+    );
+  };
   for (const s of bp.scenarios) {
     const kinds = new Map<string, CompiledObject>();
     const steps: ScenarioStep[] = [];
@@ -74,7 +82,7 @@ export function compileScenarios(bp: Blueprint, compiled: Compiled): { scenarios
       for (const [k, v] of Object.entries(vs ?? {})) {
         const f = o.fields.find((x) => sameName(x.name, k) || x.key === k);
         if (!f) problems.push(`${where}: ${o.name} has no field "${k}"`);
-        else out[f.key] = toValue(f, v, problems, where);
+        else out[f.key] = toValue(f, v, problems, where, currency);
       }
       return out;
     };
@@ -104,7 +112,7 @@ export function compileScenarios(bp: Blueprint, compiled: Compiled): { scenarios
         const t = { do: 'transition' as const, record: b.record, event: m.event, field: o.statusField };
         return b.do === 'move' ? t : { do: 'expectRefused', step: t };
       }
-      if (o.statusField !== undefined && (sameName(b.field, 'status') || sameName(b.field, 'stage') || b.field === o.statusField)) {
+      if (o.statusField !== undefined && isStatus(o, b.field)) {
         const st = o.states.find((x) => sameName(x.name, String(b.equals)) || x.key === b.equals);
         if (!st) problems.push(`${where}: "${String(b.equals)}" is not a state of ${o.name}`);
         return { do: 'expect', record: b.record, field: o.statusField, equals: st?.key ?? b.equals };
@@ -114,7 +122,7 @@ export function compileScenarios(bp: Blueprint, compiled: Compiled): { scenarios
         problems.push(`${where}: ${o.name} has no field "${b.field}"`);
         return undefined;
       }
-      return { do: 'expect', record: b.record, field: f.key, equals: toValue(f, b.equals, problems, where) };
+      return { do: 'expect', record: b.record, field: f.key, equals: toValue(f, b.equals, problems, where, currency) };
     };
     s.steps.forEach((b, i) => {
       const r = step(b, `Scenario "${s.name}", step ${String(i + 1)}`);
@@ -256,4 +264,26 @@ function prepare(
 /** "An" before a vowel sound as written, else "A": "An assignment", "A lease". */
 function article(name: string): string {
   return /^[aeiou]/i.test(name.trim()) ? 'An' : 'A';
+}
+
+/**
+ * The currency for money written without one in a scenario: the blueprint's only currency (on its
+ * fields or in its scenarios), else XTS, the ISO code reserved for tests. Scenarios compare amounts
+ * written the same way, so any one currency serves.
+ */
+function testCurrency(bp: Blueprint): string {
+  const seen = new Set<string>();
+  for (const o of bp.objects) for (const f of o.fields) if (f.currency !== undefined) seen.add(f.currency);
+  const scan = (v: unknown): void => {
+    if (typeof v === 'string') {
+      const m = /^\s*-?[\d,]+(?:\.\d+)?\s*([A-Za-z]{3})\s*$/.exec(v);
+      if (m?.[1] !== undefined) seen.add(m[1].toUpperCase());
+    }
+  };
+  for (const sc of bp.scenarios)
+    for (const st of sc.steps) {
+      if ('values' in st) for (const v of Object.values(st.values ?? {})) scan(v);
+      if (st.do === 'check') scan(st.equals);
+    }
+  return seen.size === 1 ? ([...seen][0] ?? 'XTS') : 'XTS';
 }
