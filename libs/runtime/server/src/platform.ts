@@ -14,9 +14,17 @@ import {
   workflowCommands,
   workspaceCommands,
   connectionCommands,
+  viewCommands,
   type RecordRulesPort,
 } from '@ew/platform/commands';
-import { metadataStorage, objectModels, RecordRepository, type ObjectModel } from '@ew/platform/data';
+import {
+  metadataStorage,
+  objectModels,
+  PersonalViews,
+  PERSONAL_VIEWS_MIGRATIONS,
+  RecordRepository,
+  type ObjectModel,
+} from '@ew/platform/data';
 import { graphqlPlan, mcpTools, openApi, type GraphqlPlan, type McpTool } from '@ew/platform/api-gen';
 import { IDENTITY_MIGRATIONS, IdentityService } from '@ew/platform/identity';
 import { EVENTS_MIGRATIONS, EventBus, EventRegistry, PLATFORM_EVENTS } from '@ew/platform/events';
@@ -90,6 +98,7 @@ export async function createPlatform(params: PlatformParams): Promise<Platform> 
     ...AUTHZ_MIGRATIONS,
     ...WORKFLOW_MIGRATIONS,
     ...CONNECTIONS_MIGRATIONS,
+    ...PERSONAL_VIEWS_MIGRATIONS,
   ]);
   const relationships = 'store' in params.openFga ? params.openFga.store : await OpenFgaStore.connect(params.openFga);
   const access = new AccessControl(db, relationships);
@@ -217,6 +226,7 @@ export async function createPlatform(params: PlatformParams): Promise<Platform> 
   const registry = new CommandRegistry().register(
     ...recordCommands({ repo, models: async (tenantId) => (await workspace(tenantId)).models, rules: rulesPort }),
     ...metadataCommands({ pipeline }),
+    ...viewCommands({ pipeline, personal: new PersonalViews(db, clock) }),
     ...roleCommands({ roles: access }),
     ...memberCommands({ members: identity, roles: access }),
     ...agentCommands({ agents: identity, roles: access }),

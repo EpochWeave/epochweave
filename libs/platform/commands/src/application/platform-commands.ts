@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { changeSetInputSchema } from '@ew/shared/contracts';
+import { changeSetInputSchema, type LayerEntry } from '@ew/shared/contracts';
 import { CAPABILITIES, OWNER_ROLE, roleInputSchema, roleKeySchema, type AccessControl, type RecordRef } from '@ew/platform/authz';
 import type { ChangePipeline } from '@ew/platform/change-pipeline';
 import type { ObjectModel, RecordJson, RecordRepository } from '@ew/platform/data';
@@ -11,12 +11,12 @@ const objectKey = z.string().regex(/^[a-z][a-z0-9]{0,19}\.[a-z][a-zA-Z0-9]{0,39}
 const values = z.record(z.string(), z.unknown());
 const filter = z.object({
   field: z.string(),
-  op: z.enum(['eq', 'neq', 'gt', 'gte', 'lt', 'lte', 'contains', 'in', 'isNull']),
+  op: z.enum(['eq', 'neq', 'gt', 'gte', 'lt', 'lte', 'contains', 'notContains', 'in', 'notIn', 'isNull']),
   value: z.unknown().optional(),
 });
 
 /** Record commands work on any metadata-defined object of the workspace. */
-export type RecordStore = Pick<RecordRepository, 'create' | 'update' | 'delete' | 'get' | 'list' | 'history' | 'transition'>;
+export type RecordStore = Pick<RecordRepository, 'create' | 'update' | 'delete' | 'get' | 'list' | 'count' | 'history' | 'transition'>;
 
 /** A status move the rules decided on. */
 export interface StatusMove {
@@ -132,6 +132,7 @@ export function recordCommands(deps: {
       input: z.object({
         object: objectKey,
         filter: z.array(filter).max(20).optional(),
+        search: z.string().max(200).optional(),
         sort: z
           .array(z.object({ field: z.string(), direction: z.enum(['asc', 'desc']) }))
           .max(5)
@@ -144,6 +145,30 @@ export function recordCommands(deps: {
         const m = await model(ctx, object);
         const scope = await ctx.access.readScope(object);
         return deps.repo.list(
+          rc(ctx),
+          m,
+          scope.all ? q : { ...q, restrict: { ...(scope.ownedBy !== undefined ? { ownedBy: scope.ownedBy } : {}), ids: scope.ids } },
+        );
+      },
+    }),
+    defineCommand({
+      name: 'records.count',
+      title: 'Count records',
+      description: 'How many records of an object match filters and search, in total and per value of a field.',
+      requires: 'member',
+      readOnly: true,
+      surfaces: { ui: 'Object list > Kanban column counts', ai: true },
+      input: z.object({
+        object: objectKey,
+        filter: z.array(filter).max(20).optional(),
+        search: z.string().max(200).optional(),
+        groupBy: z.string().max(64).optional(),
+      }),
+      handler: async (ctx, i) => {
+        const { object, ...q } = i;
+        const m = await model(ctx, object);
+        const scope = await ctx.access.readScope(object);
+        return deps.repo.count(
           rc(ctx),
           m,
           scope.all ? q : { ...q, restrict: { ...(scope.ownedBy !== undefined ? { ownedBy: scope.ownedBy } : {}), ids: scope.ids } },
@@ -753,6 +778,135 @@ export function connectionCommands(deps: { connections: ConnectionsPort }): AnyC
       surfaces: { ui: 'Settings > Connections > Test', ai: true },
       input: z.object({ key }),
       handler: (ctx, i) => deps.connections.test(ctx.tenantId, i.key),
+    }),
+  ];
+}
+
+/** Personal views (implemented by @ew/platform/data). */
+export interface PersonalViewsPort {
+  list(tenantId: string, userId: string, object: string): Promise<{ id: string; object: string; props: unknown; version: number }[]>;
+  save(tenantId: string, userId: string, input: { id?: string; version?: number; props: unknown }): Promise<unknown>;
+  remove(tenantId: string, userId: string, id: string): Promise<void>;
+}
+
+const viewIdSchema = z.string().regex(/^view:[a-zA-Z0-9._-]{3,160}$/);
+
+/**
+ * Views: workspace views are `view` metadata components (so modules ship them, workspaces patch
+ * them, and every change is a version that can be rolled back); personal views belong to one
+ * person. Saving a workspace view needs the manageViews capability.
+ */
+export function viewCommands(deps: { pipeline: MetadataPipeline; personal: PersonalViewsPort }): AnyCommand[] {
+  const person = (ctx: CommandContext): string => {
+    const id = ctx.actor.type === 'user' ? ctx.actor.id : ctx.actor.type === 'agent' ? ctx.actor.onBehalfOf : undefined;
+    if (id === undefined) throw new DomainError('FORBIDDEN', 'Only people and their agents have personal views');
+    return id;
+  };
+  const props = z.record(z.string(), z.unknown());
+  return [
+    defineCommand({
+      name: 'views.list',
+      title: 'Views of an object',
+      description: 'The workspace views of an object and your own, and whether you may change workspace views.',
+      requires: 'member',
+      readOnly: true,
+      surfaces: { ui: 'Object list > Views', ai: true },
+      input: z.object({ object: objectKey }),
+      handler: async (ctx, i) => {
+        const r = await deps.pipeline.resolved(ctx.tenantId);
+        const workspace = r.components
+          .filter((c) => c.type === 'view' && c.props['object'] === i.object && c.props['hidden'] !== true)
+          .map((c) => ({ id: c.id, props: c.props, definedBy: c.definedBy }));
+        return {
+          metadataVersion: r.version,
+          canManage: await ctx.access.can('manageViews'),
+          workspace,
+          personal: await deps.personal.list(ctx.tenantId, person(ctx), i.object),
+        };
+      },
+    }),
+    defineCommand({
+      name: 'views.save',
+      title: 'Save a view',
+      description:
+        'Save a view for yourself, or for everyone in the workspace (needs manageViews). A workspace view from a module is kept as a workspace change on top of it.',
+      requires: 'member',
+      readOnly: false,
+      surfaces: { ui: 'Object list > View bar > Save', ai: true },
+      input: z.discriminatedUnion('visibility', [
+        z.object({ visibility: z.literal('personal'), id: z.uuid().optional(), version: z.number().int().min(1).optional(), props }),
+        z.object({ visibility: z.literal('workspace'), id: viewIdSchema, props, expectedVersion: z.number().int().min(0) }),
+      ]),
+      handler: async (ctx, i) => {
+        if (i.visibility === 'personal') {
+          return deps.personal.save(ctx.tenantId, person(ctx), {
+            props: i.props,
+            ...(i.id !== undefined ? { id: i.id } : {}),
+            ...(i.version !== undefined ? { version: i.version } : {}),
+          });
+        }
+        if (!(await ctx.access.can('manageViews')))
+          throw new DomainError('FORBIDDEN', 'Saving views for the whole workspace needs the "manageViews" capability', {
+            capability: 'manageViews',
+          });
+        const r = await deps.pipeline.resolved(ctx.tenantId);
+        const existing = r.components.find((c) => c.id === i.id);
+        if (existing && existing.type !== 'view') throw new DomainError('VALIDATION_FAILED', `${i.id} is not a view`);
+        let entry: LayerEntry;
+        if (!existing || existing.definedBy === 'tenant') {
+          entry = { op: 'define', id: i.id, type: 'view', props: i.props };
+        } else {
+          // A module's view: patch its properties; elements merge one by one.
+          const { elements, ...rest } = i.props;
+          const next = Array.isArray(elements) ? (elements as Record<string, unknown>[]) : [];
+          const before = Array.isArray(existing.props['elements']) ? (existing.props['elements'] as { id: string }[]) : [];
+          const kept = new Set(next.map((e) => e['id']));
+          entry = {
+            op: 'patch',
+            id: i.id,
+            props: Object.fromEntries(Object.entries(rest).filter(([k]) => k !== 'object' && k !== 'kind')),
+            elements: next,
+            removeElements: before.map((e) => e.id).filter((id) => !kept.has(id)),
+          };
+        }
+        const title = typeof i.props['name'] === 'string' ? i.props['name'] : i.id;
+        return deps.pipeline.apply(
+          ctx.tenantId,
+          { title: `Save view ${title}`, source: ctx.actor.type === 'agent' ? 'ai' : 'user', ops: [{ op: 'upsertEntry', entry }] },
+          ctx.actor,
+          i.expectedVersion,
+        );
+      },
+    }),
+    defineCommand({
+      name: 'views.remove',
+      title: 'Delete a view',
+      description:
+        'Delete one of your views, or a workspace view this workspace made (needs manageViews). Module views can only be hidden.',
+      requires: 'member',
+      readOnly: false,
+      surfaces: { ui: 'Object list > Views > Delete', ai: true },
+      input: z.discriminatedUnion('visibility', [
+        z.object({ visibility: z.literal('personal'), id: z.uuid() }),
+        z.object({ visibility: z.literal('workspace'), id: viewIdSchema, expectedVersion: z.number().int().min(0) }),
+      ]),
+      handler: async (ctx, i) => {
+        if (i.visibility === 'personal') {
+          await deps.personal.remove(ctx.tenantId, person(ctx), i.id);
+          return { removed: true };
+        }
+        if (!(await ctx.access.can('manageViews')))
+          throw new DomainError('FORBIDDEN', 'Deleting workspace views needs the "manageViews" capability', { capability: 'manageViews' });
+        const r = await deps.pipeline.resolved(ctx.tenantId);
+        const existing = r.components.find((c) => c.id === i.id && c.type === 'view');
+        if (!existing) throw new DomainError('NOT_FOUND', 'No such view');
+        const op =
+          existing.definedBy === 'tenant'
+            ? ({ op: 'removeEntry', id: i.id } as const)
+            : ({ op: 'upsertEntry', entry: { op: 'patch', id: i.id, props: { hidden: true } } } as const);
+        await deps.pipeline.apply(ctx.tenantId, { title: `Delete view ${i.id}`, source: 'user', ops: [op] }, ctx.actor, i.expectedVersion);
+        return { removed: true };
+      },
     }),
   ];
 }

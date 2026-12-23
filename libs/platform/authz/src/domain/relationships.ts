@@ -28,6 +28,8 @@ export const CAPABILITY_RELATION: Readonly<Record<Capability, string>> = {
   manageMembers: 'member_manager',
   manageRoles: 'role_manager',
   manageConnections: 'connection_manager',
+  /** Save and change views everyone in the workspace sees. */
+  manageViews: 'view_manager',
 };
 
 /** The object-level relation for each action and scope. */

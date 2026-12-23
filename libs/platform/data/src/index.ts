@@ -14,3 +14,5 @@ export { readCatalog, syncSchema } from './infrastructure/schema-sync';
 export { metadataStorage } from './infrastructure/storage-sync';
 export { RecordRepository } from './infrastructure/record-repository';
 export type { RecordContext, RecordJson, ListQuery, FilterOp } from './infrastructure/record-repository';
+export { PersonalViews, PERSONAL_VIEWS_MIGRATIONS } from './infrastructure/personal-views';
+export type { PersonalView } from './infrastructure/personal-views';

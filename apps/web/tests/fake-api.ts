@@ -5,7 +5,7 @@ import type { RecordJson } from '../src/domain/values';
 export class FakeApi {
   readonly calls: { name: string; input: Record<string, unknown> }[] = [];
   records: RecordJson[] = [];
-  capabilities: string[] = ['manageMetadata', 'manageMembers', 'manageRoles', 'manageConnections'];
+  capabilities: string[] = ['manageMetadata', 'manageMembers', 'manageRoles', 'manageConnections', 'manageViews'];
   canCreate: string[] = ['crm.deal'];
 
   constructor(public metadata: ResolvedMetadata) {}

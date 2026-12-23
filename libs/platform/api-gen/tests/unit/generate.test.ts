@@ -26,6 +26,7 @@ const repo: RecordStore = {
   delete: unused,
   get: unused,
   list: unused,
+  count: unused,
   history: unused,
   transition: unused,
 };

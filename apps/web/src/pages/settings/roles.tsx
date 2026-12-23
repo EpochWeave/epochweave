@@ -24,6 +24,7 @@ const CAPABILITY_LABEL: Record<string, string> = {
   manageMembers: 'Invite and remove members',
   manageRoles: 'Define roles',
   manageConnections: 'Manage connections to other services',
+  manageViews: 'Save views for everyone',
 };
 
 const scopeText = (s: Scope | undefined): string => (s === 'all' ? 'all' : s === 'own' ? 'own' : 'none');

@@ -15,6 +15,7 @@ export {
   workflowCommands,
   workspaceCommands,
   connectionCommands,
+  viewCommands,
 } from './application/platform-commands';
 export type {
   RecordStore,
@@ -27,4 +28,5 @@ export type {
   WorkflowsPort,
   WorkspaceSettingsPort,
   ConnectionsPort,
+  PersonalViewsPort,
 } from './application/platform-commands';

@@ -97,12 +97,19 @@ export const viewPropsSchema = z.object({
   name: z.string().min(1).max(120),
   kind: z.enum(['table', 'kanban', 'calendar', 'timeline', 'form']),
   elements: z.array(viewElementSchema),
+  /** Table: group rows by this select or status field. Kanban: the field whose options are the columns. */
   groupBy: identSchema.optional(),
   dateField: identSchema.optional(),
+  /** Kanban: cards show the record name only. */
+  compact: z.boolean().optional(),
   sort: z.array(z.object({ field: identSchema, direction: z.enum(['asc', 'desc']) })).optional(),
   filter: z
     .array(
-      z.object({ field: identSchema, op: z.enum(['eq', 'neq', 'gt', 'gte', 'lt', 'lte', 'contains', 'in', 'isNull']), value: z.unknown() }),
+      z.object({
+        field: identSchema,
+        op: z.enum(['eq', 'neq', 'gt', 'gte', 'lt', 'lte', 'contains', 'notContains', 'in', 'notIn', 'isNull']),
+        value: z.unknown(),
+      }),
     )
     .optional(),
   hidden: z.boolean().optional(),

@@ -217,7 +217,7 @@ describe('API', () => {
     expect(viewerMeta.tenantEntries).toEqual([]);
     expect((await call('POST', ws('commands/workspace.myAccess'), {}, vtoken)).json['result']).toEqual({ capabilities: [], canCreate: [] });
     expect((await call('POST', ws('commands/workspace.myAccess'), {}, owner.token)).json['result']).toEqual({
-      capabilities: ['manageMetadata', 'manageMembers', 'manageRoles', 'manageConnections'],
+      capabilities: ['manageMetadata', 'manageMembers', 'manageRoles', 'manageConnections', 'manageViews'],
       canCreate: ['custom.task'],
     });
 
@@ -290,6 +290,77 @@ describe('API', () => {
     expect((await call('POST', ws('commands/members.invite'), { email: 'boss2@api.test', role: 'owner' }, vtoken)).json['code']).toBe(
       'FORBIDDEN',
     );
+  });
+
+  it('views: personal views stay private; workspace views need manageViews and become metadata', async () => {
+    const inv = await call('POST', ws('commands/members.invite'), { email: 'member@views.test', role: 'member' }, owner.token);
+    const s = await call('POST', '/v1/auth/sign-up', { email: 'member@views.test', password: PASS, displayName: 'M', workspaceName: 'M' });
+    const mtoken = String(s.json['token']);
+    await call('POST', '/v1/auth/invitations/accept', { token: (inv.json['result'] as { token: string }).token }, mtoken);
+    const view = (name: string): Record<string, unknown> => ({
+      object: 'custom.task',
+      name,
+      kind: 'table',
+      elements: [{ id: 'title', field: 'title' }],
+      filter: [{ field: 'title', op: 'contains', value: 'Paint' }],
+    });
+
+    const mine = await call('POST', ws('commands/views.save'), { visibility: 'personal', props: view('My paint jobs') }, mtoken);
+    expect(mine.status).toBe(200);
+    const list = async (
+      token: string,
+    ): Promise<{ canManage: boolean; workspace: { id: string }[]; personal: { props: { name: string } }[]; metadataVersion: number }> =>
+      (await call('POST', ws('commands/views.list'), { object: 'custom.task' }, token)).json['result'] as never;
+    expect((await list(mtoken)).personal.map((v) => v.props.name)).toEqual(['My paint jobs']);
+    expect((await list(owner.token)).personal).toEqual([]);
+    const id = (mine.json['result'] as { id: string }).id;
+    expect((await call('POST', ws('commands/views.remove'), { visibility: 'personal', id }, owner.token)).json['code']).toBe('NOT_FOUND');
+    expect(
+      (await call('POST', ws('commands/views.save'), { visibility: 'personal', props: { ...view('x'), kind: 'nonsense' } }, mtoken)).json[
+        'code'
+      ],
+    ).toBe('VALIDATION_FAILED');
+
+    const m = await list(mtoken);
+    expect(m.canManage).toBe(false);
+    expect(
+      (
+        await call(
+          'POST',
+          ws('commands/views.save'),
+          { visibility: 'workspace', id: 'view:custom.task.paint', props: view('Paint'), expectedVersion: m.metadataVersion },
+          mtoken,
+        )
+      ).json['code'],
+    ).toBe('FORBIDDEN');
+    const o = await list(owner.token);
+    expect(o.canManage).toBe(true);
+    const saved = await call(
+      'POST',
+      ws('commands/views.save'),
+      { visibility: 'workspace', id: 'view:custom.task.paint', props: view('Paint'), expectedVersion: o.metadataVersion },
+      owner.token,
+    );
+    expect(saved.status).toBe(200);
+    expect((await list(mtoken)).workspace.map((v) => v.id)).toEqual(['view:custom.task.paint']);
+    const history = (await call('POST', ws('commands/metadata.history'), {}, owner.token)).json['result'] as { title: string }[];
+    expect(history.at(-1)?.title).toBe('Save view Paint');
+    expect(
+      (await call('POST', ws('commands/records.count'), { object: 'custom.task', search: 'paint' }, mtoken)).json['result'],
+    ).toMatchObject({
+      total: expect.any(Number) as unknown,
+    });
+    expect(
+      (
+        await call(
+          'POST',
+          ws('commands/views.remove'),
+          { visibility: 'workspace', id: 'view:custom.task.paint', expectedVersion: (await list(owner.token)).metadataVersion },
+          owner.token,
+        )
+      ).status,
+    ).toBe(200);
+    expect((await list(mtoken)).workspace).toEqual([]);
   });
 
   it('agents use MCP with their own token, limited to their role and their person', async () => {

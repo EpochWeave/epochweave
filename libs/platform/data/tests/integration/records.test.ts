@@ -182,6 +182,50 @@ describe('records', () => {
   });
 });
 
+describe('search, exclusions and counts', () => {
+  it('finds by words in text fields, excludes values, keeps empty values in "is not", and counts by group', async () => {
+    const ctx = { tenantId: B, actor };
+    await repo.create(ctx, model, { name: 'Wanjiku Farms', email: 'orders@wanjiku.example', tier: 'gold', tags: ['vip'] });
+    await repo.create(ctx, model, { name: 'Baraka Mills', email: 'info@baraka.example', tier: 'silver', tags: ['new'] });
+    await repo.create(ctx, model, { name: 'Kito Traders', tier: 'gold' });
+    await repo.create(ctx, model, { name: 'Amani Stores' });
+    const names = async (q: Parameters<typeof repo.list>[2]): Promise<unknown[]> =>
+      (await repo.list(ctx, model, q)).records.map((r) => r.values['name']).sort();
+
+    expect(await names({ search: 'wanjiku' })).toEqual(['Wanjiku Farms']);
+    expect(await names({ search: 'example mills' })).toEqual(['Baraka Mills']);
+    expect(await names({ search: '100%' })).toEqual([]);
+    expect(await names({ filter: [{ field: 'name', op: 'notContains', value: 'farms' }] })).toEqual([
+      'Amani Stores',
+      'Baraka Mills',
+      'Kito Traders',
+    ]);
+    expect(await names({ filter: [{ field: 'tier', op: 'notIn', value: ['gold'] }] })).toEqual(['Amani Stores', 'Baraka Mills']);
+    expect(await names({ filter: [{ field: 'tier', op: 'neq', value: 'silver' }] })).toEqual([
+      'Amani Stores',
+      'Kito Traders',
+      'Wanjiku Farms',
+    ]);
+    expect(await names({ filter: [{ field: 'tags', op: 'notContains', value: 'vip' }] })).toEqual([
+      'Amani Stores',
+      'Baraka Mills',
+      'Kito Traders',
+    ]);
+
+    expect(await repo.count(ctx, model, { groupBy: 'tier' })).toEqual({
+      total: 4,
+      groups: [
+        { value: 'gold', count: 2 },
+        { value: 'silver', count: 1 },
+        { value: null, count: 1 },
+      ],
+    });
+    expect(await repo.count(ctx, model, { search: 'example' })).toEqual({ total: 2 });
+    expect(await repo.count(ctx, model, { restrict: { ids: [] } })).toEqual({ total: 0 });
+    await expect(repo.count(ctx, model, { groupBy: 'tags' })).rejects.toThrow('cannot be grouped');
+  });
+});
+
 describe('schema changes from metadata', () => {
   it('adds new fields automatically, asks before dropping, blocks type changes', async () => {
     const more = desiredTables([customer], [...fields, { object: 'crm.customer', key: 'notes', type: 'longText', label: 'Notes' }]);

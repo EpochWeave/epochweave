@@ -24,10 +24,15 @@ export interface RecordJson {
   readonly values: Record<string, FieldValue>;
 }
 
-export type FilterOp = 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'contains' | 'in' | 'isNull';
+export type FilterOp = 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'contains' | 'notContains' | 'in' | 'notIn' | 'isNull';
+
+/** Field types that search looks in. */
+const SEARCHABLE: ReadonlySet<string> = new Set(['text', 'longText', 'email', 'phone', 'url']);
 
 export interface ListQuery {
   readonly filter?: readonly { field: string; op: FilterOp; value?: unknown }[];
+  /** Words that must each appear in one of the record's text fields (any case). */
+  readonly search?: string;
   readonly sort?: readonly { field: string; direction: 'asc' | 'desc' }[];
   readonly limit?: number;
   /** Opaque cursor from a previous page. */
@@ -253,16 +258,16 @@ export class RecordRepository {
     });
   }
 
-  async list(ctx: RecordContext, m: ObjectModel, q: ListQuery = {}): Promise<{ records: RecordJson[]; next?: string }> {
-    const limit = Math.min(Math.max(q.limit ?? 50, 1), 500);
+  /** SQL conditions for a query: filters, search and the caller's read restriction. */
+  private conditions(m: ObjectModel, q: Pick<ListQuery, 'filter' | 'search' | 'restrict'>, params: unknown[]): string[] {
     const where: string[] = ['deleted_at IS NULL'];
-    const params: unknown[] = [];
     const col = (field: string): { column: string; type: string } => {
       const f = m.fields.find((x) => x.key === field);
       const c = m.table.columns.find((x) => x.field === field);
       if (!f || !c) throw new DomainError('VALIDATION_FAILED', `${m.object.key} has no field "${field}"`);
       return { column: c.column, type: f.type };
     };
+    const like = (v: unknown): string => `%${String(v).replace(/[\\%_]/g, (x) => `\\${x}`)}%`;
     for (const fl of q.filter ?? []) {
       const { column, type } = col(fl.field);
       const c = ident(column);
@@ -272,21 +277,36 @@ export class RecordRepository {
       }
       const value =
         type === 'money' && typeof fl.value === 'object' && fl.value !== null ? (fl.value as { amount?: unknown }).amount : fl.value;
-      if (fl.op === 'in') {
-        if (!Array.isArray(value)) throw new DomainError('VALIDATION_FAILED', `"in" needs a list for ${fl.field}`);
+      if (fl.op === 'in' || fl.op === 'notIn') {
+        if (!Array.isArray(value)) throw new DomainError('VALIDATION_FAILED', `"${fl.op}" needs a list for ${fl.field}`);
         params.push(value);
-        where.push(`${c} = ANY($${params.length})`);
+        // "Is none of" keeps records with no value, as people expect.
+        where.push(fl.op === 'in' ? `${c} = ANY($${params.length})` : `(${c} IS NULL OR NOT (${c} = ANY($${params.length})))`);
         continue;
       }
-      if (fl.op === 'contains') {
-        params.push(`%${String(value).replace(/[\\%_]/g, (x) => `\\${x}`)}%`);
-        where.push(type === 'multiSelect' ? `$${params.length} = ANY(${c})` : `${c} ILIKE $${params.length}`);
-        if (type === 'multiSelect') params[params.length - 1] = value;
+      if (fl.op === 'contains' || fl.op === 'notContains') {
+        const negate = fl.op === 'notContains';
+        if (type === 'multiSelect') {
+          params.push(value);
+          where.push(negate ? `NOT ($${params.length} = ANY(coalesce(${c}, '{}')))` : `$${params.length} = ANY(${c})`);
+        } else {
+          params.push(like(value));
+          where.push(negate ? `(${c} IS NULL OR ${c} NOT ILIKE $${params.length})` : `${c} ILIKE $${params.length}`);
+        }
         continue;
       }
       const op = { eq: '=', neq: '<>', gt: '>', gte: '>=', lt: '<', lte: '<=' }[fl.op];
       params.push(value);
-      where.push(`${c} ${op} $${params.length}`);
+      where.push(fl.op === 'neq' ? `(${c} IS NULL OR ${c} <> $${params.length})` : `${c} ${op} $${params.length}`);
+    }
+    const words = (q.search ?? '').trim().split(/\s+/).filter(Boolean).slice(0, 8);
+    if (words.length > 0) {
+      const columns = m.fields.filter((f) => SEARCHABLE.has(f.type)).map((f) => ident(col(f.key).column));
+      if (columns.length === 0) where.push('false');
+      for (const w of words) {
+        params.push(like(w));
+        where.push(`(${columns.map((c) => `${c} ILIKE $${params.length}`).join(' OR ')})`);
+      }
     }
     if (q.restrict) {
       const any: string[] = [];
@@ -303,6 +323,56 @@ export class RecordRepository {
       }
       where.push(any.length > 0 ? `(${any.join(' OR ')})` : 'false');
     }
+    return where;
+  }
+
+  /**
+   * How many records match, in total and per value of a field (for kanban columns and groups).
+   * Same filters, search and read restriction as `list`. Multi-value fields are not groupable.
+   */
+  async count(
+    ctx: RecordContext,
+    m: ObjectModel,
+    q: Pick<ListQuery, 'filter' | 'search' | 'restrict'> & { readonly groupBy?: string } = {},
+  ): Promise<{ total: number; groups?: { value: string | null; count: number }[] }> {
+    const params: unknown[] = [];
+    const where = this.conditions(m, q, params);
+    let group: string | undefined;
+    if (q.groupBy !== undefined) {
+      const f = m.fields.find((x) => x.key === q.groupBy);
+      const c = m.table.columns.find((x) => x.field === q.groupBy);
+      if (!f || !c) throw new DomainError('VALIDATION_FAILED', `${m.object.key} has no field "${q.groupBy}"`);
+      if (!['select', 'status', 'boolean', 'relation', 'text'].includes(f.type))
+        throw new DomainError('VALIDATION_FAILED', `Records cannot be grouped by a ${f.type} field`);
+      group = ident(c.column);
+    }
+    const table = this.table(ctx, m);
+    return this.db.withTenant(ctx.tenantId, async (c) => {
+      if (group === undefined) {
+        const r = await c.query<{ n: string }>(`SELECT count(*) AS n FROM ${table} WHERE ${where.join(' AND ')}`, params);
+        return { total: Number(r.rows[0]?.n ?? 0) };
+      }
+      const r = await c.query<{ v: unknown; n: string }>(
+        `SELECT ${group} AS v, count(*) AS n FROM ${table} WHERE ${where.join(' AND ')} GROUP BY ${group} ORDER BY 1 NULLS LAST`,
+        params,
+      );
+      const text = (v: unknown): string | null =>
+        v === null ? null : typeof v === 'string' ? v : typeof v === 'boolean' || typeof v === 'number' ? String(v) : JSON.stringify(v);
+      const groups = r.rows.map((row) => ({ value: text(row.v), count: Number(row.n) }));
+      return { total: groups.reduce((a, g) => a + g.count, 0), groups };
+    });
+  }
+
+  async list(ctx: RecordContext, m: ObjectModel, q: ListQuery = {}): Promise<{ records: RecordJson[]; next?: string }> {
+    const limit = Math.min(Math.max(q.limit ?? 50, 1), 500);
+    const params: unknown[] = [];
+    const where = this.conditions(m, q, params);
+    const col = (field: string): { column: string } => {
+      const c = m.table.columns.find((x) => x.field === field);
+      if (!c || !m.fields.some((f) => f.key === field))
+        throw new DomainError('VALIDATION_FAILED', `${m.object.key} has no field "${field}"`);
+      return { column: c.column };
+    };
     const order = [
       ...(q.sort ?? []).map((s) => `${ident(col(s.field).column)} ${s.direction === 'desc' ? 'DESC' : 'ASC'} NULLS LAST`),
       'created_at ASC',
