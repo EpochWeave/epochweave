@@ -75,6 +75,7 @@ export class RecordRepository {
     id: string,
     before: RecordJson | null,
     after: RecordJson | null,
+    transition?: { readonly field: string; readonly event: string; readonly from: string; readonly to: string },
   ): Promise<void> {
     const at = this.clock.now().toISOString();
     await c.query(
@@ -91,14 +92,22 @@ export class RecordRepository {
         after === null ? null : JSON.stringify(after.values),
       ],
     );
-    const type = { create: 'record.created', update: 'record.updated', delete: 'record.deleted' }[action];
+    const type = transition
+      ? 'record.transitioned'
+      : { create: 'record.created', update: 'record.updated', delete: 'record.deleted' }[action];
     await c.query('INSERT INTO ew.outbox (id, tenant_id, type, version, occurred_at, actor, payload) VALUES ($1,$2,$3,1,$4,$5,$6)', [
       uuidv7(),
       ctx.tenantId,
       type,
       at,
       JSON.stringify(ctx.actor),
-      JSON.stringify({ object: m.object.key, id, before: before?.values ?? null, after: after?.values ?? null }),
+      JSON.stringify({
+        object: m.object.key,
+        id,
+        before: before?.values ?? null,
+        after: after?.values ?? null,
+        ...(transition ? { transition } : {}),
+      }),
     ]);
   }
 
@@ -176,6 +185,42 @@ export class RecordRepository {
         return after;
       })
       .catch((e: unknown) => this.mapDbError(e));
+  }
+
+  /**
+   * Move a record along a status flow: set `field` from `from` to `to`, checking the version the
+   * caller decided on. The caller (the flow runtime) has already decided the move is allowed.
+   * Emits `record.transitioned` instead of `record.updated`.
+   */
+  async transition(
+    ctx: RecordContext,
+    m: ObjectModel,
+    id: string,
+    expectedVersion: number,
+    move: { readonly field: string; readonly event: string; readonly from: string; readonly to: string },
+  ): Promise<RecordJson> {
+    const col = m.table.columns.find((c) => c.field === move.field);
+    if (!col) throw new DomainError('VALIDATION_FAILED', `${m.object.key} has no field "${move.field}"`);
+    return this.db.withTenant(ctx.tenantId, async (c) => {
+      const beforeRow = (
+        await c.query<Record<string, unknown>>(`SELECT * FROM ${this.table(ctx, m)} WHERE id = $1 AND deleted_at IS NULL FOR UPDATE`, [id])
+      ).rows[0];
+      if (!beforeRow) throw new DomainError('NOT_FOUND', `${m.object.labelSingular} ${id} does not exist`);
+      if (Number(beforeRow['version']) !== expectedVersion || beforeRow[col.column] !== move.from)
+        throw new DomainError('VERSION_CONFLICT', `${m.object.labelSingular} was changed by someone else; reload and try again`, {
+          current: Number(beforeRow['version']),
+        });
+      const row = (
+        await c.query<Record<string, unknown>>(
+          `UPDATE ${this.table(ctx, m)} SET version = version + 1, updated_at = now(), updated_by = $2, ${ident(col.column)} = $3 WHERE id = $1 RETURNING *`,
+          [id, JSON.stringify(ctx.actor), move.to],
+        )
+      ).rows[0];
+      if (!row) throw new DomainError('INTERNAL', 'update returned no row');
+      const after = this.toJson(m, row);
+      await this.trail(c, ctx, m, 'update', id, this.toJson(m, beforeRow), after, move);
+      return after;
+    });
   }
 
   /** Soft delete: the row stays for audit and restore; it disappears from reads. */

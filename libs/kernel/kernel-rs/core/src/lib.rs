@@ -8,7 +8,8 @@
 //! Operations:
 //! - `abi.version` -> `{"abi": 3}`
 //! - `model.check` `{model}` -> `{valid, diagnostics, types}`
-//! - `model.evaluate` `{model, input, asOf?, trace?, maxSteps?}` -> `{outputs, trace?, steps}`
+//! - `model.evaluate` `{model, input, asOf?, trace?, maxSteps?, allChecks?}` -> `{outputs, trace?, steps, failedChecks?}`
+//!   (with `allChecks`, failed checks are listed instead of stopping the calculation)
 //! - `model.evaluateMany` `{model, inputs, asOf?, maxSteps?}` -> `{results: [{ok}|{error}]}`
 //! - `model.test` `{model}` -> `{passed, results: [{name, passed, error?, differences}]}`
 //! - `formula.evaluate` `{formula, variables: {name: {type, value}}, asOf?}` -> `{value, type}`
@@ -59,7 +60,12 @@ fn options(req: &Map<String, Json>) -> Result<Options, EngineError> {
         Some(Json::Number(n)) => n.as_u64().filter(|v| *v > 0 && *v <= DEFAULT_MAX_STEPS).ok_or_else(|| EngineError::bad_request(format!("maxSteps must be between 1 and {DEFAULT_MAX_STEPS}")))?,
         _ => return Err(EngineError::bad_request("maxSteps must be a number")),
     };
-    Ok(Options { as_of, trace: req.get("trace").and_then(Json::as_bool).unwrap_or(false), max_steps })
+    Ok(Options {
+        as_of,
+        trace: req.get("trace").and_then(Json::as_bool).unwrap_or(false),
+        max_steps,
+        all_checks: req.get("allChecks").and_then(Json::as_bool).unwrap_or(false),
+    })
 }
 
 fn types_of(m: &Model) -> Json {
@@ -81,7 +87,7 @@ fn run_tests(m: &Model) -> Json {
     let mut all = true;
     for ex in &m.examples {
         let mut r = json!({ "name": ex.name });
-        let opts = Options { as_of: ex.as_of.as_deref().and_then(|d| parse_date(d).ok()), trace: false, max_steps: DEFAULT_MAX_STEPS };
+        let opts = Options { as_of: ex.as_of.as_deref().and_then(|d| parse_date(d).ok()), trace: false, max_steps: DEFAULT_MAX_STEPS, all_checks: false };
         let outcome = evaluate(m, &ex.input, &opts);
         let passed = match (&outcome, &ex.error) {
             (Err(e), Some(want)) => {
@@ -156,6 +162,9 @@ fn dispatch(op: &str, input: &str) -> Json {
                     let mut ok = json!({ "outputs": o.outputs, "steps": o.steps });
                     if opts.trace {
                         ok["trace"] = Json::Array(o.trace);
+                    }
+                    if opts.all_checks {
+                        ok["failedChecks"] = Json::Array(o.failed_checks.iter().map(err_json).collect());
                     }
                     json!({ "ok": ok })
                 }

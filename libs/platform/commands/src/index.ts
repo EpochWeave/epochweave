@@ -7,4 +7,12 @@ export type { AnyCommand, CommandAccess, CommandContext, CommandDefinition, Comm
 export { CommandBus, CommandRegistry, parityIssues } from './application/command-bus';
 export type { CommandAudit } from './application/command-bus';
 export { recordCommands, metadataCommands, roleCommands, memberCommands, agentCommands } from './application/platform-commands';
-export type { RecordStore, MetadataPipeline, RoleStore, MemberDirectory, AgentDirectory } from './application/platform-commands';
+export type {
+  RecordStore,
+  RecordRulesPort,
+  StatusMove,
+  MetadataPipeline,
+  RoleStore,
+  MemberDirectory,
+  AgentDirectory,
+} from './application/platform-commands';

@@ -1,23 +1,39 @@
 import { describe, expect, it } from 'vitest';
 import type { FieldProps, ObjectProps } from '@ew/shared/contracts';
 import {
+  agentCommands,
   CommandRegistry,
+  memberCommands,
   metadataCommands,
   parityIssues,
   recordCommands,
+  roleCommands,
   type MetadataPipeline,
   type RecordStore,
+  type RoleStore,
 } from '@ew/platform/commands';
 import { desiredTables, type ObjectModel } from '@ew/platform/data';
 import { graphqlSdl, mcpTools, openApi } from '../../src';
 
 // Generation reads definitions only; handlers never run here.
 const unused = (): Promise<never> => Promise.reject(new Error('not used'));
-const repo: RecordStore = { create: unused, update: unused, delete: unused, get: unused, list: unused, history: unused };
+const repo: RecordStore = {
+  create: unused,
+  update: unused,
+  delete: unused,
+  get: unused,
+  list: unused,
+  history: unused,
+  transition: unused,
+};
+const roles: RoleStore = { roles: unused, defineRole: unused, removeRole: unused, flush: unused };
 const pipeline: MetadataPipeline = { check: unused, apply: unused, history: unused, rollback: unused };
 const registry = new CommandRegistry().register(
   ...recordCommands({ repo, models: () => Promise.resolve(new Map()) }),
   ...metadataCommands({ pipeline }),
+  ...roleCommands({ roles }),
+  ...memberCommands({ members: { members: unused, invite: unused, setRole: unused }, roles }),
+  ...agentCommands({ agents: { createAgent: unused, agents: unused, revokeAgent: unused }, roles }),
 );
 
 describe('API surfaces from one command registry', () => {

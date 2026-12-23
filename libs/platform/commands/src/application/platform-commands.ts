@@ -16,7 +16,26 @@ const filter = z.object({
 });
 
 /** Record commands work on any metadata-defined object of the workspace. */
-export type RecordStore = Pick<RecordRepository, 'create' | 'update' | 'delete' | 'get' | 'list' | 'history'>;
+export type RecordStore = Pick<RecordRepository, 'create' | 'update' | 'delete' | 'get' | 'list' | 'history' | 'transition'>;
+
+/** A status move the rules decided on. */
+export interface StatusMove {
+  readonly field: string;
+  readonly event: string;
+  readonly from: string;
+  readonly to: string;
+}
+
+/**
+ * Record rules of the workspace: status flows and validation models (implemented by
+ * @ew/runtime/flows and wired by the app). Without it, records have no rules beyond field types.
+ */
+export interface RecordRulesPort {
+  prepareCreate(ctx: CommandContext, m: ObjectModel, values: Record<string, unknown>): Promise<Record<string, unknown>>;
+  checkUpdate(ctx: CommandContext, m: ObjectModel, current: RecordJson, changes: Record<string, unknown>): Promise<void>;
+  options(ctx: CommandContext, m: ObjectModel, record: RecordJson): Promise<unknown[]>;
+  transition(ctx: CommandContext, m: ObjectModel, record: RecordJson, event: string, field?: string): Promise<StatusMove>;
+}
 export type MetadataPipeline = Pick<ChangePipeline, 'check' | 'apply' | 'history' | 'rollback'>;
 export type RoleStore = Pick<AccessControl, 'roles' | 'defineRole' | 'removeRole' | 'flush'>;
 export type MemberDirectory = Pick<IdentityService, 'members' | 'invite' | 'setRole'>;
@@ -25,6 +44,7 @@ export type AgentDirectory = Pick<IdentityService, 'createAgent' | 'agents' | 'r
 export function recordCommands(deps: {
   repo: RecordStore;
   models: (tenantId: string) => Promise<ReadonlyMap<string, ObjectModel>>;
+  rules?: RecordRulesPort;
 }): AnyCommand[] {
   const model = async (ctx: CommandContext, object: string): Promise<ObjectModel> => {
     const m = (await deps.models(ctx.tenantId)).get(object);
@@ -56,7 +76,8 @@ export function recordCommands(deps: {
       handler: async (ctx, i) => {
         const m = await model(ctx, i.object);
         await ctx.access.assertCanCreate(i.object);
-        return deps.repo.create(rc(ctx), m, i.values);
+        const values = deps.rules ? await deps.rules.prepareCreate(ctx, m, i.values) : i.values;
+        return deps.repo.create(rc(ctx), m, values);
       },
     }),
     defineCommand({
@@ -69,7 +90,8 @@ export function recordCommands(deps: {
       input: z.object({ object: objectKey, id: z.uuid(), version: z.number().int().min(1), values }),
       handler: async (ctx, i) => {
         const m = await model(ctx, i.object);
-        await load(ctx, m, i.id, 'update');
+        const current = await load(ctx, m, i.id, 'update');
+        await deps.rules?.checkUpdate(ctx, m, current, i.values);
         return deps.repo.update(rc(ctx), m, i.id, i.version, i.values);
       },
     }),
@@ -138,6 +160,52 @@ export function recordCommands(deps: {
         const m = await model(ctx, i.object);
         await load(ctx, m, i.id, 'read');
         return deps.repo.history(rc(ctx), m, i.id);
+      },
+    }),
+    defineCommand({
+      name: 'records.transitions',
+      title: 'Possible status changes',
+      description: 'The transitions out of a record’s current status, and whether you may make each (with reasons).',
+      requires: 'member',
+      readOnly: true,
+      surfaces: { ui: 'Record > Status menu', ai: true },
+      input: z.object({ object: objectKey, id: z.uuid() }),
+      handler: async (ctx, i) => {
+        const m = await model(ctx, i.object);
+        const r = await load(ctx, m, i.id, 'read');
+        if (!deps.rules) return [];
+        // Without edit rights nothing is possible, whatever the flow says.
+        const editable = await ctx.access.canRecord(i.object, ref(r), 'update');
+        const options = (await deps.rules.options(ctx, m, r)) as { allowed: boolean; reasons: string[] }[];
+        return editable ? options : options.map((o) => ({ ...o, allowed: false, reasons: ['You may not edit this record'] }));
+      },
+    }),
+    defineCommand({
+      name: 'records.transition',
+      title: 'Change status',
+      description: 'Move a record along its status flow with an event (e.g. "submit"); give the version you read.',
+      requires: 'member',
+      readOnly: false,
+      surfaces: { ui: 'Record > Status menu', ai: true },
+      input: z.object({
+        object: objectKey,
+        id: z.uuid(),
+        version: z.number().int().min(1),
+        event: z.string().min(1).max(60),
+        field: z.string().max(64).optional(),
+      }),
+      handler: async (ctx, i) => {
+        if (!deps.rules) throw new DomainError('NOT_FOUND', `${i.object} has no status flow`);
+        const m = await model(ctx, i.object);
+        const r = await load(ctx, m, i.id, 'update');
+        if (r.version !== i.version)
+          throw new DomainError(
+            'VERSION_CONFLICT',
+            `${m.object.labelSingular} was changed by someone else (now version ${r.version}); reload and try again`,
+            { current: r.version },
+          );
+        const move = await deps.rules.transition(ctx, m, r, i.event, i.field);
+        return deps.repo.transition(rc(ctx), m, i.id, i.version, move);
       },
     }),
     defineCommand({

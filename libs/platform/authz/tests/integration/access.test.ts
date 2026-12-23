@@ -145,6 +145,9 @@ describe('access control', () => {
     const asAgent = ac.for(tenant, { type: 'agent', id: agentId, onBehalfOf: viewer });
     expect(await asAgent.canCreate('custom.task')).toBe(false); // the viewer cannot
     expect(await asAgent.readScope('custom.task')).toEqual({ all: true });
+    expect(await ac.for(tenant, user(viewer)).holdsAnyRole(['viewer', 'approver'])).toBe(true);
+    expect(await asAgent.holdsAnyRole(['viewer'])).toBe(false); // the agent itself is an admin
+    expect(await asAgent.holdsAnyRole(['viewer', 'admin'])).toBe(true);
     const narrow = uuidv7();
     await ac.enqueueFor(tenant, [assignmentTuple(tenant, 'viewer', authzIds.agent(narrow))], []);
     const ownerAgent = ac.for(tenant, { type: 'agent', id: narrow, onBehalfOf: owner });

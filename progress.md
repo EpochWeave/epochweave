@@ -60,34 +60,37 @@ CI runs a Postgres service for the integration tests.
 - WP-09: identity no longer knows role names; roles, grants, sharing and agents live in
   `@ew/platform/authz` on OpenFGA v1.23.1 (bumped from 1.8.16 for idempotent writes).
 - The provenance allowlist is empty: the UUID helper was rewritten, not excused.
+- WP-13: status flows and record validation models (WP-11's write path). The engine reports every
+  failed check with `allChecks`; a bug where checks over a list no value used never ran is fixed.
 
 ## Done
 
-| Area                                   | What works                                                                                                                                         | Proof                                                    |
-| -------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------- |
-| WP-01 scaffold                         | Monorepo, strict TS 6, boundary tags, generators, licence gate (npm and Rust), CI, boundary and provenance checks                                  | `pnpm gates`, `pnpm check`                               |
-| WP-02 infra                            | Postgres 17, Valkey, OpenFGA, Restate, ClickHouse, PowerSync                                                                                       | `pnpm infra:up`                                          |
-| WP-04 identity (partial)               | See above; missing OIDC, password reset, MFA                                                                                                       | `platform-identity`                                      |
-| WP-05 layering (partial)               | Layer resolution, ownership, element merge, three-way upgrade merge                                                                                | `platform-layering`                                      |
-| WP-06 change pipeline (partial)        | Apply plans and runs storage changes with metadata; missing sandbox copies                                                                         | `platform-change-pipeline`                               |
-| WP-07 tenancy + data (partial)         | See above; missing restore, keyset paging for huge tables                                                                                          | `platform-tenancy`, `platform-data`                      |
-| WP-08 commands + API                   | REST, GraphQL, MCP and OpenAPI over one command bus (`apps/api`); event relay worker (`apps/worker`)                                               | `platform-commands`, `platform-api-gen`, `api`, `worker` |
-| WP-09 access control                   | Roles as data (per-object read/create/update/delete, all or own), record sharing, agents limited to their person, OpenFGA via an outbox (ADR 0010) | `platform-authz` (real OpenFGA), `api`                   |
-| WP-10 events                           | See above                                                                                                                                          | `platform-events`                                        |
-| WP-11 models in the platform (partial) | `model` components, element-level layering, `ctx.models`                                                                                           | `runtime-module-host`, `module-fixture-calc-extension`   |
-| WP-12 logic engine                     | Typed formula language, calculation models, exact numbers, trace, limits, WebAssembly                                                              | `kernel-rs`, `kernel-ts`, `pnpm check:kernel-purity`     |
-| WP-16 module system (partial)          | Install planner, validation, tiers, dev registry, `@ew/sdk/testing`, registry adapter for the pipeline                                             | `runtime-module-host`, `sdk`                             |
+| Area                                   | What works                                                                                                                                                 | Proof                                                    |
+| -------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------- |
+| WP-01 scaffold                         | Monorepo, strict TS 6, boundary tags, generators, licence gate (npm and Rust), CI, boundary and provenance checks                                          | `pnpm gates`, `pnpm check`                               |
+| WP-02 infra                            | Postgres 17, Valkey, OpenFGA, Restate, ClickHouse, PowerSync                                                                                               | `pnpm infra:up`                                          |
+| WP-04 identity (partial)               | See above; missing OIDC, password reset, MFA                                                                                                               | `platform-identity`                                      |
+| WP-05 layering (partial)               | Layer resolution, ownership, element merge, three-way upgrade merge                                                                                        | `platform-layering`                                      |
+| WP-06 change pipeline (partial)        | Apply plans and runs storage changes with metadata; missing sandbox copies                                                                                 | `platform-change-pipeline`                               |
+| WP-07 tenancy + data (partial)         | See above; missing restore, keyset paging for huge tables                                                                                                  | `platform-tenancy`, `platform-data`                      |
+| WP-08 commands + API                   | REST, GraphQL, MCP and OpenAPI over one command bus (`apps/api`); event relay worker (`apps/worker`)                                                       | `platform-commands`, `platform-api-gen`, `api`, `worker` |
+| WP-09 access control                   | Roles as data (per-object read/create/update/delete, all or own), record sharing, agents limited to their person, OpenFGA via an outbox (ADR 0010)         | `platform-authz` (real OpenFGA), `api`                   |
+| WP-13 status flows                     | Flows as data on status fields, guards and save/transition rules from validation models, role-limited transitions, `record.transitioned` events (ADR 0011) | `runtime-flows`, `api`                                   |
+| WP-10 events                           | See above                                                                                                                                                  | `platform-events`                                        |
+| WP-11 models in the platform (partial) | `model` components, element-level layering, `ctx.models`                                                                                                   | `runtime-module-host`, `module-fixture-calc-extension`   |
+| WP-12 logic engine                     | Typed formula language, calculation models, exact numbers, trace, limits, WebAssembly                                                                      | `kernel-rs`, `kernel-ts`, `pnpm check:kernel-purity`     |
+| WP-16 module system (partial)          | Install planner, validation, tiers, dev registry, `@ew/sdk/testing`, registry adapter for the pipeline                                                     | `runtime-module-host`, `sdk`                             |
 
 ## Pending human review
 
-- ADRs 0001 to 0004, 0008 and 0010 (0009 approved by the owner).
+- ADRs 0001 to 0004, 0008, 0010 and 0011 (0009 approved by the owner).
 - Security-sensitive packages (permissions, isolation): WP-04, WP-07, WP-08, WP-09 are `review: pending`.
 - WP-03 stays deferred until a lawyer reviews the clean-room process.
 
 ## Next (in order)
 
-1. WP-13 status flows (XState, guards from validation models), WP-14 workflows (Restate) in the
-   worker, WP-15 Wasm host.
+1. WP-14 workflows (Restate) in the worker, reacting to record events including transitions;
+   WP-15 Wasm host.
 2. WP-23/24 design system and web app (layer-aware editors, role editor, model editor with
    diagnostics and trace), WP-26 AI composer on top of the commands.
 3. Access follow-ups: teams commands (the model has teams), field-level permissions, removing

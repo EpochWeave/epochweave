@@ -75,8 +75,6 @@ export const objectPropsSchema = z.object({
   description: z.string().max(500).optional(),
   icon: z.string().max(40).optional(),
   titleField: identSchema.optional(),
-  /** Status flow component id attached to this object's `status` field. */
-  flow: z.string().optional(),
   hidden: z.boolean().optional(),
   /** true for typed tables owned by an official module's SQL migrations (no generated DDL). */
   managedStorage: z.boolean().optional(),
@@ -157,26 +155,45 @@ export const modelPropsSchema = z.object({
 });
 export type ModelProps = z.infer<typeof modelPropsSchema>;
 
-/** XState-compatible statechart, stored as data. */
+const flowKeySchema = z.string().regex(/^[a-zA-Z][a-zA-Z0-9_]{0,59}$/, 'Use letters, digits and _ (start with a letter)');
+
+/**
+ * A status flow: the states a record moves through and the transitions between them, as data.
+ * The shape is a subset of an XState machine config (initial, states, on, target, guard), so XState
+ * tooling can read and draw it; the platform runs it itself (see @ew/runtime/flows).
+ * The record's state lives in `field`, a field of type "status" on `object`. People and agents
+ * change it only through transitions.
+ */
 export const flowPropsSchema = z.object({
   object: objectKeySchema,
+  /** The status field holding the state (default "status"). */
+  field: identSchema.default('status'),
   name: z.string().min(1).max(120),
-  initial: z.string().min(1),
+  description: z.string().max(2000).optional(),
+  initial: flowKeySchema,
   states: z.record(
-    z.string(),
+    flowKeySchema,
     z.object({
-      label: z.string().optional(),
+      label: z.string().max(120).optional(),
+      color: z.string().max(20).optional(),
+      /** A final state has no way out. */
       type: z.enum(['final']).optional(),
       on: z
         .record(
-          z.string(),
+          flowKeySchema,
           z.object({
-            target: z.string(),
-            /** Model component id (purpose validation) whose checks must hold for the transition. */
+            target: flowKeySchema,
+            label: z.string().max(120).optional(),
+            /** Validation model (component id) whose checks must hold on the record for this transition. */
             guard: z.string().optional(),
-            /** Permission relation required on the record (OpenFGA), default "editor". */
-            permission: z.string().optional(),
-            label: z.string().optional(),
+            /**
+             * Workspace roles allowed to make this transition, besides needing edit rights on the
+             * record. Omitted: anyone who may edit the record.
+             */
+            roles: z
+              .array(z.string().regex(/^[a-z][a-z0-9_]{1,39}$/))
+              .max(50)
+              .optional(),
           }),
         )
         .optional(),

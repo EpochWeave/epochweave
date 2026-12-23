@@ -84,6 +84,38 @@ fn currencies_never_mix() {
 }
 
 #[test]
+fn all_checks_lists_every_failure_and_keeps_outputs() {
+    let model = json!({
+        "inputs": { "lines": { "list": { "record": { "q": "number" } } }, "limit": "number" },
+        "elements": [
+            { "kind": "value", "name": "total", "formula": "SUM(lines, l => l.q)" },
+            { "kind": "check", "name": "underLimit", "formula": "total <= limit", "message": "over the limit" },
+            { "kind": "check", "name": "positive", "collection": "lines", "formula": "q > 0", "message": "quantities must be positive" }
+        ]
+    });
+    let input = json!({ "lines": [{ "q": "5" }, { "q": "-1" }, { "q": "0" }], "limit": "1" });
+    let stop = call("model.evaluate", &json!({ "model": model, "input": input }));
+    assert_eq!(stop["error"]["code"], json!("CHECK_FAILED"));
+    let all = call("model.evaluate", &json!({ "model": model, "input": input, "allChecks": true }));
+    assert_eq!(all["ok"]["outputs"]["total"], json!("4"));
+    assert_eq!(
+        all["ok"]["failedChecks"],
+        json!([
+            { "code": "CHECK_FAILED", "message": "over the limit", "element": "underLimit" },
+            { "code": "CHECK_FAILED", "message": "quantities must be positive", "element": "positive", "item": 1 },
+            { "code": "CHECK_FAILED", "message": "quantities must be positive", "element": "positive", "item": 2 }
+        ])
+    );
+    // Regression: a check over a list that no value uses still runs.
+    let only_check = json!({ "inputs": { "lines": { "list": { "record": { "q": "number" } } } }, "elements": [
+        { "kind": "check", "name": "positive", "collection": "lines", "formula": "q > 0" } ] });
+    let out = call("model.evaluate", &json!({ "model": only_check, "input": { "lines": [{ "q": "1" }, { "q": "-2" }] } }));
+    assert_eq!(out["error"]["item"], json!(1), "{out}");
+    let fine = call("model.evaluate", &json!({ "model": model, "input": { "lines": [{ "q": "1" }], "limit": "9" }, "allChecks": true }));
+    assert_eq!(fine["ok"]["failedChecks"], json!([]));
+}
+
+#[test]
 fn trace_explains_every_value() {
     let model = json!({ "inputs": { "lines": { "list": { "record": { "q": "number" } } } }, "elements": [
         { "kind": "value", "name": "double", "collection": "lines", "formula": "q * 2" },

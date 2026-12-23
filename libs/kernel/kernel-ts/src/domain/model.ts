@@ -99,6 +99,8 @@ export interface EvaluateOptions {
   trace?: boolean;
   /** Step budget; the calculation stops with a LIMIT error beyond it. */
   maxSteps?: number;
+  /** List every failed check in `failedChecks` (and keep the outputs) instead of stopping at the first. */
+  allChecks?: boolean;
 }
 
 export type EngineErrorCode = 'BAD_REQUEST' | 'INVALID_MODEL' | 'INVALID_INPUT' | 'EVALUATION' | 'CHECK_FAILED' | 'LIMIT' | 'INTERNAL';
@@ -125,6 +127,8 @@ export interface Evaluation {
   outputs: Record<string, ValueJson>;
   steps: number;
   trace?: TraceEntry[];
+  /** Present when evaluated with `allChecks`. */
+  failedChecks?: Diagnostic[];
 }
 
 export interface CheckResult {

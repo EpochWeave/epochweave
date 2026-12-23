@@ -10,6 +10,7 @@ import {
   metadataCommands,
   recordCommands,
   roleCommands,
+  type RecordRulesPort,
 } from '@ew/platform/commands';
 import { metadataStorage, objectModels, RecordRepository, type ObjectModel } from '@ew/platform/data';
 import { graphqlPlan, mcpTools, openApi, type GraphqlPlan, type McpTool } from '@ew/platform/api-gen';
@@ -17,6 +18,7 @@ import { IDENTITY_MIGRATIONS, IdentityService } from '@ew/platform/identity';
 import { EVENTS_MIGRATIONS } from '@ew/platform/events';
 import { resolveLayers } from '@ew/platform/layering';
 import { PLATFORM_MIGRATIONS, TenantDatabase } from '@ew/platform/tenancy';
+import { RecordRules } from '@ew/runtime/flows';
 import { DirectoryModuleSource, registryModuleLayers } from '@ew/runtime/module-host';
 import { createNodeEngine, type Engine } from '@ew/kernel';
 import { systemClock, type Clock } from '@ew/shared/utils';
@@ -24,6 +26,8 @@ import { systemClock, type Clock } from '@ew/shared/utils';
 export interface WorkspaceView {
   readonly version: number;
   readonly models: ReadonlyMap<string, ObjectModel>;
+  /** Status flows and validation models of this metadata version. */
+  readonly rules: RecordRules;
   readonly graphql: GraphqlPlan & { readonly schema: GraphQLSchema };
 }
 
@@ -76,15 +80,34 @@ export async function createPlatform(params: PlatformParams): Promise<Platform> 
       ...(await Promise.all(planned.map((m) => modules.layer(m)))),
       { id: 'tenant', kind: 'tenant', entries: [...meta.tenantEntries] },
     ];
-    const models = objectModels(resolveLayers(layers).components);
+    const { components } = resolveLayers(layers);
+    const models = objectModels(components);
     const plan = graphqlPlan(models);
-    const view: WorkspaceView = { version: meta.version, models, graphql: { ...plan, schema: buildSchema(plan.sdl) } };
+    const view: WorkspaceView = {
+      version: meta.version,
+      models,
+      rules: new RecordRules(components, engine, clock),
+      graphql: { ...plan, schema: buildSchema(plan.sdl) },
+    };
     cache.set(tenantId, view);
     return view;
   }
 
+  // The workspace's flows and validation models, for the record commands.
+  const rulesOf = async (tenantId: string): Promise<RecordRules> => (await workspace(tenantId)).rules;
+  const rulesPort: RecordRulesPort = {
+    prepareCreate: async (ctx, m, values) => (await rulesOf(ctx.tenantId)).prepareCreate(m.object.key, m.fields, values),
+    checkUpdate: async (ctx, m, current, changes) => {
+      (await rulesOf(ctx.tenantId)).checkUpdate(m.object.key, m.fields, current.values, changes);
+    },
+    options: async (ctx, m, r) =>
+      (await rulesOf(ctx.tenantId)).options(m.object.key, m.fields, r.values, (roles) => ctx.access.holdsAnyRole(roles)),
+    transition: async (ctx, m, r, event, field) =>
+      (await rulesOf(ctx.tenantId)).transition(m.object.key, m.fields, r.values, event, (roles) => ctx.access.holdsAnyRole(roles), field),
+  };
+
   const registry = new CommandRegistry().register(
-    ...recordCommands({ repo, models: async (tenantId) => (await workspace(tenantId)).models }),
+    ...recordCommands({ repo, models: async (tenantId) => (await workspace(tenantId)).models, rules: rulesPort }),
     ...metadataCommands({ pipeline }),
     ...roleCommands({ roles: access }),
     ...memberCommands({ members: identity, roles: access }),

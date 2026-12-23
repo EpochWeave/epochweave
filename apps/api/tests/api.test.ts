@@ -49,7 +49,7 @@ beforeAll(async () => {
       storeName: `ew-api-test-${randomBytes(6).toString('hex')}`,
     },
   });
-  app = await createApp(platform, { AUTH_RATE_LIMIT: 5 }, () => undefined);
+  app = await createApp(platform, { AUTH_RATE_LIMIT: 100 }, () => undefined);
   const r = await call('POST', '/v1/auth/sign-up', {
     email: 'owner@api.test',
     password: PASS,
@@ -187,8 +187,14 @@ describe('API', () => {
       (await call('POST', ws('commands/records.create'), { object: 'custom.task', values: { title: 'x' } }, vtoken)).json['code'],
     ).toBe('FORBIDDEN');
     expect(
-      (await call('POST', ws('commands/metadata.apply'), { expectedVersion: 1, changeSet: { title: 'x', source: 'ui', ops: [] } }, vtoken))
-        .json['code'],
+      (
+        await call(
+          'POST',
+          ws('commands/metadata.apply'),
+          { expectedVersion: 1, changeSet: { title: 'x', source: 'user', ops: [] } },
+          vtoken,
+        )
+      ).json['code'],
     ).toBe('FORBIDDEN');
 
     const defined = await call(
@@ -300,10 +306,195 @@ describe('API', () => {
     expect((await mcp(4, 'ping')).status).toBe(401);
   });
 
+  it('status flows: defined as metadata, guarded by models, limited to roles, changed only by transitions', async () => {
+    const def = (id: string, type: string, props: Record<string, unknown>) => ({
+      op: 'upsertEntry',
+      entry: { op: 'define', id, type, props },
+    });
+    const field = (key: string, type: string) =>
+      def(`field:custom.request.${key}`, 'field', { object: 'custom.request', key, type, label: key });
+    const history = (await call('POST', ws('commands/metadata.history'), {}, owner.token)).json['result'] as { version: number }[];
+    const current = Math.max(0, ...history.map((h) => h.version));
+    const apply = await call(
+      'POST',
+      ws('commands/metadata.apply'),
+      {
+        expectedVersion: current,
+        changeSet: {
+          title: 'Purchase requests',
+          source: 'ai',
+          ops: [
+            def('object:custom.request', 'object', { key: 'custom.request', labelSingular: 'Request', labelPlural: 'Requests' }),
+            field('title', 'text'),
+            field('reason', 'longText'),
+            field('amount', 'money'),
+            field('status', 'status'),
+            def('model:custom.requestReady', 'model', {
+              name: 'Ready to submit',
+              object: 'custom.request',
+              purpose: 'validation',
+              on: 'manual',
+              elements: [
+                { id: 'i', kind: 'input', name: 'reason', type: 'text' },
+                { id: 'c', kind: 'check', name: 'hasReason', formula: 'NOT ISBLANK(reason)', message: 'Say why you need it' },
+              ],
+            }),
+            def('model:custom.requestSave', 'model', {
+              name: 'Request rules',
+              object: 'custom.request',
+              purpose: 'validation',
+              on: 'save',
+              elements: [
+                { id: 'i', kind: 'input', name: 'amount', type: 'money' },
+                {
+                  id: 'c',
+                  kind: 'check',
+                  name: 'positive',
+                  formula: 'ISBLANK(amount) OR amount > MONEY(0, CURRENCY(amount))',
+                  message: 'The amount must be positive',
+                },
+              ],
+            }),
+            def('flow:custom.request', 'flow', {
+              object: 'custom.request',
+              name: 'Approval',
+              initial: 'draft',
+              states: {
+                draft: { on: { submit: { target: 'submitted', guard: 'model:custom.requestReady' } } },
+                submitted: { on: { approve: { target: 'approved', roles: ['approver'] } } },
+                approved: { type: 'final' },
+              },
+            }),
+          ],
+        },
+      },
+      owner.token,
+    );
+    expect(apply.json).toMatchObject({ result: {} });
+
+    // A broken flow never reaches the workspace.
+    const broken = await call(
+      'POST',
+      ws('commands/metadata.check'),
+      {
+        changeSet: {
+          title: 'x',
+          source: 'user',
+          ops: [
+            def('flow:custom.request', 'flow', {
+              object: 'custom.request',
+              field: 'title',
+              name: 'Bad',
+              initial: 'nope',
+              states: { a: { on: { go: { target: 'b' } } } },
+            }),
+          ],
+        },
+      },
+      owner.token,
+    );
+    expect((broken.json['result'] as { issues: { code: string }[] }).issues.map((i) => i.code)).toEqual(
+      expect.arrayContaining(['FLOW_INVALID']),
+    );
+
+    expect(
+      (
+        await call(
+          'POST',
+          ws('commands/records.create'),
+          { object: 'custom.request', values: { title: 'Bad', amount: { amount: '-1', currency: 'KES' } } },
+          owner.token,
+        )
+      ).json['code'],
+    ).toBe('VALIDATION_FAILED');
+    const created = await call(
+      'POST',
+      ws('commands/records.create'),
+      { object: 'custom.request', values: { title: 'Chairs', amount: { amount: '300', currency: 'KES' } } },
+      owner.token,
+    );
+    const rec = created.json['result'] as { id: string; version: number; values: { status: string } };
+    expect(rec.values.status).toBe('draft');
+    expect(
+      (
+        await call(
+          'POST',
+          ws('commands/records.update'),
+          { object: 'custom.request', id: rec.id, version: 1, values: { status: 'approved' } },
+          owner.token,
+        )
+      ).json['code'],
+    ).toBe('VALIDATION_FAILED');
+
+    const options = await call('POST', ws('commands/records.transitions'), { object: 'custom.request', id: rec.id }, owner.token);
+    expect(options.json['result']).toEqual([
+      { field: 'status', event: 'submit', from: 'draft', to: 'submitted', allowed: false, reasons: ['Say why you need it'] },
+    ]);
+    await call(
+      'POST',
+      ws('commands/records.update'),
+      { object: 'custom.request', id: rec.id, version: 1, values: { reason: 'The team grew' } },
+      owner.token,
+    );
+    const submitted = await call(
+      'POST',
+      ws('commands/records.transition'),
+      { object: 'custom.request', id: rec.id, version: 2, event: 'submit' },
+      owner.token,
+    );
+    expect((submitted.json['result'] as { values: { status: string } }).values.status).toBe('submitted');
+    expect(
+      (
+        await call(
+          'POST',
+          ws('commands/records.transition'),
+          { object: 'custom.request', id: rec.id, version: 3, event: 'approve' },
+          owner.token,
+        )
+      ).json['code'],
+    ).toBe('FORBIDDEN');
+
+    await call(
+      'POST',
+      ws('commands/roles.define'),
+      { role: { key: 'approver', label: 'Approver', grants: { objects: { '*': { read: 'all', update: 'all' } } } } },
+      owner.token,
+    );
+    const inv = await call('POST', ws('commands/members.invite'), { email: 'approver@api.test', role: 'approver' }, owner.token);
+    const ap = await call('POST', '/v1/auth/sign-up', { email: 'approver@api.test', password: PASS, displayName: 'A', workspaceName: 'A' });
+    const atoken = String(ap.json['token']);
+    await call('POST', '/v1/auth/invitations/accept', { token: (inv.json['result'] as { token: string }).token }, atoken);
+    const approved = await call(
+      'POST',
+      ws('commands/records.transition'),
+      { object: 'custom.request', id: rec.id, version: 3, event: 'approve' },
+      atoken,
+    );
+    expect((approved.json['result'] as { values: { status: string } }).values.status).toBe('approved');
+    expect(
+      (await call('POST', ws('commands/records.transitions'), { object: 'custom.request', id: rec.id }, atoken)).json['result'],
+    ).toEqual([]);
+
+    const events = await platform.db.owner.query<{ payload: { transition: unknown } }>(
+      "SELECT payload FROM ew.outbox WHERE type = 'record.transitioned' ORDER BY occurred_at",
+    );
+    expect(events.rows.map((r) => r.payload.transition)).toEqual([
+      { field: 'status', event: 'submit', from: 'draft', to: 'submitted' },
+      { field: 'status', event: 'approve', from: 'submitted', to: 'approved' },
+    ]);
+  });
+
   it('rate-limits repeated sign-in attempts', async () => {
+    const strict = await createApp(platform, { AUTH_RATE_LIMIT: 5 }, () => undefined);
     const statuses: number[] = [];
-    for (let i = 0; i < 7; i++)
-      statuses.push((await call('POST', '/v1/auth/sign-in', { email: 'owner@api.test', password: 'wrong wrong wrong' })).status);
+    for (let i = 0; i < 7; i++) {
+      const res = await strict
+        .getHttpAdapter()
+        .getInstance()
+        .inject({ method: 'POST', url: '/v1/auth/sign-in', payload: { email: 'owner@api.test', password: 'wrong wrong wrong' } });
+      statuses.push(res.statusCode);
+    }
+    await strict.close();
     expect(statuses.slice(0, 5)).toEqual([401, 401, 401, 401, 401]);
     expect(statuses[6]).toBe(429);
   });

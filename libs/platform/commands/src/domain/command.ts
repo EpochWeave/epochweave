@@ -16,6 +16,7 @@ export type CommandAccess = Pick<
   | 'unshare'
   | 'shares'
   | 'holdsRole'
+  | 'holdsAnyRole'
 >;
 
 export interface CommandContext {

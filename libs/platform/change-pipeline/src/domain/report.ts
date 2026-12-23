@@ -16,7 +16,9 @@ export type IssueCode =
   | 'UPGRADE_NOTICE'
   | 'DESTRUCTIVE'
   | 'ORPHANED_CUSTOMIZATION'
-  | 'STORAGE_BLOCKED';
+  | 'STORAGE_BLOCKED'
+  | 'FLOW_INVALID'
+  | 'FLOW_UNREACHABLE';
 
 export interface Issue {
   readonly severity: IssueSeverity;

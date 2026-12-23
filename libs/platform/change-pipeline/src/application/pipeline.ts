@@ -2,7 +2,15 @@ import { changeSetInputSchema, modelPropsSchema, type Actor, type ChangeSetInput
 import { conflictKey, mergeUpgrade, resolveLayers, type ResolvedComponent } from '@ew/platform/layering';
 import { EngineError, type Engine, type ModelDefinition, type ModelElement } from '@ew/kernel';
 import { DomainError, stableStringify, type Clock } from '@ew/shared/utils';
-import { destructiveChanges, diffComponents, propsIssues, referenceIssues, resolutionIssues } from '../domain/checks';
+import {
+  destructiveChanges,
+  diffComponents,
+  flowIssues,
+  propsIssues,
+  recordModelIssues,
+  referenceIssues,
+  resolutionIssues,
+} from '../domain/checks';
 import type { ChangeReport, Issue, ModelCheck } from '../domain/report';
 import { removeEntry, upsertEntry } from '../domain/tenant-layer';
 import type { MetadataStore, MetadataVersion, ModuleLayers, PlannedModule, StoragePort, WorkspaceMetadata } from './ports';
@@ -288,7 +296,13 @@ export class ChangePipeline {
     const before = await this.build(current.requested, current.tenantEntries, new Set()).catch(() => undefined);
     const beforeComponents = before?.components ?? new Map<string, ResolvedComponent>();
     const diff = diffComponents(beforeComponents, candidate.components);
-    const issues: Issue[] = [...candidate.issues, ...propsIssues(candidate.components), ...referenceIssues(candidate.components)];
+    const issues: Issue[] = [
+      ...candidate.issues,
+      ...propsIssues(candidate.components),
+      ...referenceIssues(candidate.components),
+      ...flowIssues(candidate.components),
+      ...recordModelIssues(candidate.components),
+    ];
     const models: ModelCheck[] = [];
     const changed = new Set([...changedIds, ...diff.map((d) => d.componentId)]);
     for (const c of candidate.components.values()) {

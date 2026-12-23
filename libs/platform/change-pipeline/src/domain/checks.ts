@@ -1,4 +1,4 @@
-import { PROPS_SCHEMA_BY_TYPE, type ComponentType } from '@ew/shared/contracts';
+import { flowPropsSchema, PROPS_SCHEMA_BY_TYPE } from '@ew/shared/contracts';
 import type { ResolvedComponent, ResolutionIssue } from '@ew/platform/layering';
 import { stableStringify } from '@ew/shared/utils';
 import type { ComponentChange, Issue } from './report';
@@ -73,11 +73,10 @@ function str(v: unknown): string | undefined {
   return typeof v === 'string' ? v : undefined;
 }
 
-/** Cross-component references: fields and views point at objects and fields, flows at models. */
+/** Cross-component references: fields and views point at objects and fields. */
 export function referenceIssues(components: Components): Issue[] {
   const out: Issue[] = [];
   const has = (id: string): boolean => components.has(id);
-  const typeOf = (id: string): ComponentType | undefined => components.get(id)?.type;
   const broken = (componentId: string, message: string): void => {
     out.push({ severity: 'error', code: 'BROKEN_REFERENCE', componentId, message });
   };
@@ -102,23 +101,6 @@ export function referenceIssues(components: Components): Issue[] {
           broken(c.id, `${c.id} shows field "${field}", which ${object} does not have`);
       }
     }
-    if (c.type === 'object') {
-      const flow = str(p['flow']);
-      if (flow !== undefined && typeOf(flow) !== 'flow') broken(c.id, `${c.id} uses status flow "${flow}", which does not exist`);
-    }
-    if (c.type === 'flow' && typeof p['states'] === 'object' && p['states'] !== null) {
-      for (const [state, def] of Object.entries(p['states'] as Record<string, unknown>)) {
-        const on = typeof def === 'object' && def !== null ? (def as Record<string, unknown>)['on'] : undefined;
-        if (typeof on !== 'object' || on === null) continue;
-        for (const [event, t] of Object.entries(on as Record<string, unknown>)) {
-          const guard = typeof t === 'object' && t !== null ? str((t as Record<string, unknown>)['guard']) : undefined;
-          if (guard === undefined) continue;
-          const g = components.get(guard);
-          if (g?.type !== 'model') broken(c.id, `${c.id}: transition ${state} -> ${event} is guarded by "${guard}", which is not a model`);
-          else if (g.props['purpose'] !== 'validation') broken(c.id, `${c.id}: guard "${guard}" must be a validation model`);
-        }
-      }
-    }
   }
   return out;
 }
@@ -140,4 +122,132 @@ export function diffComponents(before: Components, after: Components): Component
 /** Removing an object or a field loses the data stored in it. */
 export function destructiveChanges(diff: readonly ComponentChange[]): string[] {
   return diff.filter((d) => d.change === 'removed' && (d.type === 'object' || d.type === 'field')).map((d) => d.componentId);
+}
+
+/** The engine type a model input needs to read a field of each type; json fields cannot be inputs. */
+const INPUT_TYPE: Readonly<Record<string, unknown>> = {
+  text: 'text',
+  longText: 'text',
+  email: 'text',
+  phone: 'text',
+  url: 'text',
+  select: 'text',
+  status: 'text',
+  relation: 'text',
+  datetime: 'text',
+  integer: 'number',
+  decimal: 'number',
+  money: 'money',
+  boolean: 'bool',
+  date: 'date',
+  multiSelect: { list: 'text' },
+};
+
+function fieldsOf(components: Components, object: string): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const c of components.values()) {
+    if (c.type === 'field' && c.props['object'] === object && typeof c.props['key'] === 'string' && typeof c.props['type'] === 'string')
+      out.set(c.props['key'], c.props['type']);
+  }
+  return out;
+}
+
+/**
+ * Status flows: the field exists and is a status field, every state is reachable by name, final
+ * states have no way out, guards are validation models of the same object, one flow per field.
+ */
+export function flowIssues(components: Components): Issue[] {
+  const out: Issue[] = [];
+  const err = (componentId: string, message: string, code: Issue['code'] = 'FLOW_INVALID'): void => {
+    out.push({ severity: 'error', code, componentId, message });
+  };
+  const seen = new Map<string, string>();
+  for (const c of components.values()) {
+    if (c.type !== 'flow') continue;
+    const parsed = flowPropsSchema.safeParse(c.props);
+    if (!parsed.success) continue; // propsIssues reports it
+    const f = parsed.data;
+    const where = `${f.object}.${f.field}`;
+    const other = seen.get(where);
+    if (other !== undefined) err(c.id, `${c.id} and ${other} both drive ${where}; a field has one flow`);
+    seen.set(where, c.id);
+    const type = fieldsOf(components, f.object).get(f.field);
+    if (type === undefined) err(c.id, `${c.id} drives field "${f.field}", which ${f.object} does not have`, 'BROKEN_REFERENCE');
+    else if (type !== 'status') err(c.id, `${c.id} drives "${f.field}", a ${type} field; use a field of type status`);
+    const states = new Set(Object.keys(f.states));
+    if (!states.has(f.initial)) err(c.id, `${c.id}: the initial state "${f.initial}" is not one of its states`);
+    for (const [name, st] of Object.entries(f.states)) {
+      const on = Object.entries(st.on ?? {});
+      if (st.type === 'final' && on.length > 0) err(c.id, `${c.id}: "${name}" is final but has transitions`);
+      for (const [event, t] of on) {
+        if (!states.has(t.target)) err(c.id, `${c.id}: ${name} --${event}--> "${t.target}", which is not a state`);
+        if (t.guard === undefined) continue;
+        const g = components.get(t.guard);
+        if (g?.type !== 'model')
+          err(c.id, `${c.id}: ${name} --${event}--> is guarded by "${t.guard}", which is not a model`, 'BROKEN_REFERENCE');
+        else if (g.props['purpose'] !== 'validation') err(c.id, `${c.id}: guard "${t.guard}" must be a validation model`);
+        else if (g.props['object'] !== f.object) err(c.id, `${c.id}: guard "${t.guard}" must belong to ${f.object}`);
+      }
+    }
+    // States nobody can reach are almost always a mistake.
+    const reached = new Set([f.initial]);
+    const queue = [f.initial];
+    while (queue.length > 0) {
+      const s = queue.pop() ?? '';
+      for (const t of Object.values(f.states[s]?.on ?? {})) {
+        if (!reached.has(t.target)) {
+          reached.add(t.target);
+          queue.push(t.target);
+        }
+      }
+    }
+    for (const s of states) {
+      if (!reached.has(s))
+        out.push({
+          severity: 'warning',
+          code: 'FLOW_UNREACHABLE',
+          componentId: c.id,
+          message: `${c.id}: state "${s}" cannot be reached from "${f.initial}"`,
+        });
+    }
+  }
+  return out;
+}
+
+/**
+ * Models that run on records (validation and routing models of an object) read the record's
+ * fields as inputs: every input must be a field of the object with a matching type.
+ */
+export function recordModelIssues(components: Components): Issue[] {
+  const out: Issue[] = [];
+  for (const c of components.values()) {
+    if (c.type !== 'model') continue;
+    const object = str(c.props['object']);
+    const purpose = c.props['purpose'];
+    if (object === undefined || (purpose !== 'validation' && purpose !== 'routing')) continue;
+    const fields = fieldsOf(components, object);
+    const elements = Array.isArray(c.props['elements']) ? (c.props['elements'] as Record<string, unknown>[]) : [];
+    for (const el of elements) {
+      if (el['kind'] !== 'input' || typeof el['name'] !== 'string') continue;
+      const type = fields.get(el['name']);
+      const need = type !== undefined ? INPUT_TYPE[type] : undefined;
+      if (type === undefined)
+        out.push({
+          severity: 'error',
+          code: 'BROKEN_REFERENCE',
+          componentId: c.id,
+          element: el['name'],
+          message: `${c.id}: input "${el['name']}" is not a field of ${object}`,
+        });
+      else if (need === undefined || stableStringify(need) !== stableStringify(el['type']))
+        out.push({
+          severity: 'error',
+          code: 'MODEL_INVALID',
+          componentId: c.id,
+          element: el['name'],
+          message: `${c.id}: input "${el['name']}" reads a ${type} field, so its type must be ${need === undefined ? 'unsupported (json fields cannot be inputs)' : stableStringify(need)}`,
+        });
+    }
+  }
+  return out;
 }

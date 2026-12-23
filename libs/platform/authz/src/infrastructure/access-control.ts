@@ -419,6 +419,18 @@ export class Access {
     return t.type === 'user' ? ids.user(t.id) : ids.roleAssignees(this.tenantId, t.key);
   }
 
+  /**
+   * Whether the actor holds one of these roles. An agent must hold one itself and its person too,
+   * like every other check.
+   */
+  async holdsAnyRole(roleKeys: readonly string[]): Promise<boolean> {
+    if (this.principals.length === 0 || roleKeys.length === 0) return false;
+    const res = await this.store.check(
+      this.principals.flatMap((p) => roleKeys.map((k) => ({ user: p, relation: 'assignee', object: ids.role(this.tenantId, k) }))),
+    );
+    return this.principals.every((_, i) => res.slice(i * roleKeys.length, (i + 1) * roleKeys.length).some(Boolean));
+  }
+
   /** Whether the actor's user holds the given role (e.g. only owners manage owners). */
   async holdsRole(roleKey: string): Promise<boolean> {
     const user = this.userId;

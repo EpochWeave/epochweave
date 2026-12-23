@@ -99,7 +99,7 @@
       "status": "partial",
       "review": "pending",
       "test": "pnpm nx test runtime-module-host module-fixture-calc-extension",
-      "notes": "ZEN runtime removed (ADR 0009). Done: component type `model`, element-level layering, models resolved per workspace and evaluated by the engine, effective dating of model versions and parameters. Missing: validation and routing models on the write path (needs WP-07), editor support (diagnostics with spans exist), plain-sentence rendering of models."
+      "notes": "ZEN runtime removed (ADR 0009). Done: component type `model`, element-level layering, models resolved per workspace and evaluated by the engine, effective dating of model versions and parameters. Done 2026-12-23: validation models run on save and on transitions with every failed check reported; record models must read fields of matching types. Missing: routing models, editor support (diagnostics with spans exist), plain-sentence rendering of models."
     },
     {
       "id": "WP-12",
@@ -112,11 +112,12 @@
     },
     {
       "id": "WP-13",
-      "title": "Status flows: XState JSON flows, guards from validation models, permission-checked transitions",
+      "title": "Status flows: flows as data (XState-compatible), guards from validation models, permission-checked transitions",
       "deps": ["WP-09", "WP-11"],
-      "status": "todo",
-      "review": "none",
-      "test": "pnpm nx test runtime-flows"
+      "status": "done",
+      "review": "pending",
+      "test": "pnpm nx test runtime-flows platform-change-pipeline api",
+      "notes": "Done 2026-12-23 (ADR 0011): flow props name a status field; own interpreter, XState config export; new records start in the initial state, status changes only through records.transition; transitions need edit rights, listed roles (agent and person) and passing guard plus on-transition validation models, evaluated on the record after the move; records.transitions lists options with reasons; versioned write with audit and record.transitioned event; pipeline rejects broken flows and warns about unreachable states."
     },
     {
       "id": "WP-14",

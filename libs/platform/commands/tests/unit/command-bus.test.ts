@@ -32,6 +32,7 @@ function access(caps: readonly Capability[]): CommandAccess {
     unshare: no,
     shares: no,
     holdsRole: no,
+    holdsAnyRole: no,
   };
 }
 const user = (caps: readonly Capability[]): CommandContext => ({ tenantId: T, actor: { type: 'user', id: U }, access: access(caps) });

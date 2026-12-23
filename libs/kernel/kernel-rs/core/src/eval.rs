@@ -20,11 +20,13 @@ pub struct Options {
     pub as_of: Option<i64>,
     pub trace: bool,
     pub max_steps: u64,
+    /// Report every failed check (and keep the outputs) instead of stopping at the first.
+    pub all_checks: bool,
 }
 
 impl Default for Options {
     fn default() -> Self {
-        Options { as_of: None, trace: false, max_steps: DEFAULT_MAX_STEPS }
+        Options { as_of: None, trace: false, max_steps: DEFAULT_MAX_STEPS, all_checks: false }
     }
 }
 
@@ -32,6 +34,8 @@ pub struct Outcome {
     pub outputs: serde_json::Map<String, Json>,
     pub trace: Vec<Json>,
     pub steps: u64,
+    /// Failed checks, in model order, when `all_checks` is set.
+    pub failed_checks: Vec<EngineError>,
 }
 
 type Item = Rc<BTreeMap<String, Value>>;
@@ -877,7 +881,9 @@ pub fn evaluate(m: &Model, input: &Json, opts: &Options) -> Result<Outcome, Engi
         inputs.insert(name.clone(), decode(given.get(name).unwrap_or(&Json::Null), ty, name)?);
     }
     let mut items = HashMap::new();
-    for c in m.item_values.keys() {
+    // Every list a value or a check runs over: a check may run over a list no value uses.
+    let collections: std::collections::BTreeSet<&String> = m.item_values.keys().chain(m.checks.iter().filter_map(|c| c.collection.as_ref())).collect();
+    for c in collections {
         let list: Vec<Item> = match inputs.get(c) {
             Some(Value::List(l)) => l
                 .iter()
@@ -892,6 +898,7 @@ pub fn evaluate(m: &Model, input: &Json, opts: &Options) -> Result<Outcome, Engi
     }
     let mut run = Run { m, opts, inputs, values: HashMap::new(), items, params: HashMap::new(), steps: 0 };
     let mut trace = Vec::new();
+    let mut failed_checks = Vec::new();
     for node in &m.order {
         if let Some(t) = run.node(node)? {
             trace.push(t);
@@ -909,7 +916,10 @@ pub fn evaluate(m: &Model, input: &Json, opts: &Options) -> Result<Outcome, Engi
         match &check.collection {
             None => {
                 if !as_bool(&run.eval(&check.formula, &Frame::top()).map_err(|x| x.in_element(&check.name))?, &check.formula)? {
-                    return Err(fail(None));
+                    if !opts.all_checks {
+                        return Err(fail(None));
+                    }
+                    failed_checks.push(fail(None));
                 }
             }
             Some(c) => {
@@ -918,7 +928,10 @@ pub fn evaluate(m: &Model, input: &Json, opts: &Options) -> Result<Outcome, Engi
                 for i in 0..count {
                     let fr = Frame { locals: Vec::new(), item: Some((cname.clone(), i)) };
                     if !as_bool(&run.eval(&check.formula, &fr).map_err(|x| x.in_element(&check.name).at_item(i))?, &check.formula)? {
-                        return Err(fail(Some(i)));
+                        if !opts.all_checks {
+                            return Err(fail(Some(i)));
+                        }
+                        failed_checks.push(fail(Some(i)));
                     }
                 }
             }
@@ -935,5 +948,5 @@ pub fn evaluate(m: &Model, input: &Json, opts: &Options) -> Result<Outcome, Engi
         };
         outputs.insert(name.clone(), encode(&v));
     }
-    Ok(Outcome { outputs, trace, steps: run.steps })
+    Ok(Outcome { outputs, trace, steps: run.steps, failed_checks })
 }
