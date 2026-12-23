@@ -255,7 +255,7 @@ function compileObject(
       if (m && move) {
         const id = `model:${key}.${event}Rules`;
         on[m.from] = { ...on[m.from], [event]: { ...move, guard: id } };
-        define(id, 'model', { name: `Before ${m.name}`, object: key, purpose: 'validation', on: 'transition', elements: model.elements });
+        define(id, 'model', { name: `Before ${m.name}`, object: key, purpose: 'validation', on: 'manual', elements: model.elements });
       }
     }
     const finals = new Set(flow.states.filter((s) => s.final === true).map((s) => keyOf(s.name, 60)));

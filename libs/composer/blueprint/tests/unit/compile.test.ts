@@ -210,6 +210,8 @@ describe('compileBlueprint', () => {
         },
       ],
     });
+    // A guard runs only for its own move ("manual"); "transition" would run it on every move.
+    expect(entry('model:custom.repair.collectRules')).toMatchObject({ purpose: 'validation', on: 'manual' });
     expect(entry('model:custom.repair.collectRules')?.['elements']).toEqual([
       { id: 'in.paid', kind: 'input', name: 'paid', type: 'money' },
       { id: 'in.total', kind: 'input', name: 'total', type: 'money' },
