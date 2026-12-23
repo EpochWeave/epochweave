@@ -26,7 +26,7 @@ function modelFromEnv(env: NodeJS.ProcessEnv): EvalModel {
   const provider = env['EW_EVAL_PROVIDER'];
   if (provider !== 'anthropic' && provider !== 'openai') throw new Error('Set EW_EVAL_PROVIDER to anthropic or openai');
   const model = env['EW_EVAL_MODEL'];
-  const apiKey = env['EW_EVAL_API_KEY'];
+  const apiKey = env['EW_EVAL_API_KEY']?.trim();
   if (!model) throw new Error('Set EW_EVAL_MODEL to the model to evaluate');
   if (!apiKey) throw new Error('Set EW_EVAL_API_KEY (never pass keys on the command line)');
   const limit = env['EW_EVAL_TOKEN_LIMIT'];
@@ -118,6 +118,12 @@ async function main(): Promise<number> {
   const report = markdownReport(info, summary, results, comparison);
   writeFileSync(join(out, 'report.md'), report);
   process.stdout.write(`\n${report}\nWritten to ${out}\n`);
+  // No case got an answer from the model: the setup (key, model, URL) is wrong, not the designs.
+  if (results.length > 0 && results.every((r) => r.reached === undefined)) {
+    const reasons = [...new Set(results.map((r) => r.error?.message ?? 'unknown'))].join('; ');
+    process.stderr.write(`No case got past the first model call (${reasons}). Check the key, model and base URL.\n`);
+    return 3;
+  }
   return values['fail-on-regression'] && comparison && comparison.regressions.length > 0 ? 1 : 0;
 }
 
