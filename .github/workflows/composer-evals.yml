@@ -1,0 +1,109 @@
+# Nightly composer evals (WP-30): the AI composer over 100 business descriptions with a real model.
+# Needs the repository secret EW_EVAL_API_KEY and the variables EW_EVAL_PROVIDER and EW_EVAL_MODEL
+# (optional: EW_EVAL_BASE_URL, EW_EVAL_TOKEN_LIMIT). Without them the job says so and stops.
+name: composer-evals
+
+on:
+  schedule:
+    - cron: '17 1 * * *'
+  workflow_dispatch:
+    inputs:
+      limit:
+        description: Run only the first N cases (empty for all)
+        required: false
+      only:
+        description: Comma-separated case ids
+        required: false
+
+concurrency:
+  group: composer-evals
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  NX_NO_CLOUD: 'true'
+
+jobs:
+  evals:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: ew_owner
+          POSTGRES_PASSWORD: ew_owner_dev
+          POSTGRES_DB: epochweave
+        ports: ['55432:5432']
+        options: >-
+          --health-cmd "pg_isready -U ew_owner -d epochweave" --health-interval 2s --health-timeout 3s --health-retries 30
+    env:
+      EW_TEST_ADMIN_URL: postgres://ew_owner:ew_owner_dev@localhost:55432/postgres
+      EW_TEST_OPENFGA_URL: http://localhost:58080
+      EW_EVAL_PROVIDER: ${{ vars.EW_EVAL_PROVIDER }}
+      EW_EVAL_MODEL: ${{ vars.EW_EVAL_MODEL }}
+      EW_EVAL_BASE_URL: ${{ vars.EW_EVAL_BASE_URL }}
+      EW_EVAL_TOKEN_LIMIT: ${{ vars.EW_EVAL_TOKEN_LIMIT }}
+      EW_EVAL_API_KEY: ${{ secrets.EW_EVAL_API_KEY }}
+    steps:
+      - name: Model configured?
+        id: configured
+        run: |
+          if [ -z "$EW_EVAL_API_KEY" ] || [ -z "$EW_EVAL_PROVIDER" ] || [ -z "$EW_EVAL_MODEL" ]; then
+            echo "::notice::Composer evals skipped: set the secret EW_EVAL_API_KEY and the variables EW_EVAL_PROVIDER and EW_EVAL_MODEL."
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@v4
+        if: steps.configured.outputs.run == 'true'
+
+      - name: OpenFGA
+        if: steps.configured.outputs.run == 'true'
+        run: |
+          docker run -d --name openfga -p 58080:8080 openfga/openfga:v1.23.1 run
+          for i in $(seq 1 60); do curl -fsS http://localhost:58080/healthz && exit 0; sleep 1; done
+          docker logs openfga; exit 1
+
+      - uses: pnpm/action-setup@v4
+        if: steps.configured.outputs.run == 'true'
+
+      - uses: actions/setup-node@v4
+        if: steps.configured.outputs.run == 'true'
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - uses: dtolnay/rust-toolchain@stable
+        if: steps.configured.outputs.run == 'true'
+        with:
+          targets: wasm32-unknown-unknown
+
+      - if: steps.configured.outputs.run == 'true'
+        run: pnpm install --frozen-lockfile && pnpm kernel:build
+
+      - name: Run the evals
+        if: steps.configured.outputs.run == 'true'
+        env:
+          LIMIT: ${{ inputs.limit }}
+          ONLY: ${{ inputs.only }}
+        run: |
+          args=(--out eval-out --concurrency 4)
+          [ -n "$LIMIT" ] && args+=(--limit "$LIMIT")
+          [ -n "$ONLY" ] && args+=(--only "$ONLY")
+          [ -f apps/composer-evals/baseline.json ] && args+=(--baseline apps/composer-evals/baseline.json --fail-on-regression)
+          set +e
+          pnpm exec tsx --tsconfig tsconfig.base.json apps/composer-evals/src/main.ts "${args[@]}"
+          code=$?
+          [ -f eval-out/report.md ] && cat eval-out/report.md >> "$GITHUB_STEP_SUMMARY"
+          exit $code
+
+      - uses: actions/upload-artifact@v4
+        if: always() && steps.configured.outputs.run == 'true'
+        with:
+          name: composer-evals-${{ github.run_id }}
+          path: eval-out/
+          retention-days: 90

@@ -59,6 +59,14 @@ CI runs a Postgres service for the integration tests.
 
 ## Session 3 (2026-12-22 to 23): API, worker, access control
 
+- WP-30: composer evals (`apps/composer-evals`). 100 business descriptions with the concepts and
+  status flows a good design must have; each runs on the real platform in its own workspace
+  (model set up as in Settings > AI, interview, draft, preview with pipeline checks and scenario
+  tests, build). Reports build rate, concept and flow coverage, scenario pass rate, size, tokens
+  and time; compares with a committed baseline and fails on regressions. Nightly workflow runs
+  once the repository has the model secret and variables. Checked through the CLI against a
+  local OpenAI-compatible stand-in; no real-model run yet (no key here).
+
 - Visual pass with the third-party taste-skill (installed for the agent only, not in this repo; its
   scripts were reviewed first, and its font advice was not taken because SIL OFL is not on the
   licence allowlist). The app now sits on a tinted ground with the work on a raised sheet (new
@@ -136,6 +144,7 @@ CI runs a Postgres service for the integration tests.
 | WP-10 events                           | See above                                                                                                                                                                  | `platform-events`                                            |
 | WP-11 models in the platform (partial) | `model` components, element-level layering, `ctx.models`                                                                                                                   | `runtime-module-host`, `module-fixture-calc-extension`       |
 | WP-12 logic engine                     | Typed formula language, calculation models, exact numbers, trace, limits, WebAssembly                                                                                      | `kernel-rs`, `kernel-ts`, `pnpm check:kernel-purity`         |
+| WP-30 composer evals                   | 100 cases on the real platform, scores, reports, baseline comparison, nightly workflow (needs a model key)                                                                 | `composer-evals`                                             |
 | WP-16 module system (partial)          | Install planner, validation, tiers, dev registry, `@ew/sdk/testing`, registry adapter for the pipeline                                                                     | `runtime-module-host`, `sdk`                                 |
 
 ## Pending human review
@@ -147,7 +156,8 @@ CI runs a Postgres service for the integration tests.
 
 ## Next (in order)
 
-1. Composer follow-ups: real-model evals for the prompts, scenario editing in the UI, workflows in
+1. Composer follow-ups: set the eval model secret and variables, review a first real run and commit
+   it as the eval baseline; then scenario editing in the UI, workflows in
    tests (needs sandbox workspaces, WP-06), AI chat and agents on the same gateway. Web app follow-ups: flow, workflow and model editors,
    calendar view, OR filter groups, favourites, record page layouts, http-only cookie sessions
    (ADR 0015).
@@ -157,6 +167,12 @@ CI runs a Postgres service for the integration tests.
 4. Rate limits backed by Valkey when the API runs in more than one process.
 
 ## Open problems
+
+- Access changes after sign-up can lag (permissions; needs owner approval to change). `flush()`
+  takes a try-lock and returns at once when another flush holds it, so a person who signs up
+  during another flush may be refused owner commands until the worker's next periodic flush. The
+  eval harness waits until nothing is pending; the API does not. Options: wait for the lock in
+  sign-up and invitations, or check pending grants for the caller's own workspace.
 
 - Database pools now handle idle connections the server ends (a warning, not a crash; this was
   the occasional "terminating connection" error in API tests). A test helper still leaves one

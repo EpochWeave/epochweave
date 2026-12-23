@@ -1,0 +1,43 @@
+# composer-evals
+
+How well the AI composer (ADR 0016) designs business systems, measured on 100 business
+descriptions (`cases/business-descriptions.json`, four in Swahili). Each case runs on the real
+platform in a workspace of its own, the way a person uses Build with AI:
+
+1. the model is set up as in Settings, AI (the key sits in a sealed connection);
+2. `composer.interview`, then `composer.draft` with every suggested answer accepted;
+3. `composer.preview`: the blueprint is compiled, checked by the change pipeline, and its scenarios
+   and generated tests run in memory;
+4. `composer.apply` when the preview passed.
+
+Scores: how many designs were built, how many expected concepts and status flows the designs have
+(each case lists the words people might use for them), scenario pass rate, designs bigger than
+needed, tokens and time. `report.md` lists every case that was not built and what designs missed.
+
+## Run
+
+Needs Postgres and OpenFGA as for the tests (`pnpm infra:up`), and the model in the environment:
+
+```sh
+export EW_EVAL_PROVIDER=anthropic        # or openai (any OpenAI-compatible API)
+export EW_EVAL_MODEL=<model id>
+export EW_EVAL_API_KEY=<key>             # never on the command line
+# optional: EW_EVAL_BASE_URL, EW_EVAL_TOKEN_LIMIT (per eval workspace)
+pnpm nx run composer-evals:eval -- --limit 10
+```
+
+Options: `--only id,id`, `--limit N`, `--concurrency N` (default 4), `--out dir`, `--no-build`,
+`--baseline results.json` with `--fail-on-regression`, and `--allow-private-networks` for a model
+server on this machine (never in production). A throwaway database is used unless
+`DATABASE_OWNER_URL` and `DATABASE_APP_URL` are set; it is dropped at the end.
+
+## Nightly
+
+`.github/workflows/composer-evals.yml` runs every night once the repository has the secret
+`EW_EVAL_API_KEY` and the variables `EW_EVAL_PROVIDER` and `EW_EVAL_MODEL`. Results are kept as an
+artifact for 90 days and the report appears on the run's summary page.
+
+To compare runs, a person reviews a good run and commits its `results.json` as
+`apps/composer-evals/baseline.json`. Later runs then fail when a rate falls beyond the tolerance
+(`TOLERANCE` in `src/domain/score.ts`); cases that stopped being built are listed. Update the
+baseline when the prompts (`PROMPT_VERSION`) or the model change on purpose.

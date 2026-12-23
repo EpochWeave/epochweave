@@ -39,6 +39,13 @@ own model provider (ADR 0008).
 4. Composer commands are registered by the apps (`createPlatform({ commands })`), because platform
    and runtime code may not depend on the composer.
 
+## Evaluation
+
+`apps/composer-evals` (WP-30) measures the composer on 100 business descriptions through the same
+commands people use, with the model set up as people set it up. A reviewed run is the baseline;
+the nightly run fails when build rate, concept coverage, flow coverage or scenario pass rate fall
+beyond a tolerance. A prompt change bumps `PROMPT_VERSION` and is judged by this run.
+
 ## Consequences
 
 - The model never writes metadata directly; a wrong answer at worst produces a blueprint the

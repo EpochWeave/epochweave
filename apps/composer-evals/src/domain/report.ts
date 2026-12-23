@@ -1,0 +1,66 @@
+import type { CaseResult, Comparison, Summary } from './score';
+
+export interface RunInfo {
+  readonly startedAt: string;
+  readonly promptVersion: string;
+  readonly model: string;
+  readonly caseSet: string;
+}
+
+const pct = (x: number): string => `${(x * 100).toFixed(1)}%`;
+
+/** A short Markdown report of a run: the headline numbers, then what to look at. */
+export function markdownReport(info: RunInfo, summary: Summary, results: readonly CaseResult[], comparison?: Comparison): string {
+  const lines: string[] = [
+    `# Composer evals, ${info.startedAt.slice(0, 10)}`,
+    '',
+    `Model ${info.model}, prompts ${info.promptVersion}, ${String(summary.cases)} cases from ${info.caseSet}.`,
+    '',
+    '| Measure | Value |',
+    '| --- | --- |',
+    `| Built (passed every check and test) | ${pct(summary.buildRate)} |`,
+    `| Preview passed | ${pct(summary.previewPassRate)} |`,
+    `| Expected concepts found | ${pct(summary.conceptCoverage)} |`,
+    `| Expected status flows found | ${pct(summary.flowCoverage)} |`,
+    `| Scenario tests passed | ${pct(summary.scenarioPassRate)} |`,
+    `| Designs bigger than needed | ${String(summary.tooBig)} |`,
+    `| Objects per design (mean) | ${String(summary.meanObjects)} |`,
+    `| Tokens in / out (calls) | ${summary.tokens.input.toLocaleString('en')} / ${summary.tokens.output.toLocaleString('en')} (${String(summary.tokens.calls)}) |`,
+    `| Time per case (median) | ${(summary.medianMs / 1000).toFixed(1)} s |`,
+    '',
+    `Failed at: interview ${String(summary.failedAt.interview)}, draft ${String(summary.failedAt.draft)}, preview ${String(summary.failedAt.preview)}, build ${String(summary.failedAt.build)}.`,
+  ];
+  if (comparison) {
+    lines.push('', '## Against the baseline', '');
+    if (comparison.regressions.length === 0 && comparison.newlyFailing.length === 0) lines.push('No regressions.');
+    for (const r of comparison.regressions) lines.push(`- Worse: ${r}`);
+    for (const r of comparison.improvements) lines.push(`- Better: ${r}`);
+    if (comparison.newlyFailing.length > 0) lines.push(`- No longer built: ${comparison.newlyFailing.join(', ')}`);
+    if (comparison.newlyBuilt.length > 0) lines.push(`- Now built: ${comparison.newlyBuilt.join(', ')}`);
+  }
+  const notBuilt = results.filter((r) => !r.built);
+  if (notBuilt.length > 0) {
+    lines.push('', '## Not built', '', '| Case | Stopped at | Why |', '| --- | --- | --- |');
+    for (const r of notBuilt) {
+      const why =
+        r.error?.message ??
+        [
+          ...r.problems.slice(0, 2),
+          ...(r.scenarios.failedNames.length > 0 ? [`failed: ${r.scenarios.failedNames.slice(0, 3).join('; ')}`] : []),
+        ].join(' / ');
+      lines.push(`| ${r.id} | ${r.error?.stage ?? 'preview'} | ${cell(why)} |`);
+    }
+  }
+  const missing = results.filter((r) => r.design && (r.design.concepts.missing.length > 0 || r.design.flowsExpected.missing.length > 0));
+  if (missing.length > 0) {
+    lines.push('', '## Missing from designs', '', '| Case | Concepts | Status flows |', '| --- | --- | --- |');
+    for (const r of missing)
+      lines.push(`| ${r.id} | ${r.design?.concepts.missing.join(', ') ?? ''} | ${r.design?.flowsExpected.missing.join(', ') ?? ''} |`);
+  }
+  return `${lines.join('\n')}\n`;
+}
+
+function cell(s: string): string {
+  const one = s.replace(/\s+/g, ' ').replace(/\|/g, '\\|');
+  return one.length > 200 ? `${one.slice(0, 197)}...` : one;
+}

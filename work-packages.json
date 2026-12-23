@@ -282,9 +282,10 @@
       "id": "WP-30",
       "title": "Eval harness for 100 business descriptions, nightly",
       "deps": ["WP-26"],
-      "status": "todo",
+      "status": "done",
       "review": "none",
-      "test": ""
+      "test": "pnpm nx test composer-evals",
+      "notes": "apps/composer-evals: 100 business descriptions (4 in Swahili) with expected concepts and status flows. Each case runs on the real platform in its own workspace: model set up as in Settings > AI, interview, draft with suggested answers, preview (pipeline checks and scenario tests), build. Scores build rate, concept and flow coverage, scenario pass rate, size, tokens, time; Markdown and JSON reports; baseline comparison fails on regressions. Nightly workflow once EW_EVAL_API_KEY, EW_EVAL_PROVIDER and EW_EVAL_MODEL are set. No baseline yet: commit a reviewed real run as apps/composer-evals/baseline.json."
     },
     {
       "id": "WP-31",
