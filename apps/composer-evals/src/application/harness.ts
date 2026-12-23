@@ -136,12 +136,17 @@ async function evalWorkspace(p: Platform, id: string): Promise<CommandContext> {
 }
 
 /** Wait until the new owner's grants reach the relationship store; another run may hold the flush. */
-async function settled(p: Platform): Promise<void> {
-  for (let i = 0; i < 200; i++) {
-    if ((await p.access.flush()).pending === 0) return;
+async function settled(p: Platform, waitMs = 15_000): Promise<void> {
+  const until = Date.now() + waitMs;
+  let last: { pending: number; error?: string } = { pending: -1 };
+  while (Date.now() < until) {
+    last = await p.access.flush();
+    if (last.pending === 0) return;
     await new Promise((r) => setTimeout(r, 25));
   }
-  throw new Error('Access changes did not settle; is OpenFGA reachable?');
+  throw new Error(
+    `Access changes did not reach the relationship store in ${String(waitMs)} ms (${String(last.pending)} pending${last.error !== undefined ? `; last error: ${last.error}` : ''})`,
+  );
 }
 
 async function setUpModel(p: Platform, ctx: CommandContext, m: EvalModel): Promise<void> {

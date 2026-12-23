@@ -144,6 +144,7 @@ describe('composer eval harness', () => {
 describe('with a model set up like a person sets it up', () => {
   let server: Server;
   let configured: Platform;
+  let own: TestDatabase;
   const keys: string[] = [];
 
   beforeAll(async () => {
@@ -173,9 +174,10 @@ describe('with a model set up like a person sets it up', () => {
       });
     });
     await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
+    own = await createTestDatabase();
     configured = await createPlatform({
-      ownerUrl: (t.db.owner.options as { connectionString: string }).connectionString,
-      appUrl: (t.db.app.options as { connectionString: string }).connectionString,
+      ownerUrl: (own.db.owner.options as { connectionString: string }).connectionString,
+      appUrl: (own.db.app.options as { connectionString: string }).connectionString,
       registryDir: fileURLToPath(new URL('../../../modules/', import.meta.url)),
       secrets: new SecretBox({ k1: randomBytes(32).toString('base64') }, 'k1'),
       commands: (services) => composerCommands(services),
@@ -188,6 +190,8 @@ describe('with a model set up like a person sets it up', () => {
   });
   afterAll(async () => {
     await configured.close();
+    await own.drop();
+    server.closeAllConnections();
     await new Promise((r) => server.close(r));
   });
 
@@ -201,5 +205,5 @@ describe('with a model set up like a person sets it up', () => {
     expect(results.map((r) => r.built)).toEqual([true, true, true, true]);
     expect(results[0]?.tokens).toEqual({ input: 14, output: 6, calls: 2 });
     expect(new Set(keys)).toEqual(new Set(['Bearer eval-key']));
-  });
+  }, 60_000);
 });
