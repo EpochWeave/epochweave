@@ -1,4 +1,11 @@
-import { sameName, type Blueprint, type BlueprintStep, type Compiled, type CompiledObject } from '@ew/composer/blueprint';
+import {
+  sameName,
+  type Blueprint,
+  type BlueprintStep,
+  type Compiled,
+  type CompiledCondition,
+  type CompiledObject,
+} from '@ew/composer/blueprint';
 import type { ScenarioInput, ScenarioStep } from '@ew/shared/contracts';
 
 type Field = CompiledObject['fields'][number];
@@ -201,13 +208,23 @@ export function generatedScenarios(compiled: Compiled): ScenarioInput[] {
       });
     }
     if (o.statusField === undefined || o.start === undefined) continue;
-    // Shortest path to every state, by moves.
+    // Shortest path to every state, by moves a test can make: before a guarded move the record gets
+    // values that pass its rules; a move whose rules no simple values pass is not tried.
+    const created = filledOnCreate(o);
+    const passable = (event: string): boolean => {
+      const conds = moveConditions(o, event);
+      const keys = new Set([...created, ...conds.flatMap(fieldsOf)]);
+      return (
+        conds.every((c) => c.is !== 'empty' || !created.has(c.field)) &&
+        solve(o, [...keys], [...saveConditions(o, keys), ...conds]) !== undefined
+      );
+    };
     const paths = new Map<string, string[]>([[o.start, []]]);
     const queue = [o.start];
     while (queue.length > 0) {
       const at = queue.shift() ?? '';
       for (const m of o.moves.filter((x) => x.from === at)) {
-        if (paths.has(m.to)) continue;
+        if (paths.has(m.to) || !passable(m.event)) continue;
         paths.set(m.to, [...(paths.get(at) ?? []), m.event]);
         queue.push(m.to);
       }
@@ -217,15 +234,35 @@ export function generatedScenarios(compiled: Compiled): ScenarioInput[] {
       const path = paths.get(st.key);
       // Unreachable states are reported by the compiler.
       if (path === undefined || path.length === 0) continue;
+      const names = { next: 100 };
+      const steps: ScenarioStep[] = [...full.steps, { do: 'create', object: o.key, as: 'record', values: full.values }];
+      const keys = new Set(created);
+      let ok = true;
+      for (const event of path) {
+        const conds = moveConditions(o, event);
+        const needed = conds.flatMap(fieldsOf).filter((k) => !keys.has(k));
+        if (conds.length > 0) {
+          for (const k of needed) keys.add(k);
+          const values = solve(o, [...keys], [...saveConditions(o, keys), ...conds]);
+          const linked = fillValues(
+            compiled,
+            o,
+            needed.filter((k) => fieldOf(o, k)?.type === 'relation'),
+            names,
+          );
+          if (values === undefined || linked === undefined) {
+            ok = false;
+            break;
+          }
+          steps.push(...linked.steps, { do: 'update', record: 'record', values: { ...values, ...linked.values } });
+        }
+        steps.push({ do: 'transition', record: 'record', event, field });
+      }
+      if (!ok) continue;
       out.push({
-        name: `A ${o.name.toLowerCase()} can reach "${st.name}"`,
+        name: `${a} ${o.name.toLowerCase()} can reach "${st.name}"`,
         origin: 'generated',
-        steps: [
-          ...full.steps,
-          { do: 'create', object: o.key, as: 'record', values: full.values },
-          ...path.map((event): ScenarioStep => ({ do: 'transition', record: 'record', event, field })),
-          { do: 'expect', record: 'record', field, equals: st.key },
-        ],
+        steps: [...steps, { do: 'expect', record: 'record', field, equals: st.key }],
       });
     }
   }
@@ -247,22 +284,196 @@ function prepare(
 ): { steps: ScenarioStep[]; values: Record<string, unknown> } | undefined {
   const o = compiled.objects.find((x) => x.key === key);
   if (!o || trail.includes(key)) return undefined;
+  const keys = new Set([...filledOnCreate(o)].filter((k) => k !== skip));
+  const values = solve(o, [...keys], saveConditions(o, keys));
+  const linked = fillValues(
+    compiled,
+    o,
+    [...keys].filter((k) => fieldOf(o, k)?.type === 'relation'),
+    names,
+    [...trail, key],
+  );
+  if (values === undefined || linked === undefined) return undefined;
+  return { steps: linked.steps, values: { ...values, ...linked.values } };
+}
+
+/** Records for an object's link fields, created first (see prepare). */
+function fillValues(
+  compiled: Compiled,
+  o: CompiledObject,
+  keys: readonly string[],
+  names: { next: number },
+  trail: readonly string[] = [o.key],
+): { steps: ScenarioStep[]; values: Record<string, unknown> } | undefined {
   const steps: ScenarioStep[] = [];
   const values: Record<string, unknown> = {};
-  for (const f of o.fields) {
-    if (!f.required || f.key === skip || f.type === 'status') continue;
-    if (f.type !== 'relation') {
-      values[f.key] = sample(f);
-      continue;
-    }
-    if (f.target === undefined) return undefined;
-    const linked = prepare(compiled, f.target, undefined, [...trail, key], names);
+  for (const k of keys) {
+    const f = fieldOf(o, k);
+    if (f?.type !== 'relation' || f.target === undefined) return undefined;
+    const linked = prepare(compiled, f.target, undefined, trail, names);
     if (linked === undefined) return undefined;
     const as = `linked${String(names.next++)}`;
     steps.push(...linked.steps, { do: 'create', object: f.target, as, values: linked.values });
-    values[f.key] = { $ref: as };
+    values[k] = { $ref: as };
   }
   return { steps, values };
+}
+
+function fieldOf(o: CompiledObject, key: string): Field | undefined {
+  return o.fields.find((f) => f.key === key);
+}
+
+function fieldsOf(c: CompiledCondition): string[] {
+  return c.is === 'empty' ? [] : [c.field, ...(c.otherField !== undefined ? [c.otherField] : [])];
+}
+
+/** The fields a generated record fills on creation: required ones, and those a save rule wants filled. */
+function filledOnCreate(o: CompiledObject): Set<string> {
+  const keys = new Set(o.fields.filter((f) => f.required && f.type !== 'status').map((f) => f.key));
+  for (const r of o.rules) if (r.move === undefined) for (const c of r.conditions) if (c.is === 'filled') keys.add(c.field);
+  return keys;
+}
+
+/** Save conditions that apply when these fields are filled: on save, a comparison waits for its fields. */
+function saveConditions(o: CompiledObject, filled: ReadonlySet<string>): CompiledCondition[] {
+  return o.rules
+    .filter((r) => r.move === undefined)
+    .flatMap((r) => r.conditions)
+    .filter((c) => c.is === 'filled' || c.is === 'empty' || [c.field, c.otherField].every((k) => k === undefined || filled.has(k)));
+}
+
+function moveConditions(o: CompiledObject, event: string): CompiledCondition[] {
+  return o.rules.filter((r) => r.move === event).flatMap((r) => r.conditions);
+}
+
+const DAY = 86_400_000;
+
+/** A comparable number for an ordered value: numbers and amounts as they are, dates in days, times in ms. */
+function ord(f: Field, v: unknown): number | undefined {
+  if (v === undefined || v === null) return undefined;
+  switch (f.type) {
+    case 'integer':
+    case 'decimal':
+      return Number(v);
+    case 'money':
+      return typeof v === 'object' ? Number((v as { amount: unknown }).amount) : Number(v);
+    case 'date':
+      return typeof v === 'string' ? Date.parse(`${v}T00:00:00Z`) / DAY : undefined;
+    case 'datetime':
+      return typeof v === 'string' ? Date.parse(v) : undefined;
+    default:
+      return undefined;
+  }
+}
+
+function unord(f: Field, n: number): unknown {
+  switch (f.type) {
+    case 'integer':
+      return Math.round(n);
+    case 'decimal':
+      return String(n);
+    case 'money':
+      return { amount: String(n), currency: f.currency ?? 'XTS' };
+    case 'date':
+      return new Date(n * DAY).toISOString().slice(0, 10);
+    default:
+      return new Date(n).toISOString();
+  }
+}
+
+function holds(is: CompiledCondition['is'], a: unknown, b: unknown): boolean {
+  if (typeof a === 'number' && typeof b === 'number')
+    return is === 'equal'
+      ? a === b
+      : is === 'notEqual'
+        ? a !== b
+        : is === 'greater'
+          ? a > b
+          : is === 'greaterOrEqual'
+            ? a >= b
+            : is === 'less'
+              ? a < b
+              : a <= b;
+  const same = JSON.stringify(a) === JSON.stringify(b);
+  return is === 'equal' ? same : is === 'notEqual' ? !same : false;
+}
+
+/**
+ * Sample values for the non-link fields in `keys` that satisfy the conditions: each field starts
+ * from its sample and moves inside the bounds its comparisons with constants set; fields compared
+ * with each other get values that pass. Undefined when simple values cannot pass them.
+ */
+function solve(o: CompiledObject, keys: readonly string[], conds: readonly CompiledCondition[]): Record<string, unknown> | undefined {
+  const values: Record<string, unknown> = {};
+  for (const k of keys) {
+    const f = fieldOf(o, k);
+    if (f !== undefined && f.type !== 'relation' && f.type !== 'status') values[k] = sample(f);
+  }
+  const filled = new Set(keys);
+  for (const c of conds) if (c.is === 'empty' && filled.has(c.field)) return undefined;
+  // Constants first, one field at a time.
+  for (const k of Object.keys(values)) {
+    const f = fieldOf(o, k);
+    if (!f) continue;
+    const mine = conds.filter(
+      (c) => c.field === k && c.otherField === undefined && c.value !== undefined && c.is !== 'filled' && c.is !== 'empty',
+    );
+    const eq = mine.find((c) => c.is === 'equal');
+    const step = f.type === 'datetime' ? 60_000 : 1;
+    if (eq) values[k] = ord(f, eq.value) !== undefined ? unord(f, ord(f, eq.value) ?? 0) : eq.value;
+    else if (ord(f, values[k]) !== undefined) {
+      let n = ord(f, values[k]) ?? 0;
+      for (const c of mine) {
+        const v = ord(f, c.value) ?? 0;
+        if (c.is === 'greater' && !(n > v)) n = v + step;
+        if (c.is === 'greaterOrEqual' && !(n >= v)) n = v;
+        if (c.is === 'less' && !(n < v)) n = v - step;
+        if (c.is === 'lessOrEqual' && !(n <= v)) n = v;
+        if (c.is === 'notEqual' && n === v) n = v + step;
+      }
+      values[k] = unord(f, n);
+    } else {
+      for (const c of mine)
+        if (c.is === 'notEqual' && JSON.stringify(values[k]) === JSON.stringify(c.value))
+          values[k] =
+            f.type === 'select'
+              ? f.options.find((x) => x.id !== c.value)?.id
+              : f.type === 'boolean'
+                ? !(c.value as boolean)
+                : `${String(values[k])} 2`;
+    }
+  }
+  // Then fields compared with fields: the left one is set from the right one.
+  for (const c of conds) {
+    if (c.otherField === undefined || !(c.field in values) || !(c.otherField in values)) continue;
+    const f = fieldOf(o, c.field);
+    if (!f) return undefined;
+    const r = ord(f, values[c.otherField]);
+    if (r === undefined) {
+      if (c.is === 'equal') values[c.field] = values[c.otherField];
+      continue;
+    }
+    const step = f.type === 'datetime' ? 60_000 : 1;
+    const l = ord(f, values[c.field]) ?? 0;
+    if (!holds(c.is, l, r))
+      values[c.field] = unord(f, c.is === 'greater' ? r + step : c.is === 'less' ? r - step : c.is === 'notEqual' ? r + step : r);
+  }
+  // Everything must hold now, or these values cannot be found this simply.
+  for (const c of conds) {
+    if (c.is === 'filled') {
+      if (!filled.has(c.field)) return undefined;
+      continue;
+    }
+    if (c.is === 'empty' || !(c.field in values)) continue;
+    const f = fieldOf(o, c.field);
+    if (!f) return undefined;
+    const right = c.otherField !== undefined ? values[c.otherField] : c.value;
+    if (c.otherField !== undefined && !(c.otherField in values)) continue;
+    const a = ord(f, values[c.field]);
+    const b = c.otherField !== undefined ? ord(f, right) : ord(f, right);
+    if (!(a !== undefined && b !== undefined ? holds(c.is, a, b) : holds(c.is, values[c.field], right))) return undefined;
+  }
+  return values;
 }
 
 /** "An" before a vowel sound as written, else "A": "An assignment", "A lease". */

@@ -205,4 +205,77 @@ describe('scenario generation', () => {
       { do: 'expect', field: 'status', equals: 'done' },
     ]);
   });
+
+  it('gives guarded moves values that pass their rules, and skips what simple values cannot pass', () => {
+    const repairs = blueprintSchema.parse({
+      summary: 'Repairs',
+      objects: [
+        {
+          name: 'Repair',
+          plural: 'Repairs',
+          fields: [
+            { name: 'Item', type: 'text', required: true },
+            { name: 'Total', type: 'money', currency: 'KES' },
+            { name: 'Paid', type: 'money', currency: 'KES' },
+            { name: 'Customer', type: 'relation', linksTo: 'Customer' },
+          ],
+          statusFlow: {
+            name: 'Stages',
+            start: 'Booked',
+            states: [{ name: 'Booked' }, { name: 'Ready' }, { name: 'Collected', final: true }],
+            moves: [
+              { name: 'Finish', from: 'Booked', to: 'Ready' },
+              { name: 'Collect', from: 'Ready', to: 'Collected' },
+            ],
+          },
+          rules: [
+            { name: 'Paid no more than total', conditions: [{ field: 'Paid', is: 'lessOrEqual', otherField: 'Total' }], message: 'm' },
+            { name: 'Has a customer', move: 'Finish', conditions: [{ field: 'Customer', is: 'filled' }], message: 'm' },
+            {
+              name: 'Paid in full',
+              move: 'Collect',
+              conditions: [{ field: 'Paid', is: 'greaterOrEqual', otherField: 'Total' }],
+              message: 'm',
+            },
+          ],
+        },
+        { name: 'Customer', plural: 'Customers', fields: [{ name: 'Name', type: 'text', required: true }] },
+      ],
+    });
+    const generated = generatedScenarios(compileBlueprint(repairs, []));
+    const names = generated.map((x) => x.name);
+    expect(names).toContain('A repair can be created with its required fields');
+    expect(names).toContain('A repair can reach "Ready"');
+    expect(names).toContain('A repair can reach "Collected"');
+    // Paid at least the total: paid is set to the total before collecting.
+    const collected = generated.find((x) => x.name === 'A repair can reach "Collected"');
+    expect(collected?.steps.at(-3)).toMatchObject({
+      do: 'update',
+      values: { paid: { amount: '100', currency: 'KES' }, total: { amount: '100', currency: 'KES' } },
+    });
+    expect(generated.find((x) => x.name === 'A repair can reach "Ready"')?.steps.map((x) => x.do)).toEqual([
+      'create',
+      'create',
+      'update',
+      'transition',
+      'expect',
+    ]);
+    // A save rule no values can pass (a required field that must stay empty): nothing is generated for it.
+    const strict = blueprintSchema.parse({
+      ...repairs,
+      objects: [
+        {
+          ...repairs.objects[0],
+          fields: [
+            { name: 'Item', type: 'text', required: true },
+            { name: 'Total', type: 'money', currency: 'KES', required: true },
+            { name: 'Paid', type: 'money', currency: 'KES', required: true },
+          ],
+          statusFlow: undefined,
+          rules: [{ name: 'Never paid', conditions: [{ field: 'Paid', is: 'empty' }], message: 'm' }],
+        },
+      ],
+    });
+    expect(generatedScenarios(compileBlueprint(strict, [])).filter((x) => x.name.startsWith('A repair'))).toEqual([]);
+  });
 });

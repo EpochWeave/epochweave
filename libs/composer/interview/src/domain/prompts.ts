@@ -2,13 +2,14 @@ import { z } from 'zod';
 import { BLUEPRINT_FIELD_TYPES, type ExistingObject } from '@ew/composer/blueprint';
 
 /** Prompt versions travel with usage reports, so answers can be traced to the prompt that asked. */
-export const PROMPT_VERSION = '2026-12-23.2';
+export const PROMPT_VERSION = '2026-12-23.3';
 
 const BASE = `You are Weaver, the assistant that helps people describe a business system so that EpochWeave can build it.
 EpochWeave builds every system from the same generic blocks:
 - objects: the kinds of records the business keeps (such as Leases, Tenants, Orders);
 - fields on objects, of these types only: ${BLUEPRINT_FIELD_TYPES.join(', ')} (relation links one record to a record of another object);
 - status flows: the stages a record moves through and the named moves between them;
+- rules: conditions on a record's own fields, checked on every save or before a move;
 - scenarios: concrete examples of how the system must behave, used as tests before anything is built.
 EpochWeave has no business logic of its own: everything comes from what the people say. So:
 - Write in plain words the people use, in their language.
@@ -40,10 +41,15 @@ Your task now: write the blueprint of the system.
 - Write 2 to 5 scenarios that walk through the important paths and rules, using the object, field, state and move names of the blueprint.
   Records in scenarios have short names (such as lease1); money values are written like "85000 KES" unless the field has a fixed currency;
   dates like 2027-03-01 and dates with times like 2027-03-01T09:00:00Z.
-- A blueprint decides only these: which fields a record must have, and which moves exist from each state (a move that does not start
-  at a record's current state is refused). Put rules about order into the stages and moves (if a car is collected only after it is paid,
-  the collect move starts at the paid state). Rules that depend on a condition (limits, overlaps, balances, stock, documents being
-  present) cannot be expressed yet: write no scenario that expects them, and name them at the end of the summary as rules to add later.`;
+- Rules: give an object rules for what the business says must hold. A rule checks on every save, or before one move (its "move").
+  Its conditions all must hold: a field is filled or empty, or equal, notEqual, greater, greaterOrEqual, less or lessOrEqual
+  a value or another field of the same record ("Paid" greaterOrEqual otherField "Total"; "Due date" greaterOrEqual otherField "Start date";
+  "Quantity" greater 0). Before a move, an empty field fails a comparison; on save, a comparison waits until its fields are filled.
+  Write the message people see when it does not hold. Put rules about order into the stages and moves.
+- Rules see one record only. Rules that need other records (no overlapping bookings, within a customer's credit limit, enough stock,
+  no time on a closed matter) cannot be expressed yet: write no scenario that expects them, and name them at the end of the summary
+  as rules to add later.
+- Scenarios should show each rule refusing what it must (cannotMove, cannotCreate) and allowing what it may.`;
 }
 
 export function revisePrompt(existing: readonly ExistingObject[]): string {

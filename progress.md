@@ -59,6 +59,13 @@ CI runs a Postgres service for the integration tests.
 
 ## Session 3 (2026-12-22 to 23): API, worker, access control
 
+- Rules in blueprints (ADR 0016): conditions on a record's own fields, on save or before a move,
+  compiled by code into validation models and flow guards; editable in Build with AI (Rules under
+  each object); prompt 2026-12-23.3 writes them. Generated tests pick values that pass simple rules.
+  End to end in the API test: the preview runs the rules, and the built system refuses signing
+  without a deposit and a zero rent with the rules' messages. Rules across records (overlaps,
+  credit limits, stock) need related records in validation models: next platform step.
+
 - First real eval runs (Claude Sonnet 5.5 on Microsoft Foundry, 3 cases): the setup works end to
   end. Fixes from them: the Anthropic answer tool is offered (tool_choice auto) rather than forced,
   which some models and platforms refuse; provider errors carry the provider's reason, and a 403
@@ -189,8 +196,7 @@ CI runs a Postgres service for the integration tests.
 
 ## Next (in order)
 
-1. Composer follow-ups: set the eval model secret and variables, review a first real run and commit
-   it as the eval baseline; then scenario editing in the UI, workflows in
+1. Composer follow-ups: related records in rules (credit limits, overlaps, stock); scenario editing in the UI, workflows in
    tests (needs sandbox workspaces, WP-06), AI chat and agents on the same gateway. Web app follow-ups: flow, workflow and model editors,
    calendar view, OR filter groups, favourites, record page layouts, http-only cookie sessions
    (ADR 0015).

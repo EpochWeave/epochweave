@@ -39,6 +39,17 @@ own model provider (ADR 0008).
 4. Composer commands are registered by the apps (`createPlatform({ commands })`), because platform
    and runtime code may not depend on the composer.
 
+## Rules in blueprints
+
+Objects in a blueprint carry rules: conditions on the record's own fields (filled, empty, equal,
+not equal, more or less than a value or another field), checked on every save or before one move.
+Plain code compiles them into validation models (`model:<object>.saveRules`, and
+`model:<object>.<move>Rules` as that move's guard); neither the model nor people write formula
+text. On save a comparison waits until its fields are filled; before a move an empty field fails
+it. Rules that need other records (overlaps, credit limits, stock) are not expressible yet; the
+composer names them as rules to add later. Generated tests choose sample values that pass simple
+rules and skip what such values cannot pass.
+
 ## Evaluation
 
 `apps/composer-evals` (WP-30) measures the composer on 100 business descriptions through the same

@@ -1,6 +1,7 @@
 import type { ComponentType, LayerEntry } from '@ew/shared/contracts';
 import type { Blueprint, BlueprintObject } from './blueprint';
 import { keyOf, sameName } from './keys';
+import { compileRules, type CompiledRule } from './rules';
 
 /** An object that already exists in the workspace, as the compiler needs to see it. */
 export interface ExistingObject {
@@ -45,6 +46,8 @@ export interface CompiledObject {
   readonly start?: string;
   readonly states: readonly { name: string; key: string }[];
   readonly moves: readonly { name: string; event: string; from: string; to: string }[];
+  /** The object's rules, with field keys and move events (see rules.ts). */
+  readonly rules: readonly CompiledRule[];
 }
 
 export interface Compiled {
@@ -208,6 +211,7 @@ function compileObject(
   // The status flow: a status field, the flow, and a board view by stage.
   const states: { name: string; key: string }[] = [];
   const moves: { name: string; event: string; from: string; to: string }[] = [];
+  let ruleSet: ReturnType<typeof compileRules> | undefined;
   let statusField = reused?.statusField;
   let startKey: string | undefined;
   if (reused?.flow) {
@@ -228,7 +232,7 @@ function compileObject(
     const start = stateKey(flow.start);
     startKey = start;
     if (!start) problems.push(`${o.name}: the flow starts in "${flow.start}", which is not one of its states`);
-    const on: Record<string, Record<string, { target: string; label: string }>> = {};
+    const on: Record<string, Record<string, { target: string; label: string; guard?: string }>> = {};
     for (const m of flow.moves) {
       const from = stateKey(m.from);
       const to = stateKey(m.to);
@@ -243,6 +247,16 @@ function compileObject(
       }
       on[from] = { ...on[from], [event]: { target: to, label: m.name } };
       moves.push({ name: m.name, event, from, to });
+    }
+    ruleSet = compileRules(o.name, o.rules ?? [], fields, moves, problems);
+    for (const [event, model] of ruleSet.byMove) {
+      const m = moves.find((x) => x.event === event);
+      const move = m ? on[m.from]?.[event] : undefined;
+      if (m && move) {
+        const id = `model:${key}.${event}Rules`;
+        on[m.from] = { ...on[m.from], [event]: { ...move, guard: id } };
+        define(id, 'model', { name: `Before ${m.name}`, object: key, purpose: 'validation', on: 'transition', elements: model.elements });
+      }
     }
     const finals = new Set(flow.states.filter((s) => s.final === true).map((s) => keyOf(s.name, 60)));
     if (start) {
@@ -278,11 +292,22 @@ function compileObject(
       });
     }
   }
+  // Rules of an object without its own flow here can only be checked on save.
+  ruleSet ??= compileRules(o.name, o.rules ?? [], fields, [], problems);
+  if (ruleSet.save)
+    define(`model:${key}.saveRules`, 'model', {
+      name: `${o.name} rules`,
+      object: key,
+      purpose: 'validation',
+      on: 'save',
+      elements: ruleSet.save.elements,
+    });
   return {
     name: o.name,
     key,
     reused: reused !== undefined,
     fields,
+    rules: ruleSet.compiled,
     ...(statusField ? { statusField } : {}),
     ...(startKey ? { start: startKey } : {}),
     states,

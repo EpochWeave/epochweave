@@ -2,6 +2,7 @@ import type { Blueprint, BlueprintField, BlueprintFlow, BlueprintObject, Bluepri
 import { Button, Checkbox, Input, OptionSelect, StatusBadge, Switch } from '@ew/ui/components';
 import { Plus, Trash2 } from 'lucide-react';
 import type { ReactElement } from 'react';
+import { RulesEditor } from './rules-editor';
 
 /** Field types people can pick, with the words they use. */
 export const FIELD_TYPE_LABEL: Readonly<Record<BlueprintField['type'], string>> = {
@@ -409,11 +410,12 @@ function ObjectEditor({
           ) : null}
         </div>
       </div>
+      <RulesEditor object={object} onChange={onChange} />
     </section>
   );
 }
 
-/** A blueprint, editable: objects, fields, flows, decisions; scenarios can be removed. */
+/** A blueprint, editable: objects, fields, flows, rules, decisions; scenarios can be removed. */
 export function BlueprintEditor({
   blueprint,
   onChange,

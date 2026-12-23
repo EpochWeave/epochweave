@@ -718,6 +718,19 @@ describe('API', () => {
               { name: 'End', from: 'Signed', to: 'Ended' },
             ],
           },
+          rules: [
+            {
+              name: 'Rent above zero',
+              conditions: [{ field: 'Monthly rent', is: 'greater', value: 0 }],
+              message: 'Rent must be more than zero',
+            },
+            {
+              name: 'Deposit before signing',
+              move: 'Sign',
+              conditions: [{ field: 'Deposit', is: 'filled' }],
+              message: 'Take the deposit before signing',
+            },
+          ],
         },
         {
           name: 'Renter',
@@ -735,9 +748,18 @@ describe('API', () => {
             { do: 'create', object: 'Renter', as: 'amani', values: { 'Full name': 'Amani Otieno' } },
             { do: 'create', object: 'Rental', as: 'flat', values: { Unit: '4B', 'Monthly rent': 85000, Tenant: 'amani' } },
             { do: 'cannotMove', record: 'flat', move: 'End' },
+            { do: 'cannotMove', record: 'flat', move: 'Sign' },
+            { do: 'update', record: 'flat', values: { Deposit: 85000 } },
             { do: 'move', record: 'flat', move: 'Sign' },
             { do: 'move', record: 'flat', move: 'End' },
             { do: 'check', record: 'flat', field: 'Status', equals: 'Ended' },
+          ],
+        },
+        {
+          name: 'Rent must be above zero',
+          steps: [
+            { do: 'create', object: 'Renter', as: 'baraka', values: { 'Full name': 'Baraka' } },
+            { do: 'cannotCreate', object: 'Rental', as: 'free', values: { Unit: '5C', 'Monthly rent': 0, Tenant: 'baraka' } },
           ],
         },
       ],
@@ -807,7 +829,24 @@ describe('API', () => {
       })
     ).json['result'] as { id: string; values: { status: string } };
     expect(flat.values.status).toBe('draft');
-    const signed = await run('records.transition', { object: 'custom.rental', id: flat.id, version: 1, event: 'sign' });
+    // The blueprint's rules hold in the built system.
+    const early = await run('records.transition', { object: 'custom.rental', id: flat.id, version: 1, event: 'sign' });
+    expect(early.json).toMatchObject({
+      code: 'VALIDATION_FAILED',
+      message: expect.stringContaining('Take the deposit before signing') as string,
+    });
+    const free = await run('records.create', {
+      object: 'custom.rental',
+      values: { unit: '5C', monthlyRent: { amount: '0', currency: 'KES' }, tenant: renter.id },
+    });
+    expect(free.json).toMatchObject({ code: 'VALIDATION_FAILED', message: 'Rent must be more than zero' });
+    await run('records.update', {
+      object: 'custom.rental',
+      id: flat.id,
+      version: 1,
+      values: { deposit: { amount: '85000', currency: 'KES' } },
+    });
+    const signed = await run('records.transition', { object: 'custom.rental', id: flat.id, version: 2, event: 'sign' });
     expect((signed.json['result'] as { values: { status: string } }).values.status).toBe('signed');
     const usage = (await run('ai.settings', {})).json['result'] as { usage: { calls: number } };
     expect(usage.usage.calls).toBe(3);

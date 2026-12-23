@@ -237,10 +237,20 @@ describe('web app', () => {
     });
     // People can change the design before it is tested.
     fireEvent.click(within(lease).getByRole('button', { name: 'Add field' }));
+    // Rules are edited like the rest: what must hold, when, and what people are told.
+    fireEvent.click(within(lease).getByRole('button', { name: 'Add rule' }));
+    const rule = within(lease).getByRole('group', { name: 'Rule New rule' });
+    fireEvent.change(within(rule).getByLabelText('Rule name'), { target: { value: 'Unit known' } });
+    fireEvent.change(within(lease).getByLabelText('Message for Unit known'), { target: { value: 'Say which unit' } });
     fireEvent.click(screen.getByRole('button', { name: 'Test the design' }));
     expect(await screen.findByText('Tests: 2 of 2 passed')).toBeTruthy();
-    const previewed = api.calls.find((c) => c.name === 'composer.preview')?.input as { blueprint: { objects: { fields: unknown[] }[] } };
+    const previewed = api.calls.find((c) => c.name === 'composer.preview')?.input as {
+      blueprint: { objects: { fields: unknown[]; rules?: unknown[] }[] };
+    };
     expect(previewed.blueprint.objects[0]?.fields).toHaveLength(2);
+    expect(previewed.blueprint.objects[0]?.rules).toEqual([
+      { name: 'Unit known', conditions: [{ field: 'Unit', is: 'filled' }], message: 'Say which unit' },
+    ]);
     fireEvent.click(screen.getByRole('button', { name: 'Build it' }));
     await waitFor(() => {
       expect(api.calls.find((c) => c.name === 'composer.apply')?.input).toMatchObject({

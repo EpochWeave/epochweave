@@ -138,4 +138,134 @@ describe('compileBlueprint', () => {
     expect(keyOf('Monthly rent (KES)')).toBe('monthlyRentKes');
     expect(keyOf('2nd phone')).toBe('ndPhone');
   });
+
+  it('compiles rules into a save model and guards on moves, with formulas written by code', () => {
+    const repairs = blueprintSchema.parse({
+      summary: 'Repairs',
+      objects: [
+        {
+          name: 'Repair',
+          plural: 'Repairs',
+          fields: [
+            { name: 'Item', type: 'text', required: true },
+            { name: 'Total', type: 'money', currency: 'KES' },
+            { name: 'Paid', type: 'money', currency: 'KES' },
+            { name: 'Booked on', type: 'date' },
+            { name: 'Due on', type: 'date' },
+            { name: 'Kind', type: 'select', options: ['Service', 'Warranty'] },
+            { name: 'Customer', type: 'relation', linksTo: 'Repair' },
+          ],
+          statusFlow: {
+            name: 'Repair stages',
+            start: 'Booked',
+            states: [{ name: 'Booked' }, { name: 'Ready' }, { name: 'Collected', final: true }],
+            moves: [
+              { name: 'Finish', from: 'Booked', to: 'Ready' },
+              { name: 'Collect', from: 'Ready', to: 'Collected' },
+            ],
+          },
+          rules: [
+            {
+              name: 'Due after booking',
+              conditions: [{ field: 'Due on', is: 'greaterOrEqual', otherField: 'Booked on' }],
+              message: 'Due on cannot be before the booking',
+            },
+            {
+              name: 'Has a customer',
+              move: 'Finish',
+              conditions: [{ field: 'Customer', is: 'filled' }],
+              message: 'Say whose repair it is',
+            },
+            {
+              name: 'Paid before collection',
+              move: 'Collect',
+              conditions: [
+                { field: 'Paid', is: 'greaterOrEqual', otherField: 'Total' },
+                { field: 'Kind', is: 'notEqual', value: 'Warranty' },
+              ],
+              message: 'It is collected once it is paid in full',
+            },
+          ],
+        },
+      ],
+    });
+    const c = compileBlueprint(repairs, []);
+    expect(c.problems).toEqual([]);
+    expect(changeSetInputSchema.safeParse({ title: c.title, source: 'ai', ops: c.ops }).success).toBe(true);
+    const entry = (id: string): Record<string, unknown> | undefined =>
+      c.ops.find((o) => o.entry.id === id)?.entry.op === 'define'
+        ? (c.ops.find((o) => o.entry.id === id)?.entry as { props: Record<string, unknown> }).props
+        : undefined;
+    expect(entry('model:custom.repair.saveRules')).toMatchObject({
+      object: 'custom.repair',
+      purpose: 'validation',
+      on: 'save',
+      elements: [
+        { kind: 'input', name: 'dueOn', type: 'date' },
+        { kind: 'input', name: 'bookedOn', type: 'date' },
+        {
+          kind: 'check',
+          formula: '(ISBLANK(dueOn) OR ISBLANK(bookedOn) OR (dueOn >= bookedOn))',
+          message: 'Due on cannot be before the booking',
+        },
+      ],
+    });
+    expect(entry('model:custom.repair.collectRules')?.['elements']).toEqual([
+      { id: 'in.paid', kind: 'input', name: 'paid', type: 'money' },
+      { id: 'in.total', kind: 'input', name: 'total', type: 'money' },
+      { id: 'in.kind', kind: 'input', name: 'kind', type: 'text' },
+      {
+        id: 'rule3',
+        kind: 'check',
+        name: 'rule3',
+        formula: '(NOT ISBLANK(paid) AND NOT ISBLANK(total) AND (paid >= total)) AND (NOT ISBLANK(kind) AND (kind <> "warranty"))',
+        message: 'It is collected once it is paid in full',
+      },
+    ]);
+    const flow = entry('flow:custom.repair.repairStages') as { states: Record<string, { on?: Record<string, { guard?: string }> }> };
+    expect(flow.states['booked']?.on?.['finish']?.guard).toBe('model:custom.repair.finishRules');
+    expect(flow.states['ready']?.on?.['collect']?.guard).toBe('model:custom.repair.collectRules');
+    expect(c.objects[0]?.rules.map((r) => [r.name, r.move])).toEqual([
+      ['Due after booking', undefined],
+      ['Has a customer', 'finish'],
+      ['Paid before collection', 'collect'],
+    ]);
+  });
+
+  it('reports rules it cannot compile', () => {
+    const bad = blueprintSchema.parse({
+      summary: 'x',
+      objects: [
+        {
+          name: 'Visit',
+          plural: 'Visits',
+          fields: [
+            { name: 'Notes', type: 'text' },
+            { name: 'Fee', type: 'money' },
+            { name: 'Tags', type: 'multiSelect', options: ['A'] },
+          ],
+          rules: [
+            { name: 'a', move: 'Close', conditions: [{ field: 'Notes', is: 'filled' }], message: 'm' },
+            { name: 'b', conditions: [{ field: 'Missing', is: 'filled' }], message: 'm' },
+            { name: 'c', conditions: [{ field: 'Notes', is: 'greater', value: 'x' }], message: 'm' },
+            { name: 'd', conditions: [{ field: 'Fee', is: 'greater', otherField: 'Notes' }], message: 'm' },
+            { name: 'e', conditions: [{ field: 'Fee', is: 'greater', value: 'lots' }], message: 'm' },
+            { name: 'f', conditions: [{ field: 'Tags', is: 'equal', value: 'A' }], message: 'm' },
+            { name: 'g', conditions: [{ field: 'Notes', is: 'equal' }], message: 'm' },
+            { name: 'h', conditions: [{ field: 'Notes', is: 'equal', value: 'say "hi"' }], message: 'm' },
+          ],
+        },
+      ],
+    });
+    expect(compileBlueprint(bad, []).problems).toEqual([
+      'Visit: rule "a" guards "Close", which is not a move of Visit\'s status flow',
+      'Visit: rule "b": Visit has no field "Missing"',
+      'Visit: rule "c": "Notes" cannot be ordered (text)',
+      'Visit: rule "d": "Fee" and "Notes" are different kinds of value',
+      'Visit: rule "e": "lots" is not an amount of money',
+      'Visit: rule "f": a rule cannot look at "Tags" (multiSelect)',
+      'Visit: rule "g": say what "Notes" is compared with',
+      'Visit: rule "h": "say "hi"" has quotes or line breaks, which a rule cannot compare',
+    ]);
+  });
 });

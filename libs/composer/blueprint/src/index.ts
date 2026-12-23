@@ -10,6 +10,9 @@ export {
   blueprintFlowSchema,
   blueprintScenarioSchema,
   blueprintStepSchema,
+  blueprintRuleSchema,
+  blueprintConditionSchema,
+  CONDITION_TESTS,
 } from './domain/blueprint';
 export type {
   Blueprint,
@@ -19,7 +22,10 @@ export type {
   BlueprintFlow,
   BlueprintScenario,
   BlueprintStep,
+  BlueprintRule,
+  BlueprintCondition,
 } from './domain/blueprint';
 export { compileBlueprint } from './domain/compile';
 export type { Compiled, CompiledObject, Decision, ExistingObject } from './domain/compile';
 export { keyOf, sameName } from './domain/keys';
+export type { CompiledRule, CompiledCondition } from './domain/rules';

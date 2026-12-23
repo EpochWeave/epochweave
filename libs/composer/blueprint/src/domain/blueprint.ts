@@ -49,12 +49,40 @@ export const blueprintFlowSchema = z.object({
 });
 export type BlueprintFlow = z.infer<typeof blueprintFlowSchema>;
 
+/** How a condition tests a field: filled in or empty, or compared with a value or another field. */
+export const CONDITION_TESTS = ['filled', 'empty', 'equal', 'notEqual', 'greater', 'greaterOrEqual', 'less', 'lessOrEqual'] as const;
+
+export const blueprintConditionSchema = z.object({
+  field: name.describe('A field of this object'),
+  is: z.enum(CONDITION_TESTS),
+  value: z
+    .union([z.string().max(200), z.number(), z.boolean()])
+    .optional()
+    .describe('What to compare with: a number, "85000 KES", 2027-03-01, a choice, true or false'),
+  otherField: name.optional().describe('Or compare with another field of the same record'),
+});
+export type BlueprintCondition = z.infer<typeof blueprintConditionSchema>;
+
+/**
+ * A rule a record must keep: on every save, or before one move of its status flow. All its
+ * conditions must hold; people see the message when they do not. Rules look at the record's own
+ * fields only.
+ */
+export const blueprintRuleSchema = z.object({
+  name: name.describe('Such as "Paid before collection"'),
+  move: name.optional().describe('The move of the status flow it guards; leave out for a rule checked on every save'),
+  conditions: z.array(blueprintConditionSchema).min(1).max(10).describe('All must hold'),
+  message: z.string().trim().min(1).max(200).describe('What people are told when the rule does not hold'),
+});
+export type BlueprintRule = z.infer<typeof blueprintRuleSchema>;
+
 export const blueprintObjectSchema = z.object({
   name: name.describe('Singular, such as "Lease"'),
   plural: name.describe('Such as "Leases"'),
   description: z.string().max(300).optional(),
   fields: z.array(blueprintFieldSchema).min(1).max(60),
   statusFlow: blueprintFlowSchema.optional(),
+  rules: z.array(blueprintRuleSchema).max(30).optional(),
 });
 export type BlueprintObject = z.infer<typeof blueprintObjectSchema>;
 
