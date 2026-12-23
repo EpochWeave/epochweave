@@ -1,0 +1,134 @@
+/*
+ * EpochWeave tokens as CSS. Light by default; dark with prefers-color-scheme or data-theme="dark".
+ * Keep in step with src/domain/tokens.ts (a test checks they match).
+ */
+@import 'tailwindcss';
+
+:root {
+  --ew-paper: #f6f8f7;
+  --ew-surface: #ffffff;
+  --ew-sunken: #eef2f0;
+  --ew-ink: #22302c;
+  --ew-ink-muted: #5b6b66;
+  --ew-ink-faint: #8a9893;
+  --ew-rule: #d3dcd7;
+  --ew-rule-strong: #b7c4be;
+  --ew-thread: #2f4b9a;
+  --ew-thread-ink: #ffffff;
+  --ew-thread-soft: #e6ebf7;
+  --ew-settled: #276b43;
+  --ew-settled-soft: #e3f1e8;
+  --ew-attention: #865710;
+  --ew-attention-soft: #fbf0dc;
+  --ew-refused: #b4232c;
+  --ew-refused-soft: #fbe5e6;
+  color-scheme: light;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    --ew-paper: #11161f;
+    --ew-surface: #171e29;
+    --ew-sunken: #0d1219;
+    --ew-ink: #e4e9ef;
+    --ew-ink-muted: #a3aebb;
+    --ew-ink-faint: #6e7a88;
+    --ew-rule: #2a3341;
+    --ew-rule-strong: #3a4555;
+    --ew-thread: #8fa6e8;
+    --ew-thread-ink: #0d1219;
+    --ew-thread-soft: #1e2a47;
+    --ew-settled: #6cc392;
+    --ew-settled-soft: #14301f;
+    --ew-attention: #e2b260;
+    --ew-attention-soft: #33260f;
+    --ew-refused: #f07a80;
+    --ew-refused-soft: #3a171a;
+    color-scheme: dark;
+  }
+}
+
+:root[data-theme='dark'] {
+  --ew-paper: #11161f;
+  --ew-surface: #171e29;
+  --ew-sunken: #0d1219;
+  --ew-ink: #e4e9ef;
+  --ew-ink-muted: #a3aebb;
+  --ew-ink-faint: #6e7a88;
+  --ew-rule: #2a3341;
+  --ew-rule-strong: #3a4555;
+  --ew-thread: #8fa6e8;
+  --ew-thread-ink: #0d1219;
+  --ew-thread-soft: #1e2a47;
+  --ew-settled: #6cc392;
+  --ew-settled-soft: #14301f;
+  --ew-attention: #e2b260;
+  --ew-attention-soft: #33260f;
+  --ew-refused: #f07a80;
+  --ew-refused-soft: #3a171a;
+  color-scheme: dark;
+}
+
+/* Tailwind theme from the tokens: bg-paper, text-ink, border-rule, bg-thread, ... */
+@theme inline {
+  --color-paper: var(--ew-paper);
+  --color-surface: var(--ew-surface);
+  --color-sunken: var(--ew-sunken);
+  --color-ink: var(--ew-ink);
+  --color-ink-muted: var(--ew-ink-muted);
+  --color-ink-faint: var(--ew-ink-faint);
+  --color-rule: var(--ew-rule);
+  --color-rule-strong: var(--ew-rule-strong);
+  --color-thread: var(--ew-thread);
+  --color-thread-ink: var(--ew-thread-ink);
+  --color-thread-soft: var(--ew-thread-soft);
+  --color-settled: var(--ew-settled);
+  --color-settled-soft: var(--ew-settled-soft);
+  --color-attention: var(--ew-attention);
+  --color-attention-soft: var(--ew-attention-soft);
+  --color-refused: var(--ew-refused);
+  --color-refused-soft: var(--ew-refused-soft);
+  --font-sans: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --font-mono: ui-monospace, 'SF Mono', 'Cascadia Mono', Menlo, Consolas, monospace;
+  --text-xs: 11.5px;
+  --text-sm: 12.5px;
+  --text-base: 13.5px;
+  --text-md: 15px;
+  --text-lg: 18px;
+  --text-xl: 23px;
+  --text-2xl: 30px;
+  --radius-control: 4px;
+  --radius-overlay: 6px;
+  --shadow-overlay: 0 8px 28px -6px rgb(17 24 39 / 0.22), 0 2px 6px -2px rgb(17 24 39 / 0.12);
+  --ease-ew: cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+@layer base {
+  html {
+    background: var(--ew-paper);
+    color: var(--ew-ink);
+    font-family: var(--font-sans);
+    font-size: 13.5px;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+  }
+  /* Figures line up in columns, like a ledger. */
+  td,
+  th,
+  input,
+  .ew-figures {
+    font-variant-numeric: tabular-nums;
+  }
+  :focus-visible {
+    outline: 2px solid var(--ew-thread);
+    outline-offset: 2px;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+}

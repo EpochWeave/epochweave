@@ -1,17 +1,20 @@
 # @ew/ui/tokens
 
-Design tokens: colour, type, spacing, radius, motion; light and dark.
+Design tokens for EpochWeave ("ledger and loom"): colour, type, spacing, radius, shadow and motion, in light and dark.
 
 - **Owner:** platform team
 - **Tags:** scope:ui, type:lib
 
-## Layout
+## Use
 
-- `src/domain`: entities, value objects, rules (no framework, no I/O)
-- `src/application`: use cases and ports
-- `src/infrastructure`: adapters
-- `src/index.ts`: the only public API
+Import `@ew/ui/tokens/src/tokens.css` once in an app's stylesheet. It loads Tailwind and maps the tokens to
+theme names (`bg-paper`, `text-ink`, `border-rule`, `bg-thread`, `text-settled`, `rounded-control`, `shadow-overlay`).
+Dark mode follows the system, or `data-theme="dark"` on `<html>`.
 
-## Public API
+## Rules
 
-See `src/index.ts`.
+- Paper, ink and rules carry the page; the indigo **thread** is the only accent. Settled, attention and refused are
+  reserved for outcomes.
+- System UI font with tabular figures, so amounts line up in columns.
+- One small radius for controls; shadows only on overlays; motion only when something opens, closes or changes status.
+- `tests/tokens.test.ts` keeps the CSS and the TypeScript values in step and checks WCAG AA contrast.

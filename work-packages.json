@@ -1,6 +1,6 @@
 {
   "$comment": "status: todo | partial | done | deferred. review: none | pending (agent decided under proceed-and-flag, human to confirm) | approved | blocked. Status \"marketplace\": a product module, built as a marketplace package outside this repository (owner decision 2026-12-20); listed for planning only.",
-  "updated": "2026-12-20",
+  "updated": "2026-12-23",
   "packages": [
     {
       "id": "WP-01",
@@ -211,11 +211,12 @@
     },
     {
       "id": "WP-23",
-      "title": "Design system: tokens, components on Radix and shadcn/ui",
+      "title": "Design system: tokens and components on Radix",
       "deps": ["WP-01"],
-      "status": "todo",
+      "status": "done",
       "review": "none",
-      "test": "pnpm nx test ui-components"
+      "test": "pnpm nx run-many -t test -p ui-tokens ui-components",
+      "notes": "\"Ledger and loom\": paper, ink, rules and one indigo accent; system fonts with tabular figures (no bundled typeface: SIL OFL is not on the licence allowlist). Our own components on Radix Primitives, not copied shadcn/ui code. LedgerTable, CommandMenu, StatusThread; exact-decimal formatting."
     },
     {
       "id": "WP-24",

@@ -48,6 +48,7 @@ local wasm32 target still unavailable here (CI builds WebAssembly).
 | WP-06 change pipeline           | Every metadata change checked against the whole workspace: schemas, layering, references, models (type check + all examples), module install/upgrade (three-way merge)/uninstall, data loss approval; versions, rollback; Postgres store | `platform-change-pipeline`, `runtime-module-host`   |
 | WP-07 tenancy + data            | Forced row-level security, runtime role without BYPASSRLS, per-tenant schemas; storage planned from metadata; records with validation, optimistic locking, audit and outbox in one transaction                                           | `platform-tenancy`, `platform-data` (real Postgres) |
 | WP-04 identity                  | Accounts, workspace owner on sign-up, Argon2id, hashed session and invitation tokens, roles with a guaranteed owner                                                                                                                      | `platform-identity`                                 |
+| WP-23 design system             | Tokens (light and dark, AA contrast tested), Radix components, ledger table, ⌘K command menu, status thread, exact-decimal formatting                                                                                                    | `ui-tokens`, `ui-components`                        |
 | WP-10 events                    | Versioned contracts, outbox relay (SKIP LOCKED), exactly-once inbox, retries and dead letters                                                                                                                                            | `platform-events`                                   |
 | WP-08 commands + API generation | Typed commands with permissions and agent scopes, parity test, MCP tools, OpenAPI, GraphQL SDL                                                                                                                                           | `platform-commands`, `platform-api-gen`             |
 
@@ -55,6 +56,10 @@ CI runs a Postgres service for the integration tests.
 
 ## Session 3 (2026-12-22 to 23): API, worker, access control
 
+- WP-23: design system (`@ew/ui/tokens`, `@ew/ui/components`). Paper, ink and rules with one
+  indigo accent, the thread; status flows are drawn as a thread with knots. System fonts with
+  tabular figures: SIL OFL fonts are not on the licence allowlist, so a bundled typeface needs an
+  exception approved by the owner.
 - `apps/api` (REST, GraphQL, MCP, OpenAPI over one command bus) and `apps/worker` (event relay,
   permission flush). Storage changes run inside metadata apply.
 - WP-09: identity no longer knows role names; roles, grants, sharing and agents live in
