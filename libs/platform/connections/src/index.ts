@@ -5,7 +5,7 @@
 export { connectionInputSchema, connectionKeySchema, httpConfigSchema, smtpConfigSchema } from './domain/connection';
 export type { Connection, ConnectionInput, HttpConfig, SmtpConfig } from './domain/connection';
 export { isForbiddenAddress } from './domain/network-policy';
-export { safeRequest, vetHost } from './infrastructure/safe-http';
+export { safeRequest, vetHost, vetAddresses } from './infrastructure/safe-http';
 export type { NetworkOptions, SafeRequest, SafeResponse } from './infrastructure/safe-http';
 export { Connections, stableKey } from './infrastructure/connections';
 export type { HttpCall, HttpResult, EmailMessage } from './infrastructure/connections';

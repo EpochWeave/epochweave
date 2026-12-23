@@ -21,7 +21,8 @@ request at internal systems (server-side request forgery) or read stored credent
 3. **One guarded way out** (`safeRequest`, also used to vet SMTP hosts): https only; the host is
    resolved and every private, loopback, link-local (cloud metadata), CGNAT, documentation,
    multicast and reserved address is refused, in IPv4, IPv6, IPv4-mapped and NAT64 forms; the
-   socket connects to the vetted address (no DNS rebinding); redirects are vetted again and drop
+   socket connects to a vetted address (no DNS rebinding), trying the next vetted address when one
+   is unreachable (broken IPv6 routes are common); redirects are vetted again and drop
    credentials across hosts; paths cannot leave the connection's base URL; callers cannot set the
    headers the connection owns; time and response size are capped. A development switch allows
    private addresses and plain http; it is refused in production.

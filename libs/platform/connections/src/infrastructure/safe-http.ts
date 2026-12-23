@@ -28,17 +28,26 @@ export interface SafeResponse {
   readonly url: string;
 }
 
-/** Resolve a host and keep only addresses outbound requests may reach; throws if none. */
-export async function vetHost(host: string, opts: NetworkOptions): Promise<{ address: string; family: 4 | 6 }> {
+/** Resolve a host and keep only the addresses outbound requests may reach, in DNS order; throws if none. */
+export async function vetAddresses(host: string, opts: NetworkOptions): Promise<{ address: string; family: 4 | 6 }[]> {
   const bare = host.replace(/^\[|\]$/g, '');
   const candidates = isIP(bare)
     ? [{ address: bare, family: isIP(bare) as 4 | 6 }]
     : ((await dnsLookup(bare, { all: true, order: 'verbatim' })) as { address: string; family: 4 | 6 }[]);
   const allowed = opts.allowPrivateNetworks ? candidates : candidates.filter((a) => !isForbiddenAddress(a.address));
-  const first = allowed[0];
-  if (!first) throw new DomainError('FORBIDDEN', `Requests to ${host} are not allowed (it is a private or reserved address)`);
+  if (allowed.length === 0) throw new DomainError('FORBIDDEN', `Requests to ${host} are not allowed (it is a private or reserved address)`);
+  return allowed;
+}
+
+/** The first address a host may be reached at (see vetAddresses). */
+export async function vetHost(host: string, opts: NetworkOptions): Promise<{ address: string; family: 4 | 6 }> {
+  const [first] = await vetAddresses(host, opts);
+  if (!first) throw new DomainError('FORBIDDEN', `Requests to ${host} are not allowed`);
   return first;
 }
+
+/** Errors after which the next vetted address is worth trying (nothing was sent yet). */
+const UNREACHABLE = /ECONNREFUSED|ENETUNREACH|EHOSTUNREACH|EADDRNOTAVAIL/;
 
 /**
  * An outbound HTTP request that cannot be pointed at internal systems: only https (unless private
@@ -56,8 +65,18 @@ export async function safeRequest(req: SafeRequest, opts: NetworkOptions = {}): 
     if (url.protocol !== 'https:' && !(opts.allowPrivateNetworks && url.protocol === 'http:'))
       throw new DomainError('FORBIDDEN', 'Only https URLs are allowed');
     if (url.username || url.password) throw new DomainError('VALIDATION_FAILED', 'Put credentials in the connection, not in the URL');
-    const target = await vetHost(url.hostname, opts);
-    const res = await once(url, method, headers, body, target, Math.max(1, deadline - Date.now()), req.maxResponseBytes);
+    // Try each vetted address in turn when it cannot be reached (e.g. a broken IPv6 route).
+    const targets = await vetAddresses(url.hostname, opts);
+    let res: Omit<SafeResponse, 'url'> | undefined;
+    for (const [i, target] of targets.entries()) {
+      try {
+        res = await once(url, method, headers, body, target, Math.max(1, deadline - Date.now()), req.maxResponseBytes);
+        break;
+      } catch (e) {
+        if (i === targets.length - 1 || !(e instanceof DomainError) || !UNREACHABLE.test(e.message)) throw e;
+      }
+    }
+    if (!res) throw new DomainError('UPSTREAM_FAILED', `${url.hostname} could not be reached`);
     const location = res.headers['location'];
     if (res.status >= 300 && res.status < 400 && location !== undefined) {
       if (hop >= (req.maxRedirects ?? 3)) throw new DomainError('UPSTREAM_FAILED', 'Too many redirects');
