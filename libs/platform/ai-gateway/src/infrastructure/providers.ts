@@ -12,8 +12,10 @@ export interface ProviderHttp {
 const num = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
 
 /**
- * Anthropic Messages API: the answer is requested as a forced call of one tool whose input schema
- * is the answer's schema.
+ * Anthropic Messages API: the answer is asked for as a call of one tool whose input schema is the
+ * answer's schema. The tool is offered, not forced (tool_choice "auto"): some models and platforms
+ * refuse forced tool use. A model that answers in text instead is read as JSON; a wrong shape goes
+ * back to the model through the gateway's retries.
  */
 const anthropic = {
   request(c: ProviderCall): ProviderHttp {
@@ -23,20 +25,44 @@ const anthropic = {
       body: {
         model: c.model,
         max_tokens: c.maxTokens,
-        system: c.system,
+        system: `${c.system}\n\nGive your answer only by calling the ${c.schemaName} tool, once, with the whole answer as its input.`,
         messages: c.messages.map((m) => ({ role: m.role, content: m.content })),
         tools: [{ name: c.schemaName, description: 'Give your answer by calling this tool.', input_schema: c.jsonSchema }],
-        tool_choice: { type: 'tool', name: c.schemaName },
+        tool_choice: { type: 'auto' },
       },
     };
   },
   answer(body: unknown): ModelAnswer {
-    const b = body as { content?: { type?: string; input?: unknown }[]; usage?: { input_tokens?: unknown; output_tokens?: unknown } };
+    const b = body as {
+      content?: { type?: string; input?: unknown; text?: unknown }[];
+      usage?: { input_tokens?: unknown; output_tokens?: unknown };
+    };
+    const usage = { inputTokens: num(b.usage?.input_tokens), outputTokens: num(b.usage?.output_tokens) };
     const tool = b.content?.find((x) => x.type === 'tool_use');
-    if (!tool) throw new DomainError('UPSTREAM_FAILED', 'The model gave no structured answer');
-    return { json: tool.input, usage: { inputTokens: num(b.usage?.input_tokens), outputTokens: num(b.usage?.output_tokens) } };
+    if (tool) return { json: tool.input, usage };
+    const text = (b.content ?? [])
+      .filter((x) => x.type === 'text' && typeof x.text === 'string')
+      .map((x) => x.text as string)
+      .join('\n');
+    const json = jsonIn(text);
+    if (json === undefined) throw new DomainError('UPSTREAM_FAILED', 'The model gave no structured answer');
+    return { json, usage };
   },
 };
+
+/** The JSON object in a text answer: the whole text, a fenced block, or the outermost braces. */
+function jsonIn(text: string): unknown {
+  const tries = [text, /```(?:json)?\s*([\s\S]*?)```/.exec(text)?.[1] ?? '', text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1)];
+  for (const t of tries) {
+    if (t.trim() === '') continue;
+    try {
+      return JSON.parse(t) as unknown;
+    } catch {
+      // try the next form
+    }
+  }
+  return undefined;
+}
 
 /** OpenAI-compatible chat completions with a JSON Schema response format. */
 const openai = {
@@ -74,11 +100,19 @@ export const PROVIDERS: Readonly<Record<AiProvider, { request(c: ProviderCall): 
 
 /** A provider's error body as a message people can act on, without echoing anything secret. */
 export function providerError(status: number, body: unknown): DomainError {
-  const b = body as { error?: { message?: unknown } | string } | undefined;
-  const raw = typeof b?.error === 'string' ? b.error : typeof b?.error?.message === 'string' ? b.error.message : '';
+  const b = body as { error?: { message?: unknown } | string; message?: unknown } | undefined;
+  const raw =
+    typeof b?.error === 'string'
+      ? b.error
+      : typeof b?.error?.message === 'string'
+        ? b.error.message
+        : typeof b?.message === 'string'
+          ? b.message
+          : '';
   const message = raw.slice(0, 300);
-  if (status === 401 || status === 403)
-    return new DomainError('NOT_CONFIGURED', `The AI provider refused the key${message ? `: ${message}` : ''}`);
+  // 401: the key itself. 403: a known key that may not do this (a model outside the plan, say).
+  if (status === 401) return new DomainError('NOT_CONFIGURED', `The AI provider refused the key${message ? `: ${message}` : ''}`);
+  if (status === 403) return new DomainError('NOT_CONFIGURED', `The AI provider refused this request${message ? `: ${message}` : ''}`);
   if (status === 429) return new DomainError('RATE_LIMITED', `The AI provider is limiting requests${message ? `: ${message}` : ''}`);
   return new DomainError('UPSTREAM_FAILED', `The AI provider answered ${String(status)}${message ? `: ${message}` : ''}`);
 }

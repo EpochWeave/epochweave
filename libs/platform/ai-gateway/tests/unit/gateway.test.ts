@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import type { Actor } from '@ew/shared/contracts';
-import { AiGateway, PROVIDERS, scriptedModel, type AiSettings, type GatewayStore, type Usage } from '../../src';
+import { AiGateway, PROVIDERS, providerError, scriptedModel, type AiSettings, type GatewayStore, type Usage } from '../../src';
 
 const T = '00000000-0000-7000-8000-000000000001';
 const actor: Actor = { type: 'user', id: '00000000-0000-7000-8000-00000000000a' };
@@ -62,7 +62,7 @@ describe('AI gateway', () => {
     expect(await code(new AiGateway({ store: store(settings, 1000), http: neverHttp }).generate(T, actor, request))).toBe('RATE_LIMITED');
   });
 
-  it('calls Anthropic through the connection with a forced tool, and maps a refused key', async () => {
+  it('calls Anthropic through the connection with the answer tool offered, and maps refusals with their reason', async () => {
     const sent: { connection: string; path: string; body: unknown; headers: Record<string, string> }[] = [];
     const settings: AiSettings = { provider: 'anthropic', model: 'claude-test', connection: 'claude' };
     const ok = new AiGateway({
@@ -78,12 +78,34 @@ describe('AI gateway', () => {
     });
     expect((await ok.generate(T, actor, request)).usage).toEqual({ inputTokens: 7, outputTokens: 3 });
     expect(sent[0]).toMatchObject({ connection: 'claude', path: 'v1/messages', headers: { 'anthropic-version': '2023-06-01' } });
-    expect(sent[0]?.body).toMatchObject({ model: 'claude-test', system: 'Be brief.', tool_choice: { type: 'tool', name: 'answer' } });
+    expect(sent[0]?.body).toMatchObject({ model: 'claude-test', tool_choice: { type: 'auto' }, tools: [{ name: 'answer' }] });
+    expect((sent[0]?.body as { system: string }).system).toMatch(/^Be brief\.\n\nGive your answer only by calling the answer tool/);
     const refused = new AiGateway({
       store: store(settings),
       http: () => Promise.resolve({ status: 401, ok: false, body: { error: { message: 'invalid x-api-key' } } }),
     });
     expect(await code(refused.generate(T, actor, request))).toBe('NOT_CONFIGURED');
+    // Mistral and others put the reason at the top level; a 403 is not a wrong key.
+    expect(providerError(403, { object: 'error', message: 'This model is not available in your subscription tier' }).message).toBe(
+      'The AI provider refused this request: This model is not available in your subscription tier',
+    );
+    expect(providerError(401, { error: { message: 'invalid x-api-key' } }).message).toBe(
+      'The AI provider refused the key: invalid x-api-key',
+    );
+  });
+
+  it('reads an Anthropic answer given as JSON text instead of a tool call', () => {
+    const usage = { input_tokens: 4, output_tokens: 2 };
+    expect(PROVIDERS.anthropic.answer({ content: [{ type: 'text', text: '{"name":"x","count":1}' }], usage }).json).toEqual({
+      name: 'x',
+      count: 1,
+    });
+    expect(
+      PROVIDERS.anthropic.answer({ content: [{ type: 'text', text: 'Here it is:\n```json\n{"name":"y","count":2}\n```' }], usage }).json,
+    ).toEqual({ name: 'y', count: 2 });
+    expect(() => PROVIDERS.anthropic.answer({ content: [{ type: 'text', text: 'I cannot help.' }], usage })).toThrow(
+      'no structured answer',
+    );
   });
 
   it('reads OpenAI-compatible answers, also when wrapped in a code fence', () => {
