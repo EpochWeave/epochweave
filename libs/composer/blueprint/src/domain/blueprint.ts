@@ -71,6 +71,11 @@ export type BlueprintCondition = z.infer<typeof blueprintConditionSchema>;
 export const blueprintRuleSchema = z.object({
   name: name.describe('Such as "Paid before collection"'),
   move: name.optional().describe('The move of the status flow it guards; leave out for a rule checked on every save'),
+  when: z
+    .array(blueprintConditionSchema)
+    .max(5)
+    .optional()
+    .describe('The rule applies only while these all hold ("when Payment is On credit"); leave out for always'),
   conditions: z.array(blueprintConditionSchema).min(1).max(10).describe('All must hold'),
   message: z.string().trim().min(1).max(200).describe('What people are told when the rule does not hold'),
 });

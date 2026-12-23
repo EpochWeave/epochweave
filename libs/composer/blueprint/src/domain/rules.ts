@@ -26,6 +26,8 @@ export interface CompiledRule {
   readonly name: string;
   /** The move (event) it guards; undefined: every save. */
   readonly move?: string;
+  /** The rule applies only while these hold. */
+  readonly when?: readonly CompiledCondition[];
   readonly conditions: readonly CompiledCondition[];
 }
 
@@ -157,73 +159,14 @@ export function compileRules(
       }
       move = m.event;
     }
-    const parts: string[] = [];
     const used = new Set<string>();
-    const conds: CompiledCondition[] = [];
-    let ok = true;
-    for (const c of r.conditions) {
-      const f = fields.find((x) => sameName(x.name, c.field) || x.key === c.field);
-      if (!f || inputType(f.type) === undefined) {
-        problems.push(f ? `${where}: a rule cannot look at "${c.field}" (${f.type})` : `${where}: ${objectName} has no field "${c.field}"`);
-        ok = false;
-        continue;
-      }
-      if (!allows(f.type, c.is)) {
-        problems.push(`${where}: "${c.field}" cannot be ${c.is === 'equal' || c.is === 'notEqual' ? 'compared' : 'ordered'} (${f.type})`);
-        ok = false;
-        continue;
-      }
-      used.add(f.key);
-      if (c.is === 'filled' || c.is === 'empty') {
-        parts.push(c.is === 'filled' ? `NOT ISBLANK(${f.key})` : `ISBLANK(${f.key})`);
-        conds.push({ field: f.key, is: c.is });
-        continue;
-      }
-      let right: string;
-      let value: string | number | boolean | undefined;
-      const refs = [f.key];
-      if (c.otherField !== undefined) {
-        const g = fields.find((x) => sameName(x.name, c.otherField ?? '') || x.key === c.otherField);
-        const same = (t: string): string => (t === 'integer' || t === 'decimal' ? 'number' : t);
-        if (!g || inputType(g.type) === undefined || same(g.type) !== same(f.type)) {
-          problems.push(
-            g
-              ? `${where}: "${c.field}" and "${c.otherField}" are different kinds of value`
-              : `${where}: ${objectName} has no field "${c.otherField}"`,
-          );
-          ok = false;
-          continue;
-        }
-        used.add(g.key);
-        refs.push(g.key);
-        right = g.key;
-      } else if (c.value !== undefined) {
-        const lit = literal(f, c.value, f.key);
-        if ('error' in lit) {
-          problems.push(`${where}: ${lit.error}`);
-          ok = false;
-          continue;
-        }
-        right = lit.ok;
-        value = lit.value;
-      } else {
-        problems.push(`${where}: say what "${c.field}" is compared with`);
-        ok = false;
-        continue;
-      }
-      const cmp = `${f.key} ${OP[c.is] ?? '='} ${right}`;
-      parts.push(
-        move === undefined
-          ? `(${[...refs.map((x) => `ISBLANK(${x})`), `(${cmp})`].join(' OR ')})`
-          : `(${[...refs.map((x) => `NOT ISBLANK(${x})`), `(${cmp})`].join(' AND ')})`,
-      );
-      conds.push({
-        field: f.key,
-        is: c.is,
-        ...(c.otherField !== undefined ? { otherField: right } : {}),
-        ...(value !== undefined ? { value } : {}),
-      });
-    }
+    const main = conditionsFormula(where, objectName, r.conditions, fields, move === undefined ? 'save' : 'move', used, problems);
+    // "When" conditions hold only on filled fields: a blank field means the rule does not apply.
+    const when =
+      r.when !== undefined && r.when.length > 0 ? conditionsFormula(where, objectName, r.when, fields, 'move', used, problems) : undefined;
+    const ok = main !== undefined && (r.when === undefined || r.when.length === 0 || when !== undefined);
+    const parts = main ? [when ? `IF(${when.formula}, ${main.formula}, TRUE)` : main.formula] : [];
+    const conds = main?.conditions ?? [];
     if (!ok || parts.length === 0) continue;
     n += 1;
     const target = move === undefined ? save : (byMove.get(move) ?? { inputs: new Set<string>(), checks: [] });
@@ -236,7 +179,12 @@ export function compileRules(
       formula: parts.join(' AND '),
       message: r.message,
     });
-    compiled.push({ name: r.name, ...(move !== undefined ? { move } : {}), conditions: conds });
+    compiled.push({
+      name: r.name,
+      ...(move !== undefined ? { move } : {}),
+      ...(when ? { when: when.conditions } : {}),
+      conditions: conds,
+    });
   }
   const model = (m: { inputs: Set<string>; checks: Record<string, unknown>[] }): RuleModel => ({
     elements: [
@@ -254,4 +202,87 @@ export function compileRules(
     byMove: new Map([...byMove].map(([k, v]) => [k, model(v)])),
     compiled,
   };
+}
+
+/**
+ * Conditions as one formula, all of them holding. In "save" mode a comparison holds while one of
+ * its fields is empty; in "move" mode an empty field fails it. Undefined, with problems, when one
+ * cannot be compiled.
+ */
+function conditionsFormula(
+  where: string,
+  objectName: string,
+  list: readonly BlueprintCondition[],
+  fields: readonly RuleField[],
+  mode: 'save' | 'move',
+  used: Set<string>,
+  problems: string[],
+): { formula: string; conditions: CompiledCondition[] } | undefined {
+  const parts: string[] = [];
+  const conds: CompiledCondition[] = [];
+  let ok = true;
+  for (const c of list) {
+    const f = fields.find((x) => sameName(x.name, c.field) || x.key === c.field);
+    if (!f || inputType(f.type) === undefined) {
+      problems.push(f ? `${where}: a rule cannot look at "${c.field}" (${f.type})` : `${where}: ${objectName} has no field "${c.field}"`);
+      ok = false;
+      continue;
+    }
+    if (!allows(f.type, c.is)) {
+      problems.push(`${where}: "${c.field}" cannot be ${c.is === 'equal' || c.is === 'notEqual' ? 'compared' : 'ordered'} (${f.type})`);
+      ok = false;
+      continue;
+    }
+    used.add(f.key);
+    if (c.is === 'filled' || c.is === 'empty') {
+      parts.push(c.is === 'filled' ? `NOT ISBLANK(${f.key})` : `ISBLANK(${f.key})`);
+      conds.push({ field: f.key, is: c.is });
+      continue;
+    }
+    let right: string;
+    let value: string | number | boolean | undefined;
+    const refs = [f.key];
+    if (c.otherField !== undefined) {
+      const g = fields.find((x) => sameName(x.name, c.otherField ?? '') || x.key === c.otherField);
+      const same = (t: string): string => (t === 'integer' || t === 'decimal' ? 'number' : t);
+      if (!g || inputType(g.type) === undefined || same(g.type) !== same(f.type)) {
+        problems.push(
+          g
+            ? `${where}: "${c.field}" and "${c.otherField}" are different kinds of value`
+            : `${where}: ${objectName} has no field "${c.otherField}"`,
+        );
+        ok = false;
+        continue;
+      }
+      used.add(g.key);
+      refs.push(g.key);
+      right = g.key;
+    } else if (c.value !== undefined) {
+      const lit = literal(f, c.value, f.key);
+      if ('error' in lit) {
+        problems.push(`${where}: ${lit.error}`);
+        ok = false;
+        continue;
+      }
+      right = lit.ok;
+      value = lit.value;
+    } else {
+      problems.push(`${where}: say what "${c.field}" is compared with`);
+      ok = false;
+      continue;
+    }
+    const cmp = `${f.key} ${OP[c.is] ?? '='} ${right}`;
+    parts.push(
+      mode === 'save'
+        ? `(${[...refs.map((x) => `ISBLANK(${x})`), `(${cmp})`].join(' OR ')})`
+        : `(${[...refs.map((x) => `NOT ISBLANK(${x})`), `(${cmp})`].join(' AND ')})`,
+    );
+    conds.push({
+      field: f.key,
+      is: c.is,
+      ...(c.otherField !== undefined ? { otherField: right } : {}),
+      ...(value !== undefined ? { value } : {}),
+    });
+  }
+  return ok && parts.length > 0 ? { formula: parts.join(' AND '), conditions: conds } : undefined;
 }

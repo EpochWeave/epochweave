@@ -730,6 +730,12 @@ describe('API', () => {
               conditions: [{ field: 'Deposit', is: 'filled' }],
               message: 'Take the deposit before signing',
             },
+            {
+              name: 'Big deposits need a unit',
+              when: [{ field: 'Deposit', is: 'greater', value: 200000 }],
+              conditions: [{ field: 'Unit', is: 'filled' }],
+              message: 'Say which unit a big deposit is for',
+            },
           ],
         },
         {

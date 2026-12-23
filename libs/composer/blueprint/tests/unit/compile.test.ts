@@ -270,4 +270,38 @@ describe('compileBlueprint', () => {
       'Visit: rule "h": "say "hi"" has quotes or line breaks, which a rule cannot compare',
     ]);
   });
+
+  it('compiles a rule that applies only when its "when" conditions hold', () => {
+    const orders = blueprintSchema.parse({
+      summary: 'Orders',
+      objects: [
+        {
+          name: 'Order',
+          plural: 'Orders',
+          fields: [
+            { name: 'Item', type: 'text', required: true },
+            { name: 'Payment', type: 'select', options: ['Cash', 'On credit'] },
+            { name: 'Credit approved by', type: 'text' },
+          ],
+          rules: [
+            {
+              name: 'Credit needs approval',
+              when: [{ field: 'Payment', is: 'equal', value: 'On credit' }],
+              conditions: [{ field: 'Credit approved by', is: 'filled' }],
+              message: 'Say who approved the credit',
+            },
+          ],
+        },
+      ],
+    });
+    const c = compileBlueprint(orders, []);
+    expect(c.problems).toEqual([]);
+    const model = c.ops.find((o) => o.entry.id === 'model:custom.order.saveRules')?.entry as unknown as {
+      props: { elements: { formula?: string }[] };
+    };
+    expect(model.props.elements.find((e) => e.formula)?.formula).toBe(
+      'IF((NOT ISBLANK(payment) AND (payment = "onCredit")), NOT ISBLANK(creditApprovedBy), TRUE)',
+    );
+    expect(c.objects[0]?.rules[0]?.when).toEqual([{ field: 'payment', is: 'equal', value: 'onCredit' }]);
+  });
 });

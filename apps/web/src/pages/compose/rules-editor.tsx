@@ -29,7 +29,12 @@ export function ruleText(r: BlueprintRule): string {
       return `${c.field} ${TEST_LABEL[c.is]}${right}`;
     })
     .join(' and ');
-  return `${r.move !== undefined ? `Before ${r.move}` : 'On every save'}: ${conds}`;
+  const when = (r.when ?? [])
+    .map(
+      (c) => `${c.field} ${TEST_LABEL[c.is]}${c.is === 'filled' || c.is === 'empty' ? '' : ` ${c.otherField ?? String(c.value ?? '…')}`}`,
+    )
+    .join(' and ');
+  return `${r.move !== undefined ? `Before ${r.move}` : 'On every save'}${when ? `, when ${when}` : ''}: ${conds}`;
 }
 
 function ConditionRow({
@@ -165,17 +170,44 @@ export function RulesEditor({ object, onChange }: { object: BlueprintObject; onC
                 }}
               />
             ))}
-            <Button
-              variant="ghost"
-              size="sm"
-              className="self-start"
-              onClick={() => {
-                set(replace(rules, i, { ...r, conditions: [...r.conditions, { field: fields[0] ?? '', is: 'filled' }] }));
-              }}
-            >
-              <Plus aria-hidden />
-              Add condition
-            </Button>
+            {(r.when ?? []).length > 0 ? <p className="text-xs text-muted-foreground">Only when</p> : null}
+            {(r.when ?? []).map((c, j) => (
+              <ConditionRow
+                key={`when${String(j)}`}
+                condition={c}
+                fields={fields}
+                onChange={(nc) => {
+                  set(replace(rules, i, { ...r, when: replace(r.when ?? [], j, nc) }));
+                }}
+                onRemove={() => {
+                  const { when: _w, ...rest } = r;
+                  const next = without(r.when ?? [], j);
+                  set(replace(rules, i, next.length === 0 ? rest : { ...rest, when: next }));
+                }}
+              />
+            ))}
+            <div className="flex flex-wrap gap-1">
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => {
+                  set(replace(rules, i, { ...r, conditions: [...r.conditions, { field: fields[0] ?? '', is: 'filled' }] }));
+                }}
+              >
+                <Plus aria-hidden />
+                Add condition
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => {
+                  set(replace(rules, i, { ...r, when: [...(r.when ?? []), { field: fields[0] ?? '', is: 'filled' }] }));
+                }}
+              >
+                <Plus aria-hidden />
+                Only when…
+              </Button>
+            </div>
           </div>
         ))}
       </div>

@@ -61,7 +61,7 @@ CI runs a Postgres service for the integration tests.
 
 - Rules in blueprints (ADR 0016): conditions on a record's own fields, on save or before a move,
   compiled by code into validation models and flow guards; editable in Build with AI (Rules under
-  each object); prompt 2026-12-23.3 writes them. Generated tests pick values that pass simple rules.
+  each object); prompt 2026-12-23.4 writes them (with "when" for conditional rules). Generated tests pick values that pass simple rules.
   End to end in the API test: the preview runs the rules, and the built system refuses signing
   without a deposit and a zero rent with the rules' messages. Rules across records (overlaps,
   credit limits, stock) need related records in validation models: next platform step.

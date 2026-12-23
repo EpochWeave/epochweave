@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { BLUEPRINT_FIELD_TYPES, type ExistingObject } from '@ew/composer/blueprint';
 
 /** Prompt versions travel with usage reports, so answers can be traced to the prompt that asked. */
-export const PROMPT_VERSION = '2026-12-23.3';
+export const PROMPT_VERSION = '2026-12-23.4';
 
 const BASE = `You are Weaver, the assistant that helps people describe a business system so that EpochWeave can build it.
 EpochWeave builds every system from the same generic blocks:
@@ -45,6 +45,7 @@ Your task now: write the blueprint of the system.
   Its conditions all must hold: a field is filled or empty, or equal, notEqual, greater, greaterOrEqual, less or lessOrEqual
   a value or another field of the same record ("Paid" greaterOrEqual otherField "Total"; "Due date" greaterOrEqual otherField "Start date";
   "Quantity" greater 0). Before a move, an empty field fails a comparison; on save, a comparison waits until its fields are filled.
+  A rule may apply only "when" some conditions hold (when "Payment" equal "On credit", "Approved by" is filled).
   Write the message people see when it does not hold. Put rules about order into the stages and moves.
 - Rules see one record only. Rules that need other records (no overlapping bookings, within a customer's credit limit, enough stock,
   no time on a closed matter) cannot be expressed yet: write no scenario that expects them, and name them at the end of the summary
