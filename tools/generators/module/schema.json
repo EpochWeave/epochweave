@@ -1,0 +1,14 @@
+{
+  "$schema": "https://json-schema.org/schema",
+  "$id": "EwModule",
+  "title": "Create a module package under modules/",
+  "type": "object",
+  "properties": {
+    "key": { "type": "string", "description": "Module key: lowercase letters, digits and -", "$default": { "$source": "argv", "index": 0 } },
+    "name": { "type": "string", "description": "Display name (defaults to the key in words)" },
+    "description": { "type": "string" },
+    "tier": { "type": "string", "enum": ["official", "partner"], "default": "partner", "description": "official may ship trusted server code; partner ships data and Wasm only" },
+    "publisher": { "type": "string" }
+  },
+  "required": ["key"]
+}

@@ -9,6 +9,7 @@ export type { CommandAudit } from './application/command-bus';
 export {
   recordCommands,
   metadataCommands,
+  moduleCommands,
   roleCommands,
   memberCommands,
   agentCommands,
@@ -24,6 +25,7 @@ export type {
   RecordRulesPort,
   StatusMove,
   MetadataPipeline,
+  ModuleCatalog,
   RoleStore,
   MemberDirectory,
   AgentDirectory,

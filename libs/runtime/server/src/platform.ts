@@ -16,6 +16,7 @@ import {
   CommandRegistry,
   memberCommands,
   metadataCommands,
+  moduleCommands,
   recordCommands,
   roleCommands,
   workflowCommands,
@@ -417,6 +418,7 @@ export async function createPlatform(params: PlatformParams): Promise<Platform> 
   const registry = new CommandRegistry().register(
     ...recordCommands({ repo, models: async (tenantId) => (await workspace(tenantId)).models, rules: rulesPort }),
     ...metadataCommands({ pipeline }),
+    ...moduleCommands({ catalog: source }),
     ...viewCommands({ pipeline, personal: new PersonalViews(db, clock) }),
     ...layoutCommands({ pipeline }),
     ...roleCommands({ roles: access }),
