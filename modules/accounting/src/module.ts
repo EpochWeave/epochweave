@@ -655,6 +655,8 @@ const pages: Entry[] = [
       { id: 'difference', kind: 'field', parent: 'totals', field: 'difference' },
       { id: 'notesSection', kind: 'section', label: 'Notes' },
       { id: 'notes', kind: 'field', parent: 'notesSection', field: 'notes' },
+      // People post and reverse; "Mark reversed" is the reversal workflow's own last step.
+      { id: 'post', kind: 'action', action: 'transition', ref: 'post', label: 'Post' },
       {
         id: 'reverse',
         kind: 'action',
@@ -684,7 +686,15 @@ const pages: Entry[] = [
         totals: ['totalDebit', 'totalCredit'],
       },
       { id: 'reversalsTab', kind: 'tab', label: 'Reversals' },
-      { id: 'reversals', kind: 'block', parent: 'reversalsTab', block: 'related', object: `${NS}.entry`, via: 'reversalOf' },
+      {
+        id: 'reversals',
+        kind: 'block',
+        parent: 'reversalsTab',
+        block: 'related',
+        object: `${NS}.entry`,
+        via: 'reversalOf',
+        columns: ['number', 'date', 'reference', 'totalDebit', 'status'],
+      },
       { id: 'historyTab', kind: 'tab', label: 'History' },
       { id: 'history', kind: 'block', parent: 'historyTab', block: 'timeline' },
     ],
