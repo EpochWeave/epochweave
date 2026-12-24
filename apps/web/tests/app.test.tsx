@@ -197,6 +197,53 @@ describe('web app', () => {
     });
   });
 
+  it('offers Add on a related block unless the layout turns it off', async () => {
+    const layout = (add?: boolean) =>
+      comp('layout:crm.deal', 'layout', {
+        name: 'Deal',
+        template: 'standard',
+        elements: [
+          { id: 'tab', kind: 'tab', label: 'Follow-ups' },
+          {
+            id: 'follow',
+            kind: 'block',
+            parent: 'tab',
+            block: 'related',
+            object: 'crm.deal',
+            via: 'parent',
+            ...(add === false ? { add } : {}),
+          },
+        ],
+      });
+    const withLayout = (add?: boolean) => ({
+      ...api.metadata,
+      components: [
+        ...api.metadata.components.map((c) =>
+          c.id === 'object:crm.deal' ? { ...c, props: { ...c.props, layout: 'layout:crm.deal' } } : c,
+        ),
+        comp('field:crm.deal.parent', 'field', {
+          object: 'crm.deal',
+          key: 'parent',
+          type: 'relation',
+          label: 'Follows',
+          target: 'crm.deal',
+        }),
+        layout(add),
+      ],
+    });
+    const plain = api.metadata;
+    api.metadata = withLayout();
+    open(`/w/${WS}/o/crm.deal/0190f5a2-0000-7000-8000-0000000000a1`);
+    expect(await screen.findByRole('link', { name: 'Add deal' })).toBeTruthy();
+    cleanup();
+    api.metadata = withLayout(false);
+    open(`/w/${WS}/o/crm.deal/0190f5a2-0000-7000-8000-0000000000a1`);
+    await screen.findByRole('heading', { name: 'Acme mill' });
+    await screen.findByText('Follow-ups');
+    expect(screen.queryByRole('link', { name: 'Add deal' })).toBeNull();
+    api.metadata = plain;
+  });
+
   it('undoes a delete from its notice, restoring the record at the version deleting gave it', async () => {
     open(`/w/${WS}/o/crm.deal/0190f5a2-0000-7000-8000-0000000000a1`);
     await screen.findByRole('heading', { name: 'Acme mill' });
@@ -302,6 +349,12 @@ describe('web app', () => {
       expect(api.calls.filter((c) => c.name === 'reports.run').at(-1)?.input).toMatchObject({ from: '2026-01-01', to: '2026-03-31' });
     });
     expect(screen.getByRole('button', { name: 'Download CSV' })).toBeTruthy();
+    // A link with dates opens on those dates, as shared.
+    api.calls.length = 0;
+    open(`/w/${WS}/r/crm.pnl?from=2025-01-01&to=2025-12-31`);
+    await waitFor(() => {
+      expect(api.calls.filter((c) => c.name === 'reports.run').at(-1)?.input).toMatchObject({ from: '2025-01-01', to: '2025-12-31' });
+    });
   });
 
   it('imports records from a CSV file: columns matched by heading, checked first, then saved', async () => {

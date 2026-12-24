@@ -58,7 +58,7 @@ export function ReportPage(): ReactElement {
   const today = todayIn(settings.timeZone);
   const range = def?.props.period === 'range';
   // The period: an explicit from/to in the address, else the preset (this month, or today).
-  const preset = params.get('preset') ?? (range ? 'thisMonth' : 'today');
+  const preset = params.get('preset') ?? (params.has('to') ? 'custom' : range ? 'thisMonth' : 'today');
   const custom = preset === 'custom';
   const period = useMemo(() => {
     if (custom) {
