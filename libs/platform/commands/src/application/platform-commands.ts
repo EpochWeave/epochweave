@@ -277,6 +277,23 @@ export function recordCommands(deps: {
       },
     }),
     defineCommand({
+      name: 'records.access',
+      title: 'What you may do with a record',
+      description: 'Whether you may change (and so share) or delete one record, so screens offer only what you may do.',
+      requires: 'member',
+      readOnly: true,
+      surfaces: { ui: 'Record page', ai: true },
+      input: z.object({ object: objectKey, id: z.uuid() }),
+      handler: async (ctx, i) => {
+        // Only reads the existing checks; the change and delete commands still check for themselves.
+        const r = await load(ctx, await model(ctx, i.object), i.id, 'read');
+        return {
+          update: await ctx.access.canRecord(i.object, ref(r), 'update'),
+          delete: await ctx.access.canRecord(i.object, ref(r), 'delete'),
+        };
+      },
+    }),
+    defineCommand({
       name: 'records.shares',
       title: 'Who a record is shared with',
       description: 'People and roles a record is shared with directly, and at which level.',
@@ -932,9 +949,27 @@ export function viewCommands(deps: { pipeline: MetadataPipeline; personal: Perso
 export function layoutCommands(deps: { pipeline: MetadataPipeline }): AnyCommand[] {
   const props = z.record(z.string(), z.unknown());
   const kinds = [
-    { name: 'layouts.save', type: 'layout', title: 'Save a record layout', id: /^layout:[a-zA-Z0-9._-]{3,160}$/, ui: 'Record > Edit layout > Save' },
-    { name: 'navigation.save', type: 'navigation', title: 'Save the sidebar', id: /^navigation:workspace$/, ui: 'Sidebar > Edit navigation > Save' },
-    { name: 'screens.save', type: 'screen', title: 'Save a screen', id: /^screen:[a-zA-Z0-9._-]{3,160}$/, ui: 'Screen > Edit screen > Save' },
+    {
+      name: 'layouts.save',
+      type: 'layout',
+      title: 'Save a record layout',
+      id: /^layout:[a-zA-Z0-9._-]{3,160}$/,
+      ui: 'Record > Edit layout > Save',
+    },
+    {
+      name: 'navigation.save',
+      type: 'navigation',
+      title: 'Save the sidebar',
+      id: /^navigation:workspace$/,
+      ui: 'Sidebar > Edit navigation > Save',
+    },
+    {
+      name: 'screens.save',
+      type: 'screen',
+      title: 'Save a screen',
+      id: /^screen:[a-zA-Z0-9._-]{3,160}$/,
+      ui: 'Screen > Edit screen > Save',
+    },
   ] as const;
   const saves = kinds.map((k) =>
     defineCommand({
@@ -991,7 +1026,10 @@ export function layoutCommands(deps: { pipeline: MetadataPipeline }): AnyCommand
       surfaces: { ui: 'Record > Edit layout > Layout used', ai: true },
       input: z.object({
         object: objectKey,
-        layout: z.string().regex(/^layout:[a-zA-Z0-9._-]{3,160}$/).nullable(),
+        layout: z
+          .string()
+          .regex(/^layout:[a-zA-Z0-9._-]{3,160}$/)
+          .nullable(),
         expectedVersion: z.number().int().min(0),
       }),
       handler: async (ctx, i) => {

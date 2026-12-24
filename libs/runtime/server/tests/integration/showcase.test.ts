@@ -36,7 +36,8 @@ const ctxOf = (id: string): CommandContext => {
   const actor: Actor = { type: 'user', id };
   return { tenantId: tenant, actor, access: p.access.for(tenant, actor) };
 };
-const run = <T = unknown>(command: string, input: unknown, as = owner): Promise<T> => p.bus.execute(ctxOf(as), command, input) as Promise<T>;
+const run = <T = unknown>(command: string, input: unknown, as = owner): Promise<T> =>
+  p.bus.execute(ctxOf(as), command, input) as Promise<T>;
 const version = async (): Promise<number> => (await run<Resolved>('metadata.resolved', {})).version;
 const component = async (id: string) => (await run<Resolved>('metadata.resolved', {})).components.find((c) => c.id === id);
 const create = (object: string, values: Record<string, unknown>) => run<Rec>('records.create', { object: `${NS}.${object}`, values });
@@ -71,7 +72,11 @@ beforeAll(async () => {
   await p.access.flush();
   await run('metadata.apply', {
     expectedVersion: 0,
-    changeSet: { title: 'Install the showcase', source: 'user', ops: [{ op: 'installModule', module: 'fixture-showcase', version: '1.0.0' }] },
+    changeSet: {
+      title: 'Install the showcase',
+      source: 'user',
+      ops: [{ op: 'installModule', module: 'fixture-showcase', version: '1.0.0' }],
+    },
   });
   const inv = await run<{ token: string }>('members.invite', { email: 'viewer@show.test', role: 'viewer' });
   const v = await p.identity.signUp({ email: 'viewer@show.test', password: PASS, displayName: 'Viewer', workspaceName: 'V' });
@@ -128,7 +133,7 @@ describe('layouts, navigation and screens', () => {
     expect((await component(`layout:${NS}.document`))?.definedBy).toBe('module:fixture-showcase');
   });
 
-  it("save a workspace change to a module layout, kept as a patch", async () => {
+  it('save a workspace change to a module layout, kept as a patch', async () => {
     const before = await component(`layout:${NS}.document`);
     const note: Record<string, unknown> = { id: 'note', kind: 'section', label: 'Notes', position: 99 };
     const elements = [...(before?.props['elements'] as Record<string, unknown>[]).filter((e) => e['id'] !== 'validUntil'), note];
@@ -171,9 +176,9 @@ describe('layouts, navigation and screens', () => {
         { id: 'till', kind: 'screen', screen: `screen:${NS}.till` },
       ],
     };
-    expect((await failure(run('navigation.save', { id: 'navigation:workspace', expectedVersion: await version(), props: nav }, viewer))).code).toBe(
-      'FORBIDDEN',
-    );
+    expect(
+      (await failure(run('navigation.save', { id: 'navigation:workspace', expectedVersion: await version(), props: nav }, viewer))).code,
+    ).toBe('FORBIDDEN');
     await run('navigation.save', { id: 'navigation:workspace', expectedVersion: await version(), props: nav });
     expect((await component('navigation:workspace'))?.props['elements']).toEqual(nav.elements);
 
@@ -182,14 +187,23 @@ describe('layouts, navigation and screens', () => {
     expect((await component(`screen:${NS}.till`))?.props['name']).toBe('Front till');
   });
 
+  it('tell people what they may do with a record, without changing what they may do', async () => {
+    const c = await create('company', { name: 'Access Ltd' });
+    const input = { object: `${NS}.company`, id: c.id };
+    expect(await run('records.access', input)).toEqual({ update: true, delete: true });
+    expect(await run('records.access', input, viewer)).toEqual({ update: false, delete: false });
+    // The answer is only a hint for screens: the change itself is still refused.
+    expect((await failure(run('records.update', { ...input, version: c.version, values: { name: 'X' } }, viewer))).code).toBe('FORBIDDEN');
+  });
+
   it('let an object switch layouts', async () => {
     // Fields of the lease layout that tickets lack are skipped for tickets.
     await run('layouts.use', { object: `${NS}.ticket`, layout: `layout:${NS}.lease`, expectedVersion: await version() });
     expect((await component(`object:${NS}.ticket`))?.props['layout']).toBe(`layout:${NS}.lease`);
     await run('layouts.use', { object: `${NS}.ticket`, layout: `layout:${NS}.ticket`, expectedVersion: await version() });
     expect((await component(`object:${NS}.ticket`))?.props['layout']).toBe(`layout:${NS}.ticket`);
-    expect((await failure(run('layouts.use', { object: `${NS}.ticket`, layout: 'layout:custom.none', expectedVersion: await version() }))).code).toBe(
-      'VALIDATION_FAILED',
-    );
+    expect(
+      (await failure(run('layouts.use', { object: `${NS}.ticket`, layout: 'layout:custom.none', expectedVersion: await version() }))).code,
+    ).toBe('VALIDATION_FAILED');
   });
 });
