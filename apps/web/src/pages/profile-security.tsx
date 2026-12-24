@@ -378,9 +378,7 @@ function TurnOnMfa({ email, onClose }: { email: string; onClose: () => void }): 
           <div className="flex min-w-0 flex-1 flex-col gap-4">
             <div>
               <p className="text-[13px] text-ink-muted">Can't scan? Type this key:</p>
-              <p className="mt-1 font-mono text-[13px] break-all text-ink select-all">
-                {setup.data?.secret.replace(/(.{4})/g, '$1 ').trim()}
-              </p>
+              <p className="mt-1 font-mono text-[13px] text-ink select-all">{setup.data?.secret.replace(/(.{4})/g, '$1 ').trim()}</p>
             </div>
             <FormField label="Code">
               {(p) => (

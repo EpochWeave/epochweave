@@ -1,6 +1,6 @@
 # Identity: profile, password reset, two-factor sign-in, single sign-on
 
-Status: building (2026-12-25). Work package WP-04. Decision: ADR 0027.
+Status: built (2026-12-25). Work package WP-04. Decision: ADR 0027.
 
 ## What people can do
 

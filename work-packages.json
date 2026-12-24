@@ -33,10 +33,10 @@
       "id": "WP-04",
       "title": "Identity and workspaces: sign-up, users, invitations, sessions, OIDC SSO",
       "deps": ["WP-01", "WP-02"],
-      "status": "partial",
-      "review": "approved",
+      "status": "done",
+      "review": "pending",
       "test": "pnpm nx test platform-identity",
-      "notes": "Done 2026-12-20: sign-up into a new workspace as owner, sign-in (Argon2id, same answer for wrong email or password, timing-equalized), sessions (random tokens stored as SHA-256, 14-day expiry, sign-out), workspaces per user, roles owner/admin/member/viewer, invitations bound to an email (token once, 7 days, single use, row-level security), role changes with at least one owner and owner-only owner grants. Missing: OIDC SSO, password reset by email, rate limiting (with the API), MFA."
+      "notes": "Done 2026-12-20: sign-up into a new workspace as owner, sign-in (Argon2id, same answer for wrong email or password, timing-equalized), sessions (random tokens stored as SHA-256, 14-day expiry, sign-out), workspaces per user, roles owner/admin/member/viewer, invitations bound to an email (token once, 7 days, single use, row-level security), role changes with at least one owner and owner-only owner grants. Done 2026-12-25 (ADR 0027, spec docs/specs/identity-security.md): password reset by email (one hour, once, ends every session, same answer for unknown emails; SMTP_URL, logged in development and required in production); two-factor sign-in with TOTP (secret sealed with the platform keys, codes never reused, ten single-use recovery codes, five wrong codes end the challenge); profile name and password change (other sessions end); sessions listed by device and ended one by one or all others; OpenID Connect sign-on (operator OIDC_PROVIDERS; code flow with PKCE, state and nonce; ID token checked against the provider's keys, issuer, audience, expiry; linked by subject, first use by verified email only; new accounts create their workspace). Endpoints under /v1/auth, rate limited, not open to agents or the AI. Review pending: authentication and account security."
     },
     {
       "id": "WP-05",
