@@ -1,6 +1,6 @@
 # Settings, currencies and report colours
 
-Status: building (2026-12-24). Decisions: ADR 0025 (settings) and ADR 0026 (currencies and rates).
+Status: built (2026-12-24). Decisions: ADR 0025 (settings) and ADR 0026 (currencies and rates).
 The owner agreed the design on 2026-12-24: one workspace is one company, conversion is opt-in per
 money field and reports always show the workspace currency, rates come from Frankfurter, and people
 see the workspace's formats unless they choose their own.
@@ -30,11 +30,11 @@ One deployment serves every workspace. A workspace is one company, and its recor
 own Postgres schema. Shared platform tables carry `tenant_id` behind row-level security. People are
 accounts that can belong to several workspaces, with a role in each. Settings follow that shape:
 
-| Scope | Stored | Who changes it |
-| --- | --- | --- |
-| Workspace | `ew.tenants.settings` (jsonb, checked by `workspaceSettingsSchema`) and `ew.tenants.logo` | people with `manageMetadata` |
-| Person | `ew.user_preferences` (one row per account, all workspaces) | the person |
-| Module | a `settings` component; its values are the tenant layer's patches | people with `manageMetadata`, through the change pipeline |
+| Scope     | Stored                                                                                    | Who changes it                                            |
+| --------- | ----------------------------------------------------------------------------------------- | --------------------------------------------------------- |
+| Workspace | `ew.tenants.settings` (jsonb, checked by `workspaceSettingsSchema`) and `ew.tenants.logo` | people with `manageMetadata`                              |
+| Person    | `ew.user_preferences` (one row per account, all workspaces)                               | the person                                                |
+| Module    | a `settings` component; its values are the tenant layer's patches                         | people with `manageMetadata`, through the change pipeline |
 
 ## 3. Workspace settings
 
@@ -103,7 +103,7 @@ settings:<module>
     `settings: { baseCurrency: "workspace.baseCurrency" }`. The platform fills the input when the
     model runs. Scenarios fill it from the setting's default.
   - **Sequences** can take their pattern from a setting: `sequence.patternSetting:
-    "accounting.invoiceNumbering"`, where `pattern` stays the fallback. The Settings page shows
+"accounting.invoiceNumbering"`, where `pattern` stays the fallback. The Settings page shows
     numbering next to the module's other settings.
 
 ## 6. Report colours

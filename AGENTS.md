@@ -85,6 +85,13 @@ Dependency rules are enforced by @nx/enforce-module-boundaries (eslint.config.mj
   prefix and stay test-only.
 - Extension packs (country, industry or partner rules) are data-only modules that patch another
   module's calculation models element by element.
+- Settings (ADR 0025): a value a workspace may want to change (numbering, default terms, accounts)
+  is a module setting (`settings:<namespace>`), read by models (`settings: { input: "<ns>.<key>" }`)
+  and sequences (`patternSetting`). Workspace values are `workspace.<key>`: the company currency is
+  `workspace.baseCurrency`, never a constant in a module.
+- Money in other currencies (ADR 0026): mark a money field `convert` and the platform keeps its
+  rate and base amount; models read the day's rate with `rates`. Reports are always in the base
+  currency.
 
 ## Logic layers (where logic lives)
 

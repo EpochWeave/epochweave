@@ -135,6 +135,15 @@ describe('workspace settings', () => {
     expect((await failure(run('workspace.update', { name: 'Mine' }, member))).code).toBe('FORBIDDEN');
   });
 
+  it('suggest the currency and clock of the country a new workspace picks', async () => {
+    const s = await p.identity.signUp({ email: 'kampala@settings.test', password: PASS, displayName: 'K', workspaceName: 'Kampala' });
+    await p.access.flush();
+    const actor: Actor = { type: 'user', id: s.session.user.id };
+    const ctx: CommandContext = { tenantId: s.tenantId, actor, access: p.access.for(s.tenantId, actor) };
+    const out = (await p.bus.execute(ctx, 'workspace.update', { locale: { country: 'UG' } })) as { locale: Record<string, unknown> };
+    expect(out.locale).toMatchObject({ country: 'UG', baseCurrency: 'UGX', timeZone: 'Africa/Kampala' });
+  });
+
   it('keep a PNG logo and refuse SVG or files that are not what they claim', async () => {
     const r = await run<{ logo: string }>('workspace.setLogo', { logo: PNG_1PX });
     expect(r.logo).toMatch(/^data:image\/png;base64,/);

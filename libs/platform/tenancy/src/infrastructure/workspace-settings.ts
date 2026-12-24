@@ -79,10 +79,21 @@ export class WorkspaceSettingsStore {
     canChangeBase?: (from: string, to: string) => Promise<string | undefined>,
   ): Promise<WorkspaceSettings> {
     const current = await this.get(tenantId);
+    // Choosing the country of a new workspace suggests its currency and clock, while they are
+    // still the defaults and the change does not set them itself.
+    const suggested: Partial<WorkspaceSettingsDoc['locale']> = {};
+    const country = change.locale?.country;
+    const hint = country !== undefined && country !== current.locale.country ? COUNTRY_DEFAULTS[country] : undefined;
+    if (hint) {
+      if (change.locale?.baseCurrency === undefined && current.locale.baseCurrency === 'USD' && current.locale.currencies.length === 0)
+        suggested.baseCurrency = hint.baseCurrency;
+      if (change.locale?.timeZone === undefined && current.locale.timeZone === 'UTC') suggested.timeZone = hint.timeZone;
+      if (change.locale?.weekStart === undefined && hint.weekStart !== undefined) suggested.weekStart = hint.weekStart;
+    }
     const next = {
       name: change.name ?? current.name,
       business: { ...current.business, ...(change.business ?? {}) },
-      locale: { ...current.locale, ...(change.locale ?? {}) },
+      locale: { ...current.locale, ...suggested, ...(change.locale ?? {}) },
       branding: { ...current.branding, ...(change.branding ?? {}) },
     };
     // Empty text clears a value rather than storing "".
