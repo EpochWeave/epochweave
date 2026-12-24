@@ -28,3 +28,4 @@
 
 Statuses: Proposed, Accepted, Superseded by NNNN. "Pending human review" means an agent made the
 decision under the owner's standing "proceed and flag" instruction (2026-12-20); a human confirms it.
+- [0024 Reports are datasets shown by blocks](0024-report-blocks.md)
