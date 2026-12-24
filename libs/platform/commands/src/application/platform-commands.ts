@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { changeSetInputSchema, type LayerEntry, type ModuleManifest, type ReportProps } from '@ew/shared/contracts';
+import { changeSetInputSchema, reportPropsSchema, type LayerEntry, type ModuleManifest, type ReportProps } from '@ew/shared/contracts';
 import { aiSettingsSchema, type AiSettings } from '@ew/platform/ai-gateway';
 import { CAPABILITIES, OWNER_ROLE, roleInputSchema, roleKeySchema, type AccessControl, type RecordRef } from '@ew/platform/authz';
 import type { ChangePipeline } from '@ew/platform/change-pipeline';
@@ -802,6 +802,29 @@ export function reportCommands(deps: {
       },
     }),
     defineCommand({
+      name: 'reports.preview',
+      title: 'Preview a report',
+      description:
+        'Calculate a report that is not saved yet (a draft in edit mode, or one an assistant is building), with the same rules as a saved one. Only records you may read count.',
+      requires: 'member',
+      readOnly: true,
+      surfaces: { ui: 'Report > Edit (live preview)', ai: true },
+      input: z.object({
+        props: reportPropsSchema,
+        from: day.optional(),
+        to: day,
+        compare: z.enum(['none', 'previous', 'lastYear']).optional(),
+      }),
+      handler: async (ctx, i) =>
+        runReport(
+          'report:draft',
+          i.props,
+          { ...(i.from !== undefined ? { from: i.from } : {}), to: i.to },
+          dataFor(ctx, await deps.models(ctx.tenantId), deps.timeZone ? await deps.timeZone(ctx.tenantId) : undefined),
+          i.compare ?? i.props.compare ?? 'none',
+        ),
+    }),
+    defineCommand({
       name: 'records.groups',
       title: 'Totals by group',
       description:
@@ -1529,6 +1552,13 @@ export function layoutCommands(deps: { pipeline: MetadataPipeline }): AnyCommand
       title: 'Save a screen',
       id: /^screen:[a-zA-Z0-9._-]{3,160}$/,
       ui: 'Screen > Edit screen > Save',
+    },
+    {
+      name: 'reports.save',
+      type: 'report',
+      title: 'Save a report',
+      id: /^report:[a-zA-Z0-9._-]{3,160}$/,
+      ui: 'Report > Edit > Save report',
     },
   ] as const;
   const saves = kinds.map((k) =>

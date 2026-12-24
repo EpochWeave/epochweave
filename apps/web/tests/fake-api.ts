@@ -245,30 +245,63 @@ export class FakeApi {
         return { ok: true, rows: rows.length, created: rows.length, errors: [] };
       }
       case 'reports.run':
+      case 'reports.preview': {
+        const props = i['props'] as { elements?: unknown[] } | undefined;
         return {
-          report: i['report'],
+          report: i['report'] ?? 'report:draft',
           name: 'Profit and loss',
           period: 'range',
           current: { from: i['from'], to: i['to'] },
-          previous: { from: '2026-10-31', to: '2026-11-30' },
-          currency: 'KES',
-          columns: [
-            { id: 'current', label: 'This period' },
-            { id: 'previous', label: 'Previous period' },
+          ...(i['compare'] !== 'none' ? { previous: { from: '2026-10-31', to: '2026-11-30' } } : {}),
+          compare: i['compare'] ?? 'none',
+          blocks: props?.elements ?? [
+            { id: 'net', kind: 'kpi', dataset: 'monthly', measures: ['net'], options: { trend: true } },
+            { id: 'trend', kind: 'bar', dataset: 'monthly', measures: ['net'], title: 'Net profit by month' },
+            { id: 'pl', kind: 'statement', dataset: 'pl' },
           ],
-          rows: [
-            {
-              id: 'revenue',
-              kind: 'section',
-              label: 'Revenue',
-              cells: { current: '12935', previous: null },
-              lines: [
-                { key: 'a1', label: '4000 Sales', cells: { current: '12935', previous: null }, record: { object: 'crm.deal', id: 'a1' } },
+          datasets: {
+            monthly: {
+              kind: 'groups',
+              dimensions: [{ id: 'month', label: 'Month', bucket: 'month' }],
+              measures: [{ id: 'net', label: 'Net profit', format: 'money', currency: 'KES' }],
+              rows: [
+                { keys: ['2026-11-01'], labels: ['Nov 2026'], values: { net: '-1200' } },
+                { keys: ['2026-12-01'], labels: ['Dec 2026'], values: { net: '-38465' } },
+              ],
+              total: { values: { net: '-39665' } },
+            },
+            pl: {
+              kind: 'statement',
+              currency: 'KES',
+              columns: [
+                { id: 'current', label: 'This period' },
+                ...(i['compare'] !== 'none' ? [{ id: 'previous', label: 'Previous period' }] : []),
+              ],
+              rows: [
+                {
+                  id: 'revenue',
+                  kind: 'section',
+                  label: 'Revenue',
+                  cells: { current: '12935', previous: null },
+                  lines: [
+                    {
+                      key: 'a1',
+                      label: '4000 Sales',
+                      cells: { current: '12935', previous: null },
+                      record: { object: 'crm.deal', id: 'a1' },
+                    },
+                  ],
+                },
+                { id: 'net', kind: 'total', label: 'Net profit', cells: { current: '-38465', previous: null }, lines: [] },
               ],
             },
-            { id: 'net', kind: 'total', label: 'Net profit', cells: { current: '-38465', previous: null }, lines: [] },
-          ],
+          },
         };
+      }
+      case 'reports.save': {
+        this.metadata = { ...this.metadata, version: this.metadata.version + 1 };
+        return { version: this.metadata.version };
+      }
       case 'modules.available':
         return {
           modules: [

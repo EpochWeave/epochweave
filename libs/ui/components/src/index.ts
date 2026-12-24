@@ -15,6 +15,7 @@ export * from './shadcn/avatar';
 export * from './shadcn/badge';
 export * from './shadcn/button';
 export * from './shadcn/button-group';
+export * from './shadcn/chart';
 export * from './shadcn/checkbox';
 export * from './shadcn/command';
 export * from './shadcn/dialog';
