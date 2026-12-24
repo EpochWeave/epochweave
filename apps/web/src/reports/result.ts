@@ -85,6 +85,17 @@ export function compactValue(v: string, m: Pick<Measure, 'format' | 'currency'> 
   return m?.format === 'money' && m.currency ? `${m.currency} ${n}` : n;
 }
 
+/** Axis and label form: compact, no currency (the title and tooltips carry it). */
+export function axisValue(v: string, m: Pick<Measure, 'format'> | undefined): string {
+  if (m?.format === 'percent') return `${formatNumber(v, undefined, { maximumFractionDigits: 1 })}%`;
+  return formatNumber(v, undefined, { notation: 'compact', maximumFractionDigits: 1 });
+}
+
+/** True when there is nothing to draw: no rows, or every value empty or zero. */
+export function nothingToShow(g: GroupsResult, measures: readonly Measure[]): boolean {
+  return g.rows.every((r) => measures.every((m) => num(r.values[m.id]) === 0));
+}
+
 /** A plain number for drawing (charts need numbers; the exact text stays for labels). */
 export const num = (v: string | null | undefined): number => (v === null || v === undefined || v === '' ? 0 : Number(v));
 

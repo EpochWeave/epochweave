@@ -46,8 +46,10 @@ import {
   blockMeasures,
   change,
   chartRows,
+  axisValue,
   compactValue,
   formatValue,
+  nothingToShow,
   num,
   type DatasetResult,
   type GroupsResult,
@@ -159,6 +161,10 @@ function BlockBody({
   }
   if (data.kind === 'records') return <RecordsTable result={data} ws={ws} title={title} />;
   const measures = blockMeasures(block, data);
+  if (CHART_KINDS.has(block.kind) && block.kind !== 'waterfall' && !asTable && nothingToShow(data, measures))
+    return (
+      <p className="rounded-lg border border-dashed border-rule px-3 py-6 text-center text-sm text-ink-muted">Nothing in this period.</p>
+    );
   if (asTable || block.kind === 'table')
     return (
       <GroupsTable
@@ -260,7 +266,9 @@ function Kpi({ block, result, measure }: { block: ReportBlock; result: GroupsRes
         </span>
         <Spark points={points} />
       </div>
-      {block.options?.compare !== false && before !== undefined ? (
+      {block.options?.compare !== false && before !== undefined && (before === null || num(before) === 0) ? (
+        <span className="text-[12.5px] text-ink-muted">Nothing in the period compared</span>
+      ) : block.options?.compare !== false && before !== undefined ? (
         <span className="text-[12.5px]">
           <Delta
             now={now}
@@ -411,18 +419,18 @@ function Cartesian({
     />
   );
   const xAxis = horizontal ? (
-    <YAxis dataKey="label" type="category" width={120} tickLine={false} axisLine={false} tickMargin={6} />
+    <YAxis dataKey="label" type="category" width={130} tickLine={false} axisLine={false} tickMargin={6} />
   ) : (
     <XAxis dataKey="label" tickLine={false} axisLine={false} tickMargin={8} minTickGap={12} />
   );
   const yAxis = horizontal ? (
-    <XAxis type="number" tickLine={false} axisLine={false} tickFormatter={(v: number) => compactValue(String(v), first)} />
+    <XAxis type="number" tickLine={false} axisLine={false} tickFormatter={(v: number) => axisValue(String(v), first)} />
   ) : (
     <YAxis
       width={56}
       tickLine={false}
       axisLine={false}
-      tickFormatter={(v: number) => (block.options?.percent === true ? `${String(Math.round(v * 100))}%` : compactValue(String(v), first))}
+      tickFormatter={(v: number) => (block.options?.percent === true ? `${String(Math.round(v * 100))}%` : axisValue(String(v), first))}
     />
   );
   const legend = <Legend items={series.map((s, i) => ({ label: s.label, color: SERIES[i % SERIES.length] ?? '' }))} />;
@@ -436,7 +444,7 @@ function Cartesian({
         {yAxis}
         {tooltip}
         {series.map((s) => (
-          <Line key={s.key} dataKey={s.key} type="monotone" stroke={`var(--color-${s.key})`} strokeWidth={2.2} dot={false} />
+          <Line key={s.key} dataKey={s.key} type="linear" stroke={`var(--color-${s.key})`} strokeWidth={2.2} dot={false} />
         ))}
       </LineChart>
     );
@@ -451,7 +459,7 @@ function Cartesian({
           <Area
             key={s.key}
             dataKey={s.key}
-            type="monotone"
+            type="linear"
             stroke={`var(--color-${s.key})`}
             fill={`var(--color-${s.key})`}
             fillOpacity={0.12}
@@ -474,7 +482,7 @@ function Cartesian({
             width={48}
             tickLine={false}
             axisLine={false}
-            tickFormatter={(v: number) => compactValue(String(v), series.find((s) => lines.has(s.key))?.measure)}
+            tickFormatter={(v: number) => axisValue(String(v), series.find((s) => lines.has(s.key))?.measure)}
           />
         ) : null}
         {tooltip}
@@ -484,7 +492,7 @@ function Cartesian({
               key={s.key}
               yAxisId="right"
               dataKey={s.key}
-              type="monotone"
+              type="linear"
               stroke={`var(--color-${s.key})`}
               strokeWidth={2.2}
               dot={false}
@@ -519,6 +527,7 @@ function Cartesian({
             key={s.key}
             dataKey={s.key}
             fill={`var(--color-${s.key})`}
+            maxBarSize={horizontal ? 26 : 48}
             radius={stacked ? (i === series.length - 1 ? [4, 4, 0, 0] : 0) : 4}
             className={result.rows.some((r) => r.record) ? 'cursor-pointer' : undefined}
             onClick={(_d, idx) => {
@@ -532,7 +541,13 @@ function Cartesian({
   return (
     <div className="flex flex-col gap-2">
       {legend}
-      <ChartContainer config={config} className="aspect-auto h-[240px] w-full" aria-label={title} role="img">
+      <ChartContainer
+        config={config}
+        className="aspect-auto w-full"
+        style={{ height: horizontal ? Math.max(120, data.length * 38 + 36) : 240 }}
+        aria-label={title}
+        role="img"
+      >
         {chart}
       </ChartContainer>
     </div>
@@ -554,10 +569,10 @@ function Donut({
   const rows = result.rows.filter((r) => num(r.values[measure.id]) > 0);
   const total = rows.reduce((s, r) => s + num(r.values[measure.id]), 0);
   const data = rows.map((r, i) => ({ name: r.labels[0] ?? '', value: num(r.values[measure.id]), fill: SERIES[i % SERIES.length] ?? '' }));
-  const config: ChartConfig = Object.fromEntries(data.map((d) => [d.name, { label: d.name, color: d.fill }]));
+  const config: ChartConfig = Object.fromEntries(data.map((d, i) => [`slice${String(i)}`, { label: d.name, color: d.fill }]));
   return (
     <div className="flex flex-wrap items-center gap-5">
-      <ChartContainer config={config} className="aspect-square h-[150px]" role="img" aria-label={title}>
+      <ChartContainer config={config} className="aspect-square h-[150px] w-[150px] shrink-0" role="img" aria-label={title}>
         <PieChart>
           <ChartTooltip
             content={
@@ -588,14 +603,20 @@ function Donut({
                 r.labels[0]
               )}
             </span>
-            <b className="font-semibold tabular-nums">
-              {total > 0 ? `${String(Math.round((num(r.values[measure.id]) / total) * 100))}%` : '—'}
-            </b>
+            <b className="font-semibold tabular-nums">{share(num(r.values[measure.id]), total)}</b>
           </li>
         ))}
       </ul>
     </div>
   );
+}
+
+/** A share of a whole as people read it: whole percentages, and under 1% for a sliver. */
+function share(part: number, whole: number): string {
+  if (whole <= 0) return '—';
+  const p = (part / whole) * 100;
+  if (p > 0 && p < 1) return '<1%';
+  return `${String(Math.round(p))}%`;
 }
 
 function TreemapBlock({ result, measure, title }: { result: GroupsResult; measure: Measure | undefined; title: string }): ReactElement {
@@ -817,7 +838,7 @@ function ScatterBlock({ result, measures, title }: { result: GroupsResult; measu
           name={mx.label}
           tickLine={false}
           axisLine={false}
-          tickFormatter={(v: number) => compactValue(String(v), mx)}
+          tickFormatter={(v: number) => axisValue(String(v), mx)}
         />
         <YAxis
           type="number"
@@ -826,7 +847,7 @@ function ScatterBlock({ result, measures, title }: { result: GroupsResult; measu
           width={56}
           tickLine={false}
           axisLine={false}
-          tickFormatter={(v: number) => compactValue(String(v), my)}
+          tickFormatter={(v: number) => axisValue(String(v), my)}
         />
         {ms ? <ZAxis type="number" dataKey="z" range={[40, 400]} name={ms.label} /> : null}
         <ChartTooltip content={<ChartTooltipContent labelKey="name" />} />
@@ -866,7 +887,7 @@ function Waterfall({ block, statement, groups }: { block: ReportBlock; statement
         className="grid items-start border-b border-rule"
         style={{ gridTemplateColumns: `repeat(${String(bars.length)}, minmax(0, 1fr))`, gap: 8, height: H + 22 }}
       >
-        {bars.map((b) => {
+        {bars.map((b, i) => {
           const hi = Math.max(b.start, b.end);
           const lo = Math.min(b.start, b.end);
           const down = b.end < b.start;
@@ -874,24 +895,31 @@ function Waterfall({ block, statement, groups }: { block: ReportBlock; statement
             <div key={b.label} className="flex flex-col" style={{ height: H + 22 }}>
               <span
                 className={cn(
-                  'text-center text-[11.5px] tabular-nums',
+                  'truncate text-center text-[11.5px] tabular-nums',
                   b.total ? 'font-semibold' : down ? 'text-attention' : 'text-settled',
                 )}
                 style={{ marginTop: y(hi) }}
               >
-                {b.total ? compactValue(String(b.end), measure) : `${down ? '−' : '+'}${compactValue(String(hi - lo), measure)}`}
+                {b.total
+                  ? axisValue(String(b.end), measure)
+                  : hi - lo === 0
+                    ? '0'
+                    : `${down ? '−' : '+'}${axisValue(String(hi - lo), measure)}`}
               </span>
               <span
                 className="mt-1 rounded-[4px]"
                 style={{
                   height: Math.max(3, y(lo) - y(hi)),
-                  background: b.total
-                    ? b.end >= 0
-                      ? 'var(--ew-chart1)'
-                      : 'var(--ew-refused)'
-                    : down
-                      ? 'var(--ew-chart2)'
-                      : 'var(--ew-dot-settled)',
+                  background:
+                    hi - lo === 0 && !b.total
+                      ? 'var(--ew-rule-strong)'
+                      : b.total || (i === 0 && b.start === 0)
+                        ? b.end >= 0
+                          ? 'var(--ew-chart1)'
+                          : 'var(--ew-refused)'
+                        : down
+                          ? 'var(--ew-chart2)'
+                          : 'var(--ew-dot-settled)',
                 }}
               />
             </div>
@@ -904,7 +932,9 @@ function Waterfall({ block, statement, groups }: { block: ReportBlock; statement
         style={{ gridTemplateColumns: `repeat(${String(bars.length)}, minmax(0, 1fr))`, gap: 8 }}
       >
         {bars.map((b) => (
-          <span key={b.label}>{b.label}</span>
+          <span key={b.label} title={b.label} className="min-w-0 truncate">
+            {b.label}
+          </span>
         ))}
       </div>
     </div>

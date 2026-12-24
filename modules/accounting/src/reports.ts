@@ -293,7 +293,7 @@ export const overview: Entry = define(`report:${NS}.overview`, 'report', {
       object: `${NS}.payment`,
       date: 'date',
       filter: [{ field: 'status', op: 'eq', value: 'posted' }],
-      fields: ['number', 'contact', 'date', 'direction', 'amount'],
+      fields: ['number', 'contact', 'date', 'amount'],
       sort: { field: 'date', direction: 'desc' },
       limit: 8,
     },
