@@ -10,6 +10,7 @@ import { defineCommand, type AnyCommand, type CommandContext } from '../domain/c
 import { runReport, type ReportData } from './report-runner';
 import { importRow } from './import-values';
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const objectKey = z.string().regex(/^[a-z][a-z0-9]{0,19}\.[a-z][a-zA-Z0-9]{0,39}$/);
 const values = z.record(z.string(), z.unknown());
 /** The version a caller read; workflows give it as exact decimal text. */
@@ -104,6 +105,55 @@ export function recordCommands(deps: {
     return m;
   };
   const rc = (ctx: CommandContext): { tenantId: string; actor: CommandContext['actor'] } => ({ tenantId: ctx.tenantId, actor: ctx.actor });
+  /**
+   * Relation columns of imported rows may name their record instead of giving its id: by the
+   * target's title or any unique text field ("4000" or "Sales" for an account). Only records the
+   * person may read are found. Per relation field: each name and the ids it matches.
+   */
+  const namedRecords = async (
+    ctx: CommandContext,
+    m: ObjectModel,
+    rows: readonly Record<string, unknown>[],
+  ): Promise<Map<string, { label: string; noun: string; ids: Map<string, string[]> }>> => {
+    const out = new Map<string, { label: string; noun: string; ids: Map<string, string[]> }>();
+    for (const f of m.fields) {
+      if (f.type !== 'relation' || f.target === undefined) continue;
+      const texts = [
+        ...new Set(
+          rows
+            .map((r) => r[f.key])
+            .filter((v): v is string => typeof v === 'string')
+            .map((v) => v.trim())
+            .filter((v) => v !== '' && !UUID.test(v)),
+        ),
+      ];
+      if (texts.length === 0) continue;
+      const tm = await model(ctx, f.target);
+      const keys = [
+        ...new Set([tm.object.titleField, ...tm.fields.filter((x) => x.unique === true && x.type === 'text').map((x) => x.key)]),
+      ].filter((k): k is string => k !== undefined && tm.fields.some((x) => x.key === k));
+      const scope = await ctx.access.readScope(f.target);
+      const restrict = scope.all
+        ? {}
+        : { restrict: { ...(scope.ownedBy !== undefined ? { ownedBy: scope.ownedBy } : {}), ids: scope.ids } };
+      const ids = new Map<string, string[]>(texts.map((t) => [t, []]));
+      for (const k of keys)
+        for (let at = 0; at < texts.length; at += 200) {
+          const page = await deps.repo.list(rc(ctx), tm, {
+            filter: [{ field: k, op: 'in', value: texts.slice(at, at + 200) }],
+            limit: 500,
+            ...restrict,
+          });
+          for (const r of page.records) {
+            const v = r.values[k];
+            const hit = typeof v === 'string' ? ids.get(v) : undefined;
+            if (hit && !hit.includes(r.id)) hit.push(r.id);
+          }
+        }
+      out.set(f.key, { label: f.label, noun: tm.object.labelSingular.toLowerCase(), ids });
+    }
+    return out;
+  };
   /** Load a record and check the action on it; unreadable records look missing. */
   const load = async (ctx: CommandContext, m: ObjectModel, id: string, action: 'read' | 'update' | 'delete'): Promise<RecordJson> => {
     const r = await deps.repo.get(rc(ctx), m, id);
@@ -202,7 +252,24 @@ export function recordCommands(deps: {
         await ctx.access.assertCanCreate(i.object);
         const errors: { row: number; message: string }[] = [];
         const prepared: Record<string, unknown>[] = [];
-        for (const [n, raw] of i.rows.entries()) {
+        const named = await namedRecords(ctx, m, i.rows);
+        for (const [n, given] of i.rows.entries()) {
+          const raw: Record<string, unknown> = { ...given };
+          const missing: string[] = [];
+          for (const [key, { label, noun, ids }] of named) {
+            const text = typeof raw[key] === 'string' ? (raw[key] as string).trim() : '';
+            const found = ids.get(text);
+            if (found === undefined) continue;
+            if (found.length === 1) raw[key] = found[0];
+            else
+              missing.push(
+                found.length === 0 ? `${label}: no ${noun} called "${text}"` : `${label}: "${text}" names ${found.length} records`,
+              );
+          }
+          if (missing.length > 0) {
+            errors.push({ row: n + 1, message: missing.join('; ') });
+            continue;
+          }
           const read = importRow(m.fields, raw, {
             ...(i.dateFormat !== undefined ? { dateFormat: i.dateFormat } : {}),
             ...(i.currency !== undefined ? { currency: i.currency } : {}),
