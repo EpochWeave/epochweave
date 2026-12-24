@@ -1,7 +1,7 @@
-import { cn } from '@ew/ui/components';
+import { OptionSelect, cn } from '@ew/ui/components';
 import { ArrowLeftRight, Blocks, Bot, Building2, Globe, KeyRound, Palette, Plug, ShieldCheck, Users, type LucideIcon } from 'lucide-react';
 import type { ReactElement } from 'react';
-import { Link, NavLink, useParams } from 'react-router';
+import { Link, NavLink, useNavigate, useParams } from 'react-router';
 import { useWorkspace } from '../../app/workspace';
 import { AiSettingsPage } from './ai';
 import { Connections } from './connections';
@@ -25,6 +25,7 @@ interface Page {
 export function Settings(): ReactElement {
   const { id, can } = useWorkspace();
   const { tab = 'general' } = useParams();
+  const navigate = useNavigate();
   const groups: { title: string; pages: Page[] }[] = [
     {
       title: 'Workspace',
@@ -83,7 +84,16 @@ export function Settings(): ReactElement {
         <h1 className="text-2xl font-semibold tracking-tight text-ink">{title}</h1>
       </header>
       <div className="flex min-h-0 flex-1 flex-col md:flex-row">
-        <nav aria-label="Settings" className="shrink-0 border-hairline px-3.5 py-4 md:w-60 md:border-r">
+        {/* On a phone the menu is one picker, so the page itself comes first. */}
+        <div className="border-b border-hairline px-6 py-3 md:hidden">
+          <OptionSelect
+            aria-label="Settings page"
+            value={page?.key ?? 'general'}
+            onValueChange={(k) => void navigate(`/w/${id}/settings/${k}`)}
+            options={groups.flatMap((g) => g.pages.map((p) => ({ value: p.key, label: `${g.title} · ${p.label}` })))}
+          />
+        </div>
+        <nav aria-label="Settings" className="hidden shrink-0 border-hairline px-3.5 py-4 md:block md:w-60 md:border-r">
           {groups.map((g) => (
             <div key={g.title} className="mt-4 first:mt-0">
               <h2 className="mx-2.5 mb-1 text-[12.5px] font-medium text-ink-muted">{g.title}</h2>
