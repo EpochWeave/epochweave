@@ -1,5 +1,6 @@
 import { defineModule } from '@ew/sdk';
 import { ACCOUNTANTS, define, f, field, NS, object, onlyWhen, options, type Entry, type Props } from './build';
+import { bank } from './bank';
 import { receivables, starterTaxCodes } from './receivables';
 
 /**
@@ -887,11 +888,11 @@ export default defineModule({
   manifest: {
     key: 'accounting',
     name: 'Accounting',
-    version: '0.2.0',
+    version: '0.3.0',
     tier: 'official',
     description:
-      'Double-entry bookkeeping: chart of accounts, journals, posted entries that never change, fiscal periods, statements, invoices, bills, payments and aging.',
+      'Double-entry bookkeeping: chart of accounts, journals, posted entries that never change, fiscal periods, statements, invoices, bills, payments, aging and bank reconciliation.',
     publisher: 'EpochWeave',
   },
-  layer: [...accounts, ...journals, ...periods, ...entries, ...workflows, ...pages, ...reports, ...receivables],
+  layer: [...accounts, ...journals, ...periods, ...entries, ...workflows, ...pages, ...reports, ...receivables, ...bank],
 });

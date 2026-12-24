@@ -102,7 +102,7 @@ beforeAll(async () => {
   await p.access.flush();
   await run('metadata.apply', {
     expectedVersion: 0,
-    changeSet: { title: 'Install Accounting', source: 'user', ops: [{ op: 'installModule', module: 'accounting', version: '0.2.0' }] },
+    changeSet: { title: 'Install Accounting', source: 'user', ops: [{ op: 'installModule', module: 'accounting', version: '0.3.0' }] },
   });
   for (const [email, role] of [
     ['member@books.test', 'member'],
@@ -590,6 +590,138 @@ describe('accounting', () => {
       expect(tb.rows.find((x) => x.id === 'accounts')?.lines.find((l) => l.label === '1100 Accounts receivable')?.cells['debit']).toBe(
         '8000',
       );
+    });
+  });
+
+  describe('bank reconciliation', () => {
+    let statement: Rec;
+    const lines = async () => list('statementLine', [{ field: 'statement', op: 'eq', value: statement.id }]);
+    const reconcile = (st: Rec) =>
+      run<Rec>('records.transition', { object: `${NS}.statement`, id: st.id, version: st.version, event: 'reconcile' });
+
+    it('imports a statement’s lines from the bank’s rows, checking them first and saving all or none', async () => {
+      statement = await create('statement', {
+        name: 'Bank, 1 to 31 December',
+        account: account('1010'),
+        start: '2026-12-01',
+        end: '2026-12-31',
+        opening: kes('0'),
+        closing: kes('22000'),
+      });
+      const rows = [
+        { date: '20/12/2026', description: 'MPESA QX1 from Mama Mboga', reference: 'QX1', amount: '10,000.00' },
+        { date: '05/12/2026', description: 'Rent December', amount: '(45,000.00)' },
+        { date: '31/12/2026', description: 'Monthly charge', amount: '-1,500.00' },
+        { date: '31/12/2026', description: 'Capital', amount: '58,500.00' },
+      ];
+      const opts = { object: `${NS}.statementLine`, values: { statement: statement.id }, dateFormat: 'DD/MM/YYYY', currency: 'KES' };
+      // A bad row: nothing is saved, and the row is named.
+      const bad = await run<{ ok: boolean; errors: { row: number; message: string }[] }>('records.import', {
+        ...opts,
+        rows: [...rows, { date: '32/12/2026', description: 'x', amount: '1' }],
+      });
+      expect(bad.ok).toBe(false);
+      expect(bad.errors).toEqual([{ row: 5, message: 'Date: "32/12/2026" is not a date (DD/MM/YYYY)' }]);
+      expect(await lines()).toEqual([]);
+      expect(await run('records.import', { ...opts, rows, check: true })).toEqual({ ok: true, rows: 4, errors: [] });
+      expect(await lines()).toEqual([]);
+      expect(await run('records.import', { ...opts, rows })).toEqual({ ok: true, rows: 4, created: 4, errors: [] });
+      statement = await get('statement', statement.id);
+      expect(statement.values).toMatchObject({
+        linesTotal: kes('22000'),
+        expectedClosing: kes('22000'),
+        difference: kes('0'),
+        unmatched: '4',
+        lineCount: '4',
+      });
+    });
+
+    it('matches lines to posted bank lines by amount, once each', async () => {
+      // The ledger has: the KES 10,000 payment received into 1010, and rent of 45,000 out of 1010 (phase A).
+      const r = await startAndFinish(`workflow:${NS}.statement.match`, statement.id);
+      expect(r.error).toBeUndefined();
+      const byText = new Map((await lines()).map((l) => [l.values['description'], l]));
+      expect(byText.get('MPESA QX1 from Mama Mboga')?.values['matchedLine']).toBeTruthy();
+      expect(byText.get('Rent December')?.values['matchedLine']).toBeTruthy();
+      expect(byText.get('Monthly charge')?.values['matchedLine'] ?? null).toBeNull();
+      // The ledger line knows which statement line cleared it, though its entry is posted.
+      const cleared = await get('line', String(byText.get('Rent December')?.values['matchedLine']));
+      expect(cleared.values['statementLine']).toBe(byText.get('Rent December')?.id);
+      // Not reconciled while lines are open.
+      expect((await failure(reconcile(await get('statement', statement.id)))).message).toContain('not matched to the ledger yet');
+    });
+
+    it('posts a bank charge from its line and matches it; refuses one without an account', async () => {
+      const charge = (await lines()).find((l) => l.values['description'] === 'Monthly charge');
+      if (!charge) throw new Error('no charge');
+      expect((await startAndFinish(`workflow:${NS}.statementLine.post`, charge.id)).status).toBe('failed');
+      const withAccount = await run<Rec>('records.update', {
+        object: `${NS}.statementLine`,
+        id: charge.id,
+        version: charge.version,
+        values: { account: account('6900') },
+      });
+      const r = await startAndFinish(`workflow:${NS}.statementLine.post`, withAccount.id);
+      expect(r.error).toBeUndefined();
+      const matched = await get('statementLine', charge.id);
+      const ledger = await get('line', String(matched.values['matchedLine']));
+      expect(ledger.values).toMatchObject({ account: account('1010'), credit: kes('1500'), statementLine: charge.id });
+    });
+
+    it('reconciles when the lines add up and all are matched, then keeps the statement as it is', async () => {
+      const capital = (await lines()).find((l) => l.values['description'] === 'Capital');
+      if (!capital) throw new Error('no capital line');
+      // Matching a line to a ledger line of another amount is refused.
+      const fee = (await list('line', [{ field: 'account', op: 'eq', value: account('1010') }])).find(
+        (l) => (l.values['credit'] as { amount?: string } | null)?.amount === '1500',
+      );
+      expect(
+        (
+          await failure(
+            run('records.update', {
+              object: `${NS}.statementLine`,
+              id: capital.id,
+              version: capital.version,
+              values: { matchedLine: fee?.id },
+            }),
+          )
+        ).message,
+      ).toMatch(/other amount|already has/);
+      await run<Rec>('records.update', {
+        object: `${NS}.statementLine`,
+        id: capital.id,
+        version: capital.version,
+        values: { account: account('3000') },
+      });
+      expect((await startAndFinish(`workflow:${NS}.statementLine.post`, capital.id)).error).toBeUndefined();
+      statement = await get('statement', statement.id);
+      expect(statement.values['unmatched']).toBe('0');
+      const done = await reconcile(statement);
+      expect(done.values['status']).toBe('reconciled');
+      const anyLine = (await lines())[0];
+      expect(
+        (
+          await failure(
+            run('records.update', {
+              object: `${NS}.statementLine`,
+              id: anyLine?.id,
+              version: anyLine?.version,
+              values: { description: 'x' },
+            }),
+          )
+        ).code,
+      ).toBe('CONFLICT');
+      expect(
+        (
+          await failure(
+            run('records.import', {
+              object: `${NS}.statementLine`,
+              values: { statement: statement.id },
+              rows: [{ date: '2026-12-31', description: 'Late', amount: 'KES 1' }],
+            }),
+          )
+        ).code,
+      ).toBe('CONFLICT');
     });
   });
 
