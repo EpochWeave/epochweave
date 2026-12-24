@@ -481,7 +481,7 @@ describe('compileBlueprint', () => {
       agg1: { measure: 'sum', object: 'custom.payment', field: 'amount', where: [{ field: 'invoice', op: 'eq', this: 'id' }] },
     });
     expect(guard.props.elements.filter((e) => e.formula).map((e) => e.formula)).toEqual([
-      '(NOT ISBLANK(agg1) AND NOT ISBLANK(total) AND (agg1 >= total))',
+      '(NOT ISBLANK(total) AND (NOT ISBLANK(agg1) AND (agg1 >= total)))',
     ]);
     const save = c.ops.find((o) => o.entry.id === 'model:custom.booking.saveRules')?.entry as unknown as {
       props: { aggregates?: unknown; elements: { name: string; type?: unknown; formula?: string }[] };
@@ -554,5 +554,79 @@ describe('compileBlueprint', () => {
     expect(save.props.elements.find((e) => e.formula)?.formula).toBe(
       'IF((NOT ISBLANK(status) AND (status <> "cancelled")), (ISBLANK(agg1) OR (agg1 = 0)), TRUE)',
     );
+  });
+
+  it('reads an empty sum as nothing, an unticked box as false, and filters stages by a list', () => {
+    const shop = blueprintSchema.parse({
+      summary: 'Shop',
+      objects: [
+        {
+          name: 'Customer',
+          plural: 'Customers',
+          fields: [
+            { name: 'Name', type: 'text', required: true },
+            { name: 'Credit limit', type: 'decimal' },
+          ],
+          rules: [
+            {
+              name: 'Within credit',
+              conditions: [
+                {
+                  sum: {
+                    of: 'Orders',
+                    field: 'Amount',
+                    where: [
+                      { field: 'Customer', is: 'equal', thisRecord: true },
+                      { field: 'Status', is: 'oneOf', value: ['Open', 'Shipped'] },
+                      { field: 'Paid', is: 'equal', value: false },
+                    ],
+                  },
+                  is: 'lessOrEqual',
+                  otherField: 'Credit limit',
+                },
+              ],
+              message: 'Over the limit',
+            },
+            {
+              name: 'Something ordered',
+              conditions: [{ sum: { of: 'Orders', field: 'Amount', where: [] }, is: 'greater', value: 0 }],
+              message: 'm',
+            },
+          ],
+        },
+        {
+          name: 'Order',
+          plural: 'Orders',
+          fields: [
+            { name: 'Amount', type: 'decimal', required: true },
+            { name: 'Paid', type: 'boolean' },
+            { name: 'Customer', type: 'relation', linksTo: 'Customer' },
+          ],
+          statusFlow: {
+            name: 'Order stages',
+            start: 'Open',
+            states: [{ name: 'Open' }, { name: 'Shipped' }, { name: 'Closed', final: true }],
+            moves: [
+              { name: 'Ship', from: 'Open', to: 'Shipped' },
+              { name: 'Close', from: 'Shipped', to: 'Closed' },
+            ],
+          },
+        },
+      ],
+    });
+    const c = compileBlueprint(shop, []);
+    expect(c.problems).toEqual([]);
+    const save = c.ops.find((o) => o.entry.id === 'model:custom.customer.saveRules')?.entry as unknown as {
+      props: { aggregates?: Record<string, { where: unknown[] }>; elements: { formula?: string }[] };
+    };
+    expect(save.props.aggregates?.['agg1']?.where).toEqual([
+      { field: 'customer', op: 'eq', this: 'id' },
+      { field: 'status', op: 'in', value: ['open', 'shipped'] },
+      { field: 'paid', op: 'neq', value: true },
+    ]);
+    expect(save.props.elements.filter((e) => e.formula).map((e) => e.formula)).toEqual([
+      '(ISBLANK(creditLimit) OR (ISBLANK(agg1) OR (agg1 <= creditLimit)))',
+      '(NOT ISBLANK(agg2) AND (agg2 > 0))',
+    ]);
   });
 });

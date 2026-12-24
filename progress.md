@@ -84,6 +84,10 @@ CI runs a Postgres service for the integration tests.
   Rules may read the record's own stage ("when Status is not Cancelled"). Targeted eval on six
   booking and payment cases: all built, every scenario passed; the model wrote no-double-booking,
   overlapping-dates (two filters), fully-paid and lines-before-issue rules on its own.
+  Full run on prompt 2026-12-24.1: 87% built (baseline 90%), 99.4% concepts, 98.8% tests; 78 of
+  100 blueprints used counts or sums. Fixes from its failures: a sum over no records counts as
+  nothing (passes "at most" and "equal 0", fails "at least"); an unticked box matches "is false";
+  filters take "one of" a list of stages. Prompt 2026-12-24.2.
   Full eval run with rules: 90% built, 97.6% concepts, 100% flows, 98.9% tests (the new baseline).
   Fixes it found: rule guards are on: manual (on: transition runs them on every move); the
   scenario runner gives rules the linked record's id, not the scenario's name for it; links compare

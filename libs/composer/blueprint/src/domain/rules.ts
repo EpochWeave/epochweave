@@ -213,16 +213,33 @@ export function compileRules(
     for (const w of a.where) {
       const tf = of.fields.find((x) => sameName(x.name, w.field) || x.key === w.field);
       if (!tf) return `${a.of} has no field "${w.field}"`;
-      const op = ({ equal: 'eq', notEqual: 'neq', greater: 'gt', greaterOrEqual: 'gte', less: 'lt', lessOrEqual: 'lte' } as const)[w.is];
+      const op = (
+        { equal: 'eq', notEqual: 'neq', greater: 'gt', greaterOrEqual: 'gte', less: 'lt', lessOrEqual: 'lte', oneOf: 'in' } as const
+      )[w.is];
       if (w.thisRecord === true) where.push({ field: tf.key, op, this: 'id' });
       else if (w.thisField !== undefined) {
         const mine = own(w.thisField);
         if (!mine) return `${objectName} has no field "${w.thisField}"`;
         where.push({ field: tf.key, op, this: mine.key });
+      } else if (op === 'in') {
+        if (!Array.isArray(w.value)) return `give a list of values for ${a.of}'s "${w.field}" to be one of`;
+        const values: (string | number)[] = [];
+        for (const v of w.value) {
+          const lit = literal(tf, v, tf.key);
+          if ('error' in lit) return lit.error;
+          if (typeof lit.value !== 'string' && typeof lit.value !== 'number') return `"${String(v)}" cannot be one of a list`;
+          values.push(lit.value);
+        }
+        where.push({ field: tf.key, op, value: values });
+      } else if (Array.isArray(w.value)) {
+        return `${a.of}'s "${w.field}" is compared with one value; use oneOf for a list`;
       } else if (w.value !== undefined) {
         const lit = literal(tf, w.value, tf.key);
         if ('error' in lit) return lit.error;
-        where.push({ field: tf.key, op, value: lit.value });
+        // An unticked box is false: "is false" also matches records where it was never set.
+        if (tf.type === 'boolean' && lit.value === false && (op === 'eq' || op === 'neq'))
+          where.push({ field: tf.key, op: op === 'eq' ? 'neq' : 'eq', value: true });
+        else where.push({ field: tf.key, op, value: lit.value });
       } else return `say what ${a.of}'s "${w.field}" is compared with`;
     }
     let sumField: RuleField | undefined;
@@ -324,6 +341,26 @@ export function compileRules(
  * its fields is empty; in "move" mode an empty field fails it. Undefined, with problems, when one
  * cannot be compiled.
  */
+/** Whether `left <test> right` holds for two numbers. */
+function holds(test: BlueprintCondition['is'], left: number, right: number): boolean {
+  switch (test) {
+    case 'equal':
+      return left === right;
+    case 'notEqual':
+      return left !== right;
+    case 'greater':
+      return left > right;
+    case 'greaterOrEqual':
+      return left >= right;
+    case 'less':
+      return left < right;
+    case 'lessOrEqual':
+      return left <= right;
+    default:
+      return false;
+  }
+}
+
 function conditionsFormula(
   where: string,
   list: readonly BlueprintCondition[],
@@ -413,11 +450,26 @@ function conditionsFormula(
       continue;
     }
     const cmp = `${ref.expr} ${OP[c.is] ?? '='} ${right}`;
-    parts.push(
-      mode === 'save'
-        ? `(${[...refs.map((x) => `ISBLANK(${x})`), `(${cmp})`].join(' OR ')})`
-        : `(${[...refs.map((x) => `NOT ISBLANK(${x})`), `(${cmp})`].join(' AND ')})`,
-    );
+    if (c.sum !== undefined) {
+      // A sum over no records is empty and means nothing: it passes the test exactly when zero would
+      // ("at most the limit", "equal 0") and fails it otherwise ("covers the total").
+      const zeroPasses =
+        typeof value === 'number' ? holds(c.is, 0, value) : c.is === 'less' || c.is === 'lessOrEqual' || c.is === 'notEqual';
+      const sumPart = zeroPasses ? `(ISBLANK(${ref.expr}) OR (${cmp}))` : `(NOT ISBLANK(${ref.expr}) AND (${cmp}))`;
+      const rest = refs.slice(1);
+      parts.push(
+        rest.length === 0
+          ? sumPart
+          : mode === 'save'
+            ? `(${[...rest.map((x) => `ISBLANK(${x})`), sumPart].join(' OR ')})`
+            : `(${[...rest.map((x) => `NOT ISBLANK(${x})`), sumPart].join(' AND ')})`,
+      );
+    } else
+      parts.push(
+        mode === 'save'
+          ? `(${[...refs.map((x) => `ISBLANK(${x})`), `(${cmp})`].join(' OR ')})`
+          : `(${[...refs.map((x) => `NOT ISBLANK(${x})`), `(${cmp})`].join(' AND ')})`,
+      );
     conds.push({
       field: ref.expr,
       is: c.is,

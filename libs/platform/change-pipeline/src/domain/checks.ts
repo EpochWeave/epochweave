@@ -239,6 +239,7 @@ export function recordModelIssues(components: Components): Issue[] {
         if (w.this !== undefined && w.this !== 'id' && !fields.has(w.this))
           problem(`compares with "${w.this}", which is not a field of ${object}`);
         if ((w.this === undefined) === (w.value === undefined)) problem(`filter on "${w.field}" needs a value or a field of this record`);
+        if ((w.op === 'in') !== Array.isArray(w.value)) problem(`filter on "${w.field}" takes a list of values exactly when it tests "in"`);
       }
       let want: unknown = 'number';
       if (a.measure === 'sum') {

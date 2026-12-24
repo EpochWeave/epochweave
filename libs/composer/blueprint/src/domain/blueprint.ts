@@ -55,8 +55,19 @@ export const CONDITION_TESTS = ['filled', 'empty', 'equal', 'notEqual', 'greater
 /** A filter on other records: one of their fields compared with a value, a field of this record, or this record. */
 export const blueprintAggregateFilterSchema = z.object({
   field: name.describe('A field of the other records'),
-  is: z.enum(['equal', 'notEqual', 'greater', 'greaterOrEqual', 'less', 'lessOrEqual']),
-  value: z.union([z.string().max(200), z.number(), z.boolean()]).optional(),
+  is: z.enum(['equal', 'notEqual', 'greater', 'greaterOrEqual', 'less', 'lessOrEqual', 'oneOf']),
+  value: z
+    .union([
+      z.string().max(200),
+      z.number(),
+      z.boolean(),
+      z
+        .array(z.union([z.string().max(200), z.number()]))
+        .min(1)
+        .max(20),
+    ])
+    .optional()
+    .describe('A value; for oneOf, a list such as ["Assigned", "Picked up"]'),
   thisField: name.optional().describe('Compare with this field of the record being checked'),
   thisRecord: z.boolean().optional().describe('The other records link to the record being checked'),
 });

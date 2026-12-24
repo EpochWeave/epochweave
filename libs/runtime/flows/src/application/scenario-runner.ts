@@ -204,6 +204,7 @@ export class ScenarioRunner {
 
 /** One filter of an aggregate on one value, as SQL would decide it. */
 function matches(op: string, left: unknown, right: unknown): boolean {
+  if (op === 'in') return Array.isArray(right) && right.some((r) => matches('eq', left, r));
   if (left === undefined || left === null || right === undefined || right === null)
     return op === 'neq' && (left === undefined || left === null);
   const n = (v: unknown): unknown => (typeof v === 'object' && v !== null && 'amount' in v ? Number(v.amount) : v);

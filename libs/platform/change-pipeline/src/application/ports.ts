@@ -43,7 +43,9 @@ export interface ModuleLayers {
   /** Keys of modules that require `key` among the planned set. */
   requiredBy(key: string, planned: readonly PlannedModule[]): Promise<string[]>;
   /** Events the planned modules publish, and the ones each listens to ("<module>.<name>@<version>"). */
-  events?(planned: readonly PlannedModule[]): Promise<{ publishes: ModuleEventContract[]; subscribes: { module: string; event: string }[] }>;
+  events?(
+    planned: readonly PlannedModule[],
+  ): Promise<{ publishes: ModuleEventContract[]; subscribes: { module: string; event: string }[] }>;
 }
 
 /** Durable storage of workspace metadata versions. Postgres in production; memory in tests. */

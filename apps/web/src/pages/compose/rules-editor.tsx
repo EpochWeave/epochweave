@@ -112,9 +112,11 @@ function AggregateEditor({
           <OptionSelect
             aria-label={`Filter test ${String(i + 1)}`}
             value={w.is}
-            options={ORDER_TESTS.map((t) => ({ value: t, label: TEST_LABEL[t] }))}
+            options={[...ORDER_TESTS.map((t) => ({ value: t, label: TEST_LABEL[t] })), { value: 'oneOf', label: 'is one of' }]}
             onValueChange={(v) => {
-              set({ of: a.of, where: replace(a.where, i, { ...w, is: v as BlueprintAggregateFilter['is'] }) });
+              const is = v as BlueprintAggregateFilter['is'];
+              const { value: _v, ...rest } = w;
+              set({ of: a.of, where: replace(a.where, i, (is === 'oneOf') === Array.isArray(w.value) ? { ...w, is } : { ...rest, is }) });
             }}
           />
           <OptionSelect
@@ -140,14 +142,23 @@ function AggregateEditor({
           {w.thisRecord !== true && w.thisField === undefined ? (
             <Input
               aria-label={`Filter value ${String(i + 1)}`}
-              value={w.value === undefined ? '' : String(w.value)}
+              placeholder={w.is === 'oneOf' ? 'Such as Assigned, Picked up' : undefined}
+              value={w.value === undefined ? '' : Array.isArray(w.value) ? w.value.join(', ') : String(w.value)}
               onChange={(e) => {
                 const raw = e.target.value;
                 const { value: _v, ...rest } = w;
-                set({
-                  of: a.of,
-                  where: replace(a.where, i, raw === '' ? rest : { ...rest, value: /^-?\d+(\.\d+)?$/.test(raw) ? Number(raw) : raw }),
-                });
+                const one = (x: string): string | number => (/^-?\d+(\.\d+)?$/.test(x) ? Number(x) : x);
+                const parts = raw
+                  .split(',')
+                  .map((x) => x.trim())
+                  .filter((x) => x !== '');
+                const next =
+                  raw === ''
+                    ? rest
+                    : w.is === 'oneOf'
+                      ? { ...rest, value: parts.length > 0 ? parts.map(one) : [raw] }
+                      : { ...rest, value: one(raw) };
+                set({ of: a.of, where: replace(a.where, i, next) });
               }}
             />
           ) : (

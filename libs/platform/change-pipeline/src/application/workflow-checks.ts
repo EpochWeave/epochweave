@@ -229,8 +229,7 @@ export function workflowIssues(
             err(`${at} publishes "${ref}": only workflows of ${contract.module} may publish its events`, s.id);
           else {
             const payload = st['payload'] as Record<string, WorkflowValue>;
-            for (const k of Object.keys(payload))
-              if (!(k in contract.payload)) err(`${at}.payload.${k} is not a field of ${ref}`, s.id);
+            for (const k of Object.keys(payload)) if (!(k in contract.payload)) err(`${at}.payload.${k} is not a field of ${ref}`, s.id);
             for (const [k, v] of Object.entries(payload)) {
               const want = eventEngineType(contract.payload).record[k];
               const f = v !== null && typeof v === 'object' && !Array.isArray(v) ? (v as { $formula?: unknown }).$formula : undefined;

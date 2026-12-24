@@ -152,13 +152,24 @@ export const modelAggregateSchema = z.object({
     .array(
       z.object({
         field: z.string().regex(/^[a-z][a-zA-Z0-9]{0,62}$/),
-        op: z.enum(['eq', 'neq', 'gt', 'gte', 'lt', 'lte']),
+        /** in: the field is one of `value` (a list). */
+        op: z.enum(['eq', 'neq', 'gt', 'gte', 'lt', 'lte', 'in']),
         /** A field of the record being checked, or "id" for the record itself. */
         this: z
           .string()
           .regex(/^[a-z][a-zA-Z0-9]{0,62}$/)
           .optional(),
-        value: z.union([z.string().max(200), z.number(), z.boolean()]).optional(),
+        value: z
+          .union([
+            z.string().max(200),
+            z.number(),
+            z.boolean(),
+            z
+              .array(z.union([z.string().max(200), z.number()]))
+              .min(1)
+              .max(20),
+          ])
+          .optional(),
       }),
     )
     .max(10),
