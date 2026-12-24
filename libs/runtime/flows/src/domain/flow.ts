@@ -16,11 +16,14 @@ export interface Flow {
   readonly field: string;
   readonly name: string;
   readonly initial: string;
-  readonly states: ReadonlyMap<string, { readonly label?: string; readonly final: boolean; readonly transitions: readonly Transition[] }>;
+  readonly states: ReadonlyMap<
+    string,
+    { readonly label?: string; readonly final: boolean; readonly lock: boolean; readonly transitions: readonly Transition[] }
+  >;
 }
 
 export function compileFlow(id: string, props: FlowProps): Flow {
-  const states = new Map<string, { label?: string; final: boolean; transitions: Transition[] }>();
+  const states = new Map<string, { label?: string; final: boolean; lock: boolean; transitions: Transition[] }>();
   for (const [name, st] of Object.entries(props.states)) {
     const transitions = Object.entries(st.on ?? {}).map(([event, t]) => ({
       event,
@@ -30,7 +33,12 @@ export function compileFlow(id: string, props: FlowProps): Flow {
       ...(t.guard !== undefined ? { guard: t.guard } : {}),
       ...(t.roles !== undefined ? { roles: t.roles } : {}),
     }));
-    states.set(name, { ...(st.label !== undefined ? { label: st.label } : {}), final: st.type === 'final', transitions });
+    states.set(name, {
+      ...(st.label !== undefined ? { label: st.label } : {}),
+      final: st.type === 'final',
+      lock: st.lock === true,
+      transitions,
+    });
   }
   return { id, object: props.object, field: props.field, name: props.name, initial: props.initial, states };
 }

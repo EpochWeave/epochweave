@@ -198,7 +198,13 @@ export class ScenarioRunner {
     const m = this.model(r.object);
     if (a.do === 'update') {
       const changes = this.normalize(records, m, a.values, true);
-      const saved = this.rules.checkUpdate(r.object, m.fields, r.values, changes, this.linkedFor(records, r.object, { ...r.values, ...changes }, r.id));
+      const saved = this.rules.checkUpdate(
+        r.object,
+        m.fields,
+        r.values,
+        changes,
+        this.linkedFor(records, r.object, { ...r.values, ...changes }, r.id),
+      );
       r.values = { ...r.values, ...saved };
       return;
     }

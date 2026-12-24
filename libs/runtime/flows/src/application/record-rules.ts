@@ -172,7 +172,9 @@ export class RecordRules {
 
   /** New records start in each flow's initial state; nobody picks another one. Then save rules run. */
   prepareCreate(object: string, fields: readonly FieldProps[], values: Values, linked?: LinkedRecords): Record<string, unknown> {
-    const out: Record<string, unknown> = { ...values };
+    // Numbers are given by the platform, never typed (ADR 0021).
+    const numbered = new Set(fields.filter((f) => f.sequence !== undefined).map((f) => f.key));
+    const out: Record<string, unknown> = Object.fromEntries(Object.entries(values).filter(([k]) => !numbered.has(k)));
     for (const f of this.flowsOf(object)) {
       const given = values[f.field];
       if (given !== undefined && given !== null && given !== f.initial)
@@ -203,12 +205,73 @@ export class RecordRules {
           field: f.field,
         });
     }
+    const numbered = new Set(fields.filter((f) => f.sequence !== undefined).map((f) => f.key));
+    for (const k of Object.keys(changes))
+      if (numbered.has(k) && !sameValue(changes[k], current[k]))
+        throw new DomainError('VALIDATION_FAILED', `"${k}" is numbered by the platform and cannot be changed`, { field: k });
+    const locked = this.lockedState(object, current);
+    if (locked) {
+      const free = new Set(fields.filter((f) => f.editableWhenLocked === true).map((f) => f.key));
+      const blocked = Object.keys(changes).filter((k) => !free.has(k) && !sameValue(changes[k], current[k]));
+      if (blocked.length > 0)
+        throw new DomainError('CONFLICT', `This record is ${locked.label}, so it cannot be changed`, {
+          state: locked.state,
+          fields: blocked,
+        });
+    }
     const next = this.calculate(object, fields, { ...current, ...changes }, linked);
     this.assertValid(object, fields, next, 'save', linked);
     const calculated = new Set(this.calculatedFields(object, fields));
     const out: Record<string, unknown> = Object.fromEntries(Object.entries(changes).filter(([k]) => !calculated.has(k)));
     for (const k of calculated) if (!sameValue(next[k], current[k])) out[k] = next[k];
     return out;
+  }
+
+  /** The locked state the record is in, if any (ADR 0021). */
+  lockedState(object: string, values: Values): { field: string; state: string; label: string } | undefined {
+    for (const f of this.flowsOf(object)) {
+      const state = values[f.field];
+      if (typeof state !== 'string') continue;
+      const st = f.states.get(state);
+      if (st?.lock) return { field: f.field, state, label: (st.label ?? state).toLowerCase() };
+    }
+    return undefined;
+  }
+
+  /**
+   * The records this one is part of that can lock it: each parent relation whose target has locked
+   * states, with the status field and the states that refuse changes to its lines.
+   */
+  parentLocks(fields: readonly FieldProps[]): { relation: string; target: string; field: string; blocked: string[]; labels: string[] }[] {
+    const out: { relation: string; target: string; field: string; blocked: string[]; labels: string[] }[] = [];
+    for (const f of fields) {
+      if (f.type !== 'relation' || f.parent !== true || f.target === undefined) continue;
+      for (const flow of this.flowsOf(f.target)) {
+        const locked = [...flow.states.entries()].filter(([, st]) => st.lock);
+        if (locked.length > 0)
+          out.push({
+            relation: f.key,
+            target: f.target,
+            field: flow.field,
+            blocked: locked.map(([k]) => k),
+            labels: locked.map(([k, st]) => (st.label ?? k).toLowerCase()),
+          });
+      }
+    }
+    return out;
+  }
+
+  /**
+   * Sequence fields due a number: on create, or when a transition enters a state for the first time
+   * (the field is still empty).
+   */
+  sequencesDue(fields: readonly FieldProps[], values: Values, when: 'create' | { readonly to: string }): FieldProps[] {
+    return fields.filter((f) => {
+      if (f.sequence === undefined) return false;
+      if (when === 'create') return f.sequence.on === 'create';
+      const v = values[f.key];
+      return f.sequence.on === when.to && (v === undefined || v === null || v === '');
+    });
   }
 
   /** Fields of an object that its calculation models fill on save; people cannot type into them. */
@@ -325,6 +388,19 @@ export class RecordRules {
     return { field: hit.f.field, event, from: hit.t.from, to: hit.t.target };
   }
 
+  /**
+   * The guard of a transition checked again on fresh data (ADR 0021): run inside the transaction
+   * that holds the record's row lock, with aggregates loaded on that connection. Roles were checked
+   * when the move was decided.
+   */
+  recheck(object: string, fields: readonly FieldProps[], values: Values, move: TransitionResult, linked?: LinkedRecords): void {
+    const f = this.flowsOf(object).find((x) => x.field === move.field);
+    const t = f ? transitionsFrom(f, move.from).find((x) => x.event === move.event) : undefined;
+    if (!f || !t) throw new DomainError('CONFLICT', `"${move.event}" is not possible now`, { event: move.event });
+    const failures = this.transitionFailures(object, fields, values, f, t, linked);
+    if (failures.length > 0) throw rulesFailed(failures);
+  }
+
   private async reasonsAgainst(
     object: string,
     fields: readonly FieldProps[],
@@ -433,7 +509,10 @@ export function sameValue(a: unknown, b: unknown): boolean {
   return JSON.stringify(x) === JSON.stringify(y);
 }
 const isAmount = (v: unknown): v is { amount: string; currency: string } =>
-  typeof v === 'object' && v !== null && typeof (v as { amount?: unknown }).amount === 'string' && typeof (v as { currency?: unknown }).currency === 'string';
+  typeof v === 'object' &&
+  v !== null &&
+  typeof (v as { amount?: unknown }).amount === 'string' &&
+  typeof (v as { currency?: unknown }).currency === 'string';
 /** A decimal string without trailing zeros: "20.50" -> "20.5", "-0.0" -> "0". */
 function plain(d: string): string {
   let t = d.trim();
@@ -448,9 +527,13 @@ function plain(d: string): string {
 function fromEngine(field: FieldProps, v: ValueJson): unknown {
   if (v === null) return null;
   if (field.type === 'integer' && !(typeof v === 'string' && /^-?\d+$/.test(v)))
-    throw new DomainError('VALIDATION_FAILED', `The calculation gave ${JSON.stringify(v)} for "${field.label}", which is not a valid integer`, {
-      field: field.key,
-    });
+    throw new DomainError(
+      'VALIDATION_FAILED',
+      `The calculation gave ${JSON.stringify(v)} for "${field.label}", which is not a valid integer`,
+      {
+        field: field.key,
+      },
+    );
   return v;
 }
 

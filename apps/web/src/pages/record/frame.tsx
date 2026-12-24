@@ -19,7 +19,7 @@ import { RecordActions } from './actions';
 import { Block } from './blocks';
 import { AddBlock, EditBlock, EditFieldPanel, EditTabs } from './edit';
 import { InlineField } from './inline-field';
-import { RecordRightsProvider, useRecordEditor, useRecordRights, useRightsFor, type RecordEditor } from './use-record';
+import { canEditField, RecordRightsProvider, useRecordEditor, useRecordRights, useRightsFor, type RecordEditor } from './use-record';
 import { StageList } from './stage';
 import { ShareDialog } from './share';
 
@@ -85,9 +85,9 @@ export function RecordFrame({
       record={record}
       actions={actions}
       onChanged={editor.replace}
-      canChange={rights.update}
+      canChange={rights.move ?? rights.update}
       onShare={
-        rights.update
+        (rights.move ?? rights.update)
           ? () => {
               setSharing(true);
             }
@@ -377,9 +377,14 @@ function FieldPanel({
     const first = sections.find((s) => s.stage !== true);
     sections = sections.filter((s) => s.stage === true || s === first);
   }
-  const editable = useRecordRights().update;
+  const rights = useRecordRights();
   return (
     <>
+      {rights.locked && drawer !== true ? (
+        <p role="note" className="rounded-control bg-ink/[0.04] px-2.5 py-2 text-sm text-ink-muted">
+          {rights.locked.reason}, so it cannot be changed.
+        </p>
+      ) : null}
       {sections.map((s) => {
         if (s.stage === true)
           return flow ? (
@@ -403,7 +408,7 @@ function FieldPanel({
                 key={`${f.id}:${String(record.version)}`}
                 field={f}
                 value={record.values[f.props.key]}
-                editable={editable}
+                editable={canEditField(rights, f.props.key)}
                 calculated={calculated.has(f.props.key)}
                 onSave={editor.save}
                 {...(drawer === true ? { compact: true } : {})}

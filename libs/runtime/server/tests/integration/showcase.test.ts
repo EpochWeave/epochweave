@@ -209,8 +209,8 @@ describe('layouts, navigation and screens', () => {
   it('tell people what they may do with a record, without changing what they may do', async () => {
     const c = await create('company', { name: 'Access Ltd' });
     const input = { object: `${NS}.company`, id: c.id };
-    expect(await run('records.access', input)).toEqual({ update: true, delete: true });
-    expect(await run('records.access', input, viewer)).toEqual({ update: false, delete: false });
+    expect(await run('records.access', input)).toEqual({ update: true, delete: true, move: true });
+    expect(await run('records.access', input, viewer)).toEqual({ update: false, delete: false, move: false });
     // The answer is only a hint for screens: the change itself is still refused.
     expect((await failure(run('records.update', { ...input, version: c.version, values: { name: 'X' } }, viewer))).code).toBe('FORBIDDEN');
   });

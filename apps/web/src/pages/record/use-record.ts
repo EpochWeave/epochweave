@@ -44,11 +44,21 @@ export function useRecordEditor(loaded: RecordJson): RecordEditor {
 
 /** What you may do with the record on screen. Only a hint for what to offer: the server checks each change. */
 export interface RecordRights {
+  /** May change its fields (false while the record or its document is locked). */
   readonly update: boolean;
   readonly delete: boolean;
+  /** May move it along its flow, run its workflows and share it; a lock does not stop these. */
+  readonly move?: boolean;
+  /** Why it cannot change now (posted, paid), and the fields that still may. */
+  readonly locked?: { readonly reason: string; readonly editable: readonly string[] };
 }
 
 const NONE: RecordRights = { update: false, delete: false };
+
+/** Whether a field of the record can be changed by the person now. */
+export function canEditField(rights: RecordRights, field: string): boolean {
+  return rights.update || (rights.locked?.editable.includes(field) ?? false);
+}
 const RightsContext = createContext<RecordRights>(NONE);
 export const RecordRightsProvider = RightsContext.Provider;
 

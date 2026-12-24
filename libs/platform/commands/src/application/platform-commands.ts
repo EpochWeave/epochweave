@@ -3,7 +3,7 @@ import { changeSetInputSchema, type LayerEntry, type ModuleManifest } from '@ew/
 import { aiSettingsSchema, type AiSettings } from '@ew/platform/ai-gateway';
 import { CAPABILITIES, OWNER_ROLE, roleInputSchema, roleKeySchema, type AccessControl, type RecordRef } from '@ew/platform/authz';
 import type { ChangePipeline } from '@ew/platform/change-pipeline';
-import type { ObjectModel, RecordJson, RecordRepository } from '@ew/platform/data';
+import type { ObjectModel, RecordJson, RecordRepository, WriteGuards } from '@ew/platform/data';
 import type { IdentityService } from '@ew/platform/identity';
 import { DomainError } from '@ew/shared/utils';
 import { defineCommand, type AnyCommand, type CommandContext } from '../domain/command';
@@ -40,6 +40,21 @@ export interface RecordRulesPort {
   checkUpdate(ctx: CommandContext, m: ObjectModel, current: RecordJson, changes: Record<string, unknown>): Promise<Record<string, unknown>>;
   options(ctx: CommandContext, m: ObjectModel, record: RecordJson): Promise<unknown[]>;
   transition(ctx: CommandContext, m: ObjectModel, record: RecordJson, event: string, field?: string): Promise<StatusMove>;
+  /**
+   * What a write must check inside its own transaction (ADR 0021): the records it is part of must
+   * not be locked, and numbers are due. Throws when the record itself is locked (delete).
+   */
+  guards?(
+    ctx: CommandContext,
+    m: ObjectModel,
+    kind: 'create' | 'update' | 'delete',
+    values: Readonly<Record<string, unknown>> | null,
+    before?: Readonly<Record<string, unknown>>,
+  ): Promise<WriteGuards | undefined>;
+  /** Why the record cannot change now (its state, or its parent's), and the fields that still may. */
+  lockOf?(ctx: CommandContext, m: ObjectModel, record: RecordJson): Promise<{ reason: string; editable: string[] } | undefined>;
+  /** What a transition must check under its row lock: its guard again, and numbers for the state it enters. */
+  transitionGuards?(ctx: CommandContext, m: ObjectModel, record: RecordJson, move: StatusMove): Promise<WriteGuards | undefined>;
   /** After a record was saved or deleted: recalculate the records it is part of (ADR 0019). */
   afterChange?(
     ctx: CommandContext,
@@ -90,7 +105,11 @@ export function recordCommands(deps: {
         const m = await model(ctx, i.object);
         await ctx.access.assertCanCreate(i.object);
         const values = deps.rules ? await deps.rules.prepareCreate(ctx, m, i.values) : i.values;
-        const created = await deps.repo.create(rc(ctx), m, values, i.id !== undefined ? { id: i.id } : {});
+        const guards = await deps.rules?.guards?.(ctx, m, 'create', values);
+        const created = await deps.repo.create(rc(ctx), m, values, {
+          ...(i.id !== undefined ? { id: i.id } : {}),
+          ...(guards !== undefined ? { guards } : {}),
+        });
         await deps.rules?.afterChange?.(ctx, m, created.values);
         return created;
       },
@@ -107,7 +126,8 @@ export function recordCommands(deps: {
         const m = await model(ctx, i.object);
         const current = await load(ctx, m, i.id, 'update');
         const changes = deps.rules ? await deps.rules.checkUpdate(ctx, m, current, i.values) : i.values;
-        const updated = await deps.repo.update(rc(ctx), m, i.id, i.version, changes);
+        const guards = await deps.rules?.guards?.(ctx, m, 'update', { ...current.values, ...changes }, current.values);
+        const updated = await deps.repo.update(rc(ctx), m, i.id, i.version, changes, guards);
         await deps.rules?.afterChange?.(ctx, m, updated.values, current.values);
         return updated;
       },
@@ -123,7 +143,8 @@ export function recordCommands(deps: {
       handler: async (ctx, i) => {
         const m = await model(ctx, i.object);
         const gone = await load(ctx, m, i.id, 'delete');
-        await deps.repo.delete(rc(ctx), m, i.id, i.version);
+        const guards = await deps.rules?.guards?.(ctx, m, 'delete', null, gone.values);
+        await deps.repo.delete(rc(ctx), m, i.id, i.version, guards);
         await deps.rules?.afterChange?.(ctx, m, null, gone.values);
         return { deleted: true };
       },
@@ -160,7 +181,9 @@ export function recordCommands(deps: {
         if (!found) throw new DomainError('NOT_FOUND', `No deleted ${m.object.key} record ${i.id}`);
         // Who could delete it may bring it back; the same check as deleting.
         await ctx.access.assertRecord(m.object.key, found.record, 'delete');
-        const back = await deps.repo.restore(rc(ctx), m, i.id, i.version);
+        // A line comes back only into a document that is still open.
+        const guards = await deps.rules?.guards?.(ctx, m, 'create', found.record.values);
+        const back = await deps.repo.restore(rc(ctx), m, i.id, i.version, guards?.parents ? { parents: guards.parents } : undefined);
         await deps.rules?.afterChange?.(ctx, m, back.values);
         return back;
       },
@@ -332,7 +355,8 @@ export function recordCommands(deps: {
             { current: r.version },
           );
         const move = await deps.rules.transition(ctx, m, r, i.event, i.field);
-        return deps.repo.transition(rc(ctx), m, i.id, i.version, move);
+        const guards = await deps.rules.transitionGuards?.(ctx, m, r, move);
+        return deps.repo.transition(rc(ctx), m, i.id, i.version, move, guards);
       },
     }),
     defineCommand({
@@ -373,11 +397,15 @@ export function recordCommands(deps: {
       input: z.object({ object: objectKey, id: z.uuid() }),
       handler: async (ctx, i) => {
         // Only reads the existing checks; the change and delete commands still check for themselves.
-        const r = await load(ctx, await model(ctx, i.object), i.id, 'read');
-        return {
-          update: await ctx.access.canRecord(i.object, ref(r), 'update'),
-          delete: await ctx.access.canRecord(i.object, ref(r), 'delete'),
-        };
+        const m = await model(ctx, i.object);
+        const r = await load(ctx, m, i.id, 'read');
+        const update = await ctx.access.canRecord(i.object, ref(r), 'update');
+        const remove = await ctx.access.canRecord(i.object, ref(r), 'delete');
+        const locked = await deps.rules?.lockOf?.(ctx, m, r);
+        // move: transitions, workflows and sharing, which a lock does not stop.
+        if (!locked) return { update, delete: remove, move: update };
+        // A locked record (ADR 0021): only its exempt fields may change, and it cannot be deleted.
+        return { update: false, delete: false, move: update, locked: { reason: locked.reason, editable: update ? locked.editable : [] } };
       },
     }),
     defineCommand({
