@@ -736,11 +736,6 @@ describe('accounting', () => {
   });
 
   describe('year-end close', () => {
-    interface Row {
-      id: string;
-      cells: Record<string, string | null>;
-      lines: { label: string; cells: Record<string, string | null> }[];
-    }
     const report = (id: string, to: string, from?: string) =>
       statementOf({ report: `report:${NS}.${id}`, to, ...(from !== undefined ? { from } : {}) });
     const cell = async (id: string, row: string, to: string, from?: string) =>

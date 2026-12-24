@@ -566,7 +566,7 @@ export async function createPlatform(params: PlatformParams): Promise<Platform> 
         };
         return engine.evaluate(model as unknown as ModelDefinition, values as Record<string, ValueJson>, {
           asOf: clock.now().toISOString().slice(0, 10),
-        }).outputs as Record<string, unknown>;
+        }).outputs;
       },
     }),
     ...viewCommands({ pipeline, personal: new PersonalViews(db, clock) }),

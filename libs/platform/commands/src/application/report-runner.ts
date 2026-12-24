@@ -508,8 +508,8 @@ async function runGroups(ds: GroupsDataset, ctx: Ctx): Promise<GroupsResult> {
       else if (typeof r === 'object' && 'amount' in r) {
         const money = r as { amount: string; currency: string };
         formulaCurrency.set(id, money.currency);
-        out[id] = dec.fromExact(String(money.amount), 2);
-      } else out[id] = dec.fromExact(String(r), format === 'money' ? 2 : 6);
+        out[id] = dec.fromExact(money.amount, 2);
+      } else out[id] = dec.fromExact(typeof r === 'string' || typeof r === 'number' ? String(r) : JSON.stringify(r), format === 'money' ? 2 : 6);
     };
     let ready = false;
     try {
@@ -695,7 +695,7 @@ async function runRecords(ds: RecordsDataset, ctx: Ctx): Promise<RecordsResult> 
       : []),
   ];
   const page = await data.list(m, {
-    filter: filter as ListQuery['filter'],
+    filter,
     ...(ds.sort ? { sort: [{ field: ds.sort.field, direction: ds.sort.direction }] } : {}),
     limit: ds.limit ?? 20,
     ...(restrict ? { restrict } : {}),

@@ -317,7 +317,7 @@ function reportIssues(components: Components): Issue[] {
       const typeOf = (r: { field: ResolvedComponent } | undefined): string => str(r?.field.props['type']) ?? '';
       if (ds['date'] !== undefined) {
         const d = check(ds['date'], 'its date');
-        if (d && !['date', 'datetime'].includes(typeOf(d))) bad(`${where}: its date "${String(ds['date'])}" is not a date field`);
+        if (d && !['date', 'datetime'].includes(typeOf(d))) bad(`${where}: its date "${str(ds['date']) ?? ''}" is not a date field`);
       }
       for (const fl of records(ds['filter'])) check(fl['field'], 'a filter');
       const kind = str(ds['kind']);
