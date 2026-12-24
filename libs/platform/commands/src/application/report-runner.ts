@@ -134,7 +134,11 @@ export async function runReport(id: string, r: ReportProps, current: ReportPerio
     if (!tm) throw new DomainError('VALIDATION_FAILED', `${r.object} has no relation "${first}"`);
     return { field: second, via: { relation: first, model: tm } };
   };
-  const filters = (fs: ReportProps['filter']) => (fs ?? []).map((f) => ({ ...path(f.field), op: f.op, value: f.value }));
+  // A value relative to the report's date ({ days: -30 }) becomes a day of the period it is run for.
+  const resolve = (v: unknown, p: ReportPeriod): unknown =>
+    typeof v === 'object' && v !== null && !Array.isArray(v) && 'days' in v ? addDays(p.to, Number((v as { days: number }).days)) : v;
+  const filters = (fs: ReportProps['filter'], p: ReportPeriod) =>
+    (fs ?? []).map((f) => ({ ...path(f.field), op: f.op, value: resolve(f.value, p) }));
   const relations = new Set<string>();
   for (const p of [
     r.date,
@@ -196,7 +200,7 @@ export async function runReport(id: string, r: ReportProps, current: ReportPerio
       const found = await data.groups(m, {
         groupBy,
         sums,
-        filter: [...filters(r.filter), ...filters(e.filter), ...dateFilter(p)],
+        filter: [...filters(r.filter, p), ...filters(e.filter, p), ...dateFilter(p)],
         ...(restrict ? { restrict } : {}),
         relatedRestrict,
       });

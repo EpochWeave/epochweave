@@ -79,6 +79,11 @@ export const fieldPropsSchema = z.object({
   readOnly: z.boolean().optional(),
   /** relation: the record is part of its target (lines of an invoice, messages of a ticket). */
   parent: z.boolean().optional(),
+  /**
+   * relation marked parent: false keeps the record open when its parent is locked. It still counts
+   * in the parent's totals (an allocation of a payment to an issued invoice). Default true.
+   */
+  lockWithParent: z.boolean().optional(),
   /** Stays editable while the record is in a locked state (a note on a posted entry). */
   editableWhenLocked: z.boolean().optional(),
   /**
@@ -294,7 +299,8 @@ export const modelAggregateSchema = z.object({
   where: z
     .array(
       z.object({
-        field: z.string().regex(/^[a-z][a-zA-Z0-9]{0,62}$/),
+        /** A field of those records, or of a record one relation away ("payment.status"). */
+        field: z.string().regex(/^[a-z][a-zA-Z0-9]{0,62}(\.[a-z][a-zA-Z0-9]{0,62})?$/),
         /** in: the field is one of `value` (a list). */
         op: z.enum(['eq', 'neq', 'gt', 'gte', 'lt', 'lte', 'in']),
         /** A field of the record being checked, or "id" for the record itself. */
@@ -755,7 +761,16 @@ const fieldPathSchema = z.string().regex(/^[a-z][a-zA-Z0-9]{0,62}(\.[a-z][a-zA-Z
 const reportFilterSchema = z.object({
   field: fieldPathSchema,
   op: z.enum(['eq', 'neq', 'gt', 'gte', 'lt', 'lte', 'in', 'notIn', 'isNull']),
-  value: z.union([z.string().max(200), z.number(), z.boolean(), z.array(z.union([z.string().max(200), z.number()])).max(50)]).optional(),
+  value: z
+    .union([
+      z.string().max(200),
+      z.number(),
+      z.boolean(),
+      z.array(z.union([z.string().max(200), z.number()])).max(50),
+      /** A day relative to the report's date: { days: -30 } is thirty days before it. */
+      z.object({ days: z.number().int().min(-36600).max(36600) }).strict(),
+    ])
+    .optional(),
 });
 
 /**

@@ -263,6 +263,31 @@ export async function createPlatform(params: PlatformParams): Promise<Platform> 
         op: w.op,
         value: w.value !== undefined ? w.value : w.this === 'id' ? (id ?? null) : (values[w.this ?? ''] ?? null),
       }));
+      if (filter.some((w) => w.field.includes('.'))) {
+        // A filter one relation away ("payment.status"): the grouped query joins the related records.
+        const via = (path: string) => {
+          const [first = '', second] = path.split('.');
+          if (second === undefined) return { field: first };
+          const target = tm.fields.find((x) => x.key === first)?.target;
+          const rm = target !== undefined ? view.models.get(target) : undefined;
+          if (!rm) throw new DomainError('VALIDATION_FAILED', `${tm.object.key} has no relation "${first}"`);
+          return { field: second, via: { relation: first, model: rm } };
+        };
+        const q = {
+          groupBy: [],
+          sums: spec.measure === 'sum' && spec.field !== undefined ? [{ name: 'v', field: spec.field }] : [],
+          filter: filter.map((w) => ({ ...via(w.field), op: w.op, value: w.value })),
+          ...(id !== undefined ? { exclude: id } : {}),
+        };
+        const [row] = tx ? await tx.groups(tm, q) : await repo.groups({ tenantId: ctx.tenantId, actor: ctx.actor }, tm, q);
+        if (spec.measure === 'count') out[name] = row?.count ?? 0;
+        else {
+          const v = row?.sums['v'] ?? null;
+          const cur = row?.currencies['v'] ?? null;
+          out[name] = v === null ? null : cur !== null ? { amount: v, currency: cur } : v;
+        }
+        continue;
+      }
       const query = {
         measure: spec.measure,
         ...(spec.field !== undefined ? { field: spec.field } : {}),
@@ -406,6 +431,17 @@ export async function createPlatform(params: PlatformParams): Promise<Platform> 
       const due = kind === 'create' && values ? view.rules.sequencesDue(m.fields, values, 'create') : [];
       const sequences = due.length > 0 && values ? await numbersFor(ctx, m, due, values) : [];
       return parents.length + sequences.length > 0 ? { parents, sequences } : undefined;
+    },
+    // Recompute a record's calculated fields now, also when it is locked: only derived values change.
+    recalculate: async (ctx, m, r) => {
+      const view = await workspace(ctx.tenantId);
+      const calculated = view.rules.calculatedFields(m.object.key, m.fields);
+      if (calculated.length === 0) return r;
+      const next = view.rules.calculate(m.object.key, m.fields, r.values, await linkedFor(ctx, m, r.values, r.id));
+      const changes: Record<string, unknown> = {};
+      for (const k of calculated) if (!sameValue(next[k], r.values[k])) changes[k] = next[k];
+      if (Object.keys(changes).length === 0) return r;
+      return repo.update({ tenantId: ctx.tenantId, actor: ctx.actor }, m, r.id, r.version, changes);
     },
     lockOf: async (ctx, m, r) => {
       const view = await workspace(ctx.tenantId);

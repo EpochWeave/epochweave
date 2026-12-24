@@ -140,3 +140,18 @@ describe('grouped totals', () => {
     );
   });
 });
+
+describe('finding records by id', () => {
+  it('matches the record, and nothing for an id that is not one', async () => {
+    const found = await repo.list(ctx, account, { filter: [{ field: 'id', op: 'eq', value: cash }] });
+    expect(found.records.map((r) => r.id)).toEqual([cash]);
+    expect((await repo.list(ctx, account, { filter: [{ field: 'id', op: 'in', value: [cash, sales] }] })).records.length).toBe(2);
+    expect((await repo.list(ctx, account, { filter: [{ field: 'id', op: 'eq', value: 'not-an-id' }] })).records).toEqual([]);
+  });
+
+  it('leave one record out of grouped totals', async () => {
+    const all = await repo.groups(ctx, account, { groupBy: [], sums: [], filter: [] });
+    const others = await repo.groups(ctx, account, { groupBy: [], sums: [], filter: [], exclude: cash });
+    expect((all[0]?.count ?? 0) - (others[0]?.count ?? 0)).toBe(1);
+  });
+});

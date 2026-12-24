@@ -52,6 +52,8 @@ export interface RecordRulesPort {
     values: Readonly<Record<string, unknown>> | null,
     before?: Readonly<Record<string, unknown>>,
   ): Promise<WriteGuards | undefined>;
+  /** Recompute the record's calculated fields from its rules now (even when it is locked). */
+  recalculate?(ctx: CommandContext, m: ObjectModel, record: RecordJson): Promise<RecordJson>;
   /** Why the record cannot change now (its state, or its parent's), and the fields that still may. */
   lockOf?(ctx: CommandContext, m: ObjectModel, record: RecordJson): Promise<{ reason: string; editable: string[] } | undefined>;
   /** What a transition must check under its row lock: its guard again, and numbers for the state it enters. */
@@ -148,6 +150,28 @@ export function recordCommands(deps: {
         await deps.repo.delete(rc(ctx), m, i.id, i.version, guards);
         await deps.rules?.afterChange?.(ctx, m, null, gone.values);
         return { deleted: true };
+      },
+    }),
+    defineCommand({
+      name: 'records.recalculate',
+      title: 'Recalculate a record',
+      description:
+        'Work out a record’s calculated fields again from its rules (totals from lines, amounts paid), also when it is locked: nothing but calculated values changes.',
+      requires: 'member',
+      readOnly: false,
+      surfaces: { ui: 'Workflows (after a payment is posted)', ai: true },
+      input: z.object({ object: objectKey, id: z.uuid() }),
+      handler: async (ctx, i) => {
+        const m = await model(ctx, i.object);
+        const r = await load(ctx, m, i.id, 'update');
+        if (!deps.rules?.recalculate) return r;
+        try {
+          return await deps.rules.recalculate(ctx, m, r);
+        } catch (e) {
+          // Someone saved it meanwhile: once more on the fresh record.
+          if (!(e instanceof DomainError && e.code === 'VERSION_CONFLICT')) throw e;
+          return deps.rules.recalculate(ctx, m, await load(ctx, m, i.id, 'update'));
+        }
       },
     }),
     defineCommand({

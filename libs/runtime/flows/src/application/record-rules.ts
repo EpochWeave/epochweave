@@ -245,7 +245,8 @@ export class RecordRules {
   parentLocks(fields: readonly FieldProps[]): { relation: string; target: string; field: string; blocked: string[]; labels: string[] }[] {
     const out: { relation: string; target: string; field: string; blocked: string[]; labels: string[] }[] = [];
     for (const f of fields) {
-      if (f.type !== 'relation' || f.parent !== true || f.target === undefined) continue;
+      // A part that stays open when its parent locks (an allocation of a payment to an issued invoice).
+      if (f.type !== 'relation' || f.parent !== true || f.target === undefined || f.lockWithParent === false) continue;
       for (const flow of this.flowsOf(f.target)) {
         const locked = [...flow.states.entries()].filter(([, st]) => st.lock);
         if (locked.length > 0)

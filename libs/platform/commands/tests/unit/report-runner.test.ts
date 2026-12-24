@@ -151,6 +151,18 @@ describe('running a report', () => {
     expect(r.rows[1]?.cells).toEqual({ dr: '400', cr: '1850.5' });
   });
 
+  it('turns days relative to the report’s date into days of the period it is run for', async () => {
+    const aging: ReportProps = {
+      ...pnl,
+      period: 'asOf',
+      columns: [{ id: 'now', label: 'Balance', show: 'value' }],
+      elements: [{ id: 'late', kind: 'section', label: '1-30 days', filter: [{ field: 'date', op: 'gte', value: { days: -30 } }] }],
+    };
+    const queries: GroupQuery[] = [];
+    await runReport('report:r.aging', aging, { to: '2026-12-31' }, data(queries));
+    expect(queries[0]?.filter.find((f) => f.field === 'date' && f.op === 'gte')?.value).toBe('2026-12-01');
+  });
+
   it('refuses a range report without its first day, and a period that ends before it starts', async () => {
     await expect(runReport('report:r.pnl', pnl, { to: '2026-12-31' }, data([]))).rejects.toThrow('first day');
     await expect(runReport('report:r.pnl', pnl, { from: '2026-12-31', to: '2026-12-01' }, data([]))).rejects.toThrow('end on or after');

@@ -57,6 +57,7 @@ export interface AggregateQuery {
 /** Reads made inside a write's transaction, after its row locks (a transition re-checking its guard). */
 export interface TxReader {
   aggregate(m: ObjectModel, a: AggregateQuery): Promise<AggregateValue>;
+  groups(m: ObjectModel, q: GroupQuery): Promise<GroupRow[]>;
 }
 
 /**
@@ -107,6 +108,8 @@ export interface GroupQuery {
   /** Read restrictions on related objects, by relation field. */
   readonly relatedRestrict?: Readonly<Record<string, NonNullable<ListQuery['restrict']>>>;
   readonly limit?: number;
+  /** Leave out one record (the one a rule checks). */
+  readonly exclude?: string;
 }
 
 export interface GroupRow {
@@ -159,7 +162,7 @@ export class RecordRepository {
       ).rows[0];
       if (row && typeof row.s === 'string' && p.blocked.includes(row.s)) throw new DomainError('CONFLICT', p.message, { parent: p.id });
     }
-    if (g.verify) await g.verify({ aggregate: (m, a) => this.aggregateOn(c, ctx, m, a) });
+    if (g.verify) await g.verify({ aggregate: (m, a) => this.aggregateOn(c, ctx, m, a), groups: (m, q) => this.groupsOn(c, ctx, m, q) });
     const numbers: Record<string, string> = {};
     for (const q of g.sequences ?? []) {
       const r = await c.query<{ last: string }>(
@@ -470,6 +473,8 @@ export class RecordRepository {
     const p = alias !== undefined ? `${alias}.` : '';
     const where: string[] = [deleted ? `${p}deleted_at IS NOT NULL` : `${p}deleted_at IS NULL`];
     const col = (field: string): { column: string; type: string } => {
+      // Every record can be found by its id.
+      if (field === 'id' && !m.fields.some((x) => x.key === 'id')) return { column: 'id', type: 'uuid' };
       const f = m.fields.find((x) => x.key === field);
       const c = m.table.columns.find((x) => x.field === field);
       if (!f || !c) throw new DomainError('VALIDATION_FAILED', `${m.object.key} has no field "${field}"`);
@@ -478,7 +483,8 @@ export class RecordRepository {
     const like = (v: unknown): string => `%${String(v).replace(/[\\%_]/g, (x) => `\\${x}`)}%`;
     for (const fl of q.filter ?? []) {
       const { column, type } = col(fl.field);
-      const c = `${p}${ident(column)}`;
+      // An id compares as text, so a malformed one matches nothing instead of failing.
+      const c = type === 'uuid' ? `${p}id::text` : `${p}${ident(column)}`;
       if (fl.op === 'isNull') {
         where.push(`${c} IS ${fl.value === false ? 'NOT ' : ''}NULL`);
         continue;
@@ -555,6 +561,10 @@ export class RecordRepository {
    * stay exact; money in several currencies within one group is refused rather than added up.
    */
   async groups(ctx: RecordContext, m: ObjectModel, q: GroupQuery): Promise<GroupRow[]> {
+    return this.db.withTenant(ctx.tenantId, (c) => this.groupsOn(c, ctx, m, q));
+  }
+
+  private async groupsOn(c: PoolClient, ctx: RecordContext, m: ObjectModel, q: GroupQuery): Promise<GroupRow[]> {
     if (q.groupBy.length > 3) throw new DomainError('VALIDATION_FAILED', 'Group by at most three fields');
     const params: unknown[] = [];
     const joins = new Map<string, { alias: string; model: ObjectModel }>();
@@ -589,6 +599,10 @@ export class RecordRepository {
       false,
       'b',
     );
+    if (q.exclude !== undefined) {
+      params.push(q.exclude);
+      where.push(`b.id <> $${params.length}::uuid`);
+    }
     const on: string[] = [];
     for (const [relation, j] of joins) {
       const relCol = m.table.columns.find((x) => x.field === relation);
@@ -628,7 +642,7 @@ export class RecordRepository {
     const sql = `SELECT ${select.join(', ')} FROM ${this.table(ctx, m)} b ${on.join(' ')} WHERE ${where.join(' AND ')}${
       keys.length > 0 ? ` GROUP BY ${keys.join(', ')} ORDER BY ${keys.map((k) => `${k} NULLS LAST`).join(', ')}` : ''
     } LIMIT ${String(limit + 1)}`;
-    return this.db.withTenant(ctx.tenantId, async (c) => {
+    {
       const rows = (await c.query<Record<string, unknown>>(sql, params)).rows;
       if (rows.length > limit) throw new DomainError('VALIDATION_FAILED', `More than ${String(limit)} groups; narrow the report`);
       return rows.map((r) => {
@@ -651,7 +665,7 @@ export class RecordRepository {
           count: Number(r['n']),
         };
       });
-    });
+    }
   }
 
   private async aggregateOn(c: PoolClient, ctx: RecordContext, m: ObjectModel, a: AggregateQuery): Promise<AggregateValue> {

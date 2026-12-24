@@ -114,16 +114,55 @@ gross profit, operating expenses, operating profit, other income and expenses, n
 balance sheet as of a date against a year earlier (assets by group; liabilities and equity, with
 earnings not yet closed, so that the two sides are equal). Each account line opens the account.
 
-## 4. Later phases
+## 4. Phase B: receivables and payables
 
-- **B. Receivables and payables**: tax codes (rate, account, dated), customer invoices and
-  supplier bills with lines (account, tax code; tax by lookup), posting workflows (the posting
-  rule as data), payments and allocations, amount open, aging report.
+**Contacts** (`accounting.contact`): name, customer and/or supplier, email, phone, payment terms in
+days (default 30).
+
+**Tax codes** (`accounting.taxCode`): code, name, rate, whether it is for sales or purchases, the
+account it posts to (tax payable for sales, tax receivable for purchases), active. Tax is
+calculated per line from the line's code at save time and kept on the line, so a later change of
+rate does not change an issued invoice.
+
+**Customer invoices** (`accounting.invoice`, lines `accounting.invoiceLine`): customer, date, due
+date (calculated from the customer's terms unless given), reference; lines with description,
+income account, quantity, unit price, tax code; calculated net, tax and gross per line; totals,
+amount paid and balance. Flow: draft → issued (locked) → paid, and issued → voided. Issuing is a
+workflow, the posting rule as data: it posts an entry in the sales journal (debit the receivable
+account with the total; credit each line's income account with its net and each tax code's account
+with its tax), then moves the invoice to issued; the issue transition is guarded by that posted
+entry, so an invoice is never issued without its entry. Numbers `INV-{YYYY}-{####}` on issue.
+Voiding reverses the entry and needs no payments against it.
+
+**Supplier bills** (`accounting.bill`, lines `accounting.billLine`): the mirror image: debit each
+line's expense account and the purchase tax account, credit the payable account. Numbers
+`BILL-{YYYY}-{####}`.
+
+**Payments** (`accounting.payment`, allocations `accounting.allocation`): received from a customer
+or sent to a supplier, date, amount, the bank or cash account, reference; allocations say how much
+goes to which invoice or bill. Posting a payment posts its entry (received: debit bank, credit
+receivable; sent: debit payable, credit bank), recalculates the documents it pays, and marks those
+with nothing left to pay as paid. Allocations cannot exceed the payment or a document's balance.
+
+**Aging**: open invoices (and bills) by customer (supplier) in buckets by days past due: not yet
+due, 1–30, 31–60, 61–90, over 90, on balances as they are now.
+
+**Generic blocks this needs** (ADR 0023):
+
+- a relation marked `parent` can say `lockWithParent: false`: the record counts in its parent's
+  totals but is not frozen by it (an allocation of a payment to an issued invoice);
+- model aggregates whose filters go one relation away (`payment.status`), loaded like reports;
+- `records.recalculate`: recompute a record's calculated fields, also when it is locked (only
+  derived values change, and nothing else);
+- report filters relative to the report's date (`{ "days": -30 }`).
+
+## 5. Later phases
+
 - **C. Bank**: CSV import, statements and lines, match suggestions, reconciliation guard.
 - **D. Close**: year-end closing entry to retained earnings, opening balances, revaluation of
   foreign balances, dimensions.
 
-## 5. Integrity requirements (all phases)
+## 6. Integrity requirements (all phases)
 
 - Posting and line writes are serialised: a line write locks its parent row for share and checks
   the parent is not locked; a transition locks the record for update before its guard reads the
@@ -134,7 +173,7 @@ earnings not yet closed, so that the two sides are equal). Each account line ope
   is fine).
 - Reports read only posted lines.
 
-## 6. Acceptance tests (phase A)
+## 7. Acceptance tests (phase A)
 
 1. A new workspace installs the module from the registry; the objects, flows, layouts and sidebar
    appear; setup creates the starter chart and journals once.
@@ -151,6 +190,19 @@ earnings not yet closed, so that the two sides are equal). Each account line ope
    entry).
 8. A viewer cannot post; a bookkeeper can draft but not post; an accountant can post and reverse.
 9. Another tenant sees nothing.
+
+## 8. Acceptance tests (phase B)
+
+1. Setup adds tax codes; a contact gets a due date from its terms.
+2. An invoice's lines calculate net, tax and gross; the invoice totals them.
+3. Issuing posts one balanced sales entry (receivable, income per line, tax per code) and numbers
+   the invoice; an invoice cannot be issued by hand without its entry; issued invoices are locked.
+4. A bill posts the mirror entry.
+5. A payment received and allocated to two invoices posts its entry, reduces their balances, and
+   marks the fully paid one paid; over-allocation is refused.
+6. Voiding an issued invoice without payments reverses its entry; with payments it is refused.
+7. The aging report puts each open invoice in its bucket by days past due.
+8. The trial balance still balances; receivables equal the open invoice balances.
 
 ## Sources
 

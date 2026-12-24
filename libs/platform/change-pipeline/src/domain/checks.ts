@@ -529,7 +529,16 @@ export function recordModelIssues(components: Components): Issue[] {
       if (!input) problem('has no input of that name');
       if (theirs.size === 0) problem(`counts records of ${a.object}, which has no fields`);
       for (const w of a.where) {
-        if (!theirs.has(w.field)) problem(`filters on "${w.field}", which is not a field of ${a.object}`);
+        // One relation away: "payment.status" is the status of the record the payment field points to.
+        const [first = '', second] = w.field.split('.');
+        if (second === undefined) {
+          if (!theirs.has(w.field)) problem(`filters on "${w.field}", which is not a field of ${a.object}`);
+        } else {
+          const target = str(components.get(`field:${a.object}.${first}`)?.props['target']);
+          if (theirs.get(first) !== 'relation' || target === undefined)
+            problem(`filters through "${first}", which is not a relation of ${a.object}`);
+          else if (!fieldsOf(components, target).has(second)) problem(`filters on "${w.field}", but ${target} has no field "${second}"`);
+        }
         if (w.this !== undefined && w.this !== 'id' && !fields.has(w.this))
           problem(`compares with "${w.this}", which is not a field of ${object}`);
         if ((w.this === undefined) === (w.value === undefined)) problem(`filter on "${w.field}" needs a value or a field of this record`);
