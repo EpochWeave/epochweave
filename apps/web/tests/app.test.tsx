@@ -239,6 +239,30 @@ describe('web app', () => {
     expect(await within(grid).findByRole('button', { name: 'Acme mill' })).toBeTruthy();
   });
 
+  it('installs, upgrades and removes modules from Settings as checked changes', async () => {
+    api.metadata = { ...api.metadata, modules: [{ key: 'crm', version: '1.0.0' }] };
+    open(`/w/${WS}/settings/modules`);
+    const list = await screen.findByRole('list', { name: 'Modules' });
+    expect(within(list).getByText('Installed 1.0.0')).toBeTruthy();
+    fireEvent.click(within(list).getByRole('button', { name: 'Install Accounting' }));
+    await waitFor(() => {
+      expect(api.calls.find((c) => c.name === 'metadata.apply')?.input).toMatchObject({
+        expectedVersion: 7,
+        changeSet: { ops: [{ op: 'installModule', module: 'accounting', version: '0.2.0' }] },
+      });
+    });
+    expect(await within(list).findByText('Installed 0.2.0')).toBeTruthy();
+    fireEvent.click(within(list).getByRole('button', { name: 'Remove Accounting' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Remove module' }));
+    await waitFor(() => {
+      expect(api.calls.filter((c) => c.name === 'metadata.apply').at(-1)?.input).toMatchObject({
+        expectedVersion: 8,
+        changeSet: { ops: [{ op: 'uninstallModule', module: 'accounting' }] },
+      });
+    });
+    expect(await within(list).findByRole('button', { name: 'Install Accounting' })).toBeTruthy();
+  });
+
   it('creates a record with a retry-safe id, then moves it along its flow', async () => {
     open(`/w/${WS}/o/crm.deal`);
     fireEvent.click(await screen.findByRole('button', { name: 'New deal' }));

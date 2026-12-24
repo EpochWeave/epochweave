@@ -2,7 +2,12 @@ import type { LayerEntry } from '@ew/shared/contracts';
 import type { Component, WorkspaceMeta } from './metadata';
 
 /** One operation of a change set (metadata.apply). */
-export type ChangeOp = { op: 'upsertEntry'; entry: LayerEntry } | { op: 'removeEntry'; id: string };
+export type ChangeOp =
+  | { op: 'upsertEntry'; entry: LayerEntry }
+  | { op: 'removeEntry'; id: string }
+  | { op: 'installModule'; module: string; version: string }
+  | { op: 'upgradeModule'; module: string; version: string }
+  | { op: 'uninstallModule'; module: string };
 
 /** "Due date" -> "dueDate": a key people can read, valid as an identifier. */
 export function keyFromLabel(label: string): string {
