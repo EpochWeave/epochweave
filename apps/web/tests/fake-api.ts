@@ -237,6 +237,13 @@ export class FakeApi {
         this.metadata = { ...this.metadata, version: this.metadata.version + 1, modules };
         return { version: this.metadata.version, report: { ok: true, issues: [] } };
       }
+      case 'records.import': {
+        const rows = (i['rows'] as Record<string, unknown>[] | undefined) ?? [];
+        const bad = rows.findIndex((r) => r['name'] === '');
+        if (bad >= 0) return { ok: false, rows: rows.length, errors: [{ row: bad + 1, message: 'Name is needed' }] };
+        if (i['check'] === true) return { ok: true, rows: rows.length, errors: [] };
+        return { ok: true, rows: rows.length, created: rows.length, errors: [] };
+      }
       case 'reports.run':
         return {
           report: i['report'],

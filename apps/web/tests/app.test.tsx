@@ -304,6 +304,32 @@ describe('web app', () => {
     expect(screen.getByRole('button', { name: 'Download CSV' })).toBeTruthy();
   });
 
+  it('imports records from a CSV file: columns matched by heading, checked first, then saved', async () => {
+    open(`/w/${WS}/o/crm.deal`);
+    const more = (await screen.findAllByRole('button', { name: 'More actions' }))[0];
+    if (!more) throw new Error('menu missing');
+    fireEvent.pointerDown(more, { button: 0, ctrlKey: false });
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Import from CSV' }));
+    const file = new File(['Name,Amount,Notes\nAcme mill,1250,first\n,99,second\n'], 'deals.csv', { type: 'text/csv' });
+    fireEvent.change(await screen.findByLabelText('CSV file'), { target: { files: [file] } });
+    const columns = await screen.findByRole('table', { name: 'Columns' });
+    expect(within(columns).getByRole('combobox', { name: 'Field for Name' }).textContent).toContain('Name');
+    expect(within(columns).getByRole('combobox', { name: 'Field for Notes' }).textContent).toContain('Leave out');
+    fireEvent.click(screen.getByRole('button', { name: 'Check rows' }));
+    // Row 2 of the data is line 3 of the file.
+    expect((await screen.findByRole('alert')).textContent).toContain('Row 3: Name is needed');
+    expect(api.calls.find((c) => c.name === 'records.import')?.input).toMatchObject({
+      object: 'crm.deal',
+      check: true,
+      currency: 'KES',
+      rows: [
+        { name: 'Acme mill', amount: '1250' },
+        { name: '', amount: '99' },
+      ],
+    });
+    expect((screen.getByRole('button', { name: 'Import 2 rows' }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
   it('creates a record with a retry-safe id, then moves it along its flow', async () => {
     open(`/w/${WS}/o/crm.deal`);
     fireEvent.click(await screen.findByRole('button', { name: 'New deal' }));

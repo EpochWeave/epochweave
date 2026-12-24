@@ -1,6 +1,6 @@
 import { Button, Textarea, cn, formatMoney, useToast } from '@ew/ui/components';
 import type { LayoutElement } from '@ew/shared/contracts';
-import { ArrowRight, Check, CircleDot, MessageSquare, Pencil, Plus, Sparkles, Trash2, X } from 'lucide-react';
+import { ArrowRight, Check, CircleDot, MessageSquare, Pencil, Plus, Sparkles, Trash2, Upload, X } from 'lucide-react';
 import { useState, type ReactElement, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { describeError } from '../../api/client';
@@ -9,6 +9,7 @@ import { BLOCK_LABEL, pictureKind } from '../../domain/layout';
 import type { FieldInfo } from '../../domain/metadata';
 import { useRecordRights } from './use-record';
 import { asText, displayValue, fromDraft, sumAmounts, toDraft, type Draft, type RecordJson } from '../../domain/values';
+import { ImportSheet } from '../../views/import-sheet';
 import { LinkChip, OptionPill, RecordAvatar } from '../../views/option-mark';
 import { FieldInput } from '../field-input';
 import { recordTitle, useRelationTitles } from '../records';
@@ -246,12 +247,40 @@ function linesObject(meta: ReturnType<typeof useWorkspace>['meta'], objectKey: s
 
 /** A document's lines, editable in place: click a line to change it, add a line at the end. */
 function LinesBlock({ element, record }: { element: LayoutElement; record: RecordJson }): ReactElement | null {
-  const { meta } = useWorkspace();
+  const { meta, access } = useWorkspace();
+  const rights = useRecordRights();
+  const [importing, setImporting] = useState(false);
   const kid = linesObject(meta, record.object, element);
   if (!kid) return null;
+  // Lines can come from a file too (a bank statement), into a document that is still open.
+  const canImport = access.canCreate.includes(kid.object.props.key) && rights.update;
   return (
-    <BlockFrame title={element.label ?? kid.object.props.labelPlural}>
+    <BlockFrame
+      title={element.label ?? kid.object.props.labelPlural}
+      action={
+        canImport ? (
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => {
+              setImporting(true);
+            }}
+          >
+            <Upload aria-hidden />
+            Import lines
+          </Button>
+        ) : undefined
+      }
+    >
       <LinesTable object={kid.object.props.key} via={kid.via.props.key} record={record} columns={element.columns} totals={element.totals} />
+      {canImport ? (
+        <ImportSheet
+          object={kid.object.props.key}
+          fixed={{ [kid.via.props.key]: record.id }}
+          open={importing}
+          onOpenChange={setImporting}
+        />
+      ) : null}
     </BlockFrame>
   );
 }

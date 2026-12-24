@@ -30,6 +30,7 @@ import { useViews } from '../views/use-views';
 import { ViewBar } from '../views/view-bar';
 import { prefillFromFilters, toApiFilter } from '../views/view-model';
 import { RecordFields, useRecordForm } from './record-form';
+import { ImportSheet } from '../views/import-sheet';
 import { RecentlyDeleted } from './recently-deleted';
 import { RecordFrame } from './record/frame';
 
@@ -241,10 +242,12 @@ const DRAWER = 'gap-0 p-0 data-[side=right]:w-full data-[side=right]:sm:max-w-[5
 /** A record in the preview drawer: change it without losing your place; open its page for more. */
 /** The list's own menu: where its object is built, the sidebar, and what was deleted. */
 function ListActions({ object }: { object: string }): ReactElement {
-  const { id: ws, can, meta } = useWorkspace();
+  const { id: ws, can, meta, access } = useWorkspace();
   const navigate = useNavigate();
   const edit = useEditMode();
   const [deletedOpen, setDeletedOpen] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
+  const canImport = access.canCreate.includes(object);
   const items = [
     ...(can('manageMetadata') ? [{ label: 'Change fields and stages', onSelect: () => void navigate(`/w/${ws}/builder/${object}`) }] : []),
     ...(can('manageViews')
@@ -253,6 +256,16 @@ function ListActions({ object }: { object: string }): ReactElement {
             label: 'Edit sidebar',
             onSelect: () => {
               edit.start({ kind: 'navigation', elements: navigationElements(meta) });
+            },
+          },
+        ]
+      : []),
+    ...(canImport
+      ? [
+          {
+            label: 'Import from CSV',
+            onSelect: () => {
+              setImportOpen(true);
             },
           },
         ]
@@ -277,6 +290,7 @@ function ListActions({ object }: { object: string }): ReactElement {
         items={items}
       />
       <RecentlyDeleted object={object} open={deletedOpen} onOpenChange={setDeletedOpen} />
+      {canImport ? <ImportSheet object={object} open={importOpen} onOpenChange={setImportOpen} /> : null}
     </>
   );
 }
