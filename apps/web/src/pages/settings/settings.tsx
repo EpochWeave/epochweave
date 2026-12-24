@@ -5,9 +5,12 @@ import { PageHeader } from '../../app/ui';
 import { useWorkspace } from '../../app/workspace';
 import { AiSettingsPage } from './ai';
 import { Connections } from './connections';
+import { Currencies } from './currencies';
 import { GeneralSettings } from './general';
+import { ModuleSettingsList } from './module-settings';
 import { Modules } from './modules';
 import { Agents, Members } from './people';
+import { Preferences } from './preferences';
 import { Roles } from './roles';
 
 export function Settings(): ReactElement {
@@ -15,11 +18,22 @@ export function Settings(): ReactElement {
   const { tab = 'general' } = useParams();
   const navigate = useNavigate();
   const tabs = [
-    { key: 'general', label: 'General', page: <GeneralSettings /> },
+    { key: 'general', label: 'Workspace', page: <GeneralSettings /> },
+    { key: 'preferences', label: 'My preferences', page: <Preferences /> },
+    { key: 'currencies', label: 'Currencies', page: <Currencies /> },
     { key: 'members', label: 'Members', page: <Members /> },
     { key: 'roles', label: 'Roles', page: <Roles /> },
     { key: 'agents', label: 'Agents', page: <Agents /> },
-    { key: 'modules', label: 'Modules', page: <Modules /> },
+    {
+      key: 'modules',
+      label: 'Modules',
+      page: (
+        <div className="flex flex-col gap-10">
+          <Modules />
+          <ModuleSettingsList />
+        </div>
+      ),
+    },
     ...(can('manageConnections')
       ? [
           { key: 'connections', label: 'Connections', page: <Connections /> },
@@ -29,7 +43,10 @@ export function Settings(): ReactElement {
   ];
   return (
     <>
-      <PageHeader title="Settings" description="The workspace, its people and how it connects to other services." />
+      <PageHeader
+        title="Settings"
+        description="The business, your preferences, currencies, people, modules and how the workspace connects to other services."
+      />
       <Tabs
         value={tab}
         orientation="vertical"

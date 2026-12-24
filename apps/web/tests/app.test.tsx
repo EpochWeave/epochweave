@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { displayFormats } from '@ew/ui/components';
 import { Providers } from '../src/app/providers';
 import { routes } from '../src/app/router';
 import type { Component, ResolvedMetadata } from '../src/domain/metadata';
@@ -635,6 +636,91 @@ describe('web app', () => {
         expectedVersion: 7,
         decisions: { Lease: { action: 'create' } },
       });
+    });
+  });
+
+  describe('settings', () => {
+    it('saves business details when you leave a field, and adds a currency in use', async () => {
+      open(`/w/${WS}/settings/general`);
+      const legal = await screen.findByLabelText('Legal name');
+      fireEvent.change(legal, { target: { value: 'Kilimo Traders Limited' } });
+      fireEvent.blur(legal);
+      await waitFor(() => {
+        expect(api.calls.find((c) => c.name === 'workspace.update')?.input).toEqual({ business: { legalName: 'Kilimo Traders Limited' } });
+      });
+      const others = screen.getByRole('list', { name: 'Other currencies' });
+      expect(within(others).getByText('USD')).toBeTruthy();
+      fireEvent.click(within(others).getByRole('button', { name: 'Stop using USD' }));
+      await waitFor(() => {
+        expect(api.calls.filter((c) => c.name === 'workspace.update').at(-1)?.input).toEqual({ locale: { currencies: [] } });
+      });
+      // Presets show their own colours, and choosing one saves it.
+      const presets = screen.getByRole('list', { name: 'Colour presets' });
+      fireEvent.click(within(presets).getByRole('button', { name: /Colour-blind safe/ }));
+      await waitFor(() => {
+        expect(api.calls.filter((c) => c.name === 'workspace.update').at(-1)?.input).toEqual({
+          branding: { palette: { preset: 'colourBlindSafe' } },
+        });
+      });
+    });
+
+    it('applies your own formats and theme, leaving the workspace’s for everyone else', async () => {
+      open(`/w/${WS}/settings/preferences`);
+      fireEvent.click(await screen.findByRole('radio', { name: 'Dark' }));
+      await waitFor(() => {
+        expect(document.documentElement.dataset['theme']).toBe('dark');
+      });
+      expect(displayFormats().dateFormat).toBe('DD/MM/YYYY');
+      api.prefs = { theme: 'dark', dateFormat: 'MM/DD/YYYY' };
+      fireEvent.click(screen.getByRole('radio', { name: 'Match my device' }));
+      await waitFor(() => {
+        expect(api.calls.filter((c) => c.name === 'me.setPreferences').map((c) => c.input)).toEqual([
+          { theme: 'dark' },
+          { theme: 'system' },
+        ]);
+      });
+      delete document.documentElement.dataset['theme'];
+    });
+
+    it('shows each currency’s rate and where it came from, and takes a typed rate', async () => {
+      open(`/w/${WS}/settings/currencies`);
+      const table = await screen.findByRole('table', { name: 'Rates' });
+      expect(within(table).getByText('1 USD = 129.5 KES')).toBeTruthy();
+      expect(within(table).getByText('Frankfurter')).toBeTruthy();
+      fireEvent.change(screen.getByLabelText('1 USD in KES'), { target: { value: '130' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Save rate' }));
+      await waitFor(() => {
+        expect(api.calls.find((c) => c.name === 'rates.set')?.input).toMatchObject({ from: 'USD', to: 'KES', rate: '130' });
+      });
+    });
+
+    it('changes a module’s settings, previewing a numbering pattern', async () => {
+      open(`/w/${WS}/settings/modules`);
+      expect(await screen.findByText('Next looks like INV-2026-0001')).toBeTruthy();
+      const terms = screen.getByLabelText('Default payment terms (days)');
+      fireEvent.change(terms, { target: { value: '45' } });
+      fireEvent.blur(terms);
+      await waitFor(() => {
+        expect(api.calls.find((c) => c.name === 'settings.set')?.input).toEqual({
+          module: 'accounting',
+          setting: 'defaultTerms',
+          value: '45',
+        });
+      });
+    });
+
+    it('draws a block in its own colours, and pinned values in theirs', async () => {
+      const report = pnlReport();
+      const els = (report.props['elements'] as Record<string, unknown>[]).map((e) =>
+        e['id'] === 'trend' ? { ...e, colors: ['#d55e00'] } : e,
+      );
+      api.metadata = {
+        ...api.metadata,
+        components: [...api.metadata.components, { ...report, props: { ...report.props, elements: els } }],
+      };
+      open(`/w/${WS}/r/crm.pnl`);
+      const block = await screen.findByRole('region', { name: 'Net profit by month' });
+      expect(block.style.getPropertyValue('--ew-chart1')).toBe('#d55e00');
     });
   });
 });

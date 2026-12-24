@@ -38,7 +38,12 @@ export interface GroupsRow {
 }
 export interface GroupsResult {
   readonly kind: 'groups';
-  readonly dimensions: readonly { readonly id: string; readonly label: string; readonly bucket?: string }[];
+  readonly dimensions: readonly {
+    readonly id: string;
+    readonly label: string;
+    readonly bucket?: string;
+    readonly colors?: Readonly<Record<string, string>>;
+  }[];
   readonly measures: readonly Measure[];
   readonly rows: readonly GroupsRow[];
   readonly total: { readonly values: Cells; readonly previous?: Cells };
@@ -155,14 +160,16 @@ export function chartRows(
   };
 }
 
-/** Series colours from the chart tokens, in order. */
+/** Series colours: the palette's eight, as variables the workspace, a report or a block sets. */
 export const SERIES = [
   'var(--ew-chart1)',
   'var(--ew-chart2)',
   'var(--ew-chart3)',
   'var(--ew-chart4)',
-  'var(--ew-chart6)',
   'var(--ew-chart5)',
+  'var(--ew-chart6)',
+  'var(--ew-chart7, #7c6f9b)',
+  'var(--ew-chart8, #8f9a4a)',
 ];
 export const HEAT = ['var(--ew-sunken)', 'var(--ew-heat1)', 'var(--ew-heat2)', 'var(--ew-heat3)', 'var(--ew-heat4)', 'var(--ew-heat5)'];
 

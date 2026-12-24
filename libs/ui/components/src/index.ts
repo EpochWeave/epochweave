@@ -7,7 +7,8 @@
  * Screens use these and nothing else, so the interface looks and behaves the same everywhere.
  */
 export { cn } from 'cn';
-export { formatNumber, formatMoney, formatDate, formatDateTime } from './domain/format';
+export { formatNumber, formatMoney, formatDate, formatDateTime, formatTime, setDisplayFormats, displayFormats } from './domain/format';
+export type { DisplayFormats } from './domain/format';
 
 // shadcn/ui
 export * from './shadcn/alert-dialog';

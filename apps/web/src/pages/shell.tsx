@@ -151,6 +151,7 @@ function Frame(): ReactElement {
 
 function FrameInside(): ReactElement {
   const { id, meta, settings, access, can } = useWorkspace();
+  const logo = useRead<{ logo: string | null }>('workspace.logo').data?.logo ?? null;
   const { end } = useSession();
   const edit = useEditMode();
   const navigate = useNavigate();
@@ -221,7 +222,7 @@ function FrameInside(): ReactElement {
         ) : (
           <aside className="hidden w-16 shrink-0 flex-col items-center gap-1.5 overflow-y-auto bg-night py-3.5 md:flex print:hidden">
             <NavLink to={base} aria-label={`${settings.name} home`} className="mb-4 grid size-10 place-items-center">
-              <Mark className="size-[30px]" />
+              {logo ? <img src={logo} alt="" className="size-[30px] rounded-[6px] object-contain" /> : <Mark className="size-[30px]" />}
             </NavLink>
             <RailEntries base={base} />
             <span className="flex-1" />
@@ -261,7 +262,7 @@ function FrameInside(): ReactElement {
             >
               <MenuIcon aria-hidden />
             </Button>
-            <Mark className="size-6" />
+            {logo ? <img src={logo} alt="" className="size-6 rounded object-contain" /> : <Mark className="size-6" />}
             <p className="flex-1 truncate font-semibold">{settings.name}</p>
             <Button
               variant="ghost"

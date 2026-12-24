@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { settingNameSchema, settingsPropsSchema, type SettingsProps } from './settings';
+import { hexColorSchema, PALETTE_PRESETS, settingNameSchema, settingsPropsSchema, type SettingsProps } from './settings';
 
 /**
  * The metadata model. Every customizable part of a workspace is a *component* with a stable id.
@@ -1012,6 +1012,11 @@ export const reportBlockSchema = z.object({
   hidden: z.boolean().optional(),
   /** Measures or formulas of the dataset it shows (default: the first). */
   measures: z.array(identSchema).max(6).optional(),
+  /**
+   * Its own colours, replacing the report's: series in order, or the low and high (and middle) of a
+   * heatmap or calendar.
+   */
+  colors: z.array(hexColorSchema).min(1).max(8).optional(),
   options: z
     .object({
       /** kpi: a sparkline over the dataset's first date dimension. */
@@ -1073,6 +1078,14 @@ export const reportPropsSchema = z.object({
   description: z.string().max(2000).optional(),
   icon: z.string().max(40).optional(),
   period: z.enum(['range', 'asOf', 'none']),
+  /** The report's colours, replacing the workspace's palette (spec settings-and-currency section 6). */
+  palette: z
+    .object({
+      preset: z.enum(PALETTE_PRESETS).optional(),
+      series: z.array(hexColorSchema).min(1).max(8).optional(),
+      sequential: z.tuple([hexColorSchema, hexColorSchema]).optional(),
+    })
+    .optional(),
   defaultPeriod: z.enum([...REPORT_RANGE_PRESETS, ...REPORT_AS_OF_PRESETS]).optional(),
   /** What the page opens comparing with; people can change it. */
   compare: z.enum(['none', 'previous', 'lastYear']).optional(),

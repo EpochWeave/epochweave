@@ -42,6 +42,8 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import type { ReactElement } from 'react';
+import { useWorkspace } from '../app/workspace';
+import { PRESETS, presetModes, resolvePalette, weakContrast } from './palette';
 import { KIND_LABEL, defaultWidth } from './result';
 
 const ICONS: Record<ReportBlock['kind'], LucideIcon> = {
@@ -223,6 +225,12 @@ export function ReportEditPanel({
         className="flex w-full flex-col gap-3 border-hairline p-4 text-sm text-ink-muted lg:w-[380px] lg:border-l"
       >
         <p>Select a block to change what it shows and how it looks, or add one.</p>
+        <ReportColours
+          palette={report.palette}
+          onChange={(palette) => {
+            onChange({ ...report, palette });
+          }}
+        />
         <Button
           variant="outline"
           onClick={() => {
@@ -428,6 +436,14 @@ export function ReportEditPanel({
               ))}
             </ToggleGroup>
           </div>
+          {block.kind !== 'text' && block.kind !== 'statement' && block.kind !== 'table' ? (
+            <BlockColours
+              block={block}
+              onChange={(colors) => {
+                set({ colors });
+              }}
+            />
+          ) : null}
           {block.kind === 'kpi' ? (
             <>
               <Toggle
@@ -526,4 +542,107 @@ export function datasetName(id: string, d: ReportDataset): string {
   if (d.kind === 'records') return `${name} (list)`;
   const dims = d.dimensions ?? [];
   return dims.length === 0 ? `${name} (totals)` : `${name} (by ${dims.map((x) => x.label ?? x.bucket ?? x.field).join(' and ')})`;
+}
+
+/** The report's colours: the workspace's, or one of the presets. */
+function ReportColours({
+  palette,
+  onChange,
+}: {
+  palette: ReportProps['palette'];
+  onChange: (p: ReportProps['palette']) => void;
+}): ReactElement {
+  const { settings } = useWorkspace();
+  const value = palette?.preset ?? 'workspace';
+  return (
+    <div className="flex flex-col gap-2 text-ink">
+      <span className="text-[12.5px] font-medium">Report colours</span>
+      <ul aria-label="Report colours" className="flex flex-col gap-1">
+        {[{ id: 'workspace' as const, label: 'As the workspace' }, ...PRESETS].map((pr) => {
+          const swatch =
+            pr.id === 'workspace'
+              ? resolvePalette(settings.branding.palette, settings.branding.accent).light.series
+              : presetModes(pr.id, settings.branding.accent).light.series;
+          return (
+            <li key={pr.id}>
+              <button
+                type="button"
+                aria-pressed={value === pr.id}
+                onClick={() => {
+                  onChange(pr.id === 'workspace' ? undefined : { preset: pr.id });
+                }}
+                className={`flex w-full items-center gap-2 rounded-control border px-2 py-1.5 text-left text-[12.5px] ${value === pr.id ? 'border-ink' : 'border-hairline hover:border-ink/30'}`}
+              >
+                <span className="flex w-24 shrink-0 gap-0.5" aria-hidden>
+                  {swatch.slice(0, 6).map((c, i) => (
+                    <span key={i} className="h-3 flex-1 rounded-[2px]" style={{ background: c }} />
+                  ))}
+                </span>
+                {pr.label}
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
+}
+
+/** A block's own colours: series in order, or the two ends of a heat scale. */
+function BlockColours({ block, onChange }: { block: ReportBlock; onChange: (c: string[] | undefined) => void }): ReactElement {
+  const heat = block.kind === 'heatmap' || block.kind === 'calendar';
+  const slots = heat ? 2 : 6;
+  const fallback = heat ? ['#fdefc8', '#9a5b02'] : ['#1b252f', '#f59e0b', '#5b7ba6', '#2f9e8f', '#b4643c', '#9aa8bd'];
+  const colours = Array.from({ length: slots }, (_, i) => block.colors?.[i] ?? fallback[i] ?? '#888888');
+  const weak = colours.filter((c) => weakContrast(c).length > 0).length;
+  return (
+    <div className="flex flex-col gap-1.5">
+      <span className="text-[12.5px] font-medium">{heat ? 'Colours (low to high)' : 'Colours'}</span>
+      {block.colors === undefined ? (
+        <div className="flex items-center gap-2">
+          <span className="text-[12.5px] text-ink-muted">The report’s colours</span>
+          <Button
+            size="xs"
+            variant="outline"
+            onClick={() => {
+              onChange(colours);
+            }}
+          >
+            Choose colours
+          </Button>
+        </div>
+      ) : (
+        <>
+          <div className="flex flex-wrap items-center gap-1" role="group" aria-label="Block colours">
+            {colours.map((c, i) => (
+              <input
+                key={i}
+                type="color"
+                aria-label={heat ? (i === 0 ? 'Low colour' : 'High colour') : `Colour ${String(i + 1)}`}
+                value={c}
+                onChange={(e) => {
+                  const next = [...colours];
+                  next[i] = e.target.value;
+                  onChange(next);
+                }}
+                className="size-7 cursor-pointer rounded-control border border-hairline bg-transparent p-0.5"
+              />
+            ))}
+            <Button
+              size="xs"
+              variant="ghost"
+              onClick={() => {
+                onChange(undefined);
+              }}
+            >
+              Use the report’s
+            </Button>
+          </div>
+          {weak > 0 ? (
+            <p className="text-[12px] text-attention">Some colours are hard to see on light or dark cards (under 3:1 contrast).</p>
+          ) : null}
+        </>
+      )}
+    </div>
+  );
 }

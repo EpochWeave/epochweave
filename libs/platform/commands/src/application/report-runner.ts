@@ -107,7 +107,13 @@ export interface GroupsRow {
 
 export interface GroupsResult {
   readonly kind: 'groups';
-  readonly dimensions: readonly { readonly id: string; readonly label: string; readonly bucket?: GroupBucket }[];
+  readonly dimensions: readonly {
+    readonly id: string;
+    readonly label: string;
+    readonly bucket?: GroupBucket;
+    /** A choice field's own colours, by value, so a chart shows "Paid" the same everywhere. */
+    readonly colors?: Readonly<Record<string, string>>;
+  }[];
   readonly measures: readonly {
     readonly id: string;
     readonly label: string;
@@ -656,7 +662,13 @@ async function runGroups(ds: GroupsDataset, ctx: Ctx): Promise<GroupsResult> {
     dimensions: dims.map((d, i) => {
       const key = keys[i];
       const f = (key?.via?.model ?? m).fields.find((x) => x.key === key?.field);
-      return { id: d.id, label: d.label ?? f?.label ?? d.id, ...(d.bucket !== undefined ? { bucket: d.bucket } : {}) };
+      const colors = Object.fromEntries((f?.options ?? []).flatMap((o) => (o.color !== undefined ? [[o.id, o.color]] : [])));
+      return {
+        id: d.id,
+        label: d.label ?? f?.label ?? d.id,
+        ...(d.bucket !== undefined ? { bucket: d.bucket } : {}),
+        ...(Object.keys(colors).length > 0 ? { colors } : {}),
+      };
     }),
     measures: [
       ...ds.measures.map((x) => ({

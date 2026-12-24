@@ -107,9 +107,16 @@ export const DEFAULT_WORKSPACE_SETTINGS: Omit<WorkspaceSettingsDoc, 'name'> = {
 /** A partial change to workspace settings: each section merges into what is there. */
 export const workspaceSettingsChangeSchema = z.object({
   name: workspaceSettingsSchema.shape.name.optional(),
-  business: businessSettingsSchema.partial().optional(),
+  // "" clears a value.
+  business: businessSettingsSchema
+    .extend({ email: z.email().max(254).or(z.literal('')).optional(), website: z.url().max(300).or(z.literal('')).optional() })
+    .partial()
+    .optional(),
   locale: localeSettingsSchema.partial().optional(),
-  branding: brandingSettingsSchema.partial().optional(),
+  branding: brandingSettingsSchema
+    .extend({ accent: hexColorSchema.or(z.literal('')).optional() })
+    .partial()
+    .optional(),
 });
 export type WorkspaceSettingsChange = z.infer<typeof workspaceSettingsChangeSchema>;
 

@@ -39,6 +39,54 @@ export class FakeApi {
     ],
   };
 
+  /** Workspace settings (ADR 0025), as workspace.settings returns them. */
+  settings: Record<string, unknown> = {
+    name: 'Kilimo Traders',
+    timeZone: 'Africa/Nairobi',
+    business: {},
+    locale: {
+      timeZone: 'Africa/Nairobi',
+      baseCurrency: 'KES',
+      currencies: ['USD'],
+      dateFormat: 'DD/MM/YYYY',
+      timeFormat: '24h',
+      numberFormat: '1,234.56',
+      weekStart: 'monday',
+      fiscalYearStart: '01-01',
+    },
+    branding: { palette: { preset: 'epochweave' }, pins: {} },
+  };
+  prefs: Record<string, unknown> = { theme: 'system' };
+  rates: { from: string; to: string; day: string; rate: string; source: string }[] = [
+    { from: 'USD', to: 'KES', day: '2026-12-23', rate: '129.5', source: 'frankfurter' },
+  ];
+  moduleSettings = [
+    {
+      module: 'accounting',
+      label: 'Accounting',
+      settings: [
+        {
+          id: 'invoiceNumbering',
+          name: 'accounting.invoiceNumbering',
+          label: 'Invoice numbers',
+          group: 'Numbering',
+          type: 'pattern',
+          default: 'INV-{YYYY}-{####}',
+          effective: 'INV-{YYYY}-{####}',
+        },
+        {
+          id: 'defaultTerms',
+          name: 'accounting.defaultTerms',
+          label: 'Default payment terms (days)',
+          group: 'Defaults',
+          type: 'number',
+          default: '30',
+          effective: '30',
+        },
+      ],
+    },
+  ];
+
   constructor(public metadata: ResolvedMetadata) {}
 
   /** Records of the object that pass the simple filters and search the tests use. */
@@ -79,7 +127,48 @@ export class FakeApi {
       case 'workspace.myAccess':
         return { capabilities: this.capabilities, canCreate: this.canCreate };
       case 'workspace.settings':
-        return { name: 'Kilimo Traders', timeZone: 'Africa/Nairobi' };
+        return this.settings;
+      case 'workspace.update': {
+        const merge = (k: string) => ({ ...(this.settings[k] as object), ...((i[k] as object | undefined) ?? {}) });
+        this.settings = {
+          ...this.settings,
+          ...(typeof i['name'] === 'string' ? { name: i['name'] } : {}),
+          business: merge('business'),
+          locale: merge('locale'),
+          branding: merge('branding'),
+        };
+        return this.settings;
+      }
+      case 'workspace.logo':
+        return { logo: null };
+      case 'me.preferences':
+        return this.prefs;
+      case 'me.setPreferences': {
+        const next: Record<string, unknown> = { ...this.prefs };
+        for (const [k, v] of Object.entries(i)) {
+          if (v === null) Reflect.deleteProperty(next, k);
+          else next[k] = v;
+        }
+        this.prefs = next;
+        return this.prefs;
+      }
+      case 'rates.list':
+        return { base: 'KES', currencies: ['USD'], day: '2026-12-24', provider: 'frankfurter', rates: this.rates };
+      case 'rates.history':
+        return this.rates;
+      case 'rates.set': {
+        this.rates = [
+          { from: String(i['from']), to: String(i['to']), day: String(i['day']), rate: String(i['rate']), source: 'workspace' },
+        ];
+        return this.rates[0];
+      }
+      case 'settings.list':
+        return { version: this.metadata.version, modules: this.moduleSettings };
+      case 'settings.set': {
+        for (const m of this.moduleSettings)
+          for (const st of m.settings) if (m.module === i['module'] && st.id === i['setting']) st.effective = String(i['value']);
+        return { version: this.metadata.version };
+      }
       case 'records.list':
         return { records: this.matching(i) };
       case 'records.countEach': {
