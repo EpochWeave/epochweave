@@ -41,6 +41,8 @@ research and its sources: [docs/specs/accounting.md](docs/specs/accounting.md).
   row-level security).
 - **Change pipeline**: new checks for sequences, lines-block columns and reports.
 - **Reports and grouped totals** (ADR 0022): new queries over joins, with the reader's scope applied.
+- **Receivables and payables** (ADR 0023): posting workflows for invoices, bills and payments;
+  `records.recalculate` on locked records; parts that stay open when their parent locks.
 
 6. **Reports** (ADR 0022): a generic report component (sections, lines per account, signed totals,
    current and previous period columns) calculated live from grouped totals over a one-level join,
@@ -53,8 +55,21 @@ research and its sources: [docs/specs/accounting.md](docs/specs/accounting.md).
    agree). Fixed on the way: the report page imported Node-only code; lint now forbids that in the
    browser app.
 
-Still to come in Accounting: receivables and payables, bank reconciliation with CSV import,
-year-end close.
+7. **Receivables and payables** (phase B, ADR 0023): contacts with payment terms; tax codes kept on
+   each line when it is saved; customer invoices and supplier bills whose Issue and Approve
+   workflows post one balanced entry (receivable against income and tax, or expense and tax
+   against payable) and number them INV-/BILL-{YYYY}-{####}; payments whose allocations are
+   checked (direction, contact, open documents, nothing over-allocated) and whose Post workflow
+   settles fully paid documents; voiding by reversal, refused when paid; receivables and payables
+   aging by days past due. Platform blocks: parts that stay open when their parent locks, model
+   aggregates one relation away, `records.recalculate`, find records by id, report dates relative
+   to the report's date; workflows see record versions. Hardening found on the way: every posting
+   workflow now refuses to run in the wrong state (a reversal of a draft would have posted a
+   lone mirror), clears drafts a failed run left, and a document can be linked from one entry
+   only. Proved by 17 acceptance tests (exact entries, balances, aging buckets, receivables equal
+   to the ledger) and the Chrome walkthrough (issue, pay, age).
+
+Still to come in Accounting: bank reconciliation with CSV import, year-end close.
 
 ## Earlier session (2026-12-24, evening): restoring deleted records and keyset paging (WP-07)
 
