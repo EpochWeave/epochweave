@@ -197,6 +197,48 @@ describe('web app', () => {
     });
   });
 
+  it('undoes a delete from its notice, restoring the record at the version deleting gave it', async () => {
+    open(`/w/${WS}/o/crm.deal/0190f5a2-0000-7000-8000-0000000000a1`);
+    await screen.findByRole('heading', { name: 'Acme mill' });
+    const more = await screen.findByRole('button', { name: 'More actions' });
+    fireEvent.pointerDown(more, { button: 0, ctrlKey: false });
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Delete deal' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Delete deal' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Undo' }));
+    await waitFor(() => {
+      expect(api.calls.find((c) => c.name === 'records.restore')?.input).toEqual({
+        object: 'crm.deal',
+        id: '0190f5a2-0000-7000-8000-0000000000a1',
+        version: 2,
+      });
+    });
+    expect(await screen.findByText('Deal restored')).toBeTruthy();
+    expect(api.records.map((r) => r.id)).toEqual(['0190f5a2-0000-7000-8000-0000000000a1']);
+  });
+
+  it('lists recently deleted records from the list menu and restores one', async () => {
+    const first = api.records[0];
+    if (!first) throw new Error('fixture missing');
+    api.records = [];
+    api.deleted = [{ record: { ...first, version: 2 }, deletedAt: '2026-12-23T09:30:00.000Z' }];
+    open(`/w/${WS}/o/crm.deal`);
+    const more = (await screen.findAllByRole('button', { name: 'More actions' }))[0];
+    if (!more) throw new Error('menu missing');
+    fireEvent.pointerDown(more, { button: 0, ctrlKey: false });
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Recently deleted' }));
+    const list = await screen.findByRole('list', { name: 'Deleted deals' });
+    expect(within(list).getByText('Acme mill')).toBeTruthy();
+    fireEvent.click(within(list).getByRole('button', { name: 'Restore Acme mill' }));
+    await waitFor(() => {
+      expect(api.calls.find((c) => c.name === 'records.restore')?.input).toMatchObject({ id: first.id, version: 2 });
+    });
+    expect(await screen.findByText('No deleted deals')).toBeTruthy();
+    // Close the drawer: the list behind it has refreshed and shows the deal again.
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
+    const grid = await screen.findByRole('grid', { name: 'Deals' });
+    expect(await within(grid).findByRole('button', { name: 'Acme mill' })).toBeTruthy();
+  });
+
   it('creates a record with a retry-safe id, then moves it along its flow', async () => {
     open(`/w/${WS}/o/crm.deal`);
     fireEvent.click(await screen.findByRole('button', { name: 'New deal' }));

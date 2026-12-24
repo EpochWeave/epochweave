@@ -257,6 +257,8 @@ export function EmptyState({ title, children, action }: { title: string; childre
 export interface Notice {
   readonly tone: 'settled' | 'refused' | 'neutral';
   readonly message: string;
+  /** One button on the notice, such as Undo. */
+  readonly action?: { readonly label: string; readonly onClick: () => void };
 }
 
 /** Say what just happened ("Saved", "Moved to Approved") without taking focus. */
@@ -265,9 +267,10 @@ export function useToast(): (n: Notice) => void {
 }
 
 export function notify(n: Notice): void {
-  if (n.tone === 'settled') toast.success(n.message);
-  else if (n.tone === 'refused') toast.error(n.message);
-  else toast(n.message);
+  const options = n.action !== undefined ? { action: { label: n.action.label, onClick: n.action.onClick } } : {};
+  if (n.tone === 'settled') toast.success(n.message, options);
+  else if (n.tone === 'refused') toast.error(n.message, options);
+  else toast(n.message, options);
 }
 
 /** Wrap the app once: tooltips and the notification area. */

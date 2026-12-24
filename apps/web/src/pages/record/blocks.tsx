@@ -427,7 +427,7 @@ function LineEditor({
   const [error, setError] = useState<string>();
   const create = useWrite<{ object: string; values: Record<string, unknown> }, RecordJson>('records.create');
   const update = useWrite<{ object: string; id: string; version: number; values: Record<string, unknown> }, RecordJson>('records.update');
-  const remove = useWrite<{ object: string; id: string; version: number }>('records.delete');
+  const remove = useWrite<{ object: string; id: string; version: number }>('records.delete', { gone: (i) => i.id });
   const busy = create.isPending || update.isPending || remove.isPending;
   const save = (): void => {
     const out: Record<string, unknown> = { ...values };

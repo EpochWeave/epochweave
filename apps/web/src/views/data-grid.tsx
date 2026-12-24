@@ -391,7 +391,7 @@ export function DataGrid({
 }: DataGridProps): ReactElement {
   const { id: ws, meta, settings, can } = useWorkspace();
   const navigate = useNavigate();
-  const remove = useWrite<{ object: string; id: string; version: number }>('records.delete');
+  const remove = useWrite<{ object: string; id: string; version: number }>('records.delete', { gone: (i) => i.id });
   const visible = state.columns.filter((c) => c.hidden !== true && meta.field(object, c.field) !== undefined);
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const [active, setActive] = useState<Cell>();

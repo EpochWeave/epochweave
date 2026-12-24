@@ -42,9 +42,11 @@ export function useRead<T>(
 
 /**
  * Run a write command. Afterwards every cached read of the workspace is refreshed: a write can
- * change what many screens show (lists, counts, access), and reads are cheap.
+ * change what many screens show (lists, counts, access), and reads are cheap. A write that deletes a
+ * record names it in `gone`: reads about that record are left alone rather than asked again, since
+ * the record no longer answers (its page is closing).
  */
-export function useWrite<I, T = unknown>(name: string) {
+export function useWrite<I, T = unknown>(name: string, options: { gone?: (input: I) => string } = {}) {
   const { api } = useSession();
   const id = useContext(WorkspaceIdContext);
   const qc = useQueryClient();
@@ -52,10 +54,19 @@ export function useWrite<I, T = unknown>(name: string) {
     mutationFn: (input: I) => api.command<T>(id, name, input),
     // Refresh in the background: waiting would let the refresh remount the page before the
     // caller's own success handling (a confirmation, a navigation) runs.
-    onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: [id] });
+    onSuccess: (_result, input) => {
+      const gone = options.gone?.(input);
+      void qc.invalidateQueries({
+        queryKey: [id],
+        ...(gone !== undefined ? { predicate: (q) => !about(q.queryKey[2], gone) } : {}),
+      });
     },
   });
+}
+
+/** Whether a read's input asks about one record. */
+function about(input: unknown, recordId: string): boolean {
+  return typeof input === 'object' && input !== null && (input as { id?: unknown }).id === recordId;
 }
 
 const WorkspaceIdContext = createContext<string>('');
