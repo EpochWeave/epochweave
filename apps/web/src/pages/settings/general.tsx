@@ -563,7 +563,9 @@ export function SeriesColours({
     setShown(series.join());
     setDraft([...series]);
   }
-  const weak = draft.map((c) => weakContrast(c));
+  // Only colours someone chose are checked: the presets are made to be seen.
+  const changed = custom !== undefined && custom.length > 0;
+  const weak = draft.map((c) => (changed || draft.join() !== series.join() ? weakContrast(c) : []));
   return (
     <div className="flex flex-col gap-1.5">
       <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Series colours">

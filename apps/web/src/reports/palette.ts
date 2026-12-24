@@ -178,11 +178,13 @@ function singleHue(accent: string): Modes {
 /** The accent and its neighbours around the colour wheel. */
 function brand(accent: string): Modes {
   const [h, s, l] = rgbToHsl(hexToRgb(accent));
+  // Neighbours keep the accent's character without shouting: saturation is held to a calm range.
+  const sat = Math.min(0.6, Math.max(0.35, s));
   const wheel = (light: number): string[] =>
-    [0, 45, 160, 205, 300, 25, 120, 250].map((d, i) => (i === 0 ? accent : hsl(h + d, Math.max(0.4, s), light)));
+    [0, 40, 160, 200, 300, 20, 110, 250].map((d, i) => (i === 0 ? accent : hsl(h + d, sat, light)));
   return {
     light: { ...EPOCHWEAVE.light, series: wheel(clamp(l, 0.35, 0.5)) },
-    dark: { ...EPOCHWEAVE.dark, series: [hsl(h, Math.max(0.4, s), 0.65), ...wheel(0.65).slice(1)] },
+    dark: { ...EPOCHWEAVE.dark, series: [hsl(h, sat, 0.68), ...wheel(0.66).slice(1)] },
   };
 }
 

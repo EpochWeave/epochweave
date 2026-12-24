@@ -82,8 +82,8 @@ export function Currencies(): ReactElement {
               <tr className="border-b border-rule">
                 <th className="py-2 font-normal">Currency</th>
                 <th className="py-2 font-normal">Rate</th>
-                <th className="py-2 font-normal">Of</th>
-                <th className="py-2 font-normal">From</th>
+                <th className="py-2 font-normal">Day</th>
+                <th className="py-2 font-normal">Source</th>
                 <th />
               </tr>
             </thead>

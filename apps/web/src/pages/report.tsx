@@ -9,6 +9,7 @@ import {
   Input,
   OptionSelect,
   cn,
+  formatDate,
 } from '@ew/ui/components';
 import { ChevronDown, Download, Ellipsis, GripVertical, Link2, Pencil, Printer } from 'lucide-react';
 import { useMemo, useState, type ReactElement } from 'react';
@@ -41,7 +42,8 @@ const COMPARE = [
 ] as const;
 type Compare = (typeof COMPARE)[number]['value'];
 
-const describe = (p: { from?: string; to: string }): string => (p.from !== undefined ? `${p.from} to ${p.to}` : `as of ${p.to}`);
+const describe = (p: { from?: string; to: string }): string =>
+  p.from !== undefined ? `${formatDate(p.from)} to ${formatDate(p.to)}` : `as of ${formatDate(p.to)}`;
 
 /**
  * A report, calculated when opened: its blocks for the period and comparison chosen (kept in the
