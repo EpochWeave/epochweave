@@ -127,8 +127,37 @@ describe('workflow checks', () => {
         ],
       }),
     ).toEqual([]);
-    expect(issues({ name: 'Event', trigger: { type: 'moduleEvent', event: 'x.happened@1' }, steps: wait })).toEqual([
-      'WORKFLOW_INVALID: "moduleEvent" triggers are not available yet (WP-16)',
+    expect(issues({ name: 'Event', trigger: { type: 'moduleEvent', event: 'xx.happened@1' }, steps: wait })).toEqual([
+      'BROKEN_REFERENCE: the trigger listens to "xx.happened@1", which no installed module publishes',
+    ]);
+  });
+
+  it('types module event payloads, and lets only the declaring module publish', () => {
+    const events = [
+      { module: 'shop', type: 'shop.sold', name: 'sold', version: 1, payload: { ref: 'text' as const, total: 'money' as const } },
+    ];
+    const check = (props: Record<string, unknown>, definedBy = 'tenant'): string[] => {
+      const [id, wf] = c('workflow:t.flow', 'workflow', props);
+      const mine = { ...wf, definedBy };
+      return workflowIssues(engine, new Map([...base, [id, mine]]), mine, events).map(
+        (i) => `${i.code}: ${i.message.replace('workflow:t.flow: ', '')}`,
+      );
+    };
+    const listen = {
+      name: 'Listen',
+      trigger: { type: 'moduleEvent', event: 'shop.sold@1', condition: 'AMOUNT(event.total) > 10' },
+      steps: [{ id: 'mk', type: 'recordCreate', object: 't.task', values: { title: { $formula: 'event.ref' } } }],
+    };
+    expect(check(listen)).toEqual([]);
+    const publish = {
+      name: 'Publish',
+      trigger: { type: 'manual' },
+      steps: [{ id: 'p', type: 'publishEvent', event: 'shop.sold@1', payload: { ref: 'A', total: { $formula: '"no"' }, extra: 1 } }],
+    };
+    expect(check(publish)).toEqual(['WORKFLOW_INVALID: step p publishes "shop.sold@1": only workflows of shop may publish its events']);
+    expect(check(publish, 'module:shop')).toEqual([
+      'WORKFLOW_INVALID: step p.payload.extra is not a field of shop.sold@1',
+      'WORKFLOW_FORMULA: step p.payload.total must give money, but gives "text"',
     ]);
   });
 });

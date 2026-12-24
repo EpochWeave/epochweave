@@ -16,6 +16,10 @@ import {
   type WorkflowProps,
   type WorkflowStep,
   type WorkflowValue,
+  eventEngineType,
+  parseModuleEventRef,
+  type EventFieldType,
+  type ModuleEventContract,
 } from '@ew/shared/contracts';
 import { DomainError, isDomainError, systemClock, uuidv7, type Clock } from '@ew/shared/utils';
 import { addDuration, resolveValue, stableUuid } from '../domain/values';
@@ -39,6 +43,8 @@ export interface WorkflowEngineDeps {
   readonly clock?: Clock;
   /** Runs code steps (sandboxed JavaScript). Without it code steps fail. */
   readonly code?: { run(source: string, input: unknown, limits: { timeoutMs: number }): Promise<unknown> };
+  /** Every module event the platform knows (from the registry). Without it module events start nothing. */
+  readonly moduleEvents?: readonly ModuleEventContract[];
   /** Runs extension steps of installed modules. Without it extension steps fail. */
   readonly extension?: (ctx: CommandContext, ref: string, input: unknown) => Promise<unknown>;
   /** Calls a web API connection of the workspace. Without it httpRequest steps fail. */
@@ -65,7 +71,9 @@ export interface WorkflowEngineDeps {
 export type RunStatus = 'running' | 'waiting' | 'completed' | 'failed' | 'cancelled';
 
 export interface RunTrigger {
-  readonly type: 'recordEvent' | 'manual' | 'schedule' | 'webhook';
+  readonly type: 'recordEvent' | 'manual' | 'schedule' | 'webhook' | 'moduleEvent';
+  /** moduleEvent: the declared payload fields and their types. */
+  readonly eventFields?: Readonly<Record<string, EventFieldType>>;
   /** schedule: the time the run was due. */
   readonly scheduledAt?: string;
   /** webhook: the declared fields of the request body. */
@@ -309,6 +317,51 @@ export class WorkflowEngine {
     }));
   }
 
+  /**
+   * Event handlers that start workflows listening to module events: one per event contract the
+   * platform knows. A workspace's workflow starts only if it names that exact event and version.
+   */
+  moduleEventHandlers(): EventHandler[] {
+    return (this.deps.moduleEvents ?? []).map((contract) => {
+      const ref = `${contract.type}@${String(contract.version)}`;
+      return {
+        name: `workflows.start.module.${ref}`,
+        type: contract.type,
+        version: contract.version,
+        handle: async (e, tx) => {
+          const actor = e.actor;
+          if (actor.type !== 'user' && actor.type !== 'agent') return;
+          const components = await this.deps.components(e.tenantId);
+          for (const c of components.values()) {
+            if (c.type !== 'workflow') continue;
+            const def = workflowPropsSchema.safeParse(c.props);
+            if (!def.success || def.data.enabled === false) continue;
+            const t = def.data.trigger;
+            if (t.type !== 'moduleEvent' || t.event !== ref) continue;
+            if (t.condition !== undefined) {
+              const scope = new Scope(
+                { today: 'date', event: eventEngineType(contract.payload) },
+                { today: this.today(), event: e.payload },
+              );
+              if ((await this.evaluate(t.condition, scope)) !== true) continue;
+            }
+            await this.start(
+              e.tenantId,
+              {
+                workflow: c.id,
+                definition: def.data,
+                trigger: { type: 'moduleEvent', event: ref, payload: e.payload, eventFields: contract.payload },
+                actor: stripVia(actor),
+                depth: (actor.via?.depth ?? 0) + 1,
+              },
+              tx,
+            );
+          }
+        },
+      };
+    });
+  }
+
   // ---------------------------------------------------------------- running
 
   /**
@@ -350,6 +403,7 @@ export class WorkflowEngine {
       dt.type === 'webhook'
         ? { record: Object.fromEntries(Object.entries(dt.fields).map(([k, ty]) => [k, FORM_FIELD_ENGINE_TYPE[ty]])) }
         : undefined;
+    const eventType = t.type === 'moduleEvent' && t.eventFields ? eventEngineType(t.eventFields) : undefined;
     const scope = new Scope(
       {
         today: 'date',
@@ -357,8 +411,10 @@ export class WorkflowEngine {
         ...(recordType && t.before ? { before: recordType } : {}),
         ...(t.type === 'schedule' ? { scheduledAt: 'text' } : {}),
         ...(payloadType ? { payload: payloadType } : {}),
+        ...(eventType ? { event: eventType } : {}),
       },
       {
+        event: eventType ? (t.payload ?? null) : null,
         today: this.today(),
         record: t.record ?? null,
         before: t.before ?? null,
@@ -1015,6 +1071,29 @@ class Execution {
         await this.done(path, out);
         return scope.with(step.id, this.outputType(st), out);
       }
+      case 'publishEvent': {
+        const ref = st['event'] as string;
+        const parsed = parseModuleEventRef(ref);
+        const contract = (this.w.internals.moduleEvents ?? []).find((c) => c.type === parsed?.type && c.version === parsed.version);
+        const owner = this.components.get(this.run.workflow)?.definedBy;
+        // The pipeline checks this too; a module's events are published only by its own workflows.
+        if (!contract || owner !== `module:${contract.module}`)
+          throw new DomainError('FORBIDDEN', `${path}: this workflow may not publish ${ref}`);
+        const given = (await this.resolve(st['payload'] as WorkflowValue, scope)) as Record<string, unknown>;
+        const payload = Object.fromEntries(Object.keys(contract.payload).map((k) => [k, given[k] ?? null]));
+        const id = stableUuid(this.run.id, path);
+        const actor = this.ctx().actor;
+        // Same transaction rules as record events: the outbox row is the event; replays write it once.
+        await this.w.internals.db.withTenant(this.run.tenant_id, (c) =>
+          c.query(
+            'INSERT INTO ew.outbox (id, tenant_id, type, version, occurred_at, actor, payload) VALUES ($1,$2,$3,$4,$5,$6,$7) ON CONFLICT (id) DO NOTHING',
+            [id, this.run.tenant_id, contract.type, contract.version, this.w.now().toISOString(), actor, payload],
+          ),
+        );
+        const out = { eventId: id };
+        await this.done(path, out);
+        return scope.with(step.id, this.outputType(st), out);
+      }
       default:
         throw new DomainError('VALIDATION_FAILED', `"${step.type}" steps are not available yet`);
     }
@@ -1049,6 +1128,8 @@ class Execution {
       }
       case 'sendEmail':
         return { record: { messageId: 'text' } };
+      case 'publishEvent':
+        return { record: { eventId: 'text' } };
       case 'code':
       case 'extension': {
         const outputs = st['outputs'] as Record<string, keyof typeof FORM_FIELD_ENGINE_TYPE> | undefined;

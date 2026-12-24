@@ -75,6 +75,12 @@ CI runs a Postgres service for the integration tests.
   currencies fail), leaving the record being saved out; the scenario runner computes them from its
   records; the editor builds them ("Number of other records…", "Sum over other records…").
   Prompt 2026-12-24.1. The API test builds "One lease per unit" and sees it refuse a second lease.
+- Module event contracts (WP-16, ADR 0017, 2026-12-24): manifests declare published events as data
+  (name, version, typed payload) and the events they listen to; the platform registers a bus
+  contract for each; a module's own workflows publish with a `publishEvent` step (pipeline and
+  engine refuse it anywhere else); workspaces start workflows with a `moduleEvent` trigger and read
+  the payload as `event`. Fixture `fixture-events` (partner, no server code) proves it end to end
+  in `runtime-server` (module-events.test.ts).
   Rules may read the record's own stage ("when Status is not Cancelled"). Targeted eval on six
   booking and payment cases: all built, every scenario passed; the model wrote no-double-booking,
   overlapping-dates (two filters), fully-paid and lines-before-issue rules on its own.
@@ -206,7 +212,7 @@ CI runs a Postgres service for the integration tests.
 
 ## Pending human review
 
-- ADRs 0001 to 0004, 0008, 0010 to 0016 (0009 approved by the owner).
+- ADRs 0001 to 0004, 0008, 0010 to 0017 (0009 approved by the owner).
 - Security-sensitive packages (permissions, isolation, sandbox): WP-04, WP-07, WP-08, WP-09, WP-15,
   WP-32, WP-26 are `review: pending`. WP-09 now includes `AccessControl.settle()` (2026-12-23).
 - Rules that count or add up other records compute across the whole workspace, not as the caller
@@ -219,7 +225,8 @@ CI runs a Postgres service for the integration tests.
    tests (needs sandbox workspaces, WP-06), AI chat and agents on the same gateway. Web app follow-ups: flow, workflow and model editors,
    calendar view, OR filter groups, favourites, record page layouts, http-only cookie sessions
    (ADR 0015).
-2. WP-16 module event contracts (then module-event triggers), signed registry packages (WP-27).
+2. WP-16: persisted install history and archive on uninstall, signed registry packages (WP-27);
+   a workflow editor in the web app that offers module events.
 3. Access follow-ups: teams commands, field-level permissions, share cleanup when a person leaves,
    refresh starter-role grants when capabilities are added.
 4. Rate limits backed by Valkey when the API runs in more than one process.

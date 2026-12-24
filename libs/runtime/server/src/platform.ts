@@ -1,5 +1,12 @@
 import { buildSchema, type GraphQLSchema } from 'graphql';
-import { scenarioSchema, type Layer, type ScenarioInput, type ScenarioResult } from '@ew/shared/contracts';
+import {
+  moduleEventType,
+  scenarioSchema,
+  type Layer,
+  type ModuleEventContract,
+  type ScenarioInput,
+  type ScenarioResult,
+} from '@ew/shared/contracts';
 import type { ResolvedComponent } from '@ew/platform/layering';
 import { ChangePipeline, PgMetadataStore, type ModuleLayers } from '@ew/platform/change-pipeline';
 import { AccessControl, AUTHZ_MIGRATIONS, OpenFgaStore, type RelationshipStore } from '@ew/platform/authz';
@@ -31,7 +38,7 @@ import {
 } from '@ew/platform/data';
 import { graphqlPlan, mcpTools, openApi, type GraphqlPlan, type McpTool } from '@ew/platform/api-gen';
 import { IDENTITY_MIGRATIONS, IdentityService } from '@ew/platform/identity';
-import { EVENTS_MIGRATIONS, EventBus, EventRegistry, PLATFORM_EVENTS } from '@ew/platform/events';
+import { EVENTS_MIGRATIONS, EventBus, EventRegistry, PLATFORM_EVENTS, moduleEventContract } from '@ew/platform/events';
 import { resolveLayers } from '@ew/platform/layering';
 import { PLATFORM_MIGRATIONS, TenantDatabase, WorkspaceSettingsStore } from '@ew/platform/tenancy';
 import type { SecretBox } from '@ew/platform/secrets';
@@ -135,6 +142,18 @@ export async function createPlatform(params: PlatformParams): Promise<Platform> 
   const engine = params.engine ?? (await createNodeEngine());
   const source = new DirectoryModuleSource(params.registryDir);
   const modules: ModuleLayers = registryModuleLayers(source);
+  // Every event any registry module declares. A type and version means one thing: two modules
+  // (or two versions of one) declaring it differently is a broken registry.
+  const moduleEvents: ModuleEventContract[] = [];
+  for (const m of await source.available()) {
+    for (const e of m.events.publishes) {
+      const type = moduleEventType(m.key, e.name);
+      const same = moduleEvents.find((x) => x.type === type && x.version === e.version);
+      if (same && JSON.stringify(same.payload) !== JSON.stringify(e.payload))
+        throw new Error(`Module event ${type}@${String(e.version)} is declared with different payloads`);
+      if (!same) moduleEvents.push({ ...e, module: m.key, type });
+    }
+  }
   const store = new PgMetadataStore(db);
   const settings = new WorkspaceSettingsStore(db);
   const connections = new Connections(db, params.secrets, {
@@ -307,6 +326,7 @@ export async function createPlatform(params: PlatformParams): Promise<Platform> 
     components: async (tenantId) => (await workspace(tenantId)).components,
     engine,
     clock,
+    moduleEvents,
   });
   const triggers = new WorkflowTriggers({
     db,
@@ -317,8 +337,8 @@ export async function createPlatform(params: PlatformParams): Promise<Platform> 
     clock,
   });
   followers.triggers = triggers;
-  const events = new EventBus(db, new EventRegistry().register(...PLATFORM_EVENTS), clock);
-  for (const h of workflows.triggerHandlers()) events.subscribe(h);
+  const events = new EventBus(db, new EventRegistry().register(...PLATFORM_EVENTS, ...moduleEvents.map(moduleEventContract)), clock);
+  for (const h of [...workflows.triggerHandlers(), ...workflows.moduleEventHandlers()]) events.subscribe(h);
 
   const aiStore = new AiStore(db, clock);
   const ai = new AiGateway({

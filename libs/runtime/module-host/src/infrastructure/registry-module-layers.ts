@@ -1,4 +1,4 @@
-import { layerOf, type Layer } from '@ew/shared/contracts';
+import { layerOf, moduleEventType, type Layer, type ModuleEventContract } from '@ew/shared/contracts';
 import type { ModuleLayers, PlannedModule } from '@ew/platform/change-pipeline';
 import { planInstall } from '../domain/install-plan';
 import { validateModule } from '../domain/validate-module';
@@ -20,6 +20,18 @@ export function registryModuleLayers(source: ModuleSource): ModuleLayers {
       const out = layerOf(manifest, layer);
       cache.set(id, out);
       return out;
+    },
+    async events(planned) {
+      const manifests = await source.available();
+      const publishes: ModuleEventContract[] = [];
+      const subscribes: { module: string; event: string }[] = [];
+      for (const p of planned) {
+        const m = manifests.find((x) => x.key === p.key && x.version === p.version);
+        if (!m) continue;
+        for (const e of m.events.publishes) publishes.push({ ...e, module: m.key, type: moduleEventType(m.key, e.name) });
+        for (const event of m.events.subscribes) subscribes.push({ module: m.key, event });
+      }
+      return { publishes, subscribes };
     },
     async requiredBy(key, planned): Promise<string[]> {
       const manifests = await source.available();

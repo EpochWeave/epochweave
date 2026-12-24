@@ -1,4 +1,4 @@
-import type { Actor, ChangeSetInput, Layer, LayerEntry } from '@ew/shared/contracts';
+import type { Actor, ChangeSetInput, Layer, LayerEntry, ModuleEventContract } from '@ew/shared/contracts';
 import type { ResolvedComponent } from '@ew/platform/layering';
 import type { ChangeReport } from '../domain/report';
 
@@ -42,6 +42,8 @@ export interface ModuleLayers {
   layer(module: PlannedModule): Promise<Layer>;
   /** Keys of modules that require `key` among the planned set. */
   requiredBy(key: string, planned: readonly PlannedModule[]): Promise<string[]>;
+  /** Events the planned modules publish, and the ones each listens to ("<module>.<name>@<version>"). */
+  events?(planned: readonly PlannedModule[]): Promise<{ publishes: ModuleEventContract[]; subscribes: { module: string; event: string }[] }>;
 }
 
 /** Durable storage of workspace metadata versions. Postgres in production; memory in tests. */

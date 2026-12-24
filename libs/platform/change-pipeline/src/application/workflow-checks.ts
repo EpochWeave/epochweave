@@ -15,6 +15,9 @@ import {
   type FieldProps,
   type WorkflowStep,
   type WorkflowValue,
+  eventEngineType,
+  parseModuleEventRef,
+  type ModuleEventContract,
 } from '@ew/shared/contracts';
 import { Cron } from 'croner';
 import { isTimeZone } from '@ew/platform/tenancy';
@@ -34,7 +37,12 @@ function fieldsOf(components: Components, object: string): FieldProps[] {
  * against what it can see (the trigger record, earlier steps' outputs, the iterator item), step ids
  * are unique, and steps or triggers that later packages provide are refused for now.
  */
-export function workflowIssues(engine: Engine, components: Components, c: ResolvedComponent): Issue[] {
+export function workflowIssues(
+  engine: Engine,
+  components: Components,
+  c: ResolvedComponent,
+  events: readonly ModuleEventContract[] = [],
+): Issue[] {
   const out: Issue[] = [];
   const parsed = workflowPropsSchema.safeParse(c.props);
   if (!parsed.success) return out; // propsIssues reports it
@@ -117,8 +125,19 @@ export function workflowIssues(engine: Engine, components: Components, c: Resolv
         err(`the webhook path "${t.path}" is also used by ${other.id}`, 'trigger.path');
     }
   }
-  if (t.type in UNAVAILABLE_TRIGGERS)
-    err(`"${t.type}" triggers are not available yet (${UNAVAILABLE_TRIGGERS[t.type as keyof typeof UNAVAILABLE_TRIGGERS]})`);
+  if (t.type in UNAVAILABLE_TRIGGERS) err(`"${t.type}" triggers are not available yet (${String(UNAVAILABLE_TRIGGERS[t.type])})`);
+  const contractOf = (ref: string): ModuleEventContract | undefined => {
+    const r = parseModuleEventRef(ref);
+    return r ? events.find((e) => e.type === r.type && e.version === r.version) : undefined;
+  };
+  if (t.type === 'moduleEvent') {
+    const contract = contractOf(t.event);
+    if (!contract) err(`the trigger listens to "${t.event}", which no installed module publishes`, 'trigger.event', 'BROKEN_REFERENCE');
+    else {
+      base['event'] = eventEngineType(contract.payload);
+      if (t.condition !== undefined) expect(t.condition, base, 'trigger.condition', 'bool', 'true or false');
+    }
+  }
   if (t.type === 'recordEvent' || (t.type === 'manual' && t.object !== undefined)) {
     const rt = objectType(t.object as string, 'The trigger');
     if (rt !== undefined) {
@@ -199,6 +218,26 @@ export function workflowIssues(engine: Engine, components: Components, c: Resolv
           const outputs = st['outputs'] as Record<string, keyof typeof FORM_FIELD_ENGINE_TYPE> | undefined;
           if (outputs)
             local[s.id] = { record: Object.fromEntries(Object.entries(outputs).map(([k, t]) => [k, FORM_FIELD_ENGINE_TYPE[t]])) };
+          break;
+        }
+        case 'publishEvent': {
+          const ref = st['event'] as string;
+          const contract = contractOf(ref);
+          const owner = c.definedBy.startsWith('module:') ? c.definedBy.slice('module:'.length) : undefined;
+          if (!contract) err(`${at} publishes "${ref}", which no installed module declares`, s.id, 'BROKEN_REFERENCE');
+          else if (contract.module !== owner)
+            err(`${at} publishes "${ref}": only workflows of ${contract.module} may publish its events`, s.id);
+          else {
+            const payload = st['payload'] as Record<string, WorkflowValue>;
+            for (const k of Object.keys(payload))
+              if (!(k in contract.payload)) err(`${at}.payload.${k} is not a field of ${ref}`, s.id);
+            for (const [k, v] of Object.entries(payload)) {
+              const want = eventEngineType(contract.payload).record[k];
+              const f = v !== null && typeof v === 'object' && !Array.isArray(v) ? (v as { $formula?: unknown }).$formula : undefined;
+              if (want !== undefined && typeof f === 'string') expect(f, local, `${at}.payload.${k}`, want, want);
+              else values(v, local, `${at}.payload.${k}`);
+            }
+          }
           break;
         }
         case 'branch':

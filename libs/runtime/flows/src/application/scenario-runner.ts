@@ -206,7 +206,7 @@ export class ScenarioRunner {
 function matches(op: string, left: unknown, right: unknown): boolean {
   if (left === undefined || left === null || right === undefined || right === null)
     return op === 'neq' && (left === undefined || left === null);
-  const n = (v: unknown): unknown => (typeof v === 'object' && v !== null && 'amount' in v ? Number((v).amount) : v);
+  const n = (v: unknown): unknown => (typeof v === 'object' && v !== null && 'amount' in v ? Number(v.amount) : v);
   const a = n(left);
   const b = n(right);
   const num = typeof a === 'number' || typeof b === 'number';

@@ -48,6 +48,17 @@ export function validateModule(input: { manifest: unknown; layer: unknown; hasSe
     if (points.has(x.id)) throw new ModuleValidationError(`${manifest.key}: extension "${x.id}" appears twice`);
     points.add(x.id);
   }
+  const events = new Set<string>();
+  for (const e of manifest.events.publishes) {
+    const id = `${e.name}@${String(e.version)}`;
+    if (events.has(id)) throw new ModuleValidationError(`${manifest.key}: event ${id} is declared twice`);
+    events.add(id);
+  }
+  for (const ref of manifest.events.subscribes) {
+    const from = ref.slice(0, ref.indexOf('.'));
+    if (from !== manifest.key && !(from in manifest.requires))
+      throw new ModuleValidationError(`${manifest.key}: it listens to ${ref} but does not require ${from}`);
+  }
   const ns = moduleNamespace(manifest.key);
   const seen = new Set<string>();
   for (const entry of layer) {

@@ -75,6 +75,53 @@ export const moduleExtensionsSchema = z
   .strict();
 export type ModuleExtensions = z.infer<typeof moduleExtensionsSchema>;
 
+/** Types of event payload fields: the logic engine's value types, so formulas can read them. */
+export const EVENT_FIELD_TYPES = ['text', 'number', 'bool', 'date', 'datetime', 'money'] as const;
+export type EventFieldType = (typeof EVENT_FIELD_TYPES)[number];
+
+/**
+ * An event a module publishes: a versioned contract. A version's meaning never changes; a breaking
+ * change is a new version. Its full type is "<module key>.<name>", so a module can only publish
+ * events in its own name.
+ */
+export const moduleEventSchema = z
+  .object({
+    name: z.string().regex(/^[a-z][a-zA-Z0-9]{0,39}$/),
+    version: z.number().int().min(1).max(999),
+    description: z.string().max(500).optional(),
+    payload: z.record(z.string().regex(/^[a-z][a-zA-Z0-9]{0,39}$/), z.enum(EVENT_FIELD_TYPES)),
+  })
+  .strict();
+export type ModuleEvent = z.infer<typeof moduleEventSchema>;
+
+/** A reference to a module event: "<module>.<name>@<version>", such as "fixture-calc.quoteReady@1". */
+export const moduleEventRefSchema = z.string().regex(/^[a-z][a-z0-9-]{1,39}\.[a-z][a-zA-Z0-9]{0,39}@[1-9]\d{0,2}$/);
+
+/** The full type of a module's event, as it travels on the event bus. */
+export function moduleEventType(moduleKey: string, name: string): string {
+  return `${moduleKey}.${name}`;
+}
+
+/** Split "<module>.<name>@<version>" into its parts. */
+export function parseModuleEventRef(ref: string): { module: string; name: string; type: string; version: number } | undefined {
+  const m = /^([a-z][a-z0-9-]{1,39})\.([a-z][a-zA-Z0-9]{0,39})@([1-9]\d{0,2})$/.exec(ref);
+  if (!m) return undefined;
+  const [, module = '', name = ''] = m;
+  return { module, name, type: moduleEventType(module, name), version: Number(m[3]) };
+}
+
+/** A module event as the platform knows it: which module publishes it, and its contract. */
+export interface ModuleEventContract extends ModuleEvent {
+  readonly module: string;
+  readonly type: string;
+}
+
+/** The payload of a module event as the logic engine sees it (all fields may be empty). */
+export function eventEngineType(payload: Readonly<Record<string, EventFieldType>>): { record: Record<string, string> } {
+  // Date-times travel as ISO text, as record fields do.
+  return { record: Object.fromEntries(Object.entries(payload).map(([k, t]) => [k, t === 'datetime' ? 'text' : t])) };
+}
+
 export const moduleManifestSchema = z.object({
   key: moduleKeySchema,
   name: z.string().min(1).max(120),
@@ -86,11 +133,14 @@ export const moduleManifestSchema = z.object({
   requires: z.record(moduleKeySchema, z.string().min(1)).default({}),
   /** Contracts it provides to others (e.g. "ledger.posting@1"). */
   provides: z.array(z.string().regex(/^[a-z][a-z0-9.-]*@\d+$/)).default([]),
-  /** Events it publishes and consumes, as "type@version". */
+  /**
+   * Events it publishes, declared as data so any tier can publish them, and events of modules it
+   * requires that it listens to, as "<module>.<name>@<version>".
+   */
   events: z
     .object({
-      publishes: z.array(z.string()).default([]),
-      subscribes: z.array(z.string()).default([]),
+      publishes: z.array(moduleEventSchema).max(100).default([]),
+      subscribes: z.array(moduleEventRefSchema).max(100).default([]),
     })
     .default({ publishes: [], subscribes: [] }),
   /** Wasm at released extension points (any tier; the only code a partner module may ship). */

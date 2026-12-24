@@ -349,9 +349,18 @@ export class ChangePipeline {
     ];
     const models: ModelCheck[] = [];
     const changed = new Set([...changedIds, ...diff.map((d) => d.componentId)]);
+    const events = (await this.deps.modules.events?.(candidate.modules)) ?? { publishes: [], subscribes: [] };
+    for (const sub of events.subscribes) {
+      if (!events.publishes.some((e) => `${e.type}@${String(e.version)}` === sub.event))
+        issues.push({
+          severity: 'error',
+          code: 'MODULE_NOT_AVAILABLE',
+          message: `${sub.module} listens to ${sub.event}, which no installed module publishes`,
+        });
+    }
     for (const c of candidate.components.values()) {
       if (c.type === 'workflow' && (modulesChanged || changed.has(c.id) || diff.length > 0))
-        issues.push(...workflowIssues(this.deps.engine, candidate.components, c));
+        issues.push(...workflowIssues(this.deps.engine, candidate.components, c, events.publishes));
       if (c.type !== 'model') continue;
       if (!modulesChanged && !changed.has(c.id)) continue;
       models.push(this.checkModel(c, issues));

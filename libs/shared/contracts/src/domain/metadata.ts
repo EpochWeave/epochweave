@@ -302,9 +302,13 @@ export interface WorkflowStep {
     | 'httpRequest'
     | 'code'
     | 'extension'
+    | 'publishEvent'
     | 'aiAgent';
   [key: string]: unknown;
 }
+
+/** "<module>.<name>@<version>" of a module event (see moduleEventSchema). */
+const MODULE_EVENT_REF = z.string().regex(/^[a-z][a-z0-9-]{1,39}\.[a-z][a-zA-Z0-9]{0,39}@[1-9]\d{0,2}$/);
 
 /** Steps that later packages provide; the change pipeline rejects them until then. */
 export const UNAVAILABLE_STEP_TYPES = {
@@ -480,6 +484,18 @@ export const workflowStepSchema: z.ZodType<WorkflowStep> = z.lazy(() =>
         html: workflowValueSchema.optional(),
       })
       .strict(),
+    z
+      .object({
+        ...stepBase,
+        type: z.literal('publishEvent'),
+        /**
+         * "<module>.<name>@<version>": an event the module that defines this workflow publishes.
+         * Only that module's workflows may publish it; the workspace's own workflows listen to it.
+         */
+        event: MODULE_EVENT_REF,
+        payload: z.record(z.string().regex(/^[a-z][a-zA-Z0-9]{0,39}$/), workflowValueSchema),
+      })
+      .strict(),
     ...(['sendMessage', 'aiAgent'] as const).map((t) => z.looseObject({ ...stepBase, type: z.literal(t) })),
   ]),
 );
@@ -516,12 +532,20 @@ export const workflowTriggerSchema = z.discriminatedUnion('type', [
       fields: stepOutputsSchema.default({}),
     })
     .strict(),
-  z.object({ type: z.literal('moduleEvent'), event: z.string().min(3).max(120) }).strict(),
+  z
+    .object({
+      type: z.literal('moduleEvent'),
+      /** "<module>.<name>@<version>" of an event an installed module publishes; formulas see its payload as `event`. */
+      event: MODULE_EVENT_REF,
+      /** Start only when this formula (over `event`) is true. */
+      condition: z.string().min(1).max(4000).optional(),
+    })
+    .strict(),
 ]);
 export type WorkflowTrigger = z.infer<typeof workflowTriggerSchema>;
 
 /** Triggers that need a later package; the change pipeline rejects them until then. */
-export const UNAVAILABLE_TRIGGERS = { moduleEvent: 'WP-16' } as const;
+export const UNAVAILABLE_TRIGGERS: Readonly<Record<string, string>> = {};
 
 /**
  * A workflow: steps that run when something happens. A run acts as the person (or agent) whose
