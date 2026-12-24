@@ -27,6 +27,7 @@ import { useNavigate } from 'react-router';
 import { describeError } from '../api/client';
 import { useSession } from '../app/session';
 import { useRead, useWorkspace } from '../app/workspace';
+import { useRelationTitles } from './relation-titles';
 import type { FieldInfo } from '../domain/metadata';
 import { displayValue, type RecordJson } from '../domain/values';
 import type { ApiFilter, ViewState } from './view-model';
@@ -53,13 +54,12 @@ export interface KanbanProps {
   readonly state: ViewState;
   readonly filters: readonly ApiFilter[];
   readonly search: string;
-  readonly relationTitle: (id: string) => string | undefined;
   /** Open the new-record form with these values. */
   readonly onNew?: ((values: Record<string, unknown>) => void) | undefined;
 }
 
 /** Records as cards in columns, one per option of the view's field. Moving a card changes it. */
-export function Kanban({ object, state, filters, search, relationTitle, onNew }: KanbanProps): ReactElement {
+export function Kanban({ object, state, filters, search, onNew }: KanbanProps): ReactElement {
   const { id: ws, meta, settings } = useWorkspace();
   const { api } = useSession();
   const qc = useQueryClient();
@@ -101,6 +101,15 @@ export function Kanban({ object, state, filters, search, relationTitle, onNew }:
     'records.count',
     { object, filter: filters, ...(search.trim() !== '' ? { search } : {}), ...(field ? { groupBy: field.props.key } : {}) },
     { enabled: field !== undefined },
+  );
+
+  // Names of linked records on the cards: only those on screen, one request per linked object.
+  const linked = state.columns
+    .map((c) => meta.field(object, c.field))
+    .filter((f): f is FieldInfo => f !== undefined && f.props.type === 'relation');
+  const relationTitle = useRelationTitles(
+    linked,
+    results.flatMap((r) => r.data?.records ?? []).map((r) => r.values),
   );
 
   if (!field) return <p className="px-6 py-10 text-muted-foreground">Choose a select or status field for the columns under Options.</p>;

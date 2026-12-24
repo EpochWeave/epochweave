@@ -1,4 +1,5 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import pg from 'pg';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { Actor, FieldProps, ObjectProps } from '@ew/shared/contracts';
 import { createTestDatabase, type TestDatabase } from '@ew/platform/tenancy';
 import { DomainError } from '@ew/shared/utils';
@@ -223,6 +224,63 @@ describe('search, exclusions and counts', () => {
     expect(await repo.count(ctx, model, { search: 'example' })).toEqual({ total: 2 });
     expect(await repo.count(ctx, model, { restrict: { ids: [] } })).toEqual({ total: 0 });
     await expect(repo.count(ctx, model, { groupBy: 'tags' })).rejects.toThrow('cannot be grouped');
+  });
+
+  it('counts several views in one statement, and names linked records in one statement, within what the caller may read', async () => {
+    const ctx = { tenantId: B, actor };
+    // Statements that read the customers table are counted: one round trip however many views there are.
+    const spy = vi.spyOn(pg.Client.prototype, 'query');
+    const statements = (): number =>
+      spy.mock.calls.filter((call) => {
+        const sql: unknown = call[0];
+        return typeof sql === 'string' && sql.includes('crm__customer');
+      }).length;
+    const counted = repo;
+
+    const views = [
+      {},
+      { filter: [{ field: 'tier', op: 'eq' as const, value: 'gold' }] },
+      { filter: [{ field: 'tier', op: 'isNull' as const, value: true }] },
+      { search: 'example' },
+      { filter: [{ field: 'tags', op: 'contains' as const, value: 'vip' }], search: 'wanjiku' },
+    ];
+    spy.mockClear();
+    expect(await counted.countEach(ctx, model, views)).toEqual([4, 2, 1, 2, 1]);
+    expect(statements()).toBe(1);
+    expect(await counted.countEach(ctx, model, [])).toEqual([]);
+
+    // A reader limited to some records counts only those.
+    const all = (await repo.list(ctx, model, {})).records;
+    const gold = all.filter((r) => r.values['tier'] === 'gold').map((r) => r.id);
+    expect(await repo.countEach(ctx, model, views.slice(0, 2), { ids: gold.slice(0, 1) })).toEqual([1, 1]);
+    expect(await repo.countEach(ctx, model, views.slice(0, 1), { ids: [] })).toEqual([0]);
+
+    spy.mockClear();
+    const byName = await counted.titles(
+      ctx,
+      model,
+      all.map((r) => r.id),
+    );
+    expect(Object.values(byName).sort()).toEqual(['Amani Stores', 'Baraka Mills', 'Kito Traders', 'Wanjiku Farms']);
+    expect(statements()).toBe(1);
+    spy.mockRestore();
+    // Only readable records are named; deleted and other workspaces' records are not.
+    const firstGold = gold[0] ?? '';
+    expect(
+      Object.keys(
+        await repo.titles(
+          ctx,
+          model,
+          all.map((r) => r.id),
+          { ids: [firstGold] },
+        ),
+      ),
+    ).toEqual([firstGold]);
+    const amani = all.find((r) => r.values['name'] === 'Amani Stores');
+    if (!amani) throw new Error('no Amani Stores');
+    await repo.delete(ctx, model, amani.id, amani.version);
+    expect(Object.keys(await repo.titles(ctx, model, [amani.id]))).toEqual([]);
+    expect(await repo.titles({ tenantId: A, actor }, model, [firstGold])).toEqual({});
   });
 });
 

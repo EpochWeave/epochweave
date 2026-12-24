@@ -11,12 +11,13 @@ import {
   SheetTitle,
   useToast,
 } from '@ew/ui/components';
-import { useInfiniteQuery, useQueries } from '@tanstack/react-query';
+import { useInfiniteQuery } from '@tanstack/react-query';
 import { MoreHorizontal, Plus } from 'lucide-react';
 import { useEffect, useMemo, useState, type ReactElement } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router';
 import { describeError } from '../api/client';
 import { useEditMode } from '../app/edit-mode';
+import { useRelationTitles } from '../views/relation-titles';
 import { useSession } from '../app/session';
 import { ErrorNote, Loading } from '../app/ui';
 import { useRead, useWorkspace, useWrite } from '../app/workspace';
@@ -36,26 +37,7 @@ interface Page {
   readonly next?: string;
 }
 
-/** Titles of records that relation fields point at, so lists show names rather than ids. */
-export function useRelationTitles(fields: readonly FieldInfo[]): (id: string) => string | undefined {
-  const { id: ws, meta } = useWorkspace();
-  const { api } = useSession();
-  const targets = [
-    ...new Set(fields.filter((f) => f.props.type === 'relation' && f.props.target !== undefined).map((f) => f.props.target ?? '')),
-  ];
-  const results = useQueries({
-    queries: targets.map((t) => ({
-      queryKey: [ws, 'records.list', { object: t, limit: 500 }],
-      queryFn: () => api.command<Page>(ws, 'records.list', { object: t, limit: 500 }),
-    })),
-  });
-  const titles = new Map<string, string>();
-  results.forEach((r, i) => {
-    const title = meta.titleField(targets[i] ?? '');
-    for (const rec of r.data?.records ?? []) titles.set(rec.id, title ? asText(rec.values[title.props.key]) : rec.id);
-  });
-  return (id: string) => titles.get(id);
-}
+export { useRelationTitles } from '../views/relation-titles';
 
 export function recordTitle(meta: WorkspaceMeta, r: RecordJson): string {
   const t = meta.titleField(r.object);
@@ -100,7 +82,6 @@ function ObjectRecords({ object }: { object: string }): ReactElement {
     .filter((c) => c.hidden !== true)
     .map((c) => meta.field(object, c.field))
     .filter((f): f is FieldInfo => f !== undefined);
-  const titles = useRelationTitles(shown);
   const input = {
     object,
     ...(filters.length > 0 ? { filter: filters } : {}),
@@ -122,6 +103,10 @@ function ObjectRecords({ object }: { object: string }): ReactElement {
     { enabled: s.kind === 'table' },
   );
   const rows = useMemo(() => list.data?.pages.flatMap((p) => p.records) ?? [], [list.data]);
+  const titles = useRelationTitles(
+    shown,
+    rows.map((r) => r.values),
+  );
   // The order people see, so a record's page can offer the previous and next one.
   useEffect(() => {
     try {
@@ -183,7 +168,6 @@ function ObjectRecords({ object }: { object: string }): ReactElement {
             state={s}
             filters={filters}
             search={search}
-            relationTitle={titles}
             onNew={
               canCreate
                 ? (values) => {

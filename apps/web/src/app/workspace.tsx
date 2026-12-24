@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient, type UseQueryResult } from '@tanstack/react-query';
+import { keepPreviousData, useMutation, useQuery, useQueryClient, type UseQueryResult } from '@tanstack/react-query';
 import { createContext, useContext, useMemo, type ReactElement, type ReactNode } from 'react';
 import { WorkspaceMeta, type ResolvedMetadata } from '../domain/metadata';
 import { useSession } from './session';
@@ -24,13 +24,19 @@ interface WorkspaceValue {
 const WorkspaceContext = createContext<WorkspaceValue | undefined>(undefined);
 
 /** Run a read command of the current workspace, cached by name and input. */
-export function useRead<T>(name: string, input: unknown = {}, options: { enabled?: boolean } = {}): UseQueryResult<T> {
+export function useRead<T>(
+  name: string,
+  input: unknown = {},
+  options: { enabled?: boolean; keepPrevious?: boolean } = {},
+): UseQueryResult<T> {
   const { api } = useSession();
   const id = useContext(WorkspaceIdContext);
   return useQuery({
     queryKey: [id, name, input],
     queryFn: () => api.command<T>(id, name, input),
     enabled: options.enabled ?? true,
+    // Keep showing the last answer while a changed question loads (counts that follow filters).
+    ...(options.keepPrevious === true ? { placeholderData: keepPreviousData } : {}),
   });
 }
 

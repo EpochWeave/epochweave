@@ -80,6 +80,31 @@ export class FakeApi {
         return { name: 'Kilimo Traders', timeZone: 'Africa/Nairobi' };
       case 'records.list':
         return { records: this.matching(i) };
+      case 'records.countEach': {
+        // Enough of the server's filters for the tests: equals and one-of.
+        const of = this.records.filter((r) => r.object === i['object']);
+        const queries = i['queries'] as { filter?: { field: string; op: string; value: unknown }[] }[];
+        return {
+          counts: queries.map(
+            (q) =>
+              of.filter((r) =>
+                (q.filter ?? []).every((f) =>
+                  f.op === 'in' ? (f.value as unknown[]).includes(r.values[f.field]) : f.op === 'eq' ? r.values[f.field] === f.value : true,
+                ),
+              ).length,
+          ),
+        };
+      }
+      case 'records.titles': {
+        const ids = new Set(i['ids'] as string[]);
+        return {
+          titles: Object.fromEntries(
+            this.records
+              .filter((r) => r.object === i['object'] && ids.has(r.id))
+              .map((r) => [r.id, typeof r.values['name'] === 'string' ? r.values['name'] : '']),
+          ),
+        };
+      }
       case 'records.count':
         return { total: this.matching(i).length };
       case 'ai.status':

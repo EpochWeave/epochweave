@@ -41,7 +41,10 @@ function LinkedGroup({ field, record }: { field: FieldInfo; record: RecordJson }
     .fields(object)
     .filter((f) => f.id !== title?.id && f.id !== field.id && f.props.type !== 'longText' && f.props.type !== 'json')
     .slice(0, 3);
-  const titles = useRelationTitles(extra);
+  const titles = useRelationTitles(
+    extra,
+    (list.data?.records ?? []).map((r) => r.values),
+  );
   const ctx = { timeZone: settings.timeZone, relationTitle: titles };
   const rows = list.data?.records ?? [];
   return (
