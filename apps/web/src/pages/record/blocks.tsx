@@ -530,11 +530,14 @@ function DocumentBlock({ element, record }: { element: LayoutElement; record: Re
   const header = (element.fields ?? []).map((k) => meta.field(record.object, k)).filter((f): f is FieldInfo => f !== undefined);
   const titles = useRelationTitles(header, [record.values]);
   const kid = linesObject(meta, record.object, element);
+  // The block's own columns (what the other side reads), else every field of the lines.
   const lineCols = kid
-    ? meta
-        .fields(kid.object.props.key)
-        .filter((f) => f.props.key !== kid.via.props.key && f.props.type !== 'json')
-        .map((f) => f.props.key)
+    ? element.columns !== undefined
+      ? element.columns.filter((k) => meta.field(kid.object.props.key, k) !== undefined)
+      : meta
+          .fields(kid.object.props.key)
+          .filter((f) => f.props.key !== kid.via.props.key && f.props.type !== 'json' && f.props.hidden !== true)
+          .map((f) => f.props.key)
     : [];
   const party = header.find((f) => f.props.type === 'relation');
   const rest = header.filter((f) => f !== party);

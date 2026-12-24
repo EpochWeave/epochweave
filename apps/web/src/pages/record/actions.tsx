@@ -57,8 +57,9 @@ export function RecordActions({
   const flow = meta.flows(record.object)[0];
   const state = flow ? record.values[flow.props.field] : undefined;
   const at = typeof state === 'string' ? { stage: state } : {};
-  const namedMoves = actions.filter((a) => a.action === 'transition' && a.hidden !== true);
-  const namedRuns = actions.filter((a) => a.action === 'workflow' && a.hidden !== true);
+  // A layout that lists any move (even a hidden one) decides which moves show; likewise workflows.
+  const namedMoves = actions.filter((a) => a.action === 'transition');
+  const namedRuns = actions.filter((a) => a.action === 'workflow');
   const allMoves =
     namedMoves.length > 0 ? namedMoves.filter((a) => shows(a, at)).flatMap((a) => moves.filter((m) => m.event === a.ref)) : moves;
   const allRuns =
