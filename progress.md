@@ -91,6 +91,10 @@ CI runs a Postgres service for the integration tests.
   Re-run of the 12 cases that failed: 10 now build. Left: comparing a date with a date-time
   ("licence valid for the whole trip") is refused as different kinds of value; one scenario moved a
   delivery before choosing its rider.
+  Full run on prompt 2026-12-24.2 (the new baseline): 90% built, 98.5% concepts, 100% flows, 98.8%
+  tests; 80 of 100 blueprints count or add up records. What still fails: rules two links deep
+  ("Loan.Member", "Contact.Company": four cases), date against date-time, a status field named in
+  Swahili ("Hali"), and the model's own scenario mistakes.
   Full eval run with rules: 90% built, 97.6% concepts, 100% flows, 98.9% tests (the new baseline).
   Fixes it found: rule guards are on: manual (on: transition runs them on every move); the
   scenario runner gives rules the linked record's id, not the scenario's name for it; links compare
@@ -228,7 +232,7 @@ CI runs a Postgres service for the integration tests.
 
 ## Next (in order)
 
-1. Composer follow-ups: overlapping time ranges in rules; scenario editing in the UI, workflows in
+1. Composer follow-ups: rules two links deep, dates against date-times; scenario editing in the UI, workflows in
    tests (needs sandbox workspaces, WP-06), AI chat and agents on the same gateway. Web app follow-ups: flow, workflow and model editors,
    calendar view, OR filter groups, favourites, record page layouts, http-only cookie sessions
    (ADR 0015).

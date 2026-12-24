@@ -43,7 +43,8 @@ branch, push a commit whose message contains `[evals-smoke]` (the first 3 cases)
 
 To compare runs, a person reviews a good run and commits its `results.json` as
 `apps/composer-evals/baseline.json` (the run's log also prints it between `EW-RESULTS-BEGIN` and
-`EW-RESULTS-END`). The current baseline is the 2026-12-23 run of prompt 2026-12-23.4 (rules in blueprints) on Claude
-Sonnet 5.5 (Microsoft Foundry): 90% built, 97.6% of concepts, 100% of flows, 98.9% of tests. Later runs then fail when a rate falls beyond the tolerance
+`EW-RESULTS-END`). The current baseline is the 2026-12-24 run of prompt 2026-12-24.2 (rules that count and add up
+records) on Claude Sonnet 5.5 (Microsoft Foundry): 90% built, 98.5% of concepts, 100% of flows,
+98.8% of tests. Later runs then fail when a rate falls beyond the tolerance
 (`TOLERANCE` in `src/domain/score.ts`); cases that stopped being built are listed. Update the
 baseline when the prompts (`PROMPT_VERSION`) or the model change on purpose.
