@@ -59,7 +59,10 @@ describe('workflow checks', () => {
                 type: 'recordUpdate',
                 object: 't.req',
                 record: { $formula: 'item.req' },
-                values: { title: { $formula: 'item.requestTitle & ": " & TEXT(item.count) & " tasks"' }, amount: { $formula: 'item.cost' } },
+                values: {
+                  title: { $formula: 'item.requestTitle & ": " & TEXT(item.count) & " tasks"' },
+                  amount: { $formula: 'item.cost' },
+                },
               },
             ],
           },

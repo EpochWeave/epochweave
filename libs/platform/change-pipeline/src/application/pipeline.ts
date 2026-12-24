@@ -11,6 +11,7 @@ import { conflictKey, mergeUpgrade, resolveLayers, type ResolvedComponent } from
 import { EngineError, type Engine, type ModelDefinition, type ModelElement } from '@ew/kernel';
 import { DomainError, stableStringify, type Clock } from '@ew/shared/utils';
 import { workflowIssues } from './workflow-checks';
+import { reportFormulaIssues } from './report-checks';
 import {
   destructiveChanges,
   diffComponents,
@@ -372,6 +373,8 @@ export class ChangePipeline {
     for (const c of candidate.components.values()) {
       if (c.type === 'workflow' && (modulesChanged || changed.has(c.id) || diff.length > 0))
         issues.push(...workflowIssues(this.deps.engine, candidate.components, c, events.publishes));
+      if (c.type === 'report' && (modulesChanged || changed.has(c.id) || diff.length > 0))
+        issues.push(...reportFormulaIssues(this.deps.engine, candidate.components, c));
       if (c.type !== 'model') continue;
       if (!modulesChanged && !changed.has(c.id)) continue;
       models.push(this.checkModel(c, issues));
