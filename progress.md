@@ -237,7 +237,7 @@ CI runs a Postgres service for the integration tests.
 - Every ADR (0001 to 0017) and every package that was waiting for review is approved.
 - An outside security review comes before launch (WP-31).
 - Merges to `main` go through the owner's pull request (#1, `build/walking-skeleton`), with CI green.
-  Squash-merge it with the title as the message.
+  Merge it with "Create a merge commit" so every commit, with its date, lands on `main`.
 - The eval model and key stay as the owner set them.
 - No legal review or study notes (WP-03 dropped): the reference CRM is named nowhere in the
   repository; the provenance check reads its address from the repository variable
