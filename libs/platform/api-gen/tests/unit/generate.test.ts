@@ -30,6 +30,7 @@ const repo: RecordStore = {
   restore: unused,
   deleted: unused,
   countEach: unused,
+  createMany: () => Promise.resolve([]),
   titles: unused,
   history: unused,
   transition: unused,

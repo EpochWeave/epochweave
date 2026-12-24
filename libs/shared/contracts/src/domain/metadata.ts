@@ -46,6 +46,18 @@ export const selectOptionSchema = z.object({
   color: z.string().max(20).optional(),
 });
 
+/** A gap-free number for a text field (ADR 0021). */
+export const sequenceSchema = z.object({
+  pattern: z
+    .string()
+    .min(3)
+    .max(80)
+    .refine((p) => (p.match(/\{#{1,10}\}/g) ?? []).length === 1, 'The pattern needs exactly one number, written {#} to {##########}'),
+  on: z.string().regex(/^(create|[a-zA-Z][a-zA-Z0-9_]{0,59})$/),
+  date: identSchema.optional(),
+});
+export type SequenceSpec = z.infer<typeof sequenceSchema>;
+
 export const fieldPropsSchema = z.object({
   object: objectKeySchema,
   key: identSchema,
@@ -67,6 +79,19 @@ export const fieldPropsSchema = z.object({
   readOnly: z.boolean().optional(),
   /** relation: the record is part of its target (lines of an invoice, messages of a ticket). */
   parent: z.boolean().optional(),
+  /**
+   * relation marked parent: false keeps the record open when its parent is locked. It still counts
+   * in the parent's totals (an allocation of a payment to an issued invoice). Default true.
+   */
+  lockWithParent: z.boolean().optional(),
+  /** Stays editable while the record is in a locked state (a note on a posted entry). */
+  editableWhenLocked: z.boolean().optional(),
+  /**
+   * text: a gap-free number given by the platform (ADR 0021). `pattern` has tokens {YYYY}, {YY}, {MM}
+   * (from `date`, or today), {<field>} and one number run {#} to {##########}; `on` is "create" or a
+   * state of a flow on the object, entered for the first time.
+   */
+  sequence: sequenceSchema.optional(),
 });
 export type FieldProps = z.infer<typeof fieldPropsSchema>;
 
@@ -161,6 +186,8 @@ export const layoutElementSchema = z.object({
   /** related: the object whose records link here, and the link field (default: the first one). */
   object: objectKeySchema.optional(),
   via: identSchema.optional(),
+  /** related: false hides "Add" (records that workflows make, such as reversals). */
+  add: z.boolean().optional(),
   /** related, lines, document: the columns to show. */
   columns: z.array(identSchema).max(12).optional(),
   /** highlights: the figures. document: the header fields. */
@@ -190,7 +217,7 @@ export type LayoutProps = z.infer<typeof layoutPropsSchema>;
 /** The workspace sidebar. One component, "navigation:workspace". */
 export const navigationElementSchema = z.object({
   id: z.string().min(1).max(80),
-  kind: z.enum(['object', 'view', 'screen', 'link', 'folder', 'page']),
+  kind: z.enum(['object', 'view', 'screen', 'report', 'link', 'folder', 'page']),
   parent: z.string().min(1).max(80).optional(),
   position: z.number().optional(),
   hidden: z.boolean().optional(),
@@ -200,9 +227,14 @@ export const navigationElementSchema = z.object({
   object: objectKeySchema.optional(),
   view: z.string().max(200).optional(),
   screen: z.string().max(200).optional(),
+  /** report: the report id. */
+  report: z.string().max(200).optional(),
   page: z.enum(['home', 'inbox', 'workflows', 'builder', 'compose', 'settings']).optional(),
   /** link: an https address. */
-  url: z.url({ protocol: /^https$/ }).max(2000).optional(),
+  url: z
+    .url({ protocol: /^https$/ })
+    .max(2000)
+    .optional(),
 });
 export type NavigationElement = z.infer<typeof navigationElementSchema>;
 export const navigationPropsSchema = z.object({ elements: z.array(navigationElementSchema).max(200) });
@@ -221,9 +253,7 @@ export const screenElementSchema = z.object({
   subtitle: identSchema.optional(),
   groupBy: identSchema.optional(),
   /** basket: the line object, its link to the basket and to the picked record, and its quantity. */
-  lines: z
-    .object({ object: objectKeySchema, via: identSchema, item: identSchema, quantity: identSchema.optional() })
-    .optional(),
+  lines: z.object({ object: objectKeySchema, via: identSchema, item: identSchema, quantity: identSchema.optional() }).optional(),
   /** basket: the total field, and the transitions shown as big buttons. */
   total: identSchema.optional(),
   events: z.array(z.string().min(1).max(60)).max(6).optional(),
@@ -271,9 +301,10 @@ export const modelAggregateSchema = z.object({
   where: z
     .array(
       z.object({
-        field: z.string().regex(/^[a-z][a-zA-Z0-9]{0,62}$/),
-        /** in: the field is one of `value` (a list). */
-        op: z.enum(['eq', 'neq', 'gt', 'gte', 'lt', 'lte', 'in']),
+        /** A field of those records, or of a record one relation away ("payment.status"). */
+        field: z.string().regex(/^[a-z][a-zA-Z0-9]{0,62}(\.[a-z][a-zA-Z0-9]{0,62})?$/),
+        /** in: the field is one of `value` (a list). isNull: the field is empty (value true) or not (false). */
+        op: z.enum(['eq', 'neq', 'gt', 'gte', 'lt', 'lte', 'in', 'isNull']),
         /** A field of the record being checked, or "id" for the record itself. */
         this: z
           .string()
@@ -354,6 +385,11 @@ export const flowPropsSchema = z.object({
       color: z.string().max(20).optional(),
       /** A final state has no way out. */
       type: z.enum(['final']).optional(),
+      /**
+       * Locked: the record and its lines cannot change or be deleted while here, except fields
+       * marked editableWhenLocked; only transitions move it on (ADR 0021).
+       */
+      lock: z.boolean().optional(),
       on: z
         .record(
           flowKeySchema,
@@ -427,10 +463,12 @@ export interface WorkflowStep {
     | 'recordUpdate'
     | 'recordTransition'
     | 'recordFind'
+    | 'recordGroups'
     | 'command'
     | 'branch'
     | 'iterator'
     | 'delay'
+    | 'fail'
     | 'approval'
     | 'form'
     | 'sendEmail'
@@ -499,6 +537,31 @@ export const workflowStepSchema: z.ZodType<WorkflowStep> = z.lazy(() =>
     z
       .object({
         ...stepBase,
+        type: z.literal('recordGroups'),
+        object: objectKeySchema,
+        /** Up to three fields or relation.field paths; `as` names the value for later steps. */
+        groupBy: z.array(z.object({ field: fieldPathSchema, as: identSchema }).strict()).max(3),
+        /** Number or money fields of the object, added up per group (named by the field). */
+        sums: z.array(identSchema).min(1).max(6),
+        filter: z
+          .array(
+            z
+              .object({
+                field: fieldPathSchema,
+                op: z.enum(['eq', 'neq', 'gt', 'gte', 'lt', 'lte', 'in', 'notIn', 'isNull']),
+                value: workflowValueSchema.optional(),
+              })
+              .strict(),
+          )
+          .max(20)
+          .optional(),
+        /** The run fails if there are more groups than this, so nothing acts on a partial list. */
+        limit: z.number().int().min(1).max(100).optional(),
+      })
+      .strict(),
+    z
+      .object({
+        ...stepBase,
         type: z.literal('command'),
         command: z.string().regex(/^[a-z][a-zA-Z0-9]*(\.[a-z][a-zA-Z0-9]*)+$/),
         input: workflowValueSchema,
@@ -526,6 +589,8 @@ export const workflowStepSchema: z.ZodType<WorkflowStep> = z.lazy(() =>
     z
       .object({ ...stepBase, type: z.literal('iterator'), over: formulaRefSchema, steps: z.array(workflowStepSchema).min(1).max(200) })
       .strict(),
+    /** Stop the run with a message saying why (a branch's "otherwise" when the record is not ready). */
+    z.object({ ...stepBase, type: z.literal('fail'), message: workflowValueSchema }).strict(),
     z
       .object({ ...stepBase, type: z.literal('delay'), for: durationSchema.optional(), until: formulaRefSchema.optional() })
       .strict()
@@ -720,7 +785,103 @@ export const FIELD_ENGINE_TYPE: Readonly<Record<FieldType, unknown>> = {
   json: undefined,
 };
 
-export const COMPONENT_TYPES = ['object', 'field', 'view', 'model', 'flow', 'workflow', 'layout', 'navigation', 'screen'] as const;
+/**
+ * A field of the reported object, or of the record a relation points to: "date", "entry.date".
+ */
+const fieldPathSchema = z.string().regex(/^[a-z][a-zA-Z0-9]{0,62}(\.[a-z][a-zA-Z0-9]{0,62})?$/, 'A field, or relation.field');
+const reportFilterSchema = z.object({
+  field: fieldPathSchema,
+  op: z.enum(['eq', 'neq', 'gt', 'gte', 'lt', 'lte', 'in', 'notIn', 'isNull']),
+  value: z
+    .union([
+      z.string().max(200),
+      z.number(),
+      z.boolean(),
+      z.array(z.union([z.string().max(200), z.number()])).max(50),
+      /** A day relative to the report's date: { days: -30 } is thirty days before it. */
+      z.object({ days: z.number().int().min(-36600).max(36600) }).strict(),
+    ])
+    .optional(),
+});
+
+/**
+ * One row of a report: a section that totals the records matching its filter, one line per value of
+ * `by` (each account) or a single line; a total of other rows; or a heading. `sign: -1` shows the
+ * value the other way round (income as credit minus debit). Rows merge layer by layer by id.
+ */
+export const reportElementSchema = z.object({
+  id: z.string().min(1).max(80),
+  kind: z.enum(['section', 'total', 'heading']),
+  position: z.number().optional(),
+  hidden: z.boolean().optional(),
+  label: z.string().min(1).max(120),
+  filter: z.array(reportFilterSchema).max(10).optional(),
+  /** section: one line per value of this field (a relation shows its records). */
+  by: fieldPathSchema.optional(),
+  /** section with `by` on a relation: fields of the target that name each line ("code", "name"). */
+  labelFields: z.array(identSchema).max(3).optional(),
+  sign: z.union([z.literal(1), z.literal(-1)]).optional(),
+  /** total: the rows it adds up, each with its sign. */
+  of: z
+    .array(z.object({ row: z.string().min(1).max(80), sign: z.union([z.literal(1), z.literal(-1)]).optional() }))
+    .max(20)
+    .optional(),
+  /** section: leave out lines whose every cell is zero or empty. */
+  hideEmpty: z.boolean().optional(),
+});
+export type ReportElement = z.infer<typeof reportElementSchema>;
+
+/**
+ * A report over the records of one object, calculated when it is opened (trial balance, profit and
+ * loss, sales by region). A record's value is its sums added and subtracted (debit minus credit);
+ * `period` says whether the report covers a date range or everything up to a date.
+ */
+export const reportPropsSchema = z.object({
+  name: z.string().min(1).max(120),
+  description: z.string().max(2000).optional(),
+  icon: z.string().max(40).optional(),
+  object: objectKeySchema,
+  /** The date that puts a record in a period ("entry.date"). */
+  date: fieldPathSchema,
+  period: z.enum(['range', 'asOf']),
+  /** Filters every row shares ("entry.status" in posted, reversed). */
+  filter: z.array(reportFilterSchema).max(10).optional(),
+  /** Sums by name, each of a number or money field of the object. */
+  sums: z.record(identSchema, identSchema),
+  /** A record's value: these sums added, those subtracted. */
+  value: z.object({ add: z.array(identSchema).max(6), subtract: z.array(identSchema).max(6).optional() }),
+  /**
+   * value: the signed value. positive / negative: the value in one of two columns by its sign (a
+   * trial balance's debit and credit). Any sum name: that sum. `when: previous` is the same length
+   * of time just before (or a year earlier, for as-of reports).
+   */
+  columns: z
+    .array(
+      z.object({
+        id: z.string().min(1).max(40),
+        label: z.string().min(1).max(60),
+        show: z.string().regex(/^(value|positive|negative|[a-z][a-zA-Z0-9]{0,40})$/),
+        when: z.enum(['current', 'previous']).optional(),
+      }),
+    )
+    .min(1)
+    .max(6),
+  elements: z.array(reportElementSchema).max(200),
+});
+export type ReportProps = z.infer<typeof reportPropsSchema>;
+
+export const COMPONENT_TYPES = [
+  'object',
+  'field',
+  'view',
+  'model',
+  'flow',
+  'workflow',
+  'layout',
+  'navigation',
+  'screen',
+  'report',
+] as const;
 export const componentTypeSchema = z.enum(COMPONENT_TYPES);
 export type ComponentType = z.infer<typeof componentTypeSchema>;
 
@@ -734,6 +895,7 @@ export const PROPS_SCHEMA_BY_TYPE = {
   layout: layoutPropsSchema,
   navigation: navigationPropsSchema,
   screen: screenPropsSchema,
+  report: reportPropsSchema,
 } as const;
 
 export interface PropsByType {
@@ -746,10 +908,13 @@ export interface PropsByType {
   layout: LayoutProps;
   navigation: NavigationProps;
   screen: ScreenProps;
+  report: ReportProps;
 }
 
 /** Component id conventions: "object:ledger.journalEntry", "field:ledger.journalEntry.memo", "view:...". */
-export const componentIdSchema = z.string().regex(/^(object|field|view|model|flow|workflow|layout|navigation|screen):[a-zA-Z0-9._-]{3,160}$/);
+export const componentIdSchema = z
+  .string()
+  .regex(/^(object|field|view|model|flow|workflow|layout|navigation|screen|report):[a-zA-Z0-9._-]{3,160}$/);
 
 /** A full definition, contributed by the layer that introduces the component. */
 export const componentDefinitionSchema = z.object({

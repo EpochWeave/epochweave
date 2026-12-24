@@ -13,6 +13,7 @@ import type { LayoutElement } from '@ew/shared/contracts';
 import { Flag, LayoutTemplate, MoreHorizontal, Play, Share2, Trash2 } from 'lucide-react';
 import type { ReactElement } from 'react';
 import { describeError } from '../../api/client';
+import { shows } from '../../domain/layout';
 import { useWorkspace, useWrite } from '../../app/workspace';
 import type { RecordJson } from '../../domain/values';
 import { useTransitions, type TransitionOption } from './stage';
@@ -51,12 +52,18 @@ export function RecordActions({
   const manual = meta
     .workflows()
     .filter((w) => w.props.enabled !== false && w.props.trigger.type === 'manual' && w.props.trigger.object === record.object);
-  const named = actions.filter((a) => a.hidden !== true);
-  // Which moves and workflows show: the layout's, else all of them.
+  // Which moves and workflows show, each kind on its own: the layout's (in the record's stage), else
+  // all of that kind. Naming a workflow does not hide the record's moves.
+  const flow = meta.flows(record.object)[0];
+  const state = flow ? record.values[flow.props.field] : undefined;
+  const at = typeof state === 'string' ? { stage: state } : {};
+  // A layout that lists any move (even a hidden one) decides which moves show; likewise workflows.
+  const namedMoves = actions.filter((a) => a.action === 'transition');
+  const namedRuns = actions.filter((a) => a.action === 'workflow');
   const allMoves =
-    named.length > 0 ? named.filter((a) => a.action === 'transition').flatMap((a) => moves.filter((m) => m.event === a.ref)) : moves;
+    namedMoves.length > 0 ? namedMoves.filter((a) => shows(a, at)).flatMap((a) => moves.filter((m) => m.event === a.ref)) : moves;
   const allRuns =
-    named.length > 0 ? named.filter((a) => a.action === 'workflow').flatMap((a) => manual.filter((w) => w.id === a.ref)) : manual;
+    namedRuns.length > 0 ? namedRuns.filter((a) => shows(a, at)).flatMap((a) => manual.filter((w) => w.id === a.ref)) : manual;
   const shownMoves = canChange ? allMoves : [];
   const shownRuns = canChange ? allRuns : [];
   const label = meta.object(record.object)?.props.labelSingular.toLowerCase() ?? 'record';

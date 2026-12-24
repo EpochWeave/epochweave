@@ -15,6 +15,8 @@ const base = new Map([
   c('object:t.task', 'object', { key: 't.task', labelSingular: 'Task', labelPlural: 'Tasks' }),
   c('field:t.task.title', 'field', { object: 't.task', key: 'title', type: 'text', label: 'Title' }),
   c('field:t.task.due', 'field', { object: 't.task', key: 'due', type: 'date', label: 'Due' }),
+  c('field:t.task.req', 'field', { object: 't.task', key: 'req', type: 'relation', label: 'Request', target: 't.req' }),
+  c('field:t.task.cost', 'field', { object: 't.task', key: 'cost', type: 'money', label: 'Cost' }),
 ]);
 
 let engine: Engine;
@@ -27,6 +29,76 @@ const issues = (props: Record<string, unknown>): string[] => {
 };
 
 describe('workflow checks', () => {
+  it('types what a recordGroups step gives later steps: group values by name, sums and count', () => {
+    expect(
+      issues({
+        name: 'Cost per request',
+        trigger: { type: 'manual', object: 't.req' },
+        steps: [
+          {
+            id: 'costs',
+            type: 'recordGroups',
+            object: 't.task',
+            groupBy: [
+              { field: 'req', as: 'req' },
+              { field: 'req.title', as: 'requestTitle' },
+            ],
+            sums: ['cost'],
+            filter: [
+              { field: 'req.amount', op: 'isNull', value: false },
+              { field: 'due', op: 'lte', value: { $formula: 'today' } },
+            ],
+          },
+          {
+            id: 'each',
+            type: 'iterator',
+            over: { $formula: 'costs' },
+            steps: [
+              {
+                id: 'note',
+                type: 'recordUpdate',
+                object: 't.req',
+                record: { $formula: 'item.req' },
+                values: { title: { $formula: 'item.requestTitle & ": " & TEXT(item.count) & " tasks"' }, amount: { $formula: 'item.cost' } },
+              },
+            ],
+          },
+        ],
+      }),
+    ).toEqual([]);
+  });
+
+  it('refuses a recordGroups step over fields that do not exist or cannot be added up, and names used twice', () => {
+    const got = issues({
+      name: 'Broken',
+      trigger: { type: 'manual', object: 't.req' },
+      steps: [
+        {
+          id: 'g',
+          type: 'recordGroups',
+          object: 't.task',
+          groupBy: [
+            { field: 'nope', as: 'a' },
+            { field: 'title.x', as: 'b' },
+            { field: 'due', as: 'cost' },
+          ],
+          sums: ['title', 'cost'],
+          filter: [{ field: 'req.missing', op: 'eq', value: 'x' }],
+        },
+        { id: 'use', type: 'fail', message: { $formula: 'TEXT(COUNT(g))' } },
+      ],
+    });
+    expect(got).toEqual(
+      expect.arrayContaining([
+        'BROKEN_REFERENCE: step g groups by "nope", which does not exist',
+        'BROKEN_REFERENCE: step g "title" is not a relation, so "title.x" cannot be read',
+        'BROKEN_REFERENCE: step g "title" is not a number or money field',
+        'BROKEN_REFERENCE: step g "cost" is used twice; give each value its own name',
+        'BROKEN_REFERENCE: step g filters on "req.missing", which does not exist',
+      ]),
+    );
+  });
+
   it('accepts a workflow whose formulas all type-check in their scope', () => {
     expect(
       issues({

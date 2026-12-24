@@ -9,6 +9,8 @@ export type { CommandAudit } from './application/command-bus';
 export {
   recordCommands,
   metadataCommands,
+  moduleCommands,
+  reportCommands,
   roleCommands,
   memberCommands,
   agentCommands,
@@ -24,6 +26,7 @@ export type {
   RecordRulesPort,
   StatusMove,
   MetadataPipeline,
+  ModuleCatalog,
   RoleStore,
   MemberDirectory,
   AgentDirectory,
@@ -33,3 +36,7 @@ export type {
   PersonalViewsPort,
   AiSettingsPort,
 } from './application/platform-commands';
+export { runReport, previousPeriod, dec } from './application/report-runner';
+export { importRow, importDate, importNumber } from './application/import-values';
+export type { DateFormat, ImportOptions } from './application/import-values';
+export type { ReportResult, ReportRow, ReportLine, ReportPeriod, ReportData } from './application/report-runner';

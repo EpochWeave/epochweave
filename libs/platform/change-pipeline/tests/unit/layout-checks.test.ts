@@ -20,7 +20,16 @@ const doc = c('layout:t.document', 'layout', {
     { id: 'valid', kind: 'field', parent: 'main', field: 'validUntil' },
     { id: 'overview', kind: 'tab', label: 'Document' },
     { id: 'paper', kind: 'block', parent: 'overview', block: 'document', fields: ['customer'], totals: ['total'] },
-    { id: 'figs', kind: 'block', parent: 'overview', block: 'highlights', figures: [{ id: 'n', count: 't.line' }, { id: 't', field: 'total' }] },
+    {
+      id: 'figs',
+      kind: 'block',
+      parent: 'overview',
+      block: 'highlights',
+      figures: [
+        { id: 'n', count: 't.line' },
+        { id: 't', field: 'total' },
+      ],
+    },
   ],
 });
 const base = [
@@ -90,7 +99,13 @@ describe('navigation and screen checks', () => {
         name: 'Till',
         elements: [
           { id: 'pick', kind: 'tiles', object: 't.quote', subtitle: 'total' },
-          { id: 'basket', kind: 'basket', object: 't.invoice', total: 'total', lines: { object: 't.line', via: 'invoice', item: 'product', quantity: 'qty' } },
+          {
+            id: 'basket',
+            kind: 'basket',
+            object: 't.invoice',
+            total: 'total',
+            lines: { object: 't.line', via: 'invoice', item: 'product', quantity: 'qty' },
+          },
         ],
       }),
       c('navigation:workspace', 'navigation', {
@@ -112,7 +127,9 @@ describe('navigation and screen checks', () => {
       ...base,
       c('screen:t.till', 'screen', {
         name: 'Till',
-        elements: [{ id: 'basket', kind: 'basket', object: 't.invoice', total: 'sum', lines: { object: 't.line', via: 'order', item: 'item' } }],
+        elements: [
+          { id: 'basket', kind: 'basket', object: 't.invoice', total: 'sum', lines: { object: 't.line', via: 'order', item: 'item' } },
+        ],
       }),
       c('navigation:workspace', 'navigation', {
         elements: [
@@ -137,5 +154,31 @@ describe('navigation and screen checks', () => {
   it('reject an http link in the sidebar', () => {
     const all = new Map([c('navigation:workspace', 'navigation', { elements: [{ id: 'x', kind: 'link', url: 'http://example.com' }] })]);
     expect(propsIssues(all).map((i) => i.code)).toEqual(['INVALID_PROPS']);
+  });
+});
+
+describe('lines block columns', () => {
+  const lineLayout = c('layout:t.entry', 'layout', {
+    name: 'Entry',
+    template: 'standard',
+    elements: [
+      { id: 'tab', kind: 'tab' },
+      { id: 'lines', kind: 'block', parent: 'tab', block: 'lines', columns: ['account', 'debit', 'nope'], totals: ['total'] },
+    ],
+  });
+  const all = new Map([
+    object('t.entry', { layout: 'layout:t.entry' }),
+    field('t.entry', 'total', 'money'),
+    object('t.line'),
+    field('t.line', 'entry', 'relation', { target: 't.entry', parent: true }),
+    field('t.line', 'account'),
+    field('t.line', 'debit', 'money'),
+    lineLayout,
+  ]);
+
+  it('are fields of the line objects, not of the page’s object', () => {
+    expect(codes(referenceIssues(all))).toEqual([
+      'BROKEN_REFERENCE: layout:t.entry: "nope" is not a field of the lines of t.entry (t.line)',
+    ]);
   });
 });

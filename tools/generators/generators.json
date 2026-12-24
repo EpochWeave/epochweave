@@ -9,6 +9,11 @@
       "factory": "./wp/generator.cjs",
       "schema": "./wp/schema.json",
       "description": "Create a work-package spec from the template and register it in work-packages.json."
+    },
+    "module": {
+      "factory": "./module/generator.cjs",
+      "schema": "./module/schema.json",
+      "description": "Create a module package under modules/<key>: manifest, a first object, tests through the install path."
     }
   }
 }

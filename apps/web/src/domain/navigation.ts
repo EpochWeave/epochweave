@@ -36,18 +36,24 @@ export function defaultNavigation(meta: WorkspaceMeta): NavigationElement[] {
     ...meta
       .screens()
       .map<NavigationElement>((s) => ({ id: `s_${s.id.slice('screen:'.length).replace('.', '_')}`, kind: 'screen', screen: s.id })),
+    ...meta.reports().map<NavigationElement>((r) => ({ id: reportNavId(r.id), kind: 'report', report: r.id })),
     { id: 'runs', kind: 'page', page: 'workflows' },
   ];
   return els.map((e, i) => ({ ...e, position: i }));
 }
 
-/** The sidebar's elements: the workspace's own, plus objects and screens added since (at the end). */
+const reportNavId = (id: string): string => `r_${id.slice('report:'.length).replace(/\./g, '_')}`;
+
+/** The sidebar's elements: the workspace's own, plus objects, screens and reports added since (at the end). */
 export function navigationElements(meta: WorkspaceMeta): NavigationElement[] {
   const saved = meta.navigation()?.props.elements;
   if (saved === undefined) return defaultNavigation(meta);
-  const known = new Set(saved.flatMap((e) => [e.object, e.screen].filter((x): x is string => x !== undefined)));
+  const known = new Set(saved.flatMap((e) => [e.object, e.screen, e.report].filter((x): x is string => x !== undefined)));
   const extra = defaultNavigation(meta).filter(
-    (e) => (e.kind === 'object' && !known.has(e.object ?? '')) || (e.kind === 'screen' && !known.has(e.screen ?? '')),
+    (e) =>
+      (e.kind === 'object' && !known.has(e.object ?? '')) ||
+      (e.kind === 'screen' && !known.has(e.screen ?? '')) ||
+      (e.kind === 'report' && !known.has(e.report ?? '')),
   );
   const ids = new Set(saved.map((e) => e.id));
   return [...saved, ...extra.filter((e) => !ids.has(e.id)).map((e, i) => ({ ...e, position: saved.length + i }))];
@@ -96,6 +102,17 @@ export function navigationTree(meta: WorkspaceMeta, elements: readonly Navigatio
           label: e.label ?? s.props.name,
           icon: e.icon ?? s.props.icon ?? 'monitor',
           to: `/s/${s.id.slice('screen:'.length)}`,
+          children: [],
+        };
+      }
+      case 'report': {
+        const r = meta.report(e.report ?? '');
+        if (!r) return undefined;
+        return {
+          ...base,
+          label: e.label ?? r.props.name,
+          icon: e.icon ?? r.props.icon ?? 'chart',
+          to: `/r/${r.id.slice('report:'.length)}`,
           children: [],
         };
       }

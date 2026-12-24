@@ -110,9 +110,62 @@ export function referenceIssues(components: Components): Issue[] {
         broken(c.id, `${c.id} takes its picture from "${picField}", which it does not have`);
     }
     if (c.type === 'field' && p['parent'] === true && p['type'] !== 'relation')
-      out.push({ severity: 'error', code: 'INVALID_PROPS', componentId: c.id, message: `${c.id}: only a relation can mark its record as part of another` });
+      out.push({
+        severity: 'error',
+        code: 'INVALID_PROPS',
+        componentId: c.id,
+        message: `${c.id}: only a relation can mark its record as part of another`,
+      });
   }
-  out.push(...layoutIssues(components), ...navigationIssues(components), ...screenIssues(components));
+  out.push(
+    ...layoutIssues(components),
+    ...navigationIssues(components),
+    ...screenIssues(components),
+    ...sequenceIssues(components),
+    ...reportIssues(components),
+  );
+  return out;
+}
+
+/**
+ * A sequence numbers a text field: its tokens name fields of the same object, its date is a date
+ * field, and it is given on create or in a state of one of the object's flows (ADR 0021).
+ */
+function sequenceIssues(components: Components): Issue[] {
+  const out: Issue[] = [];
+  for (const c of components.values()) {
+    if (c.type !== 'field') continue;
+    const seq = c.props['sequence'];
+    if (typeof seq !== 'object' || seq === null) continue;
+    const bad = (message: string): void => {
+      out.push({ severity: 'error', code: 'INVALID_PROPS', componentId: c.id, message: `${c.id}: ${message}` });
+    };
+    const object = str(c.props['object']) ?? '';
+    const s = seq as Record<string, unknown>;
+    if (c.props['type'] !== 'text') bad('only a text field can be numbered by a sequence');
+    const fieldOf = (key: string): ResolvedComponent | undefined => components.get(`field:${object}.${key}`);
+    for (const m of (str(s['pattern']) ?? '').matchAll(/\{([^}]+)\}/g)) {
+      const token = m[1] ?? '';
+      if (/^#+$/.test(token) || ['YYYY', 'YY', 'MM'].includes(token)) continue;
+      if (!fieldOf(token)) bad(`the pattern uses {${token}}, which ${object} does not have`);
+      else if (token === c.props['key']) bad('the pattern cannot use the numbered field itself');
+    }
+    const date = str(s['date']);
+    if (date !== undefined && !['date', 'datetime'].includes(str(fieldOf(date)?.props['type']) ?? ''))
+      bad(`its date "${date}" is not a date field of ${object}`);
+    const on = str(s['on']);
+    if (on !== undefined && on !== 'create') {
+      const inFlow = [...components.values()].some(
+        (f) =>
+          f.type === 'flow' &&
+          f.props['object'] === object &&
+          typeof f.props['states'] === 'object' &&
+          f.props['states'] !== null &&
+          on in f.props['states'],
+      );
+      if (!inFlow) bad(`it is given in state "${on}", which no flow of ${object} has`);
+    }
+  }
   return out;
 }
 
@@ -135,6 +188,12 @@ function layoutIssues(components: Components): Issue[] {
     };
     const users = objects.filter((o) => o.props['layout'] === c.id).map((o) => String(o.props['key']));
     const somewhere = (field: string): boolean => users.length === 0 || users.some((o) => components.has(`field:${o}.${field}`));
+    // A lines block shows the records that are part of the page's record: its columns are fields of
+    // those line objects (a relation marked parent that points at one of the layout's objects).
+    const lineObjects = [...components.values()]
+      .filter((x) => x.type === 'field' && x.props['parent'] === true && users.includes(str(x.props['target']) ?? ''))
+      .map((x) => str(x.props['object']) ?? '');
+    const onLines = (field: string): boolean => users.length === 0 || lineObjects.some((o) => components.has(`field:${o}.${field}`));
     const els = elementsOf(c);
     const ids = new Map(els.map((e) => [String(e['id']), String(e['kind'])]));
     if (ids.size !== els.length) bad('two elements share an id');
@@ -147,8 +206,18 @@ function layoutIssues(components: Components): Issue[] {
       if (kind === 'field' && str(e['field']) === undefined) bad(`field element "${id}" names no field`);
       if (kind === 'block' && str(e['block']) === undefined) bad(`block "${id}" does not say which block it is`);
       if (kind === 'action' && str(e['action']) === undefined) bad(`action "${id}" does not say what it does`);
-      const fields = [str(e['field']), ...strs(e['columns']).map((x) => (str(e['object']) === undefined ? x : undefined)), ...strs(e['fields']), ...strs(e['totals'])];
+      // Lines and document blocks show the record's lines: their columns are fields of the line objects.
+      const lines = e['block'] === 'lines' || e['block'] === 'document';
+      const fields = [
+        str(e['field']),
+        ...strs(e['columns']).map((x) => (str(e['object']) === undefined && !lines ? x : undefined)),
+        ...strs(e['fields']),
+        ...strs(e['totals']),
+      ];
       for (const f of fields) if (f !== undefined && !somewhere(f)) bad(`"${f}" is not a field of ${users.join(', ')}`);
+      if (lines)
+        for (const col of strs(e['columns']))
+          if (!onLines(col)) bad(`"${col}" is not a field of the lines of ${users.join(', ')} (${lineObjects.join(', ') || 'none'})`);
       const other = str(e['object']);
       if (other !== undefined) {
         if (!components.has(`object:${other}`)) bad(`block "${id}" shows "${other}", which does not exist`);
@@ -187,13 +256,104 @@ function navigationIssues(components: Components): Issue[] {
       if (parent !== undefined && kinds.get(parent) !== 'folder') bad(`"${id}" sits in "${parent}", which is not a folder`);
       const object = str(e['object']);
       if (object !== undefined && !components.has(`object:${object}`)) bad(`"${id}" opens "${object}", which does not exist`);
-      const need = { object: 'object', view: 'view', screen: 'screen', link: 'url', page: 'page' }[String(e['kind'])];
+      const need = { object: 'object', view: 'view', screen: 'screen', report: 'report', link: 'url', page: 'page' }[String(e['kind'])];
       if (need !== undefined && e[need] === undefined) bad(`"${id}" needs "${need}"`);
-      for (const k of ['view', 'screen'] as const) {
+      for (const k of ['view', 'screen', 'report'] as const) {
         const ref = str(e[k]);
         if (ref !== undefined && !components.has(ref)) bad(`"${id}" opens ${ref}, which does not exist`);
       }
     }
+  }
+  return out;
+}
+
+/**
+ * A report names fields of its object, or of a record one relation away ("entry.date"); its sums are
+ * number or money fields; its value and columns use its sums; totals add up rows that exist, without
+ * going round in a circle.
+ */
+function reportIssues(components: Components): Issue[] {
+  const out: Issue[] = [];
+  const fieldOf = (object: string, key: string): ResolvedComponent | undefined => components.get(`field:${object}.${key}`);
+  for (const c of components.values()) {
+    if (c.type !== 'report') continue;
+    const bad = (message: string): void => {
+      out.push({ severity: 'error', code: 'BROKEN_REFERENCE', componentId: c.id, message: `${c.id}: ${message}` });
+    };
+    const object = str(c.props['object']) ?? '';
+    if (!components.has(`object:${object}`)) {
+      bad(`it reports on "${object}", which does not exist`);
+      continue;
+    }
+    // The object a path ends on, or a reason it is wrong.
+    const resolve = (path: string): { object: string; field: ResolvedComponent } | string => {
+      const [first = '', second] = path.split('.');
+      const f = fieldOf(object, first);
+      if (!f) return `"${first}" is not a field of ${object}`;
+      if (second === undefined) return { object, field: f };
+      const target = str(f.props['target']);
+      if (f.props['type'] !== 'relation' || target === undefined) return `"${first}" is not a relation of ${object}`;
+      const g = fieldOf(target, second);
+      return g ? { object: target, field: g } : `"${second}" is not a field of ${target}`;
+    };
+    const check = (path: unknown, what: string): { object: string; field: ResolvedComponent } | undefined => {
+      const r = resolve(str(path) ?? '');
+      if (typeof r === 'string') {
+        bad(`${what}: ${r}`);
+        return undefined;
+      }
+      return r;
+    };
+    const date = check(c.props['date'], 'its date');
+    if (date && !['date', 'datetime'].includes(str(date.field.props['type']) ?? ''))
+      bad(`its date "${String(c.props['date'])}" is not a date field`);
+    const filters = (v: unknown): El[] => (Array.isArray(v) ? v.filter((x): x is El => typeof x === 'object' && x !== null) : []);
+    for (const fl of filters(c.props['filter'])) check(fl['field'], 'a filter');
+    const sums = typeof c.props['sums'] === 'object' && c.props['sums'] !== null ? (c.props['sums'] as Record<string, unknown>) : {};
+    for (const [name, field] of Object.entries(sums)) {
+      const f = fieldOf(object, str(field) ?? '');
+      if (!f || !['integer', 'decimal', 'money'].includes(str(f.props['type']) ?? ''))
+        bad(`its sum "${name}" adds up "${String(field)}", which is not a number or money field of ${object}`);
+    }
+    const value = (c.props['value'] ?? {}) as Record<string, unknown>;
+    for (const n of [...strs(value['add']), ...strs(value['subtract'])])
+      if (!(n in sums)) bad(`its value uses "${n}", which is not one of its sums`);
+    for (const col of filters(c.props['columns'])) {
+      const show = str(col['show']) ?? '';
+      if (!['value', 'positive', 'negative'].includes(show) && !(show in sums))
+        bad(`column "${String(col['id'])}" shows "${show}", which is not one of its sums`);
+    }
+    const rows = elementsOf(c);
+    const ids = new Map(rows.map((r) => [String(r['id']), r]));
+    if (ids.size !== rows.length) bad('two rows share an id');
+    for (const r of rows) {
+      const id = String(r['id']);
+      for (const fl of filters(r['filter'])) check(fl['field'], `row "${id}"`);
+      const by = r['by'] !== undefined ? check(r['by'], `row "${id}" groups by`) : undefined;
+      const target = by ? str(by.field.props['target']) : undefined;
+      for (const lf of strs(r['labelFields']))
+        if (target === undefined || !fieldOf(target, lf))
+          bad(`row "${id}" names its lines by "${lf}", which ${target ?? 'its grouping'} does not have`);
+      for (const part of filters(r['of']))
+        if (!ids.has(String(part['row']))) bad(`total "${id}" adds up "${String(part['row'])}", which is not a row`);
+    }
+    // Totals must not depend on themselves.
+    const visiting = new Set<string>();
+    const done = new Set<string>();
+    const visit = (id: string): boolean => {
+      if (done.has(id)) return false;
+      if (visiting.has(id)) return true;
+      visiting.add(id);
+      const loop = filters(ids.get(id)?.['of']).some((p) => visit(String(p['row'])));
+      visiting.delete(id);
+      done.add(id);
+      return loop;
+    };
+    for (const id of ids.keys())
+      if (visit(id)) {
+        bad(`total "${id}" adds itself up through other totals`);
+        break;
+      }
   }
   return out;
 }
@@ -370,7 +530,16 @@ export function recordModelIssues(components: Components): Issue[] {
       if (!input) problem('has no input of that name');
       if (theirs.size === 0) problem(`counts records of ${a.object}, which has no fields`);
       for (const w of a.where) {
-        if (!theirs.has(w.field)) problem(`filters on "${w.field}", which is not a field of ${a.object}`);
+        // One relation away: "payment.status" is the status of the record the payment field points to.
+        const [first = '', second] = w.field.split('.');
+        if (second === undefined) {
+          if (!theirs.has(w.field)) problem(`filters on "${w.field}", which is not a field of ${a.object}`);
+        } else {
+          const target = str(components.get(`field:${a.object}.${first}`)?.props['target']);
+          if (theirs.get(first) !== 'relation' || target === undefined)
+            problem(`filters through "${first}", which is not a relation of ${a.object}`);
+          else if (!fieldsOf(components, target).has(second)) problem(`filters on "${w.field}", but ${target} has no field "${second}"`);
+        }
         if (w.this !== undefined && w.this !== 'id' && !fields.has(w.this))
           problem(`compares with "${w.this}", which is not a field of ${object}`);
         if ((w.this === undefined) === (w.value === undefined)) problem(`filter on "${w.field}" needs a value or a field of this record`);

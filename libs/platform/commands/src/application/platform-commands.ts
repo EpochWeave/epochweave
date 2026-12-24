@@ -1,15 +1,26 @@
 import { z } from 'zod';
-import { changeSetInputSchema, type LayerEntry } from '@ew/shared/contracts';
+import { changeSetInputSchema, type LayerEntry, type ModuleManifest, type ReportProps } from '@ew/shared/contracts';
 import { aiSettingsSchema, type AiSettings } from '@ew/platform/ai-gateway';
 import { CAPABILITIES, OWNER_ROLE, roleInputSchema, roleKeySchema, type AccessControl, type RecordRef } from '@ew/platform/authz';
 import type { ChangePipeline } from '@ew/platform/change-pipeline';
-import type { ObjectModel, RecordJson, RecordRepository } from '@ew/platform/data';
+import type { ObjectModel, RecordJson, RecordRepository, WriteGuards } from '@ew/platform/data';
 import type { IdentityService } from '@ew/platform/identity';
-import { DomainError } from '@ew/shared/utils';
+import { DomainError, isUuid } from '@ew/shared/utils';
 import { defineCommand, type AnyCommand, type CommandContext } from '../domain/command';
+import { runReport, type ReportData } from './report-runner';
+import { importRow } from './import-values';
 
 const objectKey = z.string().regex(/^[a-z][a-z0-9]{0,19}\.[a-z][a-zA-Z0-9]{0,39}$/);
 const values = z.record(z.string(), z.unknown());
+/** The version a caller read; workflows give it as exact decimal text. */
+const version = z.union([
+  z.number().int().min(1),
+  z
+    .string()
+    .regex(/^[1-9]\d{0,15}$/)
+    .transform(Number),
+]);
+
 const filter = z.object({
   field: z.string(),
   op: z.enum(['eq', 'neq', 'gt', 'gte', 'lt', 'lte', 'contains', 'notContains', 'in', 'notIn', 'isNull']),
@@ -19,7 +30,19 @@ const filter = z.object({
 /** Record commands work on any metadata-defined object of the workspace. */
 export type RecordStore = Pick<
   RecordRepository,
-  'create' | 'update' | 'delete' | 'restore' | 'deleted' | 'get' | 'list' | 'count' | 'countEach' | 'titles' | 'history' | 'transition'
+  | 'create'
+  | 'update'
+  | 'delete'
+  | 'restore'
+  | 'deleted'
+  | 'get'
+  | 'list'
+  | 'count'
+  | 'countEach'
+  | 'titles'
+  | 'history'
+  | 'transition'
+  | 'createMany'
 >;
 
 /** A status move the rules decided on. */
@@ -40,6 +63,23 @@ export interface RecordRulesPort {
   checkUpdate(ctx: CommandContext, m: ObjectModel, current: RecordJson, changes: Record<string, unknown>): Promise<Record<string, unknown>>;
   options(ctx: CommandContext, m: ObjectModel, record: RecordJson): Promise<unknown[]>;
   transition(ctx: CommandContext, m: ObjectModel, record: RecordJson, event: string, field?: string): Promise<StatusMove>;
+  /**
+   * What a write must check inside its own transaction (ADR 0021): the records it is part of must
+   * not be locked, and numbers are due. Throws when the record itself is locked (delete).
+   */
+  guards?(
+    ctx: CommandContext,
+    m: ObjectModel,
+    kind: 'create' | 'update' | 'delete',
+    values: Readonly<Record<string, unknown>> | null,
+    before?: Readonly<Record<string, unknown>>,
+  ): Promise<WriteGuards | undefined>;
+  /** Recompute the record's calculated fields from its rules now (even when it is locked). */
+  recalculate?(ctx: CommandContext, m: ObjectModel, record: RecordJson): Promise<RecordJson>;
+  /** Why the record cannot change now (its state, or its parent's), and the fields that still may. */
+  lockOf?(ctx: CommandContext, m: ObjectModel, record: RecordJson): Promise<{ reason: string; editable: string[] } | undefined>;
+  /** What a transition must check under its row lock: its guard again, and numbers for the state it enters. */
+  transitionGuards?(ctx: CommandContext, m: ObjectModel, record: RecordJson, move: StatusMove): Promise<WriteGuards | undefined>;
   /** After a record was saved or deleted: recalculate the records it is part of (ADR 0019). */
   afterChange?(
     ctx: CommandContext,
@@ -64,6 +104,55 @@ export function recordCommands(deps: {
     return m;
   };
   const rc = (ctx: CommandContext): { tenantId: string; actor: CommandContext['actor'] } => ({ tenantId: ctx.tenantId, actor: ctx.actor });
+  /**
+   * Relation columns of imported rows may name their record instead of giving its id: by the
+   * target's title or any unique text field ("4000" or "Sales" for an account). Only records the
+   * person may read are found. Per relation field: each name and the ids it matches.
+   */
+  const namedRecords = async (
+    ctx: CommandContext,
+    m: ObjectModel,
+    rows: readonly Record<string, unknown>[],
+  ): Promise<Map<string, { label: string; noun: string; ids: Map<string, string[]> }>> => {
+    const out = new Map<string, { label: string; noun: string; ids: Map<string, string[]> }>();
+    for (const f of m.fields) {
+      if (f.type !== 'relation' || f.target === undefined) continue;
+      const texts = [
+        ...new Set(
+          rows
+            .map((r) => r[f.key])
+            .filter((v): v is string => typeof v === 'string')
+            .map((v) => v.trim())
+            .filter((v) => v !== '' && !isUuid(v.toLowerCase())),
+        ),
+      ];
+      if (texts.length === 0) continue;
+      const tm = await model(ctx, f.target);
+      const keys = [
+        ...new Set([tm.object.titleField, ...tm.fields.filter((x) => x.unique === true && x.type === 'text').map((x) => x.key)]),
+      ].filter((k): k is string => k !== undefined && tm.fields.some((x) => x.key === k));
+      const scope = await ctx.access.readScope(f.target);
+      const restrict = scope.all
+        ? {}
+        : { restrict: { ...(scope.ownedBy !== undefined ? { ownedBy: scope.ownedBy } : {}), ids: scope.ids } };
+      const ids = new Map<string, string[]>(texts.map((t) => [t, []]));
+      for (const k of keys)
+        for (let at = 0; at < texts.length; at += 200) {
+          const page = await deps.repo.list(rc(ctx), tm, {
+            filter: [{ field: k, op: 'in', value: texts.slice(at, at + 200) }],
+            limit: 500,
+            ...restrict,
+          });
+          for (const r of page.records) {
+            const v = r.values[k];
+            const hit = typeof v === 'string' ? ids.get(v) : undefined;
+            if (hit && !hit.includes(r.id)) hit.push(r.id);
+          }
+        }
+      out.set(f.key, { label: f.label, noun: tm.object.labelSingular.toLowerCase(), ids });
+    }
+    return out;
+  };
   /** Load a record and check the action on it; unreadable records look missing. */
   const load = async (ctx: CommandContext, m: ObjectModel, id: string, action: 'read' | 'update' | 'delete'): Promise<RecordJson> => {
     const r = await deps.repo.get(rc(ctx), m, id);
@@ -90,7 +179,11 @@ export function recordCommands(deps: {
         const m = await model(ctx, i.object);
         await ctx.access.assertCanCreate(i.object);
         const values = deps.rules ? await deps.rules.prepareCreate(ctx, m, i.values) : i.values;
-        const created = await deps.repo.create(rc(ctx), m, values, i.id !== undefined ? { id: i.id } : {});
+        const guards = await deps.rules?.guards?.(ctx, m, 'create', values);
+        const created = await deps.repo.create(rc(ctx), m, values, {
+          ...(i.id !== undefined ? { id: i.id } : {}),
+          ...(guards !== undefined ? { guards } : {}),
+        });
         await deps.rules?.afterChange?.(ctx, m, created.values);
         return created;
       },
@@ -102,12 +195,13 @@ export function recordCommands(deps: {
       requires: 'member',
       readOnly: false,
       surfaces: { ui: 'Record > Edit', ai: true },
-      input: z.object({ object: objectKey, id: z.uuid(), version: z.number().int().min(1), values }),
+      input: z.object({ object: objectKey, id: z.uuid(), version, values }),
       handler: async (ctx, i) => {
         const m = await model(ctx, i.object);
         const current = await load(ctx, m, i.id, 'update');
         const changes = deps.rules ? await deps.rules.checkUpdate(ctx, m, current, i.values) : i.values;
-        const updated = await deps.repo.update(rc(ctx), m, i.id, i.version, changes);
+        const guards = await deps.rules?.guards?.(ctx, m, 'update', { ...current.values, ...changes }, current.values);
+        const updated = await deps.repo.update(rc(ctx), m, i.id, i.version, changes, guards);
         await deps.rules?.afterChange?.(ctx, m, updated.values, current.values);
         return updated;
       },
@@ -119,13 +213,117 @@ export function recordCommands(deps: {
       requires: 'member',
       readOnly: false,
       surfaces: { ui: 'Record > Delete', ai: true },
-      input: z.object({ object: objectKey, id: z.uuid(), version: z.number().int().min(1) }),
+      input: z.object({ object: objectKey, id: z.uuid(), version }),
       handler: async (ctx, i) => {
         const m = await model(ctx, i.object);
         const gone = await load(ctx, m, i.id, 'delete');
-        await deps.repo.delete(rc(ctx), m, i.id, i.version);
+        const guards = await deps.rules?.guards?.(ctx, m, 'delete', null, gone.values);
+        await deps.repo.delete(rc(ctx), m, i.id, i.version, guards);
         await deps.rules?.afterChange?.(ctx, m, null, gone.values);
         return { deleted: true };
+      },
+    }),
+    defineCommand({
+      name: 'records.import',
+      title: 'Import records',
+      description:
+        'Create many records from rows of text (a spreadsheet or bank statement): each value is read as its field’s type and every row is checked by the object’s rules. With check, nothing is saved; otherwise all rows are saved or none.',
+      requires: 'member',
+      readOnly: false,
+      surfaces: { ui: 'Object list > Import from CSV; lines > Import', ai: true },
+      input: z.object({
+        object: objectKey,
+        rows: z
+          .array(z.record(z.string().max(64), z.unknown()))
+          .min(1)
+          .max(5000),
+        /** Values every row gets (the statement the lines belong to). */
+        values: z.record(z.string().max(64), z.unknown()).optional(),
+        dateFormat: z.enum(['YYYY-MM-DD', 'DD/MM/YYYY', 'MM/DD/YYYY']).optional(),
+        currency: z
+          .string()
+          .regex(/^[A-Z]{3}$/)
+          .optional(),
+        check: z.boolean().optional(),
+      }),
+      handler: async (ctx, i) => {
+        const m = await model(ctx, i.object);
+        await ctx.access.assertCanCreate(i.object);
+        const errors: { row: number; message: string }[] = [];
+        const prepared: Record<string, unknown>[] = [];
+        const named = await namedRecords(ctx, m, i.rows);
+        for (const [n, given] of i.rows.entries()) {
+          const raw: Record<string, unknown> = { ...given };
+          const missing: string[] = [];
+          for (const [key, { label, noun, ids }] of named) {
+            const text = typeof raw[key] === 'string' ? raw[key].trim() : '';
+            const found = ids.get(text);
+            if (found === undefined) continue;
+            if (found.length === 1) raw[key] = found[0];
+            else
+              missing.push(
+                found.length === 0 ? `${label}: no ${noun} called "${text}"` : `${label}: "${text}" names ${found.length} records`,
+              );
+          }
+          if (missing.length > 0) {
+            errors.push({ row: n + 1, message: missing.join('; ') });
+            continue;
+          }
+          const read = importRow(m.fields, raw, {
+            ...(i.dateFormat !== undefined ? { dateFormat: i.dateFormat } : {}),
+            ...(i.currency !== undefined ? { currency: i.currency } : {}),
+          });
+          if (read.errors.length > 0) {
+            errors.push({ row: n + 1, message: read.errors.join('; ') });
+            continue;
+          }
+          try {
+            const merged = { ...read.values, ...(i.values ?? {}) };
+            prepared.push(deps.rules ? await deps.rules.prepareCreate(ctx, m, merged) : merged);
+          } catch (e) {
+            errors.push({ row: n + 1, message: e instanceof Error ? e.message : String(e) });
+          }
+          if (errors.length >= 100) break;
+        }
+        if (errors.length > 0 || i.check === true) return { ok: errors.length === 0, rows: i.rows.length, errors };
+        const rows = [];
+        for (const values of prepared) {
+          const guards = await deps.rules?.guards?.(ctx, m, 'create', values);
+          rows.push({ values, ...(guards !== undefined ? { guards } : {}) });
+        }
+        const created = await deps.repo.createMany(rc(ctx), m, rows);
+        // Each document the rows belong to is recalculated once, not once per row.
+        const seen = new Set<string>();
+        for (const r of created) {
+          const parents = m.fields.filter((f) => f.type === 'relation' && f.parent === true).map((f) => r.values[f.key] ?? null);
+          const key = JSON.stringify(parents);
+          if (seen.has(key)) continue;
+          seen.add(key);
+          await deps.rules?.afterChange?.(ctx, m, r.values);
+        }
+        return { ok: true, rows: i.rows.length, created: created.length, errors: [] };
+      },
+    }),
+    defineCommand({
+      name: 'records.recalculate',
+      title: 'Recalculate a record',
+      description:
+        'Work out a record’s calculated fields again from its rules (totals from lines, amounts paid), also when it is locked: nothing but calculated values changes.',
+      requires: 'member',
+      readOnly: false,
+      surfaces: { ui: 'Workflows (after a payment is posted)', ai: true },
+      input: z.object({ object: objectKey, id: z.uuid() }),
+      handler: async (ctx, i) => {
+        const m = await model(ctx, i.object);
+        const r = await load(ctx, m, i.id, 'update');
+        if (!deps.rules?.recalculate) return r;
+        try {
+          return await deps.rules.recalculate(ctx, m, r);
+        } catch (e) {
+          // Someone saved it meanwhile: once more on the fresh record.
+          if (!(e instanceof DomainError && e.code === 'VERSION_CONFLICT')) throw e;
+          return deps.rules.recalculate(ctx, m, await load(ctx, m, i.id, 'update'));
+        }
       },
     }),
     defineCommand({
@@ -153,14 +351,16 @@ export function recordCommands(deps: {
       requires: 'member',
       readOnly: false,
       surfaces: { ui: 'Recently deleted > Restore, and Undo after deleting', ai: true },
-      input: z.object({ object: objectKey, id: z.uuid(), version: z.number().int().min(1) }),
+      input: z.object({ object: objectKey, id: z.uuid(), version }),
       handler: async (ctx, i) => {
         const m = await model(ctx, i.object);
         const found = (await deps.repo.deleted(rc(ctx), m, { restrict: { ids: [i.id] }, limit: 1 })).records[0];
         if (!found) throw new DomainError('NOT_FOUND', `No deleted ${m.object.key} record ${i.id}`);
         // Who could delete it may bring it back; the same check as deleting.
         await ctx.access.assertRecord(m.object.key, found.record, 'delete');
-        const back = await deps.repo.restore(rc(ctx), m, i.id, i.version);
+        // A line comes back only into a document that is still open.
+        const guards = await deps.rules?.guards?.(ctx, m, 'create', found.record.values);
+        const back = await deps.repo.restore(rc(ctx), m, i.id, i.version, guards?.parents ? { parents: guards.parents } : undefined);
         await deps.rules?.afterChange?.(ctx, m, back.values);
         return back;
       },
@@ -317,7 +517,7 @@ export function recordCommands(deps: {
       input: z.object({
         object: objectKey,
         id: z.uuid(),
-        version: z.number().int().min(1),
+        version,
         event: z.string().min(1).max(60),
         field: z.string().max(64).optional(),
       }),
@@ -332,7 +532,8 @@ export function recordCommands(deps: {
             { current: r.version },
           );
         const move = await deps.rules.transition(ctx, m, r, i.event, i.field);
-        return deps.repo.transition(rc(ctx), m, i.id, i.version, move);
+        const guards = await deps.rules.transitionGuards?.(ctx, m, r, move);
+        return deps.repo.transition(rc(ctx), m, i.id, i.version, move, guards);
       },
     }),
     defineCommand({
@@ -373,11 +574,15 @@ export function recordCommands(deps: {
       input: z.object({ object: objectKey, id: z.uuid() }),
       handler: async (ctx, i) => {
         // Only reads the existing checks; the change and delete commands still check for themselves.
-        const r = await load(ctx, await model(ctx, i.object), i.id, 'read');
-        return {
-          update: await ctx.access.canRecord(i.object, ref(r), 'update'),
-          delete: await ctx.access.canRecord(i.object, ref(r), 'delete'),
-        };
+        const m = await model(ctx, i.object);
+        const r = await load(ctx, m, i.id, 'read');
+        const update = await ctx.access.canRecord(i.object, ref(r), 'update');
+        const remove = await ctx.access.canRecord(i.object, ref(r), 'delete');
+        const locked = await deps.rules?.lockOf?.(ctx, m, r);
+        // move: transitions, workflows and sharing, which a lock does not stop.
+        if (!locked) return { update, delete: remove, move: update };
+        // A locked record (ADR 0021): only its exempt fields may change, and it cannot be deleted.
+        return { update: false, delete: false, move: update, locked: { reason: locked.reason, editable: update ? locked.editable : [] } };
       },
     }),
     defineCommand({
@@ -482,6 +687,219 @@ export function metadataCommands(deps: { pipeline: MetadataPipeline }): AnyComma
       handler: (ctx, i) => deps.pipeline.rollback(ctx.tenantId, i.toVersion, ctx.actor, i.expectedVersion),
     }),
   ];
+}
+
+/**
+ * Reports and grouped totals (ADR 0022). Every query is limited to what the caller may read: their
+ * read scope on the reported object, and on each related object a filter or grouping goes through.
+ */
+export function reportCommands(deps: {
+  repo: Pick<RecordRepository, 'groups' | 'list'>;
+  models: (tenantId: string) => Promise<ReadonlyMap<string, ObjectModel>>;
+  reports: (tenantId: string) => Promise<ReadonlyMap<string, ReportProps>>;
+}): AnyCommand[] {
+  const rc = (ctx: CommandContext): { tenantId: string; actor: CommandContext['actor'] } => ({ tenantId: ctx.tenantId, actor: ctx.actor });
+  const restrictFor = async (ctx: CommandContext, object: string) => {
+    const scope = await ctx.access.readScope(object);
+    return scope.all ? undefined : { ...(scope.ownedBy !== undefined ? { ownedBy: scope.ownedBy } : {}), ids: scope.ids };
+  };
+  const dataFor = (ctx: CommandContext, models: ReadonlyMap<string, ObjectModel>): ReportData => ({
+    model: (object) => models.get(object),
+    groups: (m, q) => deps.repo.groups(rc(ctx), m, q),
+    restrict: (m) => restrictFor(ctx, m.object.key),
+    relatedRestrict: async (m, relations) => {
+      const out: Record<string, { ownedBy?: string; ids: readonly string[] }> = {};
+      for (const rel of relations) {
+        const target = m.fields.find((f) => f.key === rel)?.target;
+        if (target === undefined) continue;
+        const r = await restrictFor(ctx, target);
+        if (r) out[rel] = r;
+      }
+      return out;
+    },
+    labels: async (m, ids, fields) => {
+      const out = new Map<string, string>();
+      if (ids.length === 0) return out;
+      const scope = await restrictFor(ctx, m.object.key);
+      // Readable: everything, the records given to the reader, or the ones they (or their agents) made.
+      const readable = (r: RecordJson): boolean =>
+        scope === undefined ||
+        scope.ids.includes(r.id) ||
+        (scope.ownedBy !== undefined &&
+          ((r.createdBy.type === 'user' && r.createdBy.id === scope.ownedBy) ||
+            (r.createdBy.type === 'agent' && (r.createdBy as { onBehalfOf?: string }).onBehalfOf === scope.ownedBy)));
+      const keys = fields.length > 0 ? fields : [m.object.titleField ?? m.fields.find((f) => f.type === 'text')?.key ?? ''];
+      for (let i = 0; i < ids.length; i += 500) {
+        const page = await deps.repo.list(rc(ctx), m, { restrict: { ids: ids.slice(i, i + 500) }, limit: 500 });
+        for (const r of page.records) {
+          if (!readable(r)) continue;
+          const parts = keys.map((k) => r.values[k]).filter((v) => typeof v === 'string' || typeof v === 'number');
+          out.set(r.id, parts.join(' ') || r.id);
+        }
+      }
+      return out;
+    },
+  });
+  const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+  const pathSchema = z.string().regex(/^[a-z][a-zA-Z0-9]{0,62}(\.[a-z][a-zA-Z0-9]{0,62})?$/);
+  return [
+    defineCommand({
+      name: 'reports.list',
+      title: 'Reports',
+      description: 'The reports of this workspace, with what each covers.',
+      requires: 'member',
+      readOnly: true,
+      surfaces: { ui: 'Sidebar > reports', ai: true },
+      input: z.object({}),
+      handler: async (ctx) =>
+        [...(await deps.reports(ctx.tenantId)).entries()].map(([id, r]) => ({
+          id,
+          name: r.name,
+          ...(r.description !== undefined ? { description: r.description } : {}),
+          object: r.object,
+          period: r.period,
+        })),
+    }),
+    defineCommand({
+      name: 'reports.run',
+      title: 'Run a report',
+      description:
+        'Calculate a report for a period (from and to) or as of a date (to), with its comparison column when it has one. Only records you may read count.',
+      requires: 'member',
+      readOnly: true,
+      surfaces: { ui: 'Report page', ai: true },
+      input: z.object({ report: z.string().regex(/^report:[a-zA-Z0-9._-]{3,160}$/), from: day.optional(), to: day }),
+      handler: async (ctx, i) => {
+        const r = (await deps.reports(ctx.tenantId)).get(i.report);
+        if (!r) throw new DomainError('NOT_FOUND', `This workspace has no report ${i.report}`);
+        return runReport(
+          i.report,
+          r,
+          { ...(i.from !== undefined ? { from: i.from } : {}), to: i.to },
+          dataFor(ctx, await deps.models(ctx.tenantId)),
+        );
+      },
+    }),
+    defineCommand({
+      name: 'records.groups',
+      title: 'Totals by group',
+      description:
+        'Count and add up records of an object, grouped by up to three fields; fields may be one relation away ("account.type"). Only records you may read count.',
+      requires: 'member',
+      readOnly: true,
+      surfaces: { ui: 'Reports and dashboards', ai: true },
+      input: z.object({
+        object: z.string().regex(/^[a-z][a-zA-Z0-9]*\.[a-z][a-zA-Z0-9]*$/),
+        groupBy: z.array(pathSchema).max(3),
+        sums: z.array(z.string().regex(/^[a-z][a-zA-Z0-9]{0,62}$/)).max(6),
+        filter: z
+          .array(
+            z.object({
+              field: pathSchema,
+              op: z.enum(['eq', 'neq', 'gt', 'gte', 'lt', 'lte', 'in', 'notIn', 'isNull']),
+              value: z.unknown().optional(),
+            }),
+          )
+          .max(20)
+          .optional(),
+        limit: z.number().int().min(1).max(5000).optional(),
+      }),
+      handler: async (ctx, i) => {
+        const models = await deps.models(ctx.tenantId);
+        const m = models.get(i.object);
+        if (!m) throw new DomainError('NOT_FOUND', `This workspace has no object "${i.object}"`);
+        const path = (p: string) => {
+          const [first = '', second] = p.split('.');
+          if (second === undefined) return { field: first };
+          const target = m.fields.find((f) => f.key === first)?.target;
+          const tm = target !== undefined ? models.get(target) : undefined;
+          if (!tm) throw new DomainError('VALIDATION_FAILED', `${i.object} has no relation "${first}"`);
+          return { field: second, via: { relation: first, model: tm } };
+        };
+        const data = dataFor(ctx, models);
+        const relations = [
+          ...new Set(
+            [...i.groupBy, ...(i.filter ?? []).map((f) => f.field)].filter((p) => p.includes('.')).map((p) => p.split('.')[0] ?? ''),
+          ),
+        ];
+        const restrict = await data.restrict(m);
+        const rows = await deps.repo.groups(rc(ctx), m, {
+          groupBy: i.groupBy.map(path),
+          sums: i.sums.map((s) => ({ name: s, field: s })),
+          filter: (i.filter ?? []).map((f) => ({ ...path(f.field), op: f.op, value: f.value })),
+          ...(restrict ? { restrict } : {}),
+          relatedRestrict: await data.relatedRestrict(m, relations),
+          ...(i.limit !== undefined ? { limit: i.limit } : {}),
+        });
+        return { rows };
+      },
+    }),
+  ];
+}
+
+/** The modules a workspace can install: every version the registry offers. */
+export interface ModuleCatalog {
+  available(): Promise<readonly ModuleManifest[]>;
+}
+
+/**
+ * Modules on offer. Installing, upgrading and removing one is a change set (`installModule`,
+ * `upgradeModule`, `uninstallModule`) checked and applied by the change pipeline like any other.
+ */
+export function moduleCommands(deps: { catalog: ModuleCatalog }): AnyCommand[] {
+  return [
+    defineCommand({
+      name: 'modules.available',
+      title: 'Modules you can install',
+      description:
+        'Every module the registry offers, newest version first, with what each needs. What the workspace has installed is in its metadata (metadata.resolved).',
+      requires: 'member',
+      readOnly: true,
+      surfaces: { ui: 'Settings > Modules', ai: true },
+      input: z.object({}),
+      handler: async () => {
+        const byKey = new Map<string, ModuleManifest[]>();
+        for (const m of await deps.catalog.available()) byKey.set(m.key, [...(byKey.get(m.key) ?? []), m]);
+        return {
+          modules: [...byKey.values()]
+            .map((versions) => {
+              const sorted = [...versions].sort((a, b) => compareVersions(b.version, a.version));
+              const latest = sorted[0];
+              if (!latest) throw new Error('unreachable: a module key with no versions');
+              return {
+                key: latest.key,
+                name: latest.name,
+                description: latest.description,
+                tier: latest.tier,
+                publisher: latest.publisher,
+                latest: latest.version,
+                versions: sorted.map((v) => v.version),
+                requires: latest.requires,
+              };
+            })
+            .sort((a, b) => a.name.localeCompare(b.name)),
+        };
+      },
+    }),
+  ];
+}
+
+/** Semantic version order (pre-releases before their release). */
+function compareVersions(a: string, b: string): number {
+  const parse = (v: string): { nums: number[]; pre: string } => {
+    const [core = '', pre = ''] = v.split('-', 2);
+    return { nums: core.split('.').map(Number), pre };
+  };
+  const x = parse(a);
+  const y = parse(b);
+  for (let i = 0; i < 3; i++) {
+    const d = (x.nums[i] ?? 0) - (y.nums[i] ?? 0);
+    if (d !== 0) return d;
+  }
+  if (x.pre === y.pre) return 0;
+  if (x.pre === '') return 1;
+  if (y.pre === '') return -1;
+  return x.pre.localeCompare(y.pre);
 }
 
 /** Roles are workspace data: list them, define your own, remove unused ones. */

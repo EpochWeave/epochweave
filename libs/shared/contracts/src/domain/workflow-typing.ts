@@ -5,7 +5,8 @@ export type EngineType = string | { list: EngineType } | { record: Record<string
 
 /** The type of a record of an object as formulas see it: its id and every field formulas can read. */
 export function recordEngineType(fields: readonly Pick<FieldProps, 'key' | 'type'>[]): EngineType {
-  const record: Record<string, EngineType> = { id: 'text' };
+  // Every record has its id and version (the version a change or delete gives back).
+  const record: Record<string, EngineType> = { id: 'text', version: 'number' };
   for (const f of fields) {
     const t = FIELD_ENGINE_TYPE[f.type] as EngineType | undefined;
     if (t !== undefined) record[f.key] = t;
@@ -48,4 +49,51 @@ export function expressionModel(
 
 export function sameEngineType(a: unknown, b: unknown): boolean {
   return JSON.stringify(a) === JSON.stringify(b);
+}
+
+/** The parts of a recordGroups step that decide what it gives later steps. */
+export interface GroupsStepShape {
+  readonly object: string;
+  readonly groupBy: readonly { readonly field: string; readonly as: string }[];
+  readonly sums: readonly string[];
+}
+
+type FieldsOf = (object: string) => readonly Pick<FieldProps, 'key' | 'type' | 'target'>[];
+
+/**
+ * What a recordGroups step gives later steps: a list of records with each group value (named by
+ * its `as`), each sum (named by its field) and `count`. Problems name what does not exist or
+ * cannot be added up; with any problem there is no type.
+ */
+export function groupsOutputType(fieldsOf: FieldsOf, step: GroupsStepShape): { type?: EngineType; problems: string[] } {
+  const problems: string[] = [];
+  const record: Record<string, EngineType> = {};
+  const name = (key: string, t: EngineType): void => {
+    if (key === 'count' || key in record) problems.push(`"${key}" is used twice; give each value its own name`);
+    else record[key] = t;
+  };
+  const own = fieldsOf(step.object);
+  for (const g of step.groupBy) {
+    const [first = '', second] = g.field.split('.');
+    let f = own.find((x) => x.key === first);
+    if (f && second !== undefined) {
+      if (f.type !== 'relation' || f.target === undefined) {
+        problems.push(`"${first}" is not a relation, so "${g.field}" cannot be read`);
+        continue;
+      }
+      f = fieldsOf(f.target).find((x) => x.key === second);
+    }
+    const t = f ? (FIELD_ENGINE_TYPE[f.type] as EngineType | undefined) : undefined;
+    if (!f) problems.push(`groups by "${g.field}", which does not exist`);
+    else if (typeof t !== 'string') problems.push(`"${g.field}" cannot be grouped by`);
+    else name(g.as, t);
+  }
+  for (const s of step.sums) {
+    const f = own.find((x) => x.key === s);
+    if (!f) problems.push(`adds up "${s}", which does not exist`);
+    else if (!['integer', 'decimal', 'money'].includes(f.type)) problems.push(`"${s}" is not a number or money field`);
+    else name(s, FIELD_ENGINE_TYPE[f.type] as EngineType);
+  }
+  record['count'] = 'number';
+  return problems.length > 0 ? { problems } : { type: { list: { record } }, problems };
 }

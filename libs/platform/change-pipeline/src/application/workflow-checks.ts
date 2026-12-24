@@ -6,6 +6,8 @@ import {
   FIELD_ENGINE_TYPE,
   flowPropsSchema,
   FORM_FIELD_ENGINE_TYPE,
+  groupsOutputType,
+  type GroupsStepShape,
   recordEngineType,
   sameEngineType,
   UNAVAILABLE_STEP_TYPES,
@@ -186,11 +188,32 @@ export function workflowIssues(
         case 'recordFind': {
           const rt = objectType(st['object'] as string, at);
           for (const [i, f] of ((st['filter'] as { field: string; value?: WorkflowValue }[] | undefined) ?? []).entries()) {
-            if (!fieldsOf(components, st['object'] as string).some((x) => x.key === f.field))
+            // Every record can be found by its id.
+            if (f.field !== 'id' && !fieldsOf(components, st['object'] as string).some((x) => x.key === f.field))
               err(`${at} filters on "${f.field}", which does not exist`, s.id, 'BROKEN_REFERENCE');
             values(f.value, local, `${at}.filter[${i}]`);
           }
           if (rt !== undefined) local[s.id] = { list: rt };
+          break;
+        }
+        case 'recordGroups': {
+          const object = st['object'] as string;
+          if (objectType(object, at) === undefined) break;
+          const shape = st as unknown as GroupsStepShape;
+          const out = groupsOutputType((o) => fieldsOf(components, o), shape);
+          for (const p of out.problems) err(`${at} ${p}`, s.id, 'BROKEN_REFERENCE');
+          for (const [i, f] of ((st['filter'] as { field: string; value?: WorkflowValue }[] | undefined) ?? []).entries()) {
+            const probe = groupsOutputType((o) => fieldsOf(components, o), {
+              object,
+              groupBy: [{ field: f.field, as: 'probe' }],
+              sums: [],
+            });
+            // Every record can be filtered by its id.
+            if (f.field !== 'id' && probe.problems.length > 0)
+              err(`${at} filters on "${f.field}", which does not exist`, s.id, 'BROKEN_REFERENCE');
+            values(f.value, local, `${at}.filter[${i}]`);
+          }
+          if (out.type !== undefined) local[s.id] = out.type;
           break;
         }
         case 'command':
@@ -254,6 +277,9 @@ export function workflowIssues(
           walk(st['steps'] as WorkflowStep[], item !== undefined ? { ...local, item } : local);
           break;
         }
+        case 'fail':
+          values(st['message'] as WorkflowValue, local, `${at}.message`);
+          break;
         case 'delay':
           if (st['until'] !== undefined) expect((st['until'] as { $formula: string }).$formula, local, `${at}.until`, 'date', 'a date');
           break;

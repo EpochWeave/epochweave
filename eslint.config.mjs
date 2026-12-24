@@ -93,6 +93,21 @@ export default tseslint.config(
     },
   },
   {
+    // The browser app cannot load Node-only code: @ew/shared/utils uses node:crypto.
+    files: ['apps/web/src/**/*.{ts,tsx}', 'libs/ui/*/src/**/*.{ts,tsx}'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            noModuleImports,
+            { group: ['@ew/shared/utils', 'node:*'], message: 'Node-only code does not load in the browser; write a browser-safe helper.' },
+          ],
+        },
+      ],
+    },
+  },
+  {
     // Domain and application layers stay framework-free.
     files: ['**/src/domain/**/*.ts', '**/src/application/**/*.ts'],
     rules: {

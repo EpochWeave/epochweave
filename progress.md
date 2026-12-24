@@ -1,9 +1,112 @@
 # Progress
 
-Last updated: 2026-12-24. Branch: `build/platform-completion`.
+Last updated: 2026-12-24. Branch: `build/accounting`.
 Status of every package, with notes: [work-packages.json](work-packages.json).
 
-## Latest session (2026-12-24, evening): restoring deleted records and keyset paging (WP-07)
+## Latest session (2026-12-24, night): the Accounting module, built as a real module
+
+Owner request: build one product module in depth, the way any module is created, installed and
+connected; accounting, researched first. Decision recorded in ADR 0020 and AGENTS.md. Spec with the
+research and its sources: [docs/specs/accounting.md](docs/specs/accounting.md).
+
+1. **Module tooling**: `pnpm nx g @ew/tools:module` (or `node tools/scripts/new-module.mjs`) makes a
+   module package with a manifest, a first object and install tests; Accounting was created with
+   it. `modules.available` lists the registry; Settings > Modules installs, upgrades and removes
+   modules as checked change sets.
+2. **Platform blocks** (ADR 0021): flow states that lock a record and its lines (fields marked
+   `editableWhenLocked` stay editable); gap-free sequence numbers given on create or on entering a
+   state; transition guards checked again under the record's row lock, so a line saved while an
+   entry is posted is either counted or refused. Record pages say why a record is locked.
+3. **Accounting, phase A**: chart of accounts (five types, report groups, roles, normal side
+   calculated), journals, fiscal periods (closed periods refuse postings), journal entries
+   (draft → posted → reversed; posting needs two lines, equal debits and credits above zero and an
+   open period; posted entries and their lines never change; numbers like GJ-2026-0001 without
+   gaps), lines in any currency converted to the company currency at their rate, a Reverse entry
+   workflow, and a setup workflow with a 42-account starter chart and five journals. All of it is
+   data: no code in the module.
+4. **Fixed on the way**: a lines block's columns were checked against the wrong object; a layout
+   that named one workflow hid the record's moves, and actions ignored their stages; yes/no view
+   filters ignored their operator ("not archived" showed archived ones); records without a title
+   said "Untitled" (now "Draft journal entry").
+5. **Proof**: data-layer tests on Postgres for locks, rechecks and numbering under concurrency (20
+   writers, no duplicates or gaps); 10 acceptance tests on the live server (setup, numbering,
+   every refusal, foreign currency, locks, reversal, roles, isolation); model examples in the
+   engine; generator tests; a Chrome walkthrough that installs Accounting from Settings, sets it
+   up, posts and reverses an entry; the main walkthrough still at 51 checks. All gates green.
+
+### Needs human approval
+
+- **Money path**: the accounting module's posting rules, line conversion and reversal (WP-33).
+- **Data layer and isolation**: write guards (parent share locks, rechecks, `ew.sequences` with
+  row-level security).
+- **Change pipeline**: new checks for sequences, lines-block columns and reports.
+- **Reports and grouped totals** (ADR 0022): new queries over joins, with the reader's scope applied.
+- **Receivables and payables** (ADR 0023): posting workflows for invoices, bills and payments;
+  `records.recalculate` on locked records; parts that stay open when their parent locks.
+- **Import and bank** (phase C): `records.import` writes many records in one transaction; the
+  bank matching and posting workflows; fields editable on a locked parent's lines.
+- **Year-end close** (phase D): the closing and reopening workflows, the closed-year posting check,
+  the `recordGroups` step, and import looking up related records by name.
+
+6. **Reports** (ADR 0022): a generic report component (sections, lines per account, signed totals,
+   current and previous period columns) calculated live from grouped totals over a one-level join,
+   limited to what the reader may open; `records.groups` for agents and the API; report pages with
+   period presets kept in the address, CSV download and account lines that open their records.
+   Accounting ships a trial balance, a profit and loss (gross, operating and net profit, against
+   the previous period) and a balance sheet (against a year earlier) whose two sides are equal.
+   Proved by grouped-query tests on Postgres, runner unit tests, an acceptance test with exact
+   figures, and a Chrome walkthrough (balance sheet KES 575,000 = KES 575,000; trial balance totals
+   agree). Fixed on the way: the report page imported Node-only code; lint now forbids that in the
+   browser app.
+
+7. **Receivables and payables** (phase B, ADR 0023): contacts with payment terms; tax codes kept on
+   each line when it is saved; customer invoices and supplier bills whose Issue and Approve
+   workflows post one balanced entry (receivable against income and tax, or expense and tax
+   against payable) and number them INV-/BILL-{YYYY}-{####}; payments whose allocations are
+   checked (direction, contact, open documents, nothing over-allocated) and whose Post workflow
+   settles fully paid documents; voiding by reversal, refused when paid; receivables and payables
+   aging by days past due. Platform blocks: parts that stay open when their parent locks, model
+   aggregates one relation away, `records.recalculate`, find records by id, report dates relative
+   to the report's date; workflows see record versions. Hardening found on the way: every posting
+   workflow now refuses to run in the wrong state (a reversal of a draft would have posted a
+   lone mirror), clears drafts a failed run left, and a document can be linked from one entry
+   only. Proved by 17 acceptance tests (exact entries, balances, aging buckets, receivables equal
+   to the ledger) and the Chrome walkthrough (issue, pay, age).
+
+8. **Bank reconciliation and CSV import** (phase C): bank statements with opening and closing
+   balances and imported lines; Match by amount links each open statement line to the one unmatched
+   posted ledger line on that bank account with the same signed amount and a date within the
+   statement; a line with no match can be posted to an account chosen on it (bank charges,
+   interest), which writes and links its own entry; Mark reconciled is allowed only when every line
+   is matched and the opening balance plus the lines equals the closing balance, and then locks the
+   statement while its lines' matches stay editable. Platform blocks: `records.import` (rows of text
+   converted by the field types, every row checked first, then all saved in one transaction or
+   none), a `fail` workflow step with a readable message, model aggregates that test empty fields,
+   and an Import from CSV drawer on lists and on documents' lines (columns matched by heading, day-
+   or month-first dates, rows checked before import). Proved by 21 acceptance tests and the Chrome
+   walkthrough (statement imported from a CSV file, matched, charge posted, reconciled with a
+   difference of KES 0.00).
+
+9. **Year-end close and opening balances** (phase D): a Year-end close record per year (no
+   overlaps, at most 53 weeks). Close the year checks first (no drafts dated in the year, a retained
+   earnings account, a general journal, something to close), then moves the year to Closing (only
+   accountants can), writes one entry on the last day that brings every income and expense account
+   to zero against retained earnings (credit for a profit, debit for a loss), posts it and closes
+   the year. A closed year refuses postings. Reverse entry refuses closing entries; Reopen the year
+   (owners and admins) posts the mirror on the same date and reopens it. The profit and loss leaves
+   closing entries out, so a closed year still shows its result; the balance sheet and trial balance
+   include them. Setup adds Opening balance equity; opening balances are imported into an entry's
+   lines naming accounts by code or name. Platform blocks: a `recordGroups` workflow step (typed,
+   checked, never acts on a cut list), imports that name related records, related blocks that can
+   hide Add. Fixed on the way: a report link with dates opened on "This month". Proved by 29
+   acceptance tests (exact closing lines for a profit and a loss, figures before and after, every
+   refusal, roles, reopen and close again, opening balances) and the Chrome walkthrough (opening
+   balances imported by code, Close the year posts GJ-2025-0003, the closed year still shows its
+   KES 120,000 profit).
+
+Still to come in Accounting (D2): revaluation of foreign balances, dimensions.
+
+## Earlier session (2026-12-24, evening): restoring deleted records and keyset paging (WP-07)
 
 Spec: [docs/specs/WP-07-restore-and-paging.md](docs/specs/WP-07-restore-and-paging.md).
 

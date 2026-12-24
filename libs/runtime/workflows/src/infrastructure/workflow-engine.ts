@@ -8,6 +8,8 @@ import {
   APPROVAL_OUTPUT_TYPE,
   expressionModel,
   FORM_FIELD_ENGINE_TYPE,
+  groupsOutputType,
+  type GroupsStepShape,
   recordEngineType,
   workflowPropsSchema,
   type Actor,
@@ -709,8 +711,25 @@ function fieldsOf(components: ReadonlyMap<string, ResolvedComponent>, object: st
 
 /** Record JSON as formulas see it: values plus id. */
 function asVariable(r: unknown): Record<string, unknown> {
-  const rec = r as { id: string; values: Record<string, unknown> };
-  return { ...rec.values, id: rec.id };
+  const rec = r as { id: string; version?: number; values: Record<string, unknown> };
+  // Numbers are exact decimal text in formulas.
+  return { ...rec.values, id: rec.id, ...(rec.version !== undefined ? { version: String(rec.version) } : {}) };
+}
+
+/** One group as a workflow variable: group values by name, sums as exact decimals or money, count. */
+function groupVariable(
+  r: { keys: unknown[]; sums: Record<string, string | null>; currencies: Record<string, string | null>; count: number },
+  shape: GroupsStepShape,
+): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  shape.groupBy.forEach((g, i) => (out[g.as] = r.keys[i] ?? null));
+  for (const s of shape.sums) {
+    const amount = r.sums[s] ?? null;
+    const currency = r.currencies[s] ?? null;
+    out[s] = amount === null ? null : currency !== null ? { amount, currency } : amount;
+  }
+  out['count'] = String(r.count);
+  return out;
 }
 
 function stripVia(a: Actor): Actor {
@@ -893,6 +912,33 @@ class Execution {
         await this.done(path, out);
         return scope.with(step.id, { list: this.recordType(object ?? '') }, out);
       }
+      case 'recordGroups': {
+        const shape = st as unknown as GroupsStepShape & {
+          limit?: number;
+          filter?: { field: string; op: string; value?: WorkflowValue }[];
+        };
+        const typed = groupsOutputType((o) => fieldsOf(this.components, o), shape);
+        if (typed.type === undefined) throw new DomainError('VALIDATION_FAILED', `${path}: ${typed.problems.join('; ')}`);
+        const filter = await Promise.all(
+          (shape.filter ?? []).map(async (f) => ({ field: f.field, op: f.op, value: await this.resolve(f.value, scope) })),
+        );
+        const limit = shape.limit ?? MAX_ITEMS;
+        // One more than the limit is asked for, so a list that does not fit fails instead of being cut.
+        const page = (await this.exec('records.groups', {
+          object,
+          groupBy: shape.groupBy.map((g) => g.field),
+          sums: [...shape.sums],
+          filter,
+          limit: limit + 1,
+        })) as {
+          rows: { keys: unknown[]; sums: Record<string, string | null>; currencies: Record<string, string | null>; count: number }[];
+        };
+        if (page.rows.length > limit)
+          throw new DomainError('VALIDATION_FAILED', `${path}: more than ${limit} groups; narrow the filters or raise the limit`);
+        const out = page.rows.map((r) => groupVariable(r, shape));
+        await this.done(path, out);
+        return scope.with(step.id, typed.type, out);
+      }
       case 'command': {
         const out = await this.exec(st['command'] as string, await this.resolve(st['input'] as WorkflowValue, scope));
         await this.done(path, out ?? null);
@@ -936,6 +982,10 @@ class Execution {
           await this.steps(st['steps'] as WorkflowStep[], `${path}[${i}]/`, scope.with('item', itemType, item));
         if (entry?.status !== 'done') await this.done(path, { items: items.length });
         return scope;
+      }
+      case 'fail': {
+        const message = await this.resolve(st['message'] as WorkflowValue, scope);
+        throw new DomainError('VALIDATION_FAILED', typeof message === 'string' && message.trim() !== '' ? message : 'The workflow stopped');
       }
       case 'delay': {
         const now = this.w.now();
@@ -1108,6 +1158,8 @@ class Execution {
         return this.recordType(object ?? '');
       case 'recordFind':
         return { list: this.recordType(object ?? '') };
+      case 'recordGroups':
+        return groupsOutputType((o) => fieldsOf(this.components, o), st as unknown as GroupsStepShape).type;
       case 'approval':
         return APPROVAL_OUTPUT_TYPE;
       case 'form': {

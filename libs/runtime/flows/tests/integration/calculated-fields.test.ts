@@ -46,7 +46,13 @@ const components = new Map<string, ResolvedComponent>([
     on: 'save',
     elements: [
       { id: 'a', kind: 'input', name: 'amount', type: 'money' },
-      { id: 'c', kind: 'check', name: 'cap', formula: 'ISBLANK(amount) OR amount <= MONEY(100000, CURRENCY(amount))', message: 'A line is at most 100,000' },
+      {
+        id: 'c',
+        kind: 'check',
+        name: 'cap',
+        formula: 'ISBLANK(amount) OR amount <= MONEY(100000, CURRENCY(amount))',
+        message: 'A line is at most 100,000',
+      },
     ],
   }),
   component('model:test.docTotal', 'model', {
@@ -111,7 +117,11 @@ describe('calculated fields', () => {
       total: kes('59.97'),
       lines: '2',
     });
-    expect(rules.calculate(D, docFields, { title: 'INV-1' }, { sumOfLines: null, lineCount: 0 })).toEqual({ title: 'INV-1', total: null, lines: '0' });
+    expect(rules.calculate(D, docFields, { title: 'INV-1' }, { sumOfLines: null, lineCount: 0 })).toEqual({
+      title: 'INV-1',
+      total: null,
+      lines: '0',
+    });
   });
 
   it('report a calculation that gives a fraction for a whole-number field', () => {

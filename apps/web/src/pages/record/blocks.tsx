@@ -1,6 +1,6 @@
 import { Button, Textarea, cn, formatMoney, useToast } from '@ew/ui/components';
 import type { LayoutElement } from '@ew/shared/contracts';
-import { ArrowRight, Check, CircleDot, MessageSquare, Pencil, Plus, Sparkles, Trash2, X } from 'lucide-react';
+import { ArrowRight, Check, CircleDot, MessageSquare, Pencil, Plus, Sparkles, Trash2, Upload, X } from 'lucide-react';
 import { useState, type ReactElement, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { describeError } from '../../api/client';
@@ -9,6 +9,7 @@ import { BLOCK_LABEL, pictureKind } from '../../domain/layout';
 import type { FieldInfo } from '../../domain/metadata';
 import { useRecordRights } from './use-record';
 import { asText, displayValue, fromDraft, sumAmounts, toDraft, type Draft, type RecordJson } from '../../domain/values';
+import { ImportSheet } from '../../views/import-sheet';
 import { LinkChip, OptionPill, RecordAvatar } from '../../views/option-mark';
 import { FieldInput } from '../field-input';
 import { recordTitle, useRelationTitles } from '../records';
@@ -150,7 +151,7 @@ function Related({ element, record }: { element: LayoutElement; record: RecordJs
   if (!o || !via) return null;
   const rows = list.data?.records ?? [];
   const money = columns.filter((f) => f.props.type === 'money');
-  const canCreate = access.canCreate.includes(other);
+  const canCreate = element.add !== false && access.canCreate.includes(other);
   return (
     <BlockFrame
       title={element.label ?? o.props.labelPlural}
@@ -246,12 +247,40 @@ function linesObject(meta: ReturnType<typeof useWorkspace>['meta'], objectKey: s
 
 /** A document's lines, editable in place: click a line to change it, add a line at the end. */
 function LinesBlock({ element, record }: { element: LayoutElement; record: RecordJson }): ReactElement | null {
-  const { meta } = useWorkspace();
+  const { meta, access } = useWorkspace();
+  const rights = useRecordRights();
+  const [importing, setImporting] = useState(false);
   const kid = linesObject(meta, record.object, element);
   if (!kid) return null;
+  // Lines can come from a file too (a bank statement), into a document that is still open.
+  const canImport = access.canCreate.includes(kid.object.props.key) && rights.update;
   return (
-    <BlockFrame title={element.label ?? kid.object.props.labelPlural}>
+    <BlockFrame
+      title={element.label ?? kid.object.props.labelPlural}
+      action={
+        canImport ? (
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => {
+              setImporting(true);
+            }}
+          >
+            <Upload aria-hidden />
+            Import lines
+          </Button>
+        ) : undefined
+      }
+    >
       <LinesTable object={kid.object.props.key} via={kid.via.props.key} record={record} columns={element.columns} totals={element.totals} />
+      {canImport ? (
+        <ImportSheet
+          object={kid.object.props.key}
+          fixed={{ [kid.via.props.key]: record.id }}
+          open={importing}
+          onOpenChange={setImporting}
+        />
+      ) : null}
     </BlockFrame>
   );
 }
@@ -530,11 +559,14 @@ function DocumentBlock({ element, record }: { element: LayoutElement; record: Re
   const header = (element.fields ?? []).map((k) => meta.field(record.object, k)).filter((f): f is FieldInfo => f !== undefined);
   const titles = useRelationTitles(header, [record.values]);
   const kid = linesObject(meta, record.object, element);
+  // The block's own columns (what the other side reads), else every field of the lines.
   const lineCols = kid
-    ? meta
-        .fields(kid.object.props.key)
-        .filter((f) => f.props.key !== kid.via.props.key && f.props.type !== 'json')
-        .map((f) => f.props.key)
+    ? element.columns !== undefined
+      ? element.columns.filter((k) => meta.field(kid.object.props.key, k) !== undefined)
+      : meta
+          .fields(kid.object.props.key)
+          .filter((f) => f.props.key !== kid.via.props.key && f.props.type !== 'json' && f.props.hidden !== true)
+          .map((f) => f.props.key)
     : [];
   const party = header.find((f) => f.props.type === 'relation');
   const rest = header.filter((f) => f !== party);

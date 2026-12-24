@@ -225,8 +225,75 @@ export class FakeApi {
       case 'roles.list':
       case 'connections.list':
         return [];
-      case 'metadata.apply':
-        return { version: this.metadata.version + 1, report: { ok: true, issues: [] } };
+      case 'metadata.apply': {
+        // Module operations change the installed list, as the pipeline would.
+        const ops = (i['changeSet'] as { ops?: { op: string; module?: string; version?: string }[] } | undefined)?.ops ?? [];
+        let modules = [...this.metadata.modules];
+        for (const o of ops) {
+          if (o.op === 'installModule' || o.op === 'upgradeModule')
+            modules = [...modules.filter((m) => m.key !== o.module), { key: String(o.module), version: String(o.version) }];
+          if (o.op === 'uninstallModule') modules = modules.filter((m) => m.key !== o.module);
+        }
+        this.metadata = { ...this.metadata, version: this.metadata.version + 1, modules };
+        return { version: this.metadata.version, report: { ok: true, issues: [] } };
+      }
+      case 'records.import': {
+        const rows = (i['rows'] as Record<string, unknown>[] | undefined) ?? [];
+        const bad = rows.findIndex((r) => r['name'] === '');
+        if (bad >= 0) return { ok: false, rows: rows.length, errors: [{ row: bad + 1, message: 'Name is needed' }] };
+        if (i['check'] === true) return { ok: true, rows: rows.length, errors: [] };
+        return { ok: true, rows: rows.length, created: rows.length, errors: [] };
+      }
+      case 'reports.run':
+        return {
+          report: i['report'],
+          name: 'Profit and loss',
+          period: 'range',
+          current: { from: i['from'], to: i['to'] },
+          previous: { from: '2026-10-31', to: '2026-11-30' },
+          currency: 'KES',
+          columns: [
+            { id: 'current', label: 'This period' },
+            { id: 'previous', label: 'Previous period' },
+          ],
+          rows: [
+            {
+              id: 'revenue',
+              kind: 'section',
+              label: 'Revenue',
+              cells: { current: '12935', previous: null },
+              lines: [
+                { key: 'a1', label: '4000 Sales', cells: { current: '12935', previous: null }, record: { object: 'crm.deal', id: 'a1' } },
+              ],
+            },
+            { id: 'net', kind: 'total', label: 'Net profit', cells: { current: '-38465', previous: null }, lines: [] },
+          ],
+        };
+      case 'modules.available':
+        return {
+          modules: [
+            {
+              key: 'accounting',
+              name: 'Accounting',
+              description: 'Double-entry bookkeeping.',
+              tier: 'official',
+              publisher: 'EpochWeave',
+              latest: '0.2.0',
+              versions: ['0.2.0', '0.1.0'],
+              requires: {},
+            },
+            {
+              key: 'crm',
+              name: 'CRM',
+              description: 'Deals and stages.',
+              tier: 'official',
+              publisher: 'EpochWeave',
+              latest: '1.0.0',
+              versions: ['1.0.0'],
+              requires: {},
+            },
+          ],
+        };
       default:
         return json(400, { code: 'UNKNOWN_COMMAND', message: name });
     }

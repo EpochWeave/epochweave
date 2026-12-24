@@ -6,6 +6,7 @@ import { useWorkspace } from '../../app/workspace';
 import { AiSettingsPage } from './ai';
 import { Connections } from './connections';
 import { GeneralSettings } from './general';
+import { Modules } from './modules';
 import { Agents, Members } from './people';
 import { Roles } from './roles';
 
@@ -18,6 +19,7 @@ export function Settings(): ReactElement {
     { key: 'members', label: 'Members', page: <Members /> },
     { key: 'roles', label: 'Roles', page: <Roles /> },
     { key: 'agents', label: 'Agents', page: <Agents /> },
+    { key: 'modules', label: 'Modules', page: <Modules /> },
     ...(can('manageConnections')
       ? [
           { key: 'connections', label: 'Connections', page: <Connections /> },

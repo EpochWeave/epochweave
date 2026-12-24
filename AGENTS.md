@@ -37,8 +37,8 @@ libs/ui/ tokens components views editors
 libs/sdk/ public module SDK (@ew/sdk) and module test harness (@ew/sdk/testing)
 libs/contracts/ types shared by modules and platform, one package per contract (@ew/contracts/<name>)
 libs/shared/ contracts (platform schemas) utils test-kit
-modules/ development registry for TEST FIXTURES only (fixture-calc, fixture-calc-extension).
-Product modules are not built in this repository: they are marketplace packages.
+modules/ development registry: product modules built as real modules (accounting) and test
+fixtures (fixture-*). See docs/adr/0020-product-modules-in-the-repository.md.
 templates/ evals/ infra/ tools/generators/ docs/ specs/
 
 Import paths: `@ew/<scope>/<name>` (see tsconfig.base.json). Nx project names: `<scope>-<name>`.
@@ -76,8 +76,13 @@ Dependency rules are enforced by @nx/enforce-module-boundaries (eslint.config.mj
   the signed marketplace registry.
 - Test modules through the real install path: `createTestWorkspace({ install: ['fixture-calc-extension'] })`
   from @ew/sdk/testing. Never import another module's source.
-- Do not build product modules (payroll, stock, billing, country packs) in this repository. Build
-  the blocks they are made from. A module here exists only as a test fixture.
+- Product modules may live in this repository (owner's decision, 2026-12-24, ADR 0020), built
+  exactly like any module: create with `pnpm nx g @ew/tools:module`, imports only from sdk,
+  contracts and shared, installed per workspace through the change pipeline, tested through the
+  install path, with a spec in docs/specs/ that records the research behind it. Their rules are
+  data. When a module needs something the platform lacks, add a generic block (spec, tests, ADR);
+  never put the module's concepts in the engine or platform. Fixture modules keep the `fixture-`
+  prefix and stay test-only.
 - Extension packs (country, industry or partner rules) are data-only modules that patch another
   module's calculation models element by element.
 

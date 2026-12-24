@@ -45,6 +45,81 @@ export interface ListQuery {
   readonly restrict?: { readonly ownedBy?: string; readonly ids: readonly string[] };
 }
 
+/** A number or money total over records, as `aggregate` returns it. */
+export type AggregateValue = number | string | { amount: string; currency: string } | null;
+export interface AggregateQuery {
+  readonly measure: 'count' | 'sum';
+  readonly field?: string;
+  readonly filter: ListQuery['filter'];
+  readonly exclude?: string;
+}
+
+/** Reads made inside a write's transaction, after its row locks (a transition re-checking its guard). */
+export interface TxReader {
+  aggregate(m: ObjectModel, a: AggregateQuery): Promise<AggregateValue>;
+  groups(m: ObjectModel, q: GroupQuery): Promise<GroupRow[]>;
+}
+
+/**
+ * Checks and numbers that must happen inside a write's own transaction (ADR 0021):
+ * - parents: the record is part of these; each is read under a share lock and the write is refused
+ *   when its `field` holds one of `blocked` (a locked state);
+ * - verify: runs after the record's row lock, before the write, and throws to refuse it;
+ * - sequences: fields given the next number of a gap-free counter.
+ */
+export interface WriteGuards {
+  readonly parents?: readonly {
+    readonly model: ObjectModel;
+    readonly id: string;
+    readonly field: string;
+    readonly blocked: readonly string[];
+    readonly message: string;
+  }[];
+  readonly verify?: (tx: TxReader) => Promise<void>;
+  readonly sequences?: readonly {
+    readonly field: string;
+    /** Counter name: the field's component id. */
+    readonly counter: string;
+    /** The pattern rendered without its number: one counter per prefix. */
+    readonly prefix: string;
+    readonly render: (n: number) => string;
+  }[];
+}
+
+/**
+ * A field of the queried object, or of the record one of its relations points to ("entry.date":
+ * through the relation `entry`, the field `date` of its target). One level deep.
+ */
+export interface FieldPath {
+  readonly field: string;
+  readonly via?: { readonly relation: string; readonly model: ObjectModel };
+}
+
+/**
+ * Totals of an object's records, grouped (report queries). Filters may use fields of related records;
+ * a related record the caller may not read takes its row out, so totals reveal nothing more than the
+ * person could open.
+ */
+export interface GroupQuery {
+  readonly groupBy: readonly FieldPath[];
+  readonly sums: readonly { readonly name: string; readonly field: string }[];
+  readonly filter: readonly (FieldPath & { readonly op: FilterOp; readonly value?: unknown })[];
+  readonly restrict?: ListQuery['restrict'];
+  /** Read restrictions on related objects, by relation field. */
+  readonly relatedRestrict?: Readonly<Record<string, NonNullable<ListQuery['restrict']>>>;
+  readonly limit?: number;
+  /** Leave out one record (the one a rule checks). */
+  readonly exclude?: string;
+}
+
+export interface GroupRow {
+  readonly keys: readonly unknown[];
+  /** Exact sums as decimal text (null over nothing), with the currency of money sums. */
+  readonly sums: Readonly<Record<string, string | null>>;
+  readonly currencies: Readonly<Record<string, string | null>>;
+  readonly count: number;
+}
+
 /**
  * Records of metadata-defined objects. Every operation runs in one transaction as the runtime role
  * with the tenant set (row-level security), writes the audit trail, and appends an event to the
@@ -71,6 +146,33 @@ export class RecordRepository {
       updatedBy: row['updated_by'] as Actor,
       values: decodeValues(m.fields, m.table.columns, row),
     };
+  }
+
+  /** Run a write's guards on its connection; returns the numbers given to sequence fields. */
+  private async guard(c: PoolClient, ctx: RecordContext, g: WriteGuards | undefined): Promise<Record<string, string>> {
+    if (!g) return {};
+    for (const p of g.parents ?? []) {
+      const col = p.model.table.columns.find((x) => x.field === p.field);
+      if (!col) continue;
+      const row = (
+        await c.query<{ s: unknown }>(
+          `SELECT ${ident(col.column)} AS s FROM ${this.table(ctx, p.model)} WHERE id = $1 AND deleted_at IS NULL FOR SHARE`,
+          [p.id],
+        )
+      ).rows[0];
+      if (row && typeof row.s === 'string' && p.blocked.includes(row.s)) throw new DomainError('CONFLICT', p.message, { parent: p.id });
+    }
+    if (g.verify) await g.verify({ aggregate: (m, a) => this.aggregateOn(c, ctx, m, a), groups: (m, q) => this.groupsOn(c, ctx, m, q) });
+    const numbers: Record<string, string> = {};
+    for (const q of g.sequences ?? []) {
+      const r = await c.query<{ last: string }>(
+        `INSERT INTO ew.sequences (tenant_id, field, prefix, last) VALUES ($1, $2, $3, 1)
+         ON CONFLICT (tenant_id, field, prefix) DO UPDATE SET last = ew.sequences.last + 1 RETURNING last`,
+        [ctx.tenantId, q.counter, q.prefix],
+      );
+      numbers[q.field] = q.render(Number(r.rows[0]?.last ?? 1));
+    }
+    return numbers;
   }
 
   private async trail(
@@ -136,22 +238,62 @@ export class RecordRepository {
     ctx: RecordContext,
     m: ObjectModel,
     input: Record<string, unknown>,
-    opts: { readonly id?: string } = {},
+    opts: { readonly id?: string; readonly guards?: WriteGuards } = {},
   ): Promise<RecordJson> {
-    const cols = encodeValues(m.fields, m.table.columns, input, false);
+    // Values are checked before the transaction; numbers are added inside it.
+    encodeValues(m.fields, m.table.columns, input, false);
     const id = opts.id ?? uuidv7();
-    const names = Object.keys(cols);
     const actor = JSON.stringify(ctx.actor);
-    const params: unknown[] = [id, ctx.tenantId, actor, actor, ...names.map((n) => cols[n])];
-    const sql = `INSERT INTO ${this.table(ctx, m)} (id, tenant_id, created_by, updated_by${names.map((n) => `, ${ident(n)}`).join('')})
-      VALUES ($1, $2, $3, $4${names.map((_, i) => `, $${i + 5}`).join('')}) RETURNING *`;
     return this.db
       .withTenant(ctx.tenantId, async (c) => {
+        const numbers = await this.guard(c, ctx, opts.guards);
+        const cols = encodeValues(m.fields, m.table.columns, { ...input, ...numbers }, false);
+        const names = Object.keys(cols);
+        const params: unknown[] = [id, ctx.tenantId, actor, actor, ...names.map((n) => cols[n])];
+        const sql = `INSERT INTO ${this.table(ctx, m)} (id, tenant_id, created_by, updated_by${names.map((n) => `, ${ident(n)}`).join('')})
+          VALUES ($1, $2, $3, $4${names.map((_, i) => `, $${i + 5}`).join('')}) RETURNING *`;
         const row = (await c.query<Record<string, unknown>>(sql, params)).rows[0];
         if (!row) throw new DomainError('INTERNAL', 'insert returned no row');
         const rec = this.toJson(m, row);
         await this.trail(c, ctx, m, 'create', id, null, rec);
         return rec;
+      })
+      .catch((e: unknown) => this.mapDbError(e));
+  }
+
+  /**
+   * Create many records in one transaction (an import): all of them, with their audit entries and
+   * events, or none. Each row may carry its own guards (parent locks, numbers).
+   */
+  async createMany(
+    ctx: RecordContext,
+    m: ObjectModel,
+    rows: readonly { readonly values: Record<string, unknown>; readonly guards?: WriteGuards }[],
+  ): Promise<RecordJson[]> {
+    if (rows.length > 5000) throw new DomainError('VALIDATION_FAILED', 'Import at most 5,000 records at a time');
+    for (const r of rows) encodeValues(m.fields, m.table.columns, r.values, false);
+    const actor = JSON.stringify(ctx.actor);
+    return this.db
+      .withTenant(ctx.tenantId, async (c) => {
+        const out: RecordJson[] = [];
+        for (const r of rows) {
+          const numbers = await this.guard(c, ctx, r.guards);
+          const cols = encodeValues(m.fields, m.table.columns, { ...r.values, ...numbers }, false);
+          const names = Object.keys(cols);
+          const id = uuidv7();
+          const row = (
+            await c.query<Record<string, unknown>>(
+              `INSERT INTO ${this.table(ctx, m)} (id, tenant_id, created_by, updated_by${names.map((n) => `, ${ident(n)}`).join('')})
+               VALUES ($1, $2, $3, $4${names.map((_, i) => `, $${i + 5}`).join('')}) RETURNING *`,
+              [id, ctx.tenantId, actor, actor, ...names.map((n) => cols[n])],
+            )
+          ).rows[0];
+          if (!row) throw new DomainError('INTERNAL', 'insert returned no row');
+          const rec = this.toJson(m, row);
+          await this.trail(c, ctx, m, 'create', id, null, rec);
+          out.push(rec);
+        }
+        return out;
       })
       .catch((e: unknown) => this.mapDbError(e));
   }
@@ -170,6 +312,7 @@ export class RecordRepository {
     id: string,
     expectedVersion: number,
     input: Record<string, unknown>,
+    guards?: WriteGuards,
   ): Promise<RecordJson> {
     const cols = encodeValues(m.fields, m.table.columns, input, true);
     const names = Object.keys(cols);
@@ -190,6 +333,7 @@ export class RecordRepository {
             },
           );
         }
+        await this.guard(c, ctx, guards);
         const sets = names.map((n, i) => `${ident(n)} = $${i + 3}`);
         const row = (
           await c.query<Record<string, unknown>>(
@@ -217,6 +361,7 @@ export class RecordRepository {
     id: string,
     expectedVersion: number,
     move: { readonly field: string; readonly event: string; readonly from: string; readonly to: string },
+    guards?: WriteGuards,
   ): Promise<RecordJson> {
     const col = m.table.columns.find((c) => c.field === move.field);
     if (!col) throw new DomainError('VALIDATION_FAILED', `${m.object.key} has no field "${move.field}"`);
@@ -229,10 +374,15 @@ export class RecordRepository {
         throw new DomainError('VERSION_CONFLICT', `${m.object.labelSingular} was changed by someone else; reload and try again`, {
           current: Number(beforeRow['version']),
         });
+      // Under the row lock: the guard is checked again against committed data, numbers are given.
+      const numbers = encodeValues(m.fields, m.table.columns, await this.guard(c, ctx, guards), true);
+      const extra = Object.keys(numbers);
       const row = (
         await c.query<Record<string, unknown>>(
-          `UPDATE ${this.table(ctx, m)} SET version = version + 1, updated_at = now(), updated_by = $2, ${ident(col.column)} = $3 WHERE id = $1 RETURNING *`,
-          [id, JSON.stringify(ctx.actor), move.to],
+          `UPDATE ${this.table(ctx, m)} SET version = version + 1, updated_at = now(), updated_by = $2, ${ident(col.column)} = $3${extra
+            .map((n, i) => `, ${ident(n)} = $${i + 4}`)
+            .join('')} WHERE id = $1 RETURNING *`,
+          [id, JSON.stringify(ctx.actor), move.to, ...extra.map((n) => numbers[n])],
         )
       ).rows[0];
       if (!row) throw new DomainError('INTERNAL', 'update returned no row');
@@ -243,7 +393,7 @@ export class RecordRepository {
   }
 
   /** Soft delete: the row stays for audit and restore; it disappears from reads. */
-  async delete(ctx: RecordContext, m: ObjectModel, id: string, expectedVersion: number): Promise<void> {
+  async delete(ctx: RecordContext, m: ObjectModel, id: string, expectedVersion: number, guards?: WriteGuards): Promise<void> {
     await this.db.withTenant(ctx.tenantId, async (c) => {
       const beforeRow = (
         await c.query<Record<string, unknown>>(`SELECT * FROM ${this.table(ctx, m)} WHERE id = $1 AND deleted_at IS NULL FOR UPDATE`, [id])
@@ -251,6 +401,7 @@ export class RecordRepository {
       if (!beforeRow) throw new DomainError('NOT_FOUND', `${m.object.labelSingular} ${id} does not exist`);
       if (Number(beforeRow['version']) !== expectedVersion)
         throw new DomainError('VERSION_CONFLICT', `${m.object.labelSingular} was changed by someone else; reload and try again`);
+      await this.guard(c, ctx, guards);
       await c.query(`UPDATE ${this.table(ctx, m)} SET deleted_at = now(), version = version + 1, updated_by = $2 WHERE id = $1`, [
         id,
         JSON.stringify(ctx.actor),
@@ -264,7 +415,7 @@ export class RecordRepository {
    * `record.restored` event. `expectedVersion` is the deleted record's version. A unique value
    * another live record took meanwhile is refused, naming the field, and nothing changes.
    */
-  async restore(ctx: RecordContext, m: ObjectModel, id: string, expectedVersion: number): Promise<RecordJson> {
+  async restore(ctx: RecordContext, m: ObjectModel, id: string, expectedVersion: number, guards?: WriteGuards): Promise<RecordJson> {
     const table = this.table(ctx, m);
     try {
       return await this.db.withTenant(ctx.tenantId, async (c) => {
@@ -274,6 +425,7 @@ export class RecordRepository {
         if (!row) throw new DomainError('NOT_FOUND', `No deleted ${m.object.labelSingular.toLowerCase()} ${id}`);
         if (Number(row['version']) !== expectedVersion)
           throw new DomainError('VERSION_CONFLICT', `${m.object.labelSingular} was changed by someone else; reload and try again`);
+        await this.guard(c, ctx, guards);
         for (const col of m.table.columns.filter((x) => x.unique)) {
           const value = row[col.column];
           if (value === null || value === undefined) continue;
@@ -347,9 +499,19 @@ export class RecordRepository {
   }
 
   /** SQL conditions for a query: filters, search and the caller's read restriction. */
-  private conditions(m: ObjectModel, q: Pick<ListQuery, 'filter' | 'search' | 'restrict'>, params: unknown[], deleted = false): string[] {
-    const where: string[] = [deleted ? 'deleted_at IS NOT NULL' : 'deleted_at IS NULL'];
+  private conditions(
+    m: ObjectModel,
+    q: Pick<ListQuery, 'filter' | 'search' | 'restrict'>,
+    params: unknown[],
+    deleted = false,
+    // A table alias, when the object is one table of a join (report queries).
+    alias?: string,
+  ): string[] {
+    const p = alias !== undefined ? `${alias}.` : '';
+    const where: string[] = [deleted ? `${p}deleted_at IS NOT NULL` : `${p}deleted_at IS NULL`];
     const col = (field: string): { column: string; type: string } => {
+      // Every record can be found by its id.
+      if (field === 'id' && !m.fields.some((x) => x.key === 'id')) return { column: 'id', type: 'uuid' };
       const f = m.fields.find((x) => x.key === field);
       const c = m.table.columns.find((x) => x.field === field);
       if (!f || !c) throw new DomainError('VALIDATION_FAILED', `${m.object.key} has no field "${field}"`);
@@ -358,7 +520,8 @@ export class RecordRepository {
     const like = (v: unknown): string => `%${String(v).replace(/[\\%_]/g, (x) => `\\${x}`)}%`;
     for (const fl of q.filter ?? []) {
       const { column, type } = col(fl.field);
-      const c = ident(column);
+      // An id compares as text, so a malformed one matches nothing instead of failing.
+      const c = type === 'uuid' ? `${p}id::text` : `${p}${ident(column)}`;
       if (fl.op === 'isNull') {
         where.push(`${c} IS ${fl.value === false ? 'NOT ' : ''}NULL`);
         continue;
@@ -390,7 +553,7 @@ export class RecordRepository {
     }
     const words = (q.search ?? '').trim().split(/\s+/).filter(Boolean).slice(0, 8);
     if (words.length > 0) {
-      const columns = m.fields.filter((f) => SEARCHABLE.has(f.type)).map((f) => ident(col(f.key).column));
+      const columns = m.fields.filter((f) => SEARCHABLE.has(f.type)).map((f) => `${p}${ident(col(f.key).column)}`);
       if (columns.length === 0) where.push('false');
       for (const w of words) {
         params.push(like(w));
@@ -402,13 +565,13 @@ export class RecordRepository {
       if (q.restrict.ownedBy !== undefined) {
         params.push(q.restrict.ownedBy);
         any.push(
-          `(created_by->>'type' = 'user' AND created_by->>'id' = $${params.length})`,
-          `(created_by->>'type' = 'agent' AND created_by->>'onBehalfOf' = $${params.length})`,
+          `(${p}created_by->>'type' = 'user' AND ${p}created_by->>'id' = $${params.length})`,
+          `(${p}created_by->>'type' = 'agent' AND ${p}created_by->>'onBehalfOf' = $${params.length})`,
         );
       }
       if (q.restrict.ids.length > 0) {
         params.push(q.restrict.ids);
-        any.push(`id = ANY($${params.length}::uuid[])`);
+        any.push(`${p}id = ANY($${params.length}::uuid[])`);
       }
       where.push(any.length > 0 ? `(${any.join(' OR ')})` : 'false');
     }
@@ -425,11 +588,124 @@ export class RecordRepository {
    * caller decides what to reveal. A sum over no records is null; money in several currencies is
    * refused rather than added up.
    */
-  async aggregate(
-    ctx: RecordContext,
-    m: ObjectModel,
-    a: { readonly measure: 'count' | 'sum'; readonly field?: string; readonly filter: ListQuery['filter']; readonly exclude?: string },
-  ): Promise<number | string | { amount: string; currency: string } | null> {
+  async aggregate(ctx: RecordContext, m: ObjectModel, a: AggregateQuery): Promise<AggregateValue> {
+    return this.db.withTenant(ctx.tenantId, (c) => this.aggregateOn(c, ctx, m, a));
+  }
+
+  /**
+   * Grouped totals in one statement: the object joined to the records its relations point to (one
+   * level), filtered, restricted to what the caller may read, grouped by up to three fields. Sums
+   * stay exact; money in several currencies within one group is refused rather than added up.
+   */
+  async groups(ctx: RecordContext, m: ObjectModel, q: GroupQuery): Promise<GroupRow[]> {
+    return this.db.withTenant(ctx.tenantId, (c) => this.groupsOn(c, ctx, m, q));
+  }
+
+  private async groupsOn(c: PoolClient, ctx: RecordContext, m: ObjectModel, q: GroupQuery): Promise<GroupRow[]> {
+    if (q.groupBy.length > 3) throw new DomainError('VALIDATION_FAILED', 'Group by at most three fields');
+    const params: unknown[] = [];
+    const joins = new Map<string, { alias: string; model: ObjectModel }>();
+    const join = (path: FieldPath): string => {
+      if (!path.via) return 'b';
+      const found = joins.get(path.via.relation);
+      if (found) return found.alias;
+      const rel = m.fields.find((f) => f.key === path.via?.relation);
+      if (rel?.type !== 'relation' || rel.target !== path.via.model.object.key)
+        throw new DomainError(
+          'VALIDATION_FAILED',
+          `${m.object.key} has no relation "${path.via.relation}" to ${path.via.model.object.key}`,
+        );
+      const alias = `j${joins.size}`;
+      joins.set(path.via.relation, { alias, model: path.via.model });
+      return alias;
+    };
+    const column = (path: FieldPath): { sql: string; type: string } => {
+      const model = path.via?.model ?? m;
+      const f = model.fields.find((x) => x.key === path.field);
+      const c = model.table.columns.find((x) => x.field === path.field);
+      if (!f || !c) throw new DomainError('VALIDATION_FAILED', `${model.object.key} has no field "${path.field}"`);
+      if (f.type === 'multiSelect' || f.type === 'json') throw new DomainError('VALIDATION_FAILED', `${f.label} cannot be grouped`);
+      return { sql: `${join(path)}.${ident(c.column)}`, type: f.type };
+    };
+    const keys = q.groupBy.map((g) => column(g).sql);
+    for (const g of q.filter) join(g);
+    const where = this.conditions(
+      m,
+      { filter: q.filter.filter((x) => !x.via), ...(q.restrict ? { restrict: q.restrict } : {}) },
+      params,
+      false,
+      'b',
+    );
+    if (q.exclude !== undefined) {
+      params.push(q.exclude);
+      where.push(`b.id <> $${params.length}::uuid`);
+    }
+    const on: string[] = [];
+    for (const [relation, j] of joins) {
+      const relCol = m.table.columns.find((x) => x.field === relation);
+      if (!relCol) throw new DomainError('VALIDATION_FAILED', `${m.object.key} has no field "${relation}"`);
+      const restrict = q.relatedRestrict?.[relation];
+      const conds = this.conditions(
+        j.model,
+        { filter: q.filter.filter((x) => x.via?.relation === relation), ...(restrict ? { restrict } : {}) },
+        params,
+        false,
+        j.alias,
+      );
+      // A filter or restriction on the related record makes it required (an inner join).
+      const inner = conds.length > 1;
+      on.push(
+        `${inner ? 'JOIN' : 'LEFT JOIN'} ${this.table(ctx, j.model)} ${j.alias} ON ${j.alias}.id = b.${ident(relCol.column)} AND ${conds.join(' AND ')}`,
+      );
+    }
+    const sums = q.sums.map((x) => {
+      const f = m.fields.find((y) => y.key === x.field);
+      const c = m.table.columns.find((y) => y.field === x.field);
+      if (!f || !c || !['integer', 'decimal', 'money'].includes(f.type))
+        throw new DomainError('VALIDATION_FAILED', `${m.object.key} has no number or money field "${x.field}" to add up`);
+      const amount = `b.${ident(c.column)}`;
+      const currency = f.type === 'money' ? `b.${ident(`${c.column}_currency`)}` : undefined;
+      return { name: x.name, label: f.label, amount, currency };
+    });
+    const select = [
+      ...keys.map((k, i) => `${k} AS k${i}`),
+      ...sums.flatMap((x, i) => [
+        `sum(${x.amount})::text AS s${i}`,
+        ...(x.currency !== undefined ? [`count(DISTINCT ${x.currency}) AS n${i}`, `min(${x.currency}) AS c${i}`] : []),
+      ]),
+      'count(*) AS n',
+    ];
+    const limit = Math.min(q.limit ?? 1000, 5000);
+    const sql = `SELECT ${select.join(', ')} FROM ${this.table(ctx, m)} b ${on.join(' ')} WHERE ${where.join(' AND ')}${
+      keys.length > 0 ? ` GROUP BY ${keys.join(', ')} ORDER BY ${keys.map((k) => `${k} NULLS LAST`).join(', ')}` : ''
+    } LIMIT ${String(limit + 1)}`;
+    {
+      const rows = (await c.query<Record<string, unknown>>(sql, params)).rows;
+      if (rows.length > limit) throw new DomainError('VALIDATION_FAILED', `More than ${String(limit)} groups; narrow the report`);
+      return rows.map((r) => {
+        const out: Record<string, string | null> = {};
+        const currencies: Record<string, string | null> = {};
+        sums.forEach((x, i) => {
+          if (x.currency !== undefined && Number(r[`n${i}`]) > 1)
+            throw new DomainError('VALIDATION_FAILED', `${x.label} is in several currencies, so it cannot be added up`);
+          const v = r[`s${i}`];
+          out[x.name] = typeof v === 'string' ? v : null;
+          currencies[x.name] = x.currency !== undefined ? ((r[`c${i}`] as string | null) ?? null) : null;
+        });
+        return {
+          keys: keys.map((_, i) => {
+            const v = r[`k${i}`];
+            return v instanceof Date ? v.toISOString() : (v ?? null);
+          }),
+          sums: out,
+          currencies,
+          count: Number(r['n']),
+        };
+      });
+    }
+  }
+
+  private async aggregateOn(c: PoolClient, ctx: RecordContext, m: ObjectModel, a: AggregateQuery): Promise<AggregateValue> {
     const params: unknown[] = [];
     const where = this.conditions(m, { filter: a.filter ?? [] }, params);
     if (a.exclude !== undefined) {
@@ -437,34 +713,28 @@ export class RecordRepository {
       where.push(`id <> $${params.length}::uuid`);
     }
     const table = this.table(ctx, m);
-    if (a.measure === 'count')
-      return this.db.withTenant(ctx.tenantId, async (c) => {
-        const r = await c.query<{ n: string }>(`SELECT count(*) AS n FROM ${table} WHERE ${where.join(' AND ')}`, params);
-        return Number(r.rows[0]?.n ?? 0);
-      });
+    if (a.measure === 'count') {
+      const r = await c.query<{ n: string }>(`SELECT count(*) AS n FROM ${table} WHERE ${where.join(' AND ')}`, params);
+      return Number(r.rows[0]?.n ?? 0);
+    }
     const f = m.fields.find((x) => x.key === a.field);
     const col = m.table.columns.find((x) => x.field === a.field);
     if (!f || !col || !['integer', 'decimal', 'money'].includes(f.type))
       throw new DomainError('VALIDATION_FAILED', `${m.object.key} has no number or money field "${String(a.field)}" to add up`);
     const amount = ident(col.column);
     const currency = ident(`${col.column}_currency`);
-    return this.db.withTenant(ctx.tenantId, async (c) => {
-      if (f.type !== 'money') {
-        const r = await c.query<{ s: string | null }>(
-          `SELECT sum(${amount})::text AS s FROM ${table} WHERE ${where.join(' AND ')}`,
-          params,
-        );
-        return r.rows[0]?.s ?? null;
-      }
-      const r = await c.query<{ s: string | null; n: string; cur: string | null }>(
-        `SELECT sum(${amount})::text AS s, count(DISTINCT ${currency}) AS n, min(${currency}) AS cur FROM ${table} WHERE ${where.join(' AND ')}`,
-        params,
-      );
-      const row = r.rows[0];
-      if (!row?.s || row.cur === null) return null;
-      if (Number(row.n) > 1) throw new DomainError('VALIDATION_FAILED', `${f.label} is in several currencies, so it cannot be added up`);
-      return { amount: row.s, currency: row.cur };
-    });
+    if (f.type !== 'money') {
+      const r = await c.query<{ s: string | null }>(`SELECT sum(${amount})::text AS s FROM ${table} WHERE ${where.join(' AND ')}`, params);
+      return r.rows[0]?.s ?? null;
+    }
+    const r = await c.query<{ s: string | null; n: string; cur: string | null }>(
+      `SELECT sum(${amount})::text AS s, count(DISTINCT ${currency}) AS n, min(${currency}) AS cur FROM ${table} WHERE ${where.join(' AND ')}`,
+      params,
+    );
+    const row = r.rows[0];
+    if (!row?.s || row.cur === null) return null;
+    if (Number(row.n) > 1) throw new DomainError('VALIDATION_FAILED', `${f.label} is in several currencies, so it cannot be added up`);
+    return { amount: row.s, currency: row.cur };
   }
 
   async count(

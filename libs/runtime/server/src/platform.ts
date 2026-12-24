@@ -2,7 +2,10 @@ import { buildSchema, type GraphQLSchema } from 'graphql';
 import {
   moduleEventType,
   scenarioSchema,
+  type FieldProps,
   type Layer,
+  type ReportProps,
+  reportPropsSchema,
   type ModuleEventContract,
   type ScenarioInput,
   type ScenarioResult,
@@ -16,6 +19,8 @@ import {
   CommandRegistry,
   memberCommands,
   metadataCommands,
+  moduleCommands,
+  reportCommands,
   recordCommands,
   roleCommands,
   workflowCommands,
@@ -36,6 +41,8 @@ import {
   PERSONAL_VIEWS_MIGRATIONS,
   RecordRepository,
   type ObjectModel,
+  type TxReader,
+  type WriteGuards,
 } from '@ew/platform/data';
 import { graphqlPlan, mcpTools, openApi, type GraphqlPlan, type McpTool } from '@ew/platform/api-gen';
 import { IDENTITY_MIGRATIONS, IdentityService } from '@ew/platform/identity';
@@ -44,7 +51,7 @@ import { resolveLayers } from '@ew/platform/layering';
 import { PLATFORM_MIGRATIONS, TenantDatabase, WorkspaceSettingsStore } from '@ew/platform/tenancy';
 import type { SecretBox } from '@ew/platform/secrets';
 import { CONNECTIONS_MIGRATIONS, Connections, type HttpCall } from '@ew/platform/connections';
-import { RecordRules, ScenarioRunner, dayIn, sameValue, type LinkedRecords } from '@ew/runtime/flows';
+import { RecordRules, ScenarioRunner, dayIn, sameValue, sequenceFormat, type LinkedRecords } from '@ew/runtime/flows';
 import { AI_MIGRATIONS, AiGateway, AiStore, type DirectModel } from '@ew/platform/ai-gateway';
 import { WORKFLOW_MIGRATIONS, WorkflowEngine, WorkflowTriggers } from '@ew/runtime/workflows';
 import { DirectoryModuleSource, registryModuleLayers } from '@ew/runtime/module-host';
@@ -234,6 +241,8 @@ export async function createPlatform(params: PlatformParams): Promise<Platform> 
     m: ObjectModel,
     values: Readonly<Record<string, unknown>>,
     id?: string,
+    // Inside a write's transaction, aggregates are read on its connection (ADR 0021).
+    tx?: TxReader,
   ): Promise<LinkedRecords> => {
     const view = await workspace(ctx.tenantId);
     const out: Record<string, unknown> = {};
@@ -254,12 +263,38 @@ export async function createPlatform(params: PlatformParams): Promise<Platform> 
         op: w.op,
         value: w.value !== undefined ? w.value : w.this === 'id' ? (id ?? null) : (values[w.this ?? ''] ?? null),
       }));
-      out[name] = await repo.aggregate({ tenantId: ctx.tenantId, actor: ctx.actor }, tm, {
+      if (filter.some((w) => w.field.includes('.'))) {
+        // A filter one relation away ("payment.status"): the grouped query joins the related records.
+        const via = (path: string) => {
+          const [first = '', second] = path.split('.');
+          if (second === undefined) return { field: first };
+          const target = tm.fields.find((x) => x.key === first)?.target;
+          const rm = target !== undefined ? view.models.get(target) : undefined;
+          if (!rm) throw new DomainError('VALIDATION_FAILED', `${tm.object.key} has no relation "${first}"`);
+          return { field: second, via: { relation: first, model: rm } };
+        };
+        const q = {
+          groupBy: [],
+          sums: spec.measure === 'sum' && spec.field !== undefined ? [{ name: 'v', field: spec.field }] : [],
+          filter: filter.map((w) => ({ ...via(w.field), op: w.op, value: w.value })),
+          ...(id !== undefined ? { exclude: id } : {}),
+        };
+        const [row] = tx ? await tx.groups(tm, q) : await repo.groups({ tenantId: ctx.tenantId, actor: ctx.actor }, tm, q);
+        if (spec.measure === 'count') out[name] = row?.count ?? 0;
+        else {
+          const v = row?.sums['v'] ?? null;
+          const cur = row?.currencies['v'] ?? null;
+          out[name] = v === null ? null : cur !== null ? { amount: v, currency: cur } : v;
+        }
+        continue;
+      }
+      const query = {
         measure: spec.measure,
         ...(spec.field !== undefined ? { field: spec.field } : {}),
         filter,
         ...(id !== undefined ? { exclude: id } : {}),
-      });
+      };
+      out[name] = tx ? await tx.aggregate(tm, query) : await repo.aggregate({ tenantId: ctx.tenantId, actor: ctx.actor }, tm, query);
     }
     for (const k of view.rules.linkedFields(m.object.key)) {
       const target = m.fields.find((f) => f.key === k)?.target;
@@ -299,6 +334,25 @@ export async function createPlatform(params: PlatformParams): Promise<Platform> 
       out[link] = { ...first, [sub]: second };
     }
     return out;
+  };
+  // The counters a write needs: the pattern rendered with the record's values and its day.
+  const numbersFor = async (
+    ctx: CommandContext,
+    m: ObjectModel,
+    due: readonly FieldProps[],
+    values: Readonly<Record<string, unknown>>,
+  ): Promise<NonNullable<WriteGuards['sequences']>[number][]> => {
+    const timeZone = (await settings.get(ctx.tenantId)).timeZone;
+    return due.flatMap((f) => {
+      if (!f.sequence) return [];
+      const dated = f.sequence.date !== undefined ? values[f.sequence.date] : undefined;
+      const day =
+        typeof dated === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(dated)
+          ? dated
+          : (dayIn(dated ?? clock.now().toISOString(), timeZone) ?? clock.now().toISOString().slice(0, 10));
+      const { prefix, render } = sequenceFormat(f.sequence, values, day);
+      return [{ field: f.key, counter: `field:${m.object.key}.${f.key}`, prefix, render }];
+    });
   };
   const rulesPort: RecordRulesPort = {
     // Order on save: extensions prepare values, flows and validation models check, extensions validate.
@@ -349,6 +403,78 @@ export async function createPlatform(params: PlatformParams): Promise<Platform> 
           }
         }
       }
+    },
+    // ADR 0021: locked records and their lines, numbers from sequences.
+    guards: async (ctx, m, kind, values, before) => {
+      const view = await workspace(ctx.tenantId);
+      if (kind === 'delete' && before) {
+        const locked = view.rules.lockedState(m.object.key, before);
+        if (locked)
+          throw new DomainError('CONFLICT', `This ${m.object.labelSingular.toLowerCase()} is ${locked.label}, so it cannot be deleted`, {
+            state: locked.state,
+          });
+      }
+      const parents: NonNullable<WriteGuards['parents']>[number][] = [];
+      // Changing only fields that stay editable when locked (a ledger line cleared by the bank)
+      // leaves the parent's lock alone; anything else of a locked parent's line is refused.
+      const changed = kind === 'update' && values && before ? Object.keys(values).filter((k) => !sameValue(values[k], before[k])) : [];
+      const exempt =
+        kind === 'update' && changed.length > 0 && changed.every((k) => m.fields.find((x) => x.key === k)?.editableWhenLocked === true);
+      for (const pl of exempt ? [] : view.rules.parentLocks(m.fields)) {
+        const pm = view.models.get(pl.target);
+        if (!pm) continue;
+        const ids = new Set([values?.[pl.relation], before?.[pl.relation]].filter((x): x is string => typeof x === 'string'));
+        for (const id of ids)
+          parents.push({
+            model: pm,
+            id,
+            field: pl.field,
+            blocked: pl.blocked,
+            message: `This ${m.object.labelSingular.toLowerCase()} is part of a ${pm.object.labelSingular.toLowerCase()} that is ${pl.labels.join(' or ')}, so it cannot be changed`,
+          });
+      }
+      const due = kind === 'create' && values ? view.rules.sequencesDue(m.fields, values, 'create') : [];
+      const sequences = due.length > 0 && values ? await numbersFor(ctx, m, due, values) : [];
+      return parents.length + sequences.length > 0 ? { parents, sequences } : undefined;
+    },
+    // Recompute a record's calculated fields now, also when it is locked: only derived values change.
+    recalculate: async (ctx, m, r) => {
+      const view = await workspace(ctx.tenantId);
+      const calculated = view.rules.calculatedFields(m.object.key, m.fields);
+      if (calculated.length === 0) return r;
+      const next = view.rules.calculate(m.object.key, m.fields, r.values, await linkedFor(ctx, m, r.values, r.id));
+      const changes: Record<string, unknown> = {};
+      for (const k of calculated) if (!sameValue(next[k], r.values[k])) changes[k] = next[k];
+      if (Object.keys(changes).length === 0) return r;
+      return repo.update({ tenantId: ctx.tenantId, actor: ctx.actor }, m, r.id, r.version, changes);
+    },
+    lockOf: async (ctx, m, r) => {
+      const view = await workspace(ctx.tenantId);
+      const own = view.rules.lockedState(m.object.key, r.values);
+      if (own)
+        return {
+          reason: `This ${m.object.labelSingular.toLowerCase()} is ${own.label}`,
+          editable: m.fields.filter((f) => f.editableWhenLocked === true).map((f) => f.key),
+        };
+      for (const pl of view.rules.parentLocks(m.fields)) {
+        const pm = view.models.get(pl.target);
+        const id = r.values[pl.relation];
+        if (!pm || typeof id !== 'string') continue;
+        const parent = await repo.get({ tenantId: ctx.tenantId, actor: ctx.actor }, pm, id);
+        const locked = parent ? view.rules.lockedState(pm.object.key, parent.values) : undefined;
+        if (locked) return { reason: `Its ${pm.object.labelSingular.toLowerCase()} is ${locked.label}`, editable: [] };
+      }
+      return undefined;
+    },
+    transitionGuards: async (ctx, m, r, move) => {
+      const view = await workspace(ctx.tenantId);
+      const due = view.rules.sequencesDue(m.fields, r.values, { to: move.to });
+      return {
+        verify: async (tx) => {
+          view.rules.recheck(m.object.key, m.fields, r.values, move, await linkedFor(ctx, m, r.values, r.id, tx));
+        },
+        sequences: due.length > 0 ? await numbersFor(ctx, m, due, r.values) : [],
+      };
     },
     options: async (ctx, m, r) =>
       (await rulesOf(ctx.tenantId)).options(
@@ -417,6 +543,20 @@ export async function createPlatform(params: PlatformParams): Promise<Platform> 
   const registry = new CommandRegistry().register(
     ...recordCommands({ repo, models: async (tenantId) => (await workspace(tenantId)).models, rules: rulesPort }),
     ...metadataCommands({ pipeline }),
+    ...moduleCommands({ catalog: source }),
+    ...reportCommands({
+      repo,
+      models: async (tenantId) => (await workspace(tenantId)).models,
+      reports: async (tenantId) => {
+        const out = new Map<string, ReportProps>();
+        for (const c of (await workspace(tenantId)).components.values()) {
+          if (c.type !== 'report') continue;
+          const r = reportPropsSchema.safeParse(c.props);
+          if (r.success) out.set(c.id, r.data);
+        }
+        return out;
+      },
+    }),
     ...viewCommands({ pipeline, personal: new PersonalViews(db, clock) }),
     ...layoutCommands({ pipeline }),
     ...roleCommands({ roles: access }),

@@ -1,6 +1,13 @@
 import { createElement, type ReactElement } from 'react';
 import {
+  BookOpen,
   Briefcase,
+  CalendarRange,
+  ChartColumn,
+  Library,
+  NotebookPen,
+  Scale,
+  TrendingUp,
   Building2,
   Calendar,
   CalendarCheck,
@@ -37,7 +44,15 @@ import {
  * keeps the bundle small; unknown names show a table.
  */
 const ICONS: Readonly<Record<string, LucideIcon>> = {
+  book: BookOpen,
   briefcase: Briefcase,
+  'calendar-range': CalendarRange,
+  chart: ChartColumn,
+  landmark: Landmark,
+  library: Library,
+  'notebook-pen': NotebookPen,
+  scale: Scale,
+  'trending-up': TrendingUp,
   building: Building2,
   calendar: Calendar,
   'calendar-check': CalendarCheck,

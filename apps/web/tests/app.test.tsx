@@ -197,6 +197,53 @@ describe('web app', () => {
     });
   });
 
+  it('offers Add on a related block unless the layout turns it off', async () => {
+    const layout = (add?: boolean) =>
+      comp('layout:crm.deal', 'layout', {
+        name: 'Deal',
+        template: 'standard',
+        elements: [
+          { id: 'tab', kind: 'tab', label: 'Follow-ups' },
+          {
+            id: 'follow',
+            kind: 'block',
+            parent: 'tab',
+            block: 'related',
+            object: 'crm.deal',
+            via: 'parent',
+            ...(add === false ? { add } : {}),
+          },
+        ],
+      });
+    const withLayout = (add?: boolean) => ({
+      ...api.metadata,
+      components: [
+        ...api.metadata.components.map((c) =>
+          c.id === 'object:crm.deal' ? { ...c, props: { ...c.props, layout: 'layout:crm.deal' } } : c,
+        ),
+        comp('field:crm.deal.parent', 'field', {
+          object: 'crm.deal',
+          key: 'parent',
+          type: 'relation',
+          label: 'Follows',
+          target: 'crm.deal',
+        }),
+        layout(add),
+      ],
+    });
+    const plain = api.metadata;
+    api.metadata = withLayout();
+    open(`/w/${WS}/o/crm.deal/0190f5a2-0000-7000-8000-0000000000a1`);
+    expect(await screen.findByRole('link', { name: 'Add deal' })).toBeTruthy();
+    cleanup();
+    api.metadata = withLayout(false);
+    open(`/w/${WS}/o/crm.deal/0190f5a2-0000-7000-8000-0000000000a1`);
+    await screen.findByRole('heading', { name: 'Acme mill' });
+    await screen.findByText('Follow-ups');
+    expect(screen.queryByRole('link', { name: 'Add deal' })).toBeNull();
+    api.metadata = plain;
+  });
+
   it('undoes a delete from its notice, restoring the record at the version deleting gave it', async () => {
     open(`/w/${WS}/o/crm.deal/0190f5a2-0000-7000-8000-0000000000a1`);
     await screen.findByRole('heading', { name: 'Acme mill' });
@@ -237,6 +284,103 @@ describe('web app', () => {
     fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
     const grid = await screen.findByRole('grid', { name: 'Deals' });
     expect(await within(grid).findByRole('button', { name: 'Acme mill' })).toBeTruthy();
+  });
+
+  it('installs, upgrades and removes modules from Settings as checked changes', async () => {
+    api.metadata = { ...api.metadata, modules: [{ key: 'crm', version: '1.0.0' }] };
+    open(`/w/${WS}/settings/modules`);
+    const list = await screen.findByRole('list', { name: 'Modules' });
+    expect(within(list).getByText('Installed 1.0.0')).toBeTruthy();
+    fireEvent.click(within(list).getByRole('button', { name: 'Install Accounting' }));
+    await waitFor(() => {
+      expect(api.calls.find((c) => c.name === 'metadata.apply')?.input).toMatchObject({
+        expectedVersion: 7,
+        changeSet: { ops: [{ op: 'installModule', module: 'accounting', version: '0.2.0' }] },
+      });
+    });
+    expect(await within(list).findByText('Installed 0.2.0')).toBeTruthy();
+    fireEvent.click(within(list).getByRole('button', { name: 'Remove Accounting' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Remove module' }));
+    await waitFor(() => {
+      expect(api.calls.filter((c) => c.name === 'metadata.apply').at(-1)?.input).toMatchObject({
+        expectedVersion: 8,
+        changeSet: { ops: [{ op: 'uninstallModule', module: 'accounting' }] },
+      });
+    });
+    expect(await within(list).findByRole('button', { name: 'Install Accounting' })).toBeTruthy();
+  });
+
+  it('lists reports in the sidebar and runs one for the chosen period', async () => {
+    api.metadata = {
+      ...api.metadata,
+      components: [
+        ...api.metadata.components,
+        comp('report:crm.pnl', 'report', {
+          name: 'Profit and loss',
+          object: 'crm.deal',
+          date: 'closeDate',
+          period: 'range',
+          sums: { amount: 'amount' },
+          value: { add: ['amount'] },
+          columns: [
+            { id: 'current', label: 'This period', show: 'value' },
+            { id: 'previous', label: 'Previous period', show: 'value', when: 'previous' },
+          ],
+          elements: [],
+        }),
+      ],
+    };
+    open(`/w/${WS}/o/crm.deal`);
+    const nav = await screen.findByRole('navigation', { name: 'Workspace' });
+    fireEvent.click(await within(nav).findByRole('link', { name: 'Profit and loss' }));
+    const table = await screen.findByRole('table', { name: 'Profit and loss' });
+    expect(within(table).getByRole('link', { name: '4000 Sales' }).getAttribute('href')).toBe(`/w/${WS}/o/crm.deal/a1`);
+    expect(within(table).getByText('Net profit')).toBeTruthy();
+    expect(within(table).getByText(/-KES\s?38,465\.00|KES\s?-38,465\.00/)).toBeTruthy();
+    const first = api.calls.find((c) => c.name === 'reports.run')?.input;
+    expect(first).toMatchObject({ report: 'report:crm.pnl' });
+    expect(String(first?.['from'])).toMatch(/^\d{4}-\d{2}-01$/);
+    // Exact dates are kept in the address and sent as asked.
+    fireEvent.click(screen.getByRole('combobox', { name: 'Period' }));
+    fireEvent.click(await screen.findByRole('option', { name: 'Custom dates' }));
+    fireEvent.change(await screen.findByLabelText('From'), { target: { value: '2026-01-01' } });
+    fireEvent.change(screen.getByLabelText('To'), { target: { value: '2026-03-31' } });
+    await waitFor(() => {
+      expect(api.calls.filter((c) => c.name === 'reports.run').at(-1)?.input).toMatchObject({ from: '2026-01-01', to: '2026-03-31' });
+    });
+    expect(screen.getByRole('button', { name: 'Download CSV' })).toBeTruthy();
+    // A link with dates opens on those dates, as shared.
+    api.calls.length = 0;
+    open(`/w/${WS}/r/crm.pnl?from=2025-01-01&to=2025-12-31`);
+    await waitFor(() => {
+      expect(api.calls.filter((c) => c.name === 'reports.run').at(-1)?.input).toMatchObject({ from: '2025-01-01', to: '2025-12-31' });
+    });
+  });
+
+  it('imports records from a CSV file: columns matched by heading, checked first, then saved', async () => {
+    open(`/w/${WS}/o/crm.deal`);
+    const more = (await screen.findAllByRole('button', { name: 'More actions' }))[0];
+    if (!more) throw new Error('menu missing');
+    fireEvent.pointerDown(more, { button: 0, ctrlKey: false });
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Import from CSV' }));
+    const file = new File(['Name,Amount,Notes\nAcme mill,1250,first\n,99,second\n'], 'deals.csv', { type: 'text/csv' });
+    fireEvent.change(await screen.findByLabelText('CSV file'), { target: { files: [file] } });
+    const columns = await screen.findByRole('table', { name: 'Columns' });
+    expect(within(columns).getByRole('combobox', { name: 'Field for Name' }).textContent).toContain('Name');
+    expect(within(columns).getByRole('combobox', { name: 'Field for Notes' }).textContent).toContain('Leave out');
+    fireEvent.click(screen.getByRole('button', { name: 'Check rows' }));
+    // Row 2 of the data is line 3 of the file.
+    expect((await screen.findByRole('alert')).textContent).toContain('Row 3: Name is needed');
+    expect(api.calls.find((c) => c.name === 'records.import')?.input).toMatchObject({
+      object: 'crm.deal',
+      check: true,
+      currency: 'KES',
+      rows: [
+        { name: 'Acme mill', amount: '1250' },
+        { name: '', amount: '99' },
+      ],
+    });
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Import 2 rows' }).disabled).toBe(true);
   });
 
   it('creates a record with a retry-safe id, then moves it along its flow', async () => {
