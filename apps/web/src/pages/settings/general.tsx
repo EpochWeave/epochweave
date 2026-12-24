@@ -163,7 +163,7 @@ export function GeneralSettings(): ReactElement {
     save({ business: { address: { ...a, [k]: v || undefined } } }, 'address');
   };
   return (
-    <SettingsPage crumb="Settings › Workspace" title="General" lede="Your business details, as they appear on what you send.">
+    <SettingsPage>
       <div className="grid items-start gap-8">
         <div className="flex min-w-0 flex-col gap-8">
           <SettingsGroup title="Business">
@@ -306,11 +306,7 @@ export function RegionalSettings(): ReactElement {
     </SettingRow>
   );
   return (
-    <SettingsPage
-      crumb="Settings › Workspace"
-      title="Regional and currency"
-      lede="Currency, time and formats for everyone in the workspace."
-    >
+    <SettingsPage>
       <SettingsGroup title="Currency" description="Reports are always in the base currency.">
         {select(
           'baseCurrency',
@@ -406,7 +402,7 @@ export function BrandingSettings(): ReactElement {
   const [pinLabel, setPinLabel] = useState('');
   const [pinColour, setPinColour] = useState('#2563eb');
   return (
-    <SettingsPage crumb="Settings › Workspace" title="Branding" lede="Your logo and the colours of the app and its charts.">
+    <SettingsPage>
       <SettingsGroup title="Logo and accent">
         <div className="px-[18px] py-3.5">
           <Logo disabled={off} />

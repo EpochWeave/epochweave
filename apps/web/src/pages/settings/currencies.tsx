@@ -87,7 +87,7 @@ export function Currencies(): ReactElement {
     .sort()
     .at(-1);
   return (
-    <SettingsPage crumb="Settings › Workspace" title="Exchange rates" lede={`What other currencies are worth in ${base}.`}>
+    <SettingsPage>
       <div className="flex max-w-[880px] flex-col gap-3">
         <div className="flex flex-wrap items-center gap-2">
           <InputGroup className="w-64">

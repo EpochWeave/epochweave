@@ -93,67 +93,67 @@ export function Profile(): ReactElement {
     </SettingRow>
   );
   return (
-    <div className="mx-auto flex w-full max-w-[820px] flex-col gap-8 px-6 pt-8 pb-16 md:px-10">
-      <header className="flex flex-col gap-4">
-        <p className="text-[13px] text-ink-muted">Your profile</p>
-        <div className="flex items-center gap-4">
-          <span className="grid size-14 shrink-0 place-items-center rounded-full bg-night-raised text-lg font-semibold text-night-ink">
+    <div className="flex min-h-full flex-1 flex-col">
+      <header className="flex flex-col gap-1.5 border-b border-hairline px-6 pt-2.5 pb-3">
+        <nav aria-label="Breadcrumb" className="flex min-h-[26px] items-center gap-1.5 text-xs text-ink-muted">
+          <span className="text-ink">Your profile</span>
+        </nav>
+        <div className="flex items-center gap-3">
+          <span className="grid size-10 shrink-0 place-items-center rounded-full bg-night-raised text-sm font-semibold text-night-ink">
             {initials || '·'}
           </span>
           <div className="min-w-0">
             <h1 className="text-2xl font-semibold tracking-tight text-ink">{name}</h1>
-            <p className="truncate text-ink-muted">{user?.email}</p>
+            <p className="truncate text-[13px] text-ink-muted">{user?.email} · only you see these choices</p>
           </div>
         </div>
-        <p className="max-w-[62ch] text-ink-muted">
-          These choices are yours alone and follow you to every workspace you belong to. Nobody else sees them change.
-        </p>
       </header>
+      <div className="mx-auto flex w-full max-w-[820px] flex-col gap-8 px-6 pt-6 pb-16 md:px-10">
+        <section aria-labelledby="appearance" className="flex flex-col gap-3">
+          <h2 id="appearance" className="text-[15px] font-semibold text-ink">
+            Appearance
+          </h2>
+          <div role="radiogroup" aria-label="Theme" className="grid gap-3 sm:grid-cols-3">
+            {(
+              [
+                ['system', 'Match my device'],
+                ['light', 'Light'],
+                ['dark', 'Dark'],
+              ] as const
+            ).map(([t, label]) => {
+              const chosen = prefs.theme === t;
+              return (
+                <button
+                  key={t}
+                  type="button"
+                  role="radio"
+                  aria-checked={chosen}
+                  onClick={() => {
+                    save('theme', { theme: t });
+                  }}
+                  className={`rounded-xl border bg-surface p-2 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring ${chosen ? 'border-ink ring-1 ring-ink' : 'border-rule hover:border-ink/40'}`}
+                >
+                  <ThemePicture theme={t} />
+                  <span className="mt-2 block px-0.5 font-medium text-ink">{label}</span>
+                </button>
+              );
+            })}
+          </div>
+        </section>
 
-      <section aria-labelledby="appearance" className="flex flex-col gap-3">
-        <h2 id="appearance" className="text-[15px] font-semibold text-ink">
-          Appearance
-        </h2>
-        <div role="radiogroup" aria-label="Theme" className="grid gap-3 sm:grid-cols-3">
-          {(
-            [
-              ['system', 'Match my device'],
-              ['light', 'Light'],
-              ['dark', 'Dark'],
-            ] as const
-          ).map(([t, label]) => {
-            const chosen = prefs.theme === t;
-            return (
-              <button
-                key={t}
-                type="button"
-                role="radio"
-                aria-checked={chosen}
-                onClick={() => {
-                  save('theme', { theme: t });
-                }}
-                className={`rounded-xl border bg-surface p-2 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring ${chosen ? 'border-ink ring-1 ring-ink' : 'border-rule hover:border-ink/40'}`}
-              >
-                <ThemePicture theme={t} />
-                <span className="mt-2 block px-0.5 font-medium text-ink">{label}</span>
-              </button>
-            );
-          })}
-        </div>
-      </section>
-
-      <SettingsGroup title="Formats">
-        {pick('dateFormat', 'Dates', dateOptions, l.dateFormat)}
-        {pick('timeFormat', 'Times', timeOptions, l.timeFormat)}
-        {pick('numberFormat', 'Numbers', numberOptions, l.numberFormat)}
-        <div className="grid gap-2 rounded-b-xl bg-ink/[0.02] px-[18px] py-3.5 sm:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] sm:gap-6">
-          <span className="font-medium text-ink">Preview</span>
-          <span className="text-[13px] text-ink-muted tabular-nums">
-            {formatDateTime(new Date().toISOString(), l.timeZone)} · {formatMoney({ amount: '13480', currency: l.baseCurrency })}
-          </span>
-        </div>
-      </SettingsGroup>
-      {write.error ? <ErrorNote error={write.error} /> : null}
+        <SettingsGroup title="Formats">
+          {pick('dateFormat', 'Dates', dateOptions, l.dateFormat)}
+          {pick('timeFormat', 'Times', timeOptions, l.timeFormat)}
+          {pick('numberFormat', 'Numbers', numberOptions, l.numberFormat)}
+          <div className="grid gap-2 rounded-b-xl bg-ink/[0.02] px-[18px] py-3.5 sm:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] sm:gap-6">
+            <span className="font-medium text-ink">Preview</span>
+            <span className="text-[13px] text-ink-muted tabular-nums">
+              {formatDateTime(new Date().toISOString(), l.timeZone)} · {formatMoney({ amount: '13480', currency: l.baseCurrency })}
+            </span>
+          </div>
+        </SettingsGroup>
+        {write.error ? <ErrorNote error={write.error} /> : null}
+      </div>
     </div>
   );
 }

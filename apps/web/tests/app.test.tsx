@@ -290,17 +290,24 @@ describe('web app', () => {
   it('installs, upgrades and removes modules from Settings as checked changes', async () => {
     api.metadata = { ...api.metadata, modules: [{ key: 'crm', version: '1.0.0' }] };
     open(`/w/${WS}/settings/modules`);
-    const list = await screen.findByRole('list', { name: 'Modules' });
-    expect(within(list).getByText('Installed 1.0.0')).toBeTruthy();
-    fireEvent.click(within(list).getByRole('button', { name: 'Install Accounting' }));
+    // The catalog shows a tile and a name; the rest is on the module's page.
+    const installed = await screen.findByRole('list', { name: 'Installed modules' });
+    expect(within(installed).getByRole('link', { name: 'CRM' })).toBeTruthy();
+    const available = screen.getByRole('list', { name: 'Available modules' });
+    expect(within(available).getByText('Books, invoices, bills and bank')).toBeTruthy();
+    fireEvent.click(within(available).getByRole('link', { name: 'Accounting' }));
+    expect(await screen.findByRole('heading', { name: 'Accounting', level: 1 })).toBeTruthy();
+    expect(screen.getByRole('navigation', { name: 'Breadcrumb' }).textContent).toContain('Modules');
+    expect(screen.getByText('Double-entry bookkeeping.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Install' }));
     await waitFor(() => {
       expect(api.calls.find((c) => c.name === 'metadata.apply')?.input).toMatchObject({
         expectedVersion: 7,
         changeSet: { ops: [{ op: 'installModule', module: 'accounting', version: '0.2.0' }] },
       });
     });
-    expect(await within(list).findByText('Installed 0.2.0')).toBeTruthy();
-    fireEvent.click(within(list).getByRole('button', { name: 'Remove Accounting' }));
+    expect(await screen.findByText('Installed 0.2.0')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Remove' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Remove module' }));
     await waitFor(() => {
       expect(api.calls.filter((c) => c.name === 'metadata.apply').at(-1)?.input).toMatchObject({
@@ -308,7 +315,7 @@ describe('web app', () => {
         changeSet: { ops: [{ op: 'uninstallModule', module: 'accounting' }] },
       });
     });
-    expect(await within(list).findByRole('button', { name: 'Install Accounting' })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: 'Install' })).toBeTruthy();
   });
 
   const pnlReport = () =>
@@ -597,7 +604,7 @@ describe('web app', () => {
     const box = await screen.findByRole('combobox', { name: 'Find a page or an action' });
     fireEvent.change(box, { target: { value: 'settings' } });
     fireEvent.keyDown(box, { key: 'Enter' });
-    expect(await screen.findByRole('heading', { name: 'Settings' })).toBeTruthy();
+    expect(await screen.findByRole('navigation', { name: 'Settings' })).toBeTruthy();
   });
 
   it('builds with AI: questions, an editable blueprint, tests, then build', async () => {
@@ -693,6 +700,7 @@ describe('web app', () => {
     });
 
     it('changes a module’s settings, previewing a numbering pattern', async () => {
+      api.metadata = { ...api.metadata, modules: [...api.metadata.modules, { key: 'accounting', version: '0.2.0' }] };
       open(`/w/${WS}/settings/module-accounting`);
       expect(await screen.findByText('Next looks like INV-2026-0001')).toBeTruthy();
       const terms = screen.getByLabelText('Default payment terms (days)');

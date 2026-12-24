@@ -85,6 +85,8 @@ Dependency rules are enforced by @nx/enforce-module-boundaries (eslint.config.mj
   prefix and stay test-only.
 - Extension packs (country, industry or partner rules) are data-only modules that patch another
   module's calculation models element by element.
+- A module's manifest gives its catalog look: `summary` (one line), `icon` (a platform module icon)
+  and `accent`, or a `logo` and `banner` image. Descriptions stay on the module's page.
 - Settings (ADR 0025): a value a workspace may want to change (numbering, default terms, accounts)
   is a module setting (`settings:<namespace>`), read by models (`settings: { input: "<ns>.<key>" }`)
   and sequences (`patternSetting`). Workspace values are `workspace.<key>`: the company currency is

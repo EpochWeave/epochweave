@@ -2,28 +2,9 @@ import { cn } from '@ew/ui/components';
 import { Check } from 'lucide-react';
 import { useId, type ReactElement, type ReactNode } from 'react';
 
-/** The heading of a settings page: where it sits, its name and what it is for. */
-export function SettingsPage({
-  crumb,
-  title,
-  lede,
-  children,
-}: {
-  crumb: string;
-  title: string;
-  lede: string;
-  children: ReactNode;
-}): ReactElement {
-  return (
-    <div className="flex flex-col gap-8">
-      <header className="flex flex-col gap-1.5">
-        <p className="text-[13px] text-ink-muted">{crumb}</p>
-        <h2 className="text-2xl font-semibold tracking-tight text-ink">{title}</h2>
-        <p className="max-w-[62ch] text-ink-muted">{lede}</p>
-      </header>
-      {children}
-    </div>
-  );
+/** The body of a settings page; its title and breadcrumb are in the page header, as on records. */
+export function SettingsPage({ children }: { children: ReactNode }): ReactElement {
+  return <div className="flex flex-col gap-8">{children}</div>;
 }
 
 /** A group of settings: a short heading, an optional reason, and its rows in one panel. */

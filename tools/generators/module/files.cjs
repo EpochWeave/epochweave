@@ -15,6 +15,20 @@ function titleOf(key) {
     .join(' ');
 }
 
+/** A steady accent for a new module: the same key always gets the same calm colour (hue from the key, 32% saturation, 40% lightness). */
+function accentFor(key) {
+  let h = 0;
+  for (const ch of key) h = (h * 31 + ch.charCodeAt(0)) % 360;
+  const a = 0.32 * 0.4;
+  const f = (n) => {
+    const k = (n + h / 30) % 12;
+    return Math.round((0.4 - a * Math.max(-1, Math.min(k - 3, 9 - k, 1))) * 255)
+      .toString(16)
+      .padStart(2, '0');
+  };
+  return `#${f(0)}${f(8)}${f(4)}`;
+}
+
 /**
  * Returns the module's root and a map of relative path -> content.
  * @param {{key: string, name?: string, description: string, tier?: string, publisher?: string}} o
@@ -77,6 +91,11 @@ export default defineModule({
     version: '0.1.0',
     tier: '${tier}',
     description: '${o.description.replace(/'/g, "\\'")}',
+    // How it looks in Settings > Modules: a module icon (ledger, people, cart, stock, calendar,
+    // briefcase, property, delivery, health, school, repairs, analytics, support, receipt, farm,
+    // factory) and an accent; or a logo and banner image (PNG, JPEG or WebP data URLs).
+    icon: 'briefcase',
+    accent: '${accentFor(o.key)}',
     publisher: '${(o.publisher ?? 'EpochWeave').replace(/'/g, "\\'")}',
   },
   layer,

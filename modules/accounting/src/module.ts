@@ -1055,6 +1055,9 @@ export default defineModule({
     tier: 'official',
     description:
       'Double-entry bookkeeping: chart of accounts, journals, posted entries that never change, fiscal periods, statements, invoices, bills, payments, aging, bank reconciliation and year-end close.',
+    summary: 'Books, invoices, bills and bank',
+    icon: 'ledger',
+    accent: '#0f766e',
     publisher: 'EpochWeave',
   },
   layer: [

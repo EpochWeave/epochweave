@@ -1,14 +1,13 @@
 import { cn } from '@ew/ui/components';
 import { ArrowLeftRight, Blocks, Bot, Building2, Globe, KeyRound, Palette, Plug, ShieldCheck, Users, type LucideIcon } from 'lucide-react';
 import type { ReactElement } from 'react';
-import { NavLink, useParams } from 'react-router';
+import { Link, NavLink, useParams } from 'react-router';
 import { useWorkspace } from '../../app/workspace';
 import { AiSettingsPage } from './ai';
 import { Connections } from './connections';
 import { Currencies } from './currencies';
 import { BrandingSettings, GeneralSettings, RegionalSettings } from './general';
-import { ModuleSettingsPage, useModuleSettings } from './module-settings';
-import { Modules } from './modules';
+import { ModuleDetail, Modules, useListing } from './modules';
 import { Agents, Members } from './people';
 import { Roles } from './roles';
 
@@ -26,7 +25,6 @@ interface Page {
 export function Settings(): ReactElement {
   const { id, can } = useWorkspace();
   const { tab = 'general' } = useParams();
-  const { modules } = useModuleSettings();
   const groups: { title: string; pages: Page[] }[] = [
     {
       title: 'Workspace',
@@ -59,39 +57,58 @@ export function Settings(): ReactElement {
       : []),
   ];
   const all = groups.flatMap((g) => g.pages);
-  // A module's own settings open from Modules, which stays the one place modules are found.
-  const module = tab.startsWith('module-') ? modules.find((m) => `module-${m.module}` === tab) : undefined;
-  const current = module
-    ? { key: 'modules', label: module.label, icon: Blocks, page: <ModuleSettingsPage module={module.module} /> }
-    : (all.find((p) => p.key === tab) ?? all[0]);
+  // A module's own page opens from Modules, which stays the one place modules are found.
+  const ns = tab.startsWith('module-') ? tab.slice('module-'.length) : undefined;
+  const listing = useListing(ns ?? '');
+  const page = all.find((p) => p.key === (ns !== undefined ? 'modules' : tab)) ?? all[0];
+  const crumbs = [
+    { label: 'Settings', to: `/w/${id}/settings` },
+    ...(ns !== undefined ? [{ label: 'Modules', to: `/w/${id}/settings/modules` }] : []),
+  ];
+  const title = ns !== undefined ? (listing?.name ?? 'Module') : (page?.label ?? 'Settings');
   return (
-    <div className="flex min-h-full flex-1 flex-col md:flex-row">
-      <nav aria-label="Settings" className="shrink-0 border-hairline px-3.5 py-5 md:w-60 md:border-r">
-        <h1 className="mx-2.5 mb-3 text-[19px] font-semibold text-ink">Settings</h1>
-        {groups.map((g) => (
-          <div key={g.title} className="mt-4 first:mt-0">
-            <h2 className="mx-2.5 mb-1 text-[12.5px] font-medium text-ink-muted">{g.title}</h2>
-            <ul className="flex flex-col gap-px">
-              {g.pages.map((p) => (
-                <li key={p.key}>
-                  <NavLink
-                    to={`/w/${id}/settings/${p.key}`}
-                    aria-current={p.key === current?.key ? 'page' : undefined}
-                    className={cn(
-                      'flex h-8 items-center rounded-control px-2.5 text-ink-muted hover:bg-ink/[0.04] hover:text-ink',
-                      p.key === current?.key && 'bg-ink/[0.06] font-medium text-ink',
-                    )}
-                  >
-                    <p.icon aria-hidden className="mr-2.5 size-4 shrink-0" strokeWidth={1.8} />
-                    {p.label}
-                  </NavLink>
-                </li>
-              ))}
-            </ul>
-          </div>
-        ))}
-      </nav>
-      <div className="min-w-0 flex-1 px-6 pt-7 pb-16 md:px-12">{current?.page}</div>
+    <div className="flex min-h-full flex-1 flex-col">
+      <header className="flex flex-col gap-1.5 border-b border-hairline px-6 pt-2.5 pb-3">
+        <nav aria-label="Breadcrumb" className="flex min-h-[26px] items-center gap-1.5 text-xs text-ink-muted">
+          {crumbs.map((c) => (
+            <span key={c.to} className="flex items-center gap-1.5">
+              <Link to={c.to} className="hover:text-ink hover:underline">
+                {c.label}
+              </Link>
+              <span aria-hidden>/</span>
+            </span>
+          ))}
+          <span className="truncate text-ink">{title}</span>
+        </nav>
+        <h1 className="text-2xl font-semibold tracking-tight text-ink">{title}</h1>
+      </header>
+      <div className="flex min-h-0 flex-1 flex-col md:flex-row">
+        <nav aria-label="Settings" className="shrink-0 border-hairline px-3.5 py-4 md:w-60 md:border-r">
+          {groups.map((g) => (
+            <div key={g.title} className="mt-4 first:mt-0">
+              <h2 className="mx-2.5 mb-1 text-[12.5px] font-medium text-ink-muted">{g.title}</h2>
+              <ul className="flex flex-col gap-px">
+                {g.pages.map((p) => (
+                  <li key={p.key}>
+                    <NavLink
+                      to={`/w/${id}/settings/${p.key}`}
+                      aria-current={p.key === page?.key ? 'page' : undefined}
+                      className={cn(
+                        'flex h-8 items-center rounded-control px-2.5 text-ink-muted hover:bg-ink/[0.04] hover:text-ink',
+                        p.key === page?.key && 'bg-ink/[0.06] font-medium text-ink',
+                      )}
+                    >
+                      <p.icon aria-hidden className="mr-2.5 size-4 shrink-0" strokeWidth={1.8} />
+                      {p.label}
+                    </NavLink>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
+        </nav>
+        <div className="min-w-0 flex-1 px-6 pt-6 pb-16 md:px-10">{ns !== undefined ? <ModuleDetail ns={ns} /> : page?.page}</div>
+      </div>
     </div>
   );
 }

@@ -6,7 +6,7 @@ import { SettingRow, SettingsGroup, SettingsPage } from './rows';
 import { useRead, useWorkspace, useWrite } from '../../app/workspace';
 import type { RecordJson } from '../../domain/values';
 
-interface ModuleSettings {
+export interface ModuleSettings {
   readonly module: string;
   readonly label: string;
   readonly description?: string;
@@ -28,10 +28,11 @@ export function ModuleSettingsPage({ module }: { module: string }): ReactElement
   const m = modules.find((x) => x.module === module);
   if (error) return <ErrorNote error={error} />;
   if (!m) return null;
-  return <OneModule m={m} />;
+  return <ModuleSettingsBody m={m} />;
 }
 
-function OneModule({ m }: { m: ModuleSettings }): ReactElement {
+/** A module's settings by group, saved as you change them. */
+export function ModuleSettingsBody({ m }: { m: ModuleSettings }): ReactElement {
   const { can } = useWorkspace();
   const set = useWrite<{ module: string; setting: string; value: string | number | boolean | null }>('settings.set');
   const toast = useToast();
@@ -48,7 +49,7 @@ function OneModule({ m }: { m: ModuleSettings }): ReactElement {
   };
   const groups = [...new Set(m.settings.map((s) => s.group ?? ''))];
   return (
-    <SettingsPage crumb="Settings › Modules" title={m.label} lede={m.description ?? `How ${m.label} works here.`}>
+    <SettingsPage>
       {groups.map((g) => (
         <SettingsGroup key={g} title={g === '' ? 'Settings' : g}>
           {m.settings
