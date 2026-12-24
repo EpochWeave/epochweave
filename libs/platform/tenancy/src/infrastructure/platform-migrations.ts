@@ -83,4 +83,21 @@ ALTER TABLE ew.tenants ADD COLUMN time_zone text NOT NULL DEFAULT 'UTC' CHECK (l
 GRANT UPDATE (time_zone) ON ew.tenants TO ew_app;
 `,
   },
+  {
+    id: '0002_sequences',
+    sql: `
+-- Gap-free numbers for sequence fields (ADR 0021): one counter per tenant, field and prefix (the
+-- pattern rendered without its number). The row is taken in the writer's transaction, so a
+-- rollback gives the number back and two writers never get the same one.
+CREATE TABLE ew.sequences (
+  tenant_id uuid NOT NULL REFERENCES ew.tenants(id),
+  field text NOT NULL CHECK (length(field) BETWEEN 1 AND 200),
+  prefix text NOT NULL CHECK (length(prefix) <= 200),
+  last bigint NOT NULL CHECK (last >= 1),
+  PRIMARY KEY (tenant_id, field, prefix)
+);
+${tenantPolicy('sequences')}
+GRANT SELECT, INSERT, UPDATE ON ew.sequences TO ew_app;
+`,
+  },
 ];
