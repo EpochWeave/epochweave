@@ -111,13 +111,44 @@ export class ScenarioRunner {
     return m;
   }
 
-  /** The scenario's records that the object's rules read through link fields. */
-  private linkedFor(records: Map<string, Rec>, object: string, values: Values): LinkedRecords {
-    const out: Record<string, (Values & { id: string }) | null> = {};
+  /**
+   * What the object's rules read beyond the record: linked records, and aggregates over the
+   * scenario's other records (filtered as the database would: an empty value never matches, but
+   * for "not equal"; the record itself is left out).
+   */
+  private linkedFor(records: Map<string, Rec>, object: string, values: Values, id: string | undefined): LinkedRecords {
+    const out: Record<string, unknown> = {};
     for (const k of this.rules.linkedFields(object)) {
-      const id = values[k];
-      const hit = typeof id === 'string' ? [...records.values()].find((x) => x.id === id) : undefined;
+      const target = values[k];
+      const hit = typeof target === 'string' ? [...records.values()].find((x) => x.id === target) : undefined;
       out[k] = hit ? { ...hit.values, id: hit.id } : null;
+    }
+    for (const { name, spec } of this.rules.aggregatesFor(object)) {
+      const matching = [...records.values()].filter(
+        (r) =>
+          r.object === spec.object &&
+          r.id !== id &&
+          spec.where.every((w) => {
+            const right = w.value !== undefined ? w.value : w.this === 'id' ? id : values[w.this ?? ''];
+            return matches(w.op, r.values[w.field], right);
+          }),
+      );
+      if (spec.measure === 'count') {
+        out[name] = matching.length;
+        continue;
+      }
+      const amounts = matching.map((r) => r.values[spec.field ?? '']).filter((v) => v !== undefined && v !== null);
+      if (amounts.length === 0) {
+        out[name] = null;
+        continue;
+      }
+      const money = amounts.filter((v): v is { amount: string; currency: string } => typeof v === 'object');
+      if (money.length > 0) {
+        const currencies = new Set(money.map((v) => v.currency));
+        if (currencies.size > 1)
+          throw new DomainError('VALIDATION_FAILED', `${spec.field ?? ''} is in several currencies, so it cannot be added up`);
+        out[name] = { amount: String(money.reduce((t, v) => t + Number(v.amount), 0)), currency: [...currencies][0] };
+      } else out[name] = String(amounts.reduce((t: number, v) => t + Number(v), 0));
     }
     return out;
   }
@@ -145,7 +176,7 @@ export class ScenarioRunner {
       const m = this.model(a.object);
       // Links name records of the scenario; rules see their ids, as they do on a real save.
       const given = this.resolveRefs(records, a.values);
-      const prepared = this.rules.prepareCreate(a.object, m.fields, given, this.linkedFor(records, a.object, given));
+      const prepared = this.rules.prepareCreate(a.object, m.fields, given, this.linkedFor(records, a.object, given, undefined));
       const values = this.normalize(records, m, prepared, false);
       records.set(a.as, { id: uuidv7(), object: a.object, values });
       return;
@@ -154,7 +185,7 @@ export class ScenarioRunner {
     const m = this.model(r.object);
     if (a.do === 'update') {
       const changes = this.normalize(records, m, a.values, true);
-      this.rules.checkUpdate(r.object, m.fields, r.values, changes, this.linkedFor(records, r.object, { ...r.values, ...changes }));
+      this.rules.checkUpdate(r.object, m.fields, r.values, changes, this.linkedFor(records, r.object, { ...r.values, ...changes }, r.id));
       r.values = { ...r.values, ...changes };
       return;
     }
@@ -165,8 +196,34 @@ export class ScenarioRunner {
       a.event,
       () => Promise.resolve(true),
       a.field,
-      this.linkedFor(records, r.object, r.values),
+      this.linkedFor(records, r.object, r.values, r.id),
     );
     r.values = { ...r.values, [t.field]: t.to };
+  }
+}
+
+/** One filter of an aggregate on one value, as SQL would decide it. */
+function matches(op: string, left: unknown, right: unknown): boolean {
+  if (left === undefined || left === null || right === undefined || right === null)
+    return op === 'neq' && (left === undefined || left === null);
+  const n = (v: unknown): unknown => (typeof v === 'object' && v !== null && 'amount' in v ? Number((v).amount) : v);
+  const a = n(left);
+  const b = n(right);
+  const num = typeof a === 'number' || typeof b === 'number';
+  const x = num ? Number(a) : String(a);
+  const y = num ? Number(b) : String(b);
+  switch (op) {
+    case 'eq':
+      return x === y;
+    case 'neq':
+      return x !== y;
+    case 'gt':
+      return x > y;
+    case 'gte':
+      return x >= y;
+    case 'lt':
+      return x < y;
+    default:
+      return x <= y;
   }
 }

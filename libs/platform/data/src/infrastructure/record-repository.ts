@@ -331,6 +331,54 @@ export class RecordRepository {
    * How many records match, in total and per value of a field (for kanban columns and groups).
    * Same filters, search and read restriction as `list`. Multi-value fields are not groupable.
    */
+  /**
+   * How many records match the filters, or the sum of a number or money field over them, leaving
+   * out one record (the one a rule checks). For rules: no caller restriction applies here; the
+   * caller decides what to reveal. A sum over no records is null; money in several currencies is
+   * refused rather than added up.
+   */
+  async aggregate(
+    ctx: RecordContext,
+    m: ObjectModel,
+    a: { readonly measure: 'count' | 'sum'; readonly field?: string; readonly filter: ListQuery['filter']; readonly exclude?: string },
+  ): Promise<number | string | { amount: string; currency: string } | null> {
+    const params: unknown[] = [];
+    const where = this.conditions(m, { filter: a.filter ?? [] }, params);
+    if (a.exclude !== undefined) {
+      params.push(a.exclude);
+      where.push(`id <> $${params.length}::uuid`);
+    }
+    const table = this.table(ctx, m);
+    if (a.measure === 'count')
+      return this.db.withTenant(ctx.tenantId, async (c) => {
+        const r = await c.query<{ n: string }>(`SELECT count(*) AS n FROM ${table} WHERE ${where.join(' AND ')}`, params);
+        return Number(r.rows[0]?.n ?? 0);
+      });
+    const f = m.fields.find((x) => x.key === a.field);
+    const col = m.table.columns.find((x) => x.field === a.field);
+    if (!f || !col || !['integer', 'decimal', 'money'].includes(f.type))
+      throw new DomainError('VALIDATION_FAILED', `${m.object.key} has no number or money field "${String(a.field)}" to add up`);
+    const amount = ident(col.column);
+    const currency = ident(`${col.column}_currency`);
+    return this.db.withTenant(ctx.tenantId, async (c) => {
+      if (f.type !== 'money') {
+        const r = await c.query<{ s: string | null }>(
+          `SELECT sum(${amount})::text AS s FROM ${table} WHERE ${where.join(' AND ')}`,
+          params,
+        );
+        return r.rows[0]?.s ?? null;
+      }
+      const r = await c.query<{ s: string | null; n: string; cur: string | null }>(
+        `SELECT sum(${amount})::text AS s, count(DISTINCT ${currency}) AS n, min(${currency}) AS cur FROM ${table} WHERE ${where.join(' AND ')}`,
+        params,
+      );
+      const row = r.rows[0];
+      if (!row?.s || row.cur === null) return null;
+      if (Number(row.n) > 1) throw new DomainError('VALIDATION_FAILED', `${f.label} is in several currencies, so it cannot be added up`);
+      return { amount: row.s, currency: row.cur };
+    });
+  }
+
   async count(
     ctx: RecordContext,
     m: ObjectModel,

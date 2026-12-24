@@ -102,4 +102,51 @@ describe('flow checks', () => {
       'MODEL_INVALID: model:t.bad: input "vendor" reads "ghost", which is not a field of t.vendor',
     ]);
   });
+
+  it('record models may count or add up other records, checked like their fields', () => {
+    const pays = [
+      c('object:t.pay', 'object', { key: 't.pay', labelSingular: 'Pay', labelPlural: 'Pays' }),
+      c('field:t.pay.req', 'field', { object: 't.pay', key: 'req', type: 'relation', label: 'Req', target: 't.req' }),
+      c('field:t.pay.paid', 'field', { object: 't.pay', key: 'paid', type: 'money', label: 'Paid' }),
+    ];
+    const good = c('model:t.good', 'model', {
+      name: 'Good',
+      object: 't.req',
+      purpose: 'validation',
+      elements: [
+        { id: '1', kind: 'input', name: 'paidSoFar', type: 'money' },
+        { id: '2', kind: 'input', name: 'payments', type: 'number' },
+      ],
+      aggregates: {
+        paidSoFar: { measure: 'sum', object: 't.pay', field: 'paid', where: [{ field: 'req', op: 'eq', this: 'id' }] },
+        payments: { measure: 'count', object: 't.pay', where: [{ field: 'req', op: 'eq', this: 'id' }] },
+      },
+    });
+    expect(recordModelIssues(new Map([...base, ...pays, good]))).toEqual([]);
+    const bad = c('model:t.bad', 'model', {
+      name: 'Bad',
+      object: 't.req',
+      purpose: 'validation',
+      elements: [{ id: '1', kind: 'input', name: 'total', type: 'number' }],
+      aggregates: {
+        total: {
+          measure: 'sum',
+          object: 't.pay',
+          field: 'paid',
+          where: [
+            { field: 'ghost', op: 'eq', this: 'nope' },
+            { field: 'req', op: 'eq' },
+          ],
+        },
+        missing: { measure: 'count', object: 't.pay', where: [] },
+      },
+    });
+    expect(codes(recordModelIssues(new Map([...base, ...pays, bad])))).toEqual([
+      'MODEL_INVALID: model:t.bad: aggregate "total" filters on "ghost", which is not a field of t.pay',
+      'MODEL_INVALID: model:t.bad: aggregate "total" compares with "nope", which is not a field of t.req',
+      'MODEL_INVALID: model:t.bad: aggregate "total" filter on "req" needs a value or a field of this record',
+      'MODEL_INVALID: model:t.bad: aggregate "total" gives "money", so its input must be of that type',
+      'MODEL_INVALID: model:t.bad: aggregate "missing" has no input of that name',
+    ]);
+  });
 });

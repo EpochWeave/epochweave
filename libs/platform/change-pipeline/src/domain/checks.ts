@@ -1,4 +1,4 @@
-import { FIELD_ENGINE_TYPE, flowPropsSchema, PROPS_SCHEMA_BY_TYPE, type FieldType } from '@ew/shared/contracts';
+import { FIELD_ENGINE_TYPE, flowPropsSchema, PROPS_SCHEMA_BY_TYPE, type FieldType, type ModelAggregate } from '@ew/shared/contracts';
 import type { ResolvedComponent, ResolutionIssue } from '@ew/platform/layering';
 import { stableStringify } from '@ew/shared/utils';
 import type { ComponentChange, Issue } from './report';
@@ -125,7 +125,7 @@ export function destructiveChanges(diff: readonly ComponentChange[]): string[] {
 }
 
 function isRecordType(t: unknown): t is { record: Record<string, unknown> } {
-  return t !== null && typeof t === 'object' && 'record' in t && typeof (t).record === 'object';
+  return t !== null && typeof t === 'object' && 'record' in t && typeof t.record === 'object';
 }
 
 /** The object a link field of an object points to. */
@@ -219,8 +219,40 @@ export function recordModelIssues(components: Components): Issue[] {
     if (object === undefined || (purpose !== 'validation' && purpose !== 'routing')) continue;
     const fields = fieldsOf(components, object);
     const elements = Array.isArray(c.props['elements']) ? (c.props['elements'] as Record<string, unknown>[]) : [];
+    const aggregates = (c.props['aggregates'] ?? {}) as Record<string, ModelAggregate>;
+    for (const [name, a] of Object.entries(aggregates)) {
+      const input = elements.find((e) => e['kind'] === 'input' && e['name'] === name);
+      const theirs = fieldsOf(components, a.object);
+      const problem = (message: string): void => {
+        out.push({
+          severity: 'error',
+          code: 'MODEL_INVALID',
+          componentId: c.id,
+          element: name,
+          message: `${c.id}: aggregate "${name}" ${message}`,
+        });
+      };
+      if (!input) problem('has no input of that name');
+      if (theirs.size === 0) problem(`counts records of ${a.object}, which has no fields`);
+      for (const w of a.where) {
+        if (!theirs.has(w.field)) problem(`filters on "${w.field}", which is not a field of ${a.object}`);
+        if (w.this !== undefined && w.this !== 'id' && !fields.has(w.this))
+          problem(`compares with "${w.this}", which is not a field of ${object}`);
+        if ((w.this === undefined) === (w.value === undefined)) problem(`filter on "${w.field}" needs a value or a field of this record`);
+      }
+      let want: unknown = 'number';
+      if (a.measure === 'sum') {
+        const t = a.field !== undefined ? theirs.get(a.field) : undefined;
+        if (t !== 'integer' && t !== 'decimal' && t !== 'money')
+          problem(`adds up "${String(a.field)}", which is not a number or money field of ${a.object}`);
+        else want = FIELD_ENGINE_TYPE[t];
+      }
+      if (input && stableStringify(input['type']) !== stableStringify(want))
+        problem(`gives ${stableStringify(want)}, so its input must be of that type`);
+    }
     for (const el of elements) {
       if (el['kind'] !== 'input' || typeof el['name'] !== 'string') continue;
+      if (el['name'] in aggregates) continue;
       const type = fields.get(el['name']);
       const need = type !== undefined ? FIELD_ENGINE_TYPE[type as FieldType] : undefined;
       if (type === undefined)

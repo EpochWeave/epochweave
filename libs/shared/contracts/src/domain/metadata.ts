@@ -134,6 +134,37 @@ export type ModelElementProps = z.infer<typeof modelElementSchema>;
  * A calculation model: business logic as data, evaluated by the logic engine. Modules ship models,
  * rule packs and tenants patch their elements, the AI edits them through the same change pipeline.
  */
+/**
+ * A number a validation model reads about other records: how many there are, or the sum of one of
+ * their fields, among the records of an object that match its filters. A filter compares a field of
+ * those records with a constant or with a field of the record being checked ("this"; "id" is the
+ * record itself). The record being checked is never one of them.
+ */
+export const modelAggregateSchema = z.object({
+  measure: z.enum(['count', 'sum']),
+  object: objectKeySchema,
+  /** For a sum: the number or money field added up. */
+  field: z
+    .string()
+    .regex(/^[a-z][a-zA-Z0-9]{0,62}$/)
+    .optional(),
+  where: z
+    .array(
+      z.object({
+        field: z.string().regex(/^[a-z][a-zA-Z0-9]{0,62}$/),
+        op: z.enum(['eq', 'neq', 'gt', 'gte', 'lt', 'lte']),
+        /** A field of the record being checked, or "id" for the record itself. */
+        this: z
+          .string()
+          .regex(/^[a-z][a-zA-Z0-9]{0,62}$/)
+          .optional(),
+        value: z.union([z.string().max(200), z.number(), z.boolean()]).optional(),
+      }),
+    )
+    .max(10),
+});
+export type ModelAggregate = z.infer<typeof modelAggregateSchema>;
+
 export const modelPropsSchema = z.object({
   name: z.string().min(1).max(120),
   description: z.string().max(4000).optional(),
@@ -158,6 +189,8 @@ export const modelPropsSchema = z.object({
   /** Names returned when the model is evaluated; defaults to every value. */
   outputs: z.array(z.string().min(1).max(64)).optional(),
   elements: z.array(modelElementSchema).max(2000),
+  /** Inputs computed from other records, by input name (validation models of an object). */
+  aggregates: z.record(z.string().regex(/^[a-z][a-zA-Z0-9]{0,62}$/), modelAggregateSchema).optional(),
   enabled: z.boolean().optional(),
 });
 export type ModelProps = z.infer<typeof modelPropsSchema>;

@@ -23,6 +23,7 @@ export type {
   BlueprintScenario,
   BlueprintStep,
   BlueprintRule,
+  BlueprintAggregateFilter,
   BlueprintCondition,
 } from './domain/blueprint';
 export { compileBlueprint } from './domain/compile';

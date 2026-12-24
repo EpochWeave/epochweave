@@ -206,9 +206,35 @@ export async function createPlatform(params: PlatformParams): Promise<Platform> 
   const rulesOf = async (tenantId: string): Promise<RecordRules> => (await workspace(tenantId)).rules;
   // Linked records the object's rules read, as the caller sees them: a record the caller may not
   // read is empty to the rule, so rules never reveal more than the person could open.
-  const linkedFor = async (ctx: CommandContext, m: ObjectModel, values: Readonly<Record<string, unknown>>): Promise<LinkedRecords> => {
+  // Aggregates count across the whole workspace, whatever the caller may read: a rule such as "no
+  // double booking" must see every booking to hold. Only the rule's own message reaches the caller
+  // (ADR 0016).
+  const linkedFor = async (
+    ctx: CommandContext,
+    m: ObjectModel,
+    values: Readonly<Record<string, unknown>>,
+    id?: string,
+  ): Promise<LinkedRecords> => {
     const view = await workspace(ctx.tenantId);
-    const out: Record<string, (Record<string, unknown> & { id: string }) | null> = {};
+    const out: Record<string, unknown> = {};
+    for (const { name, spec } of view.rules.aggregatesFor(m.object.key)) {
+      const tm = view.models.get(spec.object);
+      if (!tm) {
+        out[name] = null;
+        continue;
+      }
+      const filter = spec.where.map((w) => ({
+        field: w.field,
+        op: w.op,
+        value: w.value !== undefined ? w.value : w.this === 'id' ? (id ?? null) : (values[w.this ?? ''] ?? null),
+      }));
+      out[name] = await repo.aggregate({ tenantId: ctx.tenantId, actor: ctx.actor }, tm, {
+        measure: spec.measure,
+        ...(spec.field !== undefined ? { field: spec.field } : {}),
+        filter,
+        ...(id !== undefined ? { exclude: id } : {}),
+      });
+    }
     for (const k of view.rules.linkedFields(m.object.key)) {
       const target = m.fields.find((f) => f.key === k)?.target;
       const tm = target !== undefined ? view.models.get(target) : undefined;
@@ -243,7 +269,7 @@ export async function createPlatform(params: PlatformParams): Promise<Platform> 
         m.fields,
         current.values,
         next,
-        await linkedFor(ctx, m, { ...current.values, ...next }),
+        await linkedFor(ctx, m, { ...current.values, ...next }, current.id),
       );
       await extensions.validate(ctx, m.object.key, 'update', { ...current.values, ...next }, current.values);
       return next;
@@ -254,7 +280,7 @@ export async function createPlatform(params: PlatformParams): Promise<Platform> 
         m.fields,
         r.values,
         (roles) => ctx.access.holdsAnyRole(roles),
-        await linkedFor(ctx, m, r.values),
+        await linkedFor(ctx, m, r.values, r.id),
       ),
     transition: async (ctx, m, r, event, field) =>
       (await rulesOf(ctx.tenantId)).transition(
@@ -264,7 +290,7 @@ export async function createPlatform(params: PlatformParams): Promise<Platform> 
         event,
         (roles) => ctx.access.holdsAnyRole(roles),
         field,
-        await linkedFor(ctx, m, r.values),
+        await linkedFor(ctx, m, r.values, r.id),
       ),
   };
 

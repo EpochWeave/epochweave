@@ -128,9 +128,16 @@ export function compileBlueprint(
     known.set(key, [...first.fields, ...status(first.statusField, first.states)]);
   }
   const linkedFieldsOf = (target: string): readonly RuleField[] | undefined => known.get(target);
+  const objectNamed = (name: string): { key: string; fields: readonly RuleField[] } | undefined => {
+    const hit = plan.find((x) => sameName(x.o.name, name) || sameName(x.o.plural, name));
+    const key = hit?.key ?? existing.find((e) => sameName(e.labelSingular, name) || sameName(e.labelPlural, name) || e.key === name)?.key;
+    const fields = key !== undefined ? known.get(key) : undefined;
+    return key !== undefined && fields ? { key, fields } : undefined;
+  };
 
   const objects: CompiledObject[] = [];
-  for (const { o, key, reused } of plan) objects.push(compileObject(o, key, reused, objectKeyFor, define, problems, linkedFieldsOf));
+  for (const { o, key, reused } of plan)
+    objects.push(compileObject(o, key, reused, objectKeyFor, define, problems, linkedFieldsOf, objectNamed));
 
   const created = bp.objects.filter((o) => (decisions[o.name] ?? { action: 'create' }).action === 'create').map((o) => o.plural);
   const added = objects.filter((o) => o.reused).map((o) => o.name);
@@ -152,6 +159,7 @@ function compileObject(
   define: (id: string, type: ComponentType, props: Record<string, unknown>) => void,
   problems: string[],
   linkedFieldsOf: (target: string) => readonly RuleField[] | undefined,
+  objectNamed: (name: string) => { key: string; fields: readonly RuleField[] } | undefined = () => undefined,
 ): CompiledObject {
   const fields: {
     name: string;
@@ -283,14 +291,21 @@ function compileObject(
       on[from] = { ...on[from], [event]: { target: to, label: m.name } };
       moves.push({ name: m.name, event, from, to });
     }
-    ruleSet = compileRules(o.name, o.rules ?? [], fields, moves, problems, linkedFieldsOf);
+    ruleSet = compileRules(o.name, o.rules ?? [], fields, moves, problems, linkedFieldsOf, objectNamed);
     for (const [event, model] of ruleSet.byMove) {
       const m = moves.find((x) => x.event === event);
       const move = m ? on[m.from]?.[event] : undefined;
       if (m && move) {
         const id = `model:${key}.${event}Rules`;
         on[m.from] = { ...on[m.from], [event]: { ...move, guard: id } };
-        define(id, 'model', { name: `Before ${m.name}`, object: key, purpose: 'validation', on: 'manual', elements: model.elements });
+        define(id, 'model', {
+          name: `Before ${m.name}`,
+          object: key,
+          purpose: 'validation',
+          on: 'manual',
+          elements: model.elements,
+          ...(model.aggregates ? { aggregates: model.aggregates } : {}),
+        });
       }
     }
     const finals = new Set(flow.states.filter((s) => s.final === true).map((s) => keyOf(s.name, 60)));
@@ -328,7 +343,7 @@ function compileObject(
     }
   }
   // Rules of an object without its own flow here can only be checked on save.
-  ruleSet ??= compileRules(o.name, o.rules ?? [], fields, [], problems, linkedFieldsOf);
+  ruleSet ??= compileRules(o.name, o.rules ?? [], fields, [], problems, linkedFieldsOf, objectNamed);
   if (ruleSet.save)
     define(`model:${key}.saveRules`, 'model', {
       name: `${o.name} rules`,
@@ -336,6 +351,7 @@ function compileObject(
       purpose: 'validation',
       on: 'save',
       elements: ruleSet.save.elements,
+      ...(ruleSet.save.aggregates ? { aggregates: ruleSet.save.aggregates } : {}),
     });
   return {
     name: o.name,

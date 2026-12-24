@@ -401,4 +401,101 @@ describe('compileBlueprint', () => {
       '(ISBLANK(hours) OR ISBLANK(matter.hourBudget) OR (hours <= matter.hourBudget))',
     ]);
   });
+
+  it('counts and adds up other records through computed inputs', () => {
+    const salon = blueprintSchema.parse({
+      summary: 'Salon',
+      objects: [
+        {
+          name: 'Invoice',
+          plural: 'Invoices',
+          fields: [
+            { name: 'Number', type: 'text', required: true },
+            { name: 'Total', type: 'money', currency: 'KES' },
+          ],
+          statusFlow: {
+            name: 'Invoice stages',
+            start: 'Open',
+            states: [{ name: 'Open' }, { name: 'Paid', final: true }],
+            moves: [{ name: 'Mark paid', from: 'Open', to: 'Paid' }],
+          },
+          rules: [
+            {
+              name: 'Fully paid',
+              move: 'Mark paid',
+              conditions: [
+                {
+                  sum: { of: 'Payments', field: 'Amount', where: [{ field: 'Invoice', is: 'equal', thisRecord: true }] },
+                  is: 'greaterOrEqual',
+                  otherField: 'Total',
+                },
+              ],
+              message: 'Payments do not cover the total',
+            },
+          ],
+        },
+        {
+          name: 'Payment',
+          plural: 'Payments',
+          fields: [
+            { name: 'Amount', type: 'money', currency: 'KES', required: true },
+            { name: 'Invoice', type: 'relation', linksTo: 'Invoice', required: true },
+          ],
+        },
+        {
+          name: 'Booking',
+          plural: 'Bookings',
+          fields: [
+            { name: 'Stylist', type: 'text', required: true },
+            { name: 'Slot', type: 'datetime', required: true },
+          ],
+          rules: [
+            {
+              name: 'No double booking',
+              conditions: [
+                {
+                  count: {
+                    of: 'Bookings',
+                    where: [
+                      { field: 'Stylist', is: 'equal', thisField: 'Stylist' },
+                      { field: 'Slot', is: 'equal', thisField: 'Slot' },
+                    ],
+                  },
+                  is: 'equal',
+                  value: 0,
+                },
+              ],
+              message: 'The stylist is already booked then',
+            },
+            { name: 'Bad', conditions: [{ count: { of: 'Rooms', where: [] }, is: 'less', value: 3 }], message: 'm' },
+          ],
+        },
+      ],
+    });
+    const c = compileBlueprint(salon, []);
+    expect(c.problems).toEqual(['Booking: rule "Bad": there is no object "Rooms" to count']);
+    const guard = c.ops.find((o) => o.entry.id === 'model:custom.invoice.markPaidRules')?.entry as unknown as {
+      props: { aggregates?: unknown; elements: { name: string; type?: unknown; formula?: string }[] };
+    };
+    expect(guard.props.aggregates).toEqual({
+      agg1: { measure: 'sum', object: 'custom.payment', field: 'amount', where: [{ field: 'invoice', op: 'eq', this: 'id' }] },
+    });
+    expect(guard.props.elements.filter((e) => e.formula).map((e) => e.formula)).toEqual([
+      '(NOT ISBLANK(agg1) AND NOT ISBLANK(total) AND (agg1 >= total))',
+    ]);
+    const save = c.ops.find((o) => o.entry.id === 'model:custom.booking.saveRules')?.entry as unknown as {
+      props: { aggregates?: unknown; elements: { name: string; type?: unknown; formula?: string }[] };
+    };
+    expect(save.props.aggregates).toEqual({
+      agg1: {
+        measure: 'count',
+        object: 'custom.booking',
+        where: [
+          { field: 'stylist', op: 'eq', this: 'stylist' },
+          { field: 'slot', op: 'eq', this: 'slot' },
+        ],
+      },
+    });
+    expect(c.objects[2]?.rules[0]?.conditions).toEqual([{ field: 'agg1', is: 'equal', value: 0, aggregate: true }]);
+  });
 });

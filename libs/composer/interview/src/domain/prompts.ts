@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { BLUEPRINT_FIELD_TYPES, type ExistingObject } from '@ew/composer/blueprint';
 
 /** Prompt versions travel with usage reports, so answers can be traced to the prompt that asked. */
-export const PROMPT_VERSION = '2026-12-23.5';
+export const PROMPT_VERSION = '2026-12-24.1';
 
 const BASE = `You are Weaver, the assistant that helps people describe a business system so that EpochWeave can build it.
 EpochWeave builds every system from the same generic blocks:
@@ -49,8 +49,13 @@ Your task now: write the blueprint of the system.
   Write the message people see when it does not hold. Put rules about order into the stages and moves.
 - A condition may read a field of the record a link points to, written "Link.Field" ("Customer.Credit limit", "Matter.Status"),
   one link deep: "Total" lessOrEqual otherField "Customer.Credit limit"; "Matter.Status" notEqual "Closed".
-  Rules that need many records (no overlapping bookings, enough stock, totals across records) cannot be expressed yet: write no
-  scenario that expects them, and name them at the end of the summary as rules to add later.
+- A condition may count or add up other records instead of naming a field: "count" {of: "Bookings", where: [...]} or
+  "sum" {of: "Payments", field: "Amount", where: [...]}. Each filter compares a field of those records with a value, with a field
+  of this record (thisField), or with this record itself (thisRecord: the other records link to it). The record being saved is
+  never counted. No double booking: count of "Bookings" where "Stylist" equal thisField "Stylist" and "Slot" equal thisField "Slot",
+  equal 0. Fully paid before "Close": sum of "Payments" "Amount" where "Invoice" equal thisRecord, greaterOrEqual otherField "Total".
+  Rules needing more than this (overlapping time ranges, rules two links deep) cannot be expressed yet: write no scenario that
+  expects them, and name them at the end of the summary as rules to add later.
 - Scenarios should show each rule refusing what it must (cannotMove, cannotCreate) and allowing what it may.`;
 }
 

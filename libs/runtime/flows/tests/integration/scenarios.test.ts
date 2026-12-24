@@ -74,6 +74,18 @@ const components = new Map<string, ResolvedComponent>([
       },
     ],
   }),
+  // Counts other records: titles are unique among requests.
+  c('model:test.uniqueTitle', 'model', {
+    name: 'Unique titles',
+    object: O,
+    purpose: 'validation',
+    on: 'save',
+    elements: [
+      { id: 'i1', kind: 'input', name: 'sameTitle', type: 'number' },
+      { id: 'c1', kind: 'check', name: 'unique', formula: 'sameTitle = 0', message: 'Another request has this title' },
+    ],
+    aggregates: { sameTitle: { measure: 'count', object: O, where: [{ field: 'title', op: 'eq', this: 'title' }] } },
+  }),
   c('model:test.positive', 'model', {
     name: 'Positive amounts',
     object: O,
@@ -207,6 +219,31 @@ describe('scenario runner', () => {
             do: 'expectRefused',
             step: { do: 'update', record: 'small', values: { amount: { amount: '1500', currency: 'KES' } } },
             because: 'Over the supplier limit',
+          },
+        ],
+      },
+    ]);
+    expect(r?.steps.filter((x) => !x.ok)).toEqual([]);
+  });
+
+  it('gives rules counts of other records, leaving the record itself out', async () => {
+    const [r] = await run([
+      {
+        name: 'Unique titles',
+        steps: [
+          { do: 'create', object: O, as: 'a', values: { title: 'Desks', amount: { amount: '10', currency: 'KES' } } },
+          {
+            do: 'expectRefused',
+            step: { do: 'create', object: O, as: 'b', values: { title: 'Desks', amount: { amount: '10', currency: 'KES' } } },
+            because: 'Another request has this title',
+          },
+          { do: 'create', object: O, as: 'c', values: { title: 'Chairs', amount: { amount: '10', currency: 'KES' } } },
+          // Saving a record again does not count itself.
+          { do: 'update', record: 'a', values: { amount: { amount: '20', currency: 'KES' } } },
+          {
+            do: 'expectRefused',
+            step: { do: 'update', record: 'c', values: { title: 'Desks' } },
+            because: 'Another request has this title',
           },
         ],
       },

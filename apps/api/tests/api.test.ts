@@ -741,6 +741,11 @@ describe('API', () => {
               conditions: [{ field: 'Unit', is: 'filled' }],
               message: 'Say which unit a big deposit is for',
             },
+            {
+              name: 'One lease per unit',
+              conditions: [{ count: { of: 'Rentals', where: [{ field: 'Unit', is: 'equal', thisField: 'Unit' }] }, is: 'equal', value: 0 }],
+              message: 'This unit already has a lease',
+            },
           ],
         },
         {
@@ -772,6 +777,15 @@ describe('API', () => {
           steps: [
             { do: 'create', object: 'Renter', as: 'zed', values: { 'Full name': 'Zed', Blacklisted: true } },
             { do: 'cannotCreate', object: 'Rental', as: 'no', values: { Unit: '6D', 'Monthly rent': 50000, Tenant: 'zed' } },
+          ],
+        },
+        {
+          name: 'A unit is let once',
+          steps: [
+            { do: 'create', object: 'Renter', as: 'wanjiru', values: { 'Full name': 'Wanjiru' } },
+            { do: 'create', object: 'Rental', as: 'first', values: { Unit: '7A', 'Monthly rent': 40000, Tenant: 'wanjiru' } },
+            { do: 'cannotCreate', object: 'Rental', as: 'second', values: { Unit: '7A', 'Monthly rent': 42000, Tenant: 'wanjiru' } },
+            { do: 'update', record: 'first', values: { 'Monthly rent': 41000 } },
           ],
         },
         {
@@ -872,6 +886,12 @@ describe('API', () => {
       values: { unit: '6D', monthlyRent: { amount: '50000', currency: 'KES' }, tenant: zed.id },
     });
     expect(refusedRenter.json).toMatchObject({ code: 'VALIDATION_FAILED', message: 'This renter cannot rent' });
+    // A rule counting other records, computed by the platform across the workspace.
+    const twice = await run('records.create', {
+      object: 'custom.rental',
+      values: { unit: '4B', monthlyRent: { amount: '60000', currency: 'KES' }, tenant: renter.id },
+    });
+    expect(twice.json).toMatchObject({ code: 'VALIDATION_FAILED', message: 'This unit already has a lease' });
     await run('records.update', {
       object: 'custom.rental',
       id: flat.id,

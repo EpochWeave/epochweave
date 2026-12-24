@@ -1,7 +1,7 @@
 import type { Engine, ModelDefinition, ModelElement, ValueJson } from '@ew/kernel';
 import { EngineError } from '@ew/kernel';
 import type { ResolvedComponent } from '@ew/platform/layering';
-import { flowPropsSchema, modelPropsSchema, type FieldProps, type ModelProps } from '@ew/shared/contracts';
+import { flowPropsSchema, modelPropsSchema, type FieldProps, type ModelAggregate, type ModelProps } from '@ew/shared/contracts';
 import { DomainError, systemClock, type Clock } from '@ew/shared/utils';
 import { compileFlow, transitionsFrom, type Flow, type Transition } from '../domain/flow';
 
@@ -38,10 +38,17 @@ export type RoleCheck = (roles: readonly string[]) => Promise<boolean>;
 type Values = Readonly<Record<string, unknown>>;
 
 /**
- * Linked records the caller loaded for rules that read them, by link field: the record's id and
- * values, or null when the link is empty or the caller may not read it.
+ * What the caller loaded for rules that read beyond the record: linked records by link field (the
+ * record's id and values, or null when the link is empty or not readable), and aggregate values by
+ * aggregate name (a count, a sum, or null for a sum over nothing).
  */
-export type LinkedRecords = Readonly<Record<string, (Values & { readonly id: string }) | null>>;
+export type LinkedRecords = Readonly<Record<string, unknown>>;
+
+/** An aggregate a rule of an object needs, with the name its value goes under. */
+export interface RuleAggregate {
+  readonly name: string;
+  readonly spec: ModelAggregate;
+}
 
 interface RecordModel {
   readonly id: string;
@@ -50,6 +57,8 @@ interface RecordModel {
   readonly inputs: readonly string[];
   /** Inputs that are a linked record (a link field read as { record: {...} }), with the types of its fields. */
   readonly linked: ReadonlyMap<string, Readonly<Record<string, unknown>>>;
+  /** Inputs computed from other records, with their types. */
+  readonly aggregates: ReadonlyMap<string, { readonly spec: ModelAggregate; readonly type: unknown }>;
 }
 
 /**
@@ -80,6 +89,12 @@ export class RecordRules {
           props: p.data,
           definition: { ...(p.data.outputs ? { outputs: p.data.outputs } : {}), elements },
           inputs: elements.filter((e) => e.kind === 'input').map((e) => e.name),
+          aggregates: new Map(
+            Object.entries(p.data.aggregates ?? {}).map(([name, spec]) => [
+              name,
+              { spec, type: (elements.find((e) => e.kind === 'input' && e.name === name) as { type?: unknown } | undefined)?.type },
+            ]),
+          ),
           linked: new Map(
             elements
               .filter((e) => e.kind === 'input')
@@ -97,6 +112,19 @@ export class RecordRules {
 
   flowsOf(object: string): readonly Flow[] {
     return this.flows.get(object) ?? [];
+  }
+
+  /** The aggregates the rules of an object need; callers compute them (LinkedRecords). */
+  aggregatesFor(object: string): RuleAggregate[] {
+    const guards = new Set(
+      this.flowsOf(object).flatMap((f) =>
+        [...f.states.values()].flatMap((s) => s.transitions.flatMap((t) => (t.guard !== undefined ? [t.guard] : []))),
+      ),
+    );
+    const out: RuleAggregate[] = [];
+    for (const m of this.models.values())
+      if (m.props.object === object || guards.has(m.id)) for (const [name, a] of m.aggregates) out.push({ name, spec: a.spec });
+    return out;
   }
 
   /** The link fields whose records the rules of an object read; callers load them (LinkedRecords). */
@@ -252,10 +280,15 @@ export class RecordRules {
   private run(m: RecordModel, fields: readonly FieldProps[], values: Values, linked?: LinkedRecords): RuleFailure[] {
     const input: Record<string, ValueJson> = {};
     for (const name of m.inputs) {
+      const agg = m.aggregates.get(name);
+      if (agg !== undefined) {
+        input[name] = bySpec(agg.type, linked?.[name]);
+        continue;
+      }
       const types = m.linked.get(name);
       if (types !== undefined) {
         // A linked record: its fields as the model asks for them; empty when not loaded or not linked.
-        const rec = values[name] === undefined || values[name] === null ? null : (linked?.[name] ?? null);
+        const rec = values[name] === undefined || values[name] === null ? null : ((linked?.[name] as Values | null | undefined) ?? null);
         input[name] = rec === null ? null : Object.fromEntries(Object.entries(types).map(([k, t]) => [k, bySpec(t, rec[k])]));
         continue;
       }

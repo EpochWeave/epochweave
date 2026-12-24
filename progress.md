@@ -69,6 +69,12 @@ CI runs a Postgres service for the integration tests.
   record rules runner gets them from the caller (LinkedRecords), the platform loads them with the
   caller's read access, the scenario runner from its records, and the pipeline checks the linked
   fields and types. Prompt 2026-12-23.5; the editor offers linked fields.
+  Rules count and add up other records (2026-12-24): blueprint conditions take count or sum with
+  filters (a value, a field of this record, this record); they compile to model inputs with an
+  `aggregates` spec; the repository computes count and sum (money keeps its currency, mixed
+  currencies fail), leaving the record being saved out; the scenario runner computes them from its
+  records; the editor builds them ("Number of other records…", "Sum over other records…").
+  Prompt 2026-12-24.1. The API test builds "One lease per unit" and sees it refuse a second lease.
   Full eval run with rules: 90% built, 97.6% concepts, 100% flows, 98.9% tests (the new baseline).
   Fixes it found: rule guards are on: manual (on: transition runs them on every move); the
   scenario runner gives rules the linked record's id, not the scenario's name for it; links compare
@@ -200,11 +206,13 @@ CI runs a Postgres service for the integration tests.
 - ADRs 0001 to 0004, 0008, 0010 to 0016 (0009 approved by the owner).
 - Security-sensitive packages (permissions, isolation, sandbox): WP-04, WP-07, WP-08, WP-09, WP-15,
   WP-32, WP-26 are `review: pending`. WP-09 now includes `AccessControl.settle()` (2026-12-23).
+- Rules that count or add up other records compute across the whole workspace, not as the caller
+  sees it (ADR 0016, 2026-12-24).
 - WP-03 stays deferred until a lawyer reviews the clean-room process.
 
 ## Next (in order)
 
-1. Composer follow-ups: rules over many records (overlaps, stock, totals); scenario editing in the UI, workflows in
+1. Composer follow-ups: overlapping time ranges in rules; scenario editing in the UI, workflows in
    tests (needs sandbox workspaces, WP-06), AI chat and agents on the same gateway. Web app follow-ups: flow, workflow and model editors,
    calendar view, OR filter groups, favourites, record page layouts, http-only cookie sessions
    (ADR 0015).

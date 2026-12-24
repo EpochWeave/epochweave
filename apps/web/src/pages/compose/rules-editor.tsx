@@ -1,4 +1,4 @@
-import type { BlueprintCondition, BlueprintObject, BlueprintRule } from '@ew/composer/blueprint';
+import type { BlueprintAggregateFilter, BlueprintCondition, BlueprintObject, BlueprintRule } from '@ew/composer/blueprint';
 import { Button, Input, OptionSelect } from '@ew/ui/components';
 import { Plus, Trash2 } from 'lucide-react';
 import type { ReactElement } from 'react';
@@ -17,6 +17,16 @@ export const TEST_LABEL: Readonly<Record<BlueprintCondition['is'], string>> = {
 
 const EVERY_SAVE = '__save__';
 const A_VALUE = '__value__';
+const COUNT = '__count__';
+const SUM = '__sum__';
+const THIS_RECORD = '__this__';
+
+/** What a condition is about, in words: a field, or a count or sum of other records. */
+export function subjectOf(c: BlueprintCondition): string {
+  if (c.count) return `the number of ${c.count.of}`;
+  if (c.sum) return `the sum of ${c.sum.of} ${c.sum.field}`;
+  return c.field ?? '…';
+}
 
 const replace = <T,>(list: readonly T[], i: number, item: T): T[] => list.map((x, j) => (j === i ? item : x));
 const without = <T,>(list: readonly T[], i: number): T[] => list.filter((_, j) => j !== i);
@@ -26,82 +36,238 @@ export function ruleText(r: BlueprintRule): string {
   const conds = r.conditions
     .map((c) => {
       const right = c.is === 'filled' || c.is === 'empty' ? '' : ` ${c.otherField ?? (c.value === undefined ? '…' : String(c.value))}`;
-      return `${c.field} ${TEST_LABEL[c.is]}${right}`;
+      return `${subjectOf(c)} ${TEST_LABEL[c.is]}${right}`;
     })
     .join(' and ');
   const when = (r.when ?? [])
     .map(
-      (c) => `${c.field} ${TEST_LABEL[c.is]}${c.is === 'filled' || c.is === 'empty' ? '' : ` ${c.otherField ?? String(c.value ?? '…')}`}`,
+      (c) =>
+        `${subjectOf(c)} ${TEST_LABEL[c.is]}${c.is === 'filled' || c.is === 'empty' ? '' : ` ${c.otherField ?? String(c.value ?? '…')}`}`,
     )
     .join(' and ');
   return `${r.move !== undefined ? `Before ${r.move}` : 'On every save'}${when ? `, when ${when}` : ''}: ${conds}`;
 }
 
+const ORDER_TESTS = ['equal', 'notEqual', 'greater', 'greaterOrEqual', 'less', 'lessOrEqual'] as const;
+
+/** The other records a count or sum looks at: which object, which field is added up, and filters. */
+function AggregateEditor({
+  condition,
+  objects,
+  ownFields,
+  onChange,
+}: {
+  condition: BlueprintCondition;
+  objects: readonly BlueprintObject[];
+  ownFields: readonly string[];
+  onChange: (c: BlueprintCondition) => void;
+}): ReactElement {
+  const a = condition.count ?? condition.sum ?? { of: '', where: [] };
+  const target = objects.find((o) => o.name === a.of);
+  const theirs = target?.fields.map((f) => f.name) ?? [];
+  const set = (next: { of: string; where: BlueprintAggregateFilter[]; field?: string }): void => {
+    const { count: _c, sum: _s, ...rest } = condition;
+    onChange(
+      condition.sum
+        ? { ...rest, sum: { of: next.of, field: next.field ?? condition.sum.field, where: next.where } }
+        : { ...rest, count: { of: next.of, where: next.where } },
+    );
+  };
+  return (
+    <div className="ml-4 flex flex-col gap-2 border-l pl-3">
+      <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-2">
+        <OptionSelect
+          aria-label="Records counted"
+          value={a.of}
+          options={objects.map((o) => ({ value: o.name, label: o.plural }))}
+          onValueChange={(v) => {
+            set({ of: v, where: [] });
+          }}
+        />
+        {condition.sum ? (
+          <OptionSelect
+            aria-label="Field added up"
+            value={condition.sum.field}
+            options={(target?.fields ?? [])
+              .filter((f) => ['integer', 'decimal', 'money'].includes(f.type))
+              .map((f) => ({ value: f.name, label: f.name }))}
+            onValueChange={(v) => {
+              set({ of: a.of, where: [...a.where], field: v });
+            }}
+          />
+        ) : (
+          <span />
+        )}
+      </div>
+      {a.where.map((w, i) => (
+        <div key={i} className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_auto] items-center gap-2">
+          <OptionSelect
+            aria-label={`Filter field ${String(i + 1)}`}
+            value={w.field}
+            options={theirs.map((f) => ({ value: f, label: f }))}
+            onValueChange={(v) => {
+              set({ of: a.of, where: replace(a.where, i, { ...w, field: v }) });
+            }}
+          />
+          <OptionSelect
+            aria-label={`Filter test ${String(i + 1)}`}
+            value={w.is}
+            options={ORDER_TESTS.map((t) => ({ value: t, label: TEST_LABEL[t] }))}
+            onValueChange={(v) => {
+              set({ of: a.of, where: replace(a.where, i, { ...w, is: v as BlueprintAggregateFilter['is'] }) });
+            }}
+          />
+          <OptionSelect
+            aria-label={`Filter compares with ${String(i + 1)}`}
+            value={w.thisRecord === true ? THIS_RECORD : (w.thisField ?? A_VALUE)}
+            options={[
+              { value: THIS_RECORD, label: 'this record' },
+              ...ownFields.filter((f) => !f.includes('.')).map((f) => ({ value: f, label: `this record's ${f}` })),
+              { value: A_VALUE, label: 'a value' },
+            ]}
+            onValueChange={(v) => {
+              const { thisField: _f, thisRecord: _r, value: _v, ...rest } = w;
+              set({
+                of: a.of,
+                where: replace(
+                  a.where,
+                  i,
+                  v === THIS_RECORD ? { ...rest, thisRecord: true } : v === A_VALUE ? rest : { ...rest, thisField: v },
+                ),
+              });
+            }}
+          />
+          {w.thisRecord !== true && w.thisField === undefined ? (
+            <Input
+              aria-label={`Filter value ${String(i + 1)}`}
+              value={w.value === undefined ? '' : String(w.value)}
+              onChange={(e) => {
+                const raw = e.target.value;
+                const { value: _v, ...rest } = w;
+                set({
+                  of: a.of,
+                  where: replace(a.where, i, raw === '' ? rest : { ...rest, value: /^-?\d+(\.\d+)?$/.test(raw) ? Number(raw) : raw }),
+                });
+              }}
+            />
+          ) : (
+            <span />
+          )}
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            aria-label={`Remove filter ${String(i + 1)}`}
+            onClick={() => {
+              set({ of: a.of, where: without(a.where, i) });
+            }}
+          >
+            <Trash2 aria-hidden />
+          </Button>
+        </div>
+      ))}
+      <Button
+        variant="ghost"
+        size="sm"
+        className="self-start"
+        disabled={theirs.length === 0}
+        onClick={() => {
+          set({ of: a.of, where: [...a.where, { field: theirs[0] ?? '', is: 'equal', thisRecord: true }] });
+        }}
+      >
+        <Plus aria-hidden />
+        Add filter
+      </Button>
+    </div>
+  );
+}
+
 function ConditionRow({
   condition,
   fields,
+  objects,
   onChange,
   onRemove,
 }: {
   condition: BlueprintCondition;
   fields: readonly string[];
+  objects: readonly BlueprintObject[];
   onChange: (c: BlueprintCondition) => void;
   onRemove: () => void;
 }): ReactElement {
   const compares = condition.is !== 'filled' && condition.is !== 'empty';
+  const over = condition.count !== undefined || condition.sum !== undefined;
+  const subject = condition.count ? COUNT : condition.sum ? SUM : (condition.field ?? '');
   return (
-    <div className="grid grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_auto] items-center gap-2">
-      <OptionSelect
-        aria-label="Field to check"
-        value={condition.field}
-        options={fields.map((f) => ({ value: f, label: f }))}
-        onValueChange={(v) => {
-          onChange({ ...condition, field: v });
-        }}
-      />
-      <OptionSelect
-        aria-label={`Test on ${condition.field}`}
-        value={condition.is}
-        options={Object.entries(TEST_LABEL).map(([value, label]) => ({ value, label }))}
-        onValueChange={(v) => {
-          const is = v as BlueprintCondition['is'];
-          if (is === 'filled' || is === 'empty') onChange({ field: condition.field, is });
-          else onChange({ ...condition, is });
-        }}
-      />
-      {compares ? (
+    <div className="flex flex-col gap-2">
+      <div className="grid grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_auto] items-center gap-2">
         <OptionSelect
-          aria-label={`Compare ${condition.field} with`}
-          value={condition.otherField ?? A_VALUE}
+          aria-label="Field to check"
+          value={subject}
           options={[
-            { value: A_VALUE, label: 'a value' },
-            ...fields.filter((f) => f !== condition.field).map((f) => ({ value: f, label: f })),
+            ...fields.map((f) => ({ value: f, label: f })),
+            { value: COUNT, label: 'Number of other records…' },
+            { value: SUM, label: 'Sum over other records…' },
           ]}
           onValueChange={(v) => {
+            const { field: _f, count: _c, sum: _s, ...rest } = condition;
+            const of = objects[0]?.name ?? '';
+            if (v === COUNT) onChange({ ...rest, is: compares ? rest.is : 'equal', value: 0, count: { of, where: [] } });
+            else if (v === SUM)
+              onChange({
+                ...rest,
+                is: compares ? rest.is : 'lessOrEqual',
+                sum: { of, field: objects[0]?.fields.find((f) => ['integer', 'decimal', 'money'].includes(f.type))?.name ?? '', where: [] },
+              });
+            else onChange({ ...rest, field: v });
+          }}
+        />
+        <OptionSelect
+          aria-label={`Test on ${subjectOf(condition)}`}
+          value={condition.is}
+          options={Object.entries(TEST_LABEL)
+            .filter(([value]) => !over || (value !== 'filled' && value !== 'empty'))
+            .map(([value, label]) => ({ value, label }))}
+          onValueChange={(v) => {
+            const is = v as BlueprintCondition['is'];
             const { otherField: _o, value: _v, ...rest } = condition;
-            onChange(v === A_VALUE ? rest : { ...rest, otherField: v });
+            onChange(is === 'filled' || is === 'empty' ? { ...rest, is } : { ...condition, is });
           }}
         />
-      ) : (
-        <span />
-      )}
-      {compares && condition.otherField === undefined ? (
-        <Input
-          aria-label={`Value for ${condition.field}`}
-          placeholder="Such as 0, 2027-03-01 or 85000 KES"
-          value={condition.value === undefined ? '' : String(condition.value)}
-          onChange={(e) => {
-            const raw = e.target.value;
-            const { value: _v, ...rest } = condition;
-            onChange(raw === '' ? rest : { ...rest, value: /^-?\d+(\.\d+)?$/.test(raw) ? Number(raw) : raw });
-          }}
-        />
-      ) : (
-        <span />
-      )}
-      <Button variant="ghost" size="icon-sm" aria-label={`Remove the condition on ${condition.field}`} onClick={onRemove}>
-        <Trash2 aria-hidden />
-      </Button>
+        {compares ? (
+          <OptionSelect
+            aria-label={`Compare ${subjectOf(condition)} with`}
+            value={condition.otherField ?? A_VALUE}
+            options={[
+              { value: A_VALUE, label: 'a value' },
+              ...fields.filter((f) => f !== condition.field).map((f) => ({ value: f, label: f })),
+            ]}
+            onValueChange={(v) => {
+              const { otherField: _o, value: _v, ...rest } = condition;
+              onChange(v === A_VALUE ? rest : { ...rest, otherField: v });
+            }}
+          />
+        ) : (
+          <span />
+        )}
+        {compares && condition.otherField === undefined ? (
+          <Input
+            aria-label={`Value for ${subjectOf(condition)}`}
+            placeholder="Such as 0, 2027-03-01 or 85000 KES"
+            value={condition.value === undefined ? '' : String(condition.value)}
+            onChange={(e) => {
+              const raw = e.target.value;
+              const { value: _v, ...rest } = condition;
+              onChange(raw === '' ? rest : { ...rest, value: /^-?\d+(\.\d+)?$/.test(raw) ? Number(raw) : raw });
+            }}
+          />
+        ) : (
+          <span />
+        )}
+        <Button variant="ghost" size="icon-sm" aria-label={`Remove the condition on ${subjectOf(condition)}`} onClick={onRemove}>
+          <Trash2 aria-hidden />
+        </Button>
+      </div>
+      {over ? <AggregateEditor condition={condition} objects={objects} ownFields={fields} onChange={onChange} /> : null}
     </div>
   );
 }
@@ -134,7 +300,9 @@ export function RulesEditor({
   };
   return (
     <div className="border-t px-4 py-3">
-      <p className="mb-2 text-xs text-muted-foreground">Rules (on this record&apos;s fields, and fields of records it links to)</p>
+      <p className="mb-2 text-xs text-muted-foreground">
+        Rules (on this record&apos;s fields, records it links to, and counts or sums of other records)
+      </p>
       <div className="flex flex-col gap-3">
         {rules.map((r, i) => (
           <div key={i} role="group" aria-label={`Rule ${r.name}`} className="flex flex-col gap-2 rounded-md border bg-muted/30 p-3">
@@ -179,6 +347,7 @@ export function RulesEditor({
                 key={j}
                 condition={c}
                 fields={fields}
+                objects={objects}
                 onChange={(nc) => {
                   set(replace(rules, i, { ...r, conditions: replace(r.conditions, j, nc) }));
                 }}
@@ -193,6 +362,7 @@ export function RulesEditor({
                 key={`when${String(j)}`}
                 condition={c}
                 fields={fields}
+                objects={objects}
                 onChange={(nc) => {
                   set(replace(rules, i, { ...r, when: replace(r.when ?? [], j, nc) }));
                 }}

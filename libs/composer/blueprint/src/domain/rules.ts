@@ -1,3 +1,4 @@
+import type { ModelAggregate } from '@ew/shared/contracts';
 import type { BlueprintCondition, BlueprintRule } from './blueprint';
 import { sameName } from './keys';
 
@@ -35,6 +36,8 @@ export interface CompiledCondition {
   readonly value?: string | number | boolean;
   /** For an amount of money compared with: its currency, when the rule names one. */
   readonly currency?: string;
+  /** The field is a count or sum over other records. */
+  readonly aggregate?: true;
 }
 
 export interface CompiledRule {
@@ -49,6 +52,7 @@ export interface CompiledRule {
 /** A validation model's elements: an input per field used, a check per rule. */
 export interface RuleModel {
   readonly elements: readonly Record<string, unknown>[];
+  readonly aggregates?: Readonly<Record<string, ModelAggregate>>;
 }
 
 /** The logic engine's input type for a field; undefined when rules cannot look at it. */
@@ -165,6 +169,7 @@ export function compileRules(
   moves: readonly { name: string; event: string }[],
   problems: string[],
   linkedFieldsOf: (target: string) => readonly RuleField[] | undefined = () => undefined,
+  objectNamed: (name: string) => { key: string; fields: readonly RuleField[] } | undefined = () => undefined,
 ): { save?: RuleModel; byMove: ReadonlyMap<string, RuleModel>; compiled: CompiledRule[] } {
   // Links that rules read as records ("Customer.Credit limit"): the model gets the linked record,
   // and the link itself is read as its id.
@@ -197,6 +202,53 @@ export function compileRules(
     if (!f) return `${objectName} has no field "${name}"`;
     return { expr: asRecord.has(f.key) ? `${f.key}.id` : f.key, field: f, own: f.key };
   };
+  // Counts and sums over other records become named inputs the platform computes.
+  const aggTypes = new Map<string, { spec: ModelAggregate; type: unknown }>();
+  const aggregate = (c: BlueprintCondition): Ref | string => {
+    const a = c.count ?? c.sum;
+    if (a === undefined) return 'say which field the condition is about';
+    const of = objectNamed(a.of);
+    if (!of) return `there is no object "${a.of}" to ${c.count ? 'count' : 'add up'}`;
+    const where: ModelAggregate['where'][number][] = [];
+    for (const w of a.where) {
+      const tf = of.fields.find((x) => sameName(x.name, w.field) || x.key === w.field);
+      if (!tf) return `${a.of} has no field "${w.field}"`;
+      const op = ({ equal: 'eq', notEqual: 'neq', greater: 'gt', greaterOrEqual: 'gte', less: 'lt', lessOrEqual: 'lte' } as const)[w.is];
+      if (w.thisRecord === true) where.push({ field: tf.key, op, this: 'id' });
+      else if (w.thisField !== undefined) {
+        const mine = own(w.thisField);
+        if (!mine) return `${objectName} has no field "${w.thisField}"`;
+        where.push({ field: tf.key, op, this: mine.key });
+      } else if (w.value !== undefined) {
+        const lit = literal(tf, w.value, tf.key);
+        if ('error' in lit) return lit.error;
+        where.push({ field: tf.key, op, value: lit.value });
+      } else return `say what ${a.of}'s "${w.field}" is compared with`;
+    }
+    let sumField: RuleField | undefined;
+    if (c.sum !== undefined) {
+      sumField = of.fields.find((x) => sameName(x.name, c.sum?.field ?? '') || x.key === c.sum?.field);
+      if (!sumField || !['integer', 'decimal', 'money'].includes(sumField.type))
+        return `${a.of} has no number or money field "${c.sum.field}" to add up`;
+    }
+    const name = `agg${String(aggTypes.size + 1)}`;
+    aggTypes.set(name, {
+      spec: { measure: c.count ? 'count' : 'sum', object: of.key, ...(sumField ? { field: sumField.key } : {}), where },
+      type: sumField ? inputType(sumField.type) : 'number',
+    });
+    const label = c.count ? `the number of ${a.of}` : `the sum of ${a.of} ${c.sum?.field ?? ''}`;
+    return {
+      expr: name,
+      field: {
+        name: label,
+        key: name,
+        type: sumField?.type ?? 'integer',
+        options: [],
+        ...(sumField?.currency ? { currency: sumField.currency } : {}),
+      },
+      own: name,
+    };
+  };
   const save: { inputs: Set<string>; checks: Record<string, unknown>[] } = { inputs: new Set(), checks: [] };
   const byMove = new Map<string, { inputs: Set<string>; checks: Record<string, unknown>[] }>();
   const compiled: CompiledRule[] = [];
@@ -213,10 +265,12 @@ export function compileRules(
       move = m.event;
     }
     const used = new Set<string>();
-    const main = conditionsFormula(where, r.conditions, resolve, move === undefined ? 'save' : 'move', used, subTypes, problems);
+    const main = conditionsFormula(where, r.conditions, resolve, aggregate, move === undefined ? 'save' : 'move', used, subTypes, problems);
     // "When" conditions hold only on filled fields: a blank field means the rule does not apply.
     const when =
-      r.when !== undefined && r.when.length > 0 ? conditionsFormula(where, r.when, resolve, 'move', used, subTypes, problems) : undefined;
+      r.when !== undefined && r.when.length > 0
+        ? conditionsFormula(where, r.when, resolve, aggregate, 'move', used, subTypes, problems)
+        : undefined;
     const ok = main !== undefined && (r.when === undefined || r.when.length === 0 || when !== undefined);
     const parts = main ? [when ? `IF(${when.formula}, ${main.formula}, TRUE)` : main.formula] : [];
     const conds = main?.conditions ?? [];
@@ -239,19 +293,25 @@ export function compileRules(
       conditions: conds,
     });
   }
-  const model = (m: { inputs: Set<string>; checks: Record<string, unknown>[] }): RuleModel => ({
-    elements: [
-      ...[...m.inputs].map((k) => ({
-        id: `in.${k}`,
-        kind: 'input',
-        name: k,
-        type: asRecord.has(k)
-          ? { record: { id: 'text', ...Object.fromEntries(subTypes.get(k) ?? []) } }
-          : inputType(fields.find((f) => f.key === k)?.type ?? ''),
-      })),
-      ...m.checks,
-    ],
-  });
+  const model = (m: { inputs: Set<string>; checks: Record<string, unknown>[] }): RuleModel => {
+    const aggs = Object.fromEntries([...m.inputs].flatMap((k) => (aggTypes.has(k) ? [[k, aggTypes.get(k)?.spec as ModelAggregate]] : [])));
+    return {
+      ...(Object.keys(aggs).length > 0 ? { aggregates: aggs } : {}),
+      elements: [
+        ...[...m.inputs].map((k) => ({
+          id: `in.${k}`,
+          kind: 'input',
+          name: k,
+          type: aggTypes.has(k)
+            ? aggTypes.get(k)?.type
+            : asRecord.has(k)
+              ? { record: { id: 'text', ...Object.fromEntries(subTypes.get(k) ?? []) } }
+              : inputType(fields.find((f) => f.key === k)?.type ?? ''),
+        })),
+        ...m.checks,
+      ],
+    };
+  };
   return {
     ...(save.checks.length > 0 ? { save: model(save) } : {}),
     byMove: new Map([...byMove].map(([k, v]) => [k, model(v)])),
@@ -268,6 +328,7 @@ function conditionsFormula(
   where: string,
   list: readonly BlueprintCondition[],
   resolve: (name: string) => Ref | string,
+  aggregate: (c: BlueprintCondition) => Ref | string,
   mode: 'save' | 'move',
   used: Set<string>,
   subTypes: Map<string, Map<string, string>>,
@@ -285,7 +346,8 @@ function conditionsFormula(
     }
   };
   for (const c of list) {
-    const ref = resolve(c.field);
+    const ref = c.field !== undefined ? resolve(c.field) : aggregate(c);
+    const label = c.field ?? (typeof ref === 'string' ? 'it' : ref.field.name);
     if (typeof ref === 'string') {
       problems.push(`${where}: ${ref}`);
       ok = false;
@@ -293,19 +355,19 @@ function conditionsFormula(
     }
     const f = ref.field;
     if (inputType(f.type) === undefined) {
-      problems.push(`${where}: a rule cannot look at "${c.field}" (${f.type})`);
+      problems.push(`${where}: a rule cannot look at "${label}" (${f.type})`);
       ok = false;
       continue;
     }
     if (!allows(f.type, c.is)) {
-      problems.push(`${where}: "${c.field}" cannot be ${c.is === 'equal' || c.is === 'notEqual' ? 'compared' : 'ordered'} (${f.type})`);
+      problems.push(`${where}: "${label}" cannot be ${c.is === 'equal' || c.is === 'notEqual' ? 'compared' : 'ordered'} (${f.type})`);
       ok = false;
       continue;
     }
     use(ref);
     if (c.is === 'filled' || c.is === 'empty') {
       parts.push(c.is === 'filled' ? `NOT ISBLANK(${ref.expr})` : `ISBLANK(${ref.expr})`);
-      conds.push({ field: ref.expr, is: c.is });
+      conds.push({ field: ref.expr, is: c.is, ...(c.field === undefined ? { aggregate: true as const } : {}) });
       continue;
     }
     let right: string;
@@ -322,9 +384,7 @@ function conditionsFormula(
         same(g.field.type) !== same(f.type) ||
         (f.type === 'relation' && g.field.target !== f.target)
       ) {
-        problems.push(
-          typeof g === 'string' ? `${where}: ${g}` : `${where}: "${c.field}" and "${c.otherField}" are different kinds of value`,
-        );
+        problems.push(typeof g === 'string' ? `${where}: ${g}` : `${where}: "${label}" and "${c.otherField}" are different kinds of value`);
         ok = false;
         continue;
       }
@@ -333,7 +393,7 @@ function conditionsFormula(
       right = g.expr;
       other = g.expr;
     } else if (f.type === 'relation') {
-      problems.push(`${where}: "${c.field}" can only be compared with another link field`);
+      problems.push(`${where}: "${label}" can only be compared with another link field`);
       ok = false;
       continue;
     } else if (c.value !== undefined) {
@@ -348,7 +408,7 @@ function conditionsFormula(
       const cur = f.type === 'money' ? /MONEY\([^,]+, "([A-Z]{3})"\)/.exec(lit.ok)?.[1] : undefined;
       if (cur !== undefined) currency = cur;
     } else {
-      problems.push(`${where}: say what "${c.field}" is compared with`);
+      problems.push(`${where}: say what "${label}" is compared with`);
       ok = false;
       continue;
     }
@@ -364,6 +424,7 @@ function conditionsFormula(
       ...(other !== undefined ? { otherField: other } : {}),
       ...(value !== undefined ? { value } : {}),
       ...(currency !== undefined ? { currency } : {}),
+      ...(c.field === undefined ? { aggregate: true as const } : {}),
     });
   }
   return ok && parts.length > 0 ? { formula: parts.join(' AND '), conditions: conds } : undefined;

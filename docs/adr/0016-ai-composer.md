@@ -49,9 +49,18 @@ text. On save a comparison waits until its fields are filled; before a move an e
 it. A condition may read a field or the stage of a record a link points to ("Customer.Credit
 limit", "Matter.Status"), one link deep: the model reads the link as a record, and the platform
 loads it with the caller's access (a record the person may not read is empty to the rule), so
-rules never reveal more than the person could open. Rules over many records (overlaps, stock,
-totals) are not expressible yet; the composer names them as rules to add later. Generated tests choose sample values that pass simple
-rules and skip what such values cannot pass.
+rules never reveal more than the person could open.
+
+A condition may also count or add up other records ("no two bookings for the same stylist and
+slot", "payments cover the total before closing"): filters compare their fields with a value, a
+field of this record, or this record. Each becomes a named model input with an `aggregates` spec
+the platform computes before the rule runs, leaving the record being saved out. **Counts and sums
+run across the whole workspace, not as the caller sees it**, because a uniqueness or capacity
+rule that only counted visible records would let people break it; the rule reveals one number at
+most, never the records. This choice needs human review before `main`. Overlapping time ranges
+and rules two links deep are not expressible yet; the composer names them as rules to add later.
+Generated tests choose sample values that pass simple rules and skip objects whose rules read
+other records.
 
 ## Evaluation
 
