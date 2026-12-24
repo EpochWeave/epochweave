@@ -43,7 +43,7 @@ import { resolveLayers } from '@ew/platform/layering';
 import { PLATFORM_MIGRATIONS, TenantDatabase, WorkspaceSettingsStore } from '@ew/platform/tenancy';
 import type { SecretBox } from '@ew/platform/secrets';
 import { CONNECTIONS_MIGRATIONS, Connections, type HttpCall } from '@ew/platform/connections';
-import { RecordRules, ScenarioRunner, type LinkedRecords } from '@ew/runtime/flows';
+import { RecordRules, ScenarioRunner, dayIn, type LinkedRecords } from '@ew/runtime/flows';
 import { AI_MIGRATIONS, AiGateway, AiStore, type DirectModel } from '@ew/platform/ai-gateway';
 import { WORKFLOW_MIGRATIONS, WorkflowEngine, WorkflowTriggers } from '@ew/runtime/workflows';
 import { DirectoryModuleSource, registryModuleLayers } from '@ew/runtime/module-host';
@@ -236,6 +236,12 @@ export async function createPlatform(params: PlatformParams): Promise<Platform> 
   ): Promise<LinkedRecords> => {
     const view = await workspace(ctx.tenantId);
     const out: Record<string, unknown> = {};
+    const days = view.rules.daysFor(m.object.key);
+    if (days.length > 0) {
+      // A date-time's calendar day, as the workspace sees it.
+      const timeZone = (await settings.get(ctx.tenantId)).timeZone;
+      for (const d of days) out[d.name] = dayIn(values[d.field], timeZone);
+    }
     for (const { name, spec } of view.rules.aggregatesFor(m.object.key)) {
       const tm = view.models.get(spec.object);
       if (!tm) {
@@ -374,7 +380,7 @@ export async function createPlatform(params: PlatformParams): Promise<Platform> 
     scenarios: async (tenantId, changeSet, scenarios) => {
       const preview = await pipeline.preview(tenantId, changeSet);
       if (!preview.components || !(preview.report as { ok: boolean }).ok) return { report: preview.report, results: [] };
-      const runner = new ScenarioRunner(preview.components, engine, clock);
+      const runner = new ScenarioRunner(preview.components, engine, clock, (await settings.get(tenantId)).timeZone);
       return { report: preview.report, results: await runner.run(scenarios.map((x) => scenarioSchema.parse(x))) };
     },
   };

@@ -127,6 +127,20 @@ export class RecordRules {
     return out;
   }
 
+  /** Inputs holding the calendar day of a date-time field; callers fill them in the workspace's time zone. */
+  daysFor(object: string): { name: string; field: string }[] {
+    const guards = new Set(
+      this.flowsOf(object).flatMap((f) =>
+        [...f.states.values()].flatMap((s) => s.transitions.flatMap((t) => (t.guard !== undefined ? [t.guard] : []))),
+      ),
+    );
+    const out = new Map<string, string>();
+    for (const m of this.models.values())
+      if (m.props.object === object || guards.has(m.id))
+        for (const [name, field] of Object.entries(m.props.days ?? {})) out.set(name, field);
+    return [...out].map(([name, field]) => ({ name, field }));
+  }
+
   /** The link fields whose records the rules of an object read; callers load them (LinkedRecords). */
   linkedFields(object: string): string[] {
     const guards = new Set(
@@ -302,6 +316,11 @@ export class RecordRules {
         input[name] = bySpec(agg.type, linked?.[name]);
         continue;
       }
+      if (m.props.days?.[name] !== undefined) {
+        const day = linked?.[name];
+        input[name] = typeof day === 'string' ? day : null;
+        continue;
+      }
       const types = m.linked.get(name);
       if (types !== undefined) {
         // A linked record: its fields as the model asks for them; empty when not loaded or not linked.
@@ -327,6 +346,16 @@ export class RecordRules {
       throw e;
     }
   }
+}
+
+/** The calendar day (YYYY-MM-DD) of an ISO instant in an IANA time zone; null when it is not one. */
+export function dayIn(instant: unknown, timeZone: string): string | null {
+  if (typeof instant !== 'string') return null;
+  const t = new Date(instant);
+  if (Number.isNaN(t.getTime())) return null;
+  const parts = new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(t);
+  const get = (type: string): string => parts.find((p) => p.type === type)?.value ?? '';
+  return `${get('year')}-${get('month')}-${get('day')}`;
 }
 
 /** Record values are stored in the engine's JSON conventions already; only absent becomes null. */

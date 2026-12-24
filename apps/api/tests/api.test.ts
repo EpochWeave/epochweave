@@ -708,6 +708,8 @@ describe('API', () => {
             { name: 'Monthly rent', type: 'money', currency: 'KES', required: true },
             { name: 'Deposit', type: 'money', currency: 'KES' },
             { name: 'Tenant', type: 'relation', linksTo: 'Renter' },
+            { name: 'Lease start', type: 'date' },
+            { name: 'Keys handed at', type: 'datetime' },
           ],
           statusFlow: {
             name: 'Rental stages',
@@ -740,6 +742,11 @@ describe('API', () => {
               when: [{ field: 'Deposit', is: 'greater', value: 200000 }],
               conditions: [{ field: 'Unit', is: 'filled' }],
               message: 'Say which unit a big deposit is for',
+            },
+            {
+              name: 'Keys on or after the start',
+              conditions: [{ field: 'Keys handed at', is: 'greaterOrEqual', otherField: 'Lease start' }],
+              message: 'Hand over the keys on or after the lease start',
             },
             {
               name: 'Guarantor in good standing',
@@ -791,6 +798,36 @@ describe('API', () => {
             { do: 'create', object: 'Renter', as: 'shady', values: { 'Full name': 'Shady', Blacklisted: true } },
             { do: 'create', object: 'Renter', as: 'kip', values: { 'Full name': 'Kip', Guarantor: 'shady' } },
             { do: 'cannotCreate', object: 'Rental', as: 'no', values: { Unit: '8C', 'Monthly rent': 30000, Tenant: 'kip' } },
+          ],
+        },
+        {
+          name: 'Keys are not handed over before the lease starts',
+          steps: [
+            { do: 'create', object: 'Renter', as: 'njeri', values: { 'Full name': 'Njeri' } },
+            {
+              do: 'cannotCreate',
+              object: 'Rental',
+              as: 'early',
+              values: {
+                Unit: '9D',
+                'Monthly rent': 30000,
+                Tenant: 'njeri',
+                'Lease start': '2027-03-01',
+                'Keys handed at': '2027-02-20T10:00:00Z',
+              },
+            },
+            {
+              do: 'create',
+              object: 'Rental',
+              as: 'onTime',
+              values: {
+                Unit: '9D',
+                'Monthly rent': 30000,
+                Tenant: 'njeri',
+                'Lease start': '2027-03-01',
+                'Keys handed at': '2027-03-01T10:00:00Z',
+              },
+            },
           ],
         },
         {
@@ -915,6 +952,18 @@ describe('API', () => {
       values: { unit: '8C', monthlyRent: { amount: '30000', currency: 'KES' }, tenant: kip.id },
     });
     expect(guaranteed.json).toMatchObject({ code: 'VALIDATION_FAILED', message: "This renter's guarantor is blacklisted" });
+    // A date-time against a date: compared by its day in the workspace's time zone.
+    const keysEarly = await run('records.create', {
+      object: 'custom.rental',
+      values: {
+        unit: '9D',
+        monthlyRent: { amount: '30000', currency: 'KES' },
+        tenant: renter.id,
+        leaseStart: '2027-03-01',
+        keysHandedAt: '2027-02-20T10:00:00Z',
+      },
+    });
+    expect(keysEarly.json).toMatchObject({ code: 'VALIDATION_FAILED', message: 'Hand over the keys on or after the lease start' });
     await run('records.update', {
       object: 'custom.rental',
       id: flat.id,

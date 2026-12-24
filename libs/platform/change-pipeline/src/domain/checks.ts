@@ -251,9 +251,23 @@ export function recordModelIssues(components: Components): Issue[] {
       if (input && stableStringify(input['type']) !== stableStringify(want))
         problem(`gives ${stableStringify(want)}, so its input must be of that type`);
     }
+    const days = (c.props['days'] ?? {}) as Record<string, string>;
+    for (const [name, field] of Object.entries(days)) {
+      const input = elements.find((e) => e['kind'] === 'input' && e['name'] === name);
+      const message =
+        input === undefined
+          ? `has no input "${name}"`
+          : input['type'] !== 'date'
+            ? `reads the day of "${field}" into "${name}", so that input must be a date`
+            : fields.get(field) !== 'datetime'
+              ? `reads the day of "${field}", which is not a date-time field of ${object}`
+              : undefined;
+      if (message !== undefined)
+        out.push({ severity: 'error', code: 'MODEL_INVALID', componentId: c.id, element: name, message: `${c.id}: ${message}` });
+    }
     for (const el of elements) {
       if (el['kind'] !== 'input' || typeof el['name'] !== 'string') continue;
-      if (el['name'] in aggregates) continue;
+      if (el['name'] in aggregates || el['name'] in days) continue;
       const type = fields.get(el['name']);
       const need = type !== undefined ? FIELD_ENGINE_TYPE[type as FieldType] : undefined;
       if (type === undefined)

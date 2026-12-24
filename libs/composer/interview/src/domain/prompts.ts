@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { BLUEPRINT_FIELD_TYPES, type ExistingObject } from '@ew/composer/blueprint';
 
 /** Prompt versions travel with usage reports, so answers can be traced to the prompt that asked. */
-export const PROMPT_VERSION = '2026-12-24.3';
+export const PROMPT_VERSION = '2026-12-24.4';
 
 const BASE = `You are Weaver, the assistant that helps people describe a business system so that EpochWeave can build it.
 EpochWeave builds every system from the same generic blocks:
@@ -51,6 +51,7 @@ Your task now: write the blueprint of the system.
   and follow one more link, "Link.Link.Field" ("Loan.Member.Suspended"), two links at most:
   "Total" lessOrEqual otherField "Customer.Credit limit"; "Matter.Status" notEqual "Closed";
   "Approver" notEqual otherField "Loan.Member" (a link compares with a link to the same object).
+  A date and time compared with a date is compared by its day: "Driver.Licence expiry" greaterOrEqual otherField "Start".
 - A condition may count or add up other records instead of naming a field: "count" {of: "Bookings", where: [...]} or
   "sum" {of: "Payments", field: "Amount", where: [...]}. Each filter compares a field of those records with a value, with a field
   of this record (thisField), or with this record itself (thisRecord: the other records link to it). The record being saved is
@@ -58,7 +59,7 @@ Your task now: write the blueprint of the system.
   equal 0. Fully paid before "Close": sum of "Payments" "Amount" where "Invoice" equal thisRecord, greaterOrEqual otherField "Total".
   To count records in some stages, filter "Status" oneOf a list (["Assigned", "Picked up"]) rather than excluding the others.
   A sum over no records counts as nothing: it passes "at most" and "equal 0", and fails "at least".
-  Rules needing more than this (three links deep, a date against a date and time) cannot be expressed yet: write no scenario that
+  Rules needing more than this (three links deep) cannot be expressed yet: write no scenario that
   expects them, and name them at the end of the summary as rules to add later.
 - Scenarios should show each rule refusing what it must (cannotMove, cannotCreate) and allowing what it may.`;
 }

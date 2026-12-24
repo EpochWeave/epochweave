@@ -202,6 +202,11 @@ export const modelPropsSchema = z.object({
   elements: z.array(modelElementSchema).max(2000),
   /** Inputs computed from other records, by input name (validation models of an object). */
   aggregates: z.record(z.string().regex(/^[a-z][a-zA-Z0-9]{0,62}$/), modelAggregateSchema).optional(),
+  /**
+   * Inputs holding the calendar day of one of the object's date-time fields, in the workspace's
+   * time zone, by input name: { startDay: "start" }. A date-time is then compared with dates by day.
+   */
+  days: z.record(z.string().regex(/^[a-z][a-zA-Z0-9]{0,62}$/), z.string().regex(/^[a-z][a-zA-Z0-9]{0,62}$/)).optional(),
   enabled: z.boolean().optional(),
 });
 export type ModelProps = z.infer<typeof modelPropsSchema>;

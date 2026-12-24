@@ -694,4 +694,45 @@ describe('compileBlueprint', () => {
       '(ISBLANK(loan.member.suspended) OR (loan.member.suspended <> TRUE))',
     ]);
   });
+
+  it('compares a date-time with a date by its calendar day', () => {
+    const fleet = blueprintSchema.parse({
+      summary: 'Fleet',
+      objects: [
+        {
+          name: 'Driver',
+          plural: 'Drivers',
+          fields: [
+            { name: 'Name', type: 'text', required: true },
+            { name: 'Licence expiry', type: 'date' },
+          ],
+        },
+        {
+          name: 'Trip',
+          plural: 'Trips',
+          fields: [
+            { name: 'Driver', type: 'relation', linksTo: 'Driver', required: true },
+            { name: 'Start', type: 'datetime', required: true },
+          ],
+          rules: [
+            {
+              name: 'Licence valid',
+              conditions: [{ field: 'Driver.Licence expiry', is: 'greaterOrEqual', otherField: 'Start' }],
+              message: 'Licence expired',
+            },
+          ],
+        },
+      ],
+    });
+    const c = compileBlueprint(fleet, []);
+    expect(c.problems).toEqual([]);
+    const model = c.ops.find((o) => o.entry.id === 'model:custom.trip.saveRules')?.entry as unknown as {
+      props: { days?: unknown; elements: { name?: string; type?: unknown; formula?: string }[] };
+    };
+    expect(model.props.days).toEqual({ startDay: 'start' });
+    expect(model.props.elements.find((e) => e.name === 'startDay')?.type).toBe('date');
+    expect(model.props.elements.find((e) => e.formula)?.formula).toBe(
+      '(ISBLANK(driver.licenceExpiry) OR ISBLANK(startDay) OR (driver.licenceExpiry >= startDay))',
+    );
+  });
 });

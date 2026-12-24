@@ -57,6 +57,8 @@ export interface CompiledRule {
 export interface RuleModel {
   readonly elements: readonly Record<string, unknown>[];
   readonly aggregates?: Readonly<Record<string, ModelAggregate>>;
+  /** Inputs holding the calendar day of a date-time field, in the workspace's time zone. */
+  readonly days?: Readonly<Record<string, string>>;
 }
 
 /** The logic engine's input type for a field; undefined when rules cannot look at it. */
@@ -288,6 +290,16 @@ export function compileRules(
       own: name,
     };
   };
+  // A date-time compared with a date is compared by its calendar day in the workspace's time
+  // zone: the platform fills a "day" input from the field.
+  const dayInputs = new Map<string, string>();
+  const dayOf = (r: Ref): Ref | undefined => {
+    if (r.field.type !== 'datetime' || r.sub !== undefined) return undefined;
+    let name = `${r.field.key}Day`;
+    while (fields.some((f) => f.key === name) && dayInputs.get(name) !== r.field.key) name = `${name}X`;
+    dayInputs.set(name, r.field.key);
+    return { expr: name, field: { ...r.field, key: name, type: 'date' }, own: name };
+  };
   const save: { inputs: Set<string>; checks: Record<string, unknown>[] } = { inputs: new Set(), checks: [] };
   const byMove = new Map<string, { inputs: Set<string>; checks: Record<string, unknown>[] }>();
   const compiled: CompiledRule[] = [];
@@ -304,11 +316,21 @@ export function compileRules(
       move = m.event;
     }
     const used = new Set<string>();
-    const main = conditionsFormula(where, r.conditions, resolve, aggregate, move === undefined ? 'save' : 'move', used, subTypes, problems);
+    const main = conditionsFormula(
+      where,
+      r.conditions,
+      resolve,
+      aggregate,
+      move === undefined ? 'save' : 'move',
+      used,
+      subTypes,
+      problems,
+      dayOf,
+    );
     // "When" conditions hold only on filled fields: a blank field means the rule does not apply.
     const when =
       r.when !== undefined && r.when.length > 0
-        ? conditionsFormula(where, r.when, resolve, aggregate, 'move', used, subTypes, problems)
+        ? conditionsFormula(where, r.when, resolve, aggregate, 'move', used, subTypes, problems, dayOf)
         : undefined;
     const ok = main !== undefined && (r.when === undefined || r.when.length === 0 || when !== undefined);
     const parts = main ? [when ? `IF(${when.formula}, ${main.formula}, TRUE)` : main.formula] : [];
@@ -334,18 +356,22 @@ export function compileRules(
   }
   const model = (m: { inputs: Set<string>; checks: Record<string, unknown>[] }): RuleModel => {
     const aggs = Object.fromEntries([...m.inputs].flatMap((k) => (aggTypes.has(k) ? [[k, aggTypes.get(k)?.spec as ModelAggregate]] : [])));
+    const days = Object.fromEntries([...m.inputs].flatMap((k) => (dayInputs.has(k) ? [[k, dayInputs.get(k) as string]] : [])));
     return {
       ...(Object.keys(aggs).length > 0 ? { aggregates: aggs } : {}),
+      ...(Object.keys(days).length > 0 ? { days } : {}),
       elements: [
         ...[...m.inputs].map((k) => ({
           id: `in.${k}`,
           kind: 'input',
           name: k,
-          type: aggTypes.has(k)
-            ? aggTypes.get(k)?.type
-            : asRecord.has(k)
-              ? { record: { id: 'text', ...Object.fromEntries(subTypes.get(k) ?? []) } }
-              : inputType(fields.find((f) => f.key === k)?.type ?? ''),
+          type: dayInputs.has(k)
+            ? 'date'
+            : aggTypes.has(k)
+              ? aggTypes.get(k)?.type
+              : asRecord.has(k)
+                ? { record: { id: 'text', ...Object.fromEntries(subTypes.get(k) ?? []) } }
+                : inputType(fields.find((f) => f.key === k)?.type ?? ''),
         })),
         ...m.checks,
       ],
@@ -392,6 +418,7 @@ function conditionsFormula(
   used: Set<string>,
   subTypes: Map<string, Map<string, unknown>>,
   problems: string[],
+  dayOf: (r: Ref) => Ref | undefined = () => undefined,
 ): { formula: string; conditions: CompiledCondition[] } | undefined {
   const parts: string[] = [];
   const conds: CompiledCondition[] = [];
@@ -431,7 +458,14 @@ function conditionsFormula(
       ok = false;
       continue;
     }
-    use(ref);
+    // A date-time against a date compares calendar days (see dayOf).
+    let left: Ref = ref;
+    let pre: Ref | string | undefined = c.otherField !== undefined ? resolve(c.otherField) : undefined;
+    if (pre !== undefined && typeof pre !== 'string') {
+      if (left.field.type === 'datetime' && pre.field.type === 'date') left = dayOf(left) ?? left;
+      else if (left.field.type === 'date' && pre.field.type === 'datetime') pre = dayOf(pre) ?? pre;
+    }
+    use(left);
     if (c.is === 'filled' || c.is === 'empty') {
       parts.push(c.is === 'filled' ? `NOT ISBLANK(${ref.expr})` : `ISBLANK(${ref.expr})`);
       conds.push({ field: ref.expr, is: c.is, ...(c.field === undefined ? { aggregate: true as const } : {}) });
@@ -441,14 +475,14 @@ function conditionsFormula(
     let value: string | number | boolean | undefined;
     let currency: string | undefined;
     let other: string | undefined;
-    const refs = [ref.expr];
+    const refs = [left.expr];
     if (c.otherField !== undefined) {
-      const g = resolve(c.otherField);
+      const g = pre ?? resolve(c.otherField);
       const same = (t: string): string => (t === 'integer' || t === 'decimal' ? 'number' : t);
       if (
         typeof g === 'string' ||
         inputType(g.field.type) === undefined ||
-        same(g.field.type) !== same(f.type) ||
+        same(g.field.type) !== same(left.field.type) ||
         (f.type === 'relation' && g.field.target !== f.target)
       ) {
         problems.push(typeof g === 'string' ? `${where}: ${g}` : `${where}: "${label}" and "${c.otherField}" are different kinds of value`);
@@ -479,7 +513,7 @@ function conditionsFormula(
       ok = false;
       continue;
     }
-    const cmp = `${ref.expr} ${OP[c.is] ?? '='} ${right}`;
+    const cmp = `${left.expr} ${OP[c.is] ?? '='} ${right}`;
     if (c.sum !== undefined) {
       // A sum over no records is empty and means nothing: it passes the test exactly when zero would
       // ("at most the limit", "equal 0") and fails it otherwise ("covers the total").

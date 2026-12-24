@@ -102,6 +102,10 @@ CI runs a Postgres service for the integration tests.
   the scenario runner from its records; the pipeline checks the nested input. Prompt 2026-12-24.3;
   the editor offers two-link fields. The API test refuses a lease whose renter's guarantor is
   blacklisted.
+- Dates against date-times in rules (2026-12-24): a date-time compared with a date is compared by
+  its calendar day in the workspace's time zone. The compiler adds a day input (`days` on the
+  model); the platform fills it from the workspace setting, the scenario runner from its time zone.
+  Prompt 2026-12-24.4.
   Full eval run with rules: 90% built, 97.6% concepts, 100% flows, 98.9% tests (the new baseline).
   Fixes it found: rule guards are on: manual (on: transition runs them on every move); the
   scenario runner gives rules the linked record's id, not the scenario's name for it; links compare
@@ -242,7 +246,7 @@ CI runs a Postgres service for the integration tests.
 
 ## Next (in order)
 
-1. Composer follow-ups: dates against date-times in rules; scenario editing in the UI, workflows in
+1. Composer follow-ups: scenario editing in the UI, workflows in
    tests (needs sandbox workspaces, WP-06), AI chat and agents on the same gateway. Web app follow-ups: flow, workflow and model editors,
    calendar view, OR filter groups, favourites, record page layouts, http-only cookie sessions
    (ADR 0015).

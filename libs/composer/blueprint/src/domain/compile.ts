@@ -309,6 +309,7 @@ function compileObject(
           on: 'manual',
           elements: model.elements,
           ...(model.aggregates ? { aggregates: model.aggregates } : {}),
+          ...(model.days ? { days: model.days } : {}),
         });
       }
     }
@@ -356,6 +357,7 @@ function compileObject(
       on: 'save',
       elements: ruleSet.save.elements,
       ...(ruleSet.save.aggregates ? { aggregates: ruleSet.save.aggregates } : {}),
+      ...(ruleSet.save.days ? { days: ruleSet.save.days } : {}),
     });
   return {
     name: o.name,

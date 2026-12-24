@@ -3,7 +3,7 @@ import { decodeValues, encodeValues, objectModels, type ObjectModel } from '@ew/
 import type { ResolvedComponent } from '@ew/platform/layering';
 import type { Scenario, ScenarioResult, ScenarioStep, ScenarioStepResult } from '@ew/shared/contracts';
 import { DomainError, systemClock, uuidv7, type Clock } from '@ew/shared/utils';
-import { RecordRules, type LinkedRecords } from './record-rules';
+import { RecordRules, type LinkedRecords, dayIn } from './record-rules';
 
 type Values = Record<string, unknown>;
 type Action = Extract<ScenarioStep, { do: 'create' | 'update' | 'transition' }>;
@@ -45,7 +45,12 @@ export class ScenarioRunner {
   private readonly rules: RecordRules;
   private readonly models: ReadonlyMap<string, ObjectModel>;
 
-  constructor(components: ReadonlyMap<string, ResolvedComponent>, engine: Engine, clock: Clock = systemClock) {
+  constructor(
+    components: ReadonlyMap<string, ResolvedComponent>,
+    engine: Engine,
+    clock: Clock = systemClock,
+    private readonly timeZone = 'UTC',
+  ) {
     this.rules = new RecordRules(components, engine, clock);
     this.models = objectModels(components);
   }
@@ -118,6 +123,7 @@ export class ScenarioRunner {
    */
   private linkedFor(records: Map<string, Rec>, object: string, values: Values, id: string | undefined): LinkedRecords {
     const out: Record<string, unknown> = {};
+    for (const d of this.rules.daysFor(object)) out[d.name] = dayIn(values[d.field], this.timeZone);
     for (const k of this.rules.linkedFields(object)) {
       const target = values[k];
       const hit = typeof target === 'string' ? [...records.values()].find((x) => x.id === target) : undefined;
