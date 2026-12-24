@@ -20,7 +20,16 @@ const doc = c('layout:t.document', 'layout', {
     { id: 'valid', kind: 'field', parent: 'main', field: 'validUntil' },
     { id: 'overview', kind: 'tab', label: 'Document' },
     { id: 'paper', kind: 'block', parent: 'overview', block: 'document', fields: ['customer'], totals: ['total'] },
-    { id: 'figs', kind: 'block', parent: 'overview', block: 'highlights', figures: [{ id: 'n', count: 't.line' }, { id: 't', field: 'total' }] },
+    {
+      id: 'figs',
+      kind: 'block',
+      parent: 'overview',
+      block: 'highlights',
+      figures: [
+        { id: 'n', count: 't.line' },
+        { id: 't', field: 'total' },
+      ],
+    },
   ],
 });
 const base = [
@@ -90,7 +99,13 @@ describe('navigation and screen checks', () => {
         name: 'Till',
         elements: [
           { id: 'pick', kind: 'tiles', object: 't.quote', subtitle: 'total' },
-          { id: 'basket', kind: 'basket', object: 't.invoice', total: 'total', lines: { object: 't.line', via: 'invoice', item: 'product', quantity: 'qty' } },
+          {
+            id: 'basket',
+            kind: 'basket',
+            object: 't.invoice',
+            total: 'total',
+            lines: { object: 't.line', via: 'invoice', item: 'product', quantity: 'qty' },
+          },
         ],
       }),
       c('navigation:workspace', 'navigation', {
@@ -112,7 +127,9 @@ describe('navigation and screen checks', () => {
       ...base,
       c('screen:t.till', 'screen', {
         name: 'Till',
-        elements: [{ id: 'basket', kind: 'basket', object: 't.invoice', total: 'sum', lines: { object: 't.line', via: 'order', item: 'item' } }],
+        elements: [
+          { id: 'basket', kind: 'basket', object: 't.invoice', total: 'sum', lines: { object: 't.line', via: 'order', item: 'item' } },
+        ],
       }),
       c('navigation:workspace', 'navigation', {
         elements: [

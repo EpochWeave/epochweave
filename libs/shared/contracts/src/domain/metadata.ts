@@ -46,6 +46,18 @@ export const selectOptionSchema = z.object({
   color: z.string().max(20).optional(),
 });
 
+/** A gap-free number for a text field (ADR 0021). */
+export const sequenceSchema = z.object({
+  pattern: z
+    .string()
+    .min(3)
+    .max(80)
+    .refine((p) => (p.match(/\{#{1,10}\}/g) ?? []).length === 1, 'The pattern needs exactly one number, written {#} to {##########}'),
+  on: z.string().regex(/^(create|[a-zA-Z][a-zA-Z0-9_]{0,59})$/),
+  date: identSchema.optional(),
+});
+export type SequenceSpec = z.infer<typeof sequenceSchema>;
+
 export const fieldPropsSchema = z.object({
   object: objectKeySchema,
   key: identSchema,
@@ -67,6 +79,14 @@ export const fieldPropsSchema = z.object({
   readOnly: z.boolean().optional(),
   /** relation: the record is part of its target (lines of an invoice, messages of a ticket). */
   parent: z.boolean().optional(),
+  /** Stays editable while the record is in a locked state (a note on a posted entry). */
+  editableWhenLocked: z.boolean().optional(),
+  /**
+   * text: a gap-free number given by the platform (ADR 0021). `pattern` has tokens {YYYY}, {YY}, {MM}
+   * (from `date`, or today), {<field>} and one number run {#} to {##########}; `on` is "create" or a
+   * state of a flow on the object, entered for the first time.
+   */
+  sequence: sequenceSchema.optional(),
 });
 export type FieldProps = z.infer<typeof fieldPropsSchema>;
 
@@ -202,7 +222,10 @@ export const navigationElementSchema = z.object({
   screen: z.string().max(200).optional(),
   page: z.enum(['home', 'inbox', 'workflows', 'builder', 'compose', 'settings']).optional(),
   /** link: an https address. */
-  url: z.url({ protocol: /^https$/ }).max(2000).optional(),
+  url: z
+    .url({ protocol: /^https$/ })
+    .max(2000)
+    .optional(),
 });
 export type NavigationElement = z.infer<typeof navigationElementSchema>;
 export const navigationPropsSchema = z.object({ elements: z.array(navigationElementSchema).max(200) });
@@ -221,9 +244,7 @@ export const screenElementSchema = z.object({
   subtitle: identSchema.optional(),
   groupBy: identSchema.optional(),
   /** basket: the line object, its link to the basket and to the picked record, and its quantity. */
-  lines: z
-    .object({ object: objectKeySchema, via: identSchema, item: identSchema, quantity: identSchema.optional() })
-    .optional(),
+  lines: z.object({ object: objectKeySchema, via: identSchema, item: identSchema, quantity: identSchema.optional() }).optional(),
   /** basket: the total field, and the transitions shown as big buttons. */
   total: identSchema.optional(),
   events: z.array(z.string().min(1).max(60)).max(6).optional(),
@@ -354,6 +375,11 @@ export const flowPropsSchema = z.object({
       color: z.string().max(20).optional(),
       /** A final state has no way out. */
       type: z.enum(['final']).optional(),
+      /**
+       * Locked: the record and its lines cannot change or be deleted while here, except fields
+       * marked editableWhenLocked; only transitions move it on (ADR 0021).
+       */
+      lock: z.boolean().optional(),
       on: z
         .record(
           flowKeySchema,
@@ -749,7 +775,9 @@ export interface PropsByType {
 }
 
 /** Component id conventions: "object:ledger.journalEntry", "field:ledger.journalEntry.memo", "view:...". */
-export const componentIdSchema = z.string().regex(/^(object|field|view|model|flow|workflow|layout|navigation|screen):[a-zA-Z0-9._-]{3,160}$/);
+export const componentIdSchema = z
+  .string()
+  .regex(/^(object|field|view|model|flow|workflow|layout|navigation|screen):[a-zA-Z0-9._-]{3,160}$/);
 
 /** A full definition, contributed by the layer that introduces the component. */
 export const componentDefinitionSchema = z.object({

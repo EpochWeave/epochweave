@@ -110,9 +110,56 @@ export function referenceIssues(components: Components): Issue[] {
         broken(c.id, `${c.id} takes its picture from "${picField}", which it does not have`);
     }
     if (c.type === 'field' && p['parent'] === true && p['type'] !== 'relation')
-      out.push({ severity: 'error', code: 'INVALID_PROPS', componentId: c.id, message: `${c.id}: only a relation can mark its record as part of another` });
+      out.push({
+        severity: 'error',
+        code: 'INVALID_PROPS',
+        componentId: c.id,
+        message: `${c.id}: only a relation can mark its record as part of another`,
+      });
   }
-  out.push(...layoutIssues(components), ...navigationIssues(components), ...screenIssues(components));
+  out.push(...layoutIssues(components), ...navigationIssues(components), ...screenIssues(components), ...sequenceIssues(components));
+  return out;
+}
+
+/**
+ * A sequence numbers a text field: its tokens name fields of the same object, its date is a date
+ * field, and it is given on create or in a state of one of the object's flows (ADR 0021).
+ */
+function sequenceIssues(components: Components): Issue[] {
+  const out: Issue[] = [];
+  for (const c of components.values()) {
+    if (c.type !== 'field') continue;
+    const seq = c.props['sequence'];
+    if (typeof seq !== 'object' || seq === null) continue;
+    const bad = (message: string): void => {
+      out.push({ severity: 'error', code: 'INVALID_PROPS', componentId: c.id, message: `${c.id}: ${message}` });
+    };
+    const object = str(c.props['object']) ?? '';
+    const s = seq as Record<string, unknown>;
+    if (c.props['type'] !== 'text') bad('only a text field can be numbered by a sequence');
+    const fieldOf = (key: string): ResolvedComponent | undefined => components.get(`field:${object}.${key}`);
+    for (const m of (str(s['pattern']) ?? '').matchAll(/\{([^}]+)\}/g)) {
+      const token = m[1] ?? '';
+      if (/^#+$/.test(token) || ['YYYY', 'YY', 'MM'].includes(token)) continue;
+      if (!fieldOf(token)) bad(`the pattern uses {${token}}, which ${object} does not have`);
+      else if (token === c.props['key']) bad('the pattern cannot use the numbered field itself');
+    }
+    const date = str(s['date']);
+    if (date !== undefined && !['date', 'datetime'].includes(str(fieldOf(date)?.props['type']) ?? ''))
+      bad(`its date "${date}" is not a date field of ${object}`);
+    const on = str(s['on']);
+    if (on !== undefined && on !== 'create') {
+      const inFlow = [...components.values()].some(
+        (f) =>
+          f.type === 'flow' &&
+          f.props['object'] === object &&
+          typeof f.props['states'] === 'object' &&
+          f.props['states'] !== null &&
+          on in f.props['states'],
+      );
+      if (!inFlow) bad(`it is given in state "${on}", which no flow of ${object} has`);
+    }
+  }
   return out;
 }
 
@@ -147,7 +194,12 @@ function layoutIssues(components: Components): Issue[] {
       if (kind === 'field' && str(e['field']) === undefined) bad(`field element "${id}" names no field`);
       if (kind === 'block' && str(e['block']) === undefined) bad(`block "${id}" does not say which block it is`);
       if (kind === 'action' && str(e['action']) === undefined) bad(`action "${id}" does not say what it does`);
-      const fields = [str(e['field']), ...strs(e['columns']).map((x) => (str(e['object']) === undefined ? x : undefined)), ...strs(e['fields']), ...strs(e['totals'])];
+      const fields = [
+        str(e['field']),
+        ...strs(e['columns']).map((x) => (str(e['object']) === undefined ? x : undefined)),
+        ...strs(e['fields']),
+        ...strs(e['totals']),
+      ];
       for (const f of fields) if (f !== undefined && !somewhere(f)) bad(`"${f}" is not a field of ${users.join(', ')}`);
       const other = str(e['object']);
       if (other !== undefined) {
