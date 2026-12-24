@@ -29,7 +29,12 @@ describe('accounting', () => {
 
   it('passes every example its models carry', async () => {
     const ws = await createTestWorkspace({ install: ['accounting'] });
-    const expected: Record<string, number> = { 'model:accounting.accountSide': 2, 'model:accounting.line': 3 };
+    const expected: Record<string, number> = {
+      'model:accounting.accountSide': 2,
+      'model:accounting.line': 3,
+      'model:accounting.invoiceLine': 2,
+      'model:accounting.billLine': 2,
+    };
     for (const [id, count] of Object.entries(expected)) {
       const run = ws.context.models.byId(id)?.test();
       expect(run?.results.length, id).toBe(count);

@@ -102,7 +102,7 @@ beforeAll(async () => {
   await p.access.flush();
   await run('metadata.apply', {
     expectedVersion: 0,
-    changeSet: { title: 'Install Accounting', source: 'user', ops: [{ op: 'installModule', module: 'accounting', version: '0.1.0' }] },
+    changeSet: { title: 'Install Accounting', source: 'user', ops: [{ op: 'installModule', module: 'accounting', version: '0.2.0' }] },
   });
   for (const [email, role] of [
     ['member@books.test', 'member'],
@@ -376,6 +376,221 @@ describe('accounting', () => {
     expect(row((await report('trialBalance', '2026-12-31', undefined, viewer)).rows, 'total')?.cells).toEqual(total?.cells);
     expect((await failure(run('reports.run', { report: 'report:accounting.nope', to: '2026-12-31' }))).code).toBe('NOT_FOUND');
     expect((await failure(report('profitAndLoss', '2026-12-31'))).message).toContain('first day');
+  });
+
+  describe('receivables and payables', () => {
+    let customer: Rec;
+    let supplier: Rec;
+    let invoice: Rec;
+    let bill: Rec;
+    const code = async (c: string) => (await list('taxCode', [{ field: 'code', op: 'eq', value: c }]))[0]?.id ?? '';
+    const issue = (doc: Rec) => startAndFinish(`workflow:${NS}.invoice.open`, doc.id);
+    const entryOf = async (link: string, id: string) =>
+      (await list('entry', [{ field: link, op: 'eq', value: id }])).find((e) => e.values['status'] !== 'draft');
+    const linesOf = async (entryId: string) =>
+      Object.fromEntries(
+        (await list('line', [{ field: 'entry', op: 'eq', value: entryId }])).map((l) => [
+          [...accounts.entries()].find(([, a]) => a.id === l.values['account'])?.[0] ?? '?',
+          [
+            (l.values['debit'] as { amount: string } | null)?.amount ?? null,
+            (l.values['credit'] as { amount: string } | null)?.amount ?? null,
+          ],
+        ]),
+      );
+
+    it('starts with tax codes from setup, and gives due dates from terms', async () => {
+      const codes = await list('taxCode');
+      expect(codes.map((c) => [c.values['code'], c.values['rate'], c.values['use']]).sort()).toEqual([
+        ['P16', '0.16', 'purchases'],
+        ['S0', '0', 'sales'],
+        ['S16', '0.16', 'sales'],
+      ]);
+      expect(codes.find((c) => c.values['code'] === 'S16')?.values['account']).toBe(account('2200'));
+      customer = await create('contact', { name: 'Mama Mboga Ltd', isCustomer: true, termsDays: 14 });
+      supplier = await create('contact', { name: 'Ledger Advisors', isCustomer: false, isSupplier: true });
+      invoice = await create('invoice', { customer: customer.id, date: '2026-12-01', reference: 'PO-77' });
+      expect(invoice.values['dueDate']).toBe('2026-12-15');
+    });
+
+    it('calculates lines and totals, and issues an invoice by posting one balanced entry', async () => {
+      await create('invoiceLine', {
+        invoice: invoice.id,
+        description: 'Crates',
+        account: account('4000'),
+        quantity: '2',
+        unitPrice: kes('1500'),
+        taxCode: await code('S16'),
+      });
+      await create('invoiceLine', {
+        invoice: invoice.id,
+        description: 'Delivery',
+        account: account('4100'),
+        quantity: '1',
+        unitPrice: kes('10000'),
+        taxCode: await code('S0'),
+      });
+      invoice = await get('invoice', invoice.id);
+      expect(invoice.values).toMatchObject({
+        subtotal: kes('13000'),
+        tax: kes('480'),
+        total: kes('13480'),
+        balance: kes('13480'),
+        lineCount: '2',
+      });
+      // Issuing by hand, without its entry, is refused.
+      expect(
+        (await failure(run('records.transition', { object: `${NS}.invoice`, id: invoice.id, version: invoice.version, event: 'issue' })))
+          .message,
+      ).toContain('Use Issue invoice');
+      const r = await issue(invoice);
+      expect(r.error).toBeUndefined();
+      invoice = await get('invoice', invoice.id);
+      expect(invoice.values).toMatchObject({ status: 'issued', number: 'INV-2026-0001' });
+      const entry = await entryOf('invoice', invoice.id);
+      expect(entry?.values).toMatchObject({ status: 'posted', totalDebit: kes('13480'), totalCredit: kes('13480') });
+      expect(await linesOf(entry?.id ?? '')).toEqual({
+        '1100': ['13480', null],
+        '4000': [null, '3000'],
+        '2200': [null, '480'],
+        '4100': [null, '10000'],
+      });
+      // Issued means fixed; running Issue again posts nothing more.
+      expect(
+        (await failure(create('invoiceLine', { invoice: invoice.id, description: 'More', account: account('4000'), unitPrice: kes('1') })))
+          .code,
+      ).toBe('CONFLICT');
+      expect((await issue(invoice)).status).toBe('failed');
+      expect((await list('entry', [{ field: 'invoice', op: 'eq', value: invoice.id }])).length).toBe(1);
+    });
+
+    it('approves a bill by posting the mirror entry', async () => {
+      bill = await create('bill', { supplier: supplier.id, date: '2026-12-03' });
+      expect(bill.values['dueDate']).toBe('2027-01-02');
+      await create('billLine', {
+        bill: bill.id,
+        description: 'Audit',
+        account: account('6800'),
+        quantity: '1',
+        unitPrice: kes('5000'),
+        taxCode: await code('P16'),
+      });
+      expect((await startAndFinish(`workflow:${NS}.bill.open`, bill.id)).error).toBeUndefined();
+      bill = await get('bill', bill.id);
+      expect(bill.values).toMatchObject({ status: 'approved', number: 'BILL-2026-0001', total: kes('5800') });
+      expect(await linesOf((await entryOf('bill', bill.id))?.id ?? '')).toEqual({
+        '6800': ['5000', null],
+        '1400': ['800', null],
+        '2000': [null, '5800'],
+      });
+    });
+
+    it('takes payments against invoices: allocations are checked, posting settles what is fully paid', async () => {
+      const pay = await create('payment', {
+        direction: 'received',
+        contact: customer.id,
+        date: '2026-12-20',
+        amount: kes('10000'),
+        account: account('1010'),
+        reference: 'MPESA QX1',
+      });
+      expect((await failure(create('allocation', { payment: pay.id, invoice: invoice.id, amount: kes('20000') }))).message).toContain(
+        'more than is left',
+      );
+      expect((await failure(create('allocation', { payment: pay.id, bill: bill.id, amount: kes('100') }))).message).toContain(
+        'received pays invoices',
+      );
+      await create('allocation', { payment: pay.id, invoice: invoice.id, amount: kes('10000') });
+      // A draft payment does not count yet.
+      expect((await get('invoice', invoice.id)).values['balance']).toEqual(kes('13480'));
+      expect((await startAndFinish(`workflow:${NS}.payment.post`, pay.id)).error).toBeUndefined();
+      expect((await get('payment', pay.id)).values).toMatchObject({
+        status: 'posted',
+        number: 'PAY-2026-0001',
+        allocated: kes('10000'),
+        unallocated: kes('0'),
+      });
+      expect((await get('invoice', invoice.id)).values).toMatchObject({ status: 'issued', paid: kes('10000'), balance: kes('3480') });
+      expect(await linesOf((await entryOf('payment', pay.id))?.id ?? '')).toEqual({ '1010': ['10000', null], '1100': [null, '10000'] });
+
+      const rest = await create('payment', {
+        direction: 'received',
+        contact: customer.id,
+        date: '2026-12-22',
+        amount: kes('3480'),
+        account: account('1020'),
+      });
+      await create('allocation', { payment: rest.id, invoice: invoice.id, amount: kes('3480') });
+      expect((await startAndFinish(`workflow:${NS}.payment.post`, rest.id)).error).toBeUndefined();
+      expect((await get('invoice', invoice.id)).values).toMatchObject({ status: 'paid', balance: kes('0') });
+    });
+
+    it('voids an unpaid invoice by reversing its entry, and refuses voiding a paid one', async () => {
+      const second = await create('invoice', { customer: customer.id, date: '2026-12-10' });
+      await create('invoiceLine', {
+        invoice: second.id,
+        description: 'Crates',
+        account: account('4000'),
+        quantity: '1',
+        unitPrice: kes('2000'),
+        taxCode: await code('S16'),
+      });
+      await issue(second);
+      const r = await startAndFinish(`workflow:${NS}.invoice.void`, second.id);
+      expect(r.error).toBeUndefined();
+      expect((await get('invoice', second.id)).values['status']).toBe('voided');
+      expect((await list('entry', [{ field: 'invoice', op: 'eq', value: second.id }]))[0]?.values['status']).toBe('reversed');
+      expect((await startAndFinish(`workflow:${NS}.invoice.void`, invoice.id)).status).toBe('failed');
+      expect((await get('invoice', invoice.id)).values['status']).toBe('paid');
+    });
+
+    it('ages open invoices by days past due, and receivables match the ledger', async () => {
+      const late = await create('invoice', { customer: customer.id, date: '2026-10-01', terms: 10 });
+      await create('invoiceLine', {
+        invoice: late.id,
+        description: 'Old order',
+        account: account('4000'),
+        quantity: '1',
+        unitPrice: kes('7000'),
+        taxCode: await code('S0'),
+      });
+      await issue(late);
+      const recent = await create('invoice', { customer: customer.id, date: '2026-12-20' });
+      await create('invoiceLine', {
+        invoice: recent.id,
+        description: 'New order',
+        account: account('4000'),
+        quantity: '1',
+        unitPrice: kes('1000'),
+        taxCode: await code('S0'),
+      });
+      await issue(recent);
+      const aged = await run<{ rows: { id: string; cells: Record<string, string | null>; lines: { label: string }[] }[] }>('reports.run', {
+        report: `report:${NS}.invoiceAging`,
+        to: '2026-12-31',
+      });
+      const bucket = (id: string) => aged.rows.find((x) => x.id === id)?.cells['balance'] ?? null;
+      // Due 2026-10-11: 81 days past due on 2026-12-31. Due 2027-01-03: not yet due.
+      expect([bucket('current'), bucket('days30'), bucket('days60'), bucket('days90'), bucket('over90'), bucket('total')]).toEqual([
+        '1000',
+        null,
+        null,
+        '7000',
+        null,
+        '8000',
+      ]);
+      expect(aged.rows.find((x) => x.id === 'days90')?.lines.map((l) => l.label)).toEqual(['Mama Mboga Ltd']);
+      const tb = await run<{
+        rows: { id: string; cells: Record<string, string | null>; lines: { label: string; cells: Record<string, string | null> }[] }[];
+      }>('reports.run', {
+        report: `report:${NS}.trialBalance`,
+        to: '2026-12-31',
+      });
+      const total = tb.rows.find((x) => x.id === 'total')?.cells;
+      expect(total?.['debit']).toBe(total?.['credit']);
+      expect(tb.rows.find((x) => x.id === 'accounts')?.lines.find((l) => l.label === '1100 Accounts receivable')?.cells['debit']).toBe(
+        '8000',
+      );
+    });
   });
 
   it('shows another workspace nothing', async () => {

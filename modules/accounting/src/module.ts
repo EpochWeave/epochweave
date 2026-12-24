@@ -1,4 +1,6 @@
-import { defineModule, type LayerEntry } from '@ew/sdk';
+import { defineModule } from '@ew/sdk';
+import { ACCOUNTANTS, define, f, field, NS, object, onlyWhen, options, type Entry, type Props } from './build';
+import { receivables, starterTaxCodes } from './receivables';
 
 /**
  * Accounting: double-entry bookkeeping as data (spec: docs/specs/accounting.md).
@@ -16,24 +18,6 @@ import { defineModule, type LayerEntry } from '@ew/sdk';
  *
  * Nothing here is code: every rule is a model, flow or workflow a workspace can change.
  */
-const NS = 'accounting';
-type Props = Record<string, unknown>;
-type Entry = LayerEntry & { op: 'define' };
-type Kind = Entry['type'];
-
-const define = (id: string, type: Kind, props: Props): Entry => ({ op: 'define', id, type, props });
-const object = (key: string, singular: string, plural: string, extra: Props = {}): Entry =>
-  define(`object:${NS}.${key}`, 'object', { key: `${NS}.${key}`, labelSingular: singular, labelPlural: plural, ...extra });
-const field = (obj: string, key: string, fieldType: string, label: string, extra: Props = {}): Entry =>
-  define(`field:${NS}.${obj}.${key}`, 'field', { object: `${NS}.${obj}`, key, type: fieldType, label, ...extra });
-const options = (...pairs: [string, string, string?][]): { options: Props[] } => ({
-  options: pairs.map(([id, label, color]) => ({ id, label, ...(color !== undefined ? { color } : {}) })),
-});
-const f = (formula: string): { $formula: string } => ({ $formula: formula });
-
-/** Who may post, reverse and close periods. A workspace adds the Accountant role in Settings > Roles. */
-const ACCOUNTANTS = ['owner', 'admin', 'accountant'];
-
 // ---------------------------------------------------------------------------------------------
 // Chart of accounts
 // ---------------------------------------------------------------------------------------------
@@ -525,47 +509,54 @@ const workflows: Entry[] = [
       'Corrects a posted entry the way the ledger allows: posts a mirror entry dated today with debits and credits swapped, then marks the original reversed.',
     trigger: { type: 'manual', object: `${NS}.entry` },
     steps: [
-      {
-        id: 'mirror',
-        type: 'recordCreate',
-        object: `${NS}.entry`,
-        values: {
-          date: f('today'),
-          journal: f('record.journal'),
-          reference: f('"Reversal of " & record.number'),
-          memo: f('record.memo'),
-          reversalOf: f('record.id'),
-        },
-      },
-      {
-        id: 'lines',
-        type: 'recordFind',
-        object: `${NS}.line`,
-        filter: [{ field: 'entry', op: 'eq', value: f('record.id') }],
-        limit: 100,
-      },
-      {
-        id: 'swap',
-        type: 'iterator',
-        over: f('lines'),
-        steps: [
+      onlyWhen(
+        'reversible',
+        'record.status = "posted"',
+        [
           {
-            id: 'line',
+            id: 'mirror',
             type: 'recordCreate',
-            object: `${NS}.line`,
+            object: `${NS}.entry`,
             values: {
-              entry: f('mirror.id'),
-              account: f('item.account'),
-              description: f('item.description'),
-              debitAmount: f('item.creditAmount'),
-              creditAmount: f('item.debitAmount'),
-              rate: f('item.rate'),
+              date: f('today'),
+              journal: f('record.journal'),
+              reference: f('"Reversal of " & record.number'),
+              memo: f('record.memo'),
+              reversalOf: f('record.id'),
             },
           },
+          {
+            id: 'lines',
+            type: 'recordFind',
+            object: `${NS}.line`,
+            filter: [{ field: 'entry', op: 'eq', value: f('record.id') }],
+            limit: 100,
+          },
+          {
+            id: 'swap',
+            type: 'iterator',
+            over: f('lines'),
+            steps: [
+              {
+                id: 'line',
+                type: 'recordCreate',
+                object: `${NS}.line`,
+                values: {
+                  entry: f('mirror.id'),
+                  account: f('item.account'),
+                  description: f('item.description'),
+                  debitAmount: f('item.creditAmount'),
+                  creditAmount: f('item.debitAmount'),
+                  rate: f('item.rate'),
+                },
+              },
+            ],
+          },
+          { id: 'postMirror', type: 'recordTransition', object: `${NS}.entry`, record: f('mirror.id'), event: 'post' },
+          { id: 'markReversed', type: 'recordTransition', object: `${NS}.entry`, record: f('record.id'), event: 'reverse' },
         ],
-      },
-      { id: 'postMirror', type: 'recordTransition', object: `${NS}.entry`, record: f('mirror.id'), event: 'post' },
-      { id: 'markReversed', type: 'recordTransition', object: `${NS}.entry`, record: f('record.id'), event: 'reverse' },
+        { object: `${NS}.entry`, event: 'reverse' },
+      ),
     ],
   }),
   define(`workflow:${NS}.setup`, 'workflow', {
@@ -607,6 +598,7 @@ const workflows: Entry[] = [
                   },
                 ],
               },
+              ...starterTaxCodes,
             ],
           },
         ],
@@ -895,10 +887,11 @@ export default defineModule({
   manifest: {
     key: 'accounting',
     name: 'Accounting',
-    version: '0.1.0',
+    version: '0.2.0',
     tier: 'official',
-    description: 'Double-entry bookkeeping: chart of accounts, journals, posted entries that never change, reversals and fiscal periods.',
+    description:
+      'Double-entry bookkeeping: chart of accounts, journals, posted entries that never change, fiscal periods, statements, invoices, bills, payments and aging.',
     publisher: 'EpochWeave',
   },
-  layer: [...accounts, ...journals, ...periods, ...entries, ...workflows, ...pages, ...reports],
+  layer: [...accounts, ...journals, ...periods, ...entries, ...workflows, ...pages, ...reports, ...receivables],
 });
