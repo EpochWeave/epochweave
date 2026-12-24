@@ -291,7 +291,11 @@ function compileObject(
       on[from] = { ...on[from], [event]: { target: to, label: m.name } };
       moves.push({ name: m.name, event, from, to });
     }
-    ruleSet = compileRules(o.name, o.rules ?? [], fields, moves, problems, linkedFieldsOf, objectNamed);
+    // Rules may read the record's own stage too ("when Status is not Cancelled").
+    const ownStatus = statusField
+      ? [{ name: 'Status', key: statusField, type: 'status', options: states.map((x) => ({ id: x.key, label: x.name })) }]
+      : [];
+    ruleSet = compileRules(o.name, o.rules ?? [], [...fields, ...ownStatus], moves, problems, linkedFieldsOf, objectNamed);
     for (const [event, model] of ruleSet.byMove) {
       const m = moves.find((x) => x.event === event);
       const move = m ? on[m.from]?.[event] : undefined;

@@ -498,4 +498,61 @@ describe('compileBlueprint', () => {
     });
     expect(c.objects[2]?.rules[0]?.conditions).toEqual([{ field: 'agg1', is: 'equal', value: 0, aggregate: true }]);
   });
+
+  it("reads the record's own stage, in rules and in filters on other records", () => {
+    const buses = blueprintSchema.parse({
+      summary: 'Buses',
+      objects: [
+        {
+          name: 'Seat booking',
+          plural: 'Seat bookings',
+          fields: [{ name: 'Seat', type: 'integer', required: true }],
+          statusFlow: {
+            name: 'Booking stages',
+            start: 'Held',
+            states: [{ name: 'Held' }, { name: 'Cancelled', final: true }],
+            moves: [{ name: 'Cancel', from: 'Held', to: 'Cancelled' }],
+          },
+          rules: [
+            {
+              name: 'Seat free',
+              when: [{ field: 'Status', is: 'notEqual', value: 'Cancelled' }],
+              conditions: [
+                {
+                  count: {
+                    of: 'Seat bookings',
+                    where: [
+                      { field: 'Seat', is: 'equal', thisField: 'Seat' },
+                      { field: 'Status', is: 'notEqual', value: 'Cancelled' },
+                    ],
+                  },
+                  is: 'equal',
+                  value: 0,
+                },
+              ],
+              message: 'Taken',
+            },
+          ],
+        },
+      ],
+    });
+    const c = compileBlueprint(buses, []);
+    expect(c.problems).toEqual([]);
+    const save = c.ops.find((o) => o.entry.id === 'model:custom.seatBooking.saveRules')?.entry as unknown as {
+      props: { aggregates?: unknown; elements: { formula?: string }[] };
+    };
+    expect(save.props.aggregates).toEqual({
+      agg1: {
+        measure: 'count',
+        object: 'custom.seatBooking',
+        where: [
+          { field: 'seat', op: 'eq', this: 'seat' },
+          { field: 'status', op: 'neq', value: 'cancelled' },
+        ],
+      },
+    });
+    expect(save.props.elements.find((e) => e.formula)?.formula).toBe(
+      'IF((NOT ISBLANK(status) AND (status <> "cancelled")), (ISBLANK(agg1) OR (agg1 = 0)), TRUE)',
+    );
+  });
 });
