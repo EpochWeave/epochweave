@@ -1,0 +1,171 @@
+/**
+ * A person's own account security through the API (ADR 0027): password reset by email, two-step
+ * sign-in, sessions, profile and single sign-on with an in-memory provider.
+ */
+import { createHash, randomBytes } from 'node:crypto';
+import { fileURLToPath } from 'node:url';
+import { exportJWK, generateKeyPair, SignJWT, type JWK } from 'jose';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import type { NestFastifyApplication } from '@nestjs/platform-fastify';
+import { SecretBox } from '@ew/platform/secrets';
+import { base32Decode, hotp, totpStep } from '@ew/platform/identity';
+import { createTestDatabase, type TestDatabase } from '@ew/platform/tenancy';
+import { createPlatform, logMailer, type Platform } from '@ew/runtime/server';
+import { createApp } from '../src/http/create-app';
+
+const ISSUER = 'https://id.example.test';
+const PASS = 'a long and memorable passphrase';
+let t: TestDatabase;
+let platform: Platform;
+let app: NestFastifyApplication;
+const mail = logMailer(() => undefined);
+const grants = new Map<string, { challenge: string; claims: Record<string, unknown> }>();
+let signingKey: CryptoKey;
+let jwk: JWK;
+
+async function call(method: 'GET' | 'POST', url: string, body?: unknown, token?: string) {
+  const res = await app
+    .getHttpAdapter()
+    .getInstance()
+    .inject({
+      method,
+      url,
+      ...(body !== undefined ? { payload: body as Record<string, unknown> } : {}),
+      headers: { ...(token ? { authorization: `Bearer ${token}` } : {}), 'user-agent': 'AccountTest/1.0' },
+    });
+  return { status: res.statusCode, json: res.body === '' ? {} : (JSON.parse(res.body) as Record<string, unknown>) };
+}
+
+/** The provider's side: discovery, keys, and a token endpoint that checks PKCE. */
+async function providerFetch(url: string, init?: { method?: string; body?: string }) {
+  const json = (v: unknown, ok = true) => ({ ok, status: ok ? 200 : 400, json: () => Promise.resolve(v) });
+  if (url === `${ISSUER}/.well-known/openid-configuration`)
+    return json({ issuer: ISSUER, authorization_endpoint: `${ISSUER}/authorize`, token_endpoint: `${ISSUER}/token`, jwks_uri: `${ISSUER}/jwks` });
+  if (url === `${ISSUER}/jwks`) return json({ keys: [jwk] });
+  if (url === `${ISSUER}/token`) {
+    const body = new URLSearchParams(init?.body);
+    const g = grants.get(body.get('code') ?? '');
+    if (!g || createHash('sha256').update(body.get('code_verifier') ?? '').digest('base64url') !== g.challenge) return json({}, false);
+    const now = Math.floor(Date.now() / 1000);
+    const idToken = await new SignJWT(g.claims)
+      .setProtectedHeader({ alg: 'RS256', kid: 'k1' })
+      .setIssuer(ISSUER)
+      .setAudience('ew-client')
+      .setIssuedAt(now)
+      .setExpirationTime(now + 300)
+      .sign(signingKey);
+    return json({ id_token: idToken });
+  }
+  return json({}, false);
+}
+
+beforeAll(async () => {
+  const keys = await generateKeyPair('RS256');
+  signingKey = keys.privateKey;
+  jwk = { ...(await exportJWK(keys.publicKey)), kid: 'k1', alg: 'RS256' };
+  t = await createTestDatabase();
+  const owner = t.db.owner.options as { connectionString: string };
+  const appDb = t.db.app.options as { connectionString: string };
+  platform = await createPlatform({
+    ownerUrl: owner.connectionString,
+    appUrl: appDb.connectionString,
+    registryDir: fileURLToPath(new URL('../../../modules/', import.meta.url)),
+    secrets: new SecretBox({ k1: randomBytes(32).toString('base64') }, 'k1'),
+    mailer: mail,
+    oidc: { providers: [{ id: 'acme', name: 'Acme ID', issuer: ISSUER, clientId: 'ew-client' }], redirectBase: 'http://web.test/sign-in/sso', fetch: providerFetch },
+    openFga: {
+      apiUrl: process.env['EW_TEST_OPENFGA_URL'] ?? 'http://localhost:58080',
+      storeName: `ew-account-test-${randomBytes(6).toString('hex')}`,
+    },
+  });
+  app = await createApp(platform, { AUTH_RATE_LIMIT: 100, WEB_URL: 'http://web.test' }, () => undefined);
+});
+afterAll(async () => {
+  await app.close();
+  await platform.close();
+  await t.drop();
+});
+
+async function signUp(email: string): Promise<string> {
+  const r = await call('POST', '/v1/auth/sign-up', { email, password: PASS, displayName: 'Achieng', workspaceName: 'Shop' });
+  expect(r.status).toBe(201);
+  return String(r.json['token']);
+}
+
+describe('account security over the API', () => {
+  it('resets a forgotten password from the emailed link, with the same answer for unknown emails', async () => {
+    const token = await signUp('reset@api.test');
+    expect(await call('POST', '/v1/auth/password-reset/request', { email: 'nobody@api.test' })).toEqual({ status: 202, json: { sent: true } });
+    expect(mail.sent).toHaveLength(0);
+    expect(await call('POST', '/v1/auth/password-reset/request', { email: 'Reset@api.test' })).toEqual({ status: 202, json: { sent: true } });
+    const m = mail.sent.at(-1);
+    expect(m?.to).toBe('reset@api.test');
+    const link = /http:\/\/web\.test\/reset-password#token=(\S+)/.exec(m?.text ?? '');
+    expect(link).not.toBeNull();
+    const resetToken = decodeURIComponent(link?.[1] ?? '');
+    expect((await call('POST', '/v1/auth/password-reset/complete', { token: resetToken, password: 'a brand new passphrase' })).status).toBe(204);
+    expect((await call('GET', '/v1/auth/me', undefined, token)).status).toBe(401);
+    expect((await call('POST', '/v1/auth/password-reset/complete', { token: resetToken, password: 'another new passphrase' })).status).toBe(422);
+    expect((await call('POST', '/v1/auth/sign-in', { email: 'reset@api.test', password: 'a brand new passphrase' })).status).toBe(200);
+  });
+
+  it('two-factor: set up, then the password only opens a challenge that a code answers', async () => {
+    const token = await signUp('mfa@api.test');
+    const setup = await call('POST', '/v1/auth/mfa/setup', undefined, token);
+    expect(setup.status).toBe(200);
+    const secret = String(setup.json['secret']);
+    expect(String(setup.json['uri'])).toMatch(/^otpauth:\/\/totp\//);
+    const now = () => hotp(base32Decode(secret), totpStep(new Date()));
+    const on = await call('POST', '/v1/auth/mfa/enable', { code: now() }, token);
+    expect(on.status).toBe(200);
+    const recovery = on.json['recoveryCodes'] as string[];
+    expect(recovery).toHaveLength(10);
+    expect((await call('GET', '/v1/auth/account', undefined, token)).json).toMatchObject({ mfa: true, hasPassword: true });
+
+    const first = await call('POST', '/v1/auth/sign-in', { email: 'mfa@api.test', password: PASS });
+    expect(first.json).toEqual({ mfaRequired: true, challenge: expect.any(String) as string });
+    expect((await call('POST', '/v1/auth/sign-in/mfa', { challenge: first.json['challenge'], code: '000000' })).status).toBe(422);
+    const done = await call('POST', '/v1/auth/sign-in/mfa', { challenge: first.json['challenge'], code: recovery[0] });
+    expect(done.status).toBe(200);
+    expect((await call('GET', '/v1/auth/me', undefined, String(done.json['token']))).status).toBe(200);
+  });
+
+  it('profile and sessions: rename, list with the current one marked, end others, change password', async () => {
+    const token = await signUp('me@api.test');
+    const other = await call('POST', '/v1/auth/sign-in', { email: 'me@api.test', password: PASS });
+    expect((await call('POST', '/v1/auth/account', { displayName: 'Achieng Odhiambo' }, token)).json).toMatchObject({ user: { displayName: 'Achieng Odhiambo' } });
+    const list = (await call('GET', '/v1/auth/sessions', undefined, token)).json['sessions'] as { id: string; current: boolean; userAgent?: string }[];
+    expect(list).toHaveLength(2);
+    expect(list.filter((s) => s.current)).toHaveLength(1);
+    expect(list.every((s) => s.userAgent === 'AccountTest/1.0')).toBe(true);
+    expect((await call('POST', '/v1/auth/sessions/end-others', undefined, token)).status).toBe(204);
+    expect((await call('GET', '/v1/auth/me', undefined, String(other.json['token']))).status).toBe(401);
+    expect((await call('POST', '/v1/auth/account/password', { current: 'wrong passphrase', password: 'a new passphrase here' }, token)).status).toBe(422);
+    expect((await call('POST', '/v1/auth/account/password', { current: PASS, password: 'a new passphrase here' }, token)).status).toBe(204);
+    expect((await call('GET', '/v1/auth/me', undefined, token)).status).toBe(200);
+    expect((await call('GET', '/v1/auth/account', undefined, 'ewa_not_a_session_token_at_all_123')).status).toBe(401);
+  });
+
+  it('single sign-on: start, come back with a code, get an account, then make a workspace', async () => {
+    expect((await call('GET', '/v1/auth/oidc/providers')).json).toEqual({ providers: [{ id: 'acme', name: 'Acme ID' }] });
+    const start = await call('POST', '/v1/auth/oidc/acme/start', { returnTo: '/settings' });
+    const url = new URL(String(start.json['url']));
+    expect(url.searchParams.get('redirect_uri')).toBe('http://web.test/sign-in/sso/acme');
+    grants.set('the-code', {
+      challenge: url.searchParams.get('code_challenge') ?? '',
+      claims: { sub: 'acme-42', email: 'kamau@acme.test', email_verified: true, name: 'Kamau', nonce: url.searchParams.get('nonce') },
+    });
+    const back = await call('POST', '/v1/auth/oidc/acme/callback', { code: 'the-code', state: url.searchParams.get('state') });
+    expect(back.status).toBe(200);
+    expect(back.json).toMatchObject({ created: true, returnTo: '/settings', user: { email: 'kamau@acme.test', displayName: 'Kamau' } });
+    const token = String(back.json['token']);
+    expect((await call('GET', '/v1/auth/me', undefined, token)).json).toMatchObject({ workspaces: [] });
+    const ws = await call('POST', '/v1/auth/workspaces', { name: 'Kamau Hardware' }, token);
+    expect(ws.status).toBe(201);
+    expect(ws.json).toMatchObject({ workspaceName: 'Kamau Hardware', role: 'owner' });
+    const id = String(ws.json['tenantId']);
+    expect((await call('POST', `/v1/workspaces/${id}/commands/workspace.settings`, {}, token)).status).toBe(200);
+    // The state works once.
+    expect((await call('POST', '/v1/auth/oidc/acme/callback', { code: 'the-code', state: url.searchParams.get('state') })).status).toBe(401);
+  });
+});

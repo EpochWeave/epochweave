@@ -3,3 +3,5 @@
  */
 export { createPlatform } from './platform';
 export type { Platform, PlatformParams, PlatformServices, WorkspaceView } from './platform';
+export { smtpMailer, logMailer } from './mailer';
+export type { Mailer, AccountMail } from './mailer';

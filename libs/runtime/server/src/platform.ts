@@ -51,7 +51,8 @@ import {
   type RateProvider,
 } from '@ew/platform/data';
 import { graphqlPlan, mcpTools, openApi, type GraphqlPlan, type McpTool } from '@ew/platform/api-gen';
-import { IDENTITY_MIGRATIONS, IdentityService, UserPreferencesStore } from '@ew/platform/identity';
+import { IDENTITY_MIGRATIONS, IdentityService, OidcSignOn, UserPreferencesStore, type OidcProvider } from '@ew/platform/identity';
+import { logMailer, type Mailer } from './mailer';
 import { EVENTS_MIGRATIONS, EventBus, EventRegistry, PLATFORM_EVENTS, moduleEventContract } from '@ew/platform/events';
 import { resolveLayers } from '@ew/platform/layering';
 import { PLATFORM_MIGRATIONS, TenantDatabase, WorkspaceSettingsStore } from '@ew/platform/tenancy';
@@ -92,6 +93,10 @@ export interface Platform {
   refreshRates(): Promise<{ stored: number; failed: string[] }>;
   readonly access: AccessControl;
   readonly identity: IdentityService;
+  /** Single sign-on, when the operator configured providers (ADR 0027). */
+  readonly oidc: OidcSignOn | null;
+  /** The platform's mail for account messages (password resets). */
+  readonly mailer: Mailer;
   readonly bus: CommandBus;
   readonly registry: CommandRegistry;
   readonly ai: AiGateway;
@@ -113,8 +118,16 @@ export interface PlatformParams {
   readonly engine?: Engine;
   /** Where extension log lines go. */
   readonly extensionLog?: ExtensionDeps['log'];
-  /** Seals secrets at rest (webhook and connection secrets). Without it those are refused. */
+  /** Seals secrets at rest (webhook and connection secrets, two-factor keys). Without it those are refused. */
   readonly secrets?: SecretBox;
+  /** Sign-on providers and where they send people back (`<redirectBase>/<provider id>`). */
+  readonly oidc?: {
+    readonly providers: readonly OidcProvider[];
+    readonly redirectBase: string;
+    readonly fetch?: ConstructorParameters<typeof OidcSignOn>[4];
+  };
+  /** Account mail; without it messages are only logged. */
+  readonly mailer?: Mailer;
   /** Development and tests only: let connections reach private addresses and plain http. */
   readonly allowPrivateNetworks?: boolean;
   /** Tests and evals: answer every model call with this instead of the workspace's provider. */
@@ -158,7 +171,7 @@ export async function createPlatform(params: PlatformParams): Promise<Platform> 
   ]);
   const relationships = 'store' in params.openFga ? params.openFga.store : await OpenFgaStore.connect(params.openFga);
   const access = new AccessControl(db, relationships);
-  const identity = new IdentityService(db, clock, access.identityHooks());
+  const identity = new IdentityService(db, clock, access.identityHooks(), params.secrets);
   const engine = params.engine ?? (await createNodeEngine());
   const source = new DirectoryModuleSource(params.registryDir);
   const modules: ModuleLayers = registryModuleLayers(source);
@@ -823,6 +836,8 @@ export async function createPlatform(params: PlatformParams): Promise<Platform> 
     refreshRates: async () => (rateProvider ? refreshRates(rates, rateProvider) : { stored: 0, failed: [] }),
     access,
     identity,
+    oidc: params.oidc && params.oidc.providers.length > 0 ? new OidcSignOn(db, clock, params.oidc.providers, params.oidc.redirectBase, params.oidc.fetch) : null,
+    mailer: params.mailer ?? logMailer(() => undefined),
     bus,
     registry,
     ai,

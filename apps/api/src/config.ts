@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { oidcProvidersSchema, type OidcProvider } from '@ew/platform/identity';
 
 /** Every setting comes from the environment and is checked at start-up. */
 const schema = z.object({
@@ -22,6 +23,13 @@ const schema = z.object({
   /** Directory of the development module registry (packages in production). */
   MODULE_REGISTRY: z.string().min(1),
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
+  /** Where the web app is served; links in account emails and sign-on returns point here. */
+  WEB_URL: z.url().default('http://localhost:5173'),
+  /** The platform's mail server for account emails, e.g. smtps://user:pass@host:465. Unset: logged. */
+  SMTP_URL: z.url().optional(),
+  MAIL_FROM: z.string().min(3).max(320).default('EpochWeave <no-reply@localhost>'),
+  /** Sign-on providers as JSON: [{ id, name, issuer, clientId, clientSecret? }] (ADR 0027). */
+  OIDC_PROVIDERS: z.string().optional(),
   /** Requests per minute per client for sign-in and sign-up. */
   AUTH_RATE_LIMIT: z.coerce.number().int().min(1).max(10_000).default(10),
 });
@@ -33,5 +41,22 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
   if (!r.success) throw new Error(`Invalid configuration: ${r.error.issues.map((i) => `${i.path.join('.')} ${i.message}`).join('; ')}`);
   if (r.data.ALLOW_PRIVATE_NETWORKS === 'true' && r.data.NODE_ENV === 'production')
     throw new Error('ALLOW_PRIVATE_NETWORKS must not be set in production');
+  if (r.data.OIDC_PROVIDERS !== undefined) oidcProviders(r.data.OIDC_PROVIDERS);
+  if (r.data.SMTP_URL === undefined && r.data.NODE_ENV === 'production')
+    throw new Error('SMTP_URL is needed in production: password resets are sent by email');
   return r.data;
+}
+
+/** The configured sign-on providers, checked. */
+export function oidcProviders(json: string | undefined): OidcProvider[] {
+  if (json === undefined || json.trim() === '') return [];
+  let raw: unknown;
+  try {
+    raw = JSON.parse(json);
+  } catch {
+    throw new Error('OIDC_PROVIDERS is not valid JSON');
+  }
+  const r = oidcProvidersSchema.safeParse(raw);
+  if (!r.success) throw new Error(`Invalid OIDC_PROVIDERS: ${r.error.issues.map((i) => `${i.path.join('.')} ${i.message}`).join('; ')}`);
+  return r.data.map((p) => ({ ...p }));
 }

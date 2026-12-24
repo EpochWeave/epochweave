@@ -32,19 +32,23 @@ export class AuthController {
   ) {}
 
   @Post('sign-up')
-  async signUp(@Body() body: unknown, @Ip() ip: string): Promise<unknown> {
+  async signUp(@Body() body: unknown, @Ip() ip: string, @Headers('user-agent') ua: string | undefined): Promise<unknown> {
     this.limiter.hit(`sign-up:${ip}`);
     const r = await this.p.identity.signUp(parse(signUpBody, body));
+    await this.p.identity.noteSession(r.session.sessionId, ua);
     await this.p.access.settle();
     return { token: r.token, expiresAt: r.session.expiresAt, user: r.session.user, workspaceId: r.tenantId };
   }
 
   @Post('sign-in')
   @HttpCode(200)
-  async signIn(@Body() body: unknown, @Ip() ip: string): Promise<unknown> {
+  async signIn(@Body() body: unknown, @Ip() ip: string, @Headers('user-agent') ua: string | undefined): Promise<unknown> {
     const b = parse(signInBody, body);
     this.limiter.hit(`sign-in:${ip}:${b.email.trim().toLowerCase()}`);
     const r = await this.p.identity.signIn(b.email, b.password);
+    // With two-factor sign-in on, the password only opens a challenge (POST sign-in/mfa).
+    if ('challenge' in r) return { mfaRequired: true, challenge: r.challenge };
+    await this.p.identity.noteSession(r.session.sessionId, ua);
     return { token: r.token, expiresAt: r.session.expiresAt, user: r.session.user };
   }
 

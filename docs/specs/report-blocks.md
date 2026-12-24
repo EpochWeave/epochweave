@@ -81,23 +81,23 @@ sort?: { field, direction }, limit?: 1 to 100 }`. For "overdue invoices" or "lar
   options?: { ... } }
 ```
 
-| Kind | Dataset | Shape it needs | Options |
-|---|---|---|---|
-| kpi | groups | any | trend (sparkline over the first date dimension), compare, target, lowerIsBetter |
-| gauge, progress | groups | any | target (a number or a measure id), required |
-| line, area | groups | 1 or 2 dimensions | stacked; a second dimension splits into series (one measure) |
-| bar, stackedBar | groups | 1 or 2 dimensions | horizontal, percent (100% stacked) |
-| combo | groups | 1 dimension | lines: measures drawn as lines over the bars |
-| donut, treemap | groups | 1 dimension | |
-| funnel | groups | 1 dimension and 1 measure, or no dimension and 2 to 6 measures (the steps) | |
-| heatmap | groups | 2 dimensions, 1 measure | |
-| calendar | groups | 1 dimension bucketed by day, 1 measure | |
-| scatter | groups | 1 dimension (the points), 2 or 3 measures (x, y, size) | |
-| waterfall | statement or groups | steps: `[{ label, row? , measure?, total? }]` | |
-| table | groups or records | any | totals |
-| pivot | groups | 2 dimensions | totals |
-| statement | statement | | |
-| text | none | | text |
+| Kind            | Dataset             | Shape it needs                                                             | Options                                                                         |
+| --------------- | ------------------- | -------------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
+| kpi             | groups              | any                                                                        | trend (sparkline over the first date dimension), compare, target, lowerIsBetter |
+| gauge, progress | groups              | any                                                                        | target (a number or a measure id), required                                     |
+| line, area      | groups              | 1 or 2 dimensions                                                          | stacked; a second dimension splits into series (one measure)                    |
+| bar, stackedBar | groups              | 1 or 2 dimensions                                                          | horizontal, percent (100% stacked)                                              |
+| combo           | groups              | 1 dimension                                                                | lines: measures drawn as lines over the bars                                    |
+| donut, treemap  | groups              | 1 dimension                                                                |                                                                                 |
+| funnel          | groups              | 1 dimension and 1 measure, or no dimension and 2 to 6 measures (the steps) |                                                                                 |
+| heatmap         | groups              | 2 dimensions, 1 measure                                                    |                                                                                 |
+| calendar        | groups              | 1 dimension bucketed by day, 1 measure                                     |                                                                                 |
+| scatter         | groups              | 1 dimension (the points), 2 or 3 measures (x, y, size)                     |                                                                                 |
+| waterfall       | statement or groups | steps: `[{ label, row? , measure?, total? }]`                              |                                                                                 |
+| table           | groups or records   | any                                                                        | totals                                                                          |
+| pivot           | groups              | 2 dimensions                                                               | totals                                                                          |
+| statement       | statement           |                                                                            |                                                                                 |
+| text            | none                |                                                                            | text                                                                            |
 
 Every chart can be shown as its table. Clicking a row, bar or slice whose dimension is a relation
 opens that record. Formats come from the measure: money shows its currency, percent shows %.
