@@ -211,15 +211,15 @@ function FrameInside(): ReactElement {
       </div>
     );
   return (
-    <div className="flex h-dvh flex-col bg-ground text-ink">
+    <div className="flex h-dvh flex-col bg-ground text-ink print:h-auto print:bg-white">
       <EditBar />
-      <div className="flex min-h-0 flex-1">
+      <div className="flex min-h-0 flex-1 print:block">
         {edit.target !== undefined ? (
-          <aside className="hidden shrink-0 md:block">
+          <aside className="hidden shrink-0 md:block print:hidden">
             <NavEditor />
           </aside>
         ) : (
-          <aside className="hidden w-16 shrink-0 flex-col items-center gap-1.5 overflow-y-auto bg-night py-3.5 md:flex">
+          <aside className="hidden w-16 shrink-0 flex-col items-center gap-1.5 overflow-y-auto bg-night py-3.5 md:flex print:hidden">
             <NavLink to={base} aria-label={`${settings.name} home`} className="mb-4 grid size-10 place-items-center">
               <Mark className="size-[30px]" />
             </NavLink>
@@ -249,8 +249,8 @@ function FrameInside(): ReactElement {
             </div>
           </aside>
         )}
-        <div className="flex min-w-0 flex-1 flex-col overflow-hidden md:p-3">
-          <div className="flex h-12 shrink-0 items-center gap-2 border-b border-rule bg-paper px-3 md:hidden">
+        <div className="flex min-w-0 flex-1 flex-col overflow-hidden md:p-3 print:block print:overflow-visible print:p-0">
+          <div className="flex h-12 shrink-0 items-center gap-2 border-b border-rule bg-paper px-3 md:hidden print:hidden">
             <Button
               variant="ghost"
               size="icon"
@@ -275,7 +275,7 @@ function FrameInside(): ReactElement {
             </Button>
           </div>
           <main
-            className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto bg-paper md:rounded-sheet md:shadow-sheet"
+            className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto bg-paper md:rounded-sheet md:shadow-sheet print:block print:overflow-visible print:shadow-none"
             data-metadata-version={meta.version}
           >
             <Outlet />

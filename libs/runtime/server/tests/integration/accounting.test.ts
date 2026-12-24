@@ -52,6 +52,22 @@ async function startAndFinish(workflow: string, recordId?: string, as = owner): 
   return run('workflows.run', { runId }, as);
 }
 
+/** A statement report's result: its statement dataset, with the comparison period. */
+interface StatementRun {
+  rows: {
+    id: string;
+    label: string;
+    cells: Record<string, string | null>;
+    lines: { label: string; cells: Record<string, string | null>; record?: { id: string } }[];
+  }[];
+  currency: string;
+  previous?: { from?: string; to: string };
+}
+async function statementOf(input: unknown, as = owner): Promise<StatementRun> {
+  const r = await run<{ datasets: Record<string, Record<string, unknown>>; previous?: unknown }>('reports.run', input, as);
+  return { ...r.datasets['statement'], previous: r.previous } as unknown as StatementRun;
+}
+
 let accounts: Map<string, Rec>;
 let general: Rec;
 const account = (code: string): string => {
@@ -102,7 +118,7 @@ beforeAll(async () => {
   await p.access.flush();
   await run('metadata.apply', {
     expectedVersion: 0,
-    changeSet: { title: 'Install Accounting', source: 'user', ops: [{ op: 'installModule', module: 'accounting', version: '0.4.0' }] },
+    changeSet: { title: 'Install Accounting', source: 'user', ops: [{ op: 'installModule', module: 'accounting', version: '0.5.0' }] },
   });
   for (const [email, role] of [
     ['member@books.test', 'member'],
@@ -335,11 +351,7 @@ describe('accounting', () => {
       lines: { label: string; cells: Record<string, string | null>; record?: { id: string } }[];
     }
     const report = (id: string, to: string, from?: string, as = owner) =>
-      run<{ rows: Row[]; currency: string; previous?: { from?: string; to: string } }>(
-        'reports.run',
-        { report: `report:${NS}.${id}`, to, ...(from !== undefined ? { from } : {}) },
-        as,
-      );
+      statementOf({ report: `report:${NS}.${id}`, to, ...(from !== undefined ? { from } : {}) }, as);
     const row = (rows: Row[], id: string) => rows.find((r) => r.id === id);
 
     const tb = await report('trialBalance', '2026-12-31');
@@ -564,7 +576,7 @@ describe('accounting', () => {
         taxCode: await code('S0'),
       });
       await issue(recent);
-      const aged = await run<{ rows: { id: string; cells: Record<string, string | null>; lines: { label: string }[] }[] }>('reports.run', {
+      const aged = await statementOf({
         report: `report:${NS}.invoiceAging`,
         to: '2026-12-31',
       });
@@ -579,9 +591,7 @@ describe('accounting', () => {
         '8000',
       ]);
       expect(aged.rows.find((x) => x.id === 'days90')?.lines.map((l) => l.label)).toEqual(['Mama Mboga Ltd']);
-      const tb = await run<{
-        rows: { id: string; cells: Record<string, string | null>; lines: { label: string; cells: Record<string, string | null> }[] }[];
-      }>('reports.run', {
+      const tb = await statementOf({
         report: `report:${NS}.trialBalance`,
         to: '2026-12-31',
       });
@@ -726,13 +736,8 @@ describe('accounting', () => {
   });
 
   describe('year-end close', () => {
-    interface Row {
-      id: string;
-      cells: Record<string, string | null>;
-      lines: { label: string; cells: Record<string, string | null> }[];
-    }
     const report = (id: string, to: string, from?: string) =>
-      run<{ rows: Row[] }>('reports.run', { report: `report:${NS}.${id}`, to, ...(from !== undefined ? { from } : {}) });
+      statementOf({ report: `report:${NS}.${id}`, to, ...(from !== undefined ? { from } : {}) });
     const cell = async (id: string, row: string, to: string, from?: string) =>
       (await report(id, to, from)).rows.find((r) => r.id === row)?.cells['current'] ?? null;
     const year = (name: string) => create('yearEnd', { name, start: `${name}-01-01`, end: `${name}-12-31` });
@@ -928,6 +933,79 @@ describe('accounting', () => {
       const posted = await post(await get('entry', opening.id));
       expect(posted.values['status']).toBe('posted');
       expect(await linesOf(opening.id)).toEqual(['1010 Dr 250000', '1500 Dr 80000', '2000 Cr 30000', '3900 Cr 300000']);
+    });
+  });
+
+  describe('reports built from blocks', () => {
+    type Groups = { rows: { labels: string[]; values: Record<string, string | null> }[]; total: { values: Record<string, string | null> } };
+    type Run = {
+      blocks: { id: string; kind: string }[];
+      datasets: Record<
+        string,
+        Groups & { rows: unknown[]; records?: { values: Record<string, unknown>; labels: Record<string, string> }[] }
+      >;
+    };
+    const runIt = (id: string, input: Record<string, unknown>) =>
+      run<Run>('reports.run', { report: `report:${NS}.${id}`, compare: 'none', ...input });
+    const statementRow = (r: Run, row: string, col = 'current') =>
+      (r.datasets['statement'] as unknown as { rows: { id: string; cells: Record<string, string | null> }[] }).rows.find(
+        (x) => x.id === row,
+      )?.cells[col] ?? null;
+
+    it('profit and loss: figures and charts agree with the statement beside them', async () => {
+      const r = await runIt('profitAndLoss', { from: '2026-01-01', to: '2026-12-31' });
+      expect(r.blocks.map((b) => b.kind)).toEqual(['kpi', 'kpi', 'kpi', 'kpi', 'combo', 'waterfall', 'donut', 'bar', 'statement']);
+      const monthly = r.datasets['monthly'] as unknown as Groups;
+      // Every month of the year, and the year's net profit equal to the statement's.
+      expect(monthly.rows).toHaveLength(12);
+      expect(monthly.rows[0]?.labels[0]).toBe('Jan 2026');
+      expect(Number(monthly.total.values['netProfit'])).toBe(Number(statementRow(r, 'netProfit')));
+      expect(Number(monthly.total.values['revenue'])).toBe(Number(statementRow(r, 'revenue')));
+      // The months add up to the year.
+      const sumMonths = monthly.rows.reduce((t, m) => t + Number(m.values['netProfit'] ?? 0), 0);
+      expect(sumMonths).toBeCloseTo(Number(monthly.total.values['netProfit']), 2);
+      const expenses = r.datasets['expenses'] as unknown as Groups;
+      const spent = expenses.rows.reduce((t, m) => t + Number(m.values['spent'] ?? 0), 0);
+      const statementCosts =
+        Number(statementRow(r, 'costOfSales') ?? 0) +
+        Number(statementRow(r, 'operatingExpenses') ?? 0) +
+        Number(statementRow(r, 'otherExpenses') ?? 0);
+      expect(spent).toBeCloseTo(statementCosts, 2);
+      expect(expenses.rows.length).toBeLessThanOrEqual(7);
+    });
+
+    it('balance sheet: assets less liabilities is the equity, matching the statement', async () => {
+      const r = await runIt('balanceSheet', { to: '2026-12-31' });
+      const pos = (r.datasets['position'] as unknown as Groups).total.values;
+      expect(Number(pos['assets'])).toBe(Number(statementRow(r, 'totalAssets')));
+      expect(Number(pos['liabilities'])).toBe(Number(statementRow(r, 'totalLiabilities')));
+      expect(Number(pos['equity'])).toBe(Number(statementRow(r, 'totalEquity')));
+      const groups = r.datasets['assets'] as unknown as Groups;
+      expect(groups.rows.map((x) => x.labels[0])).toContain('Bank and cash');
+    });
+
+    it('receivables aging: open and past-due totals, the largest balances, the overdue list', async () => {
+      const r = await runIt('invoiceAging', { to: '2026-12-31' });
+      const totals = (r.datasets['totals'] as unknown as Groups).total.values;
+      expect(Number(totals['open'])).toBe(Number(statementRow(r, 'total', 'balance')));
+      expect(Number(totals['overdue'])).toBeGreaterThan(0);
+      expect(Number(totals['overdueShare'])).toBeCloseTo((Number(totals['overdue']) / Number(totals['open'])) * 100, 4);
+      const list = r.datasets['overdueList'] as unknown as {
+        records: { values: Record<string, unknown>; labels: Record<string, string> }[];
+      };
+      expect(list.records.length).toBeGreaterThan(0);
+      expect(list.records.every((x) => String(x.values['dueDate']) < '2026-12-31')).toBe(true);
+      expect(list.records[0]?.labels['customer']).toBe('Mama Mboga Ltd');
+    });
+
+    it('finance overview: cash and what is owed now, the period by month, the latest payments', async () => {
+      const r = await runIt('overview', { from: '2026-01-01', to: '2026-12-31' });
+      const owed = (r.datasets['owed'] as unknown as Groups).total.values['receivable'];
+      const aging = await runIt('invoiceAging', { to: '2099-12-31' });
+      expect(Number(owed)).toBe(Number((aging.datasets['totals'] as unknown as Groups).total.values['open']));
+      expect(Number((r.datasets['cash'] as unknown as Groups).total.values['cash'])).not.toBeNaN();
+      const payments = r.datasets['payments'] as unknown as { records: unknown[] };
+      expect(payments.records.length).toBeGreaterThan(0);
     });
   });
 

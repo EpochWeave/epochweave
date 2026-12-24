@@ -274,9 +274,10 @@
       "id": "WP-28",
       "title": "Reporting: ClickHouse fed from the outbox, dashboards",
       "deps": ["WP-10"],
-      "status": "todo",
-      "review": "none",
-      "test": ""
+      "status": "partial",
+      "review": "pending",
+      "test": "pnpm nx test platform-data platform-commands platform-change-pipeline runtime-server web",
+      "notes": "Done 2026-12-24 (ADR 0024, docs/specs/report-blocks.md): reports as datasets and 19 block kinds, grouped queries with buckets, every aggregate, conditional measures, top N; engine-typed formulas; comparison periods; report edit mode with live preview; Excel and CSV download; print. Missing: outbox-fed analytics store (ClickHouse) for very large data, dashboards on the home page from the same blocks, scheduled report emails."
     },
     {
       "id": "WP-29",

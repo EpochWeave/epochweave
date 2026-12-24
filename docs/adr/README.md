@@ -25,6 +25,7 @@
 | 0021 | [Locked states, sequence numbers and guards checked under lock](0021-locked-states-and-sequences.md)                 | Accepted, pending human review  |
 | 0022 | [Reports as metadata, calculated live from grouped totals](0022-reports.md)                                          | Accepted, pending human review  |
 | 0023 | [Parts that stay open, rules one relation away, recalculation, relative report dates](0023-documents-that-settle.md) | Accepted, pending human review  |
+| 0024 | [Reports are datasets shown by blocks](0024-report-blocks.md)                                                        | Accepted, pending human review  |
 
 Statuses: Proposed, Accepted, Superseded by NNNN. "Pending human review" means an agent made the
 decision under the owner's standing "proceed and flag" instruction (2026-12-20); a human confirms it.

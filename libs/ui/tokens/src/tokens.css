@@ -57,6 +57,17 @@
   --ew-row-open: #fffbef;
   --ew-head-band: #fafbfc;
   --ew-hairline: #eceef1;
+  --ew-chart1: #1b252f;
+  --ew-chart2: #f59e0b;
+  --ew-chart3: #5b7ba6;
+  --ew-chart4: #2f9e8f;
+  --ew-chart5: #c9d3e3;
+  --ew-chart6: #b4643c;
+  --ew-heat1: #fdefc8;
+  --ew-heat2: #fbd982;
+  --ew-heat3: #f5b83d;
+  --ew-heat4: #d98a07;
+  --ew-heat5: #9a5b02;
   color-scheme: light;
 }
 
@@ -111,6 +122,17 @@
     --ew-row-open: #2a2410;
     --ew-head-band: #1a2230;
     --ew-hairline: #243042;
+    --ew-chart1: #e8ecf1;
+    --ew-chart2: #fbbf24;
+    --ew-chart3: #8fb0dd;
+    --ew-chart4: #5cc9b8;
+    --ew-chart5: #4a5870;
+    --ew-chart6: #e09a6e;
+    --ew-heat1: #3a2e0f;
+    --ew-heat2: #5c4510;
+    --ew-heat3: #8a6410;
+    --ew-heat4: #c48a12;
+    --ew-heat5: #fbbf24;
     color-scheme: dark;
   }
 }
@@ -165,6 +187,17 @@
   --ew-row-open: #2a2410;
   --ew-head-band: #1a2230;
   --ew-hairline: #243042;
+  --ew-chart1: #e8ecf1;
+  --ew-chart2: #fbbf24;
+  --ew-chart3: #8fb0dd;
+  --ew-chart4: #5cc9b8;
+  --ew-chart5: #4a5870;
+  --ew-chart6: #e09a6e;
+  --ew-heat1: #3a2e0f;
+  --ew-heat2: #5c4510;
+  --ew-heat3: #8a6410;
+  --ew-heat4: #c48a12;
+  --ew-heat5: #fbbf24;
   color-scheme: dark;
 }
 
@@ -245,6 +278,17 @@
   --color-row-open: var(--ew-row-open);
   --color-head-band: var(--ew-head-band);
   --color-hairline: var(--ew-hairline);
+  --color-chart-1: var(--ew-chart1);
+  --color-chart-2: var(--ew-chart2);
+  --color-chart-3: var(--ew-chart3);
+  --color-chart-4: var(--ew-chart4);
+  --color-chart-5: var(--ew-chart5);
+  --color-chart-6: var(--ew-chart6);
+  --color-heat-1: var(--ew-heat1);
+  --color-heat-2: var(--ew-heat2);
+  --color-heat-3: var(--ew-heat3);
+  --color-heat-4: var(--ew-heat4);
+  --color-heat-5: var(--ew-heat5);
   --font-sans: ui-sans-serif, system-ui, -apple-system, 'Segoe UI Variable Text', 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
   --font-mono: ui-monospace, 'SF Mono', 'Cascadia Mono', Menlo, Consolas, monospace;
   /* The design's scale: help 13, body and tables 14, section 15, figures and drawer titles 20,

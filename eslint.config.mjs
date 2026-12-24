@@ -146,6 +146,12 @@ export default tseslint.config(
     files: ['libs/ui/components/src/shadcn/**'],
     rules: {
       '@typescript-eslint/consistent-type-assertions': 'off',
+      // The chart wraps Recharts, whose tooltip payloads are typed loosely upstream.
+      '@typescript-eslint/no-unsafe-assignment': 'off',
+      '@typescript-eslint/no-unsafe-member-access': 'off',
+      '@typescript-eslint/no-unsafe-argument': 'off',
+      '@typescript-eslint/restrict-template-expressions': 'off',
+      '@typescript-eslint/no-unnecessary-type-assertion': 'off',
       '@nx/enforce-module-boundaries': [
         'error',
         {

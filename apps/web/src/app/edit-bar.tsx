@@ -37,10 +37,14 @@ export function EditBar(): ReactElement | null {
   const users = t.kind === 'layout' ? t.layout.usedBy.map((k) => meta.object(k)).filter((o) => o !== undefined) : [];
   return (
     <>
-      <div role="region" aria-label="Edit mode" className="flex flex-wrap items-center gap-x-3 gap-y-2 bg-night px-4 py-2 text-night-ink">
+      <div
+        role="region"
+        aria-label="Edit mode"
+        className="flex flex-wrap items-center gap-x-3 gap-y-2 bg-night px-4 py-2 text-night-ink print:hidden"
+      >
         <span className="flex items-center gap-2 font-semibold text-white">
           <span aria-hidden className="size-2 rounded-full bg-brand ring-3 ring-brand/25" />
-          {t.kind === 'layout' ? 'Editing layout' : 'Editing the sidebar'}
+          {t.kind === 'layout' ? 'Editing layout' : t.kind === 'report' ? 'Editing report' : 'Editing the sidebar'}
         </span>
         {t.kind === 'layout' ? (
           <>
@@ -58,6 +62,10 @@ export function EditBar(): ReactElement | null {
               </span>
             </span>
           </>
+        ) : t.kind === 'report' ? (
+          <span className="text-night-ink/80">
+            Everyone who opens {edit.reportDraft?.name ?? t.props.name} sees your changes once saved
+          </span>
         ) : (
           <span className="text-night-ink/80">Saving changes the sidebar for everyone in the workspace.</span>
         )}
@@ -98,7 +106,7 @@ export function EditBar(): ReactElement | null {
           disabled={edit.saving || !edit.dirty}
           onClick={() => void edit.save()}
         >
-          {edit.saving ? 'Saving' : t.kind === 'layout' ? 'Save layout' : 'Save sidebar'}
+          {edit.saving ? 'Saving' : t.kind === 'layout' ? 'Save layout' : t.kind === 'report' ? 'Save report' : 'Save sidebar'}
         </Button>
       </div>
       <SimpleDialog
@@ -110,7 +118,7 @@ export function EditBar(): ReactElement | null {
           }
         }}
         title="Drop your changes?"
-        description="You changed the layout and have not saved. Leaving drops those changes."
+        description={`You changed the ${t.kind === 'report' ? 'report' : t.kind === 'layout' ? 'layout' : 'sidebar'} and have not saved. Leaving drops those changes.`}
         actions={
           <>
             <Button

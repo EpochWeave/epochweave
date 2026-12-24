@@ -832,18 +832,14 @@ export const reportElementSchema = z.object({
 export type ReportElement = z.infer<typeof reportElementSchema>;
 
 /**
- * A report over the records of one object, calculated when it is opened (trial balance, profit and
- * loss, sales by region). A record's value is its sums added and subtracted (debit minus credit);
- * `period` says whether the report covers a date range or everything up to a date.
+ * A statement (ADR 0022): sections of one object's records, a line per value of a field, signed
+ * totals, current and comparison columns. A record's value is its sums added and subtracted.
  */
-export const reportPropsSchema = z.object({
-  name: z.string().min(1).max(120),
-  description: z.string().max(2000).optional(),
-  icon: z.string().max(40).optional(),
+export const statementDatasetSchema = z.object({
+  kind: z.literal('statement'),
   object: objectKeySchema,
   /** The date that puts a record in a period ("entry.date"). */
   date: fieldPathSchema,
-  period: z.enum(['range', 'asOf']),
   /** Filters every row shares ("entry.status" in posted, reversed). */
   filter: z.array(reportFilterSchema).max(10).optional(),
   /** Sums by name, each of a number or money field of the object. */
@@ -852,8 +848,8 @@ export const reportPropsSchema = z.object({
   value: z.object({ add: z.array(identSchema).max(6), subtract: z.array(identSchema).max(6).optional() }),
   /**
    * value: the signed value. positive / negative: the value in one of two columns by its sign (a
-   * trial balance's debit and credit). Any sum name: that sum. `when: previous` is the same length
-   * of time just before (or a year earlier, for as-of reports).
+   * trial balance's debit and credit). Any sum name: that sum. `when: previous` is the comparison
+   * period (the report's compare setting; for a statement without one, the period just before).
    */
   columns: z
     .array(
@@ -867,6 +863,187 @@ export const reportPropsSchema = z.object({
     .min(1)
     .max(6),
   elements: z.array(reportElementSchema).max(200),
+});
+export type StatementDataset = z.infer<typeof statementDatasetSchema>;
+
+export const REPORT_BUCKETS = ['day', 'week', 'month', 'quarter', 'year', 'weekday', 'hour'] as const;
+export const REPORT_MEASURE_OPS = ['count', 'sum', 'avg', 'min', 'max', 'countDistinct'] as const;
+
+/** Records of one object, grouped (up to two dimensions) and measured; formulas over the measures. */
+export const groupsDatasetSchema = z.object({
+  kind: z.literal('groups'),
+  object: objectKeySchema,
+  /** The date that puts a record in the period; without one the period does not apply. */
+  date: fieldPathSchema.optional(),
+  filter: z.array(reportFilterSchema).max(10).optional(),
+  dimensions: z
+    .array(
+      z.object({
+        id: identSchema,
+        label: z.string().min(1).max(80).optional(),
+        field: fieldPathSchema,
+        bucket: z.enum(REPORT_BUCKETS).optional(),
+        /** A relation's records are named by these fields of the target ("code", "name"). */
+        labelFields: z.array(identSchema).max(3).optional(),
+      }),
+    )
+    .max(2)
+    .optional(),
+  measures: z
+    .array(
+      z.object({
+        id: identSchema,
+        label: z.string().min(1).max(80),
+        op: z.enum(REPORT_MEASURE_OPS),
+        /** A field of the object; none for count. */
+        field: identSchema.optional(),
+        /** Only records that pass these count (a conditional measure). */
+        filter: z.array(reportFilterSchema).max(10).optional(),
+      }),
+    )
+    .min(1)
+    .max(8),
+  /** In the platform's formula language, over measure ids and earlier formulas. */
+  formulas: z
+    .array(
+      z.object({
+        id: identSchema,
+        label: z.string().min(1).max(80),
+        formula: z.string().min(1).max(2000),
+        format: z.enum(['number', 'percent', 'money']).optional(),
+      }),
+    )
+    .max(8)
+    .optional(),
+  sort: z.object({ by: z.string().min(1).max(64), direction: z.enum(['asc', 'desc']) }).optional(),
+  top: z.number().int().min(1).max(100).optional(),
+  /** With top: the rest added up into one Other row (count and sum measures). */
+  other: z.boolean().optional(),
+  /** Running totals along the first dimension. */
+  cumulative: z.array(identSchema).max(8).optional(),
+});
+export type GroupsDataset = z.infer<typeof groupsDatasetSchema>;
+
+/** A list of records (largest payments, overdue invoices). */
+export const recordsDatasetSchema = z.object({
+  kind: z.literal('records'),
+  object: objectKeySchema,
+  date: identSchema.optional(),
+  filter: z.array(reportFilterSchema).max(10).optional(),
+  fields: z.array(identSchema).min(1).max(8),
+  sort: z.object({ field: identSchema, direction: z.enum(['asc', 'desc']) }).optional(),
+  limit: z.number().int().min(1).max(100).optional(),
+});
+export type RecordsDataset = z.infer<typeof recordsDatasetSchema>;
+
+export const reportDatasetSchema = z.discriminatedUnion('kind', [groupsDatasetSchema, statementDatasetSchema, recordsDatasetSchema]);
+export type ReportDataset = z.infer<typeof reportDatasetSchema>;
+
+export const REPORT_BLOCK_KINDS = [
+  'kpi',
+  'gauge',
+  'progress',
+  'line',
+  'area',
+  'bar',
+  'stackedBar',
+  'combo',
+  'donut',
+  'treemap',
+  'funnel',
+  'heatmap',
+  'calendar',
+  'scatter',
+  'waterfall',
+  'table',
+  'pivot',
+  'statement',
+  'text',
+] as const;
+export type ReportBlockKind = (typeof REPORT_BLOCK_KINDS)[number];
+
+/**
+ * One block of a report: a dataset shown as one kind of visual. Blocks merge layer by layer by id,
+ * so a workspace can change one block of a module's report.
+ */
+export const reportBlockSchema = z.object({
+  id: z.string().min(1).max(80),
+  kind: z.enum(REPORT_BLOCK_KINDS),
+  title: z.string().max(120).optional(),
+  description: z.string().max(500).optional(),
+  dataset: identSchema.optional(),
+  /** Columns of twelve. */
+  width: z.union([z.literal(3), z.literal(4), z.literal(6), z.literal(8), z.literal(12)]).optional(),
+  position: z.number().optional(),
+  hidden: z.boolean().optional(),
+  /** Measures or formulas of the dataset it shows (default: the first). */
+  measures: z.array(identSchema).max(6).optional(),
+  options: z
+    .object({
+      /** kpi: a sparkline over the dataset's first date dimension. */
+      trend: z.boolean().optional(),
+      /** kpi: the change against the comparison period. */
+      compare: z.boolean().optional(),
+      /** kpi, gauge, progress: a number, or a measure or formula id. */
+      target: z.union([z.number(), identSchema]).optional(),
+      /** A rise is bad news (costs): changes show the other way round. */
+      lowerIsBetter: z.boolean().optional(),
+      stacked: z.boolean().optional(),
+      horizontal: z.boolean().optional(),
+      /** bar, stackedBar: shares of 100%. */
+      percent: z.boolean().optional(),
+      /** combo: measures drawn as lines over the bars. */
+      lines: z.array(identSchema).max(5).optional(),
+      /** waterfall: the steps, each a statement row or a measure; a total step shows the running total. */
+      steps: z
+        .array(
+          z.object({
+            label: z.string().min(1).max(60),
+            row: z.string().min(1).max(80).optional(),
+            measure: identSchema.optional(),
+            total: z.boolean().optional(),
+            sign: z.union([z.literal(1), z.literal(-1)]).optional(),
+          }),
+        )
+        .max(12)
+        .optional(),
+      /** table, pivot: a totals row. */
+      totals: z.boolean().optional(),
+      /** text: the words. */
+      text: z.string().max(4000).optional(),
+    })
+    .strict()
+    .optional(),
+});
+export type ReportBlock = z.infer<typeof reportBlockSchema>;
+
+export const REPORT_RANGE_PRESETS = [
+  'thisMonth',
+  'lastMonth',
+  'thisQuarter',
+  'lastQuarter',
+  'thisYear',
+  'lastYear',
+  'last30Days',
+  'last90Days',
+  'last12Months',
+] as const;
+export const REPORT_AS_OF_PRESETS = ['today', 'endOfLastMonth', 'endOfLastQuarter', 'endOfLastYear'] as const;
+
+/**
+ * A report (ADR 0024): named datasets and the blocks that show them, calculated when it is opened.
+ * `period` says what the period control picks: a range, a date (everything up to it), or nothing.
+ */
+export const reportPropsSchema = z.object({
+  name: z.string().min(1).max(120),
+  description: z.string().max(2000).optional(),
+  icon: z.string().max(40).optional(),
+  period: z.enum(['range', 'asOf', 'none']),
+  defaultPeriod: z.enum([...REPORT_RANGE_PRESETS, ...REPORT_AS_OF_PRESETS]).optional(),
+  /** What the page opens comparing with; people can change it. */
+  compare: z.enum(['none', 'previous', 'lastYear']).optional(),
+  datasets: z.record(identSchema, reportDatasetSchema),
+  elements: z.array(reportBlockSchema).max(40),
 });
 export type ReportProps = z.infer<typeof reportPropsSchema>;
 

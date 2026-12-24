@@ -1,4 +1,19 @@
-import { ACCOUNTANTS, baseCurrency, clearDrafts, define, f, field, NS, object, onlyWhen, options, type Entry, type Props } from './build';
+import {
+  ACCOUNTANTS,
+  baseCurrency,
+  clearDrafts,
+  define,
+  f,
+  field,
+  NS,
+  object,
+  onlyWhen,
+  options,
+  statementReport,
+  type Entry,
+  type Props,
+} from './build';
+import { agingExtras } from './reports';
 
 /**
  * Receivables and payables (spec section 4): contacts, tax codes, customer invoices, supplier bills,
@@ -1017,26 +1032,33 @@ function aging(doc: 'invoice' | 'bill', party: 'customer' | 'supplier', open: st
     labelFields: ['name'],
     hideEmpty: true,
   });
-  return define(`report:${NS}.${doc}Aging`, 'report', {
-    name,
-    description: `What is still to be ${doc === 'invoice' ? 'received' : 'paid'}, by days past the due date, on balances as they are now.`,
-    icon,
-    object: `${NS}.${doc}`,
-    date: 'date',
-    period: 'asOf',
-    filter: [{ field: 'status', op: 'eq', value: open }],
-    sums: { balance: 'balance' },
-    value: { add: ['balance'] },
-    columns: [{ id: 'balance', label: 'Balance', show: 'value' }],
-    elements: [
-      bucket('current', 'Not yet due', undefined, 0),
-      bucket('days30', '1 to 30 days past due', 0, -30),
-      bucket('days60', '31 to 60 days past due', -30, -60),
-      bucket('days90', '61 to 90 days past due', -60, -90),
-      bucket('over90', 'More than 90 days past due', -90),
-      { id: 'total', kind: 'total', label: 'Total', of: ['current', 'days30', 'days60', 'days90', 'over90'].map((row) => ({ row })) },
-    ],
-  });
+  return define(
+    `report:${NS}.${doc}Aging`,
+    'report',
+    statementReport(
+      {
+        name,
+        description: `What is still to be ${doc === 'invoice' ? 'received' : 'paid'}, by days past the due date, on balances as they are now.`,
+        icon,
+        object: `${NS}.${doc}`,
+        date: 'date',
+        period: 'asOf',
+        filter: [{ field: 'status', op: 'eq', value: open }],
+        sums: { balance: 'balance' },
+        value: { add: ['balance'] },
+        columns: [{ id: 'balance', label: 'Balance', show: 'value' }],
+        elements: [
+          bucket('current', 'Not yet due', undefined, 0),
+          bucket('days30', '1 to 30 days past due', 0, -30),
+          bucket('days60', '31 to 60 days past due', -30, -60),
+          bucket('days90', '61 to 90 days past due', -60, -90),
+          bucket('over90', 'More than 90 days past due', -90),
+          { id: 'total', kind: 'total', label: 'Total', of: ['current', 'days30', 'days60', 'days90', 'over90'].map((row) => ({ row })) },
+        ],
+      },
+      agingExtras(doc, party, open),
+    ),
+  );
 }
 
 /** Starter tax codes, created by setup after the chart: edit their rates to your country's. */

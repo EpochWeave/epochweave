@@ -57,7 +57,7 @@ import { WORKFLOW_MIGRATIONS, WorkflowEngine, WorkflowTriggers } from '@ew/runti
 import { DirectoryModuleSource, registryModuleLayers } from '@ew/runtime/module-host';
 import { CodeRunner, PluginHost } from '@ew/runtime/wasm-host';
 import { ExtensionRunner, extensionsOf, type ExtensionDeps, type InstalledExtension } from './extensions';
-import { createNodeEngine, type Engine } from '@ew/kernel';
+import { createNodeEngine, type Engine, type ModelDefinition, type ValueJson } from '@ew/kernel';
 import { DomainError, systemClock, type Clock } from '@ew/shared/utils';
 
 export interface WorkspaceView {
@@ -555,6 +555,18 @@ export async function createPlatform(params: PlatformParams): Promise<Platform> 
           if (r.success) out.set(c.id, r.data);
         }
         return out;
+      },
+      timeZone: async (tenantId) => (await settings.get(tenantId)).timeZone,
+      evaluate: (formulas, types, values) => {
+        const model = {
+          elements: [
+            ...Object.entries(types).map(([name, type]) => ({ kind: 'input', name, type })),
+            ...formulas.map((f) => ({ kind: 'value', name: f.id, formula: f.formula })),
+          ],
+        };
+        return engine.evaluate(model as unknown as ModelDefinition, values as Record<string, ValueJson>, {
+          asOf: clock.now().toISOString().slice(0, 10),
+        }).outputs;
       },
     }),
     ...viewCommands({ pipeline, personal: new PersonalViews(db, clock) }),

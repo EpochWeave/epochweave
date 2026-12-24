@@ -1,4 +1,4 @@
-import type { LayoutElement, NavigationElement } from '@ew/shared/contracts';
+import type { LayoutElement, NavigationElement, ReportProps } from '@ew/shared/contracts';
 import { createContext, useCallback, useContext, useMemo, useState, type ReactElement, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import type { PageLayout } from '../domain/layout';
@@ -9,13 +9,16 @@ import { useWorkspace } from './workspace';
 /** What edit mode is changing: one record layout (for every object using it), or the sidebar. */
 export type EditTarget =
   | { readonly kind: 'layout'; readonly layout: PageLayout; readonly object: string }
-  | { readonly kind: 'navigation'; readonly elements: readonly NavigationElement[] };
+  | { readonly kind: 'navigation'; readonly elements: readonly NavigationElement[] }
+  | { readonly kind: 'report'; readonly id: string; readonly props: ReportProps };
 
 interface EditModeValue {
   readonly target: EditTarget | undefined;
   /** The elements being edited, with every change so far. */
   readonly layoutDraft: readonly LayoutElement[] | undefined;
   readonly navDraft: readonly NavigationElement[] | undefined;
+  /** The report being edited, with every change so far. */
+  readonly reportDraft: ReportProps | undefined;
   readonly dirty: boolean;
   readonly canUndo: boolean;
   readonly saving: boolean;
@@ -23,6 +26,7 @@ interface EditModeValue {
   start: (t: EditTarget) => void;
   changeLayout: (next: readonly LayoutElement[]) => void;
   changeNav: (next: readonly NavigationElement[]) => void;
+  changeReport: (next: ReportProps) => void;
   /** Rename the layout itself. */
   rename: (name: string) => void;
   readonly name: string | undefined;
@@ -44,6 +48,7 @@ interface Snapshot {
   readonly layout?: readonly LayoutElement[];
   readonly nav?: readonly NavigationElement[];
   readonly name?: string;
+  readonly report?: ReportProps;
 }
 
 /**
@@ -68,7 +73,13 @@ export function EditModeProvider({ children }: { children: ReactNode }): ReactEl
       const nav = t.kind === 'navigation' ? t.elements : navigationElements(meta);
       setTarget(t);
       setNavStart(nav);
-      setCurrent(t.kind === 'layout' ? { layout: t.layout.elements, name: t.layout.name, nav } : { nav });
+      setCurrent(
+        t.kind === 'layout'
+          ? { layout: t.layout.elements, name: t.layout.name, nav }
+          : t.kind === 'report'
+            ? { report: t.props, nav }
+            : { nav },
+      );
       setPast([]);
       setError(undefined);
     },
@@ -111,6 +122,11 @@ export function EditModeProvider({ children }: { children: ReactNode }): ReactEl
             ).version;
         }
       }
+      if (target.kind === 'report' && current.report && JSON.stringify(current.report) !== JSON.stringify(target.props)) {
+        version = (
+          await api.command<{ version: number }>(ws, 'reports.save', { id: target.id, expectedVersion: version, props: current.report })
+        ).version;
+      }
       if (current.nav !== undefined && JSON.stringify(current.nav) !== JSON.stringify(navStart)) {
         await api.command(ws, 'navigation.save', {
           id: 'navigation:workspace',
@@ -134,6 +150,7 @@ export function EditModeProvider({ children }: { children: ReactNode }): ReactEl
       target,
       layoutDraft: current.layout,
       navDraft: current.nav,
+      reportDraft: current.report,
       name: current.name,
       dirty: past.length > 0,
       canUndo: past.length > 0,
@@ -145,6 +162,9 @@ export function EditModeProvider({ children }: { children: ReactNode }): ReactEl
       },
       changeNav: (next) => {
         push({ ...current, nav: next });
+      },
+      changeReport: (next) => {
+        push({ ...current, report: next });
       },
       rename: (name) => {
         push({ ...current, name });

@@ -2,3 +2,14 @@
 
 /* Tailwind finds the classes used by the shared components here. */
 @source '../../../libs/ui/components/src';
+
+/* Printing a report: the page and its blocks, nothing of the app around them. */
+@media print {
+  @page {
+    margin: 14mm;
+  }
+  html,
+  body {
+    background: #fff;
+  }
+}

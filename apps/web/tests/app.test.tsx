@@ -310,16 +310,23 @@ describe('web app', () => {
     expect(await within(list).findByRole('button', { name: 'Install Accounting' })).toBeTruthy();
   });
 
-  it('lists reports in the sidebar and runs one for the chosen period', async () => {
-    api.metadata = {
-      ...api.metadata,
-      components: [
-        ...api.metadata.components,
-        comp('report:crm.pnl', 'report', {
-          name: 'Profit and loss',
+  const pnlReport = () =>
+    comp('report:crm.pnl', 'report', {
+      name: 'Profit and loss',
+      period: 'range',
+      compare: 'previous',
+      datasets: {
+        monthly: {
+          kind: 'groups',
           object: 'crm.deal',
           date: 'closeDate',
-          period: 'range',
+          dimensions: [{ id: 'month', field: 'closeDate', bucket: 'month' }],
+          measures: [{ id: 'net', label: 'Net profit', op: 'sum', field: 'amount' }],
+        },
+        pl: {
+          kind: 'statement',
+          object: 'crm.deal',
+          date: 'closeDate',
           sums: { amount: 'amount' },
           value: { add: ['amount'] },
           columns: [
@@ -327,33 +334,88 @@ describe('web app', () => {
             { id: 'previous', label: 'Previous period', show: 'value', when: 'previous' },
           ],
           elements: [],
-        }),
+        },
+      },
+      elements: [
+        { id: 'net', kind: 'kpi', dataset: 'monthly', measures: ['net'], options: { trend: true } },
+        { id: 'trend', kind: 'bar', dataset: 'monthly', measures: ['net'], title: 'Net profit by month' },
+        { id: 'pl', kind: 'statement', dataset: 'pl' },
       ],
-    };
+    });
+
+  it('lists reports in the sidebar and runs one for the chosen period and comparison', async () => {
+    api.metadata = { ...api.metadata, components: [...api.metadata.components, pnlReport()] };
     open(`/w/${WS}/o/crm.deal`);
     const nav = await screen.findByRole('navigation', { name: 'Workspace' });
     fireEvent.click(await within(nav).findByRole('link', { name: 'Profit and loss' }));
-    const table = await screen.findByRole('table', { name: 'Profit and loss' });
+    const table = await screen.findByRole('table', { name: 'Statement' });
     expect(within(table).getByRole('link', { name: '4000 Sales' }).getAttribute('href')).toBe(`/w/${WS}/o/crm.deal/a1`);
     expect(within(table).getByText('Net profit')).toBeTruthy();
     expect(within(table).getByText(/-KES\s?38,465\.00|KES\s?-38,465\.00/)).toBeTruthy();
+    // The KPI shows the total, compact.
+    expect(within(screen.getByRole('region', { name: 'Net profit' })).getByText(/KES\s?-?39\.67K|-KES\s?39\.67K/)).toBeTruthy();
     const first = api.calls.find((c) => c.name === 'reports.run')?.input;
-    expect(first).toMatchObject({ report: 'report:crm.pnl' });
+    expect(first).toMatchObject({ report: 'report:crm.pnl', compare: 'previous' });
     expect(String(first?.['from'])).toMatch(/^\d{4}-\d{2}-01$/);
-    // Exact dates are kept in the address and sent as asked.
+    // Exact dates and the comparison are kept in the address and sent as asked.
     fireEvent.click(screen.getByRole('combobox', { name: 'Period' }));
     fireEvent.click(await screen.findByRole('option', { name: 'Custom dates' }));
     fireEvent.change(await screen.findByLabelText('From'), { target: { value: '2026-01-01' } });
     fireEvent.change(screen.getByLabelText('To'), { target: { value: '2026-03-31' } });
+    fireEvent.click(screen.getByRole('combobox', { name: 'Compare to' }));
+    fireEvent.click(await screen.findByRole('option', { name: 'Same period last year' }));
     await waitFor(() => {
-      expect(api.calls.filter((c) => c.name === 'reports.run').at(-1)?.input).toMatchObject({ from: '2026-01-01', to: '2026-03-31' });
+      expect(api.calls.filter((c) => c.name === 'reports.run').at(-1)?.input).toMatchObject({
+        from: '2026-01-01',
+        to: '2026-03-31',
+        compare: 'lastYear',
+      });
     });
-    expect(screen.getByRole('button', { name: 'Download CSV' })).toBeTruthy();
+    // Edit, Download and Print sit together at the top right.
+    const actions = screen.getByRole('group', { name: 'Report actions' });
+    for (const name of ['Edit', 'Download', 'Print']) expect(within(actions).getByRole('button', { name: new RegExp(name) })).toBeTruthy();
+    // A chart can be read as its table.
+    const chart = screen.getByRole('region', { name: 'Net profit by month' });
+    fireEvent.click(within(chart).getByRole('radio', { name: 'Table' }));
+    expect(within(chart).getByRole('table', { name: 'Net profit by month' })).toBeTruthy();
     // A link with dates opens on those dates, as shared.
     api.calls.length = 0;
     open(`/w/${WS}/r/crm.pnl?from=2025-01-01&to=2025-12-31`);
     await waitFor(() => {
       expect(api.calls.filter((c) => c.name === 'reports.run').at(-1)?.input).toMatchObject({ from: '2025-01-01', to: '2025-12-31' });
+    });
+  });
+
+  it('edits a report in place: a block changes kind and width, previews live, and saves as one change', async () => {
+    api.metadata = { ...api.metadata, components: [...api.metadata.components, pnlReport()] };
+    open(`/w/${WS}/r/crm.pnl`);
+    await screen.findByRole('table', { name: 'Statement' });
+    fireEvent.click(within(screen.getByRole('group', { name: 'Report actions' })).getByRole('button', { name: /Edit/ }));
+    expect(await screen.findByText('Editing report')).toBeTruthy();
+    fireEvent.click(await screen.findByRole('button', { name: 'Select Net profit by month block' }));
+    const panel = screen.getByRole('complementary', { name: 'Block settings' });
+    // A heatmap needs two groupings, so it cannot be picked for this block.
+    expect(
+      within(panel)
+        .getByRole('radio', { name: /Heatmap/ })
+        .getAttribute('aria-disabled'),
+    ).toBe('true');
+    fireEvent.click(within(panel).getByRole('radio', { name: /Line/ }));
+    fireEvent.mouseDown(within(panel).getByRole('tab', { name: 'Display' }));
+    fireEvent.click(within(panel).getByRole('tab', { name: 'Display' }));
+    fireEvent.click(await within(panel).findByRole('radio', { name: 'Full' }));
+    await waitFor(() => {
+      const props = api.calls.filter((c) => c.name === 'reports.preview').at(-1)?.input['props'] as
+        { elements: { id: string; kind: string; width?: number }[] } | undefined;
+      expect(props?.elements.find((b) => b.id === 'trend')).toMatchObject({ kind: 'line', width: 12 });
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Save report' }));
+    await waitFor(() => {
+      const saved = api.calls.find((c) => c.name === 'reports.save')?.input as
+        { id: string; props: { name: string; elements: { id: string }[] } } | undefined;
+      expect(saved?.id).toBe('report:crm.pnl');
+      expect(saved?.props.name).toBe('Profit and loss');
+      expect(saved?.props.elements.find((b) => b.id === 'trend')).toMatchObject({ kind: 'line', width: 12 });
     });
   });
 
