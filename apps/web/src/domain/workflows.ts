@@ -10,6 +10,7 @@ export const STEP_LABEL: Readonly<Record<WorkflowStep['type'], string>> = {
   recordUpdate: 'Update a record',
   recordTransition: 'Move a record to another stage',
   recordFind: 'Find records',
+  recordGroups: 'Add up records',
   command: 'Run a command',
   branch: 'Choose a path',
   iterator: 'Repeat for each item',

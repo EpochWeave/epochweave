@@ -461,6 +461,7 @@ export interface WorkflowStep {
     | 'recordUpdate'
     | 'recordTransition'
     | 'recordFind'
+    | 'recordGroups'
     | 'command'
     | 'branch'
     | 'iterator'
@@ -528,6 +529,31 @@ export const workflowStepSchema: z.ZodType<WorkflowStep> = z.lazy(() =>
           )
           .max(20)
           .optional(),
+        limit: z.number().int().min(1).max(100).optional(),
+      })
+      .strict(),
+    z
+      .object({
+        ...stepBase,
+        type: z.literal('recordGroups'),
+        object: objectKeySchema,
+        /** Up to three fields or relation.field paths; `as` names the value for later steps. */
+        groupBy: z.array(z.object({ field: fieldPathSchema, as: identSchema }).strict()).max(3),
+        /** Number or money fields of the object, added up per group (named by the field). */
+        sums: z.array(identSchema).min(1).max(6),
+        filter: z
+          .array(
+            z
+              .object({
+                field: fieldPathSchema,
+                op: z.enum(['eq', 'neq', 'gt', 'gte', 'lt', 'lte', 'in', 'notIn', 'isNull']),
+                value: workflowValueSchema.optional(),
+              })
+              .strict(),
+          )
+          .max(20)
+          .optional(),
+        /** The run fails if there are more groups than this, so nothing acts on a partial list. */
         limit: z.number().int().min(1).max(100).optional(),
       })
       .strict(),

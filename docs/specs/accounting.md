@@ -168,8 +168,57 @@ due, 1–30, 31–60, 61–90, over 90, on balances as they are now.
   editable (`editableWhenLocked`). Acceptance: import refuses a file with one bad row and saves
   nothing; matching links only exact single candidates; posting an unmatched line balances; the
   reconcile guard names what is missing; a ledger line can be matched to one statement line only.
-- **D. Close**: year-end closing entry to retained earnings, opening balances, revaluation of
-  foreign balances, dimensions.
+- **D. Close** (this phase): year-end close and opening balances. Revaluation of foreign balances
+  and dimensions follow as D2.
+
+### D. Year-end close and opening balances
+
+What established systems do: ERPNext's period closing voucher posts one entry on the last day of the
+year that brings every income and expense account to zero against a retained earnings account, and
+its profit and loss leaves that entry out; Sage Intacct and Dynamics close the year the same way and
+then lock it; Odoo computes "current year earnings" without an entry, which hides the step people
+audit. We follow the voucher approach, because the entry is visible, numbered and reversible.
+
+- **Year-end close** (object): name, first and last day of the year, the closing entry, status
+  open → closed. Years cannot overlap.
+- **Close the year** (workflow, accountants): refuses unless the year is open and no draft entry is
+  dated in it; finds the account with the retained earnings role and the general journal; reads the
+  year's posted lines on income and expense accounts grouped by account (a generic `recordGroups`
+  step, through `records.groups`, so the reader's access applies); writes one closing entry dated
+  the last day: each account's balance on the opposite side, and the net to retained earnings
+  (credit for a profit, debit for a loss); posts it; links it; closes the year. An account with a
+  zero balance gets no line; a year with no income or expense to close is refused ("Nothing to
+  close"), since closing it would change nothing.
+- A closed year refuses postings dated in it, like a closed period. The one exception is the
+  reversal of that year's own closing entry.
+- **Reopen the year** (workflow, owners and admins): posts the mirror of the closing entry on the
+  same date, marks the closing entry reversed, then reopens the year. Reverse entry refuses closing
+  entries ("Reopen the year to undo its closing entry").
+- Closing entries and their mirrors carry the year they close (`entry.yearEnd`). The profit and loss
+  leaves them out, so a closed year still shows its profit; the balance sheet and trial balance
+  include them, so after closing the earnings move into retained earnings and the totals agree.
+- **Opening balances**: setup adds an Opening balance equity account (role `openingBalance`). A
+  business moving from another system creates one entry dated the day before its first day, imports
+  the old trial balance into its lines from CSV, and puts any difference on Opening balance equity.
+- `recordGroups` step: object, group by up to three fields (a field or `relation.field`, each named
+  with `as`), sums of number or money fields, filters; gives later steps a list of records with the
+  group values, the sums and `count`. It refuses to run if there are more groups than its limit
+  (at most 100), so a closing entry is never written from a partial list.
+
+Acceptance (phase D):
+1. Closing a year with income and expenses posts one balanced entry dated its last day that brings
+   every income and expense account to zero and moves the net profit to retained earnings; the year
+   is closed and links the entry.
+2. The profit and loss for the year still shows the same net profit after closing; the balance sheet
+   still balances, with nothing left under earnings not yet closed for that year.
+3. A posting dated in the closed year is refused; one dated after it is accepted.
+4. Closing again, closing with a draft entry in the year, or closing without a retained earnings
+   account is refused with a readable message and posts nothing.
+5. A loss is closed with a debit to retained earnings.
+6. Reverse entry refuses a closing entry; Reopen the year posts its mirror, marks it reversed and
+   reopens the year; closing again afterwards gives the same figures.
+7. Opening balances imported into an entry's lines post as one balanced entry.
+8. Only accountants close a year; only owners and admins reopen one.
 
 ## 6. Integrity requirements (all phases)
 

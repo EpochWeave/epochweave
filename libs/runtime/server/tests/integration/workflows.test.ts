@@ -85,6 +85,39 @@ beforeAll(async () => {
         field('custom.task', 'title', 'text'),
         field('custom.task', 'due', 'date'),
         field('custom.task', 'request', 'relation', { target: 'custom.request' }),
+        field('custom.task', 'cost', 'money'),
+        def('workflow:custom.costs', 'workflow', {
+          name: 'Write the cost of each request',
+          trigger: { type: 'manual' },
+          steps: [
+            {
+              id: 'costs',
+              type: 'recordGroups',
+              object: 'custom.task',
+              groupBy: [
+                { field: 'request', as: 'request' },
+                { field: 'request.title', as: 'requestTitle' },
+              ],
+              sums: ['cost'],
+              filter: [{ field: 'cost', op: 'isNull', value: false }],
+              limit: 2,
+            },
+            {
+              id: 'each',
+              type: 'iterator',
+              over: { $formula: 'costs' },
+              steps: [
+                {
+                  id: 'write',
+                  type: 'recordUpdate',
+                  object: 'custom.request',
+                  record: { $formula: 'item.request' },
+                  values: { note: { $formula: 'item.requestTitle & ": " & TEXT(item.count) & " tasks, " & TEXT(AMOUNT(item.cost))' } },
+                },
+              ],
+            },
+          ],
+        }),
         def('workflow:custom.bigRequests', 'workflow', {
           name: 'Approve big requests',
           trigger: {
@@ -283,6 +316,35 @@ describe('workflows', () => {
     }[];
     expect(echo.filter((x) => x.status === 'completed')).toHaveLength(5);
     expect(echo.find((x) => x.status === 'failed')).toMatchObject({ depth: 6, error: { code: 'LIMIT' } });
+  });
+
+  it('a recordGroups step gives later steps exact totals per group, and fails rather than act on a cut list', async () => {
+    const req = (title: string) =>
+      run(owner, 'records.create', { object: 'custom.request', values: { title, amount: kes('10.00') } }) as Promise<{ id: string }>;
+    const task = (request: string, cost: string) =>
+      run(owner, 'records.create', { object: 'custom.task', values: { title: 'Part', request, cost: kes(cost) } });
+    const finish = async () => {
+      const { runId } = (await run(owner, 'workflows.start', { workflow: 'workflow:custom.costs' })) as { runId: string };
+      await settle();
+      return run(owner, 'workflows.run', { runId }) as Promise<{ status: string; error?: { message?: string } }>;
+    };
+    const note = async (id: string) =>
+      ((await run(owner, 'records.get', { object: 'custom.request', id })) as { values: { note?: string } }).values.note;
+    const pens = await req('Pens');
+    const desks = await req('Desks');
+    await task(pens.id, '0.10');
+    await task(pens.id, '0.20');
+    await task(desks.id, '15000.05');
+    expect((await finish()).status).toBe('completed');
+    expect(await note(pens.id)).toBe('Pens: 2 tasks, 0.3');
+    expect(await note(desks.id)).toBe('Desks: 1 tasks, 15000.05');
+
+    const chairs = await req('Chairs');
+    await task(chairs.id, '1.00');
+    const r = await finish();
+    expect(r.status).toBe('failed');
+    expect(r.error?.message).toMatch(/more than 2 groups/);
+    expect(await note(chairs.id)).toBeNull();
   });
 
   it('only manual workflows start by hand', async () => {
