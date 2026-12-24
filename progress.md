@@ -88,6 +88,9 @@ CI runs a Postgres service for the integration tests.
   100 blueprints used counts or sums. Fixes from its failures: a sum over no records counts as
   nothing (passes "at most" and "equal 0", fails "at least"); an unticked box matches "is false";
   filters take "one of" a list of stages. Prompt 2026-12-24.2.
+  Re-run of the 12 cases that failed: 10 now build. Left: comparing a date with a date-time
+  ("licence valid for the whole trip") is refused as different kinds of value; one scenario moved a
+  delivery before choosing its rider.
   Full eval run with rules: 90% built, 97.6% concepts, 100% flows, 98.9% tests (the new baseline).
   Fixes it found: rule guards are on: manual (on: transition runs them on every move); the
   scenario runner gives rules the linked record's id, not the scenario's name for it; links compare
