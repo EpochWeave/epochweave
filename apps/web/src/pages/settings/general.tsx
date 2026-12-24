@@ -1,5 +1,4 @@
 import { Button, FormField, Input, OptionSelect, useToast } from '@ew/ui/components';
-import { formatMoney } from '@ew/ui/components';
 import { DATE_FORMATS, NUMBER_FORMATS, type WorkspaceSettingsChange } from '@ew/shared/contracts';
 import { useEffect, useState, type ReactElement } from 'react';
 import { ErrorNote } from '../../app/ui';
@@ -164,12 +163,8 @@ export function GeneralSettings(): ReactElement {
     save({ business: { address: { ...a, [k]: v || undefined } } }, 'address');
   };
   return (
-    <SettingsPage
-      crumb="Settings › Workspace"
-      title="General"
-      lede="Who the business is and how to reach it. Invoices, receipts and statements print these details."
-    >
-      <div className="grid items-start gap-8 xl:grid-cols-[minmax(0,1fr)_300px]">
+    <SettingsPage crumb="Settings › Workspace" title="General" lede="Your business details, as they appear on what you send.">
+      <div className="grid items-start gap-8">
         <div className="flex min-w-0 flex-col gap-8">
           <SettingsGroup title="Business">
             {text(
@@ -179,9 +174,7 @@ export function GeneralSettings(): ReactElement {
               (v) => {
                 save({ name: v }, 'name');
               },
-              {
-                description: 'Shown in the sidebar and in emails.',
-              },
+              {},
             )}
             {text('legalName', 'Legal name', b.legalName, (v) => {
               save({ business: { legalName: v } }, 'legalName');
@@ -193,9 +186,7 @@ export function GeneralSettings(): ReactElement {
               (v) => {
                 save({ business: { tradingName: v } }, 'tradingName');
               },
-              {
-                description: 'If customers know you by another name.',
-              },
+              {},
             )}
             {text(
               'taxNumber',
@@ -204,9 +195,7 @@ export function GeneralSettings(): ReactElement {
               (v) => {
                 save({ business: { taxNumber: v } }, 'taxNumber');
               },
-              {
-                description: 'Printed on tax invoices (KRA PIN in Kenya).',
-              },
+              { description: 'KRA PIN in Kenya.' },
             )}
             {text('registrationNumber', 'Registration number', b.registrationNumber, (v) => {
               save({ business: { registrationNumber: v } }, 'registrationNumber');
@@ -292,51 +281,8 @@ export function GeneralSettings(): ReactElement {
           </SettingsGroup>
           {error ? <ErrorNote error={error} /> : null}
         </div>
-        <InvoicePreview />
       </div>
     </SettingsPage>
-  );
-}
-
-/** How a document shows the business: the details as they are saved now. */
-function InvoicePreview(): ReactElement {
-  const { settings } = useWorkspace();
-  const logo = useRead<{ logo: string | null }>('workspace.logo').data?.logo ?? null;
-  const b = settings.business;
-  const a = b.address ?? {};
-  const accent = settings.branding.accent ?? '#1b252f';
-  const place = [[a.city, a.postalCode].filter(Boolean).join(' '), a.country ? countryName(a.country) : ''].filter(Boolean).join(', ');
-  return (
-    <aside aria-label="How an invoice shows it" className="xl:sticky xl:top-6">
-      <p className="mb-2 text-[13px] text-ink-muted">How an invoice shows it</p>
-      <div className="rounded-xl border border-hairline bg-surface p-[18px] text-[12.5px] leading-relaxed shadow-[0_8px_24px_rgba(21,29,42,0.06)]">
-        <div className="mb-4 flex items-start justify-between">
-          {logo ? (
-            <img src={logo} alt="" className="size-10 rounded-lg object-contain" />
-          ) : (
-            <span className="grid size-10 place-items-center rounded-lg font-bold" style={{ background: accent, color: inkOn(accent) }}>
-              {(b.tradingName ?? settings.name).charAt(0).toUpperCase()}
-            </span>
-          )}
-          <span className="text-right text-ink-muted">
-            Invoice
-            <br />
-            <b className="text-[13px] text-ink">INV-0001</b>
-          </span>
-        </div>
-        <b className="text-[13.5px] text-ink">{b.legalName ?? settings.name}</b>
-        {a.line1 ? <p>{a.line1}</p> : null}
-        {a.line2 ? <p>{a.line2}</p> : null}
-        {place ? <p>{place}</p> : null}
-        {b.email || b.phone ? <p>{[b.email, b.phone].filter(Boolean).join(' · ')}</p> : null}
-        {b.taxNumber ? <p className="text-ink-muted">Tax number {b.taxNumber}</p> : null}
-        <div className="my-3.5 h-px bg-hairline" />
-        <div className="flex justify-between">
-          <span className="text-ink-muted">Total</span>
-          <b>{formatMoney({ amount: '13480', currency: settings.locale.baseCurrency })}</b>
-        </div>
-      </div>
-    </aside>
   );
 }
 
@@ -346,7 +292,6 @@ export function RegionalSettings(): ReactElement {
   const { save, saved, error } = useSettingsSave();
   const off = !can('manageMetadata');
   const l = settings.locale;
-  const [adding, setAdding] = useState('');
   const [month = '01', day = '01'] = l.fiscalYearStart.split('-');
   const select = (
     key: string,
@@ -364,12 +309,9 @@ export function RegionalSettings(): ReactElement {
     <SettingsPage
       crumb="Settings › Workspace"
       title="Regional and currency"
-      lede={`The currency the books are kept in, and how dates and numbers look to everyone in ${settings.name}. People can still pick their own formats in their profile.`}
+      lede="Currency, time and formats for everyone in the workspace."
     >
-      <SettingsGroup
-        title="Currency"
-        description="Every report is in the base currency. Amounts in other currencies convert at the day’s rate."
-      >
+      <SettingsGroup title="Currency" description="Reports are always in the base currency.">
         {select(
           'baseCurrency',
           'Base currency',
@@ -378,50 +320,8 @@ export function RegionalSettings(): ReactElement {
           (v) => {
             save({ locale: { baseCurrency: v } }, 'baseCurrency');
           },
-          'What the books and reports are kept in. It is fixed once amounts have been converted to it.',
+          'Fixed once amounts are converted to it.',
         )}
-        <SettingRow label="Other currencies" description="Invoices, bills and payments can use these." saved={saved === 'currencies'}>
-          {(p) => (
-            <div className="flex flex-wrap items-center gap-1.5">
-              <ul aria-label="Other currencies" className="contents">
-                {l.currencies.length === 0 ? <li className="text-sm text-ink-muted">None yet</li> : null}
-                {l.currencies.map((c) => (
-                  <li key={c} className="flex h-7 items-center gap-1 rounded-md border border-rule pr-1 pl-2.5 text-[13px]">
-                    {c}
-                    {off ? null : (
-                      <Button
-                        size="icon-xs"
-                        variant="ghost"
-                        aria-label={`Stop using ${c}`}
-                        onClick={() => {
-                          save({ locale: { currencies: l.currencies.filter((x) => x !== c) } }, 'currencies');
-                        }}
-                      >
-                        ×
-                      </Button>
-                    )}
-                  </li>
-                ))}
-              </ul>
-              {off ? null : (
-                <OptionSelect
-                  {...p}
-                  size="sm"
-                  className="w-auto min-w-36"
-                  value={adding}
-                  placeholder="Add currency"
-                  onValueChange={(v) => {
-                    setAdding('');
-                    save({ locale: { currencies: [...l.currencies, v] } }, 'currencies');
-                  }}
-                  options={currencies()
-                    .filter((c) => c !== l.baseCurrency && !l.currencies.includes(c))
-                    .map((c) => ({ value: c, label: `${c} · ${currencyName(c)}` }))}
-                />
-              )}
-            </div>
-          )}
-        </SettingRow>
       </SettingsGroup>
       <SettingsGroup title="Time and calendar">
         {select(
@@ -432,7 +332,7 @@ export function RegionalSettings(): ReactElement {
           (v) => {
             save({ locale: { country: v } }, 'country');
           },
-          'Suggests the currency and time zone of a new workspace.',
+          undefined,
         )}
         {select(
           'timeZone',
@@ -442,9 +342,9 @@ export function RegionalSettings(): ReactElement {
           (v) => {
             save({ locale: { timeZone: v } }, 'timeZone');
           },
-          'Scheduled workflows run by this clock.',
+          'Schedules run by this clock.',
         )}
-        <SettingRow label="Fiscal year starts" description="Reports can show the fiscal year from this day." saved={saved === 'fiscal'}>
+        <SettingRow label="Fiscal year starts" saved={saved === 'fiscal'}>
           {(p) => (
             <div className="grid grid-cols-[1fr_6rem] gap-2">
               <OptionSelect
@@ -475,7 +375,7 @@ export function RegionalSettings(): ReactElement {
           save({ locale: { weekStart: v as typeof l.weekStart } }, 'weekStart');
         })}
       </SettingsGroup>
-      <SettingsGroup title="Formats" description="Shown as they will look. Exports and documents sent to customers always use these.">
+      <SettingsGroup title="Formats" description="Each person can choose their own in their profile.">
         {select('dateFormat', 'Dates', l.dateFormat, dateOptions, (v) => {
           save({ locale: { dateFormat: v as typeof l.dateFormat } }, 'dateFormat');
         })}
@@ -506,24 +406,13 @@ export function BrandingSettings(): ReactElement {
   const [pinLabel, setPinLabel] = useState('');
   const [pinColour, setPinColour] = useState('#2563eb');
   return (
-    <SettingsPage
-      crumb="Settings › Workspace"
-      title="Branding"
-      lede="The logo shows in the sidebar and on documents. The accent colours buttons and focus rings; report colours are what charts draw with."
-    >
+    <SettingsPage crumb="Settings › Workspace" title="Branding" lede="Your logo and the colours of the app and its charts.">
       <SettingsGroup title="Logo and accent">
         <div className="px-[18px] py-3.5">
           <Logo disabled={off} />
         </div>
         <div className="px-[18px] py-3.5">
-          <FormField
-            label="Accent colour"
-            hint={
-              accentWeak.length > 0
-                ? `Low contrast on ${accentWeak.join(' and ')} cards`
-                : 'Text on it is black or white, whichever reads better'
-            }
-          >
+          <FormField label="Accent colour" hint={accentWeak.length > 0 ? `Low contrast on ${accentWeak.join(' and ')} cards` : undefined}>
             {(p) => (
               <div className="flex max-w-md items-center gap-2">
                 <input
@@ -567,9 +456,7 @@ export function BrandingSettings(): ReactElement {
       </SettingsGroup>
       <div className="flex max-w-[880px] flex-col gap-3">
         <h3 className="text-[15px] font-semibold">Report colours</h3>
-        <p className="text-[13.5px] text-ink-muted">
-          Each preset shows its colours. Change any of the eight under the presets to make them yours.
-        </p>
+        <p className="text-[13.5px] text-ink-muted">Pick a preset, or change any colour below it.</p>
         <ul aria-label="Colour presets" className="grid max-w-[880px] gap-2 sm:grid-cols-2">
           {PRESETS.map((pr) => {
             const swatch = presetModes(pr.id, br.accent).light.series;

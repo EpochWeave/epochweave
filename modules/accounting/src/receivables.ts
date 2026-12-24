@@ -617,6 +617,9 @@ function document(d: DocSpec): Entry[] {
         { id: 'total', kind: 'field', parent: 'money', field: 'total' },
         { id: 'paid', kind: 'field', parent: 'money', field: 'paid' },
         { id: 'balance', kind: 'field', parent: 'money', field: 'balance' },
+        // The rate the document is kept at in the company currency; changeable while it is a draft.
+        { id: 'totalRate', kind: 'field', parent: 'money', field: 'totalRate' },
+        { id: 'totalBase', kind: 'field', parent: 'money', field: 'totalBase' },
         { id: 'notesSection', kind: 'section', label: 'Notes' },
         { id: 'notes', kind: 'field', parent: 'notesSection', field: 'notes' },
         // People issue (approve) and void through the workflows; the moves are their last steps.
@@ -1050,6 +1053,7 @@ const payments: Entry[] = [
       { id: 'number', kind: 'field', parent: 'details', field: 'number' },
       { id: 'date', kind: 'field', parent: 'details', field: 'date' },
       { id: 'amount', kind: 'field', parent: 'details', field: 'amount' },
+      { id: 'amountRate', kind: 'field', parent: 'details', field: 'amountRate' },
       { id: 'account', kind: 'field', parent: 'details', field: 'account' },
       { id: 'reference', kind: 'field', parent: 'details', field: 'reference' },
       { id: 'split', kind: 'section', label: 'Allocation' },

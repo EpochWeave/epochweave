@@ -1457,7 +1457,7 @@ export function workspaceCommands(deps: {
       name: 'workspace.settings',
       title: 'Workspace settings',
       description:
-        'The workspace name, business details (address, email, phone, tax number), regional settings (time zone, base currency, other currencies, date, time and number formats, week start, fiscal year start) and branding (accent colour, report palette, pinned colours).',
+        'The workspace name, business details (address, email, phone, tax number), regional settings (time zone, base currency, date, time and number formats, week start, fiscal year start) and branding (accent colour, report palette, pinned colours).',
       requires: 'member',
       readOnly: true,
       surfaces: { ui: 'Settings > Workspace', ai: true },
@@ -1552,6 +1552,8 @@ export function workspaceCommands(deps: {
 /** What the rate commands need (implemented by @ew/platform/data's ExchangeRates and the runtime). */
 export interface RatesPort {
   latest(tenantId: string, base: string, currencies: readonly string[], day: string): Promise<unknown[]>;
+  /** Every currency with a rate to or from the base currency on or before a day. */
+  currencies(tenantId: string, base: string, day: string): Promise<string[]>;
   history(tenantId: string, from: string, to: string, limit?: number): Promise<unknown[]>;
   set(tenantId: string, input: { from: string; to: string; day: string; rate: string; note?: string }, actor: unknown): Promise<unknown>;
   remove(tenantId: string, from: string, to: string, day: string): Promise<boolean>;
@@ -1575,7 +1577,7 @@ export function ratesCommands(deps: {
       name: 'rates.list',
       title: 'Exchange rates',
       description:
-        'The base currency, the other currencies in use, and the rate of each to the base currency on a day (default today): the newest on or before it, with its day and where it came from (a provider, or "workspace" for a rate typed here).',
+        'The base currency and the rate of every currency to it on a day (default today): the newest on or before it, with its day and where it came from (a provider, or "workspace" for a rate typed here).',
       requires: 'member',
       readOnly: true,
       surfaces: { ui: 'Settings > Currencies', ai: true },
@@ -1583,12 +1585,14 @@ export function ratesCommands(deps: {
       handler: async (ctx, i) => {
         const s = await deps.settings.get(ctx.tenantId);
         const day = i.day ?? (await deps.today(ctx.tenantId));
+        const base = s.locale.baseCurrency;
+        const currencies = await deps.rates.currencies(ctx.tenantId, base, day);
         return {
-          base: s.locale.baseCurrency,
-          currencies: s.locale.currencies,
+          base,
+          currencies,
           day,
           provider: deps.rates.provider ?? null,
-          rates: await deps.rates.latest(ctx.tenantId, s.locale.baseCurrency, s.locale.currencies, day),
+          rates: await deps.rates.latest(ctx.tenantId, base, currencies, day),
         };
       },
     }),
@@ -1632,7 +1636,7 @@ export function ratesCommands(deps: {
     defineCommand({
       name: 'rates.refresh',
       title: 'Fetch rates now',
-      description: 'Fetch published rates for the workspace’s currencies now, at most once a minute.',
+      description: 'Fetch published rates to the base currency now, at most once a minute.',
       requires: 'manageMetadata',
       readOnly: false,
       surfaces: { ui: 'Settings > Currencies > Refresh', ai: true },

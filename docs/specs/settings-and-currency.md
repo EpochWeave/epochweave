@@ -167,8 +167,9 @@ Currencies."
   that rate, to twelve places.
 - One SQL function, `ew.fx_rate(from, to, day)`, answers this. It is used for one save, and for
   every row of a report inside the same query, so there is never one lookup per record.
-- **Fetching.** The worker fetches once a day (and at start-up when today is missing) for every
-  currency any workspace uses, against each base currency in use. It uses Frankfurter
+- **Fetching.** The worker fetches once a day (and at start-up when today is missing) every
+  currency the provider has, against each base currency in use: one request per base currency.
+  No currency needs setting up first; the workspace has no list of "other currencies". It uses Frankfurter
   (`api.frankfurter.dev/v2/rates?base=USD&quotes=KES,...`): free, no key, open source, can be
   self-hosted, and blends reference rates from central banks, including the Central Bank of
   Kenya for KES. The operator sets `FX_PROVIDER_URL` (default the public API) or `FX_FETCH=off`. A
@@ -192,8 +193,8 @@ Reports always show the workspace currency:
 ### Accounting
 
 - The company currency is `workspace.baseCurrency`, no longer a model parameter.
-- Invoices and bills can be in any currency in use. Their totals are converted at the document's
-  rate (`totalRate`, which a person can change).
+- Invoices and bills can be in any currency. Their totals are converted at the document's rate
+  (`totalRate`, shown and changeable on the document while it is a draft).
 - Journal lines take the market rate for the entry date unless a rate is typed.
 - Paying a foreign invoice at a different rate posts the difference to the exchange gain or loss
   account, as realised gain or loss.

@@ -142,7 +142,7 @@ export function Profile(): ReactElement {
         </div>
       </section>
 
-      <SettingsGroup title="Formats" description="Each starts as the workspace’s format. Change only what you read differently.">
+      <SettingsGroup title="Formats">
         {pick('dateFormat', 'Dates', dateOptions, l.dateFormat)}
         {pick('timeFormat', 'Times', timeOptions, l.timeFormat)}
         {pick('numberFormat', 'Numbers', numberOptions, l.numberFormat)}

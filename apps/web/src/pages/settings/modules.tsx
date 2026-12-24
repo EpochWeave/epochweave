@@ -1,7 +1,11 @@
 import { Button, EmptyState, SimpleDialog, StatusBadge } from '@ew/ui/components';
+import { SlidersHorizontal } from 'lucide-react';
 import { useState, type ReactElement } from 'react';
+import { Link } from 'react-router';
+import { useModuleSettings } from './module-settings';
 import { useApply } from '../../app/apply';
-import { ErrorNote, Loading, Section } from '../../app/ui';
+import { ErrorNote, Loading } from '../../app/ui';
+import { SettingsPage } from './rows';
 import { useRead, useWorkspace } from '../../app/workspace';
 
 interface Listing {
@@ -22,18 +26,17 @@ const TIER: Record<Listing['tier'], string> = { system: 'System', official: 'Off
  * against the whole workspace and applied as a new metadata version like any other change.
  */
 export function Modules(): ReactElement {
-  const { meta, can } = useWorkspace();
+  const { id, meta, can } = useWorkspace();
+  const withSettings = new Set(useModuleSettings().modules.map((x) => x.module));
   const list = useRead<{ modules: Listing[] }>('modules.available');
   const apply = useApply();
   const [removing, setRemoving] = useState<Listing>();
   const installed = new Map(meta.resolved.modules.map((m) => [m.key, m.version]));
   const editable = can('manageMetadata');
-  const modules = list.data?.modules ?? [];
+  // Installed first, then the rest.
+  const modules = [...(list.data?.modules ?? [])].sort((a, b) => Number(installed.has(b.key)) - Number(installed.has(a.key)));
   return (
-    <Section title="Modules">
-      <p className="max-w-prose text-ink-muted">
-        A module adds ready-made objects, stages, rules, workflows and pages. What you change in them stays yours when a module is upgraded.
-      </p>
+    <SettingsPage crumb="Settings › Workspace" title="Modules" lede="Ready-made features. Your changes to them survive upgrades.">
       {list.error ? <ErrorNote error={list.error} /> : null}
       {apply.error ? <ErrorNote error={apply.error} /> : null}
       {list.isLoading ? (
@@ -41,7 +44,7 @@ export function Modules(): ReactElement {
       ) : modules.length === 0 ? (
         <EmptyState title="No modules on offer">Modules appear here when the registry publishes them.</EmptyState>
       ) : (
-        <ul aria-label="Modules">
+        <ul aria-label="Modules" className="max-w-[880px]">
           {modules.map((m) => {
             const current = installed.get(m.key);
             const needs = Object.keys(m.requires);
@@ -59,9 +62,17 @@ export function Modules(): ReactElement {
                     {needs.length > 0 ? ` · needs ${needs.join(', ')}` : ''}
                   </p>
                 </div>
-                {editable ? (
+                {editable || withSettings.has(m.key.replace(/-/g, '')) ? (
                   <div className="flex gap-1">
-                    {current === undefined ? (
+                    {current !== undefined && withSettings.has(m.key.replace(/-/g, '')) ? (
+                      <Button size="sm" variant="outline" asChild>
+                        <Link to={`/w/${id}/settings/module-${m.key.replace(/-/g, '')}`} aria-label={`${m.name} settings`}>
+                          <SlidersHorizontal aria-hidden />
+                          Settings
+                        </Link>
+                      </Button>
+                    ) : null}
+                    {!editable ? null : current === undefined ? (
                       <Button
                         size="sm"
                         disabled={apply.busy}
@@ -139,6 +150,6 @@ export function Modules(): ReactElement {
         <p className="text-ink-muted">If records are stored in its objects, you are asked again before any data is deleted.</p>
       </SimpleDialog>
       {apply.confirm}
-    </Section>
+    </SettingsPage>
   );
 }

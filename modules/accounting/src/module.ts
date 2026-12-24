@@ -1019,7 +1019,7 @@ const reports: Entry[] = [
  */
 const settings: Entry = define('settings:accounting', 'settings', {
   label: 'Accounting',
-  description: 'How documents are numbered and the terms they default to. The company currency is the workspace’s base currency.',
+  description: 'Numbering and default terms.',
   elements: [
     {
       id: 'invoiceNumbering',
@@ -1027,7 +1027,6 @@ const settings: Entry = define('settings:accounting', 'settings', {
       group: 'Numbering',
       type: 'pattern',
       default: 'INV-{YYYY}-{####}',
-      description: '{YYYY} year, {YY} short year, {MM} month, {####} the number (one run of # signs, as many digits as #s).',
     },
     { id: 'billNumbering', label: 'Bill numbers', group: 'Numbering', type: 'pattern', default: 'BILL-{YYYY}-{####}' },
     { id: 'paymentNumbering', label: 'Payment numbers', group: 'Numbering', type: 'pattern', default: 'PAY-{YYYY}-{####}' },
@@ -1037,7 +1036,6 @@ const settings: Entry = define('settings:accounting', 'settings', {
       group: 'Numbering',
       type: 'pattern',
       default: '{journalCode}-{YYYY}-{####}',
-      description: '{journalCode} is the code of the entry’s journal (GJ, SJ, BNK...).',
     },
     {
       id: 'defaultTerms',
@@ -1045,7 +1043,6 @@ const settings: Entry = define('settings:accounting', 'settings', {
       group: 'Defaults',
       type: 'number',
       default: '30',
-      description: 'For invoices and bills when neither the document nor the contact gives terms.',
     },
   ],
 });

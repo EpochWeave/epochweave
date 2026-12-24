@@ -48,11 +48,7 @@ function OneModule({ m }: { m: ModuleSettings }): ReactElement {
   };
   const groups = [...new Set(m.settings.map((s) => s.group ?? ''))];
   return (
-    <SettingsPage
-      crumb="Settings › Modules"
-      title={m.label}
-      lede={m.description ?? `How ${m.label} works in this workspace. A change is a checked change you can roll back from the history.`}
-    >
+    <SettingsPage crumb="Settings › Modules" title={m.label} lede={m.description ?? `How ${m.label} works here.`}>
       {groups.map((g) => (
         <SettingsGroup key={g} title={g === '' ? 'Settings' : g}>
           {m.settings

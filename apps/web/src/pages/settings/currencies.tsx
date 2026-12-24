@@ -1,7 +1,24 @@
-import { Button, FormField, Input, OptionSelect, SimpleDialog, StatusBadge, useToast } from '@ew/ui/components';
-import { formatDate, formatNumber } from '@ew/ui/components';
+import {
+  Button,
+  FormField,
+  Input,
+  InputGroup,
+  InputGroupAddon,
+  InputGroupInput,
+  OptionSelect,
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+  SimpleDialog,
+  formatDate,
+  formatNumber,
+  useToast,
+} from '@ew/ui/components';
+import { Pencil, Plus, RefreshCw, Search } from 'lucide-react';
 import { useState, type ReactElement } from 'react';
-import { ErrorNote, Loading, Section } from '../../app/ui';
+import { ErrorNote, Loading } from '../../app/ui';
 import { useRead, useWorkspace, useWrite } from '../../app/workspace';
 import { todayIn } from '../../domain/periods';
 import { SettingsPage } from './rows';
@@ -23,33 +40,78 @@ interface RateList {
   readonly rates: readonly Rate[];
 }
 
-const sourceLabel = (s: string | undefined): string => (s === 'workspace' ? 'Typed here' : s === 'frankfurter' ? 'Frankfurter' : (s ?? ''));
+/** Currencies most businesses here meet, shown first. */
+const COMMON = ['USD', 'EUR', 'GBP', 'UGX', 'TZS', 'RWF', 'ZAR', 'NGN', 'AED', 'CNY', 'INR', 'JPY'];
+const nameOf = (code: string): string => {
+  try {
+    return new Intl.DisplayNames(['en'], { type: 'currency' }).of(code) ?? code;
+  } catch {
+    return code;
+  }
+};
+const allCurrencies = (): string[] => {
+  try {
+    return Intl.supportedValuesOf('currency');
+  } catch {
+    return COMMON;
+  }
+};
+/** A rate rounded for reading; the exact rate is kept and used. */
+const shown = (r: string | undefined): string => (r === undefined ? '' : formatNumber(r, undefined, { maximumSignificantDigits: 6 }));
 
 /**
- * Exchange rates (ADR 0026): the rate of each currency in use to the base currency, where it came
- * from, its history, and rates typed for a day.
+ * Exchange rates (ADR 0026): what each currency is worth in the base currency, fetched daily. A
+ * document's own rate is changed on the document; a rate set here applies to everything on its day.
  */
 export function Currencies(): ReactElement {
   const { settings, can } = useWorkspace();
   const list = useRead<RateList>('rates.list');
   const refresh = useWrite<Record<string, never>, { stored: number; failed: string[] }>('rates.refresh');
   const toast = useToast();
+  const [query, setQuery] = useState('');
+  const [editing, setEditing] = useState<{ from?: string; rate?: string }>();
   const [history, setHistory] = useState<string>();
   const editable = can('manageMetadata');
   const base = settings.locale.baseCurrency;
+  const q = query.trim().toLowerCase();
+  const rows = [...(list.data?.rates ?? [])]
+    .filter((r) => q === '' || r.from.toLowerCase().includes(q) || nameOf(r.from).toLowerCase().includes(q))
+    .sort((a, b) => {
+      const ca = COMMON.indexOf(a.from);
+      const cb = COMMON.indexOf(b.from);
+      return (ca < 0 ? 99 : ca) - (cb < 0 ? 99 : cb) || a.from.localeCompare(b.from);
+    });
+  const newest = (list.data?.rates ?? [])
+    .filter((r) => r.source !== 'workspace' && r.day !== undefined)
+    .map((r) => r.day ?? '')
+    .sort()
+    .at(-1);
   return (
-    <SettingsPage
-      crumb="Settings › Workspace"
-      title="Exchange rates"
-      lede={`What other currencies are worth in ${base}, where each rate came from, and rates you type yourself.`}
-    >
-      <Section
-        title="Rates today"
-        actions={
-          editable && list.data?.provider ? (
+    <SettingsPage crumb="Settings › Workspace" title="Exchange rates" lede={`What other currencies are worth in ${base}.`}>
+      <div className="flex max-w-[880px] flex-col gap-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <InputGroup className="w-64">
+            <InputGroupAddon>
+              <Search aria-hidden />
+            </InputGroupAddon>
+            <InputGroupInput
+              aria-label="Find a currency"
+              placeholder="Find a currency"
+              value={query}
+              onChange={(e) => {
+                setQuery(e.target.value);
+              }}
+            />
+          </InputGroup>
+          <span className="flex-1 text-[13px] text-ink-muted">
+            {list.data?.provider
+              ? `Updated daily${newest !== undefined ? `, last on ${formatDate(newest)}` : ''}`
+              : 'Daily updates are off'}
+          </span>
+          {editable && list.data?.provider ? (
             <Button
               size="sm"
-              variant="outline"
+              variant="ghost"
               disabled={refresh.isPending}
               onClick={() => {
                 refresh.mutate(
@@ -58,71 +120,109 @@ export function Currencies(): ReactElement {
                     onSuccess: (r) => {
                       toast({
                         tone: r.failed.length > 0 ? 'refused' : 'settled',
-                        message: r.failed.length > 0 ? `Could not fetch ${r.failed.join(', ')}` : 'Rates fetched',
+                        message: r.failed.length > 0 ? 'Rates could not be fetched' : 'Rates updated',
                       });
                     },
                   },
                 );
               }}
             >
-              Fetch rates now
+              <RefreshCw aria-hidden />
+              Update now
             </Button>
-          ) : null
-        }
-      >
-        <p className="max-w-prose text-ink-muted">
-          Everything is kept and reported in {base}. Amounts in other currencies convert at the newest rate on or before their date
-          {list.data?.provider ? ', fetched daily from central-bank reference rates (Frankfurter)' : ''}. A rate typed here wins over the
-          fetched rate of the same day.
-        </p>
+          ) : null}
+          {editable ? (
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => {
+                setEditing({});
+              }}
+            >
+              <Plus aria-hidden />
+              Set a rate
+            </Button>
+          ) : null}
+        </div>
         {list.error ? <ErrorNote error={list.error} /> : null}
         {refresh.error ? <ErrorNote error={refresh.error} /> : null}
         {list.isLoading ? (
           <Loading />
-        ) : !list.data || list.data.currencies.length === 0 ? (
-          <p className="text-sm text-ink-muted">Only {base} is in use. Add other currencies under Workspace › Regional.</p>
+        ) : rows.length === 0 ? (
+          <div className="rounded-xl border border-dashed border-rule px-5 py-8 text-center text-ink-muted">
+            {q !== '' ? 'No currency matches.' : 'No rates yet. They arrive with the next daily update, or set one yourself.'}
+          </div>
         ) : (
-          <table className="w-full max-w-2xl text-sm" aria-label="Rates">
-            <thead className="text-left text-ink-muted">
-              <tr className="border-b border-rule">
-                <th className="py-2 font-normal">Currency</th>
-                <th className="py-2 font-normal">Rate</th>
-                <th className="py-2 font-normal">Day</th>
-                <th className="py-2 font-normal">Source</th>
-                <th />
-              </tr>
-            </thead>
-            <tbody>
-              {list.data.rates.map((r) => (
-                <tr key={r.from} className="border-b border-rule">
-                  <td className="py-2 font-medium">{r.from}</td>
-                  <td className="py-2 tabular-nums">
-                    {r.missing ? (
-                      <StatusBadge tone="attention">No rate yet</StatusBadge>
-                    ) : (
-                      `1 ${r.from} = ${formatNumber(r.rate ?? '')} ${r.to}`
-                    )}
-                  </td>
-                  <td className="py-2 text-ink-muted">{r.day ? formatDate(r.day) : ''}</td>
-                  <td className="py-2 text-ink-muted">{sourceLabel(r.source)}</td>
-                  <td className="py-2 text-right">
-                    <Button
-                      size="xs"
-                      variant="ghost"
-                      onClick={() => {
-                        setHistory(r.from);
-                      }}
-                    >
-                      History
-                    </Button>
-                  </td>
+          <div className="max-h-[560px] overflow-auto rounded-xl border border-hairline bg-surface">
+            <table className="w-full text-sm" aria-label="Rates">
+              <thead className="sticky top-0 bg-head-band text-left text-[12.5px] text-ink-muted">
+                <tr>
+                  <th className="px-4 py-2.5 font-medium">Currency</th>
+                  <th className="px-4 py-2.5 text-right font-medium">In {base}</th>
+                  <th className="px-4 py-2.5 font-medium">Day</th>
+                  <th className="w-14" />
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody className="divide-y divide-hairline">
+                {rows.map((r) => (
+                  <tr key={r.from} className="group hover:bg-ink/[0.02]">
+                    <td className="px-4 py-2.5">
+                      <button
+                        type="button"
+                        aria-label={`${r.from} history`}
+                        className="flex items-baseline gap-2 text-left"
+                        onClick={() => {
+                          setHistory(r.from);
+                        }}
+                      >
+                        <span className="font-medium text-ink">{r.from}</span>
+                        <span className="text-ink-muted">{nameOf(r.from)}</span>
+                      </button>
+                    </td>
+                    <td className="px-4 py-2.5 text-right tabular-nums">
+                      {r.source === 'workspace' ? (
+                        <span className="mr-2 rounded bg-ink/[0.06] px-1.5 py-0.5 text-[11.5px] text-ink-muted">Yours</span>
+                      ) : null}
+                      {r.missing ? (
+                        <span className="text-ink-muted">No rate</span>
+                      ) : (
+                        <span title={`1 ${r.from} = ${r.rate ?? ''} ${base}`}>{shown(r.rate)}</span>
+                      )}
+                    </td>
+                    <td className="px-4 py-2.5 text-ink-muted">{r.day !== undefined ? formatDate(r.day) : ''}</td>
+                    <td className="px-2 py-1.5 text-right">
+                      {editable ? (
+                        <Button
+                          size="icon-sm"
+                          variant="ghost"
+                          aria-label={`Set the ${r.from} rate`}
+                          className="opacity-60 group-hover:opacity-100"
+                          onClick={() => {
+                            setEditing({ from: r.from, ...(r.rate !== undefined ? { rate: r.rate } : {}) });
+                          }}
+                        >
+                          <Pencil aria-hidden />
+                        </Button>
+                      ) : null}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         )}
-      </Section>
-      {editable && list.data && list.data.currencies.length > 0 ? <AddRate base={base} currencies={list.data.currencies} /> : null}
+        <p className="text-[13px] text-ink-muted">For one document only, change the rate on the document itself.</p>
+      </div>
+      {editing !== undefined ? (
+        <SetRate
+          base={base}
+          {...(editing.from !== undefined ? { from: editing.from } : {})}
+          {...(editing.rate !== undefined ? { rate: editing.rate } : {})}
+          onClose={() => {
+            setEditing(undefined);
+          }}
+        />
+      ) : null}
       {history !== undefined ? (
         <History
           from={history}
@@ -137,41 +237,75 @@ export function Currencies(): ReactElement {
   );
 }
 
-function AddRate({ base, currencies }: { base: string; currencies: readonly string[] }): ReactElement {
+/** Set a rate for a day: it applies to everything converted on and after that day. */
+function SetRate({ base, from, rate, onClose }: { base: string; from?: string; rate?: string; onClose: () => void }): ReactElement {
   const { settings } = useWorkspace();
-  const set = useWrite<{ from: string; to: string; day: string; rate: string; note?: string }>('rates.set');
+  const set = useWrite<{ from: string; to: string; day: string; rate: string }>('rates.set');
   const toast = useToast();
-  const [from, setFrom] = useState(currencies[0] ?? '');
+  const [cur, setCur] = useState(from ?? 'USD');
   const [day, setDay] = useState(todayIn(settings.timeZone));
-  const [rate, setRate] = useState('');
-  const [note, setNote] = useState('');
-  const valid = /^\d{1,18}(\.\d{1,12})?$/.test(rate) && Number(rate) > 0 && /^\d{4}-\d{2}-\d{2}$/.test(day);
+  const [value, setValue] = useState(rate ?? '');
+  const valid = /^\d{1,18}(\.\d{1,12})?$/.test(value) && Number(value) > 0 && /^\d{4}-\d{2}-\d{2}$/.test(day) && cur !== base;
   return (
-    <Section title="Add a rate">
-      <p className="max-w-prose text-ink-muted">
-        For a bank’s rate, or a currency the daily rates do not cover. It applies from its day until a newer rate.
-      </p>
-      <form
-        className="grid max-w-2xl gap-4 sm:grid-cols-4"
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (!valid) return;
-          set.mutate(
-            { from, to: base, day, rate, ...(note.trim() ? { note: note.trim() } : {}) },
-            {
-              onSuccess: () => {
-                toast({ tone: 'settled', message: 'Rate saved' });
-                setRate('');
-                setNote('');
-              },
-            },
-          );
-        }}
-      >
-        <FormField label="Currency">
-          {(p) => <OptionSelect {...p} value={from} onValueChange={setFrom} options={currencies.map((c) => ({ value: c, label: c }))} />}
+    <SimpleDialog
+      open
+      onOpenChange={(o) => {
+        if (!o) onClose();
+      }}
+      title={from !== undefined ? `Set the ${from} rate` : 'Set a rate'}
+      description="Used from this day until a newer rate."
+      actions={
+        <>
+          <Button variant="outline" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button
+            disabled={!valid || set.isPending}
+            onClick={() => {
+              set.mutate(
+                { from: cur, to: base, day, rate: value },
+                {
+                  onSuccess: () => {
+                    toast({ tone: 'settled', message: 'Rate saved' });
+                    onClose();
+                  },
+                },
+              );
+            }}
+          >
+            Save rate
+          </Button>
+        </>
+      }
+    >
+      <div className="grid gap-4 sm:grid-cols-2">
+        {from === undefined ? (
+          <FormField label="Currency" className="sm:col-span-2">
+            {(p) => (
+              <OptionSelect
+                {...p}
+                value={cur}
+                onValueChange={setCur}
+                options={allCurrencies()
+                  .filter((c) => c !== base)
+                  .map((c) => ({ value: c, label: `${c} · ${nameOf(c)}` }))}
+              />
+            )}
+          </FormField>
+        ) : null}
+        <FormField label={`1 ${cur} in ${base}`}>
+          {(p) => (
+            <Input
+              {...p}
+              inputMode="decimal"
+              value={value}
+              onChange={(e) => {
+                setValue(e.target.value.trim());
+              }}
+            />
+          )}
         </FormField>
-        <FormField label="Day">
+        <FormField label="From">
           {(p) => (
             <Input
               {...p}
@@ -183,79 +317,64 @@ function AddRate({ base, currencies }: { base: string; currencies: readonly stri
             />
           )}
         </FormField>
-        <FormField label={`1 ${from} in ${base}`}>
-          {(p) => (
-            <Input
-              {...p}
-              inputMode="decimal"
-              value={rate}
-              placeholder="129.5"
-              onChange={(e) => {
-                setRate(e.target.value.trim());
-              }}
-            />
-          )}
-        </FormField>
-        <FormField label="Note">
-          {(p) => (
-            <Input
-              {...p}
-              value={note}
-              placeholder="Bank rate"
-              onChange={(e) => {
-                setNote(e.target.value);
-              }}
-            />
-          )}
-        </FormField>
-        <div className="sm:col-span-4">
-          <Button type="submit" disabled={!valid || set.isPending}>
-            Save rate
-          </Button>
-        </div>
-      </form>
+      </div>
       {set.error ? <ErrorNote error={set.error} /> : null}
-    </Section>
+    </SimpleDialog>
   );
 }
 
+/** One currency's rates, newest first; a rate you set can be removed. */
 function History({ from, to, editable, onClose }: { from: string; to: string; editable: boolean; onClose: () => void }): ReactElement {
   const rows = useRead<Rate[]>('rates.history', { from, to });
   const remove = useWrite<{ from: string; to: string; day: string }>('rates.remove');
   return (
-    <SimpleDialog
+    <Sheet
       open
       onOpenChange={(o) => {
         if (!o) onClose();
       }}
-      title={`${from} to ${to}`}
-      description="Newest first. Typed rates win on their day."
     >
-      {rows.isLoading ? (
-        <Loading />
-      ) : (
-        <ul aria-label="Rate history" className="max-h-96 overflow-y-auto text-sm">
-          {(rows.data ?? []).map((r) => (
-            <li key={`${r.day ?? ''}-${r.source ?? ''}`} className="flex items-center gap-3 border-b border-rule py-1.5">
-              <span className="w-28 text-ink-muted">{r.day ? formatDate(r.day) : ''}</span>
-              <span className="flex-1 tabular-nums">{formatNumber(r.rate ?? '')}</span>
-              <span className="text-ink-muted">{sourceLabel(r.source)}</span>
-              {editable && r.source === 'workspace' && r.day ? (
-                <Button
-                  size="xs"
-                  variant="ghost"
-                  onClick={() => {
-                    remove.mutate({ from, to, day: r.day ?? '' });
-                  }}
-                >
-                  Remove
-                </Button>
-              ) : null}
-            </li>
-          ))}
-        </ul>
-      )}
-      {remove.error ? <ErrorNote error={remove.error} /> : null}
-    </SimpleDialog>
+      <SheetContent className="w-full gap-0 sm:max-w-md">
+        <SheetHeader className="border-b border-hairline">
+          <SheetTitle>
+            {from} · {nameOf(from)}
+          </SheetTitle>
+          <SheetDescription>
+            1 {from} in {to}, newest first
+          </SheetDescription>
+        </SheetHeader>
+        <div className="overflow-y-auto px-4 py-2">
+          {rows.isLoading ? (
+            <Loading />
+          ) : (
+            <ul aria-label="Rate history" className="divide-y divide-hairline text-sm">
+              {(rows.data ?? []).map((r) => (
+                <li key={`${r.day ?? ''}-${r.source ?? ''}-${r.rate ?? ''}`} className="flex items-center gap-3 py-2">
+                  <span className="w-28 text-ink-muted">{r.day !== undefined ? formatDate(r.day) : ''}</span>
+                  <span className="flex-1 tabular-nums">{shown(r.rate)}</span>
+                  {r.source === 'workspace' ? (
+                    <>
+                      <span className="rounded bg-ink/[0.06] px-1.5 py-0.5 text-[11.5px] text-ink-muted">Yours</span>
+                      {editable && r.day !== undefined ? (
+                        <Button
+                          size="xs"
+                          variant="ghost"
+                          onClick={() => {
+                            remove.mutate({ from, to, day: r.day ?? '' });
+                          }}
+                        >
+                          Remove
+                        </Button>
+                      ) : null}
+                    </>
+                  ) : null}
+                </li>
+              ))}
+            </ul>
+          )}
+          {remove.error ? <ErrorNote error={remove.error} /> : null}
+        </div>
+      </SheetContent>
+    </Sheet>
   );
 }

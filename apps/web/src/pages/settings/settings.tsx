@@ -1,4 +1,5 @@
 import { cn } from '@ew/ui/components';
+import { ArrowLeftRight, Blocks, Bot, Building2, Globe, KeyRound, Palette, Plug, ShieldCheck, Users, type LucideIcon } from 'lucide-react';
 import type { ReactElement } from 'react';
 import { NavLink, useParams } from 'react-router';
 import { useWorkspace } from '../../app/workspace';
@@ -14,6 +15,7 @@ import { Roles } from './roles';
 interface Page {
   readonly key: string;
   readonly label: string;
+  readonly icon: LucideIcon;
   readonly page: ReactElement;
 }
 
@@ -22,32 +24,26 @@ interface Page {
  * modules, its people and its connections. A person's own preferences live in their profile.
  */
 export function Settings(): ReactElement {
-  const { id, can, settings } = useWorkspace();
+  const { id, can } = useWorkspace();
   const { tab = 'general' } = useParams();
   const { modules } = useModuleSettings();
   const groups: { title: string; pages: Page[] }[] = [
     {
       title: 'Workspace',
       pages: [
-        { key: 'general', label: 'General', page: <GeneralSettings /> },
-        { key: 'regional', label: 'Regional and currency', page: <RegionalSettings /> },
-        { key: 'branding', label: 'Branding', page: <BrandingSettings /> },
-        ...(settings.locale.currencies.length > 0 ? [{ key: 'currencies', label: 'Exchange rates', page: <Currencies /> }] : []),
-      ],
-    },
-    {
-      title: 'Modules',
-      pages: [
-        { key: 'modules', label: 'Installed modules', page: <Modules /> },
-        ...modules.map((m) => ({ key: `module-${m.module}`, label: m.label, page: <ModuleSettingsPage module={m.module} /> })),
+        { key: 'general', label: 'General', icon: Building2, page: <GeneralSettings /> },
+        { key: 'regional', label: 'Regional and currency', icon: Globe, page: <RegionalSettings /> },
+        { key: 'currencies', label: 'Exchange rates', icon: ArrowLeftRight, page: <Currencies /> },
+        { key: 'branding', label: 'Branding', icon: Palette, page: <BrandingSettings /> },
+        { key: 'modules', label: 'Modules', icon: Blocks, page: <Modules /> },
       ],
     },
     {
       title: 'People',
       pages: [
-        { key: 'members', label: 'Members', page: <Members /> },
-        { key: 'roles', label: 'Roles', page: <Roles /> },
-        { key: 'agents', label: 'Agents', page: <Agents /> },
+        { key: 'members', label: 'Members', icon: Users, page: <Members /> },
+        { key: 'roles', label: 'Roles', icon: ShieldCheck, page: <Roles /> },
+        { key: 'agents', label: 'Agents', icon: KeyRound, page: <Agents /> },
       ],
     },
     ...(can('manageConnections')
@@ -55,17 +51,19 @@ export function Settings(): ReactElement {
           {
             title: 'Connections',
             pages: [
-              { key: 'connections', label: 'Services', page: <Connections /> },
-              { key: 'ai', label: 'AI', page: <AiSettingsPage /> },
+              { key: 'connections', label: 'Services', icon: Plug, page: <Connections /> },
+              { key: 'ai', label: 'AI', icon: Bot, page: <AiSettingsPage /> },
             ],
           },
         ]
       : []),
   ];
   const all = groups.flatMap((g) => g.pages);
-  // Exchange rates stay reachable by address while no other currency is in use.
-  const current =
-    all.find((p) => p.key === tab) ?? (tab === 'currencies' ? { key: tab, label: 'Exchange rates', page: <Currencies /> } : all[0]);
+  // A module's own settings open from Modules, which stays the one place modules are found.
+  const module = tab.startsWith('module-') ? modules.find((m) => `module-${m.module}` === tab) : undefined;
+  const current = module
+    ? { key: 'modules', label: module.label, icon: Blocks, page: <ModuleSettingsPage module={module.module} /> }
+    : (all.find((p) => p.key === tab) ?? all[0]);
   return (
     <div className="flex min-h-full flex-1 flex-col md:flex-row">
       <nav aria-label="Settings" className="shrink-0 border-hairline px-3.5 py-5 md:w-60 md:border-r">
@@ -84,6 +82,7 @@ export function Settings(): ReactElement {
                       p.key === current?.key && 'bg-ink/[0.06] font-medium text-ink',
                     )}
                   >
+                    <p.icon aria-hidden className="mr-2.5 size-4 shrink-0" strokeWidth={1.8} />
                     {p.label}
                   </NavLink>
                 </li>

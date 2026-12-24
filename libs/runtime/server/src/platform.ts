@@ -770,6 +770,7 @@ export async function createPlatform(params: PlatformParams): Promise<Platform> 
       today: async (tenantId) => isoDateInZone(clock.now(), (await settings.get(tenantId)).timeZone),
       rates: {
         latest: (t, base, currencies, day) => rates.latest(t, base, currencies, day),
+        currencies: (t, base, day) => rates.currencies(t, base, day),
         history: (t, from, to, limit) => rates.history(t, from, to, limit),
         set: (t, input, actor) => rates.set(t, input, actor),
         remove: (t, from, to, day) => rates.remove(t, from, to, day),
@@ -782,7 +783,7 @@ export async function createPlatform(params: PlatformParams): Promise<Platform> 
                   throw new DomainError('CONFLICT', 'Rates were fetched less than a minute ago; try again shortly');
                 lastRefresh.set(tenantId, clock.now().getTime());
                 const s = await settings.get(tenantId);
-                return refreshRates(rates, rateProvider, { bases: [s.locale.baseCurrency], currencies: s.locale.currencies });
+                return refreshRates(rates, rateProvider, { bases: [s.locale.baseCurrency] });
               },
             }
           : {}),

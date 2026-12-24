@@ -23,17 +23,14 @@ let owner: string;
 let member: string;
 const asked: string[] = [];
 
-/** A provider that answers from a table, as Frankfurter would: rates from `base` to each quote. */
+/** A provider that answers from a table, as Frankfurter would: rates from `base` to every currency it has. */
 const provider: RateProvider = {
   name: 'stub',
   rates: (base, quotes) => {
     asked.push(`${base}:${quotes.join(',')}`);
-    const table: Record<string, Record<string, string>> = { USD: { KES: '129.5' }, EUR: { KES: '140.25' } };
+    const table: Record<string, Record<string, string>> = { KES: { USD: '0.008', EUR: '0.005' } };
     return Promise.resolve(
-      quotes.flatMap((q): RateRow[] => {
-        const rate = table[base]?.[q];
-        return rate ? [{ from: base, to: q, day: '2026-12-23', rate, source: 'stub' }] : [];
-      }),
+      Object.entries(table[base] ?? {}).map(([to, rate]): RateRow => ({ from: base, to, day: '2026-12-23', rate, source: 'stub' })),
     );
   },
 };
@@ -115,14 +112,12 @@ describe('workspace settings', () => {
           phone: '+254 700 000 000',
           address: { city: 'Nairobi', country: 'KE' },
         },
-        locale: { country: 'KE', baseCurrency: 'KES', currencies: ['USD', 'EUR', 'KES'], timeZone: 'Africa/Nairobi' },
+        locale: { country: 'KE', baseCurrency: 'KES', timeZone: 'Africa/Nairobi' },
         branding: { accent: '#0f766e', palette: { preset: 'colourBlindSafe' }, pins: { Coast: '#d55e00' } },
       },
     );
     expect(next.name).toBe('Duka Ltd');
     expect(next.business['legalName']).toBe('Duka Limited');
-    // The base currency is not listed among the others.
-    expect(next.locale['currencies']).toEqual(['EUR', 'USD']);
     expect(next.timeZone).toBe('Africa/Nairobi');
     const bad = await failure(run('workspace.update', { locale: { baseCurrency: 'XYZ' } }));
     expect(bad.message).toMatch(/XYZ is not a currency/);
@@ -304,8 +299,9 @@ describe('module settings', () => {
 describe('exchange rates and conversion', () => {
   it('fetch published rates once per currency, list them, and let a typed rate win', async () => {
     const r = await run<{ stored: number; failed: string[] }>('rates.refresh', {});
+    // One request for the base currency brings every currency.
     expect(r).toEqual({ stored: 2, failed: [] });
-    expect(asked.sort()).toEqual(['EUR:KES', 'USD:KES']);
+    expect(asked).toEqual(['KES:']);
     expect((await failure(run('rates.refresh', {}))).message).toMatch(/less than a minute ago/);
     const list = await run<{ base: string; rates: { from: string; rate: string; source: string; day: string }[] }>(
       'rates.list',
@@ -314,21 +310,22 @@ describe('exchange rates and conversion', () => {
     );
     expect(list.base).toBe('KES');
     expect(list.rates.map((x) => [x.from, x.rate, x.source, x.day])).toEqual([
-      ['EUR', '140.25', 'stub', '2026-12-23'],
-      ['USD', '129.5', 'stub', '2026-12-23'],
+      ['EUR', '200', 'stub', '2026-12-23'],
+      ['USD', '125', 'stub', '2026-12-23'],
     ]);
     await run('rates.set', { from: 'USD', to: 'KES', day: '2026-12-23', rate: '130', note: 'Bank rate' });
     const after = await run<{ rates: { from: string; rate: string; source: string }[] }>('rates.list', {});
     expect(after.rates.find((x) => x.from === 'USD')).toMatchObject({ rate: '130', source: 'workspace' });
     expect((await failure(run('rates.set', { from: 'USD', to: 'KES', day: '2026-12-23', rate: '131' }, member))).code).toBe('FORBIDDEN');
     // The inverse pair answers when only the other direction is known.
-    expect(await p.rates.rate(tenant, 'KES', 'EUR', '2026-12-24')).toBe('0.007130124777');
+    expect(await p.rates.rate(tenant, 'EUR', 'KES', '2026-12-24')).toBe('200');
+    expect(await p.rates.rate(tenant, 'KES', 'EUR', '2026-12-24')).toBe('0.005');
     // Before any rate there is none.
     expect(await p.rates.rate(tenant, 'USD', 'KES', '2026-01-01')).toBeNull();
     const history = await run<{ rate: string; source: string }[]>('rates.history', { from: 'USD', to: 'KES' });
     expect(history.map((x) => [x.rate, x.source])).toEqual([
       ['130', 'workspace'],
-      ['129.5', 'stub'],
+      ['125', 'stub'],
     ]);
   });
 
@@ -362,8 +359,8 @@ describe('exchange rates and conversion', () => {
       version: kept.version,
       values: { total: { amount: '10', currency: 'EUR' } },
     });
-    expect(euro.values['totalRate']).toBe('140.25');
-    expect(euro.values['totalBase']).toEqual({ amount: '1402.5', currency: 'KES' });
+    expect(euro.values['totalRate']).toBe('200');
+    expect(euro.values['totalBase']).toEqual({ amount: '2000', currency: 'KES' });
     usd = euro;
     // The model's market rate input saw the day's rate (10 EUR is above the smallest order).
     const kes = await run<Rec>('records.create', {
@@ -433,8 +430,8 @@ describe('exchange rates and conversion', () => {
     const r = await run<ReportResult>('reports.run', { report: 'report:custom.money', to: '2026-12-31' });
     const total = (id: string, m: string) => (r.datasets[id] as GroupsResult).total.values[m];
     const currencyOf = (id: string, m: string) => (r.datasets[id] as GroupsResult).measures.find((x) => x.id === m)?.currency;
-    // Sales: 500 + 50 + 1402.50 + 700 + 640 KES, from the stored base amounts.
-    expect([total('sales', 'total'), currencyOf('sales', 'total')]).toEqual(['3292.50', 'KES']);
+    // Sales: 500 + 50 + 2000 + 700 + 640 KES, from the stored base amounts.
+    expect([total('sales', 'total'), currencyOf('sales', 'total')]).toEqual(['3890.00', 'KES']);
     // Expenses: 20 USD at the typed 130 on the 23rd, plus 300 KES.
     expect([total('spend', 'amount'), currencyOf('spend', 'amount')]).toEqual(['2900.00', 'KES']);
     await run('records.create', {

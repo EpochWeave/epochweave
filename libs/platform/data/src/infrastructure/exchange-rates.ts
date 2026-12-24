@@ -15,7 +15,7 @@ export interface RateRow {
 /** Where published rates come from. */
 export interface RateProvider {
   readonly name: string;
-  /** Rates from `base` to each of `quotes`, for the newest day the provider has (or `day`). */
+  /** Rates from `base` to each of `quotes` (every currency it has when empty), for the newest day it has (or `day`). */
   rates(base: string, quotes: readonly string[], day?: string): Promise<RateRow[]>;
 }
 
@@ -43,6 +43,23 @@ export class ExchangeRates {
       const r = await c.query<{ r: string | null }>('SELECT ew.fx_rate($1, $2, $3::date, false)::text AS r', [from, to, onDay]);
       const v = r.rows[0]?.r ?? null;
       return v === null ? null : plain(v);
+    });
+  }
+
+  /** Every currency with a rate to or from the base currency, fetched or typed, on or before a day. */
+  async currencies(tenantId: string, base: string, onDay: string): Promise<string[]> {
+    return this.db.withTenant(tenantId, async (c) => {
+      const r = await c.query<{ cur: string }>(
+        `SELECT DISTINCT cur FROM (
+           SELECT CASE WHEN from_currency = $1 THEN to_currency ELSE from_currency END AS cur FROM ew.exchange_rates
+            WHERE (from_currency = $1 OR to_currency = $1) AND day <= $2::date
+           UNION
+           SELECT CASE WHEN from_currency = $1 THEN to_currency ELSE from_currency END FROM ew.tenant_rates
+            WHERE (from_currency = $1 OR to_currency = $1) AND day <= $2::date
+         ) x ORDER BY cur`,
+        [base, onDay],
+      );
+      return r.rows.map((x) => x.cur);
     });
   }
 
@@ -100,6 +117,10 @@ export class ExchangeRates {
            SELECT day, rate, 'workspace' AS source, note, 0 AS pri FROM ew.tenant_rates WHERE from_currency = $1 AND to_currency = $2
            UNION ALL
            SELECT day, rate, source, NULL, 1 FROM ew.exchange_rates WHERE from_currency = $1 AND to_currency = $2
+           UNION ALL
+           SELECT day, round(1 / rate, 12), 'workspace', note, 2 FROM ew.tenant_rates WHERE from_currency = $2 AND to_currency = $1
+           UNION ALL
+           SELECT day, round(1 / rate, 12), source, NULL, 3 FROM ew.exchange_rates WHERE from_currency = $2 AND to_currency = $1
          ) x ORDER BY day DESC, pri LIMIT $3`,
         [from, to, Math.min(Math.max(limit, 1), 400)],
       );
@@ -214,24 +235,23 @@ export class ExchangeRates {
 }
 
 /**
- * Fetch published rates for every currency in use against every base currency in use: one request
- * per currency, never one per workspace or record. Returns how many rates were stored.
+ * Fetch published rates from each base currency in use to every currency the provider has: one
+ * request per base currency, never one per workspace, currency or record. Any currency then works
+ * without setting it up first.
  */
 export async function refreshRates(
   rates: ExchangeRates,
   provider: RateProvider,
-  only?: { bases: readonly string[]; currencies: readonly string[] },
+  only?: { bases: readonly string[] },
 ): Promise<{ stored: number; failed: string[] }> {
-  const use = only ?? (await rates.inUse());
+  const bases = only?.bases ?? (await rates.inUse()).bases;
   let stored = 0;
   const failed: string[] = [];
-  for (const cur of use.currencies) {
-    const quotes = use.bases.filter((b) => b !== cur);
-    if (quotes.length === 0) continue;
+  for (const base of bases) {
     try {
-      stored += await rates.store(await provider.rates(cur, quotes));
+      stored += await rates.store(await provider.rates(base, []));
     } catch {
-      failed.push(cur);
+      failed.push(base);
     }
   }
   return { stored, failed };
@@ -253,7 +273,7 @@ export class FrankfurterProvider implements RateProvider {
   async rates(base: string, quotes: readonly string[], onDay?: string): Promise<RateRow[]> {
     const url = new URL('/v2/rates', this.baseUrl);
     url.searchParams.set('base', base);
-    url.searchParams.set('quotes', quotes.join(','));
+    if (quotes.length > 0) url.searchParams.set('quotes', quotes.join(','));
     if (onDay !== undefined) url.searchParams.set('date', onDay);
     const res = await this.fetchImpl(url, { signal: AbortSignal.timeout(this.timeoutMs), headers: { accept: 'application/json' } });
     if (!res.ok) throw new Error(`Frankfurter answered ${String(res.status)} for ${base}`);

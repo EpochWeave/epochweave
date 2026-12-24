@@ -62,7 +62,7 @@ const registry = new CommandRegistry().register(
     preferences: { get: unused, set: unused },
   }),
   ...settingsCommands({ pipeline }),
-  ...ratesCommands({ settings: { get: unused }, today: unused, rates: { latest: unused, history: unused, set: unused, remove: unused } }),
+  ...ratesCommands({ settings: { get: unused }, today: unused, rates: { latest: unused, currencies: unused, history: unused, set: unused, remove: unused } }),
   ...connectionCommands({ connections: { list: unused, define: unused, remove: unused, test: unused } }),
 );
 

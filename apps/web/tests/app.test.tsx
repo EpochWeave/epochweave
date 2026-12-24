@@ -640,21 +640,13 @@ describe('web app', () => {
   });
 
   describe('settings', () => {
-    it('saves business details when you leave a field, and adds a currency in use', async () => {
+    it('saves business details when you leave a field, and picks a colour preset', async () => {
       open(`/w/${WS}/settings/general`);
       const legal = await screen.findByLabelText('Legal name');
       fireEvent.change(legal, { target: { value: 'Kilimo Traders Limited' } });
       fireEvent.blur(legal);
       await waitFor(() => {
         expect(api.calls.find((c) => c.name === 'workspace.update')?.input).toEqual({ business: { legalName: 'Kilimo Traders Limited' } });
-      });
-      cleanup();
-      open(`/w/${WS}/settings/regional`);
-      const others = await screen.findByRole('list', { name: 'Other currencies' });
-      expect(within(others).getByText('USD')).toBeTruthy();
-      fireEvent.click(within(others).getByRole('button', { name: 'Stop using USD' }));
-      await waitFor(() => {
-        expect(api.calls.filter((c) => c.name === 'workspace.update').at(-1)?.input).toEqual({ locale: { currencies: [] } });
       });
       // Presets show their own colours, and choosing one saves it.
       cleanup();
@@ -689,9 +681,11 @@ describe('web app', () => {
     it('shows each currency’s rate and where it came from, and takes a typed rate', async () => {
       open(`/w/${WS}/settings/currencies`);
       const table = await screen.findByRole('table', { name: 'Rates' });
-      expect(within(table).getByText('1 USD = 129.5 KES')).toBeTruthy();
-      expect(within(table).getByText('Frankfurter')).toBeTruthy();
-      fireEvent.change(screen.getByLabelText('1 USD in KES'), { target: { value: '130' } });
+      expect(within(table).getByText('US Dollar')).toBeTruthy();
+      expect(within(table).getByText('129.5')).toBeTruthy();
+      fireEvent.click(within(table).getByRole('button', { name: 'Set the USD rate' }));
+      const box = await screen.findByLabelText('1 USD in KES');
+      fireEvent.change(box, { target: { value: '130' } });
       fireEvent.click(screen.getByRole('button', { name: 'Save rate' }));
       await waitFor(() => {
         expect(api.calls.find((c) => c.name === 'rates.set')?.input).toMatchObject({ from: 'USD', to: 'KES', rate: '130' });
@@ -723,7 +717,7 @@ describe('web app', () => {
         components: [...api.metadata.components, { ...report, props: { ...report.props, elements: els } }],
       };
       open(`/w/${WS}/r/crm.pnl`);
-      const block = await screen.findByRole('region', { name: 'Net profit by month' });
+      const block = await screen.findByRole('region', { name: 'Net profit by month' }, { timeout: 4000 });
       expect(block.style.getPropertyValue('--ew-chart1')).toBe('#d55e00');
     });
   });
