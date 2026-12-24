@@ -86,6 +86,38 @@ export interface WriteGuards {
 }
 
 /**
+ * A field of the queried object, or of the record one of its relations points to ("entry.date":
+ * through the relation `entry`, the field `date` of its target). One level deep.
+ */
+export interface FieldPath {
+  readonly field: string;
+  readonly via?: { readonly relation: string; readonly model: ObjectModel };
+}
+
+/**
+ * Totals of an object's records, grouped (report queries). Filters may use fields of related records;
+ * a related record the caller may not read takes its row out, so totals reveal nothing more than the
+ * person could open.
+ */
+export interface GroupQuery {
+  readonly groupBy: readonly FieldPath[];
+  readonly sums: readonly { readonly name: string; readonly field: string }[];
+  readonly filter: readonly (FieldPath & { readonly op: FilterOp; readonly value?: unknown })[];
+  readonly restrict?: ListQuery['restrict'];
+  /** Read restrictions on related objects, by relation field. */
+  readonly relatedRestrict?: Readonly<Record<string, NonNullable<ListQuery['restrict']>>>;
+  readonly limit?: number;
+}
+
+export interface GroupRow {
+  readonly keys: readonly unknown[];
+  /** Exact sums as decimal text (null over nothing), with the currency of money sums. */
+  readonly sums: Readonly<Record<string, string | null>>;
+  readonly currencies: Readonly<Record<string, string | null>>;
+  readonly count: number;
+}
+
+/**
  * Records of metadata-defined objects. Every operation runs in one transaction as the runtime role
  * with the tenant set (row-level security), writes the audit trail, and appends an event to the
  * outbox in the same transaction. Updates and deletes need the version the caller read.
@@ -427,8 +459,16 @@ export class RecordRepository {
   }
 
   /** SQL conditions for a query: filters, search and the caller's read restriction. */
-  private conditions(m: ObjectModel, q: Pick<ListQuery, 'filter' | 'search' | 'restrict'>, params: unknown[], deleted = false): string[] {
-    const where: string[] = [deleted ? 'deleted_at IS NOT NULL' : 'deleted_at IS NULL'];
+  private conditions(
+    m: ObjectModel,
+    q: Pick<ListQuery, 'filter' | 'search' | 'restrict'>,
+    params: unknown[],
+    deleted = false,
+    // A table alias, when the object is one table of a join (report queries).
+    alias?: string,
+  ): string[] {
+    const p = alias !== undefined ? `${alias}.` : '';
+    const where: string[] = [deleted ? `${p}deleted_at IS NOT NULL` : `${p}deleted_at IS NULL`];
     const col = (field: string): { column: string; type: string } => {
       const f = m.fields.find((x) => x.key === field);
       const c = m.table.columns.find((x) => x.field === field);
@@ -438,7 +478,7 @@ export class RecordRepository {
     const like = (v: unknown): string => `%${String(v).replace(/[\\%_]/g, (x) => `\\${x}`)}%`;
     for (const fl of q.filter ?? []) {
       const { column, type } = col(fl.field);
-      const c = ident(column);
+      const c = `${p}${ident(column)}`;
       if (fl.op === 'isNull') {
         where.push(`${c} IS ${fl.value === false ? 'NOT ' : ''}NULL`);
         continue;
@@ -470,7 +510,7 @@ export class RecordRepository {
     }
     const words = (q.search ?? '').trim().split(/\s+/).filter(Boolean).slice(0, 8);
     if (words.length > 0) {
-      const columns = m.fields.filter((f) => SEARCHABLE.has(f.type)).map((f) => ident(col(f.key).column));
+      const columns = m.fields.filter((f) => SEARCHABLE.has(f.type)).map((f) => `${p}${ident(col(f.key).column)}`);
       if (columns.length === 0) where.push('false');
       for (const w of words) {
         params.push(like(w));
@@ -482,13 +522,13 @@ export class RecordRepository {
       if (q.restrict.ownedBy !== undefined) {
         params.push(q.restrict.ownedBy);
         any.push(
-          `(created_by->>'type' = 'user' AND created_by->>'id' = $${params.length})`,
-          `(created_by->>'type' = 'agent' AND created_by->>'onBehalfOf' = $${params.length})`,
+          `(${p}created_by->>'type' = 'user' AND ${p}created_by->>'id' = $${params.length})`,
+          `(${p}created_by->>'type' = 'agent' AND ${p}created_by->>'onBehalfOf' = $${params.length})`,
         );
       }
       if (q.restrict.ids.length > 0) {
         params.push(q.restrict.ids);
-        any.push(`id = ANY($${params.length}::uuid[])`);
+        any.push(`${p}id = ANY($${params.length}::uuid[])`);
       }
       where.push(any.length > 0 ? `(${any.join(' OR ')})` : 'false');
     }
@@ -507,6 +547,111 @@ export class RecordRepository {
    */
   async aggregate(ctx: RecordContext, m: ObjectModel, a: AggregateQuery): Promise<AggregateValue> {
     return this.db.withTenant(ctx.tenantId, (c) => this.aggregateOn(c, ctx, m, a));
+  }
+
+  /**
+   * Grouped totals in one statement: the object joined to the records its relations point to (one
+   * level), filtered, restricted to what the caller may read, grouped by up to three fields. Sums
+   * stay exact; money in several currencies within one group is refused rather than added up.
+   */
+  async groups(ctx: RecordContext, m: ObjectModel, q: GroupQuery): Promise<GroupRow[]> {
+    if (q.groupBy.length > 3) throw new DomainError('VALIDATION_FAILED', 'Group by at most three fields');
+    const params: unknown[] = [];
+    const joins = new Map<string, { alias: string; model: ObjectModel }>();
+    const join = (path: FieldPath): string => {
+      if (!path.via) return 'b';
+      const found = joins.get(path.via.relation);
+      if (found) return found.alias;
+      const rel = m.fields.find((f) => f.key === path.via?.relation);
+      if (rel?.type !== 'relation' || rel.target !== path.via.model.object.key)
+        throw new DomainError(
+          'VALIDATION_FAILED',
+          `${m.object.key} has no relation "${path.via.relation}" to ${path.via.model.object.key}`,
+        );
+      const alias = `j${joins.size}`;
+      joins.set(path.via.relation, { alias, model: path.via.model });
+      return alias;
+    };
+    const column = (path: FieldPath): { sql: string; type: string } => {
+      const model = path.via?.model ?? m;
+      const f = model.fields.find((x) => x.key === path.field);
+      const c = model.table.columns.find((x) => x.field === path.field);
+      if (!f || !c) throw new DomainError('VALIDATION_FAILED', `${model.object.key} has no field "${path.field}"`);
+      if (f.type === 'multiSelect' || f.type === 'json') throw new DomainError('VALIDATION_FAILED', `${f.label} cannot be grouped`);
+      return { sql: `${join(path)}.${ident(c.column)}`, type: f.type };
+    };
+    const keys = q.groupBy.map((g) => column(g).sql);
+    for (const g of q.filter) join(g);
+    const where = this.conditions(
+      m,
+      { filter: q.filter.filter((x) => !x.via), ...(q.restrict ? { restrict: q.restrict } : {}) },
+      params,
+      false,
+      'b',
+    );
+    const on: string[] = [];
+    for (const [relation, j] of joins) {
+      const relCol = m.table.columns.find((x) => x.field === relation);
+      if (!relCol) throw new DomainError('VALIDATION_FAILED', `${m.object.key} has no field "${relation}"`);
+      const restrict = q.relatedRestrict?.[relation];
+      const conds = this.conditions(
+        j.model,
+        { filter: q.filter.filter((x) => x.via?.relation === relation), ...(restrict ? { restrict } : {}) },
+        params,
+        false,
+        j.alias,
+      );
+      // A filter or restriction on the related record makes it required (an inner join).
+      const inner = conds.length > 1;
+      on.push(
+        `${inner ? 'JOIN' : 'LEFT JOIN'} ${this.table(ctx, j.model)} ${j.alias} ON ${j.alias}.id = b.${ident(relCol.column)} AND ${conds.join(' AND ')}`,
+      );
+    }
+    const sums = q.sums.map((x) => {
+      const f = m.fields.find((y) => y.key === x.field);
+      const c = m.table.columns.find((y) => y.field === x.field);
+      if (!f || !c || !['integer', 'decimal', 'money'].includes(f.type))
+        throw new DomainError('VALIDATION_FAILED', `${m.object.key} has no number or money field "${x.field}" to add up`);
+      const amount = `b.${ident(c.column)}`;
+      const currency = f.type === 'money' ? `b.${ident(`${c.column}_currency`)}` : undefined;
+      return { name: x.name, label: f.label, amount, currency };
+    });
+    const select = [
+      ...keys.map((k, i) => `${k} AS k${i}`),
+      ...sums.flatMap((x, i) => [
+        `sum(${x.amount})::text AS s${i}`,
+        ...(x.currency !== undefined ? [`count(DISTINCT ${x.currency}) AS n${i}`, `min(${x.currency}) AS c${i}`] : []),
+      ]),
+      'count(*) AS n',
+    ];
+    const limit = Math.min(q.limit ?? 1000, 5000);
+    const sql = `SELECT ${select.join(', ')} FROM ${this.table(ctx, m)} b ${on.join(' ')} WHERE ${where.join(' AND ')}${
+      keys.length > 0 ? ` GROUP BY ${keys.join(', ')} ORDER BY ${keys.map((k) => `${k} NULLS LAST`).join(', ')}` : ''
+    } LIMIT ${String(limit + 1)}`;
+    return this.db.withTenant(ctx.tenantId, async (c) => {
+      const rows = (await c.query<Record<string, unknown>>(sql, params)).rows;
+      if (rows.length > limit) throw new DomainError('VALIDATION_FAILED', `More than ${String(limit)} groups; narrow the report`);
+      return rows.map((r) => {
+        const out: Record<string, string | null> = {};
+        const currencies: Record<string, string | null> = {};
+        sums.forEach((x, i) => {
+          if (x.currency !== undefined && Number(r[`n${i}`]) > 1)
+            throw new DomainError('VALIDATION_FAILED', `${x.label} is in several currencies, so it cannot be added up`);
+          const v = r[`s${i}`];
+          out[x.name] = typeof v === 'string' ? v : null;
+          currencies[x.name] = x.currency !== undefined ? ((r[`c${i}`] as string | null) ?? null) : null;
+        });
+        return {
+          keys: keys.map((_, i) => {
+            const v = r[`k${i}`];
+            return v instanceof Date ? v.toISOString() : (v ?? null);
+          }),
+          sums: out,
+          currencies,
+          count: Number(r['n']),
+        };
+      });
+    });
   }
 
   private async aggregateOn(c: PoolClient, ctx: RecordContext, m: ObjectModel, a: AggregateQuery): Promise<AggregateValue> {

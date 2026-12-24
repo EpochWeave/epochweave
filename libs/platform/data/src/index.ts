@@ -23,6 +23,9 @@ export type {
   TxReader,
   AggregateQuery,
   AggregateValue,
+  FieldPath,
+  GroupQuery,
+  GroupRow,
 } from './infrastructure/record-repository';
 export { PersonalViews, PERSONAL_VIEWS_MIGRATIONS } from './infrastructure/personal-views';
 export type { PersonalView } from './infrastructure/personal-views';
