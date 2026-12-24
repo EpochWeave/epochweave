@@ -37,6 +37,13 @@ export interface RecordRulesPort {
   checkUpdate(ctx: CommandContext, m: ObjectModel, current: RecordJson, changes: Record<string, unknown>): Promise<Record<string, unknown>>;
   options(ctx: CommandContext, m: ObjectModel, record: RecordJson): Promise<unknown[]>;
   transition(ctx: CommandContext, m: ObjectModel, record: RecordJson, event: string, field?: string): Promise<StatusMove>;
+  /** After a record was saved or deleted: recalculate the records it is part of (ADR 0019). */
+  afterChange?(
+    ctx: CommandContext,
+    m: ObjectModel,
+    values: Readonly<Record<string, unknown>> | null,
+    before?: Readonly<Record<string, unknown>>,
+  ): Promise<void>;
 }
 export type MetadataPipeline = Pick<ChangePipeline, 'check' | 'apply' | 'history' | 'rollback' | 'resolved' | 'preview'>;
 export type RoleStore = Pick<AccessControl, 'roles' | 'defineRole' | 'removeRole' | 'settle'>;
@@ -80,7 +87,9 @@ export function recordCommands(deps: {
         const m = await model(ctx, i.object);
         await ctx.access.assertCanCreate(i.object);
         const values = deps.rules ? await deps.rules.prepareCreate(ctx, m, i.values) : i.values;
-        return deps.repo.create(rc(ctx), m, values, i.id !== undefined ? { id: i.id } : {});
+        const created = await deps.repo.create(rc(ctx), m, values, i.id !== undefined ? { id: i.id } : {});
+        await deps.rules?.afterChange?.(ctx, m, created.values);
+        return created;
       },
     }),
     defineCommand({
@@ -95,7 +104,9 @@ export function recordCommands(deps: {
         const m = await model(ctx, i.object);
         const current = await load(ctx, m, i.id, 'update');
         const changes = deps.rules ? await deps.rules.checkUpdate(ctx, m, current, i.values) : i.values;
-        return deps.repo.update(rc(ctx), m, i.id, i.version, changes);
+        const updated = await deps.repo.update(rc(ctx), m, i.id, i.version, changes);
+        await deps.rules?.afterChange?.(ctx, m, updated.values, current.values);
+        return updated;
       },
     }),
     defineCommand({
@@ -108,8 +119,9 @@ export function recordCommands(deps: {
       input: z.object({ object: objectKey, id: z.uuid(), version: z.number().int().min(1) }),
       handler: async (ctx, i) => {
         const m = await model(ctx, i.object);
-        await load(ctx, m, i.id, 'delete');
+        const gone = await load(ctx, m, i.id, 'delete');
         await deps.repo.delete(rc(ctx), m, i.id, i.version);
+        await deps.rules?.afterChange?.(ctx, m, null, gone.values);
         return { deleted: true };
       },
     }),
@@ -907,6 +919,101 @@ export function viewCommands(deps: { pipeline: MetadataPipeline; personal: Perso
             : ({ op: 'upsertEntry', entry: { op: 'patch', id: i.id, props: { hidden: true } } } as const);
         await deps.pipeline.apply(ctx.tenantId, { title: `Delete view ${i.id}`, source: 'user', ops: [op] }, ctx.actor, i.expectedVersion);
         return { removed: true };
+      },
+    }),
+  ];
+}
+
+/**
+ * Workspace layouts, the sidebar and screens: `layout`, `navigation` and `screen` metadata,
+ * changed in edit mode. Like workspace views they need manageViews. A module's component is
+ * patched element by element, so the workspace keeps its changes across module upgrades.
+ */
+export function layoutCommands(deps: { pipeline: MetadataPipeline }): AnyCommand[] {
+  const props = z.record(z.string(), z.unknown());
+  const kinds = [
+    { name: 'layouts.save', type: 'layout', title: 'Save a record layout', id: /^layout:[a-zA-Z0-9._-]{3,160}$/, ui: 'Record > Edit layout > Save' },
+    { name: 'navigation.save', type: 'navigation', title: 'Save the sidebar', id: /^navigation:workspace$/, ui: 'Sidebar > Edit navigation > Save' },
+    { name: 'screens.save', type: 'screen', title: 'Save a screen', id: /^screen:[a-zA-Z0-9._-]{3,160}$/, ui: 'Screen > Edit screen > Save' },
+  ] as const;
+  const saves = kinds.map((k) =>
+    defineCommand({
+      name: k.name,
+      title: k.title,
+      description: `${k.title} for the whole workspace (needs manageViews). Every record, person and screen using it changes. A module's ${k.type} is kept as a workspace change on top of it.`,
+      requires: 'member',
+      readOnly: false,
+      surfaces: { ui: k.ui, ai: true },
+      input: z.object({ id: z.string().regex(k.id), props, expectedVersion: z.number().int().min(0) }),
+      handler: async (ctx, i) => {
+        if (!(await ctx.access.can('manageViews')))
+          throw new DomainError('FORBIDDEN', `Changing the workspace's ${k.type} needs the "manageViews" capability`, {
+            capability: 'manageViews',
+          });
+        const r = await deps.pipeline.resolved(ctx.tenantId);
+        const existing = r.components.find((c) => c.id === i.id);
+        if (existing && existing.type !== k.type) throw new DomainError('VALIDATION_FAILED', `${i.id} is not a ${k.type}`);
+        let entry: LayerEntry;
+        if (!existing || existing.definedBy === 'tenant') {
+          entry = { op: 'define', id: i.id, type: k.type, props: i.props };
+        } else {
+          const { elements, ...rest } = i.props;
+          const next = Array.isArray(elements) ? (elements as Record<string, unknown>[]) : [];
+          const before = Array.isArray(existing.props['elements']) ? (existing.props['elements'] as { id: string }[]) : [];
+          const kept = new Set(next.map((e) => e['id']));
+          entry = {
+            op: 'patch',
+            id: i.id,
+            ...(Object.keys(rest).length > 0 ? { props: rest } : {}),
+            elements: next,
+            removeElements: before.map((e) => e.id).filter((id) => !kept.has(id)),
+          };
+        }
+        const name = typeof i.props['name'] === 'string' ? i.props['name'] : i.id;
+        return deps.pipeline.apply(
+          ctx.tenantId,
+          { title: `${k.title}: ${name}`, source: ctx.actor.type === 'agent' ? 'ai' : 'user', ops: [{ op: 'upsertEntry', entry }] },
+          ctx.actor,
+          i.expectedVersion,
+        );
+      },
+    }),
+  );
+  return [
+    ...saves,
+    defineCommand({
+      name: 'layouts.use',
+      title: 'Choose the layout of an object',
+      description:
+        'Make an object use a record layout (needs manageViews), for example to let quotes share the invoice layout. Without a layout the page is generated from the fields.',
+      requires: 'member',
+      readOnly: false,
+      surfaces: { ui: 'Record > Edit layout > Layout used', ai: true },
+      input: z.object({
+        object: objectKey,
+        layout: z.string().regex(/^layout:[a-zA-Z0-9._-]{3,160}$/).nullable(),
+        expectedVersion: z.number().int().min(0),
+      }),
+      handler: async (ctx, i) => {
+        if (!(await ctx.access.can('manageViews')))
+          throw new DomainError('FORBIDDEN', 'Choosing layouts needs the "manageViews" capability', { capability: 'manageViews' });
+        const r = await deps.pipeline.resolved(ctx.tenantId);
+        const id = `object:${i.object}`;
+        const existing = r.components.find((c) => c.id === id);
+        if (!existing) throw new DomainError('NOT_FOUND', `No object ${i.object}`);
+        const props = { ...existing.props };
+        if (i.layout === null) delete props['layout'];
+        else props['layout'] = i.layout;
+        if (existing.definedBy !== 'tenant' && i.layout === null)
+          throw new DomainError('VALIDATION_FAILED', `${i.object} comes from a module; choose another layout instead of none`);
+        const entry: LayerEntry =
+          existing.definedBy === 'tenant' ? { op: 'define', id, type: 'object', props } : { op: 'patch', id, props: { layout: i.layout } };
+        return deps.pipeline.apply(
+          ctx.tenantId,
+          { title: `Layout of ${i.object}`, source: ctx.actor.type === 'agent' ? 'ai' : 'user', ops: [{ op: 'upsertEntry', entry }] },
+          ctx.actor,
+          i.expectedVersion,
+        );
       },
     }),
   ];

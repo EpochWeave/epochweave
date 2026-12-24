@@ -181,19 +181,87 @@ export class RecordRules {
         });
       out[f.field] = f.initial;
     }
-    this.assertValid(object, fields, out, 'save', linked);
-    return out;
+    const calculated = this.calculate(object, fields, out, linked);
+    this.assertValid(object, fields, calculated, 'save', linked);
+    return calculated;
   }
 
-  /** Status fields change only through transitions. Save rules run on the record as it would be. */
-  checkUpdate(object: string, fields: readonly FieldProps[], current: Values, changes: Values, linked?: LinkedRecords): void {
+  /**
+   * Status fields change only through transitions. Calculated fields are recalculated; save rules
+   * run on the record as it would be. Returns the changes to save, calculated values included.
+   */
+  checkUpdate(
+    object: string,
+    fields: readonly FieldProps[],
+    current: Values,
+    changes: Values,
+    linked?: LinkedRecords,
+  ): Record<string, unknown> {
     for (const f of this.flowsOf(object)) {
       if (f.field in changes && changes[f.field] !== current[f.field])
         throw new DomainError('VALIDATION_FAILED', `Change "${f.field}" with a transition of ${f.name}, not by editing it`, {
           field: f.field,
         });
     }
-    this.assertValid(object, fields, { ...current, ...changes }, 'save', linked);
+    const next = this.calculate(object, fields, { ...current, ...changes }, linked);
+    this.assertValid(object, fields, next, 'save', linked);
+    const calculated = new Set(this.calculatedFields(object, fields));
+    const out: Record<string, unknown> = Object.fromEntries(Object.entries(changes).filter(([k]) => !calculated.has(k)));
+    for (const k of calculated) if (!sameValue(next[k], current[k])) out[k] = next[k];
+    return out;
+  }
+
+  /** Fields of an object that its calculation models fill on save; people cannot type into them. */
+  calculatedFields(object: string, fields: readonly FieldProps[]): string[] {
+    const keys = new Set(fields.map((f) => f.key));
+    return [...new Set(this.calculationsFor(object).flatMap((m) => this.outputsOf(m).filter((o) => keys.has(o))))];
+  }
+
+  /**
+   * Run the object's calculation models that run on save and put each output that names a field
+   * into that field (ADR 0019). A typed value of a calculated field is replaced.
+   */
+  calculate(object: string, fields: readonly FieldProps[], values: Values, linked?: LinkedRecords): Record<string, unknown> {
+    const out: Record<string, unknown> = { ...values };
+    const byKey = new Map(fields.map((f) => [f.key, f]));
+    for (const m of this.calculationsFor(object)) {
+      const input = this.inputOf(m, fields, out, linked);
+      let outputs: Record<string, ValueJson>;
+      try {
+        outputs = this.engine.evaluate(m.definition, input, { asOf: this.clock.now().toISOString().slice(0, 10) }).outputs;
+      } catch (e) {
+        if (e instanceof EngineError)
+          throw new DomainError('VALIDATION_FAILED', `${m.props.name} could not run: ${e.message}`, {
+            failures: [{ model: m.id, message: e.message }],
+          });
+        throw e;
+      }
+      for (const [name, v] of Object.entries(outputs)) {
+        const f = byKey.get(name);
+        if (f !== undefined) out[name] = fromEngine(f, v);
+      }
+    }
+    return out;
+  }
+
+  /** Calculation models of an object that run on save, in force today, in a stable order. */
+  private calculationsFor(object: string): RecordModel[] {
+    const today = this.clock.now().toISOString().slice(0, 10);
+    return [...this.models.values()]
+      .filter(
+        (m) =>
+          m.props.object === object &&
+          m.props.purpose === 'calculation' &&
+          m.props.on === 'save' &&
+          m.props.enabled !== false &&
+          (m.props.effectiveFrom === undefined || m.props.effectiveFrom <= today) &&
+          (m.props.effectiveTo === undefined || today <= m.props.effectiveTo),
+      )
+      .sort((a, b) => a.id.localeCompare(b.id));
+  }
+
+  private outputsOf(m: RecordModel): string[] {
+    return m.props.outputs ?? m.definition.elements.filter((e) => e.kind === 'value').map((e) => e.name);
   }
 
   /** The transitions out of the record's current states, each with whether the caller may make it. */
@@ -309,6 +377,23 @@ export class RecordRules {
 
   /** Run one model on record values; every failed check is a failure. */
   private run(m: RecordModel, fields: readonly FieldProps[], values: Values, linked?: LinkedRecords): RuleFailure[] {
+    const input = this.inputOf(m, fields, values, linked);
+    try {
+      const r = this.engine.evaluate(m.definition, input, { asOf: this.clock.now().toISOString().slice(0, 10), allChecks: true });
+      return (r.failedChecks ?? []).map((d) => ({
+        model: m.id,
+        message: d.message,
+        ...(d.element !== undefined ? { check: d.element } : {}),
+        ...(d.item !== undefined ? { item: d.item } : {}),
+      }));
+    } catch (e) {
+      if (e instanceof EngineError) return [{ model: m.id, message: `${m.props.name} could not run: ${e.message}` }];
+      throw e;
+    }
+  }
+
+  /** A model's input from record values, linked records and aggregates. */
+  private inputOf(m: RecordModel, fields: readonly FieldProps[], values: Values, linked?: LinkedRecords): Record<string, ValueJson> {
     const input: Record<string, ValueJson> = {};
     for (const name of m.inputs) {
       const agg = m.aggregates.get(name);
@@ -333,19 +418,40 @@ export class RecordRules {
         values[name],
       );
     }
-    try {
-      const r = this.engine.evaluate(m.definition, input, { asOf: this.clock.now().toISOString().slice(0, 10), allChecks: true });
-      return (r.failedChecks ?? []).map((d) => ({
-        model: m.id,
-        message: d.message,
-        ...(d.element !== undefined ? { check: d.element } : {}),
-        ...(d.item !== undefined ? { item: d.item } : {}),
-      }));
-    } catch (e) {
-      if (e instanceof EngineError) return [{ model: m.id, message: `${m.props.name} could not run: ${e.message}` }];
-      throw e;
-    }
+    return input;
   }
+}
+
+/**
+ * Whether two record values are the same value: amounts compare by number and currency, so
+ * "20.00 KES" and "20 KES" are the same; everything else compares as JSON.
+ */
+export function sameValue(a: unknown, b: unknown): boolean {
+  const x = a ?? null;
+  const y = b ?? null;
+  if (isAmount(x) && isAmount(y)) return x.currency === y.currency && plain(x.amount) === plain(y.amount);
+  return JSON.stringify(x) === JSON.stringify(y);
+}
+const isAmount = (v: unknown): v is { amount: string; currency: string } =>
+  typeof v === 'object' && v !== null && typeof (v as { amount?: unknown }).amount === 'string' && typeof (v as { currency?: unknown }).currency === 'string';
+/** A decimal string without trailing zeros: "20.50" -> "20.5", "-0.0" -> "0". */
+function plain(d: string): string {
+  let t = d.trim();
+  if (t.includes('.')) t = t.replace(/0+$/, '').replace(/\.$/, '');
+  return t === '-0' ? '0' : t;
+}
+
+/**
+ * An engine value as a record value of a field. Numbers stay exact text, as records store them;
+ * a whole-number field refuses a fraction.
+ */
+function fromEngine(field: FieldProps, v: ValueJson): unknown {
+  if (v === null) return null;
+  if (field.type === 'integer' && !(typeof v === 'string' && /^-?\d+$/.test(v)))
+    throw new DomainError('VALIDATION_FAILED', `The calculation gave ${JSON.stringify(v)} for "${field.label}", which is not a valid integer`, {
+      field: field.key,
+    });
+  return v;
 }
 
 /** The calendar day (YYYY-MM-DD) of an ISO instant in an IANA time zone; null when it is not one. */

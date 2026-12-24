@@ -9,6 +9,9 @@ export const STRUCTURAL_PROPS: Readonly<Record<ComponentType, readonly string[]>
   model: ['object'],
   flow: ['object'],
   workflow: [],
+  layout: [],
+  navigation: [],
+  screen: [],
 };
 
 /** Element arrays merge element by element (Dataverse-style form/view merge). */
