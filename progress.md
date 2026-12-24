@@ -39,10 +39,22 @@ research and its sources: [docs/specs/accounting.md](docs/specs/accounting.md).
 - **Money path**: the accounting module's posting rules, line conversion and reversal (WP-33).
 - **Data layer and isolation**: write guards (parent share locks, rechecks, `ew.sequences` with
   row-level security).
-- **Change pipeline**: new checks for sequences and lines-block columns.
+- **Change pipeline**: new checks for sequences, lines-block columns and reports.
+- **Reports and grouped totals** (ADR 0022): new queries over joins, with the reader's scope applied.
 
-Still to come in Accounting: financial statements and reports (next), receivables and payables,
-bank reconciliation with CSV import, year-end close.
+6. **Reports** (ADR 0022): a generic report component (sections, lines per account, signed totals,
+   current and previous period columns) calculated live from grouped totals over a one-level join,
+   limited to what the reader may open; `records.groups` for agents and the API; report pages with
+   period presets kept in the address, CSV download and account lines that open their records.
+   Accounting ships a trial balance, a profit and loss (gross, operating and net profit, against
+   the previous period) and a balance sheet (against a year earlier) whose two sides are equal.
+   Proved by grouped-query tests on Postgres, runner unit tests, an acceptance test with exact
+   figures, and a Chrome walkthrough (balance sheet KES 575,000 = KES 575,000; trial balance totals
+   agree). Fixed on the way: the report page imported Node-only code; lint now forbids that in the
+   browser app.
+
+Still to come in Accounting: receivables and payables, bank reconciliation with CSV import,
+year-end close.
 
 ## Earlier session (2026-12-24, evening): restoring deleted records and keyset paging (WP-07)
 
