@@ -1,4 +1,4 @@
-import { Checkbox, Input, OptionSelect, Textarea } from '@ew/ui/components';
+import { Checkbox, Input, OptionSelect, Switch, Textarea, cn } from '@ew/ui/components';
 import type { ReactElement } from 'react';
 import { useRead, useWorkspace } from '../app/workspace';
 import type { FieldInfo } from '../domain/metadata';
@@ -19,12 +19,15 @@ export function FieldInput({
   onChange,
   control,
   disabled,
+  chips,
 }: {
   field: FieldInfo;
   value: Draft;
   onChange: (d: Draft) => void;
   control: ControlProps;
   disabled?: boolean;
+  /** Show a select with a few options as buttons. */
+  chips?: boolean;
 }): ReactElement {
   const f = field.props;
   const text = typeof value === 'string' ? value : '';
@@ -52,14 +55,20 @@ export function FieldInput({
         />
       );
     case 'boolean':
+      // In a row of its own so the form's full-width rule does not stretch it.
       return (
-        <Checkbox
-          {...common}
-          checked={value === true}
-          onCheckedChange={(v) => {
-            onChange(v === true);
-          }}
-        />
+        <span className="flex h-8 items-center gap-2">
+          <Switch
+            {...common}
+            checked={value === true}
+            onCheckedChange={(v) => {
+              onChange(v);
+            }}
+          />
+          <span aria-hidden className="text-sm text-ink-muted">
+            {value === true ? 'Yes' : 'No'}
+          </span>
+        </span>
       );
     case 'integer':
     case 'decimal':
@@ -132,6 +141,33 @@ export function FieldInput({
       );
     case 'select':
     case 'status':
+      // A few choices read best as buttons (a form asks for this); more go in a list.
+      if (chips === true && f.type === 'select' && (f.options ?? []).length > 0 && (f.options ?? []).length <= 4)
+        return (
+          <div role="radiogroup" aria-label={f.label} className="flex flex-wrap gap-1.5">
+            {(f.options ?? []).map((o) => {
+              const on = text === o.id;
+              return (
+                <button
+                  key={o.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={on}
+                  disabled={disabled}
+                  onClick={() => {
+                    onChange(on ? '' : o.id);
+                  }}
+                  className={cn(
+                    'h-[34px] rounded-[9px] border px-3.5 font-medium transition-colors',
+                    on ? 'border-ink bg-ink text-paper' : 'border-rule bg-paper text-ink hover:bg-sunken',
+                  )}
+                >
+                  {o.label}
+                </button>
+              );
+            })}
+          </div>
+        );
       return (
         <OptionSelect
           {...common}

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { changeProps, defineField, keyFromLabel, removeComponent, restoreProps } from '../src/domain/changes';
 import { WorkspaceMeta, layerName, optionMark, type Component, type ResolvedMetadata } from '../src/domain/metadata';
 import { displayValue, fromDraft, toDraft } from '../src/domain/values';
+import { durationText, newStepId, stepText, triggerText, valueFrom, variablesAt } from '../src/domain/workflows';
 import { flowOrder } from '../src/pages/record';
 
 const c = (
@@ -163,5 +164,38 @@ describe('option marks', () => {
       lost: { tone: 'neutral', shape: 'square' },
     });
     expect(optionMark('chartreuse')).toEqual({ tone: 'neutral', shape: 'dot' });
+    // Plain colour names from modules get the design's tones.
+    expect(['green', 'amber', 'red', 'blue', 'grey'].map((c) => optionMark(c).tone)).toEqual([
+      'settled',
+      'attention',
+      'refused',
+      'info',
+      'neutral',
+    ]);
+  });
+});
+
+describe('workflows', () => {
+  it('describes triggers and steps in words, and offers the data before each step', () => {
+    const w = {
+      name: 'Follow up',
+      trigger: { type: 'recordEvent' as const, object: 'crm.deal', event: 'updated' as const },
+      steps: [
+        { id: 'ok', type: 'approval' as const, title: 'Approve', assignees: { roles: ['owner'] } },
+        { id: 'wait', type: 'delay' as const, for: 'P2D' },
+      ],
+    };
+    expect(triggerText(meta, w.trigger)).toBe('When a deal is updated');
+    expect(w.steps.map((s) => stepText(meta, s))).toEqual(['Ask for approval: Approve', 'Wait 2 days']);
+    const paths = variablesAt(meta, w, 1).map((v) => v.path);
+    expect(paths).toEqual(expect.arrayContaining(['record.name', 'before.amount', 'ok.decision']));
+    expect(paths).not.toContain('record.secret');
+    expect(variablesAt(meta, w, 0).map((v) => v.path)).not.toContain('ok.decision');
+    expect(newStepId(w.steps, 'approval')).toBe('approval');
+    expect(newStepId([...w.steps, { id: 'approval', type: 'delay', for: 'PT1H' }], 'approval')).toBe('approval2');
+    expect(durationText('PT90M')).toBe('90 minutes');
+    expect(valueFrom('42', false)).toBe(42);
+    expect(valueFrom('record.name', true)).toEqual({ $formula: 'record.name' });
+    expect(valueFrom('  ', false)).toBeUndefined();
   });
 });

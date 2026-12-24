@@ -1,9 +1,22 @@
-import type { FieldProps, FlowProps, LayerEntry, ObjectProps, Ownership, ViewProps } from '@ew/shared/contracts';
+import type {
+  FieldProps,
+  FlowProps,
+  LayerEntry,
+  LayoutProps,
+  ModelProps,
+  ModuleEventContract,
+  NavigationProps,
+  ObjectProps,
+  Ownership,
+  ScreenProps,
+  ViewProps,
+  WorkflowProps,
+} from '@ew/shared/contracts';
 
 /** A component after layering, as metadata.resolved returns it. */
 export interface Component<P = Record<string, unknown>> {
   readonly id: string;
-  readonly type: 'object' | 'field' | 'view' | 'model' | 'flow' | 'workflow';
+  readonly type: 'object' | 'field' | 'view' | 'model' | 'flow' | 'workflow' | 'layout' | 'navigation' | 'screen';
   readonly props: P;
   readonly ownership: Readonly<Record<string, Ownership>>;
   /** "platform", "module:<key>" or "tenant". */
@@ -16,12 +29,18 @@ export interface ResolvedMetadata {
   readonly modules: readonly { key: string; version: string }[];
   readonly components: readonly Component[];
   readonly tenantEntries: readonly LayerEntry[];
+  /** Events the installed modules publish (what workflows can start from). */
+  readonly events?: readonly ModuleEventContract[];
 }
 
 export type ObjectInfo = Component<ObjectProps>;
 export type FieldInfo = Component<FieldProps>;
 export type ViewInfo = Component<ViewProps>;
 export type FlowInfo = Component<FlowProps>;
+export type WorkflowInfo = Component<WorkflowProps>;
+export type LayoutInfo = Component<LayoutProps>;
+export type ScreenInfo = Component<ScreenProps>;
+export type NavigationInfo = Component<NavigationProps>;
 
 /** Where a value comes from, in words people use. */
 export function layerName(layer: string | undefined): string {
@@ -35,6 +54,15 @@ export function layerName(layer: string | undefined): string {
  * transitions, then any others. Stored key order cannot be trusted (JSON objects in Postgres are
  * reordered), so this is the order every screen uses.
  */
+/** A key as words, for a state with no label: "paidMpesa" → "Paid mpesa". */
+function humanise(key: string): string {
+  const words = key
+    .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+    .replace(/[_-]+/g, ' ')
+    .toLowerCase();
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
 export function flowStates(flow: FlowInfo): { key: string; label: string; color?: string; final: boolean }[] {
   const states = flow.props.states;
   const seen: string[] = [];
@@ -48,7 +76,12 @@ export function flowStates(flow: FlowInfo): { key: string; label: string; color?
   for (const k of Object.keys(states)) if (!seen.includes(k)) seen.push(k);
   return seen.map((k) => {
     const st = states[k];
-    return { key: k, label: st?.label ?? k, ...(st?.color !== undefined ? { color: st.color } : {}), final: st?.type === 'final' };
+    return {
+      key: k,
+      label: st?.label ?? humanise(k),
+      ...(st?.color !== undefined ? { color: st.color } : {}),
+      final: st?.type === 'final',
+    };
   });
 }
 
@@ -64,8 +97,36 @@ export class WorkspaceMeta {
 
   constructor(readonly resolved: ResolvedMetadata) {
     // A status field's choices are the states of its flow, labelled there.
-    const flows = resolved.components.filter((c) => c.type === 'flow') as unknown as FlowInfo[];
-    const withStates = resolved.components.map((c) => {
+    // A flow state without a label or colour takes them from its status field's option, if any.
+    const statusOptions = (f: Component): readonly { id: string; label?: string; color?: string }[] => {
+      const field = resolved.components.find(
+        (c) => c.type === 'field' && c.props['object'] === f.props['object'] && c.props['key'] === (f.props['field'] ?? 'status'),
+      );
+      const opts: unknown = field?.props['options'];
+      return Array.isArray(opts) ? (opts as { id: string; label?: string; color?: string }[]) : [];
+    };
+    const labelled = resolved.components.map((c) => {
+      if (c.type !== 'flow') return c;
+      const opts = statusOptions(c);
+      if (opts.length === 0) return c;
+      const states = c.props['states'] as Record<string, { label?: string; color?: string }>;
+      const filled = Object.fromEntries(
+        Object.entries(states).map(([k, st]) => {
+          const o = opts.find((x) => x.id === k);
+          return [
+            k,
+            {
+              ...st,
+              ...(st.label === undefined && o?.label !== undefined ? { label: o.label } : {}),
+              ...(st.color === undefined && o?.color !== undefined ? { color: o.color } : {}),
+            },
+          ];
+        }),
+      );
+      return { ...c, props: { ...c.props, states: filled } };
+    });
+    const flows = labelled.filter((c) => c.type === 'flow') as unknown as FlowInfo[];
+    const withStates = labelled.map((c) => {
       if (c.type !== 'field' || c.props['type'] !== 'status' || c.props['options'] !== undefined) return c;
       const flow = flows.find((f) => f.props.object === c.props['object'] && (f.props.field ?? 'status') === c.props['key']);
       if (!flow) return c;
@@ -128,6 +189,78 @@ export class WorkspaceMeta {
     );
   }
 
+  /** Every workflow, by name. */
+  workflows(): WorkflowInfo[] {
+    return this.ofType<WorkflowProps>('workflow').sort((a, b) => a.props.name.localeCompare(b.props.name));
+  }
+
+  /** Events of installed modules that workflows can start from. */
+  events(): readonly ModuleEventContract[] {
+    return this.resolved.events ?? [];
+  }
+
+  /** A layout component by id. */
+  layout(id: string): LayoutInfo | undefined {
+    const c = this.byId.get(id);
+    return c?.type === 'layout' ? (c as unknown as LayoutInfo) : undefined;
+  }
+
+  /** Objects whose record pages use a layout. */
+  layoutUsers(id: string): ObjectInfo[] {
+    return this.allObjects().filter((o) => o.props.layout === id);
+  }
+
+  /** The workspace sidebar, when someone arranged it. */
+  navigation(): NavigationInfo | undefined {
+    const c = this.byId.get('navigation:workspace');
+    return c?.type === 'navigation' ? (c as unknown as NavigationInfo) : undefined;
+  }
+
+  screens(): ScreenInfo[] {
+    return this.ofType<ScreenProps>('screen').sort((a, b) => a.props.name.localeCompare(b.props.name));
+  }
+
+  screen(id: string): ScreenInfo | undefined {
+    const c = this.byId.get(id);
+    return c?.type === 'screen' ? (c as unknown as ScreenInfo) : undefined;
+  }
+
+  /**
+   * Fields of an object its calculation models fill on save (ADR 0019): shown, never typed.
+   * The outputs a model names, else its values, that are fields of the object.
+   */
+  calculatedFields(objectKey: string): Set<string> {
+    const keys = new Set(this.allFields(objectKey).map((f) => f.props.key));
+    const out = new Set<string>();
+    for (const m of this.ofType<ModelProps>('model')) {
+      const p = m.props;
+      if (p.object !== objectKey || p.purpose !== 'calculation' || p.on !== 'save' || p.enabled === false) continue;
+      const names = p.outputs ?? p.elements.filter((e) => e.kind === 'value').map((e) => e.name);
+      for (const n of names) if (keys.has(n)) out.add(n);
+    }
+    return out;
+  }
+
+  /** Objects that are part of this one (their relation to it is marked parent): lines, messages. */
+  children(objectKey: string): { object: ObjectInfo; via: FieldInfo }[] {
+    return this.ofType<FieldProps>('field')
+      .filter((f) => f.props.type === 'relation' && f.props.target === objectKey && f.props.parent === true)
+      .flatMap((f) => {
+        const o = this.object(f.props.object);
+        return o ? [{ object: o, via: f }] : [];
+      });
+  }
+
+  /** Other objects whose records link to this one (not its parts). */
+  linking(objectKey: string): { object: ObjectInfo; via: FieldInfo }[] {
+    return this.ofType<FieldProps>('field')
+      .filter((f) => f.props.type === 'relation' && f.props.target === objectKey && f.props.parent !== true && f.props.hidden !== true)
+      .flatMap((f) => {
+        const o = this.object(f.props.object);
+        return o && o.props.hidden !== true ? [{ object: o, via: f }] : [];
+      });
+  }
+
   flows(objectKey: string): FlowInfo[] {
     return this.ofType<FlowProps>('flow').filter((f) => f.props.object === objectKey);
   }
@@ -157,8 +290,13 @@ export class WorkspaceMeta {
   /** Fields people fill in on a form: the object's first form view, else every typed field. */
   formFields(objectKey: string): FieldInfo[] {
     const v = this.views(objectKey, 'form')[0];
+    const calculated = this.calculatedFields(objectKey);
     const pick = (f: FieldInfo | undefined): f is FieldInfo =>
-      f !== undefined && f.props.hidden !== true && f.props.readOnly !== true && !NOT_TYPED.has(f.props.type);
+      f !== undefined &&
+      f.props.hidden !== true &&
+      f.props.readOnly !== true &&
+      !NOT_TYPED.has(f.props.type) &&
+      !calculated.has(f.props.key);
     if (v) {
       return [...v.props.elements]
         .filter((e) => e.hidden !== true)
@@ -172,16 +310,31 @@ export class WorkspaceMeta {
 
 /** How an option is marked: a tone, and a shape that says where a status stands in its flow. */
 export interface OptionMark {
-  readonly tone: 'neutral' | 'thread' | 'settled' | 'attention' | 'refused';
+  readonly tone: 'neutral' | 'thread' | 'settled' | 'attention' | 'refused' | 'info';
   readonly shape: 'ring' | 'dot' | 'square';
 }
 
-const TONE_NAMES = new Set<OptionMark['tone']>(['neutral', 'thread', 'settled', 'attention', 'refused']);
+/** Colour names metadata may use, and the tone each is shown in. */
+const TONES: Readonly<Record<string, OptionMark['tone']>> = {
+  neutral: 'neutral',
+  grey: 'neutral',
+  gray: 'neutral',
+  thread: 'attention',
+  attention: 'attention',
+  amber: 'attention',
+  yellow: 'attention',
+  orange: 'attention',
+  settled: 'settled',
+  green: 'settled',
+  refused: 'refused',
+  red: 'refused',
+  info: 'info',
+  blue: 'info',
+};
 
 /** The mark of an option from its metadata colour; unknown colours are neutral dots. */
 export function optionMark(color: string | undefined): OptionMark {
   if (color === 'initial') return { tone: 'neutral', shape: 'ring' };
   if (color === 'final') return { tone: 'neutral', shape: 'square' };
-  if (color !== undefined && TONE_NAMES.has(color as OptionMark['tone'])) return { tone: color as OptionMark['tone'], shape: 'dot' };
-  return { tone: 'neutral', shape: 'dot' };
+  return { tone: (color !== undefined ? TONES[color] : undefined) ?? 'neutral', shape: 'dot' };
 }

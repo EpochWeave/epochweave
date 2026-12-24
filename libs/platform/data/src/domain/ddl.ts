@@ -36,10 +36,24 @@ function normalize(t: string): string {
     .replace(/^ARRAY$/, 'text[]');
 }
 
+const ARCHIVED = /__arch(\d+)$/;
+
+/** The archived copies of a table, newest first: "<table>__arch<n>". */
+function archivesOf(table: string, actual: readonly ActualTable[]): ActualTable[] {
+  const base = archiveBase(table);
+  return actual
+    .filter((a) => a.table.startsWith(`${base}__arch`) && ARCHIVED.test(a.table))
+    .sort((a, b) => Number(ARCHIVED.exec(b.table)?.[1]) - Number(ARCHIVED.exec(a.table)?.[1]));
+}
+const archiveBase = (table: string): string => table.slice(0, 52);
+
 /**
  * Plan the DDL that brings a tenant schema from what exists to what the metadata needs. Additive
  * steps run automatically; drops are marked destructive; type changes are blocked (they need a
- * data migration). Pure: reads nothing, runs nothing.
+ * data migration). A module's tables that are no longer wanted (the module was uninstalled) are
+ * archived, not dropped: renamed "<table>__arch<n>", kept with their data, and restored when the
+ * module comes back. The workspace's own objects are dropped, which loses data and needs approval.
+ * Pure: reads nothing, runs nothing.
  */
 export function planDdl(schema: string, desired: readonly TableSpec[], actual: readonly ActualTable[]): DdlPlan {
   const steps: DdlStep[] = [];
@@ -49,8 +63,18 @@ export function planDdl(schema: string, desired: readonly TableSpec[], actual: r
   const ordered = [...desired].sort((a, b) => a.table.localeCompare(b.table));
 
   for (const t of ordered) {
-    const existing = actual.find((a) => a.table === t.table);
+    let existing = actual.find((a) => a.table === t.table);
     const T = `${s}.${q(t.table)}`;
+    const archive = existing ? undefined : archivesOf(t.table, actual)[0];
+    if (archive) {
+      // The module is back: its archived table, with its data, becomes the table again.
+      steps.push({
+        sql: `ALTER TABLE ${s}.${q(archive.table)} RENAME TO ${q(t.table)}`,
+        description: `restore archived ${t.object}`,
+        destructive: false,
+      });
+      existing = { ...archive, table: t.table };
+    }
     if (!existing) {
       steps.push({
         sql: `CREATE TABLE ${T} (
@@ -130,8 +154,21 @@ export function planDdl(schema: string, desired: readonly TableSpec[], actual: r
       }
     }
   }
+  const restored = new Set(
+    ordered.flatMap((t) => (actual.some((a) => a.table === t.table) ? [] : (archivesOf(t.table, actual)[0]?.table ?? []))),
+  );
   for (const a of actual) {
-    if (!wanted.has(a.table)) steps.push({ sql: `DROP TABLE ${s}.${q(a.table)}`, description: `drop table ${a.table}`, destructive: true });
+    if (wanted.has(a.table) || ARCHIVED.test(a.table) || restored.has(a.table)) continue;
+    if (a.table.startsWith('custom__')) {
+      steps.push({ sql: `DROP TABLE ${s}.${q(a.table)}`, description: `drop table ${a.table}`, destructive: true });
+      continue;
+    }
+    const n = Math.max(0, ...archivesOf(a.table, actual).map((x) => Number(ARCHIVED.exec(x.table)?.[1]))) + 1;
+    steps.push({
+      sql: `ALTER TABLE ${s}.${q(a.table)} RENAME TO ${q(`${archiveBase(a.table)}__arch${String(n)}`)}`,
+      description: `archive table ${a.table} with its data`,
+      destructive: false,
+    });
   }
   // Foreign keys need their targets: create tables first, then columns and constraints.
   const rank = (st: DdlStep): number =>

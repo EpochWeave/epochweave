@@ -1,4 +1,12 @@
-import { changeSetInputSchema, modelPropsSchema, type Actor, type ChangeSetInput, type Layer, type LayerEntry } from '@ew/shared/contracts';
+import {
+  changeSetInputSchema,
+  modelPropsSchema,
+  type Actor,
+  type ChangeSetInput,
+  type Layer,
+  type LayerEntry,
+  type ModuleEventContract,
+} from '@ew/shared/contracts';
 import { conflictKey, mergeUpgrade, resolveLayers, type ResolvedComponent } from '@ew/platform/layering';
 import { EngineError, type Engine, type ModelDefinition, type ModelElement } from '@ew/kernel';
 import { DomainError, stableStringify, type Clock } from '@ew/shared/utils';
@@ -31,6 +39,8 @@ export interface ResolvedMetadata {
   readonly modules: readonly PlannedModule[];
   readonly components: readonly ResolvedComponent[];
   readonly tenantEntries: readonly LayerEntry[];
+  /** Events the installed modules publish: what workflows can start from. */
+  readonly events: readonly ModuleEventContract[];
 }
 
 export interface ApplyResult {
@@ -131,6 +141,7 @@ export class ChangePipeline {
       modules: c.modules,
       components: [...c.components.values()],
       tenantEntries: current.tenantEntries,
+      events: (await this.deps.modules.events?.(c.modules))?.publishes ?? [],
     };
   }
 

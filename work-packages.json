@@ -1,6 +1,6 @@
 {
   "$comment": "status: todo | partial | done | deferred. review: none | pending (agent decided under proceed-and-flag, human to confirm) | approved | blocked. Status \"marketplace\": a product module, built as a marketplace package outside this repository (owner decision 2026-12-20); listed for planning only.",
-  "updated": "2026-12-23",
+  "updated": "2026-12-24",
   "packages": [
     {
       "id": "WP-01",
@@ -153,7 +153,7 @@
       "status": "partial",
       "review": "approved",
       "test": "pnpm nx test runtime-module-host sdk runtime-server module-fixture-events",
-      "notes": "Done: manifests, semver install planner, install-time validation, tier rules, dev registry, @ew/sdk/testing, ctx.models; install, upgrade (mergeUpgrade) and uninstall through the change pipeline; module event contracts (ADR 0017: events declared as data, publishEvent steps in a module's own workflows, moduleEvent triggers). The registry holds test fixtures only (fixture-calc, fixture-calc-extension, fixture-wasm, fixture-events). Missing: archive of a module's data on uninstall, packaging and signing (WP-27)."
+      "notes": "Done: manifests, semver install planner, install-time validation, tier rules, dev registry, @ew/sdk/testing, ctx.models; install, upgrade (mergeUpgrade) and uninstall through the change pipeline; module event contracts (ADR 0017: events declared as data, publishEvent steps in a module's own workflows, moduleEvent triggers). The registry holds test fixtures only (fixture-calc, fixture-calc-extension, fixture-wasm, fixture-events). Uninstall archives the module's tables with their data and reinstall restores them. Missing: packaging and signing (WP-27)."
     },
     {
       "id": "WP-17",
@@ -235,6 +235,15 @@
       "review": "none",
       "test": "pnpm nx test web platform-data api",
       "notes": "Spec: docs/specs/views.md (from the reference CRM's public user guide, no source read). UI on shadcn/ui installed by the CLI."
+    },
+    {
+      "id": "WP-24c",
+      "title": "Record layouts, edit mode, navigation and screens: one record frame for every kind of record, editing on the page itself, custom screens, calculated fields",
+      "deps": ["WP-24", "WP-24b", "WP-13", "WP-06"],
+      "status": "done",
+      "review": "pending",
+      "test": "pnpm nx test web platform-commands platform-change-pipeline runtime-flows runtime-server module-fixture-showcase",
+      "notes": "Done 2026-12-24 (ADRs 0018, 0019; spec docs/specs/record-layouts.md). Review pending: calculated fields on the money path, new pipeline component types, and the read-only records.access permission query. Proof: unit and integration tests, a 46-check Chrome walkthrough of the showcase module, the design look check."
     },
     {
       "id": "WP-25",

@@ -11,8 +11,10 @@ export { formatNumber, formatMoney, formatDate, formatDateTime } from './domain/
 
 // shadcn/ui
 export * from './shadcn/alert-dialog';
+export * from './shadcn/avatar';
 export * from './shadcn/badge';
 export * from './shadcn/button';
+export * from './shadcn/button-group';
 export * from './shadcn/checkbox';
 export * from './shadcn/command';
 export * from './shadcn/dialog';
@@ -24,6 +26,7 @@ export * from './shadcn/input-group';
 export * from './shadcn/kbd';
 export * from './shadcn/label';
 export * from './shadcn/popover';
+export * from './shadcn/radio-group';
 export * from './shadcn/scroll-area';
 export * from './shadcn/select';
 export * from './shadcn/separator';

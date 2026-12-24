@@ -1,7 +1,60 @@
 # Progress
 
-Last updated: 2026-12-23. Branch: `build/walking-skeleton`.
+Last updated: 2026-12-24. Branch: `build/walking-skeleton`.
 Status of every package, with notes: [work-packages.json](work-packages.json).
+
+## Latest session (2026-12-24): record layouts, edit mode, screens and the new look
+
+Owner request: implement the approved design (direction A with the owner's changes) end to end,
+with a small test module that has every kind of layout, and test everything, editing included.
+Spec: [docs/specs/record-layouts.md](docs/specs/record-layouts.md); ADRs 0018 (layouts, navigation,
+screens as metadata) and 0019 (calculated fields).
+
+1. **Metadata and commands** (committed earlier this session): `layout`, `navigation` and `screen`
+   component types with pipeline checks; `layouts.save`, `navigation.save`, `screens.save`,
+   `layouts.use` (all need `manageViews`); object `picture` and `layout`; relation `parent`.
+2. **Calculated fields on save** (ADR 0019): calculation models fill named fields on create and
+   update; a parent is recalculated right after one of its lines changes.
+3. **Test module** `modules/fixture-showcase`: people and companies with pictures, a lease with a
+   guarded flow, invoices and quotes sharing one document layout with lines and totals, tickets
+   with a conversation, and a till screen over products and sales.
+4. **Web app**: the epochweave.com palette (amber, ink, night rail); list page with views, search,
+   filters, sort and display above the table, create and preview drawers at full height on the
+   right; one record frame for every kind of record (stage list in the field panel, inline
+   editing, editable title, avatar only for people and companies, icon action group, blocks:
+   highlights, linked records, lines, document, conversation, history, runs); edit mode on the
+   page itself for layouts (drag or keyboard to reorder, hide, rename, add sections, tabs and
+   blocks; saving changes every record using the layout) and for the sidebar (folders, links,
+   hide, rename); the till screen; home as one ledger in sidebar order; new sign-in; a proper
+   not-found and error page; touch and narrow-screen fixes.
+5. **Matched to the design canvas** (owner's check): every screen the canvas covers was compared
+   with its board and brought to it: the type scale (13/14/15/20/24) on a 16px rem, soft status
+   pills with dots, avatar tints, amber focus, the segmented Table/Board switch, the list's tabs,
+   toolbar and 45px rows with the open row marked in amber, 520px drawers (preview with Edit and
+   Open full page, create with paired short fields and choice buttons), the record header and
+   two-column blocks, a left-aligned invoice document, the full-screen till with its night bar, and
+   one edit mode that edits the page layout and the sidebar together.
+6. **Fixed on the way**: `asText` looped forever on numbers (any number shown as text crashed the
+   page); the rail lost its colours because the tooltip trigger joins class names; new layout and
+   sidebar elements landed first instead of last when positions had gaps; a document wider than a
+   320px screen; the board's move menu and the line edit button were invisible on touch screens.
+7. **Proof**: unit tests (web 46, layout/navigation domain 18, commands, pipeline checks, calculated
+   fields, showcase integration on real Postgres and OpenFGA); a Chrome walkthrough of 48 checks
+   (views, filters, sort, board drag, create and preview drawers, inline edits, guards, lines and
+   totals, conversation, layout edit/cancel/save shared by two objects, keyboard reordering, sidebar
+   folders, a hand-made object's generated layout, a view-only member, the till, phone widths);
+   the design skill's look check with no fixes left (review notes only). All gates green.
+
+### Needs human approval
+
+These touch areas AGENTS.md reserves for the owner (money, permissions, the change pipeline):
+
+- **Calculated fields on the money path** (ADR 0019, `runtime-flows` record rules and the parent
+  recalculation in `runtime-server`): totals and line amounts are now computed on save.
+- **Change pipeline and layering**: new structural component types and their checks
+  (`platform-change-pipeline`, `platform-layering`).
+- **Permissions (read only)**: new command `records.access` answers whether the person may change
+  or delete one record, using the existing checks; it changes no rule and grants nothing.
 
 ## Latest session (2026-12-20): the logic engine
 
@@ -102,6 +155,36 @@ CI runs a Postgres service for the integration tests.
   the scenario runner from its records; the pipeline checks the nested input. Prompt 2026-12-24.3;
   the editor offers two-link fields. The API test refuses a lease whose renter's guarantor is
   blacklisted.
+- New arrangement (2026-12-24): lists open a record in a side panel beside them (change it
+  without losing your place, "Open page" for more; the URL keeps it); record pages lead with the
+  record's name and a stage path across the page (passed stages ticked, moves beside it, blocked
+  moves say why), then tabs for details, linked records (every record of another object that links
+  here) and history; home greets you and shows records with counts, what waits on you and recent
+  runs; the sidebar has a workspace menu (settings, light, dark or device theme, sign out), a quick
+  create button, record counts and an inbox badge; settings use a side menu; tables show choices
+  as pills and linked records as chips; list titles show their count.
+- New design (2026-12-24): components reinstalled by the shadcn CLI in the Nova style (bordered,
+  transparent inputs that sit on the page, 32 px controls, 8 px radius); a new palette (neutral
+  surfaces, ink primary buttons, one cobalt accent for focus, selection and flows); 14 px type on
+  each platform's interface font; a flush sidebar instead of a sheet over a tinted ground; lighter
+  tables without vertical rules; record pages as a document with a properties card, a save bar
+  when something changed, and stages and history beside it; home tiles with record counts. Fixed
+  selects that showed empty (a time zone outside the browser's list, "none" choices).
+- Module uninstall keeps data (WP-16, 2026-12-24): a module's tables are archived when it is
+  uninstalled (renamed "<table>__arch<n>", data kept, no approval asked) and restored when it is
+  installed again; the workspace's own objects are still dropped with approval. Tested end to end
+  in `runtime-server` (module-events.test.ts).
+- Workflow editor in the web app (2026-12-24): Builder > Workflows lists them; a workflow opens on
+  a canvas (trigger, then steps top to bottom, a + between any two) with the selected card's
+  settings beside it. Forms for record create, update and stage moves, approvals, waits, email
+  and web API calls; "Insert data" adds the trigger's or an earlier step's data as a formula; other
+  steps (branches, repeats, forms, code, module steps) and the whole workflow can be edited as
+  JSON. Changes stay a draft in the browser until Publish (a checked metadata change). The panel
+  shows runs (a chosen run marks each step on the canvas; running ones can be cancelled), versions
+  from the metadata history (restore into the draft), a webhook's address and secret, and Test run
+  for hand-run workflows. Records offer their hand-run workflows in the record menu. Metadata now
+  returns the installed modules' events, which the trigger form offers. Walked through in Chrome:
+  a lease created a "Welcome pack for 4B" task through a workflow built on the canvas.
 - Dates against date-times in rules (2026-12-24): a date-time compared with a date is compared by
   its calendar day in the workspace's time zone. The compiler adds a day input (`days` on the
   model); the platform fills it from the workspace setting, the scenario runner from its time zone.
@@ -247,11 +330,11 @@ CI runs a Postgres service for the integration tests.
 ## Next (in order)
 
 1. Composer follow-ups: scenario editing in the UI, workflows in
-   tests (needs sandbox workspaces, WP-06), AI chat and agents on the same gateway. Web app follow-ups: flow, workflow and model editors,
-   calendar view, OR filter groups, favourites, record page layouts, http-only cookie sessions
+   tests (needs sandbox workspaces, WP-06), AI chat and agents on the same gateway. Web app follow-ups: flow and model editors, editing steps inside branches on the canvas,
+   calendar view, OR filter groups, favourites, a phone layout of list rows as cards, layout
+   editing of the create drawer, http-only cookie sessions
    (ADR 0015).
-2. WP-16: persisted install history and archive on uninstall, signed registry packages (WP-27);
-   a workflow editor in the web app that offers module events.
+2. Signed registry packages and marketplace publishing (WP-27); reporting (WP-28).
 3. Access follow-ups: teams commands, field-level permissions, share cleanup when a person leaves,
    refresh starter-role grants when capabilities are added.
 4. Rate limits backed by Valkey when the API runs in more than one process.

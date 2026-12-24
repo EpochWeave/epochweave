@@ -1,61 +1,127 @@
 /**
- * EpochWeave design tokens: "ledger and loom". Records are kept like a ledger (ruled lines, ink,
- * tabular figures); the one accent is an indigo thread, used for status flows, focus and the
- * primary action. One source: CSS variables (tokens.css) and Tailwind's theme are written from it.
+ * EpochWeave design tokens, from the brand of epochweave.com: slate ink for the main action, a
+ * night-blue rail, the amber of the mark for the next move and for focus, and muted signal colours
+ * for outcomes. One source: CSS variables (tokens.css) and Tailwind's theme come from it.
  */
 export const palette = {
-  // ground: behind the work, around the rail. paper and surface: the sheet the work sits on.
+  // ground: the app frame. paper: where the work is. surface: cards and overlays. night: the rail.
+  // brand: the amber of the EpochWeave mark, for the one next move on a screen.
   light: {
-    ground: '#E7EBF1',
-    paper: '#FDFDFE',
+    ground: '#F1F3F5',
+    paper: '#FFFFFF',
     surface: '#FFFFFF',
-    sunken: '#F3F5F9',
-    ink: '#1A2233',
-    inkMuted: '#556074',
-    inkFaint: '#8A93A3',
-    rule: '#E3E7EE',
-    ruleStrong: '#C9D0DB',
-    thread: '#3446AE',
+    sunken: '#F6F7F9',
+    ink: '#1B252F',
+    inkMuted: '#5B6573',
+    inkFaint: '#66707D',
+    rule: '#E3E6EA',
+    ruleStrong: '#CDD2D9',
+    primary: '#1B252F',
+    primaryInk: '#FFFFFF',
+    thread: '#A16207',
     threadInk: '#FFFFFF',
-    threadSoft: '#EAEDFB',
-    settled: '#226640',
-    settledSoft: '#E2F2E8',
-    attention: '#82540F',
-    attentionSoft: '#FBF0DC',
-    refused: '#B4232C',
-    refusedSoft: '#FBE5E6',
+    threadSoft: '#FEF6E0',
+    settled: '#166534',
+    settledSoft: '#E6F4EC',
+    attention: '#7A5306',
+    attentionSoft: '#FEF6E0',
+    refused: '#B91C1C',
+    refusedSoft: '#FDECEC',
+    brand: '#FBBF24',
+    brandInk: '#151D2A',
+    brandSoft: '#FEF0C3',
+    night: '#151D2A',
+    nightRaised: '#2A3445',
+    nightInk: '#E6E9EE',
+    nightMuted: '#8A96A8',
+    info: '#1D4ED8',
+    infoSoft: '#E8EFFD',
+    neutralInk: '#444D5A',
+    neutralSoft: '#F1F3F5',
+    dotSettled: '#16A34A',
+    dotAttention: '#F59E0B',
+    dotRefused: '#DC2626',
+    dotInfo: '#2563EB',
+    dotNeutral: '#8A96A8',
+    tintBlue: '#DBE4F3',
+    tintBlueInk: '#2A4A85',
+    tintClay: '#F3E3D6',
+    tintClayInk: '#8A4A1C',
+    tintGreen: '#E2EFE0',
+    tintGreenInk: '#355E2C',
+    tintPurple: '#E6E0F3',
+    tintPurpleInk: '#4B3A85',
+    tintAmber: '#FEF0C3',
+    tintAmberInk: '#7A5306',
+    rowOpen: '#FFFBEF',
+    headBand: '#FAFBFC',
+    hairline: '#ECEEF1',
   },
   dark: {
-    ground: '#0A0D13',
-    paper: '#121823',
-    surface: '#161D29',
-    sunken: '#0F141D',
-    ink: '#E6EAF1',
-    inkMuted: '#A3ACBB',
-    inkFaint: '#6C7686',
-    rule: '#242C39',
-    ruleStrong: '#364050',
-    thread: '#9AABF2',
-    threadInk: '#0A0D13',
-    threadSoft: '#1F2849',
-    settled: '#6CC392',
-    settledSoft: '#14301F',
-    attention: '#E2B260',
-    attentionSoft: '#33260F',
-    refused: '#F07A80',
-    refusedSoft: '#3A171A',
+    ground: '#0F141C',
+    paper: '#161D29',
+    surface: '#1B2330',
+    sunken: '#202A38',
+    ink: '#E8ECF1',
+    inkMuted: '#A3ADBA',
+    inkFaint: '#7D8896',
+    rule: '#283243',
+    ruleStrong: '#344055',
+    primary: '#E8ECF1',
+    primaryInk: '#161D29',
+    thread: '#FBBF24',
+    threadInk: '#151D2A',
+    threadSoft: '#3A2E0F',
+    settled: '#4ADE80',
+    settledSoft: '#12301F',
+    attention: '#F59E0B',
+    attentionSoft: '#33260C',
+    refused: '#F87171',
+    refusedSoft: '#3A1717',
+    brand: '#FBBF24',
+    brandInk: '#151D2A',
+    brandSoft: '#3A2E0F',
+    night: '#0B1017',
+    nightRaised: '#1F2937',
+    nightInk: '#E6E9EE',
+    nightMuted: '#8A96A8',
+    info: '#93B4F8',
+    infoSoft: '#172440',
+    neutralInk: '#C4CAD3',
+    neutralSoft: '#253041',
+    dotSettled: '#4ADE80',
+    dotAttention: '#FBBF24',
+    dotRefused: '#F87171',
+    dotInfo: '#60A5FA',
+    dotNeutral: '#8A96A8',
+    tintBlue: '#1E2C45',
+    tintBlueInk: '#A9C0EC',
+    tintClay: '#3A2618',
+    tintClayInk: '#E9B48C',
+    tintGreen: '#1C3020',
+    tintGreenInk: '#A7D49B',
+    tintPurple: '#2B2340',
+    tintPurpleInk: '#C4B5F0',
+    tintAmber: '#3A2E0F',
+    tintAmberInk: '#FBD27A',
+    rowOpen: '#2A2410',
+    headBand: '#1A2230',
+    hairline: '#243042',
   },
 } as const;
 
 export type ColorToken = keyof (typeof palette)['light'];
 
-/** Type: the system UI face, tabular figures for numbers. Scale from 13 px body (dense work). */
+/**
+ * Type: each platform's own interface face (SF Pro, Segoe UI Variable, Roboto), tabular figures
+ * for numbers. 14 px body. No web font: the licence allowlist holds no font licence.
+ */
 export const type = {
-  family: 'ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif',
+  family: 'ui-sans-serif, system-ui, -apple-system, "Segoe UI Variable Text", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif',
   mono: 'ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, monospace',
-  size: { xs: '11.5px', sm: '12.5px', base: '13.5px', md: '15px', lg: '18px', xl: '23px', xxl: '30px' },
+  size: { xs: '13px', sm: '14px', base: '14px', md: '15px', lg: '20px', xl: '22px', xxl: '24px' },
   leading: { tight: '1.2', snug: '1.35', normal: '1.5' },
-  weight: { regular: '400', medium: '520', strong: '640' },
+  weight: { regular: '400', medium: '500', strong: '600' },
 } as const;
 
 /** Spacing in a 4 px grid; rows of ledger tables are 36 px. */
@@ -73,13 +139,13 @@ export const space = {
   16: '64px',
 } as const;
 
-/** A small radius for controls, a softer one for the sheet; tables stay square, like a ledger page. */
-export const radius = { control: '4px', overlay: '6px', sheet: '10px', none: '0' } as const;
+/** Rounded controls (8 px), softer cards (12 px); tables stay square. */
+export const radius = { control: '9px', overlay: '10px', sheet: '16px', none: '0' } as const;
 
-/** Only overlays float. */
+/** Cards lift a hair; only overlays float. */
 export const shadow = {
-  sheet: '0 1px 2px rgb(26 34 51 / 0.06), 0 0 0 1px rgb(26 34 51 / 0.04)',
-  overlay: '0 8px 28px -6px rgb(17 24 39 / 0.22), 0 2px 6px -2px rgb(17 24 39 / 0.12)',
+  sheet: '0 1px 2px rgb(21 29 42 / 0.06)',
+  overlay: '0 16px 40px -8px rgb(21 29 42 / 0.22), 0 2px 6px -2px rgb(21 29 42 / 0.08)',
 } as const;
 
 /** Motion answers actions only: opening, closing, a status moving. */
@@ -105,16 +171,16 @@ export const SEMANTIC = {
   'card-foreground': 'ink',
   popover: 'surface',
   'popover-foreground': 'ink',
-  primary: 'thread',
-  'primary-foreground': 'threadInk',
+  primary: 'primary',
+  'primary-foreground': 'primaryInk',
   secondary: 'sunken',
   'secondary-foreground': 'ink',
   muted: 'sunken',
   'muted-foreground': 'inkMuted',
-  accent: 'threadSoft',
+  accent: 'sunken',
   'accent-foreground': 'ink',
   destructive: 'refused',
   border: 'rule',
   input: 'ruleStrong',
-  ring: 'thread',
+  ring: 'brand',
 } as const satisfies Record<string, ColorToken>;

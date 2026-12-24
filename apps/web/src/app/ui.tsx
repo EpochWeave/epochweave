@@ -1,5 +1,4 @@
 import { Spinner } from '@ew/ui/components';
-import type { LucideIcon } from 'lucide-react';
 import type { ReactElement, ReactNode } from 'react';
 import { describeError } from '../api/client';
 
@@ -8,30 +7,23 @@ export function PageHeader({
   title,
   description,
   actions,
-  icon: Icon,
   context,
 }: {
   title: ReactNode;
   description?: ReactNode;
   actions?: ReactNode;
-  /** A one-colour icon for what the page holds. */
-  icon?: LucideIcon;
   /** Where the page sits, such as the object a record belongs to. */
   context?: ReactNode;
 }): ReactElement {
+  // The same shape as the list and record pages: where it sits, a large title, its actions on the right.
   return (
-    <header className="flex shrink-0 flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-rule px-5 py-3">
-      <div className="flex min-w-0 items-center gap-3">
-        {Icon !== undefined ? (
-          <span aria-hidden className="grid size-8 shrink-0 place-items-center rounded-control bg-thread-soft text-thread">
-            <Icon className="size-4" strokeWidth={1.75} />
-          </span>
-        ) : null}
-        <div className="min-w-0">
-          {context !== undefined ? <p className="truncate text-xs text-ink-muted">{context}</p> : null}
-          <h1 className="truncate text-lg font-semibold leading-tight text-ink">{title}</h1>
-          {description !== undefined ? <p className="truncate text-sm text-ink-muted">{description}</p> : null}
-        </div>
+    <header className="flex shrink-0 flex-wrap items-end justify-between gap-x-4 gap-y-2 px-6 pb-3 pt-5">
+      <div className="flex min-w-0 flex-col gap-0.5">
+        {context !== undefined ? <p className="truncate text-sm text-ink-muted">{context}</p> : null}
+        <h1 className="flex min-w-0 items-center gap-2 text-2xl font-semibold tracking-tight text-ink">
+          <span className="truncate">{title}</span>
+        </h1>
+        {description !== undefined ? <p className="max-w-[70ch] pt-0.5 text-sm text-ink-muted">{description}</p> : null}
       </div>
       {actions !== undefined ? <div className="flex items-center gap-2">{actions}</div> : null}
     </header>
@@ -40,7 +32,7 @@ export function PageHeader({
 
 export function ErrorNote({ error }: { error: unknown }): ReactElement {
   return (
-    <p role="alert" className="border-l-2 border-refused bg-refused-soft px-3 py-2 text-refused">
+    <p role="alert" className="rounded-control border border-refused/20 bg-refused-soft px-3 py-2 text-sm text-refused">
       {describeError(error)}
     </p>
   );

@@ -22,6 +22,7 @@ import {
   workspaceCommands,
   connectionCommands,
   viewCommands,
+  layoutCommands,
   aiCommands,
   type AnyCommand,
   type CommandContext,
@@ -43,14 +44,14 @@ import { resolveLayers } from '@ew/platform/layering';
 import { PLATFORM_MIGRATIONS, TenantDatabase, WorkspaceSettingsStore } from '@ew/platform/tenancy';
 import type { SecretBox } from '@ew/platform/secrets';
 import { CONNECTIONS_MIGRATIONS, Connections, type HttpCall } from '@ew/platform/connections';
-import { RecordRules, ScenarioRunner, dayIn, type LinkedRecords } from '@ew/runtime/flows';
+import { RecordRules, ScenarioRunner, dayIn, sameValue, type LinkedRecords } from '@ew/runtime/flows';
 import { AI_MIGRATIONS, AiGateway, AiStore, type DirectModel } from '@ew/platform/ai-gateway';
 import { WORKFLOW_MIGRATIONS, WorkflowEngine, WorkflowTriggers } from '@ew/runtime/workflows';
 import { DirectoryModuleSource, registryModuleLayers } from '@ew/runtime/module-host';
 import { CodeRunner, PluginHost } from '@ew/runtime/wasm-host';
 import { ExtensionRunner, extensionsOf, type ExtensionDeps, type InstalledExtension } from './extensions';
 import { createNodeEngine, type Engine } from '@ew/kernel';
-import { systemClock, type Clock } from '@ew/shared/utils';
+import { DomainError, systemClock, type Clock } from '@ew/shared/utils';
 
 export interface WorkspaceView {
   readonly version: number;
@@ -311,15 +312,43 @@ export async function createPlatform(params: PlatformParams): Promise<Platform> 
       const merged = await extensions.prepare(ctx, m.object.key, 'update', { ...current.values, ...changes }, current.values);
       const next: Record<string, unknown> = { ...changes };
       for (const [k, v] of Object.entries(merged)) if (JSON.stringify(v) !== JSON.stringify(current.values[k])) next[k] = v;
-      (await rulesOf(ctx.tenantId)).checkUpdate(
+      const saved = (await rulesOf(ctx.tenantId)).checkUpdate(
         m.object.key,
         m.fields,
         current.values,
         next,
         await linkedFor(ctx, m, { ...current.values, ...next }, current.id),
       );
-      await extensions.validate(ctx, m.object.key, 'update', { ...current.values, ...next }, current.values);
-      return next;
+      await extensions.validate(ctx, m.object.key, 'update', { ...current.values, ...saved }, current.values);
+      return saved;
+    },
+    // A line of a document changed: recalculate the document it belongs to (ADR 0019). Runs after the
+    // line is saved, so the document's aggregates see it; retried when someone saves the document meanwhile.
+    afterChange: async (ctx, m, values, before) => {
+      const view = await workspace(ctx.tenantId);
+      for (const f of m.fields) {
+        if (f.type !== 'relation' || f.parent !== true || f.target === undefined) continue;
+        const pm = view.models.get(f.target);
+        if (!pm || view.rules.calculatedFields(pm.object.key, pm.fields).length === 0) continue;
+        const ids = new Set([values?.[f.key], before?.[f.key]].filter((x): x is string => typeof x === 'string'));
+        for (const id of ids) {
+          for (let attempt = 0; attempt < 3; attempt++) {
+            const r = await repo.get({ tenantId: ctx.tenantId, actor: ctx.actor }, pm, id);
+            if (!r) break;
+            const next = view.rules.calculate(pm.object.key, pm.fields, r.values, await linkedFor(ctx, pm, r.values, r.id));
+            const changes: Record<string, unknown> = {};
+            for (const k of view.rules.calculatedFields(pm.object.key, pm.fields))
+              if (!sameValue(next[k], r.values[k])) changes[k] = next[k];
+            if (Object.keys(changes).length === 0) break;
+            try {
+              await repo.update({ tenantId: ctx.tenantId, actor: ctx.actor }, pm, r.id, r.version, changes);
+              break;
+            } catch (e) {
+              if (!(e instanceof DomainError && e.code === 'VERSION_CONFLICT') || attempt === 2) throw e;
+            }
+          }
+        }
+      }
     },
     options: async (ctx, m, r) =>
       (await rulesOf(ctx.tenantId)).options(
@@ -389,6 +418,7 @@ export async function createPlatform(params: PlatformParams): Promise<Platform> 
     ...recordCommands({ repo, models: async (tenantId) => (await workspace(tenantId)).models, rules: rulesPort }),
     ...metadataCommands({ pipeline }),
     ...viewCommands({ pipeline, personal: new PersonalViews(db, clock) }),
+    ...layoutCommands({ pipeline }),
     ...roleCommands({ roles: access }),
     ...memberCommands({ members: identity, roles: access }),
     ...agentCommands({ agents: identity, roles: access }),

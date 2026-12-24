@@ -1,11 +1,31 @@
-import { Button, type CommandMenuItem, CommandMenu, Kbd, SimpleDialog, useCommandShortcut } from '@ew/ui/components';
+import {
+  ActionMenu,
+  Button,
+  type CommandMenuItem,
+  CommandMenu,
+  Hint,
+  Sheet,
+  SheetContent,
+  SheetHeader,
+  SheetTitle,
+  cn,
+  useCommandShortcut,
+} from '@ew/ui/components';
 import { useQuery } from '@tanstack/react-query';
-import { Inbox, Menu as MenuIcon, Search, Settings, Shapes, Sparkles, Table2, Workflow, type LucideIcon } from 'lucide-react';
-import { useMemo, useState, type ReactElement } from 'react';
-import { NavLink, Navigate, Outlet, useLocation, useNavigate, useParams } from 'react-router';
+import { Menu as MenuIcon, Search, Shapes, Sparkles, ArrowRight, type LucideIcon } from 'lucide-react';
+import { useCallback, useMemo, useState, type ReactElement } from 'react';
+import { Link, NavLink, Navigate, Outlet, useLocation, useNavigate, useParams } from 'react-router';
 import { useSession } from '../app/session';
+import { applyTheme, readTheme, type Theme } from '../app/theme';
 import { ErrorNote, Loading } from '../app/ui';
-import { WorkspaceProvider, useWorkspace } from '../app/workspace';
+import { EditBar } from '../app/edit-bar';
+import { EditModeProvider, useEditMode } from '../app/edit-mode';
+import { WorkspaceProvider, useRead, useWorkspace } from '../app/workspace';
+import { initials } from '../domain/layout';
+import { navigationElements, type NavEntry } from '../domain/navigation';
+import { IconByName } from '../app/icons';
+import { Mark } from '../app/mark';
+import { NavEditor, NavList, RailEntries, useNavEntries } from './nav';
 
 /** "/" goes to your first workspace. */
 export function Home(): ReactElement {
@@ -55,216 +75,429 @@ export function WorkspaceShell(): ReactElement {
   );
 }
 
-interface NavItem {
-  readonly to: string;
-  readonly label: string;
-  readonly icon: LucideIcon;
-}
-
-function useNav(): { group: string; items: NavItem[] }[] {
-  const { id, meta, can } = useWorkspace();
-  const base = `/w/${id}`;
-  return [
-    { group: 'Records', items: meta.objects().map((o) => ({ to: `${base}/o/${o.props.key}`, label: o.props.labelPlural, icon: Table2 })) },
-    {
-      group: 'Work',
-      items: [
-        { to: `${base}/inbox`, label: 'Inbox', icon: Inbox },
-        { to: `${base}/runs`, label: 'Workflow runs', icon: Workflow },
-      ],
-    },
-    {
-      group: 'Workspace',
-      items: [
-        ...(can('manageMetadata')
+/** The workspace's tile, opening its menu: settings, the sidebar, the look, signing out. */
+function WorkspaceMenu({ name, onSignOut, onFind }: { name: string; onSignOut: () => void; onFind: () => void }): ReactElement {
+  const { id, can, meta } = useWorkspace();
+  const edit = useEditMode();
+  const navigate = useNavigate();
+  const [theme, setTheme] = useState<Theme>(readTheme);
+  const { api } = useSession();
+  const me = useQuery({ queryKey: ['me'], queryFn: () => api.me() });
+  const person = me.data?.user.displayName ?? name;
+  const pick = (t: Theme): void => {
+    applyTheme(t);
+    setTheme(t);
+  };
+  return (
+    <ActionMenu
+      label="Workspace menu"
+      align="start"
+      trigger={
+        <button
+          type="button"
+          aria-label={`${name}: workspace menu`}
+          className="grid size-8 place-items-center rounded-full bg-night-raised text-xs font-semibold text-night-ink ring-brand/60 hover:ring-2"
+        >
+          {initials(person) || 'W'}
+        </button>
+      }
+      items={[
+        { label: `${person}, ${name}`, disabled: true, onSelect: () => undefined },
+        { label: 'Find (Ctrl K)', separated: true, onSelect: onFind },
+        ...(can('manageMetadata') ? [{ label: 'Builder', onSelect: () => void navigate(`/w/${id}/builder`) }] : []),
+        { label: 'Settings', onSelect: () => void navigate(`/w/${id}/settings`) },
+        ...(can('manageViews')
           ? [
-              { to: `${base}/builder`, label: 'Builder', icon: Shapes },
-              { to: `${base}/compose`, label: 'Build with AI', icon: Sparkles },
+              {
+                label: 'Edit sidebar',
+                onSelect: () => {
+                  edit.start({ kind: 'navigation', elements: navigationElements(meta) });
+                },
+              },
             ]
           : []),
-        { to: `${base}/settings`, label: 'Settings', icon: Settings },
-      ],
-    },
-  ];
-}
-
-/** The first letter of the workspace's name, for its tile. */
-function initial(name: string): string {
-  return (name.trim()[0] ?? 'W').toUpperCase();
+        {
+          label: `Light${theme === 'light' ? ' ✓' : ''}`,
+          separated: true,
+          onSelect: () => {
+            pick('light');
+          },
+        },
+        {
+          label: `Dark${theme === 'dark' ? ' ✓' : ''}`,
+          onSelect: () => {
+            pick('dark');
+          },
+        },
+        {
+          label: `Same as the device${theme === 'system' ? ' ✓' : ''}`,
+          onSelect: () => {
+            pick('system');
+          },
+        },
+        { label: 'Sign out', separated: true, onSelect: onSignOut },
+      ]}
+    />
+  );
 }
 
 function Frame(): ReactElement {
-  const { id, meta, settings, access } = useWorkspace();
+  return (
+    <EditModeProvider>
+      <FrameInside />
+    </EditModeProvider>
+  );
+}
+
+function FrameInside(): ReactElement {
+  const { id, meta, settings, access, can } = useWorkspace();
   const { end } = useSession();
+  const edit = useEditMode();
   const navigate = useNavigate();
-  const nav = useNav();
+  const entries = useNavEntries();
   const [finding, setFinding] = useState(false);
   const [menu, setMenu] = useState(false);
   useCommandShortcut(setFinding);
+  const base = `/w/${id}`;
+  const creatable = meta.objects().filter((o) => access.canCreate.includes(o.props.key));
+  const signOut = useCallback((): void => void end().then(() => navigate('/sign-in')), [end, navigate]);
   const commands = useMemo<CommandMenuItem[]>(() => {
-    const go = nav.flatMap((g) =>
-      g.items.map((i) => ({ id: `go:${i.to}`, label: i.label, group: 'Go to', run: () => void navigate(i.to) })),
+    const flat = entries.flatMap((e) => (e.kind === 'folder' ? e.children : [e])).filter((e) => e.to !== undefined && e.external !== true);
+    const go = flat.map((e) => ({ id: `go:${e.id}`, label: e.label, group: 'Go to', run: () => void navigate(`${base}${e.to ?? ''}`) }));
+    const fixed = [
+      ...(can('manageMetadata')
+        ? [
+            { id: 'go:builder', label: 'Builder', group: 'Go to', run: () => void navigate(`${base}/builder`) },
+            { id: 'go:compose', label: 'Build with AI', group: 'Go to', run: () => void navigate(`${base}/compose`) },
+          ]
+        : []),
+      { id: 'go:settings', label: 'Settings', group: 'Go to', run: () => void navigate(`${base}/settings`) },
+    ];
+    const create = creatable.map((o) => ({
+      id: `new:${o.props.key}`,
+      label: `New ${o.props.labelSingular.toLowerCase()}`,
+      group: 'Create',
+      keywords: ['add', 'create'],
+      run: () => void navigate(`${base}/o/${o.props.key}?new=1`),
+    }));
+    const editing = can('manageViews')
+      ? [
+          {
+            id: 'edit:sidebar',
+            label: 'Edit sidebar',
+            group: 'Edit',
+            keywords: ['navigation', 'menu', 'order'],
+            run: () => {
+              edit.start({ kind: 'navigation', elements: navigationElements(meta) });
+            },
+          },
+        ]
+      : [];
+    const account = [{ id: 'sign-out', label: 'Sign out', group: 'Account', run: signOut }];
+    return [...go, ...fixed, ...create, ...editing, ...account];
+  }, [entries, creatable, base, navigate, can, edit, meta, signOut]);
+
+  // The tooltip trigger joins class names, so the active look is worked out here, not by NavLink.
+  const loc = useLocation();
+  const at = (path: string): boolean => loc.pathname.startsWith(`${base}${path}`);
+  const railButton =
+    'grid size-10 place-items-center rounded-[11px] text-night-muted transition-colors hover:bg-night-raised hover:text-white';
+  // A custom screen (a till) fills the window with its own bar; the app's frame steps aside.
+  if (loc.pathname.startsWith(`${base}/s/`))
+    return (
+      <div className="flex h-dvh flex-col bg-ground text-ink">
+        <Outlet />
+        <CommandMenu open={finding} onOpenChange={setFinding} commands={commands} />
+      </div>
     );
-    const create = meta
-      .objects()
-      .filter((o) => access.canCreate.includes(o.props.key))
-      .map((o) => ({
-        id: `new:${o.props.key}`,
-        label: `New ${o.props.labelSingular.toLowerCase()}`,
-        group: 'Create',
-        keywords: ['add', 'create'],
-        run: () => void navigate(`/w/${id}/o/${o.props.key}?new=1`),
-      }));
-    const account = [{ id: 'sign-out', label: 'Sign out', group: 'Account', run: () => void end().then(() => navigate('/sign-in')) }];
-    return [...go, ...create, ...account];
-  }, [nav, meta, access, id, navigate, end]);
-
-  const links = (onPick?: () => void): ReactElement => (
-    <nav aria-label="Workspace" className="flex flex-col gap-4">
-      {nav.map((g) =>
-        g.items.length === 0 ? null : (
-          <div key={g.group}>
-            <p className="px-2 pb-1 text-xs font-medium text-ink-faint">{g.group}</p>
-            <ul className="flex flex-col gap-px">
-              {g.items.map((i) => (
-                <li key={i.to}>
-                  <NavLink
-                    to={i.to}
-                    {...(onPick !== undefined ? { onClick: onPick } : {})}
-                    className={({ isActive }) =>
-                      `flex h-8 items-center gap-2.5 rounded-control px-2 transition-colors ${isActive ? 'bg-surface font-medium text-ink shadow-sheet [&>svg]:text-thread' : 'text-ink-muted hover:bg-surface/60 hover:text-ink'}`
-                    }
-                  >
-                    <i.icon aria-hidden className="size-4 shrink-0" strokeWidth={1.75} />
-                    <span className="truncate">{i.label}</span>
-                  </NavLink>
-                </li>
-              ))}
-            </ul>
-          </div>
-        ),
-      )}
-    </nav>
-  );
-
   return (
-    <div className="flex h-dvh bg-ground text-ink md:p-2 md:pl-0">
-      <aside className="hidden w-60 shrink-0 flex-col gap-4 overflow-y-auto px-3 py-2 md:flex">
-        <div className="flex items-center gap-2.5 px-1 py-1.5">
-          <span
-            aria-hidden
-            className="grid size-7 shrink-0 place-items-center rounded-control bg-thread text-sm font-semibold text-thread-ink"
+    <div className="flex h-dvh flex-col bg-ground text-ink">
+      <EditBar />
+      <div className="flex min-h-0 flex-1">
+        {edit.target !== undefined ? (
+          <aside className="hidden shrink-0 md:block">
+            <NavEditor />
+          </aside>
+        ) : (
+          <aside className="hidden w-16 shrink-0 flex-col items-center gap-1.5 overflow-y-auto bg-night py-3.5 md:flex">
+            <NavLink to={base} aria-label={`${settings.name} home`} className="mb-4 grid size-10 place-items-center">
+              <Mark className="size-[30px]" />
+            </NavLink>
+            <RailEntries base={base} />
+            <span className="flex-1" />
+            {can('manageMetadata') ? (
+              <>
+                <Hint content="Build with AI" side="right">
+                  <Link
+                    to={`${base}/compose`}
+                    aria-label="Build with AI"
+                    className={cn(railButton, at('/compose') ? 'bg-brand text-brand-ink' : 'text-brand')}
+                  >
+                    <Sparkles aria-hidden className="size-[1.15rem]" strokeWidth={1.8} />
+                  </Link>
+                </Hint>
+              </>
+            ) : null}
+            <div className="mt-1.5">
+              <WorkspaceMenu
+                name={settings.name}
+                onSignOut={signOut}
+                onFind={() => {
+                  setFinding(true);
+                }}
+              />
+            </div>
+          </aside>
+        )}
+        <div className="flex min-w-0 flex-1 flex-col overflow-hidden md:p-3">
+          <div className="flex h-12 shrink-0 items-center gap-2 border-b border-rule bg-paper px-3 md:hidden">
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label="Open navigation"
+              onClick={() => {
+                setMenu(true);
+              }}
+            >
+              <MenuIcon aria-hidden />
+            </Button>
+            <Mark className="size-6" />
+            <p className="flex-1 truncate font-semibold">{settings.name}</p>
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label="Find"
+              onClick={() => {
+                setFinding(true);
+              }}
+            >
+              <Search aria-hidden />
+            </Button>
+          </div>
+          <main
+            className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto bg-paper md:rounded-sheet md:shadow-sheet"
+            data-metadata-version={meta.version}
           >
-            {initial(settings.name)}
-          </span>
-          <p className="truncate font-semibold text-ink">{settings.name}</p>
+            <Outlet />
+          </main>
         </div>
-        <button
-          type="button"
-          onClick={() => {
-            setFinding(true);
-          }}
-          className="flex h-8 items-center gap-2 rounded-control bg-surface/70 px-2 text-ink-muted shadow-sheet hover:bg-surface hover:text-ink"
-        >
-          <Search className="size-4" aria-hidden strokeWidth={1.75} />
-          <span className="flex-1 text-left">Find</span>
-          <Kbd>Ctrl K</Kbd>
-        </button>
-        {links()}
-      </aside>
-      <div className="flex min-w-0 flex-1 flex-col overflow-hidden bg-paper md:rounded-sheet md:shadow-sheet">
-        <div className="flex h-12 shrink-0 items-center gap-2 border-b border-rule px-3 md:hidden">
-          <Button
-            variant="ghost"
-            size="icon"
-            aria-label="Open navigation"
-            onClick={() => {
-              setMenu(true);
-            }}
-          >
-            <MenuIcon aria-hidden />
-          </Button>
-          <p className="flex-1 truncate font-semibold">{settings.name}</p>
-          <Button
-            variant="ghost"
-            size="icon"
-            aria-label="Find"
-            onClick={() => {
-              setFinding(true);
-            }}
-          >
-            <Search aria-hidden />
-          </Button>
-        </div>
-        <main className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto" data-metadata-version={meta.version}>
-          <Outlet />
-        </main>
       </div>
       <CommandMenu open={finding} onOpenChange={setFinding} commands={commands} />
-      <SimpleDialog open={menu} onOpenChange={setMenu} title={settings.name}>
-        {links(() => {
-          setMenu(false);
-        })}
-      </SimpleDialog>
+      <Sheet open={menu} onOpenChange={setMenu}>
+        <SheetContent side="left" className="w-72 gap-0 p-0">
+          <SheetHeader className="border-b border-rule">
+            <SheetTitle className="flex items-center gap-2">
+              <Mark className="size-6" />
+              {settings.name}
+            </SheetTitle>
+          </SheetHeader>
+          <div className="flex flex-col gap-4 overflow-y-auto p-3">
+            <NavList
+              base={base}
+              onPick={() => {
+                setMenu(false);
+              }}
+            />
+            <div className="border-t border-rule pt-3">
+              <NavList
+                base={base}
+                onPick={() => {
+                  setMenu(false);
+                }}
+                fixed
+              />
+            </div>
+          </div>
+        </SheetContent>
+      </Sheet>
     </div>
   );
 }
 
-/** The workspace's start page: where to go next. */
+/** The workspace's start page: what is kept here, what waits on you, what ran lately. */
 export function WorkspaceHome(): ReactElement {
   const { id, meta, can, settings } = useWorkspace();
+  const { api } = useSession();
+  const me = useQuery({ queryKey: ['me'], queryFn: () => api.me() });
   const objects = meta.objects();
   const base = `/w/${id}`;
+  // What the sidebar shows, in its order, without folders: the objects and screens people use.
+  const shelf = useNavEntries()
+    .flatMap((e) => (e.kind === 'folder' ? e.children : [e]))
+    .filter((e) => !e.hidden && (e.kind === 'object' || e.kind === 'screen'));
+  const now = new Date();
+  const hour = Number(new Intl.DateTimeFormat('en-GB', { hour: 'numeric', hourCycle: 'h23', timeZone: settings.timeZone }).format(now));
+  const greeting = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
+  const first = me.data?.user.displayName.split(/\s+/)[0];
   return (
-    <div className="mx-auto flex w-full max-w-4xl flex-col gap-8 px-6 py-10">
+    <div className="mx-auto flex w-full max-w-6xl flex-col gap-8 px-8 py-10">
       <div>
-        <h1 className="text-2xl font-semibold tracking-tight">{settings.name}</h1>
-        <p className="mt-1 text-ink-muted">
-          {objects.length === 0
-            ? 'Nothing is kept here yet. Start by deciding what this workspace keeps.'
-            : 'What this workspace keeps. Open one to see its records.'}
+        <p className="text-sm text-ink-muted">
+          {new Intl.DateTimeFormat(undefined, { weekday: 'long', day: 'numeric', month: 'long', timeZone: settings.timeZone }).format(now)}
         </p>
+        <h1 className="mt-1 text-2xl font-semibold tracking-tight text-ink">
+          {greeting}
+          {first !== undefined ? `, ${first}` : ''}
+        </h1>
       </div>
       {objects.length === 0 ? (
         can('manageMetadata') ? (
-          <div className="grid gap-3 sm:grid-cols-2">
-            <StartPath
-              to={`${base}/compose`}
-              icon={Sparkles}
-              title="Describe your business"
-              text="Say what you do and how work moves. You get a design to change, tested before anything is built."
-              main
-            />
-            <StartPath
-              to={`${base}/builder`}
-              icon={Shapes}
-              title="Add an object yourself"
-              text="Objects are the kinds of things you keep: customers, orders, properties, anything."
-            />
+          <div className="flex flex-col gap-3">
+            <p className="text-ink-muted">Nothing is kept here yet. Start by deciding what this workspace keeps.</p>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <StartPath
+                to={`${base}/compose`}
+                icon={Sparkles}
+                title="Describe your business"
+                text="Say what you do and how work moves. You get a design to change, tested before anything is built."
+                main
+              />
+              <StartPath
+                to={`${base}/builder`}
+                icon={Shapes}
+                title="Add an object yourself"
+                text="Objects are the kinds of things you keep: customers, orders, properties, anything."
+              />
+            </div>
           </div>
         ) : (
           <p className="text-ink-muted">Ask someone who manages the workspace to add an object, or to install a module.</p>
         )
       ) : (
-        <ul className="divide-y divide-rule overflow-hidden rounded-sheet border border-rule bg-surface">
-          {objects.map((o) => (
-            <li key={o.id}>
-              <NavLink to={`${base}/o/${o.props.key}`} className="flex items-center gap-3 px-4 py-3 hover:bg-sunken">
-                <span aria-hidden className="grid size-8 shrink-0 place-items-center rounded-control bg-thread-soft text-thread">
-                  <Table2 className="size-4" strokeWidth={1.75} />
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className="block font-medium text-ink">{o.props.labelPlural}</span>
-                  {o.props.description !== undefined ? (
-                    <span className="block truncate text-sm text-ink-muted">{o.props.description}</span>
-                  ) : null}
-                </span>
+        <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_20rem]">
+          <section aria-label="Records" className="flex flex-col gap-3">
+            <h2 className="text-sm font-medium text-ink-muted">Records</h2>
+            {/* One ledger, in the sidebar's order: hairlines between entries rather than a card each. */}
+            <ul className="grid gap-px overflow-hidden rounded-sheet border border-rule bg-rule sm:grid-cols-2">
+              {shelf.map((e) => (
+                <li key={e.id} className="bg-paper">
+                  <ObjectTile entry={e} base={base} />
+                </li>
+              ))}
+              {shelf.length % 2 === 1 ? <li aria-hidden className="hidden bg-paper sm:block" /> : null}
+            </ul>
+          </section>
+          <div className="flex flex-col gap-8">
+            <WaitingOnYou base={base} />
+            <RecentRuns base={base} />
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Approvals and forms that wait on you, newest first. */
+function WaitingOnYou({ base }: { base: string }): ReactElement {
+  const tasks = useRead<{ id: string; title: string; status: string; kind: string }[]>('workflows.tasks');
+  const open = (tasks.data ?? []).filter((t) => t.status === 'open').slice(0, 5);
+  return (
+    <section aria-label="Waiting on you" className="flex flex-col gap-3">
+      <h2 className="flex items-center justify-between text-sm font-medium text-ink-muted">
+        Waiting on you
+        <NavLink to={`${base}/inbox`} className="font-normal text-thread hover:underline">
+          Inbox
+        </NavLink>
+      </h2>
+      {open.length === 0 ? (
+        <p className="rounded-xl border border-dashed border-rule px-4 py-5 text-sm text-ink-muted">Nothing waits on you.</p>
+      ) : (
+        <ul className="divide-y divide-rule overflow-hidden rounded-xl border border-rule bg-surface">
+          {open.map((t) => (
+            <li key={t.id}>
+              <NavLink to={`${base}/inbox`} className="flex items-center gap-3 px-4 py-3 text-sm hover:bg-sunken/60">
+                <span aria-hidden className="size-2 shrink-0 rounded-full bg-attention" />
+                <span className="flex-1 truncate text-ink">{t.title}</span>
+                <span className="text-xs text-ink-faint">{t.kind === 'approval' ? 'Approval' : 'Form'}</span>
               </NavLink>
             </li>
           ))}
         </ul>
       )}
-    </div>
+    </section>
+  );
+}
+
+const RUN_DOT = {
+  running: 'bg-thread',
+  waiting: 'bg-attention',
+  completed: 'bg-settled',
+  failed: 'bg-refused',
+  cancelled: 'bg-ink-faint',
+} as const;
+
+/** The last few workflow runs and how they ended. */
+function RecentRuns({ base }: { base: string }): ReactElement {
+  const { meta, settings } = useWorkspace();
+  const runs = useRead<{ id: string; workflow: string; status: keyof typeof RUN_DOT; startedAt: string }[]>('workflows.runs', { limit: 5 });
+  const nameOf = (id: string): string => {
+    const n = meta.component(id)?.props['name'];
+    return typeof n === 'string' ? n : id.replace(/^workflow:/, '');
+  };
+  const when = (at: string): string =>
+    new Intl.DateTimeFormat(undefined, {
+      hour: 'numeric',
+      minute: '2-digit',
+      day: 'numeric',
+      month: 'short',
+      timeZone: settings.timeZone,
+    }).format(new Date(at));
+  const rows = runs.data ?? [];
+  return (
+    <section aria-label="Recent workflow runs" className="flex flex-col gap-3">
+      <h2 className="flex items-center justify-between text-sm font-medium text-ink-muted">
+        Recent workflow runs
+        <NavLink to={`${base}/runs`} className="font-normal text-thread hover:underline">
+          All runs
+        </NavLink>
+      </h2>
+      {rows.length === 0 ? (
+        <p className="rounded-xl border border-dashed border-rule px-4 py-5 text-sm text-ink-muted">No workflow has run yet.</p>
+      ) : (
+        <ul className="flex flex-col gap-2.5">
+          {rows.map((r) => (
+            <li key={r.id} className="flex items-center gap-3 text-sm">
+              <span aria-hidden className={`size-2 shrink-0 rounded-full ${RUN_DOT[r.status]}`} />
+              <span className="flex-1 truncate text-ink">{nameOf(r.workflow)}</span>
+              <span className="ew-figures text-xs text-ink-faint">{when(r.startedAt)}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+/** One kind of record: its name, how many there are, and what it is for. */
+function ObjectTile({ entry, base }: { entry: NavEntry; base: string }): ReactElement {
+  const { meta } = useWorkspace();
+  const objectKey = entry.kind === 'object' ? entry.object : undefined;
+  const description = objectKey !== undefined ? meta.object(objectKey)?.props.description : undefined;
+  const count = useRead<{ total: number }>('records.count', { object: objectKey ?? '' }, { enabled: objectKey !== undefined });
+  return (
+    <Link
+      to={`${base}${entry.to ?? ''}`}
+      className="group flex h-full items-center gap-3 px-4 py-3.5 transition-colors hover:bg-sunken focus-visible:relative focus-visible:z-10"
+    >
+      <span
+        aria-hidden
+        className="grid size-9 shrink-0 place-items-center rounded-lg bg-sunken text-ink-muted group-hover:bg-brand-soft group-hover:text-brand-ink"
+      >
+        <IconByName name={entry.icon} className="size-[1.1rem]" strokeWidth={1.8} />
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block truncate font-medium text-ink">{entry.label}</span>
+        {description !== undefined ? <span className="block truncate text-sm text-ink-muted">{description}</span> : null}
+        {entry.kind === 'screen' ? <span className="block truncate text-sm text-ink-muted">Screen</span> : null}
+      </span>
+      {objectKey !== undefined ? (
+        <span className="ew-figures text-xl font-semibold tracking-tight text-ink">
+          {count.data ? count.data.total.toLocaleString() : ''}
+        </span>
+      ) : (
+        <ArrowRight aria-hidden className="size-4 text-ink-faint group-hover:text-ink" />
+      )}
+    </Link>
   );
 }
 
@@ -284,11 +517,11 @@ function StartPath({
   return (
     <NavLink
       to={to}
-      className={`flex flex-col gap-3 rounded-sheet border p-5 transition-colors ${main === true ? 'border-thread/30 bg-thread-soft hover:border-thread/60' : 'border-rule bg-surface hover:border-rule-strong'}`}
+      className={`flex flex-col gap-4 rounded-sheet border p-5 transition-colors ${main === true ? 'border-ink/15 bg-surface shadow-sheet hover:border-ink/30' : 'border-rule bg-surface hover:border-rule-strong'}`}
     >
       <span
         aria-hidden
-        className={`grid size-9 place-items-center rounded-control ${main === true ? 'bg-thread text-thread-ink' : 'bg-sunken text-ink-muted'}`}
+        className={`grid size-9 place-items-center rounded-control ${main === true ? 'bg-primary text-primary-foreground' : 'border border-rule bg-paper text-ink-muted'}`}
       >
         <Icon className="size-4.5" strokeWidth={1.75} />
       </span>

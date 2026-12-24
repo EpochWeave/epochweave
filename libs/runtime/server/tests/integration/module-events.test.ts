@@ -152,4 +152,26 @@ describe('module events', () => {
     );
     expect(messages(mistyped).some((m) => m.startsWith('workflow:custom.mistyped: trigger.condition'))).toBe(true);
   });
+
+  it('uninstalling a module archives its records; installing it again brings them back', async () => {
+    // A workspace of its own, so no workflow here listens to the module's events.
+    const other = await p.identity.signUp({ email: 'second@mev.test', password: PASS, displayName: 'Second', workspaceName: 'Second' });
+    await p.access.flush();
+    const actor: Actor = { type: 'user', id: other.session.user.id };
+    const ctx2: CommandContext = { tenantId: other.tenantId, actor, access: p.access.for(other.tenantId, actor) };
+    const run2 = (command: string, input: unknown): Promise<unknown> => p.bus.execute(ctx2, command, input);
+    let v = 0;
+    const apply2 = async (title: string, ops: unknown[]): Promise<void> => {
+      v = ((await run2('metadata.apply', { expectedVersion: v, changeSet: { title, source: 'user', ops } })) as { version: number })
+        .version;
+    };
+    await apply2('Install', [{ op: 'installModule', module: 'fixture-events', version: '1.0.0' }]);
+    await run2('records.create', { object: 'fixtureevents.order', values: { reference: 'KEEP-1' } });
+    // No approval asked: nothing is deleted.
+    await apply2('Uninstall', [{ op: 'uninstallModule', module: 'fixture-events' }]);
+    expect((await failure(run2('records.list', { object: 'fixtureevents.order' }))).code).toBe('NOT_FOUND');
+    await apply2('Install again', [{ op: 'installModule', module: 'fixture-events', version: '1.0.0' }]);
+    const back = (await run2('records.list', { object: 'fixtureevents.order' })) as { records: { values: { reference: string } }[] };
+    expect(back.records.map((r) => r.values.reference)).toEqual(['KEEP-1']);
+  });
 });

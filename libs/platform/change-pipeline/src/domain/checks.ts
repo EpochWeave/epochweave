@@ -101,6 +101,131 @@ export function referenceIssues(components: Components): Issue[] {
           broken(c.id, `${c.id} shows field "${field}", which ${object} does not have`);
       }
     }
+    if (c.type === 'object') {
+      const layout = str(p['layout']);
+      if (layout !== undefined && !has(layout)) broken(c.id, `${c.id} uses layout "${layout}", which does not exist`);
+      const pic = p['picture'];
+      const picField = typeof pic === 'object' && pic !== null ? str((pic as Record<string, unknown>)['field']) : undefined;
+      if (picField !== undefined && !has(`field:${str(p['key']) ?? ''}.${picField}`))
+        broken(c.id, `${c.id} takes its picture from "${picField}", which it does not have`);
+    }
+    if (c.type === 'field' && p['parent'] === true && p['type'] !== 'relation')
+      out.push({ severity: 'error', code: 'INVALID_PROPS', componentId: c.id, message: `${c.id}: only a relation can mark its record as part of another` });
+  }
+  out.push(...layoutIssues(components), ...navigationIssues(components), ...screenIssues(components));
+  return out;
+}
+
+type El = Record<string, unknown>;
+const elementsOf = (c: ResolvedComponent): El[] =>
+  Array.isArray(c.props['elements']) ? c.props['elements'].filter((e): e is El => typeof e === 'object' && e !== null) : [];
+const strs = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []);
+
+/**
+ * A layout serves every object whose `layout` names it. Each field it shows must exist on at least
+ * one of them (objects without it skip it); other references must exist outright.
+ */
+function layoutIssues(components: Components): Issue[] {
+  const out: Issue[] = [];
+  const objects = [...components.values()].filter((c) => c.type === 'object');
+  for (const c of components.values()) {
+    if (c.type !== 'layout') continue;
+    const bad = (message: string): void => {
+      out.push({ severity: 'error', code: 'BROKEN_REFERENCE', componentId: c.id, message: `${c.id}: ${message}` });
+    };
+    const users = objects.filter((o) => o.props['layout'] === c.id).map((o) => String(o.props['key']));
+    const somewhere = (field: string): boolean => users.length === 0 || users.some((o) => components.has(`field:${o}.${field}`));
+    const els = elementsOf(c);
+    const ids = new Map(els.map((e) => [String(e['id']), String(e['kind'])]));
+    if (ids.size !== els.length) bad('two elements share an id');
+    for (const e of els) {
+      const id = String(e['id']);
+      const kind = e['kind'];
+      const parent = str(e['parent']);
+      if (kind === 'field' && (parent === undefined || ids.get(parent) !== 'section')) bad(`field element "${id}" must sit in a section`);
+      if (kind === 'block' && (parent === undefined || ids.get(parent) !== 'tab')) bad(`block "${id}" must sit in a tab`);
+      if (kind === 'field' && str(e['field']) === undefined) bad(`field element "${id}" names no field`);
+      if (kind === 'block' && str(e['block']) === undefined) bad(`block "${id}" does not say which block it is`);
+      if (kind === 'action' && str(e['action']) === undefined) bad(`action "${id}" does not say what it does`);
+      const fields = [str(e['field']), ...strs(e['columns']).map((x) => (str(e['object']) === undefined ? x : undefined)), ...strs(e['fields']), ...strs(e['totals'])];
+      for (const f of fields) if (f !== undefined && !somewhere(f)) bad(`"${f}" is not a field of ${users.join(', ')}`);
+      const other = str(e['object']);
+      if (other !== undefined) {
+        if (!components.has(`object:${other}`)) bad(`block "${id}" shows "${other}", which does not exist`);
+        for (const col of strs(e['columns'])) if (!components.has(`field:${other}.${col}`)) bad(`"${col}" is not a field of ${other}`);
+        const via = str(e['via']);
+        if (via !== undefined && !components.has(`field:${other}.${via}`)) bad(`"${via}" is not a field of ${other}`);
+      }
+      for (const fig of Array.isArray(e['figures']) ? (e['figures'] as El[]) : []) {
+        const f = str(fig['field']);
+        const n = str(fig['count']);
+        if (f !== undefined && !somewhere(f)) bad(`"${f}" is not a field of ${users.join(', ')}`);
+        if (n !== undefined && !components.has(`object:${n}`)) bad(`a figure counts "${n}", which does not exist`);
+      }
+      if (e['action'] === 'workflow') {
+        const ref = str(e['ref']);
+        if (ref === undefined || !components.has(ref)) bad(`action "${id}" runs a workflow that does not exist`);
+      }
+    }
+  }
+  return out;
+}
+
+function navigationIssues(components: Components): Issue[] {
+  const out: Issue[] = [];
+  for (const c of components.values()) {
+    if (c.type !== 'navigation') continue;
+    const bad = (message: string): void => {
+      out.push({ severity: 'error', code: 'BROKEN_REFERENCE', componentId: c.id, message: `${c.id}: ${message}` });
+    };
+    if (c.id !== 'navigation:workspace') bad('a workspace has one navigation, "navigation:workspace"');
+    const els = elementsOf(c);
+    const kinds = new Map(els.map((e) => [String(e['id']), String(e['kind'])]));
+    for (const e of els) {
+      const id = String(e['id']);
+      const parent = str(e['parent']);
+      if (parent !== undefined && kinds.get(parent) !== 'folder') bad(`"${id}" sits in "${parent}", which is not a folder`);
+      const object = str(e['object']);
+      if (object !== undefined && !components.has(`object:${object}`)) bad(`"${id}" opens "${object}", which does not exist`);
+      const need = { object: 'object', view: 'view', screen: 'screen', link: 'url', page: 'page' }[String(e['kind'])];
+      if (need !== undefined && e[need] === undefined) bad(`"${id}" needs "${need}"`);
+      for (const k of ['view', 'screen'] as const) {
+        const ref = str(e[k]);
+        if (ref !== undefined && !components.has(ref)) bad(`"${id}" opens ${ref}, which does not exist`);
+      }
+    }
+  }
+  return out;
+}
+
+function screenIssues(components: Components): Issue[] {
+  const out: Issue[] = [];
+  for (const c of components.values()) {
+    if (c.type !== 'screen') continue;
+    const bad = (message: string): void => {
+      out.push({ severity: 'error', code: 'BROKEN_REFERENCE', componentId: c.id, message: `${c.id}: ${message}` });
+    };
+    for (const e of elementsOf(c)) {
+      const object = str(e['object']) ?? '';
+      if (!components.has(`object:${object}`)) {
+        bad(`"${String(e['id'])}" shows "${object}", which does not exist`);
+        continue;
+      }
+      for (const k of ['subtitle', 'groupBy', 'total'] as const) {
+        const f = str(e[k]);
+        if (f !== undefined && !components.has(`field:${object}.${f}`)) bad(`"${f}" is not a field of ${object}`);
+      }
+      const lines = e['lines'];
+      if (typeof lines === 'object' && lines !== null) {
+        const l = lines as El;
+        const lo = str(l['object']) ?? '';
+        if (!components.has(`object:${lo}`)) bad(`lines of "${lo}", which does not exist`);
+        for (const k of ['via', 'item', 'quantity'] as const) {
+          const f = str(l[k]);
+          if (f !== undefined && !components.has(`field:${lo}.${f}`)) bad(`"${f}" is not a field of ${lo}`);
+        }
+      }
+    }
   }
   return out;
 }
@@ -121,7 +246,17 @@ export function diffComponents(before: Components, after: Components): Component
 
 /** Removing an object or a field loses the data stored in it. */
 export function destructiveChanges(diff: readonly ComponentChange[]): string[] {
-  return diff.filter((d) => d.change === 'removed' && (d.type === 'object' || d.type === 'field')).map((d) => d.componentId);
+  // A module's object that goes away entirely (the module was uninstalled) is archived with its
+  // data, not dropped, so neither it nor its fields lose anything.
+  const archived = new Set(
+    diff
+      .filter((d) => d.change === 'removed' && d.type === 'object' && !String(d.before?.['key']).startsWith('custom.'))
+      .map((d) => String(d.before?.['key'])),
+  );
+  return diff
+    .filter((d) => d.change === 'removed' && (d.type === 'object' || d.type === 'field'))
+    .filter((d) => !archived.has(String(d.before?.[d.type === 'object' ? 'key' : 'object'])))
+    .map((d) => d.componentId);
 }
 
 function isRecordType(t: unknown): t is { record: Record<string, unknown> } {

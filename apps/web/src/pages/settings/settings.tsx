@@ -1,4 +1,3 @@
-import { Settings as SettingsIcon } from 'lucide-react';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@ew/ui/components';
 import type { ReactElement } from 'react';
 import { useNavigate, useParams } from 'react-router';
@@ -28,17 +27,26 @@ export function Settings(): ReactElement {
   ];
   return (
     <>
-      <PageHeader icon={SettingsIcon} title="Settings" />
-      <Tabs value={tab} onValueChange={(t) => void navigate(`/w/${id}/settings/${t}`)} className="px-6">
-        <TabsList variant="line" aria-label="Settings">
+      <PageHeader title="Settings" description="The workspace, its people and how it connects to other services." />
+      <Tabs
+        value={tab}
+        orientation="vertical"
+        onValueChange={(t) => void navigate(`/w/${id}/settings/${t}`)}
+        className="flex flex-1 flex-col gap-6 px-6 py-6 md:flex-row md:gap-10 md:px-8"
+      >
+        <TabsList aria-label="Settings" className="h-fit w-full shrink-0 items-stretch gap-0.5 bg-transparent p-0 md:w-48">
           {tabs.map((t) => (
-            <TabsTrigger key={t.key} value={t.key}>
+            <TabsTrigger
+              key={t.key}
+              value={t.key}
+              className="h-8 justify-start rounded-control px-2.5 font-normal text-ink-muted hover:bg-ink/[0.04] data-active:bg-ink/[0.06] data-active:font-medium data-active:text-ink data-active:shadow-none"
+            >
               {t.label}
             </TabsTrigger>
           ))}
         </TabsList>
         {tabs.map((t) => (
-          <TabsContent key={t.key} value={t.key} className="max-w-4xl py-6">
+          <TabsContent key={t.key} value={t.key} className="min-w-0 max-w-3xl flex-1">
             {t.page}
           </TabsContent>
         ))}

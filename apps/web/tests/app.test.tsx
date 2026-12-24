@@ -92,7 +92,7 @@ describe('web app', () => {
     });
     expect(within(grid).getByText(/KES\s?1,250,000\.50/)).toBeTruthy();
     expect(within(grid).getByText('Open')).toBeTruthy();
-    expect(await screen.findByText('1 record')).toBeTruthy();
+    expect(await screen.findByText('1 deal')).toBeTruthy();
   });
 
   it('filters from the view bar, prefills new records from the filter, and saves the view for you', async () => {
@@ -128,8 +128,7 @@ describe('web app', () => {
   it('shows records as a kanban board with a column per stage and a count', async () => {
     open(`/w/${WS}/o/crm.deal`);
     await screen.findByRole('grid', { name: 'Deals' });
-    fireEvent.pointerDown(screen.getByRole('button', { name: 'Options' }), { button: 0, ctrlKey: false });
-    fireEvent.click(await screen.findByRole('menuitemradio', { name: 'Kanban' }));
+    fireEvent.click(screen.getByRole('radio', { name: 'Board' }));
     const board = await screen.findByRole('list', { name: 'Deals by Stage' });
     expect(
       within(board)
@@ -159,10 +158,13 @@ describe('web app', () => {
     });
     expect(created?.input['id']).toMatch(/^[0-9a-f-]{36}$/);
 
-    const thread = await screen.findByRole('region', { name: 'Deal stages' });
+    const [thread] = await screen.findAllByRole('list', { name: 'Deal stages' });
+    if (!thread) throw new Error('no stage list');
     expect(within(thread).getByText('Open').closest('li')?.getAttribute('aria-current')).toBe('step');
     expect(within(thread).getByText('Add an amount first')).toBeTruthy();
-    fireEvent.click(await within(thread).findByRole('button', { name: 'Qualify' }));
+    const [qualify] = await screen.findAllByRole('button', { name: 'Qualify' });
+    if (!qualify) throw new Error('no Qualify button');
+    fireEvent.click(qualify);
     await waitFor(() => {
       expect(api.calls.find((c) => c.name === 'records.transition')?.input).toMatchObject({
         object: 'crm.deal',
@@ -181,6 +183,42 @@ describe('web app', () => {
     await screen.findByRole('grid', { name: 'Deals' });
     expect(screen.queryByRole('button', { name: 'New deal' })).toBeNull();
     expect(screen.queryByRole('link', { name: 'Builder' })).toBeNull();
+  });
+
+  it('changes a field where it is shown, at the version you read, and twice in a row', async () => {
+    open(`/w/${WS}/o/crm.deal/0190f5a2-0000-7000-8000-0000000000a1`);
+    // The heading is the name, and its button changes it.
+    const heading = await screen.findByRole('heading', { name: 'Acme mill' });
+    await waitFor(() => {
+      expect(within(heading).queryByRole('button', { name: 'Acme mill' })).not.toBeNull();
+    });
+    fireEvent.click(within(heading).getByRole('button', { name: 'Acme mill' }));
+    const input = await screen.findByRole('textbox', { name: 'Name' });
+    fireEvent.change(input, { target: { value: 'Acme mills' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    fireEvent.click(await screen.findByRole('button', { name: 'Acme mills' }));
+    const again = await screen.findByRole('textbox', { name: 'Name' });
+    fireEvent.change(again, { target: { value: 'Acme mills Ltd' } });
+    fireEvent.keyDown(again, { key: 'Enter' });
+    await screen.findByRole('heading', { name: 'Acme mills Ltd' });
+    const updates = api.calls.filter((c) => c.name === 'records.update').map((c) => c.input);
+    expect(updates).toMatchObject([
+      { object: 'crm.deal', version: 1, values: { name: 'Acme mills' } },
+      { object: 'crm.deal', version: 2, values: { name: 'Acme mills Ltd' } },
+    ]);
+  });
+
+  it('offers no changes on a record you may only read', async () => {
+    api.recordRights = { update: false, delete: false };
+    open(`/w/${WS}/o/crm.deal/0190f5a2-0000-7000-8000-0000000000a1`);
+    await screen.findByRole('heading', { name: 'Acme mill' });
+    await waitFor(() => {
+      expect(api.calls.some((c) => c.name === 'records.access')).toBe(true);
+    });
+    expect(within(screen.getByRole('heading', { name: 'Acme mill' })).queryByRole('button')).toBeNull();
+    expect(screen.queryByRole('button', { name: /Change it$/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Qualify' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Share' })).toBeNull();
   });
 
   it('adds a field in the builder as a checked change at the version you saw', async () => {
@@ -211,9 +249,42 @@ describe('web app', () => {
     });
   });
 
+  it('builds a workflow on the canvas and publishes it as a checked change', async () => {
+    open(`/w/${WS}/builder/workflow/new`);
+    fireEvent.change(await screen.findByLabelText('Workflow name'), { target: { value: 'Welcome deals' } });
+    fireEvent.click(screen.getByRole('button', { name: /Create a deal/ }));
+    fireEvent.change(await screen.findByLabelText(/^Name/), { target: { value: 'Hello' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Publish' }));
+    await waitFor(() => {
+      expect(api.calls.find((c) => c.name === 'metadata.apply')?.input).toEqual({
+        expectedVersion: 7,
+        changeSet: {
+          title: 'Add workflow Welcome deals',
+          source: 'user',
+          ops: [
+            {
+              op: 'upsertEntry',
+              entry: {
+                op: 'define',
+                id: 'workflow:custom.welcomeDeals',
+                type: 'workflow',
+                props: {
+                  name: 'Welcome deals',
+                  trigger: { type: 'manual' },
+                  steps: [{ id: 'create', type: 'recordCreate', object: 'crm.deal', values: { name: 'Hello' } }],
+                  enabled: true,
+                },
+              },
+            },
+          ],
+        },
+      });
+    });
+  });
+
   it('opens the command menu with Ctrl+K and goes where you pick', async () => {
     open(`/w/${WS}`);
-    await screen.findByRole('heading', { name: 'Kilimo Traders', level: 1 });
+    await screen.findByRole('heading', { name: /^Good (morning|afternoon|evening)/, level: 1 });
     fireEvent.keyDown(window, { key: 'k', ctrlKey: true });
     const box = await screen.findByRole('combobox', { name: 'Find a page or an action' });
     fireEvent.change(box, { target: { value: 'settings' } });

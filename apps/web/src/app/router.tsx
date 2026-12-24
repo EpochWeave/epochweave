@@ -6,8 +6,13 @@ import { RecordPage } from '../pages/record';
 import { RecordList } from '../pages/records';
 import { Home, RequireSession, WorkspaceHome, WorkspaceShell } from '../pages/shell';
 import { Inbox, Runs } from '../pages/work';
+import { ScreenPage } from '../pages/screen';
+import { NotFound, RouteError } from '../pages/not-found';
 
 const builder = async (): Promise<{ Component: () => ReactElement }> => ({ Component: (await import('../pages/builder')).Builder });
+const workflow = async (): Promise<{ Component: () => ReactElement }> => ({
+  Component: (await import('../pages/workflows/editor')).WorkflowEditor,
+});
 const compose = async (): Promise<{ Component: () => ReactElement }> => ({ Component: (await import('../pages/compose/compose')).Compose });
 const settings = async (): Promise<{ Component: () => ReactElement }> => ({
   Component: (await import('../pages/settings/settings')).Settings,
@@ -25,21 +30,32 @@ export const routes: RouteObject[] = [
         path: '/w/:workspaceId',
         element: <WorkspaceShell />,
         children: [
-          { index: true, element: <WorkspaceHome /> },
-          { path: 'o/:object', element: <RecordList /> },
-          { path: 'o/:object/:id', element: <RecordPage /> },
-          { path: 'inbox', element: <Inbox /> },
-          { path: 'runs', element: <Runs /> },
-          // Settings and the builder load on first use: most visits never open them.
-          { path: 'settings/:tab?', lazy: settings },
-          { path: 'builder', lazy: builder },
-          { path: 'compose', lazy: compose },
-          { path: 'builder/~/:tab', lazy: builder },
-          { path: 'builder/:object', lazy: builder },
+          {
+            // Inside the shell, so a broken or unknown page keeps the sidebar and a way back.
+            errorElement: <RouteError />,
+            children: [
+              { index: true, element: <WorkspaceHome /> },
+              { path: 'o/:object', element: <RecordList /> },
+              { path: 'o/:object/:id', element: <RecordPage /> },
+              { path: 's/:screen', element: <ScreenPage /> },
+              { path: 'inbox', element: <Inbox /> },
+              { path: 'runs', element: <Runs /> },
+              // Settings and the builder load on first use: most visits never open them.
+              { path: 'settings/:tab?', lazy: settings },
+              { path: 'builder', lazy: builder },
+              { path: 'compose', lazy: compose },
+              { path: 'builder/~/:tab', lazy: builder },
+              { path: 'builder/workflow/:workflowId', lazy: workflow },
+              { path: 'builder/:object', lazy: builder },
+              { path: '*', element: <NotFound /> },
+            ],
+          },
         ],
       },
     ],
+    errorElement: <RouteError />,
   },
+  { path: '*', element: <NotFound /> },
 ];
 
 export const createRouter = (): ReturnType<typeof createBrowserRouter> => createBrowserRouter(routes);

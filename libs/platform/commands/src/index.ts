@@ -16,6 +16,7 @@ export {
   workspaceCommands,
   connectionCommands,
   viewCommands,
+  layoutCommands,
   aiCommands,
 } from './application/platform-commands';
 export type {

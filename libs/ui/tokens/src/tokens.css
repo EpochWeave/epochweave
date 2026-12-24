@@ -8,70 +8,163 @@
 @import 'shadcn/tailwind.css';
 
 :root {
-  --ew-ground: #e7ebf1;
-  --ew-paper: #fdfdfe;
+  --ew-ground: #f1f3f5;
+  --ew-paper: #ffffff;
   --ew-surface: #ffffff;
-  --ew-sunken: #f3f5f9;
-  --ew-ink: #1a2233;
-  --ew-ink-muted: #556074;
-  --ew-ink-faint: #8a93a3;
-  --ew-rule: #e3e7ee;
-  --ew-rule-strong: #c9d0db;
-  --ew-thread: #3446ae;
+  --ew-sunken: #f6f7f9;
+  --ew-ink: #1b252f;
+  --ew-ink-muted: #5b6573;
+  --ew-ink-faint: #66707d;
+  --ew-rule: #e3e6ea;
+  --ew-rule-strong: #cdd2d9;
+  --ew-primary: #1b252f;
+  --ew-primary-ink: #ffffff;
+  --ew-thread: #a16207;
   --ew-thread-ink: #ffffff;
-  --ew-thread-soft: #eaedfb;
-  --ew-settled: #226640;
-  --ew-settled-soft: #e2f2e8;
-  --ew-attention: #82540f;
-  --ew-attention-soft: #fbf0dc;
-  --ew-refused: #b4232c;
-  --ew-refused-soft: #fbe5e6;
+  --ew-thread-soft: #fef6e0;
+  --ew-settled: #166534;
+  --ew-settled-soft: #e6f4ec;
+  --ew-attention: #7a5306;
+  --ew-attention-soft: #fef6e0;
+  --ew-refused: #b91c1c;
+  --ew-refused-soft: #fdecec;
+  --ew-brand: #fbbf24;
+  --ew-brand-ink: #151d2a;
+  --ew-brand-soft: #fef0c3;
+  --ew-night: #151d2a;
+  --ew-night-raised: #2a3445;
+  --ew-night-ink: #e6e9ee;
+  --ew-night-muted: #8a96a8;
+  --ew-info: #1d4ed8;
+  --ew-info-soft: #e8effd;
+  --ew-neutral-ink: #444d5a;
+  --ew-neutral-soft: #f1f3f5;
+  --ew-dot-settled: #16a34a;
+  --ew-dot-attention: #f59e0b;
+  --ew-dot-refused: #dc2626;
+  --ew-dot-info: #2563eb;
+  --ew-dot-neutral: #8a96a8;
+  --ew-tint-blue: #dbe4f3;
+  --ew-tint-blue-ink: #2a4a85;
+  --ew-tint-clay: #f3e3d6;
+  --ew-tint-clay-ink: #8a4a1c;
+  --ew-tint-green: #e2efe0;
+  --ew-tint-green-ink: #355e2c;
+  --ew-tint-purple: #e6e0f3;
+  --ew-tint-purple-ink: #4b3a85;
+  --ew-tint-amber: #fef0c3;
+  --ew-tint-amber-ink: #7a5306;
+  --ew-row-open: #fffbef;
+  --ew-head-band: #fafbfc;
+  --ew-hairline: #eceef1;
   color-scheme: light;
 }
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme='light']) {
-    --ew-ground: #0a0d13;
-    --ew-paper: #121823;
-    --ew-surface: #161d29;
-    --ew-sunken: #0f141d;
-    --ew-ink: #e6eaf1;
-    --ew-ink-muted: #a3acbb;
-    --ew-ink-faint: #6c7686;
-    --ew-rule: #242c39;
-    --ew-rule-strong: #364050;
-    --ew-thread: #9aabf2;
-    --ew-thread-ink: #0a0d13;
-    --ew-thread-soft: #1f2849;
-    --ew-settled: #6cc392;
-    --ew-settled-soft: #14301f;
-    --ew-attention: #e2b260;
-    --ew-attention-soft: #33260f;
-    --ew-refused: #f07a80;
-    --ew-refused-soft: #3a171a;
+    --ew-ground: #0f141c;
+    --ew-paper: #161d29;
+    --ew-surface: #1b2330;
+    --ew-sunken: #202a38;
+    --ew-ink: #e8ecf1;
+    --ew-ink-muted: #a3adba;
+    --ew-ink-faint: #7d8896;
+    --ew-rule: #283243;
+    --ew-rule-strong: #344055;
+    --ew-primary: #e8ecf1;
+    --ew-primary-ink: #161d29;
+    --ew-thread: #fbbf24;
+    --ew-thread-ink: #151d2a;
+    --ew-thread-soft: #3a2e0f;
+    --ew-settled: #4ade80;
+    --ew-settled-soft: #12301f;
+    --ew-attention: #f59e0b;
+    --ew-attention-soft: #33260c;
+    --ew-refused: #f87171;
+    --ew-refused-soft: #3a1717;
+    --ew-brand: #fbbf24;
+    --ew-brand-ink: #151d2a;
+    --ew-brand-soft: #3a2e0f;
+    --ew-night: #0b1017;
+    --ew-night-raised: #1f2937;
+    --ew-night-ink: #e6e9ee;
+    --ew-night-muted: #8a96a8;
+    --ew-info: #93b4f8;
+    --ew-info-soft: #172440;
+    --ew-neutral-ink: #c4cad3;
+    --ew-neutral-soft: #253041;
+    --ew-dot-settled: #4ade80;
+    --ew-dot-attention: #fbbf24;
+    --ew-dot-refused: #f87171;
+    --ew-dot-info: #60a5fa;
+    --ew-dot-neutral: #8a96a8;
+    --ew-tint-blue: #1e2c45;
+    --ew-tint-blue-ink: #a9c0ec;
+    --ew-tint-clay: #3a2618;
+    --ew-tint-clay-ink: #e9b48c;
+    --ew-tint-green: #1c3020;
+    --ew-tint-green-ink: #a7d49b;
+    --ew-tint-purple: #2b2340;
+    --ew-tint-purple-ink: #c4b5f0;
+    --ew-tint-amber: #3a2e0f;
+    --ew-tint-amber-ink: #fbd27a;
+    --ew-row-open: #2a2410;
+    --ew-head-band: #1a2230;
+    --ew-hairline: #243042;
     color-scheme: dark;
   }
 }
 
 :root[data-theme='dark'] {
-  --ew-ground: #0a0d13;
-  --ew-paper: #121823;
-  --ew-surface: #161d29;
-  --ew-sunken: #0f141d;
-  --ew-ink: #e6eaf1;
-  --ew-ink-muted: #a3acbb;
-  --ew-ink-faint: #6c7686;
-  --ew-rule: #242c39;
-  --ew-rule-strong: #364050;
-  --ew-thread: #9aabf2;
-  --ew-thread-ink: #0a0d13;
-  --ew-thread-soft: #1f2849;
-  --ew-settled: #6cc392;
-  --ew-settled-soft: #14301f;
-  --ew-attention: #e2b260;
-  --ew-attention-soft: #33260f;
-  --ew-refused: #f07a80;
-  --ew-refused-soft: #3a171a;
+  --ew-ground: #0f141c;
+  --ew-paper: #161d29;
+  --ew-surface: #1b2330;
+  --ew-sunken: #202a38;
+  --ew-ink: #e8ecf1;
+  --ew-ink-muted: #a3adba;
+  --ew-ink-faint: #7d8896;
+  --ew-rule: #283243;
+  --ew-rule-strong: #344055;
+  --ew-primary: #e8ecf1;
+  --ew-primary-ink: #161d29;
+  --ew-thread: #fbbf24;
+  --ew-thread-ink: #151d2a;
+  --ew-thread-soft: #3a2e0f;
+  --ew-settled: #4ade80;
+  --ew-settled-soft: #12301f;
+  --ew-attention: #f59e0b;
+  --ew-attention-soft: #33260c;
+  --ew-refused: #f87171;
+  --ew-refused-soft: #3a1717;
+  --ew-brand: #fbbf24;
+  --ew-brand-ink: #151d2a;
+  --ew-brand-soft: #3a2e0f;
+  --ew-night: #0b1017;
+  --ew-night-raised: #1f2937;
+  --ew-night-ink: #e6e9ee;
+  --ew-night-muted: #8a96a8;
+  --ew-info: #93b4f8;
+  --ew-info-soft: #172440;
+  --ew-neutral-ink: #c4cad3;
+  --ew-neutral-soft: #253041;
+  --ew-dot-settled: #4ade80;
+  --ew-dot-attention: #fbbf24;
+  --ew-dot-refused: #f87171;
+  --ew-dot-info: #60a5fa;
+  --ew-dot-neutral: #8a96a8;
+  --ew-tint-blue: #1e2c45;
+  --ew-tint-blue-ink: #a9c0ec;
+  --ew-tint-clay: #3a2618;
+  --ew-tint-clay-ink: #e9b48c;
+  --ew-tint-green: #1c3020;
+  --ew-tint-green-ink: #a7d49b;
+  --ew-tint-purple: #2b2340;
+  --ew-tint-purple-ink: #c4b5f0;
+  --ew-tint-amber: #3a2e0f;
+  --ew-tint-amber-ink: #fbd27a;
+  --ew-row-open: #2a2410;
+  --ew-head-band: #1a2230;
+  --ew-hairline: #243042;
   color-scheme: dark;
 }
 
@@ -86,20 +179,20 @@
   --card-foreground: var(--ew-ink);
   --popover: var(--ew-surface);
   --popover-foreground: var(--ew-ink);
-  --primary: var(--ew-thread);
-  --primary-foreground: var(--ew-thread-ink);
+  --primary: var(--ew-primary);
+  --primary-foreground: var(--ew-primary-ink);
   --secondary: var(--ew-sunken);
   --secondary-foreground: var(--ew-ink);
   --muted: var(--ew-sunken);
   --muted-foreground: var(--ew-ink-muted);
-  --accent: var(--ew-thread-soft);
+  --accent: var(--ew-sunken);
   --accent-foreground: var(--ew-ink);
   --destructive: var(--ew-refused);
   --border: var(--ew-rule);
   --input: var(--ew-rule-strong);
-  --ring: var(--ew-thread);
-  /* 6px: controls (rounded-md) get 4px, overlays (rounded-lg) 6px. */
-  --radius: 6px;
+  --ring: var(--ew-brand);
+  /* Controls (rounded-lg) are 8 px, cards (rounded-xl) 12 px: see --radius-* in the theme. */
+  --radius: 10px;
 }
 
 /* Tailwind theme from the tokens: bg-paper, text-ink, border-rule, bg-thread, ... */
@@ -116,21 +209,53 @@
   --color-thread: var(--ew-thread);
   --color-thread-ink: var(--ew-thread-ink);
   --color-thread-soft: var(--ew-thread-soft);
+  --color-primary-ink: var(--ew-primary-ink);
   --color-settled: var(--ew-settled);
   --color-settled-soft: var(--ew-settled-soft);
   --color-attention: var(--ew-attention);
   --color-attention-soft: var(--ew-attention-soft);
   --color-refused: var(--ew-refused);
   --color-refused-soft: var(--ew-refused-soft);
-  --font-sans: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --color-brand: var(--ew-brand);
+  --color-brand-ink: var(--ew-brand-ink);
+  --color-brand-soft: var(--ew-brand-soft);
+  --color-night: var(--ew-night);
+  --color-night-raised: var(--ew-night-raised);
+  --color-night-ink: var(--ew-night-ink);
+  --color-night-muted: var(--ew-night-muted);
+  --color-info: var(--ew-info);
+  --color-info-soft: var(--ew-info-soft);
+  --color-neutral-ink: var(--ew-neutral-ink);
+  --color-neutral-soft: var(--ew-neutral-soft);
+  --color-dot-settled: var(--ew-dot-settled);
+  --color-dot-attention: var(--ew-dot-attention);
+  --color-dot-refused: var(--ew-dot-refused);
+  --color-dot-info: var(--ew-dot-info);
+  --color-dot-neutral: var(--ew-dot-neutral);
+  --color-tint-blue: var(--ew-tint-blue);
+  --color-tint-blue-ink: var(--ew-tint-blue-ink);
+  --color-tint-clay: var(--ew-tint-clay);
+  --color-tint-clay-ink: var(--ew-tint-clay-ink);
+  --color-tint-green: var(--ew-tint-green);
+  --color-tint-green-ink: var(--ew-tint-green-ink);
+  --color-tint-purple: var(--ew-tint-purple);
+  --color-tint-purple-ink: var(--ew-tint-purple-ink);
+  --color-tint-amber: var(--ew-tint-amber);
+  --color-tint-amber-ink: var(--ew-tint-amber-ink);
+  --color-row-open: var(--ew-row-open);
+  --color-head-band: var(--ew-head-band);
+  --color-hairline: var(--ew-hairline);
+  --font-sans: ui-sans-serif, system-ui, -apple-system, 'Segoe UI Variable Text', 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
   --font-mono: ui-monospace, 'SF Mono', 'Cascadia Mono', Menlo, Consolas, monospace;
-  --text-xs: 11.5px;
-  --text-sm: 12.5px;
-  --text-base: 13.5px;
+  /* The design's scale: help 13, body and tables 14, section 15, figures and drawer titles 20,
+     list titles 22, record titles 24. */
+  --text-xs: 13px;
+  --text-sm: 14px;
+  --text-base: 14px;
   --text-md: 15px;
-  --text-lg: 18px;
-  --text-xl: 23px;
-  --text-2xl: 30px;
+  --text-lg: 20px;
+  --text-xl: 22px;
+  --text-2xl: 24px;
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
@@ -149,15 +274,16 @@
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
-  --radius-sm: calc(var(--radius) - 4px);
-  --radius-md: calc(var(--radius) - 2px);
-  --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) + 4px);
-  --radius-control: 4px;
-  --radius-overlay: 6px;
-  --shadow-sheet: 0 1px 2px rgb(26 34 51 / 0.06), 0 0 0 1px rgb(26 34 51 / 0.04);
-  --radius-sheet: 10px;
-  --shadow-overlay: 0 8px 28px -6px rgb(17 24 39 / 0.22), 0 2px 6px -2px rgb(17 24 39 / 0.12);
+  --radius-sm: 7px;
+  --radius-md: 8px;
+  --radius-lg: 9px;
+  --radius-xl: 12px;
+  --radius-2xl: 16px;
+  --radius-control: 9px;
+  --radius-overlay: 10px;
+  --shadow-sheet: 0 1px 2px rgb(21 29 42 / 0.06);
+  --radius-sheet: 16px;
+  --shadow-overlay: 0 16px 40px -8px rgb(21 29 42 / 0.22), 0 2px 6px -2px rgb(21 29 42 / 0.08);
   --ease-ew: cubic-bezier(0.2, 0.7, 0.2, 1);
 }
 
@@ -168,12 +294,16 @@
     border-color: var(--border);
   }
   html {
-    background: var(--ew-ground);
+    background: var(--ew-paper);
     color: var(--ew-ink);
     font-family: var(--font-sans);
-    font-size: 13.5px;
+    /* rem stays 16px so control sizes match the design (40px rail buttons, 36px header buttons). */
+    font-size: 16px;
     line-height: 1.5;
     -webkit-font-smoothing: antialiased;
+  }
+  body {
+    font-size: var(--text-base);
   }
   /* Figures line up in columns, like a ledger. */
   td,

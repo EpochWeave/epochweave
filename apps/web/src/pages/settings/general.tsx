@@ -29,7 +29,7 @@ export function GeneralSettings(): ReactElement {
                 disabled={!editable}
                 value={zone}
                 onValueChange={setZone}
-                options={zones().map((z) => ({ value: z, label: z.replace(/_/g, ' ') }))}
+                options={[...new Set([settings.timeZone, ...zones()])].map((z) => ({ value: z, label: z.replace(/_/g, ' ') }))}
               />
             )}
           </FormField>

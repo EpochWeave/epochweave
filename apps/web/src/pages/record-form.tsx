@@ -67,41 +67,70 @@ export function useRecordForm(
   };
 }
 
-/** Fields of a record as a form, labels above controls; two columns on wide screens if asked. */
+/**
+ * Fields of a record as a form: labels above controls (one or two columns), or as a list of
+ * properties with each label beside its value (a record's page).
+ */
 export function RecordFields({
   fields,
   form,
   disabled,
   columns = 1,
+  properties,
 }: {
   fields: readonly FieldInfo[];
   form: FormState;
   disabled?: boolean;
   columns?: 1 | 2;
+  properties?: boolean;
 }): ReactElement {
+  const one = (f: FieldInfo): ReactElement => (
+    <FormField
+      key={f.id}
+      layout={properties === true ? 'inline' : 'stacked'}
+      label={f.props.label}
+      hint={f.props.description}
+      error={form.errors[f.props.key]}
+      required={f.props.required === true}
+    >
+      {(control) => (
+        <FieldInput
+          field={f}
+          value={form.drafts[f.props.key] ?? ''}
+          onChange={(d) => {
+            form.set(f.props.key, d);
+          }}
+          control={control}
+          chips={properties !== true}
+          {...(disabled !== undefined ? { disabled } : {})}
+        />
+      )}
+    </FormField>
+  );
+  if (properties === true || columns === 2)
+    return <div className={properties === true ? 'flex flex-col gap-3' : 'grid gap-x-6 gap-y-4 sm:grid-cols-2'}>{fields.map(one)}</div>;
+  // A form: short fields (amounts, numbers, dates) side by side in pairs, the rest full width.
+  const rows: FieldInfo[][] = [];
+  for (const f of fields) {
+    const last = rows.at(-1);
+    if (SHORT.has(f.props.type) && last !== undefined && last.length === 1 && last[0] !== undefined && SHORT.has(last[0].props.type))
+      last.push(f);
+    else rows.push([f]);
+  }
   return (
-    <div className={columns === 2 ? 'grid gap-x-6 gap-y-4 sm:grid-cols-2' : 'flex flex-col gap-4'}>
-      {fields.map((f) => (
-        <FormField
-          key={f.id}
-          label={f.props.label}
-          hint={f.props.description}
-          error={form.errors[f.props.key]}
-          required={f.props.required === true}
-        >
-          {(control) => (
-            <FieldInput
-              field={f}
-              value={form.drafts[f.props.key] ?? ''}
-              onChange={(d) => {
-                form.set(f.props.key, d);
-              }}
-              control={control}
-              {...(disabled !== undefined ? { disabled } : {})}
-            />
-          )}
-        </FormField>
-      ))}
+    <div className="flex flex-col gap-[18px] [&_[data-slot=input-group]]:h-[38px] [&_[data-slot=select-trigger]]:h-[38px] [&_input:not([type=checkbox])]:h-[38px]">
+      {rows.map((r) =>
+        r.length === 2 ? (
+          <div key={r.map((f) => f.id).join('+')} className="grid grid-cols-2 gap-3.5">
+            {r.map(one)}
+          </div>
+        ) : (
+          r.map(one)
+        ),
+      )}
     </div>
   );
 }
+
+/** Field types short enough to sit two to a row in a form. */
+const SHORT: ReadonlySet<string> = new Set(['money', 'integer', 'decimal', 'date', 'datetime', 'percent']);

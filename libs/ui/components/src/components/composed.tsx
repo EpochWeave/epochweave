@@ -28,21 +28,37 @@ export interface FormFieldProps {
   readonly error?: string | undefined;
   readonly required?: boolean;
   readonly className?: string;
+  /** stacked: label above the control. inline: label beside it, as in a record's properties. */
+  readonly layout?: 'stacked' | 'inline';
   /** Renders the control; spread the given props onto it so label, hint and error are linked. */
   readonly children: (control: ControlProps) => ReactElement;
 }
 
 /** A labelled control with an optional hint and an error that screen readers announce. */
-export function FormField({ label, hint, error, required, className, children }: FormFieldProps): ReactElement {
+export function FormField({ label, hint, error, required, className, layout = 'stacked', children }: FormFieldProps): ReactElement {
   const id = useId();
   const hintId = `${id}-hint`;
   const errorId = `${id}-error`;
   const describedBy = [hint !== undefined ? hintId : '', error ? errorId : ''].filter(Boolean).join(' ');
   return (
-    <Field data-invalid={error ? true : undefined} className={cn('gap-1.5', className)}>
-      <FieldLabel htmlFor={id}>
+    <Field
+      data-invalid={error ? true : undefined}
+      className={cn(
+        'gap-1.5',
+        layout === 'inline' && 'grid grid-cols-[minmax(7rem,11rem)_minmax(0,1fr)] items-center gap-x-4 gap-y-1',
+        className,
+      )}
+    >
+      <FieldLabel htmlFor={id} className={layout === 'inline' ? 'font-normal text-muted-foreground' : undefined}>
         {label}
-        {required ? <span className="font-normal text-muted-foreground">(required)</span> : null}
+        {required ? (
+          <>
+            <span aria-hidden className="text-thread">
+              *
+            </span>
+            <span className="sr-only">(required)</span>
+          </>
+        ) : null}
       </FieldLabel>
       {children({
         id,
@@ -50,9 +66,13 @@ export function FormField({ label, hint, error, required, className, children }:
         ...(error ? { 'aria-invalid': true } : {}),
         ...(required ? { required: true } : {}),
       })}
-      {hint !== undefined ? <FieldDescription id={hintId}>{hint}</FieldDescription> : null}
+      {hint !== undefined ? (
+        <FieldDescription id={hintId} className={layout === 'inline' ? 'col-start-2' : undefined}>
+          {hint}
+        </FieldDescription>
+      ) : null}
       {error ? (
-        <FieldError id={errorId} role="alert">
+        <FieldError id={errorId} role="alert" className={layout === 'inline' ? 'col-start-2' : undefined}>
           {error}
         </FieldError>
       ) : null}
@@ -88,7 +108,7 @@ export function OptionSelect({
   id,
   disabled,
   className,
-  size = 'sm',
+  size = 'default',
   ...aria
 }: OptionSelectProps): ReactElement {
   return (
@@ -123,7 +143,7 @@ export function SimpleDialog({ open, onOpenChange, title, description, children,
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className={cn('max-h-[85vh] grid-rows-[auto_minmax(0,1fr)_auto] gap-0 p-0', wide ? 'sm:max-w-3xl' : 'sm:max-w-lg')}>
-        <DialogHeader className="border-b px-5 py-4">
+        <DialogHeader className="px-5 pt-5 pb-2">
           <DialogTitle>{title}</DialogTitle>
           {description !== undefined ? (
             <DialogDescription>{description}</DialogDescription>
@@ -131,8 +151,8 @@ export function SimpleDialog({ open, onOpenChange, title, description, children,
             <DialogDescription className="sr-only">{title}</DialogDescription>
           )}
         </DialogHeader>
-        <div className="overflow-y-auto px-5 py-4">{children}</div>
-        {actions !== undefined ? <DialogFooter className="border-t px-5 py-3">{actions}</DialogFooter> : null}
+        <div className="overflow-y-auto px-5 pt-2 pb-5">{children}</div>
+        {actions !== undefined ? <DialogFooter className="m-0 px-5 py-3">{actions}</DialogFooter> : null}
       </DialogContent>
     </Dialog>
   );
@@ -183,11 +203,19 @@ export function ActionMenu({
 }
 
 /** A short explanation on hover and keyboard focus. */
-export function Hint({ content, children }: { content: ReactNode; children: ReactElement }): ReactElement {
+export function Hint({
+  content,
+  children,
+  side,
+}: {
+  content: ReactNode;
+  children: ReactElement;
+  side?: 'top' | 'right' | 'bottom' | 'left';
+}): ReactElement {
   return (
     <Tooltip>
       <TooltipTrigger asChild>{children}</TooltipTrigger>
-      <TooltipContent>{content}</TooltipContent>
+      <TooltipContent {...(side !== undefined ? { side } : {})}>{content}</TooltipContent>
     </Tooltip>
   );
 }
