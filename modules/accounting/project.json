@@ -1,0 +1,12 @@
+{
+  "name": "module-accounting",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "modules/accounting/src",
+  "projectType": "library",
+  "tags": ["scope:module", "type:module", "tier:official"],
+  "targets": {
+    "typecheck": {},
+    "lint": {},
+    "test": {}
+  }
+}
