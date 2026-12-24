@@ -60,10 +60,10 @@
       "id": "WP-07",
       "title": "Hybrid tenancy and data layer: tenant_id + RLS, per-tenant schemas, dynamic DDL, query builder",
       "deps": ["WP-05"],
-      "status": "partial",
-      "review": "approved",
+      "status": "done",
+      "review": "pending",
       "test": "pnpm nx test platform-tenancy platform-data",
-      "notes": "Done 2026-12-20: platform schema with row-level security forced on every tenant-owned table; runtime role without BYPASSRLS; per-tenant schemas; withTenant transactions; storage planned from metadata (create, add, unique, relations; drops destructive; type changes blocked) and applied as owner; record repository with validation of every field type, optimistic locking, soft delete, audit trail and outbox event in the same transaction, filters/sort/pages; isolation tests against real Postgres. Done 2026-12-22: schema sync runs inside change-pipeline apply (blocked storage changes stop the change). Missing: restore of deleted records, keyset pagination for very large tables."
+      "notes": "Done 2026-12-20: platform schema with row-level security forced on every tenant-owned table; runtime role without BYPASSRLS; per-tenant schemas; withTenant transactions; storage planned from metadata (create, add, unique, relations; drops destructive; type changes blocked) and applied as owner; record repository with validation of every field type, optimistic locking, soft delete, audit trail and outbox event in the same transaction, filters/sort/pages; isolation tests against real Postgres. Done 2026-12-22: schema sync runs inside change-pipeline apply (blocked storage changes stop the change). Done 2026-12-24: restore of deleted records (records.deleted, records.restore; unique conflicts refused; audit, record.restored event, parent totals recalculated) and keyset pagination (old offset cursors still accepted). Spec docs/specs/WP-07-restore-and-paging.md. Review pending: data layer queries."
     },
     {
       "id": "WP-08",

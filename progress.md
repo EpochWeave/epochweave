@@ -1,9 +1,37 @@
 # Progress
 
-Last updated: 2026-12-24. Branch: `build/walking-skeleton`.
+Last updated: 2026-12-24. Branch: `build/platform-completion`.
 Status of every package, with notes: [work-packages.json](work-packages.json).
 
-## Latest session (2026-12-24): record layouts, edit mode, screens and the new look
+## Latest session (2026-12-24, evening): restoring deleted records and keyset paging (WP-07)
+
+Spec: [docs/specs/WP-07-restore-and-paging.md](docs/specs/WP-07-restore-and-paging.md).
+
+1. **Restore**: `records.deleted` lists one object's deleted records, newest first, limited to
+   what the person may read; `records.restore` brings one back at the version they saw, if they
+   could have deleted it. Restoring is refused with a clear message when another live record now
+   holds one of its unique values. It is audited (`restore`), raises a `record.restored` event
+   (workflows can start on "is restored"), and puts a line's amount back into its parent's total.
+2. **Keyset paging**: list pages continue after the last row's sort values (plus created time and
+   id) instead of skipping rows, so deep pages cost the same as the first and no row is skipped
+   or repeated when records are added between pages. Old offset cursors still work; a cursor from
+   another sort is refused.
+3. **Web app**: Undo on the notice after deleting a record; "Recently deleted" in the list's menu,
+   a drawer with Restore per record. Deleting no longer asks the server again about the record
+   that was just deleted (it used to send four failing requests from the record page).
+4. **Proof**: data integration tests on real Postgres (restore, refusals, other tenants; 1,000
+   records paged under six sorts and compared with a single read); a showcase test on Postgres and
+   OpenFGA (a viewer may not restore; the restored line is back in the invoice total); web tests
+   for Undo and the drawer; Chrome walkthrough now 51 checks, no page errors. All gates green.
+
+### Needs human approval
+
+- **Data layer and tenant isolation** (`platform-data` record repository): new restore and
+  deleted-list queries, and a new paging query. Every query stays inside the tenant transaction
+  under row-level security and the person's read scope; the tests check other tenants see nothing.
+- **Permissions (no rule changed)**: restoring uses the existing delete check on the record.
+
+## Earlier session (2026-12-24): record layouts, edit mode, screens and the new look
 
 Owner request: implement the approved design (direction A with the owner's changes) end to end,
 with a small test module that has every kind of layout, and test everything, editing included.
@@ -301,7 +329,7 @@ CI runs a Postgres service for the integration tests.
 | WP-04 identity (partial)               | See above; missing OIDC, password reset, MFA                                                                                                                               | `platform-identity`                                          |
 | WP-05 layering (partial)               | Layer resolution, ownership, element merge, three-way upgrade merge                                                                                                        | `platform-layering`                                          |
 | WP-06 change pipeline (partial)        | Apply plans and runs storage changes with metadata; missing sandbox copies                                                                                                 | `platform-change-pipeline`                                   |
-| WP-07 tenancy + data (partial)         | See above; missing restore, keyset paging for huge tables                                                                                                                  | `platform-tenancy`, `platform-data`                          |
+| WP-07 tenancy + data                   | See above; restore of deleted records and keyset paging (2026-12-24 evening)                                                                                               | `platform-tenancy`, `platform-data`                          |
 | WP-08 commands + API                   | REST, GraphQL, MCP and OpenAPI over one command bus (`apps/api`); event relay worker (`apps/worker`)                                                                       | `platform-commands`, `platform-api-gen`, `api`, `worker`     |
 | WP-09 access control                   | Roles as data (per-object read/create/update/delete, all or own), record sharing, agents limited to their person, OpenFGA via an outbox (ADR 0010)                         | `platform-authz` (real OpenFGA), `api`                       |
 | WP-13 status flows                     | Flows as data on status fields, guards and save/transition rules from validation models, role-limited transitions, `record.transitioned` events (ADR 0011)                 | `runtime-flows`, `api`                                       |
