@@ -327,7 +327,7 @@ describe('web app', () => {
         { name: '', amount: '99' },
       ],
     });
-    expect((screen.getByRole('button', { name: 'Import 2 rows' }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Import 2 rows' }).disabled).toBe(true);
   });
 
   it('creates a record with a retry-safe id, then moves it along its flow', async () => {
