@@ -128,8 +128,18 @@ describe('web app', () => {
   it('shows records as a kanban board with a column per stage and a count', async () => {
     open(`/w/${WS}/o/crm.deal`);
     await screen.findByRole('grid', { name: 'Deals' });
+    // A new view, chosen as a board in the panel under +.
+    fireEvent.click(screen.getByRole('button', { name: 'Add view' }));
+    fireEvent.change(await screen.findByLabelText('Name'), { target: { value: 'Pipeline' } });
     fireEvent.click(screen.getByRole('radio', { name: 'Board' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save view' }));
     const board = await screen.findByRole('list', { name: 'Deals by Stage' });
+    expect(api.calls.find((c) => c.name === 'views.save')?.input).toMatchObject({
+      visibility: 'personal',
+      props: { name: 'Pipeline', kind: 'kanban', groupBy: 'status' },
+    });
+    // Its tab shows the board's icon next to its name.
+    expect(screen.getByRole('navigation', { name: 'Views' }).textContent).toContain('Pipeline');
     expect(
       within(board)
         .getAllByRole('listitem')
@@ -137,6 +147,30 @@ describe('web app', () => {
     ).toEqual(['Open', 'Qualified', 'Won']);
     const open_ = within(board).getByRole('listitem', { name: 'Open' });
     expect(await within(open_).findByRole('button', { name: 'Acme mill' })).toBeTruthy();
+  });
+
+  it('edits a saved view’s name and kind from its tab’s menu', async () => {
+    api.personalViews = [
+      { id: '0190f5a2-0000-7000-8000-0000000000f2', version: 3, props: { object: 'crm.deal', name: 'Mine', kind: 'table' } },
+    ];
+    open(`/w/${WS}/o/crm.deal`);
+    const tabs = await screen.findByRole('navigation', { name: 'Views' });
+    await within(tabs).findByText('Mine');
+    fireEvent.pointerDown(within(tabs).getByRole('button', { name: 'More about the view Mine' }), { button: 0, ctrlKey: false });
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Edit view' }));
+    const name = await screen.findByLabelText('Name');
+    expect((name as HTMLInputElement).value).toBe('Mine');
+    fireEvent.change(name, { target: { value: 'My pipeline' } });
+    fireEvent.click(screen.getByRole('radio', { name: 'Board' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save view' }));
+    await waitFor(() => {
+      expect(api.calls.find((c) => c.name === 'views.save')?.input).toMatchObject({
+        visibility: 'personal',
+        id: '0190f5a2-0000-7000-8000-0000000000f2',
+        version: 3,
+        props: { name: 'My pipeline', kind: 'kanban', groupBy: 'status' },
+      });
+    });
   });
 
   it('creates a record with a retry-safe id, then moves it along its flow', async () => {

@@ -3,7 +3,7 @@ import { useCallback, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { useRead, useWorkspace, useWrite } from '../app/workspace';
 import { keyFromLabel } from '../domain/changes';
-import { defaultView, fromProps, sameView, toProps, type ViewState } from './view-model';
+import { defaultView, fromProps, groupableFields, sameView, toProps, type ViewState } from './view-model';
 
 interface ViewsList {
   readonly metadataVersion: number;
@@ -136,8 +136,9 @@ export function useViews(object: string) {
       setDraft(undefined);
     },
     /** Keep the current state as a new view, for you or for everyone. */
-    saveAs: async (name: string, visibility: 'personal' | 'workspace'): Promise<void> => {
-      const props = toProps(object, { ...state, name }, typeOf);
+    saveAs: async (name: string, visibility: 'personal' | 'workspace', kind: 'table' | 'kanban' = state.kind): Promise<void> => {
+      const groupBy = state.groupBy ?? groupableFields(meta, object)[0]?.props.key;
+      const props = toProps(object, { ...state, name, kind, ...(kind === 'kanban' ? { groupBy } : {}) }, typeOf);
       if (visibility === 'personal') {
         const r = await save.mutateAsync({ visibility: 'personal', props });
         if (r.id !== undefined) select(`me:${r.id}`);
@@ -148,9 +149,19 @@ export function useViews(object: string) {
       }
       setDraft(undefined);
     },
-    rename: async (view: SavedView, name: string): Promise<void> => {
+    /**
+     * Change a stored view's name and kind (table or board). A board needs a field to group by:
+     * the view's own, else the first that can group.
+     */
+    edit: async (view: SavedView, change: { name: string; kind: 'table' | 'kanban' }): Promise<void> => {
       if (!view.props || view.id === undefined) return;
-      const props = { ...view.props, name };
+      const groupBy = view.props.groupBy ?? groupableFields(meta, object)[0]?.props.key;
+      const props: ViewProps = {
+        ...view.props,
+        name: change.name,
+        kind: change.kind,
+        ...(change.kind === 'kanban' && groupBy !== undefined ? { groupBy } : {}),
+      };
       if (view.visibility === 'personal')
         await save.mutateAsync({
           visibility: 'personal',

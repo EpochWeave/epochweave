@@ -12,7 +12,6 @@ import {
   DropdownMenuCheckboxItem,
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuLabel,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
   DropdownMenuSub,
@@ -26,6 +25,7 @@ import {
   InputGroupInput,
   OptionSelect,
   Popover,
+  PopoverAnchor,
   PopoverContent,
   PopoverTrigger,
   SimpleDialog,
@@ -33,8 +33,8 @@ import {
   ToggleGroupItem,
   notify,
 } from '@ew/ui/components';
-import { ArrowDown, ArrowUp, ChevronDown, Plus, Search, X } from 'lucide-react';
-import { useState, type ReactElement } from 'react';
+import { ArrowDown, ArrowUp, ChevronDown, MoreHorizontal, Plus, Search, SquareKanban, Table2, X } from 'lucide-react';
+import { useRef, useState, type ReactElement } from 'react';
 import { describeError } from '../api/client';
 import { useRead, useWorkspace } from '../app/workspace';
 import type { FieldInfo } from '../domain/metadata';
@@ -223,10 +223,6 @@ export interface ViewBarProps {
   readonly onSearchChange: (s: string) => void;
 }
 
-/** The layout switch: a segmented control, the chosen one raised on white. */
-const SEGMENT =
-  'h-auto rounded-[7px] border-0 px-3 py-[5px] text-sm text-ink-muted hover:bg-transparent hover:text-ink data-[state=on]:bg-paper data-[state=on]:font-semibold data-[state=on]:text-ink data-[state=on]:shadow-[0_1px_2px_rgb(21_29_42/0.1)]';
-
 /** Choose a view, search, filter, sort, set columns, grouping and layout, and save it all. */
 
 export function ViewBar({ object, views, search, onSearchChange }: ViewBarProps): ReactElement {
@@ -243,7 +239,6 @@ export function ViewBar({ object, views, search, onSearchChange }: ViewBarProps)
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('asc');
   const [editing, setEditing] = useState<number>();
   const [saveAs, setSaveAs] = useState(false);
-  const [renaming, setRenaming] = useState<SavedView>();
   const sortable = fields.filter((f) => f.props.type !== 'multiSelect' && f.props.type !== 'json');
 
   const addFilter = (f: FieldInfo): void => {
@@ -269,79 +264,62 @@ export function ViewBar({ object, views, search, onSearchChange }: ViewBarProps)
   };
 
   const kanbanable = groupable.length > 0;
-  const viewMenu = (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <Button variant="ghost" size="icon-sm" aria-label="Add view" className="mb-1.5 text-ink-muted">
-          <Plus aria-hidden />
-        </Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="w-60">
-        <DropdownMenuLabel>{views.current.name}</DropdownMenuLabel>
-        <DropdownMenuItem
-          onSelect={() => {
-            setSaveAs(true);
-          }}
-        >
-          <Plus aria-hidden />
-          New view from this one
-        </DropdownMenuItem>
-        {views.current.editable && views.current.props ? (
-          <DropdownMenuItem
-            onSelect={() => {
-              setRenaming(views.current);
-            }}
-          >
-            Rename view
-          </DropdownMenuItem>
-        ) : null}
-        {views.current.removable ? (
-          <DropdownMenuItem
-            variant="destructive"
-            onSelect={() => {
-              void views.remove(views.current).then(
-                () => {
-                  notify({ tone: 'neutral', message: 'View deleted' });
-                },
-                (e: unknown) => {
-                  notify({ tone: 'refused', message: describeError(e) });
-                },
-              );
-            }}
-          >
-            Delete view
-          </DropdownMenuItem>
-        ) : null}
-      </DropdownMenuContent>
-    </DropdownMenu>
-  );
+  const deleteView = (v: SavedView): void => {
+    void views.remove(v).then(
+      () => {
+        notify({ tone: 'neutral', message: 'View deleted' });
+      },
+      (e: unknown) => {
+        notify({ tone: 'refused', message: describeError(e) });
+      },
+    );
+  };
+  /** Keep a name and kind: on the stored view where you may, else on what you see until you save it. */
+  const saveEdit = async (v: SavedView, change: { name: string; kind: ViewKind }): Promise<void> => {
+    if (v.editable && v.props) {
+      await views.edit(v, change);
+      notify({ tone: 'settled', message: 'View saved' });
+      return;
+    }
+    if (v.key !== views.current.key) views.select(v.key);
+    set({ kind: change.kind, ...(change.kind === 'kanban' ? { groupBy: s.groupBy ?? groupable[0]?.props.key } : {}) });
+  };
   // Views show as tabs; past a handful the rest wait in a menu, the current one always shows.
   const MAX_TABS = 5;
   const tabs = views.views.slice(0, MAX_TABS);
   if (!tabs.some((v) => v.key === views.current.key)) tabs.push(views.current);
   const overflow = views.views.filter((v) => !tabs.some((t) => t.key === v.key));
+  // The kind shown for a view: what you see for the open one (it may be changed and not saved yet).
+  const kindOf = (v: SavedView): ViewKind => (v.key === views.current.key ? s.kind : v.props?.kind === 'kanban' ? 'kanban' : 'table');
 
   return (
     <div className="flex flex-col">
       <div className="flex flex-wrap items-end gap-x-1 border-b px-6">
         <nav aria-label="Views" className="-mb-px flex min-w-0 flex-wrap items-end">
-          {tabs.map((v) => {
-            const on = v.key === views.current.key;
-            return (
-              <button
-                key={v.key}
-                type="button"
-                aria-current={on ? 'page' : undefined}
-                onClick={() => {
-                  views.select(v.key);
-                }}
-                className={`flex h-10 items-center gap-1.5 border-b-2 px-3 text-sm transition-colors ${on ? 'border-ink font-semibold text-ink' : 'border-transparent text-ink-muted hover:text-ink'}`}
-              >
-                {v.name}
-                {v.visibility === 'personal' ? <span className="text-xs font-normal text-ink-faint">only me</span> : null}
-              </button>
-            );
-          })}
+          {tabs.map((v) => (
+            <ViewTab
+              key={v.key}
+              view={v}
+              kind={kindOf(v)}
+              on={v.key === views.current.key}
+              kanbanable={kanbanable}
+              onSelect={() => {
+                views.select(v.key);
+              }}
+              onSave={(change) => saveEdit(v, change)}
+              onCopy={() => {
+                if (v.key !== views.current.key) views.select(v.key);
+                setSaveAs(true);
+              }}
+              {...(v.removable
+                ? {
+                    onDelete: () => {
+                      deleteView(v);
+                    },
+                  }
+                : {})}
+            />
+          ))}
           {overflow.length > 0 ? (
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
@@ -361,6 +339,7 @@ export function ViewBar({ object, views, search, onSearchChange }: ViewBarProps)
                       views.select(v.key);
                     }}
                   >
+                    <KindIcon kind={kindOf(v)} />
                     <span className="flex-1 truncate">{v.name}</span>
                     <span className="text-xs text-muted-foreground">{v.visibility === 'personal' ? 'Only me' : ''}</span>
                   </DropdownMenuItem>
@@ -369,26 +348,14 @@ export function ViewBar({ object, views, search, onSearchChange }: ViewBarProps)
             </DropdownMenu>
           ) : null}
         </nav>
-        {viewMenu}
-        <span className="flex-1" />
-        <ToggleGroup
-          type="single"
-          size="sm"
-          aria-label="Layout"
-          className="mb-2 gap-0 rounded-[9px] bg-ground p-[3px]"
-          value={s.kind}
-          onValueChange={(k) => {
-            if (k === 'kanban') set({ kind: 'kanban', groupBy: s.groupBy ?? groupable[0]?.props.key });
-            else if (k === 'table') set({ kind: 'table' });
+        <NewView
+          kanbanable={kanbanable}
+          canManage={views.canManage}
+          onSave={async (name, kind, visibility) => {
+            await views.saveAs(name, visibility, kind);
+            notify({ tone: 'settled', message: `View “${name}” saved` });
           }}
-        >
-          <ToggleGroupItem value="table" aria-label="Table" className={SEGMENT}>
-            Table
-          </ToggleGroupItem>
-          <ToggleGroupItem value="kanban" aria-label="Board" disabled={!kanbanable} className={SEGMENT}>
-            Board
-          </ToggleGroupItem>
-        </ToggleGroup>
+        />
       </div>
 
       <div className="flex flex-wrap items-center gap-2 px-6 py-2.5">
@@ -631,15 +598,6 @@ export function ViewBar({ object, views, search, onSearchChange }: ViewBarProps)
           }}
         />
       ) : null}
-      {renaming ? (
-        <RenameDialog
-          view={renaming}
-          onClose={() => {
-            setRenaming(undefined);
-          }}
-          onSave={(name) => views.rename(renaming, name)}
-        />
-      ) : null}
     </div>
   );
 }
@@ -726,45 +684,207 @@ function SaveAsDialog({
   );
 }
 
-function RenameDialog({
+type ViewKind = 'table' | 'kanban';
+
+const KIND_LABEL: Readonly<Record<ViewKind, string>> = { table: 'Table', kanban: 'Board' };
+
+/** The icon of a view's kind: a table or a board. */
+function KindIcon({ kind, className }: { kind: ViewKind; className?: string }): ReactElement {
+  const Icon = kind === 'kanban' ? SquareKanban : Table2;
+  return <Icon aria-hidden className={className ?? 'size-4 shrink-0'} strokeWidth={1.8} />;
+}
+
+/**
+ * One view as a tab: its kind's icon and name. Hovering shows ⋯, with Edit view (name and kind in
+ * a panel under the tab), New view from this one, and Delete view.
+ */
+function ViewTab({
   view,
-  onClose,
+  kind,
+  on,
+  kanbanable,
+  onSelect,
   onSave,
+  onCopy,
+  onDelete,
 }: {
   view: SavedView;
-  onClose: () => void;
-  onSave: (name: string) => Promise<void>;
+  kind: ViewKind;
+  on: boolean;
+  kanbanable: boolean;
+  onSelect: () => void;
+  onSave: (change: { name: string; kind: ViewKind }) => Promise<void>;
+  onCopy: () => void;
+  onDelete?: () => void;
 }): ReactElement {
-  const [name, setName] = useState(view.name);
-  const [error, setError] = useState<unknown>();
+  const [editing, setEditing] = useState(false);
+  const opening = useRef(false);
   return (
-    <SimpleDialog
-      open
-      onOpenChange={(o) => {
-        if (!o) onClose();
-      }}
-      title="Rename view"
-      actions={
-        <>
-          <Button variant="outline" onClick={onClose}>
-            Cancel
-          </Button>
-          <Button
-            disabled={name.trim() === ''}
-            onClick={() => {
-              onSave(name.trim()).then(onClose, setError);
-            }}
+    <Popover open={editing} onOpenChange={setEditing}>
+      <PopoverAnchor asChild>
+        <div className={`group/tab relative flex h-10 items-center border-b-2 ${on ? 'border-ink' : 'border-transparent'}`}>
+          <button
+            type="button"
+            aria-current={on ? 'page' : undefined}
+            onClick={onSelect}
+            className={`flex h-full items-center gap-1.5 pl-3 pr-1 text-sm transition-colors ${on ? 'font-semibold text-ink' : 'text-ink-muted hover:text-ink'}`}
           >
-            Rename view
-          </Button>
-        </>
-      }
+            <KindIcon kind={kind} className={`size-4 shrink-0 ${on ? 'text-ink' : 'text-ink-faint'}`} />
+            {view.name}
+            {view.visibility === 'personal' ? <span className="text-xs font-normal text-ink-faint">only me</span> : null}
+          </button>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button
+                variant="ghost"
+                size="icon-xs"
+                aria-label={`More about the view ${view.name}`}
+                className="mr-1 size-6 rounded-md text-ink-muted opacity-0 focus-visible:opacity-100 group-hover/tab:opacity-100 data-[state=open]:opacity-100 pointer-coarse:opacity-100"
+              >
+                <MoreHorizontal aria-hidden />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent
+              align="start"
+              className="w-56"
+              onCloseAutoFocus={(e) => {
+                // Opening the edit panel: focus goes into the panel, not back to the menu button.
+                if (opening.current) {
+                  e.preventDefault();
+                  opening.current = false;
+                }
+              }}
+            >
+              <DropdownMenuItem
+                onSelect={() => {
+                  opening.current = true;
+                  setEditing(true);
+                }}
+              >
+                Edit view
+              </DropdownMenuItem>
+              <DropdownMenuItem onSelect={onCopy}>New view from this one</DropdownMenuItem>
+              {onDelete !== undefined ? (
+                <DropdownMenuItem variant="destructive" onSelect={onDelete}>
+                  Delete view
+                </DropdownMenuItem>
+              ) : null}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </div>
+      </PopoverAnchor>
+      <PopoverContent align="start" className="w-72 p-0">
+        <ViewForm
+          title="Edit view"
+          initialName={view.name}
+          initialKind={kind}
+          kanbanable={kanbanable}
+          nameLocked={!view.editable || view.props === undefined}
+          onCancel={() => {
+            setEditing(false);
+          }}
+          onSave={async (name, k) => {
+            await onSave({ name, kind: k });
+            setEditing(false);
+          }}
+        />
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+/** The + after the tabs: a new view with its name, kind and who sees it, in the same panel. */
+function NewView({
+  kanbanable,
+  canManage,
+  onSave,
+}: {
+  kanbanable: boolean;
+  canManage: boolean;
+  onSave: (name: string, kind: ViewKind, visibility: 'personal' | 'workspace') => Promise<void>;
+}): ReactElement {
+  const [open, setOpen] = useState(false);
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <Button variant="ghost" size="icon-sm" aria-label="Add view" className="mb-1.5 text-ink-muted">
+          <Plus aria-hidden />
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent align="start" className="w-72 p-0">
+        <ViewForm
+          title="New view"
+          initialName=""
+          initialKind="table"
+          kanbanable={kanbanable}
+          canManage={canManage}
+          onCancel={() => {
+            setOpen(false);
+          }}
+          onSave={async (name, kind, visibility) => {
+            await onSave(name, kind, visibility ?? 'personal');
+            setOpen(false);
+          }}
+        />
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+/** A view's name and kind, and for a new view who sees it. */
+function ViewForm({
+  title,
+  initialName,
+  initialKind,
+  kanbanable,
+  nameLocked,
+  canManage,
+  onCancel,
+  onSave,
+}: {
+  title: string;
+  initialName: string;
+  initialKind: ViewKind;
+  kanbanable: boolean;
+  /** The name is not yours to change: only the kind applies, to what you see until you save it. */
+  nameLocked?: boolean;
+  /** Given for a new view: whether you may also save it for everyone. */
+  canManage?: boolean;
+  onCancel: () => void;
+  onSave: (name: string, kind: ViewKind, visibility?: 'personal' | 'workspace') => Promise<void>;
+}): ReactElement {
+  const [name, setName] = useState(initialName);
+  const [kind, setKind] = useState<ViewKind>(initialKind);
+  const [visibility, setVisibility] = useState<'personal' | 'workspace'>('personal');
+  const [error, setError] = useState<unknown>();
+  const [busy, setBusy] = useState(false);
+  const submit = async (): Promise<void> => {
+    if (name.trim() === '') return;
+    setBusy(true);
+    setError(undefined);
+    try {
+      await onSave(name.trim(), kind, canManage !== undefined ? visibility : undefined);
+    } catch (e) {
+      setError(e);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <form
+      className="flex flex-col gap-3.5 p-4"
+      onSubmit={(e) => {
+        e.preventDefault();
+        void submit();
+      }}
     >
-      <FormField label="Name" error={error !== undefined ? describeError(error) : undefined}>
+      <p className="font-semibold text-ink">{title}</p>
+      <FormField label="Name" hint={nameLocked === true ? 'Only people who manage views can rename this view.' : undefined}>
         {(p) => (
           <Input
             {...p}
-            autoFocus
+            autoFocus={nameLocked !== true}
+            disabled={nameLocked === true}
             value={name}
             onChange={(e) => {
               setName(e.target.value);
@@ -772,6 +892,69 @@ function RenameDialog({
           />
         )}
       </FormField>
-    </SimpleDialog>
+      <div role="radiogroup" aria-label="Kind" className="flex flex-col gap-1.5">
+        <span className="text-sm font-medium text-ink">Kind</span>
+        <div className="grid grid-cols-2 gap-1.5">
+          {(['table', 'kanban'] as const).map((k) => {
+            const chosen = kind === k;
+            const off = k === 'kanban' && !kanbanable;
+            return (
+              <button
+                key={k}
+                type="button"
+                role="radio"
+                aria-checked={chosen}
+                disabled={off}
+                onClick={() => {
+                  setKind(k);
+                }}
+                className={`flex h-9 items-center justify-center gap-1.5 rounded-[9px] border font-medium transition-colors disabled:opacity-50 ${chosen ? 'border-ink bg-ink text-paper' : 'border-rule bg-paper text-ink hover:bg-sunken'}`}
+              >
+                <KindIcon kind={k} />
+                {KIND_LABEL[k]}
+              </button>
+            );
+          })}
+        </div>
+        {!kanbanable ? <p className="text-xs text-ink-muted">A board needs a stage or choice field to group by.</p> : null}
+        {nameLocked === true ? (
+          <p className="text-xs text-ink-muted">The kind changes what you see; save it as a new view to keep it.</p>
+        ) : null}
+      </div>
+      {canManage === true ? (
+        <div role="radiogroup" aria-label="Who sees it" className="flex flex-col gap-1.5">
+          <span className="text-sm font-medium text-ink">Who sees it</span>
+          <div className="grid grid-cols-2 gap-1.5">
+            {(['personal', 'workspace'] as const).map((w) => (
+              <button
+                key={w}
+                type="button"
+                role="radio"
+                aria-checked={visibility === w}
+                onClick={() => {
+                  setVisibility(w);
+                }}
+                className={`h-9 rounded-[9px] border font-medium transition-colors ${visibility === w ? 'border-ink bg-ink text-paper' : 'border-rule bg-paper text-ink hover:bg-sunken'}`}
+              >
+                {w === 'personal' ? 'Only me' : 'Everyone'}
+              </button>
+            ))}
+          </div>
+        </div>
+      ) : null}
+      {error !== undefined ? (
+        <p role="alert" className="text-sm text-refused">
+          {describeError(error)}
+        </p>
+      ) : null}
+      <div className="flex justify-end gap-2 pt-1">
+        <Button type="button" variant="outline" onClick={onCancel}>
+          Cancel
+        </Button>
+        <Button type="submit" disabled={busy || name.trim() === ''}>
+          {nameLocked === true ? 'Apply' : 'Save view'}
+        </Button>
+      </div>
+    </form>
   );
 }
