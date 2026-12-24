@@ -29,6 +29,13 @@ figure from a record the reader may not open.
   exact decimal text arithmetic. It holds no business rule.
 - Reports appear in the sidebar and open at `/r/<id>`, with period presets kept in the address,
   account lines that open their records, and CSV download.
+- **Workflows read grouped totals too** (added with the year-end close): a `recordGroups` step runs
+  `records.groups` as the person who started the run and gives later steps a typed list (group
+  values named with `as`, sums, `count`). The pipeline checks every path and sum and types the list,
+  so formulas over it are checked like any other. It never acts on part of a list: if there are more
+  groups than its limit (at most 100, like any list a workflow walks), the run fails before any
+  later step. Imports name related records by their title or a unique field, within what the person
+  can read, so a file from another system can say "4000" or "Sales" instead of a record id.
 
 ## Consequences
 

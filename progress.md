@@ -45,6 +45,8 @@ research and its sources: [docs/specs/accounting.md](docs/specs/accounting.md).
   `records.recalculate` on locked records; parts that stay open when their parent locks.
 - **Import and bank** (phase C): `records.import` writes many records in one transaction; the
   bank matching and posting workflows; fields editable on a locked parent's lines.
+- **Year-end close** (phase D): the closing and reopening workflows, the closed-year posting check,
+  the `recordGroups` step, and import looking up related records by name.
 
 6. **Reports** (ADR 0022): a generic report component (sections, lines per account, signed totals,
    current and previous period columns) calculated live from grouped totals over a one-level join,
@@ -85,7 +87,24 @@ research and its sources: [docs/specs/accounting.md](docs/specs/accounting.md).
    walkthrough (statement imported from a CSV file, matched, charge posted, reconciled with a
    difference of KES 0.00).
 
-Still to come in Accounting: year-end close, opening balances, revaluation, dimensions (phase D).
+9. **Year-end close and opening balances** (phase D): a Year-end close record per year (no
+   overlaps, at most 53 weeks). Close the year checks first (no drafts dated in the year, a retained
+   earnings account, a general journal, something to close), then moves the year to Closing (only
+   accountants can), writes one entry on the last day that brings every income and expense account
+   to zero against retained earnings (credit for a profit, debit for a loss), posts it and closes
+   the year. A closed year refuses postings. Reverse entry refuses closing entries; Reopen the year
+   (owners and admins) posts the mirror on the same date and reopens it. The profit and loss leaves
+   closing entries out, so a closed year still shows its result; the balance sheet and trial balance
+   include them. Setup adds Opening balance equity; opening balances are imported into an entry's
+   lines naming accounts by code or name. Platform blocks: a `recordGroups` workflow step (typed,
+   checked, never acts on a cut list), imports that name related records, related blocks that can
+   hide Add. Fixed on the way: a report link with dates opened on "This month". Proved by 29
+   acceptance tests (exact closing lines for a profit and a loss, figures before and after, every
+   refusal, roles, reopen and close again, opening balances) and the Chrome walkthrough (opening
+   balances imported by code, Close the year posts GJ-2025-0003, the closed year still shows its
+   KES 120,000 profit).
+
+Still to come in Accounting (D2): revaluation of foreign balances, dimensions.
 
 ## Earlier session (2026-12-24, evening): restoring deleted records and keyset paging (WP-07)
 

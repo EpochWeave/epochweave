@@ -168,8 +168,8 @@ due, 1–30, 31–60, 61–90, over 90, on balances as they are now.
   editable (`editableWhenLocked`). Acceptance: import refuses a file with one bad row and saves
   nothing; matching links only exact single candidates; posting an unmatched line balances; the
   reconcile guard names what is missing; a ledger line can be matched to one statement line only.
-- **D. Close** (this phase): year-end close and opening balances. Revaluation of foreign balances
-  and dimensions follow as D2.
+- **D. Close** (done): year-end close and opening balances. Revaluation of foreign balances and
+  dimensions follow as D2.
 
 ### D. Year-end close and opening balances
 
