@@ -236,6 +236,7 @@ CI runs a Postgres service for the integration tests.
 Approved by the owner on 2026-12-24: rules that count or add up records see the whole workspace;
 linked records in rules are read with the caller's access (one or two links deep); module events
 (ADR 0017); the sign-up access fix and `AccessControl.settle()` in WP-09.
+
 - WP-03 stays deferred until a lawyer reviews the clean-room process.
 
 ## Next (in order)
