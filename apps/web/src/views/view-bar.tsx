@@ -107,7 +107,7 @@ function FilterChip({
         if (!o && !hasValue(filter)) onRemove();
       }}
     >
-      <div className="inline-flex h-7 items-center rounded-md border bg-card text-sm">
+      <div className="inline-flex h-8 items-center rounded-lg border bg-card text-sm">
         <PopoverTrigger asChild>
           <button type="button" className="h-full max-w-72 truncate px-2 hover:bg-muted">
             {chipText(filter, field, choices)}
@@ -264,11 +264,11 @@ export function ViewBar({ object, views, search, onSearchChange }: ViewBarProps)
   };
 
   return (
-    <div className="flex flex-col gap-2 border-b px-6 py-2">
+    <div className="flex flex-col gap-2 border-b px-5 py-2">
       <div className="flex flex-wrap items-center gap-2">
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button variant="ghost" size="sm" className="font-medium">
+            <Button variant="ghost" className="font-medium">
               {views.current.name}
               <ChevronDown aria-hidden />
             </Button>
@@ -325,7 +325,7 @@ export function ViewBar({ object, views, search, onSearchChange }: ViewBarProps)
           </DropdownMenuContent>
         </DropdownMenu>
 
-        <InputGroup className="h-7 w-56">
+        <InputGroup className="h-8 w-64">
           <InputGroupAddon>
             <Search aria-hidden />
           </InputGroupAddon>
@@ -341,7 +341,7 @@ export function ViewBar({ object, views, search, onSearchChange }: ViewBarProps)
 
         <Popover open={filterOpen} onOpenChange={setFilterOpen}>
           <PopoverTrigger asChild>
-            <Button variant="ghost" size="sm">
+            <Button variant="ghost">
               <ListFilter aria-hidden />
               Filter
             </Button>
@@ -360,7 +360,7 @@ export function ViewBar({ object, views, search, onSearchChange }: ViewBarProps)
 
         <Popover open={sortOpen} onOpenChange={setSortOpen}>
           <PopoverTrigger asChild>
-            <Button variant="ghost" size="sm">
+            <Button variant="ghost">
               <ArrowUp aria-hidden />
               Sort
             </Button>
@@ -398,7 +398,7 @@ export function ViewBar({ object, views, search, onSearchChange }: ViewBarProps)
 
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button variant="ghost" size="sm">
+            <Button variant="ghost">
               <Settings2 aria-hidden />
               Options
             </Button>
@@ -479,7 +479,7 @@ export function ViewBar({ object, views, search, onSearchChange }: ViewBarProps)
         <div className="ml-auto flex items-center gap-1.5">
           {views.dirty ? (
             <>
-              <Button variant="ghost" size="sm" onClick={views.reset}>
+              <Button variant="ghost" onClick={views.reset}>
                 Reset
               </Button>
               {views.current.editable ? (
@@ -526,7 +526,7 @@ export function ViewBar({ object, views, search, onSearchChange }: ViewBarProps)
       {s.filters.length > 0 || s.sorts.length > 0 ? (
         <div className="flex flex-wrap items-center gap-1.5">
           {s.sorts.map((x) => (
-            <div key={`sort:${x.field}`} className="inline-flex h-7 items-center rounded-md border bg-card text-sm">
+            <div key={`sort:${x.field}`} className="inline-flex h-8 items-center rounded-lg border bg-card text-sm">
               <button
                 type="button"
                 className="inline-flex h-full items-center gap-1 px-2 hover:bg-muted"

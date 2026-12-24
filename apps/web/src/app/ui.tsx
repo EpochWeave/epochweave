@@ -20,17 +20,22 @@ export function PageHeader({
   context?: ReactNode;
 }): ReactElement {
   return (
-    <header className="flex shrink-0 flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-rule px-5 py-3">
-      <div className="flex min-w-0 items-center gap-3">
-        {Icon !== undefined ? (
-          <span aria-hidden className="grid size-8 shrink-0 place-items-center rounded-control bg-thread-soft text-thread">
-            <Icon className="size-4" strokeWidth={1.75} />
-          </span>
-        ) : null}
-        <div className="min-w-0">
-          {context !== undefined ? <p className="truncate text-xs text-ink-muted">{context}</p> : null}
-          <h1 className="truncate text-lg font-semibold leading-tight text-ink">{title}</h1>
-          {description !== undefined ? <p className="truncate text-sm text-ink-muted">{description}</p> : null}
+    <header className="flex min-h-13 shrink-0 flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-rule px-5 py-2.5">
+      <div className="flex min-w-0 items-center gap-2.5">
+        {Icon !== undefined ? <Icon aria-hidden className="size-4 shrink-0 text-ink-muted" strokeWidth={1.75} /> : null}
+        <div className="flex min-w-0 flex-col">
+          <h1 className="flex min-w-0 items-center gap-1.5 text-md leading-tight font-semibold text-ink">
+            {context !== undefined ? (
+              <>
+                <span className="truncate font-normal text-ink-muted">{context}</span>
+                <span aria-hidden className="text-ink-faint">
+                  /
+                </span>
+              </>
+            ) : null}
+            <span className="truncate">{title}</span>
+          </h1>
+          {description !== undefined ? <p className="truncate pt-0.5 text-sm text-ink-muted">{description}</p> : null}
         </div>
       </div>
       {actions !== undefined ? <div className="flex items-center gap-2">{actions}</div> : null}
@@ -40,7 +45,7 @@ export function PageHeader({
 
 export function ErrorNote({ error }: { error: unknown }): ReactElement {
   return (
-    <p role="alert" className="border-l-2 border-refused bg-refused-soft px-3 py-2 text-refused">
+    <p role="alert" className="rounded-control border border-refused/20 bg-refused-soft px-3 py-2 text-sm text-refused">
       {describeError(error)}
     </p>
   );

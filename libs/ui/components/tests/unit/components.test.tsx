@@ -21,7 +21,7 @@ describe('Button', () => {
         <a href="/x">Open</a>
       </Button>,
     );
-    expect(screen.getByRole('link', { name: 'Open' }).className).toContain('rounded-md');
+    expect(screen.getByRole('link', { name: 'Open' }).className).toContain('bg-primary');
   });
 });
 

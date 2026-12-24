@@ -102,6 +102,13 @@ CI runs a Postgres service for the integration tests.
   the scenario runner from its records; the pipeline checks the nested input. Prompt 2026-12-24.3;
   the editor offers two-link fields. The API test refuses a lease whose renter's guarantor is
   blacklisted.
+- New design (2026-12-24): components reinstalled by the shadcn CLI in the Nova style (bordered,
+  transparent inputs that sit on the page, 32 px controls, 8 px radius); a new palette (neutral
+  surfaces, ink primary buttons, one cobalt accent for focus, selection and flows); 14 px type on
+  each platform's interface font; a flush sidebar instead of a sheet over a tinted ground; lighter
+  tables without vertical rules; record pages as a document with a properties card, a save bar
+  when something changed, and stages and history beside it; home tiles with record counts. Fixed
+  selects that showed empty (a time zone outside the browser's list, "none" choices).
 - Module uninstall keeps data (WP-16, 2026-12-24): a module's tables are archived when it is
   uninstalled (renamed "<table>__arch<n>", data kept, no approval asked) and restored when it is
   installed again; the workspace's own objects are still dropped with approval. Tested end to end

@@ -8,70 +8,76 @@
 @import 'shadcn/tailwind.css';
 
 :root {
-  --ew-ground: #e7ebf1;
-  --ew-paper: #fdfdfe;
+  --ew-ground: #f7f7f8;
+  --ew-paper: #ffffff;
   --ew-surface: #ffffff;
-  --ew-sunken: #f3f5f9;
-  --ew-ink: #1a2233;
-  --ew-ink-muted: #556074;
-  --ew-ink-faint: #8a93a3;
-  --ew-rule: #e3e7ee;
-  --ew-rule-strong: #c9d0db;
-  --ew-thread: #3446ae;
+  --ew-sunken: #f4f4f6;
+  --ew-ink: #17181c;
+  --ew-ink-muted: #5c606c;
+  --ew-ink-faint: #8e919b;
+  --ew-rule: #e9e9ec;
+  --ew-rule-strong: #dcdde2;
+  --ew-primary: #17181c;
+  --ew-primary-ink: #ffffff;
+  --ew-thread: #2f5bdb;
   --ew-thread-ink: #ffffff;
-  --ew-thread-soft: #eaedfb;
-  --ew-settled: #226640;
-  --ew-settled-soft: #e2f2e8;
-  --ew-attention: #82540f;
-  --ew-attention-soft: #fbf0dc;
-  --ew-refused: #b4232c;
-  --ew-refused-soft: #fbe5e6;
+  --ew-thread-soft: #eef2fd;
+  --ew-settled: #1b7447;
+  --ew-settled-soft: #e7f5ee;
+  --ew-attention: #94590a;
+  --ew-attention-soft: #fdf3e1;
+  --ew-refused: #c2302a;
+  --ew-refused-soft: #fdecea;
   color-scheme: light;
 }
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme='light']) {
-    --ew-ground: #0a0d13;
-    --ew-paper: #121823;
-    --ew-surface: #161d29;
-    --ew-sunken: #0f141d;
-    --ew-ink: #e6eaf1;
-    --ew-ink-muted: #a3acbb;
-    --ew-ink-faint: #6c7686;
-    --ew-rule: #242c39;
-    --ew-rule-strong: #364050;
-    --ew-thread: #9aabf2;
-    --ew-thread-ink: #0a0d13;
-    --ew-thread-soft: #1f2849;
-    --ew-settled: #6cc392;
-    --ew-settled-soft: #14301f;
-    --ew-attention: #e2b260;
-    --ew-attention-soft: #33260f;
-    --ew-refused: #f07a80;
-    --ew-refused-soft: #3a171a;
+    --ew-ground: #111113;
+    --ew-paper: #151518;
+    --ew-surface: #1b1b1f;
+    --ew-sunken: #1f1f23;
+    --ew-ink: #ededf0;
+    --ew-ink-muted: #a2a4ad;
+    --ew-ink-faint: #6e717b;
+    --ew-rule: #27282d;
+    --ew-rule-strong: #34353b;
+    --ew-primary: #ededf0;
+    --ew-primary-ink: #151518;
+    --ew-thread: #86a2f6;
+    --ew-thread-ink: #111113;
+    --ew-thread-soft: #1e2541;
+    --ew-settled: #5bc48d;
+    --ew-settled-soft: #13291d;
+    --ew-attention: #e3a94c;
+    --ew-attention-soft: #2e2310;
+    --ew-refused: #f2837a;
+    --ew-refused-soft: #341816;
     color-scheme: dark;
   }
 }
 
 :root[data-theme='dark'] {
-  --ew-ground: #0a0d13;
-  --ew-paper: #121823;
-  --ew-surface: #161d29;
-  --ew-sunken: #0f141d;
-  --ew-ink: #e6eaf1;
-  --ew-ink-muted: #a3acbb;
-  --ew-ink-faint: #6c7686;
-  --ew-rule: #242c39;
-  --ew-rule-strong: #364050;
-  --ew-thread: #9aabf2;
-  --ew-thread-ink: #0a0d13;
-  --ew-thread-soft: #1f2849;
-  --ew-settled: #6cc392;
-  --ew-settled-soft: #14301f;
-  --ew-attention: #e2b260;
-  --ew-attention-soft: #33260f;
-  --ew-refused: #f07a80;
-  --ew-refused-soft: #3a171a;
+  --ew-ground: #111113;
+  --ew-paper: #151518;
+  --ew-surface: #1b1b1f;
+  --ew-sunken: #1f1f23;
+  --ew-ink: #ededf0;
+  --ew-ink-muted: #a2a4ad;
+  --ew-ink-faint: #6e717b;
+  --ew-rule: #27282d;
+  --ew-rule-strong: #34353b;
+  --ew-primary: #ededf0;
+  --ew-primary-ink: #151518;
+  --ew-thread: #86a2f6;
+  --ew-thread-ink: #111113;
+  --ew-thread-soft: #1e2541;
+  --ew-settled: #5bc48d;
+  --ew-settled-soft: #13291d;
+  --ew-attention: #e3a94c;
+  --ew-attention-soft: #2e2310;
+  --ew-refused: #f2837a;
+  --ew-refused-soft: #341816;
   color-scheme: dark;
 }
 
@@ -86,20 +92,20 @@
   --card-foreground: var(--ew-ink);
   --popover: var(--ew-surface);
   --popover-foreground: var(--ew-ink);
-  --primary: var(--ew-thread);
-  --primary-foreground: var(--ew-thread-ink);
+  --primary: var(--ew-primary);
+  --primary-foreground: var(--ew-primary-ink);
   --secondary: var(--ew-sunken);
   --secondary-foreground: var(--ew-ink);
   --muted: var(--ew-sunken);
   --muted-foreground: var(--ew-ink-muted);
-  --accent: var(--ew-thread-soft);
+  --accent: var(--ew-sunken);
   --accent-foreground: var(--ew-ink);
   --destructive: var(--ew-refused);
   --border: var(--ew-rule);
   --input: var(--ew-rule-strong);
   --ring: var(--ew-thread);
-  /* 6px: controls (rounded-md) get 4px, overlays (rounded-lg) 6px. */
-  --radius: 6px;
+  /* Controls (rounded-lg) are 8 px, cards (rounded-xl) 12 px: see --radius-* in the theme. */
+  --radius: 10px;
 }
 
 /* Tailwind theme from the tokens: bg-paper, text-ink, border-rule, bg-thread, ... */
@@ -116,21 +122,22 @@
   --color-thread: var(--ew-thread);
   --color-thread-ink: var(--ew-thread-ink);
   --color-thread-soft: var(--ew-thread-soft);
+  --color-primary-ink: var(--ew-primary-ink);
   --color-settled: var(--ew-settled);
   --color-settled-soft: var(--ew-settled-soft);
   --color-attention: var(--ew-attention);
   --color-attention-soft: var(--ew-attention-soft);
   --color-refused: var(--ew-refused);
   --color-refused-soft: var(--ew-refused-soft);
-  --font-sans: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --font-sans: ui-sans-serif, system-ui, -apple-system, 'Segoe UI Variable Text', 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
   --font-mono: ui-monospace, 'SF Mono', 'Cascadia Mono', Menlo, Consolas, monospace;
-  --text-xs: 11.5px;
-  --text-sm: 12.5px;
-  --text-base: 13.5px;
+  --text-xs: 12px;
+  --text-sm: 13px;
+  --text-base: 14px;
   --text-md: 15px;
   --text-lg: 18px;
-  --text-xl: 23px;
-  --text-2xl: 30px;
+  --text-xl: 22px;
+  --text-2xl: 28px;
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
@@ -149,15 +156,16 @@
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
-  --radius-sm: calc(var(--radius) - 4px);
-  --radius-md: calc(var(--radius) - 2px);
-  --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) + 4px);
-  --radius-control: 4px;
-  --radius-overlay: 6px;
-  --shadow-sheet: 0 1px 2px rgb(26 34 51 / 0.06), 0 0 0 1px rgb(26 34 51 / 0.04);
-  --radius-sheet: 10px;
-  --shadow-overlay: 0 8px 28px -6px rgb(17 24 39 / 0.22), 0 2px 6px -2px rgb(17 24 39 / 0.12);
+  --radius-sm: 6px;
+  --radius-md: 7px;
+  --radius-lg: 8px;
+  --radius-xl: 12px;
+  --radius-2xl: 16px;
+  --radius-control: 8px;
+  --radius-overlay: 10px;
+  --shadow-sheet: 0 1px 2px rgb(16 17 20 / 0.04), 0 0 0 1px rgb(16 17 20 / 0.05);
+  --radius-sheet: 12px;
+  --shadow-overlay: 0 12px 32px -8px rgb(16 17 20 / 0.18), 0 2px 6px -2px rgb(16 17 20 / 0.08);
   --ease-ew: cubic-bezier(0.2, 0.7, 0.2, 1);
 }
 
@@ -168,10 +176,10 @@
     border-color: var(--border);
   }
   html {
-    background: var(--ew-ground);
+    background: var(--ew-paper);
     color: var(--ew-ink);
     font-family: var(--font-sans);
-    font-size: 13.5px;
+    font-size: 14px;
     line-height: 1.5;
     -webkit-font-smoothing: antialiased;
   }

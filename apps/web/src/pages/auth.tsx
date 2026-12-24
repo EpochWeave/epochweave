@@ -9,7 +9,10 @@ function AuthFrame({ title, children, footer }: { title: string; children: React
     <main className="flex min-h-dvh items-start justify-center bg-ground px-4 pt-[10vh] pb-10">
       <div className="w-full max-w-sm">
         <p className="mb-6 flex items-center gap-2.5 px-1 text-md font-semibold text-ink">
-          <span aria-hidden className="grid size-7 place-items-center rounded-control bg-thread text-sm text-thread-ink">
+          <span
+            aria-hidden
+            className="grid size-7 place-items-center rounded-control bg-primary text-sm font-semibold text-primary-foreground"
+          >
             E
           </span>
           EpochWeave

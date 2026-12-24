@@ -139,38 +139,48 @@ function RecordView({ record }: { record: RecordJson }): ReactElement {
           />
         }
       />
-      {/* Status, fields, then history on small screens; status and history in a side pane on wide ones. */}
-      <div className="grid flex-1 lg:grid-cols-[minmax(0,1fr)_22rem] lg:grid-rows-[auto_1fr]">
-        {flows.length > 0 ? (
-          <div className="order-1 flex flex-col gap-8 border-b border-rule bg-sunken/60 px-5 pt-6 pb-6 lg:order-none lg:col-start-2 lg:row-start-1 lg:border-b-0 lg:border-l lg:pb-0">
-            {flows.map((f) => (
-              <FlowPanel key={f.id} flow={f} record={record} />
-            ))}
-          </div>
-        ) : null}
-        <div className="order-3 px-5 py-6 lg:order-none lg:col-start-2 lg:row-start-2 lg:border-l lg:border-rule lg:bg-sunken/60">
-          <History record={record} timeZone={settings.timeZone} />
-        </div>
+      {/* Fields, then status and history on small screens; status and history beside them on wide ones. */}
+      <div className="grid flex-1 lg:grid-cols-[minmax(0,1fr)_22rem]">
         <form
-          className="order-2 flex max-w-3xl flex-col gap-5 px-6 py-6 lg:order-none lg:col-start-1 lg:row-span-2 lg:row-start-1"
+          className="relative flex min-w-0 flex-col"
           onSubmit={(e) => {
             e.preventDefault();
             save();
           }}
         >
-          <RecordFields fields={fields} form={form} columns={2} />
-          {update.error ? <ErrorNote error={update.error} /> : null}
-          <div className="flex gap-2">
-            <Button type="submit" disabled={!form.dirty || update.isPending}>
-              {update.isPending ? 'Saving' : 'Save changes'}
-            </Button>
-            {form.dirty ? (
-              <Button type="button" variant="outline" onClick={form.reset}>
+          <div className="mx-auto flex w-full max-w-3xl flex-col gap-6 px-6 py-8">
+            <div>
+              <h2 className="text-xl font-semibold tracking-tight text-ink">{recordTitle(meta, record)}</h2>
+              <p className="mt-1 text-sm text-ink-muted">
+                {label}
+                {record.updatedAt !== ''
+                  ? ` · updated ${new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeZone: settings.timeZone }).format(new Date(record.updatedAt))}`
+                  : ''}
+              </p>
+            </div>
+            <section aria-label="Details" className="rounded-sheet border border-rule bg-surface p-5">
+              <RecordFields fields={fields} form={form} properties />
+            </section>
+            {update.error ? <ErrorNote error={update.error} /> : null}
+          </div>
+          {form.dirty ? (
+            <div className="sticky bottom-0 mt-auto flex items-center justify-end gap-2 border-t border-rule bg-paper/90 px-6 py-3 backdrop-blur">
+              <span className="mr-auto text-sm text-ink-muted">Unsaved changes</span>
+              <Button type="button" variant="ghost" onClick={form.reset}>
                 Discard
               </Button>
-            ) : null}
-          </div>
+              <Button type="submit" disabled={update.isPending}>
+                {update.isPending ? 'Saving' : 'Save changes'}
+              </Button>
+            </div>
+          ) : null}
         </form>
+        <aside className="flex flex-col gap-8 border-t border-rule px-5 py-6 lg:border-t-0 lg:border-l">
+          {flows.map((f) => (
+            <FlowPanel key={f.id} flow={f} record={record} />
+          ))}
+          <History record={record} timeZone={settings.timeZone} />
+        </aside>
       </div>
       <SimpleDialog
         open={confirmDelete}

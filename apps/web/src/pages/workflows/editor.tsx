@@ -464,7 +464,14 @@ function Webhook({ workflow }: { workflow: WorkflowInfo }): ReactElement {
           size="sm"
           disabled={reveal.isPending}
           onClick={() => {
-            reveal.mutate({ workflow: workflow.id }, { onSuccess: (r) => { setSecret(r.secret); } });
+            reveal.mutate(
+              { workflow: workflow.id },
+              {
+                onSuccess: (r) => {
+                  setSecret(r.secret);
+                },
+              },
+            );
           }}
         >
           Show the secret
@@ -474,7 +481,14 @@ function Webhook({ workflow }: { workflow: WorkflowInfo }): ReactElement {
           size="sm"
           disabled={rotate.isPending}
           onClick={() => {
-            rotate.mutate({ workflow: workflow.id }, { onSuccess: (r) => { setSecret(r.secret); } });
+            rotate.mutate(
+              { workflow: workflow.id },
+              {
+                onSuccess: (r) => {
+                  setSecret(r.secret);
+                },
+              },
+            );
           }}
         >
           Make a new secret

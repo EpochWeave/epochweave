@@ -5,7 +5,7 @@ import { useMemo, useState, type ReactElement } from 'react';
 import { NavLink, Navigate, Outlet, useLocation, useNavigate, useParams } from 'react-router';
 import { useSession } from '../app/session';
 import { ErrorNote, Loading } from '../app/ui';
-import { WorkspaceProvider, useWorkspace } from '../app/workspace';
+import { WorkspaceProvider, useRead, useWorkspace } from '../app/workspace';
 
 /** "/" goes to your first workspace. */
 export function Home(): ReactElement {
@@ -124,7 +124,7 @@ function Frame(): ReactElement {
       {nav.map((g) =>
         g.items.length === 0 ? null : (
           <div key={g.group}>
-            <p className="px-2 pb-1 text-xs font-medium text-ink-faint">{g.group}</p>
+            <p className="px-2 pb-1.5 text-xs font-medium text-ink-faint">{g.group}</p>
             <ul className="flex flex-col gap-px">
               {g.items.map((i) => (
                 <li key={i.to}>
@@ -132,7 +132,7 @@ function Frame(): ReactElement {
                     to={i.to}
                     {...(onPick !== undefined ? { onClick: onPick } : {})}
                     className={({ isActive }) =>
-                      `flex h-8 items-center gap-2.5 rounded-control px-2 transition-colors ${isActive ? 'bg-surface font-medium text-ink shadow-sheet [&>svg]:text-thread' : 'text-ink-muted hover:bg-surface/60 hover:text-ink'}`
+                      `flex h-8 items-center gap-2.5 rounded-control px-2 transition-colors ${isActive ? 'bg-ink/[0.06] font-medium text-ink [&>svg]:text-ink' : 'text-ink-muted hover:bg-ink/[0.04] hover:text-ink'}`
                     }
                   >
                     <i.icon aria-hidden className="size-4 shrink-0" strokeWidth={1.75} />
@@ -148,12 +148,12 @@ function Frame(): ReactElement {
   );
 
   return (
-    <div className="flex h-dvh bg-ground text-ink md:p-2 md:pl-0">
-      <aside className="hidden w-60 shrink-0 flex-col gap-4 overflow-y-auto px-3 py-2 md:flex">
-        <div className="flex items-center gap-2.5 px-1 py-1.5">
+    <div className="flex h-dvh bg-paper text-ink">
+      <aside className="hidden w-60 shrink-0 flex-col gap-5 overflow-y-auto border-r border-rule bg-ground px-3 py-3 md:flex">
+        <div className="flex items-center gap-2.5 px-1 py-1">
           <span
             aria-hidden
-            className="grid size-7 shrink-0 place-items-center rounded-control bg-thread text-sm font-semibold text-thread-ink"
+            className="grid size-7 shrink-0 place-items-center rounded-control bg-primary text-sm font-semibold text-primary-foreground"
           >
             {initial(settings.name)}
           </span>
@@ -164,7 +164,7 @@ function Frame(): ReactElement {
           onClick={() => {
             setFinding(true);
           }}
-          className="flex h-8 items-center gap-2 rounded-control bg-surface/70 px-2 text-ink-muted shadow-sheet hover:bg-surface hover:text-ink"
+          className="flex h-8 items-center gap-2 rounded-control border border-rule bg-paper px-2 text-ink-muted transition-colors hover:border-rule-strong hover:text-ink"
         >
           <Search className="size-4" aria-hidden strokeWidth={1.75} />
           <span className="flex-1 text-left">Find</span>
@@ -172,7 +172,7 @@ function Frame(): ReactElement {
         </button>
         {links()}
       </aside>
-      <div className="flex min-w-0 flex-1 flex-col overflow-hidden bg-paper md:rounded-sheet md:shadow-sheet">
+      <div className="flex min-w-0 flex-1 flex-col overflow-hidden bg-paper">
         <div className="flex h-12 shrink-0 items-center gap-2 border-b border-rule px-3 md:hidden">
           <Button
             variant="ghost"
@@ -218,11 +218,9 @@ export function WorkspaceHome(): ReactElement {
   return (
     <div className="mx-auto flex w-full max-w-4xl flex-col gap-8 px-6 py-10">
       <div>
-        <h1 className="text-2xl font-semibold tracking-tight">{settings.name}</h1>
+        <h1 className="text-2xl font-semibold tracking-tight text-ink">{settings.name}</h1>
         <p className="mt-1 text-ink-muted">
-          {objects.length === 0
-            ? 'Nothing is kept here yet. Start by deciding what this workspace keeps.'
-            : 'What this workspace keeps. Open one to see its records.'}
+          {objects.length === 0 ? 'Nothing is kept here yet. Start by deciding what this workspace keeps.' : 'What this workspace keeps.'}
         </p>
       </div>
       {objects.length === 0 ? (
@@ -246,25 +244,59 @@ export function WorkspaceHome(): ReactElement {
           <p className="text-ink-muted">Ask someone who manages the workspace to add an object, or to install a module.</p>
         )
       ) : (
-        <ul className="divide-y divide-rule overflow-hidden rounded-sheet border border-rule bg-surface">
+        <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {objects.map((o) => (
             <li key={o.id}>
-              <NavLink to={`${base}/o/${o.props.key}`} className="flex items-center gap-3 px-4 py-3 hover:bg-sunken">
-                <span aria-hidden className="grid size-8 shrink-0 place-items-center rounded-control bg-thread-soft text-thread">
-                  <Table2 className="size-4" strokeWidth={1.75} />
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className="block font-medium text-ink">{o.props.labelPlural}</span>
-                  {o.props.description !== undefined ? (
-                    <span className="block truncate text-sm text-ink-muted">{o.props.description}</span>
-                  ) : null}
-                </span>
-              </NavLink>
+              <ObjectTile
+                to={`${base}/o/${o.props.key}`}
+                objectKey={o.props.key}
+                label={o.props.labelPlural}
+                description={o.props.description}
+              />
             </li>
           ))}
         </ul>
       )}
     </div>
+  );
+}
+
+/** One kind of record: its name, how many there are, and what it is for. */
+function ObjectTile({
+  to,
+  objectKey,
+  label,
+  description,
+}: {
+  to: string;
+  objectKey: string;
+  label: string;
+  description?: string | undefined;
+}): ReactElement {
+  const count = useRead<{ total: number }>('records.count', { object: objectKey });
+  return (
+    <NavLink
+      to={to}
+      className="group flex h-full flex-col gap-4 rounded-sheet border border-rule bg-surface p-4 transition-colors hover:border-rule-strong hover:bg-sunken/40"
+    >
+      <span className="flex items-center justify-between">
+        <span
+          aria-hidden
+          className="grid size-8 place-items-center rounded-control border border-rule bg-paper text-ink-muted group-hover:text-ink"
+        >
+          <Table2 className="size-4" strokeWidth={1.75} />
+        </span>
+        <span className="ew-figures text-xl font-semibold tracking-tight text-ink">
+          {count.data ? count.data.total.toLocaleString() : ''}
+        </span>
+      </span>
+      <span>
+        <span className="block font-medium text-ink">{label}</span>
+        <span className="mt-0.5 block truncate text-sm text-ink-muted">
+          {description ?? (count.data?.total === 1 ? 'record' : 'records')}
+        </span>
+      </span>
+    </NavLink>
   );
 }
 
@@ -284,11 +316,11 @@ function StartPath({
   return (
     <NavLink
       to={to}
-      className={`flex flex-col gap-3 rounded-sheet border p-5 transition-colors ${main === true ? 'border-thread/30 bg-thread-soft hover:border-thread/60' : 'border-rule bg-surface hover:border-rule-strong'}`}
+      className={`flex flex-col gap-4 rounded-sheet border p-5 transition-colors ${main === true ? 'border-ink/15 bg-surface shadow-sheet hover:border-ink/30' : 'border-rule bg-surface hover:border-rule-strong'}`}
     >
       <span
         aria-hidden
-        className={`grid size-9 place-items-center rounded-control ${main === true ? 'bg-thread text-thread-ink' : 'bg-sunken text-ink-muted'}`}
+        className={`grid size-9 place-items-center rounded-control ${main === true ? 'bg-primary text-primary-foreground' : 'border border-rule bg-paper text-ink-muted'}`}
       >
         <Icon className="size-4.5" strokeWidth={1.75} />
       </span>

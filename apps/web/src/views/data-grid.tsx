@@ -166,7 +166,7 @@ function HeaderCell({
       aria-sort={sort === 'asc' ? 'ascending' : sort === 'desc' ? 'descending' : undefined}
       style={{ width, transform: CSS.Translate.toString(transform), transition, zIndex: isDragging ? 2 : undefined }}
       className={cn(
-        'group relative h-8 border-r border-b bg-sunken p-0 text-left font-medium text-muted-foreground last:border-r-0',
+        'group relative h-9 border-b bg-paper p-0 text-left text-xs font-medium text-muted-foreground',
         isDragging && 'opacity-80',
       )}
     >
@@ -530,9 +530,9 @@ export function DataGrid({
             aria-rowcount={total ?? rows.length}
             className="w-max min-w-full table-fixed border-collapse text-sm"
           >
-            <thead className="sticky top-0 z-10 bg-sunken">
+            <thead className="sticky top-0 z-10 bg-paper">
               <tr>
-                <th scope="col" className="h-8 w-9 border-r border-b bg-sunken px-2">
+                <th scope="col" className="h-9 w-10 border-b bg-paper pl-5">
                   <Checkbox
                     aria-label="Select all"
                     checked={allSelected}
@@ -575,7 +575,7 @@ export function DataGrid({
                     );
                   })}
                 </SortableContext>
-                <th className="border-b bg-sunken" aria-hidden />
+                <th className="border-b bg-paper" aria-hidden />
               </tr>
             </thead>
             {groups.map((g) => (
@@ -611,9 +611,9 @@ export function DataGrid({
                       <tr
                         key={r.id}
                         aria-selected={selected.has(r.id)}
-                        className={cn('h-9 hover:bg-sunken/70', selected.has(r.id) && 'bg-accent/50')}
+                        className={cn('h-10 transition-colors hover:bg-sunken/70', selected.has(r.id) && 'bg-thread-soft/60')}
                       >
-                        <td className="border-r border-b px-2">
+                        <td className="border-b pl-5">
                           <Checkbox
                             aria-label={`Select row ${String(rowIndex + 1)}`}
                             checked={selected.has(r.id)}
@@ -643,9 +643,9 @@ export function DataGrid({
                                 if (editable(col)) setEditing({ row: rowIndex, col });
                               }}
                               className={cn(
-                                'h-9 max-w-0 truncate border-r border-b px-2.5 outline-none last:border-r-0',
+                                'h-10 max-w-0 truncate border-b px-3 outline-none',
                                 NUMERIC.has(f.props.type) && 'text-right',
-                                isActive && !isEditing && 'ring-2 ring-primary/60 ring-inset',
+                                isActive && !isEditing && 'ring-2 ring-thread/60 ring-inset',
                                 isEditing && 'p-0',
                               )}
                             >
@@ -696,7 +696,7 @@ export function DataGrid({
           </div>
         ) : null}
       </div>
-      <div className="flex items-center gap-3 border-t px-6 py-1.5 text-sm text-muted-foreground">
+      <div className="flex items-center gap-3 border-t px-5 py-2 text-sm text-muted-foreground">
         {onNew ? (
           <Button variant="ghost" size="sm" onClick={onNew}>
             <Plus aria-hidden />

@@ -50,8 +50,19 @@ export function WorkflowCanvas({
             </Button>
           }
           items={[
-            ...FORM_STEPS.map((t) => ({ label: STEP_LABEL[t], onSelect: () => { onAdd(index, t); } })),
-            { label: STEP_LABEL.branch, separated: true, onSelect: () => { onAdd(index, 'branch'); } },
+            ...FORM_STEPS.map((t) => ({
+              label: STEP_LABEL[t],
+              onSelect: () => {
+                onAdd(index, t);
+              },
+            })),
+            {
+              label: STEP_LABEL.branch,
+              separated: true,
+              onSelect: () => {
+                onAdd(index, 'branch');
+              },
+            },
           ]}
         />
       )}

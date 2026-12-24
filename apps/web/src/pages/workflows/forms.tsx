@@ -8,6 +8,9 @@ import { FieldValues, ValueInput } from './fields';
 
 type Step = WorkflowStep & Record<string, unknown>;
 
+/** A select's "none" choice: select options cannot have an empty value. */
+const ANY = '__any__';
+
 /** A step property that holds text, or empty. */
 const str = (v: unknown, fallback = ''): string => (typeof v === 'string' ? v : fallback);
 
@@ -70,14 +73,14 @@ export function TriggerForm({ trigger, onChange }: { trigger: WorkflowTrigger; o
               {(p) => (
                 <OptionSelect
                   {...p}
-                  value={trigger.toState ?? ''}
+                  value={trigger.toState ?? ANY}
                   options={[
-                    { value: '', label: 'Any stage' },
+                    { value: ANY, label: 'Any stage' },
                     ...meta.flows(trigger.object).flatMap((f) => flowStates(f).map((s) => ({ value: s.key, label: s.label }))),
                   ]}
                   onValueChange={(v) => {
                     const { toState: _s, ...rest } = trigger;
-                    onChange(v === '' ? rest : { ...rest, toState: v });
+                    onChange(v === ANY ? rest : { ...rest, toState: v });
                   }}
                 />
               )}
@@ -98,10 +101,10 @@ export function TriggerForm({ trigger, onChange }: { trigger: WorkflowTrigger; o
           {(p) => (
             <OptionSelect
               {...p}
-              value={trigger.object ?? ''}
-              options={[{ value: '', label: 'No record' }, ...objects]}
+              value={trigger.object ?? ANY}
+              options={[{ value: ANY, label: 'No record' }, ...objects]}
               onValueChange={(v) => {
-                onChange(v === '' ? { type: 'manual' } : { type: 'manual', object: v });
+                onChange(v === ANY ? { type: 'manual' } : { type: 'manual', object: v });
               }}
             />
           )}
@@ -380,7 +383,7 @@ function FormStepFields({
             variables={variables}
             onChange={(v) => {
               const { description: _d, ...rest } = st;
-              onChange((v === undefined ? rest : { ...rest, description: v }));
+              onChange(v === undefined ? rest : { ...rest, description: v });
             }}
           />
           <FormField label="Who approves">
@@ -401,7 +404,7 @@ function FormStepFields({
             value={st['timeout'] as string | undefined}
             onChange={(timeout) => {
               const { timeout: _t, ...rest } = st;
-              onChange((timeout === undefined ? rest : { ...rest, timeout }));
+              onChange(timeout === undefined ? rest : { ...rest, timeout });
             }}
           />
         </div>
@@ -422,9 +425,9 @@ function FormStepFields({
                 ]}
                 onValueChange={(v) => {
                   onChange(
-                    (v === 'until'
+                    v === 'until'
                       ? { id: st.id, type: 'delay', until: { $formula: 'today + 1' } }
-                      : { id: st.id, type: 'delay', for: 'PT1H' }),
+                      : { id: st.id, type: 'delay', for: 'PT1H' },
                   );
                 }}
               />
@@ -525,7 +528,7 @@ function FormStepFields({
                   variables={variables}
                   onChange={(v) => {
                     const { body: _b, ...rest } = st;
-                    onChange((v === undefined ? rest : { ...rest, body: v }));
+                    onChange(v === undefined ? rest : { ...rest, body: v });
                   }}
                 />
               ) : null}
@@ -588,12 +591,29 @@ function DurationInput({
 
 /** Any step, as its JSON: branches, repeats, forms, code and module steps. */
 export function JsonStep({ step, onChange }: { step: WorkflowStep; onChange: (s: WorkflowStep) => void }): ReactElement {
-  return <JsonEditor label="Step as JSON" value={step} onChange={(v) => { onChange(v as WorkflowStep); }} />;
+  return (
+    <JsonEditor
+      label="Step as JSON"
+      value={step}
+      onChange={(v) => {
+        onChange(v as WorkflowStep);
+      }}
+    />
+  );
 }
 
 /** The whole workflow as JSON, for what the forms do not cover. */
 export function JsonWorkflow({ workflow, onChange }: { workflow: WorkflowProps; onChange: (w: WorkflowProps) => void }): ReactElement {
-  return <JsonEditor label="Workflow as JSON" rows={24} value={workflow} onChange={(v) => { onChange(v as WorkflowProps); }} />;
+  return (
+    <JsonEditor
+      label="Workflow as JSON"
+      rows={24}
+      value={workflow}
+      onChange={(v) => {
+        onChange(v as WorkflowProps);
+      }}
+    />
+  );
 }
 
 function JsonEditor({
