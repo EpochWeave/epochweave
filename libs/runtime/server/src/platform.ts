@@ -4,6 +4,8 @@ import {
   scenarioSchema,
   type FieldProps,
   type Layer,
+  type ReportProps,
+  reportPropsSchema,
   type ModuleEventContract,
   type ScenarioInput,
   type ScenarioResult,
@@ -18,6 +20,7 @@ import {
   memberCommands,
   metadataCommands,
   moduleCommands,
+  reportCommands,
   recordCommands,
   roleCommands,
   workflowCommands,
@@ -500,6 +503,19 @@ export async function createPlatform(params: PlatformParams): Promise<Platform> 
     ...recordCommands({ repo, models: async (tenantId) => (await workspace(tenantId)).models, rules: rulesPort }),
     ...metadataCommands({ pipeline }),
     ...moduleCommands({ catalog: source }),
+    ...reportCommands({
+      repo,
+      models: async (tenantId) => (await workspace(tenantId)).models,
+      reports: async (tenantId) => {
+        const out = new Map<string, ReportProps>();
+        for (const c of (await workspace(tenantId)).components.values()) {
+          if (c.type !== 'report') continue;
+          const r = reportPropsSchema.safeParse(c.props);
+          if (r.success) out.set(c.id, r.data);
+        }
+        return out;
+      },
+    }),
     ...viewCommands({ pipeline, personal: new PersonalViews(db, clock) }),
     ...layoutCommands({ pipeline }),
     ...roleCommands({ roles: access }),

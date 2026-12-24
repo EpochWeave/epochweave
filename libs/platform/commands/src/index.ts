@@ -10,6 +10,7 @@ export {
   recordCommands,
   metadataCommands,
   moduleCommands,
+  reportCommands,
   roleCommands,
   memberCommands,
   agentCommands,
@@ -35,3 +36,5 @@ export type {
   PersonalViewsPort,
   AiSettingsPort,
 } from './application/platform-commands';
+export { runReport, previousPeriod, dec } from './application/report-runner';
+export type { ReportResult, ReportRow, ReportLine, ReportPeriod, ReportData } from './application/report-runner';

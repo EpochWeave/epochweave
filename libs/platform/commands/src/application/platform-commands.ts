@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { changeSetInputSchema, type LayerEntry, type ModuleManifest } from '@ew/shared/contracts';
+import { changeSetInputSchema, type LayerEntry, type ModuleManifest, type ReportProps } from '@ew/shared/contracts';
 import { aiSettingsSchema, type AiSettings } from '@ew/platform/ai-gateway';
 import { CAPABILITIES, OWNER_ROLE, roleInputSchema, roleKeySchema, type AccessControl, type RecordRef } from '@ew/platform/authz';
 import type { ChangePipeline } from '@ew/platform/change-pipeline';
@@ -7,6 +7,7 @@ import type { ObjectModel, RecordJson, RecordRepository, WriteGuards } from '@ew
 import type { IdentityService } from '@ew/platform/identity';
 import { DomainError } from '@ew/shared/utils';
 import { defineCommand, type AnyCommand, type CommandContext } from '../domain/command';
+import { runReport, type ReportData } from './report-runner';
 
 const objectKey = z.string().regex(/^[a-z][a-z0-9]{0,19}\.[a-z][a-zA-Z0-9]{0,39}$/);
 const values = z.record(z.string(), z.unknown());
@@ -508,6 +509,154 @@ export function metadataCommands(deps: { pipeline: MetadataPipeline }): AnyComma
       surfaces: { ui: 'Builder > History > Restore', ai: true },
       input: z.object({ toVersion: z.number().int().min(1), expectedVersion: z.number().int().min(1) }),
       handler: (ctx, i) => deps.pipeline.rollback(ctx.tenantId, i.toVersion, ctx.actor, i.expectedVersion),
+    }),
+  ];
+}
+
+/**
+ * Reports and grouped totals (ADR 0022). Every query is limited to what the caller may read: their
+ * read scope on the reported object, and on each related object a filter or grouping goes through.
+ */
+export function reportCommands(deps: {
+  repo: Pick<RecordRepository, 'groups' | 'list'>;
+  models: (tenantId: string) => Promise<ReadonlyMap<string, ObjectModel>>;
+  reports: (tenantId: string) => Promise<ReadonlyMap<string, ReportProps>>;
+}): AnyCommand[] {
+  const rc = (ctx: CommandContext): { tenantId: string; actor: CommandContext['actor'] } => ({ tenantId: ctx.tenantId, actor: ctx.actor });
+  const restrictFor = async (ctx: CommandContext, object: string) => {
+    const scope = await ctx.access.readScope(object);
+    return scope.all ? undefined : { ...(scope.ownedBy !== undefined ? { ownedBy: scope.ownedBy } : {}), ids: scope.ids };
+  };
+  const dataFor = (ctx: CommandContext, models: ReadonlyMap<string, ObjectModel>): ReportData => ({
+    model: (object) => models.get(object),
+    groups: (m, q) => deps.repo.groups(rc(ctx), m, q),
+    restrict: (m) => restrictFor(ctx, m.object.key),
+    relatedRestrict: async (m, relations) => {
+      const out: Record<string, { ownedBy?: string; ids: readonly string[] }> = {};
+      for (const rel of relations) {
+        const target = m.fields.find((f) => f.key === rel)?.target;
+        if (target === undefined) continue;
+        const r = await restrictFor(ctx, target);
+        if (r) out[rel] = r;
+      }
+      return out;
+    },
+    labels: async (m, ids, fields) => {
+      const out = new Map<string, string>();
+      if (ids.length === 0) return out;
+      const scope = await restrictFor(ctx, m.object.key);
+      // Readable: everything, the records given to the reader, or the ones they (or their agents) made.
+      const readable = (r: RecordJson): boolean =>
+        scope === undefined ||
+        scope.ids.includes(r.id) ||
+        (scope.ownedBy !== undefined &&
+          ((r.createdBy.type === 'user' && r.createdBy.id === scope.ownedBy) ||
+            (r.createdBy.type === 'agent' && (r.createdBy as { onBehalfOf?: string }).onBehalfOf === scope.ownedBy)));
+      const keys = fields.length > 0 ? fields : [m.object.titleField ?? m.fields.find((f) => f.type === 'text')?.key ?? ''];
+      for (let i = 0; i < ids.length; i += 500) {
+        const page = await deps.repo.list(rc(ctx), m, { restrict: { ids: ids.slice(i, i + 500) }, limit: 500 });
+        for (const r of page.records) {
+          if (!readable(r)) continue;
+          const parts = keys.map((k) => r.values[k]).filter((v) => typeof v === 'string' || typeof v === 'number');
+          out.set(r.id, parts.join(' ') || r.id);
+        }
+      }
+      return out;
+    },
+  });
+  const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+  const pathSchema = z.string().regex(/^[a-z][a-zA-Z0-9]{0,62}(\.[a-z][a-zA-Z0-9]{0,62})?$/);
+  return [
+    defineCommand({
+      name: 'reports.list',
+      title: 'Reports',
+      description: 'The reports of this workspace, with what each covers.',
+      requires: 'member',
+      readOnly: true,
+      surfaces: { ui: 'Sidebar > reports', ai: true },
+      input: z.object({}),
+      handler: async (ctx) =>
+        [...(await deps.reports(ctx.tenantId)).entries()].map(([id, r]) => ({
+          id,
+          name: r.name,
+          ...(r.description !== undefined ? { description: r.description } : {}),
+          object: r.object,
+          period: r.period,
+        })),
+    }),
+    defineCommand({
+      name: 'reports.run',
+      title: 'Run a report',
+      description:
+        'Calculate a report for a period (from and to) or as of a date (to), with its comparison column when it has one. Only records you may read count.',
+      requires: 'member',
+      readOnly: true,
+      surfaces: { ui: 'Report page', ai: true },
+      input: z.object({ report: z.string().regex(/^report:[a-zA-Z0-9._-]{3,160}$/), from: day.optional(), to: day }),
+      handler: async (ctx, i) => {
+        const r = (await deps.reports(ctx.tenantId)).get(i.report);
+        if (!r) throw new DomainError('NOT_FOUND', `This workspace has no report ${i.report}`);
+        return runReport(
+          i.report,
+          r,
+          { ...(i.from !== undefined ? { from: i.from } : {}), to: i.to },
+          dataFor(ctx, await deps.models(ctx.tenantId)),
+        );
+      },
+    }),
+    defineCommand({
+      name: 'records.groups',
+      title: 'Totals by group',
+      description:
+        'Count and add up records of an object, grouped by up to three fields; fields may be one relation away ("account.type"). Only records you may read count.',
+      requires: 'member',
+      readOnly: true,
+      surfaces: { ui: 'Reports and dashboards', ai: true },
+      input: z.object({
+        object: z.string().regex(/^[a-z][a-zA-Z0-9]*\.[a-z][a-zA-Z0-9]*$/),
+        groupBy: z.array(pathSchema).max(3),
+        sums: z.array(z.string().regex(/^[a-z][a-zA-Z0-9]{0,62}$/)).max(6),
+        filter: z
+          .array(
+            z.object({
+              field: pathSchema,
+              op: z.enum(['eq', 'neq', 'gt', 'gte', 'lt', 'lte', 'in', 'notIn', 'isNull']),
+              value: z.unknown().optional(),
+            }),
+          )
+          .max(20)
+          .optional(),
+        limit: z.number().int().min(1).max(5000).optional(),
+      }),
+      handler: async (ctx, i) => {
+        const models = await deps.models(ctx.tenantId);
+        const m = models.get(i.object);
+        if (!m) throw new DomainError('NOT_FOUND', `This workspace has no object "${i.object}"`);
+        const path = (p: string) => {
+          const [first = '', second] = p.split('.');
+          if (second === undefined) return { field: first };
+          const target = m.fields.find((f) => f.key === first)?.target;
+          const tm = target !== undefined ? models.get(target) : undefined;
+          if (!tm) throw new DomainError('VALIDATION_FAILED', `${i.object} has no relation "${first}"`);
+          return { field: second, via: { relation: first, model: tm } };
+        };
+        const data = dataFor(ctx, models);
+        const relations = [
+          ...new Set(
+            [...i.groupBy, ...(i.filter ?? []).map((f) => f.field)].filter((p) => p.includes('.')).map((p) => p.split('.')[0] ?? ''),
+          ),
+        ];
+        const restrict = await data.restrict(m);
+        const rows = await deps.repo.groups(rc(ctx), m, {
+          groupBy: i.groupBy.map(path),
+          sums: i.sums.map((s) => ({ name: s, field: s })),
+          filter: (i.filter ?? []).map((f) => ({ ...path(f.field), op: f.op, value: f.value })),
+          ...(restrict ? { restrict } : {}),
+          relatedRestrict: await data.relatedRestrict(m, relations),
+          ...(i.limit !== undefined ? { limit: i.limit } : {}),
+        });
+        return { rows };
+      },
     }),
   ];
 }

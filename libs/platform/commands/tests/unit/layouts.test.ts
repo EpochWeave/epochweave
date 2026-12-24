@@ -120,7 +120,11 @@ describe('layouts.save', () => {
   it('is refused without manageViews', async () => {
     const { applied, bus } = setup([]);
     await expect(
-      bus.execute(ctx([]), 'layouts.save', { id: 'layout:custom.lease', expectedVersion: 7, props: { name: 'x', template: 'standard', elements: [] } }),
+      bus.execute(ctx([]), 'layouts.save', {
+        id: 'layout:custom.lease',
+        expectedVersion: 7,
+        props: { name: 'x', template: 'standard', elements: [] },
+      }),
     ).rejects.toMatchObject({ code: 'FORBIDDEN' });
     expect(applied).toEqual([]);
   });
@@ -149,7 +153,11 @@ describe('navigation.save and screens.save', () => {
     const props = { name: 'Till', elements: [{ id: 'tiles', kind: 'tiles', object: 'shop.product' }] };
     await bus.execute(ctx(['manageViews']), 'screens.save', { id: 'screen:custom.till', expectedVersion: 7, props });
     expect(applied).toEqual([
-      { title: 'Save a screen: Till', source: 'user', ops: [{ op: 'upsertEntry', entry: { op: 'define', id: 'screen:custom.till', type: 'screen', props } }] },
+      {
+        title: 'Save a screen: Till',
+        source: 'user',
+        ops: [{ op: 'upsertEntry', entry: { op: 'define', id: 'screen:custom.till', type: 'screen', props } }],
+      },
     ]);
   });
 });
@@ -184,7 +192,12 @@ describe('layouts.use', () => {
         ops: [
           {
             op: 'upsertEntry',
-            entry: { op: 'define', id: 'object:shop.invoice', type: 'object', props: { key: 'shop.invoice', labelSingular: 'Invoice', labelPlural: 'Invoices' } },
+            entry: {
+              op: 'define',
+              id: 'object:shop.invoice',
+              type: 'object',
+              props: { key: 'shop.invoice', labelSingular: 'Invoice', labelPlural: 'Invoices' },
+            },
           },
         ],
       },
