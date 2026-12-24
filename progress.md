@@ -45,7 +45,7 @@ screens as metadata) and 0019 (calculated fields).
    folders, a hand-made object's generated layout, a view-only member, the till, phone widths);
    the design skill's look check with no fixes left (review notes only). All gates green.
 
-### Needs human approval
+### Approved by the owner (2026-12-24, PR #2 merged)
 
 These touch areas AGENTS.md reserves for the owner (money, permissions, the change pipeline):
 
