@@ -147,71 +147,83 @@ export class PluginHost {
       }
       return cx.store(body);
     };
-    const plugin = await createPlugin(
-      { wasm: [{ data: wasm }] },
-      {
-        useWasi: false,
-        runInWorker: true,
-        timeoutMs: source.timeoutMs,
-        allowedHosts: [],
-        allowedPaths: {},
-        memory: { maxPages, maxVarBytes: 1_000_000, maxHttpResponseBytes: 0 },
-        logger: {
-          trace: () => undefined,
-          debug: () => undefined,
-          info: () => undefined,
-          warn: () => undefined,
-          error: () => undefined,
-        } as unknown as Console,
-        functions: {
-          'extism:host/user': {
-            ew_log: (cx: CallContext, off: bigint): void => {
-              const st = scopeOf(cx);
-              if (++st.logs > MAX_LOG_LINES) return;
-              try {
-                const { level, message } = JSON.parse(cx.read(off)?.text() ?? '{}') as { level?: unknown; message?: unknown };
-                host.log(
-                  st.scope,
-                  typeof level === 'string' ? level.slice(0, 10) : 'info',
-                  (typeof message === 'string' ? message : JSON.stringify(message ?? '')).slice(0, 2000),
-                );
-              } catch {
-                // a malformed log line is dropped
-              }
+    // Extism uses the call deadline as the start deadline too, so a busy machine can fail to start a
+    // worker within a short deadline. Starting is retried on that one error; the call deadline stays.
+    const start = async (attempt: number): Promise<Awaited<ReturnType<typeof createPlugin>>> => {
+      try {
+        return await create();
+      } catch (e) {
+        if (attempt < 3 && e instanceof Error && e.message.includes('waiting for plugin to instantiate')) return start(attempt + 1);
+        throw e;
+      }
+    };
+    const create = (): ReturnType<typeof createPlugin> =>
+      createPlugin(
+        { wasm: [{ data: wasm }] },
+        {
+          useWasi: false,
+          runInWorker: true,
+          timeoutMs: source.timeoutMs,
+          allowedHosts: [],
+          allowedPaths: {},
+          memory: { maxPages, maxVarBytes: 1_000_000, maxHttpResponseBytes: 0 },
+          logger: {
+            trace: () => undefined,
+            debug: () => undefined,
+            info: () => undefined,
+            warn: () => undefined,
+            error: () => undefined,
+          } as unknown as Console,
+          functions: {
+            'extism:host/user': {
+              ew_log: (cx: CallContext, off: bigint): void => {
+                const st = scopeOf(cx);
+                if (++st.logs > MAX_LOG_LINES) return;
+                try {
+                  const { level, message } = JSON.parse(cx.read(off)?.text() ?? '{}') as { level?: unknown; message?: unknown };
+                  host.log(
+                    st.scope,
+                    typeof level === 'string' ? level.slice(0, 10) : 'info',
+                    (typeof message === 'string' ? message : JSON.stringify(message ?? '')).slice(0, 2000),
+                  );
+                } catch {
+                  // a malformed log line is dropped
+                }
+              },
+              ew_model: (cx: CallContext, off: bigint) =>
+                reply(cx, off, (scope, r) => {
+                  if (typeof r['model'] !== 'string') throw new Error('give "model": a model component id');
+                  return host.evaluateModel(scope, { model: r['model'], input: r['input'] });
+                }),
+              ew_http: (cx: CallContext, off: bigint) =>
+                reply(cx, off, (scope, r) => {
+                  if (!scope.network) throw new Error('this extension did not declare network access');
+                  if (typeof r['connection'] !== 'string' || typeof r['path'] !== 'string') throw new Error('give "connection" and "path"');
+                  return host.http(scope, {
+                    connection: r['connection'],
+                    method: typeof r['method'] === 'string' ? r['method'] : 'GET',
+                    path: r['path'],
+                    ...(r['query'] !== undefined ? { query: r['query'] } : {}),
+                    ...(r['headers'] !== undefined ? { headers: r['headers'] } : {}),
+                    ...(r['body'] !== undefined ? { body: r['body'] } : {}),
+                  });
+                }),
+              ew_records: (cx: CallContext, off: bigint) =>
+                reply(cx, off, (scope, r) => {
+                  const object = r['object'];
+                  if (typeof object !== 'string' || !scope.reads.includes(object))
+                    throw new Error(`this extension may not read ${JSON.stringify(object)}`);
+                  return host.readRecords(scope, {
+                    object,
+                    filter: r['filter'],
+                    ...(typeof r['limit'] === 'number' ? { limit: Math.min(r['limit'], 50) } : { limit: 50 }),
+                  });
+                }),
             },
-            ew_model: (cx: CallContext, off: bigint) =>
-              reply(cx, off, (scope, r) => {
-                if (typeof r['model'] !== 'string') throw new Error('give "model": a model component id');
-                return host.evaluateModel(scope, { model: r['model'], input: r['input'] });
-              }),
-            ew_http: (cx: CallContext, off: bigint) =>
-              reply(cx, off, (scope, r) => {
-                if (!scope.network) throw new Error('this extension did not declare network access');
-                if (typeof r['connection'] !== 'string' || typeof r['path'] !== 'string') throw new Error('give "connection" and "path"');
-                return host.http(scope, {
-                  connection: r['connection'],
-                  method: typeof r['method'] === 'string' ? r['method'] : 'GET',
-                  path: r['path'],
-                  ...(r['query'] !== undefined ? { query: r['query'] } : {}),
-                  ...(r['headers'] !== undefined ? { headers: r['headers'] } : {}),
-                  ...(r['body'] !== undefined ? { body: r['body'] } : {}),
-                });
-              }),
-            ew_records: (cx: CallContext, off: bigint) =>
-              reply(cx, off, (scope, r) => {
-                const object = r['object'];
-                if (typeof object !== 'string' || !scope.reads.includes(object))
-                  throw new Error(`this extension may not read ${JSON.stringify(object)}`);
-                return host.readRecords(scope, {
-                  object,
-                  filter: r['filter'],
-                  ...(typeof r['limit'] === 'number' ? { limit: Math.min(r['limit'], 50) } : { limit: 50 }),
-                });
-              }),
           },
         },
-      },
-    );
+      );
+    const plugin = await start(1);
     return { plugin, exports: new Set(info.exports.filter((e) => e.kind === 'function').map((e) => e.name)), queue: Promise.resolve() };
   }
 

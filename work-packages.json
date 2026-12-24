@@ -42,10 +42,10 @@
       "id": "WP-05",
       "title": "Layered metadata registry: layers, component IDs, resolution, merge for views and forms, ownership per property",
       "deps": ["WP-01", "WP-03"],
-      "status": "partial",
+      "status": "done",
       "review": "approved",
       "test": "pnpm nx test platform-layering",
-      "notes": "Resolution, ownership, element merge and three-way upgrade merge done with property tests (ADR 0004). Persisted registry and versions wait for WP-06/WP-07. Started without WP-03 under the proceed-and-flag decision."
+      "notes": "Resolution, ownership, element merge and three-way upgrade merge done with property tests (ADR 0004). Persisted registry and versions wait for WP-06/WP-07. Started without WP-03 under the proceed-and-flag decision. Checked 2026-12-24: the persisted registry and its versions are done (Postgres metadata store in platform-change-pipeline with row-level security, optimistic concurrency and per-tenant isolation, integration-tested); nothing is left."
     },
     {
       "id": "WP-06",
@@ -60,10 +60,10 @@
       "id": "WP-07",
       "title": "Hybrid tenancy and data layer: tenant_id + RLS, per-tenant schemas, dynamic DDL, query builder",
       "deps": ["WP-05"],
-      "status": "partial",
-      "review": "approved",
+      "status": "done",
+      "review": "pending",
       "test": "pnpm nx test platform-tenancy platform-data",
-      "notes": "Done 2026-12-20: platform schema with row-level security forced on every tenant-owned table; runtime role without BYPASSRLS; per-tenant schemas; withTenant transactions; storage planned from metadata (create, add, unique, relations; drops destructive; type changes blocked) and applied as owner; record repository with validation of every field type, optimistic locking, soft delete, audit trail and outbox event in the same transaction, filters/sort/pages; isolation tests against real Postgres. Done 2026-12-22: schema sync runs inside change-pipeline apply (blocked storage changes stop the change). Missing: restore of deleted records, keyset pagination for very large tables."
+      "notes": "Done 2026-12-20: platform schema with row-level security forced on every tenant-owned table; runtime role without BYPASSRLS; per-tenant schemas; withTenant transactions; storage planned from metadata (create, add, unique, relations; drops destructive; type changes blocked) and applied as owner; record repository with validation of every field type, optimistic locking, soft delete, audit trail and outbox event in the same transaction, filters/sort/pages; isolation tests against real Postgres. Done 2026-12-22: schema sync runs inside change-pipeline apply (blocked storage changes stop the change). Done 2026-12-24: restore of deleted records (records.deleted, records.restore; unique conflicts refused; audit, record.restored event, parent totals recalculated) and keyset pagination (old offset cursors still accepted). Spec docs/specs/WP-07-restore-and-paging.md. Review pending: data layer queries."
     },
     {
       "id": "WP-08",
@@ -72,7 +72,7 @@
       "status": "partial",
       "review": "approved",
       "test": "pnpm nx test platform-commands platform-api-gen api worker",
-      "notes": "Done 2026-12-20: typed command layer (zod input, permission per command, role permissions, agents get the intersection of their scope and their user role, audit hook), record and metadata commands, parity enforced by test (every command has a UI path and AI/MCP exposure), MCP tool descriptors and OpenAPI 3.1 from the same registry, GraphQL SDL from the workspace objects. Done 2026-12-22: apps/api (NestJS on Fastify, thin shell over a framework-free composition root): session auth, rate-limited sign-in and sign-up, REST for every command, GraphQL executed over the workspace's generated schema (cached per metadata version), MCP JSON-RPC (initialize, tools/list, tools/call), OpenAPI, health checks, one error shape mapped from DomainError; end-to-end test against real Postgres. apps/worker runs the event relay with idle back-off and timed retries. Missing: agent tokens and OpenFGA checks (WP-09), shared rate-limit store."
+      "notes": "Done 2026-12-20: typed command layer (zod input, permission per command, role permissions, agents get the intersection of their scope and their user role, audit hook), record and metadata commands, parity enforced by test (every command has a UI path and AI/MCP exposure), MCP tool descriptors and OpenAPI 3.1 from the same registry, GraphQL SDL from the workspace objects. Done 2026-12-22: apps/api (NestJS on Fastify, thin shell over a framework-free composition root): session auth, rate-limited sign-in and sign-up, REST for every command, GraphQL executed over the workspace's generated schema (cached per metadata version), MCP JSON-RPC (initialize, tools/list, tools/call), OpenAPI, health checks, one error shape mapped from DomainError; end-to-end test against real Postgres. apps/worker runs the event relay with idle back-off and timed retries. Checked 2026-12-24: agent tokens (agents.create, role intersected with the person's) and OpenFGA checks (WP-09) are done. Missing: a shared rate-limit store, and limits on commands (only sign-in, sign-up and webhooks are limited)."
     },
     {
       "id": "WP-09",

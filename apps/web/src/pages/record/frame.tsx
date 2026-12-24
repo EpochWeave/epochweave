@@ -3,9 +3,12 @@ import { SortableContext, sortableKeyboardCoordinates, verticalListSortingStrate
 import { Button, Input, SimpleDialog, Tabs, TabsContent, TabsList, TabsTrigger, cn, useToast } from '@ew/ui/components';
 import type { LayoutElement } from '@ew/shared/contracts';
 import { ChevronLeft, ChevronRight, ExternalLink, X } from 'lucide-react';
+import { useQueryClient } from '@tanstack/react-query';
 import { useId, useState, type ReactElement } from 'react';
 import { Link, useNavigate } from 'react-router';
+import { describeError } from '../../api/client';
 import { useEditMode } from '../../app/edit-mode';
+import { useSession } from '../../app/session';
 import { ErrorNote } from '../../app/ui';
 import { useWorkspace, useWrite } from '../../app/workspace';
 import { childrenOf, layoutFor, moveElement, pictureKind, sectionFields, shows, type PageLayout } from '../../domain/layout';
@@ -529,7 +532,9 @@ function DeleteDialog({
   const { id: ws, meta } = useWorkspace();
   const navigate = useNavigate();
   const toast = useToast();
-  const remove = useWrite<{ object: string; id: string; version: number }>('records.delete');
+  const remove = useWrite<{ object: string; id: string; version: number }>('records.delete', { gone: (i) => i.id });
+  const { api } = useSession();
+  const qc = useQueryClient();
   const label = meta.object(record.object)?.props.labelSingular.toLowerCase() ?? 'record';
   return (
     <SimpleDialog
@@ -555,7 +560,26 @@ function DeleteDialog({
                 { object: record.object, id: record.id, version: record.version },
                 {
                   onSuccess: () => {
-                    toast({ tone: 'neutral', message: `${label[0]?.toUpperCase() ?? ''}${label.slice(1)} deleted` });
+                    const name = `${label[0]?.toUpperCase() ?? ''}${label.slice(1)}`;
+                    toast({
+                      tone: 'neutral',
+                      message: `${name} deleted`,
+                      // Undo restores it: deleting raised its version by one.
+                      action: {
+                        label: 'Undo',
+                        onClick: () => {
+                          api.command(ws, 'records.restore', { object: record.object, id: record.id, version: record.version + 1 }).then(
+                            () => {
+                              void qc.invalidateQueries({ queryKey: [ws] });
+                              toast({ tone: 'settled', message: `${name} restored` });
+                            },
+                            (e: unknown) => {
+                              toast({ tone: 'refused', message: describeError(e) });
+                            },
+                          );
+                        },
+                      },
+                    });
                     onOpenChange(false);
                     if (onDeleted) onDeleted();
                     else void navigate(`/w/${ws}/o/${record.object}`);

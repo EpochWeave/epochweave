@@ -248,7 +248,7 @@ function Basket({
     { enabled: lines !== undefined && basketId !== undefined },
   );
   const update = useWrite<{ object: string; id: string; version: number; values: Record<string, unknown> }, RecordJson>('records.update');
-  const remove = useWrite<{ object: string; id: string; version: number }>('records.delete');
+  const remove = useWrite<{ object: string; id: string; version: number }>('records.delete', { gone: (i) => i.id });
   const move = useWrite<{ object: string; id: string; version: number; event: string; field: string }, RecordJson>('records.transition');
   const o = meta.object(element.object);
   // The basket's own name, if it has one (a new sale usually has none).

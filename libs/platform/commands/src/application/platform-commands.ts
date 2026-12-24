@@ -19,7 +19,7 @@ const filter = z.object({
 /** Record commands work on any metadata-defined object of the workspace. */
 export type RecordStore = Pick<
   RecordRepository,
-  'create' | 'update' | 'delete' | 'get' | 'list' | 'count' | 'countEach' | 'titles' | 'history' | 'transition'
+  'create' | 'update' | 'delete' | 'restore' | 'deleted' | 'get' | 'list' | 'count' | 'countEach' | 'titles' | 'history' | 'transition'
 >;
 
 /** A status move the rules decided on. */
@@ -126,6 +126,43 @@ export function recordCommands(deps: {
         await deps.repo.delete(rc(ctx), m, i.id, i.version);
         await deps.rules?.afterChange?.(ctx, m, null, gone.values);
         return { deleted: true };
+      },
+    }),
+    defineCommand({
+      name: 'records.deleted',
+      title: 'Recently deleted records',
+      description: 'Deleted records of an object, most recently deleted first, with who deleted them; only those you may read.',
+      requires: 'member',
+      readOnly: true,
+      surfaces: { ui: 'Object list > More actions > Recently deleted', ai: true },
+      input: z.object({ object: objectKey, limit: z.number().int().min(1).max(500).optional(), after: z.string().max(2000).optional() }),
+      handler: async (ctx, i) => {
+        const m = await model(ctx, i.object);
+        const scope = await ctx.access.readScope(i.object);
+        return deps.repo.deleted(rc(ctx), m, {
+          ...(i.limit !== undefined ? { limit: i.limit } : {}),
+          ...(i.after !== undefined ? { after: i.after } : {}),
+          ...(scope.all ? {} : { restrict: { ...(scope.ownedBy !== undefined ? { ownedBy: scope.ownedBy } : {}), ids: scope.ids } }),
+        });
+      },
+    }),
+    defineCommand({
+      name: 'records.restore',
+      title: 'Restore a deleted record',
+      description: 'Bring a deleted record back, where you could delete it; give the version shown in Recently deleted.',
+      requires: 'member',
+      readOnly: false,
+      surfaces: { ui: 'Recently deleted > Restore, and Undo after deleting', ai: true },
+      input: z.object({ object: objectKey, id: z.uuid(), version: z.number().int().min(1) }),
+      handler: async (ctx, i) => {
+        const m = await model(ctx, i.object);
+        const found = (await deps.repo.deleted(rc(ctx), m, { restrict: { ids: [i.id] }, limit: 1 })).records[0];
+        if (!found) throw new DomainError('NOT_FOUND', `No deleted ${m.object.key} record ${i.id}`);
+        // Who could delete it may bring it back; the same check as deleting.
+        await ctx.access.assertRecord(m.object.key, found.record, 'delete');
+        const back = await deps.repo.restore(rc(ctx), m, i.id, i.version);
+        await deps.rules?.afterChange?.(ctx, m, back.values);
+        return back;
       },
     }),
     defineCommand({

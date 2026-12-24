@@ -641,7 +641,7 @@ export const workflowTriggerSchema = z.discriminatedUnion('type', [
     .object({
       type: z.literal('recordEvent'),
       object: objectKeySchema,
-      event: z.enum(['created', 'updated', 'deleted', 'transitioned']),
+      event: z.enum(['created', 'updated', 'deleted', 'restored', 'transitioned']),
       /** Start only when this formula (over `record`, and `before` for updates) is true. */
       condition: z.string().min(1).max(4000).optional(),
       /** transitioned: only for this event or target state. */

@@ -268,7 +268,7 @@ export class WorkflowEngine {
    * inbox transaction, so each event starts its runs exactly once.
    */
   triggerHandlers(): EventHandler[] {
-    return (['created', 'updated', 'deleted', 'transitioned'] as const).map((event) => ({
+    return (['created', 'updated', 'deleted', 'restored', 'transitioned'] as const).map((event) => ({
       name: `workflows.start.${event}`,
       type: `record.${event}`,
       version: 1,

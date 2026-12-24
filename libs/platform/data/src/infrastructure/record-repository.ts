@@ -3,6 +3,7 @@ import type { Actor } from '@ew/shared/contracts';
 import { ident, tenantSchema, type TenantDatabase } from '@ew/platform/tenancy';
 import { DomainError, systemClock, uuidv7, type Clock } from '@ew/shared/utils';
 import type { ObjectModel } from '../domain/object-model';
+import type { ColumnSpec } from '../domain/storage';
 import { decodeValues, encodeValues, type FieldValue } from '../domain/values';
 
 // Dates stay "YYYY-MM-DD" strings: never shifted through a JavaScript Date in local time.
@@ -76,7 +77,7 @@ export class RecordRepository {
     c: PoolClient,
     ctx: RecordContext,
     m: ObjectModel,
-    action: 'create' | 'update' | 'delete',
+    action: 'create' | 'update' | 'delete' | 'restore',
     id: string,
     before: RecordJson | null,
     after: RecordJson | null,
@@ -99,7 +100,7 @@ export class RecordRepository {
     );
     const type = transition
       ? 'record.transitioned'
-      : { create: 'record.created', update: 'record.updated', delete: 'record.deleted' }[action];
+      : { create: 'record.created', update: 'record.updated', delete: 'record.deleted', restore: 'record.restored' }[action];
     await c.query('INSERT INTO ew.outbox (id, tenant_id, type, version, occurred_at, actor, payload) VALUES ($1,$2,$3,1,$4,$5,$6)', [
       uuidv7(),
       ctx.tenantId,
@@ -258,9 +259,96 @@ export class RecordRepository {
     });
   }
 
+  /**
+   * Bring a soft-deleted record back, in one transaction with its audit entry and a
+   * `record.restored` event. `expectedVersion` is the deleted record's version. A unique value
+   * another live record took meanwhile is refused, naming the field, and nothing changes.
+   */
+  async restore(ctx: RecordContext, m: ObjectModel, id: string, expectedVersion: number): Promise<RecordJson> {
+    const table = this.table(ctx, m);
+    try {
+      return await this.db.withTenant(ctx.tenantId, async (c) => {
+        const row = (
+          await c.query<Record<string, unknown>>(`SELECT * FROM ${table} WHERE id = $1 AND deleted_at IS NOT NULL FOR UPDATE`, [id])
+        ).rows[0];
+        if (!row) throw new DomainError('NOT_FOUND', `No deleted ${m.object.labelSingular.toLowerCase()} ${id}`);
+        if (Number(row['version']) !== expectedVersion)
+          throw new DomainError('VERSION_CONFLICT', `${m.object.labelSingular} was changed by someone else; reload and try again`);
+        for (const col of m.table.columns.filter((x) => x.unique)) {
+          const value = row[col.column];
+          if (value === null || value === undefined) continue;
+          const taken = await c.query(
+            `SELECT 1 FROM ${table} WHERE ${ident(col.column)} = $1 AND deleted_at IS NULL AND id <> $2 LIMIT 1`,
+            [value, id],
+          );
+          if (taken.rowCount !== null && taken.rowCount > 0) {
+            const label = m.fields.find((f) => f.key === col.field)?.label ?? col.field;
+            throw new DomainError(
+              'CONFLICT',
+              `Another ${m.object.labelSingular.toLowerCase()} now has this ${label}; change it there first`,
+              {
+                field: col.field,
+              },
+            );
+          }
+        }
+        const restored = (
+          await c.query<Record<string, unknown>>(
+            `UPDATE ${table} SET deleted_at = NULL, version = version + 1, updated_at = now(), updated_by = $2 WHERE id = $1 RETURNING *`,
+            [id, JSON.stringify(ctx.actor)],
+          )
+        ).rows[0];
+        if (!restored) throw new DomainError('INTERNAL', 'restore returned no row');
+        const after = this.toJson(m, restored);
+        await this.trail(c, ctx, m, 'restore', id, null, after);
+        return after;
+      });
+    } catch (e) {
+      if (e instanceof DomainError) throw e;
+      return this.mapDbError(e);
+    }
+  }
+
+  /**
+   * Deleted records, most recently deleted first, with when and by whom, within the caller's read
+   * scope. Paged by a cursor on (deleted at, id).
+   */
+  async deleted(
+    ctx: RecordContext,
+    m: ObjectModel,
+    q: Pick<ListQuery, 'restrict' | 'limit' | 'after'>,
+  ): Promise<{ records: DeletedRecord[]; next?: string }> {
+    const limit = Math.min(Math.max(q.limit ?? 50, 1), 500);
+    const params: unknown[] = [];
+    const where = this.conditions(m, q.restrict !== undefined ? { restrict: q.restrict } : {}, params, true);
+    if (q.after !== undefined) {
+      const at = parseCursor<[string, string]>(
+        q.after,
+        'd',
+        (v) => Array.isArray(v) && v.length === 2 && v.every((x) => typeof x === 'string'),
+      );
+      params.push(at[0], at[1]);
+      where.push(`(deleted_at, id) < ($${String(params.length - 1)}::timestamptz, $${String(params.length)}::uuid)`);
+    }
+    params.push(limit + 1);
+    const sql = `SELECT *, deleted_at::text AS ew_deleted_at FROM ${this.table(ctx, m)} WHERE ${where.join(' AND ')} ORDER BY deleted_at DESC, id DESC LIMIT $${String(params.length)}`;
+    return this.db.withTenant(ctx.tenantId, async (c) => {
+      const rows = (await c.query<Record<string, unknown>>(sql, params)).rows;
+      const records = rows.slice(0, limit).map((r) => ({
+        record: this.toJson(m, r),
+        deletedAt: new Date(String(r['deleted_at'])).toISOString(),
+        deletedBy: r['updated_by'] as Actor,
+      }));
+      const last = rows[limit - 1];
+      return rows.length > limit && last
+        ? { records, next: cursor('d', [String(last['ew_deleted_at']), String(last['id'])]) }
+        : { records };
+    });
+  }
+
   /** SQL conditions for a query: filters, search and the caller's read restriction. */
-  private conditions(m: ObjectModel, q: Pick<ListQuery, 'filter' | 'search' | 'restrict'>, params: unknown[]): string[] {
-    const where: string[] = ['deleted_at IS NULL'];
+  private conditions(m: ObjectModel, q: Pick<ListQuery, 'filter' | 'search' | 'restrict'>, params: unknown[], deleted = false): string[] {
+    const where: string[] = [deleted ? 'deleted_at IS NOT NULL' : 'deleted_at IS NULL'];
     const col = (field: string): { column: string; type: string } => {
       const f = m.fields.find((x) => x.key === field);
       const c = m.table.columns.find((x) => x.field === field);
@@ -474,25 +562,58 @@ export class RecordRepository {
     const limit = Math.min(Math.max(q.limit ?? 50, 1), 500);
     const params: unknown[] = [];
     const where = this.conditions(m, q, params);
-    const col = (field: string): { column: string } => {
+    const col = (field: string): ColumnSpec => {
       const c = m.table.columns.find((x) => x.field === field);
       if (!c || !m.fields.some((f) => f.key === field))
         throw new DomainError('VALIDATION_FAILED', `${m.object.key} has no field "${field}"`);
-      return { column: c.column };
+      return c;
     };
-    const order = [
-      ...(q.sort ?? []).map((s) => `${ident(col(s.field).column)} ${s.direction === 'desc' ? 'DESC' : 'ASC'} NULLS LAST`),
-      'created_at ASC',
-      'id ASC',
+    // The full order: the requested sorts (empty values last), then created_at and id, so every
+    // row has exactly one place and a page can continue right after the last row it showed.
+    const keys: SortKey[] = [
+      ...(q.sort ?? []).map((s) => {
+        const c = col(s.field);
+        return { expr: ident(c.column), type: c.sqlType, desc: s.direction === 'desc', nullable: true };
+      }),
+      { expr: 'created_at', type: 'timestamptz', desc: false, nullable: false },
+      { expr: 'id', type: 'uuid', desc: false, nullable: false },
     ];
-    const offset = q.after !== undefined ? Number.parseInt(Buffer.from(q.after, 'base64url').toString('utf8'), 10) : 0;
-    if (!Number.isSafeInteger(offset) || offset < 0) throw new DomainError('VALIDATION_FAILED', 'Invalid cursor');
+    const signature = (q.sort ?? []).map((s) => `${s.field}:${s.direction}`).join(',');
+    const order = keys.map((k) => `${k.expr} ${k.desc ? 'DESC' : 'ASC'}${k.nullable ? ' NULLS LAST' : ''}`);
+    let offset = 0;
+    if (q.after !== undefined && q.after.startsWith('k.')) {
+      const at = parseCursor<{ s: string; v: (string | null)[] }>(
+        q.after,
+        'k',
+        (v) =>
+          typeof v === 'object' &&
+          v !== null &&
+          typeof (v as { s?: unknown }).s === 'string' &&
+          Array.isArray((v as { v?: unknown }).v) &&
+          (v as { v: unknown[] }).v.length === keys.length &&
+          (v as { v: unknown[] }).v.every((x) => x === null || typeof x === 'string'),
+      );
+      if (at.s !== signature) throw new DomainError('VALIDATION_FAILED', 'This page cursor belongs to another sort order');
+      where.push(afterKeys(keys, at.v, params));
+    } else if (q.after !== undefined) {
+      // Offset cursors from earlier clients keep working for one release.
+      offset = Number.parseInt(Buffer.from(q.after, 'base64url').toString('utf8'), 10);
+      if (!Number.isSafeInteger(offset) || offset < 0) throw new DomainError('VALIDATION_FAILED', 'Invalid cursor');
+    }
     params.push(limit + 1, offset);
-    const sql = `SELECT * FROM ${this.table(ctx, m)} WHERE ${where.join(' AND ')} ORDER BY ${order.join(', ')} LIMIT $${params.length - 1} OFFSET $${params.length}`;
+    const picked = keys.map((k, i) => `${k.expr}::text AS ew_k${String(i)}`).join(', ');
+    const sql = `SELECT *, ${picked} FROM ${this.table(ctx, m)} WHERE ${where.join(' AND ')} ORDER BY ${order.join(', ')} LIMIT $${String(params.length - 1)} OFFSET $${String(params.length)}`;
     return this.db.withTenant(ctx.tenantId, async (c) => {
       const rows = (await c.query<Record<string, unknown>>(sql, params)).rows;
       const records = rows.slice(0, limit).map((r) => this.toJson(m, r));
-      return rows.length > limit ? { records, next: Buffer.from(String(offset + limit)).toString('base64url') } : { records };
+      const last = rows[limit - 1];
+      if (rows.length <= limit || !last) return { records };
+      const values = keys.map((_, i) => {
+        // Selected as ::text, so each value is a string or null.
+        const v = last[`ew_k${String(i)}`];
+        return typeof v === 'string' ? v : null;
+      });
+      return { records, next: cursor('k', { s: signature, v: values }) };
     });
   }
 
@@ -511,4 +632,59 @@ export class RecordRepository {
       ).rows.map((r) => ({ ...r, at: new Date(r.at).toISOString() })),
     );
   }
+}
+
+/** A deleted record, with when it was deleted and by whom. */
+export interface DeletedRecord {
+  readonly record: RecordJson;
+  readonly deletedAt: string;
+  readonly deletedBy: Actor;
+}
+
+/** One column of a list's full order. */
+interface SortKey {
+  readonly expr: string;
+  readonly type: string;
+  readonly desc: boolean;
+  readonly nullable: boolean;
+}
+
+/** An opaque cursor: a kind letter, a dot, then base64url JSON. */
+function cursor(kind: string, value: unknown): string {
+  return `${kind}.${Buffer.from(JSON.stringify(value)).toString('base64url')}`;
+}
+
+function parseCursor<T>(raw: string, kind: string, valid: (v: unknown) => boolean): T {
+  if (!raw.startsWith(`${kind}.`)) throw new DomainError('VALIDATION_FAILED', 'Invalid cursor');
+  let v: unknown;
+  try {
+    v = JSON.parse(Buffer.from(raw.slice(kind.length + 1), 'base64url').toString('utf8'));
+  } catch {
+    throw new DomainError('VALIDATION_FAILED', 'Invalid cursor');
+  }
+  if (!valid(v)) throw new DomainError('VALIDATION_FAILED', 'Invalid cursor');
+  return v as T;
+}
+
+/**
+ * Rows strictly after the given sort values, in the list's order: for each key, the earlier keys
+ * equal and this one later. "Later" follows the direction, and empty values come last, so after
+ * a value come the larger (or smaller) ones and then the empty ones; after an empty value only
+ * ties on the next keys. Values are text cast back to the column's type.
+ */
+function afterKeys(keys: readonly SortKey[], values: readonly (string | null)[], params: unknown[]): string {
+  const ph = (v: string, type: string): string => {
+    params.push(v);
+    return `$${String(params.length)}::${type}`;
+  };
+  const eq = (k: SortKey, v: string | null): string => (v === null ? `${k.expr} IS NULL` : `${k.expr} = ${ph(v, k.type)}`);
+  const later = (k: SortKey, v: string | null): string => {
+    if (v === null) return 'false';
+    const cmp = `${k.expr} ${k.desc ? '<' : '>'} ${ph(v, k.type)}`;
+    return k.nullable ? `(${cmp} OR ${k.expr} IS NULL)` : cmp;
+  };
+  const branches = keys.map((k, i) =>
+    [...keys.slice(0, i).map((e, j) => eq(e, values[j] ?? null)), later(k, values[i] ?? null)].join(' AND '),
+  );
+  return `(${branches.map((b) => `(${b})`).join(' OR ')})`;
 }

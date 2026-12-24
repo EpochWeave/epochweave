@@ -5,6 +5,8 @@ import type { RecordJson } from '../src/domain/values';
 export class FakeApi {
   readonly calls: { name: string; input: Record<string, unknown> }[] = [];
   records: RecordJson[] = [];
+  /** Records deleted, newest last, each with when. */
+  deleted: { record: RecordJson; deletedAt: string }[] = [];
   capabilities: string[] = ['manageMetadata', 'manageMembers', 'manageRoles', 'manageConnections', 'manageViews'];
   canCreate: string[] = ['crm.deal'];
   /** What every record lets you do (records.access). */
@@ -160,6 +162,26 @@ export class FakeApi {
       }
       case 'records.access':
         return this.recordRights;
+      case 'records.delete': {
+        const at = this.records.findIndex((r) => r.id === i['id']);
+        const r = this.records[at];
+        if (!r) return json(404, { code: 'NOT_FOUND', message: 'No such record' });
+        this.records.splice(at, 1);
+        this.deleted.push({ record: { ...r, version: r.version + 1 }, deletedAt: now });
+        return {};
+      }
+      case 'records.deleted':
+        return { records: this.deleted.filter((d) => d.record.object === i['object']).reverse() };
+      case 'records.restore': {
+        const at = this.deleted.findIndex((d) => d.record.id === i['id']);
+        const d = this.deleted[at];
+        if (!d) return json(404, { code: 'NOT_FOUND', message: 'No such deleted record' });
+        if (d.record.version !== i['version']) return json(409, { code: 'CONFLICT', message: 'Someone changed this record' });
+        this.deleted.splice(at, 1);
+        const back = { ...d.record, version: d.record.version + 1 };
+        this.records.push(back);
+        return back;
+      }
       case 'records.get':
         return this.records.find((r) => r.id === i['id']) ?? json(404, { code: 'NOT_FOUND', message: 'No such record' });
       case 'records.create': {

@@ -30,6 +30,7 @@ import { useViews } from '../views/use-views';
 import { ViewBar } from '../views/view-bar';
 import { prefillFromFilters, toApiFilter } from '../views/view-model';
 import { RecordFields, useRecordForm } from './record-form';
+import { RecentlyDeleted } from './recently-deleted';
 import { RecordFrame } from './record/frame';
 
 interface Page {
@@ -231,11 +232,12 @@ function ObjectRecords({ object }: { object: string }): ReactElement {
 const DRAWER = 'gap-0 p-0 data-[side=right]:w-full data-[side=right]:sm:max-w-[520px]';
 
 /** A record in the preview drawer: change it without losing your place; open its page for more. */
-/** The list's own menu: where its object is built, and the sidebar. */
-function ListActions({ object }: { object: string }): ReactElement | null {
+/** The list's own menu: where its object is built, the sidebar, and what was deleted. */
+function ListActions({ object }: { object: string }): ReactElement {
   const { id: ws, can, meta } = useWorkspace();
   const navigate = useNavigate();
   const edit = useEditMode();
+  const [deletedOpen, setDeletedOpen] = useState(false);
   const items = [
     ...(can('manageMetadata') ? [{ label: 'Change fields and stages', onSelect: () => void navigate(`/w/${ws}/builder/${object}`) }] : []),
     ...(can('manageViews')
@@ -248,19 +250,27 @@ function ListActions({ object }: { object: string }): ReactElement | null {
           },
         ]
       : []),
+    {
+      label: 'Recently deleted',
+      onSelect: () => {
+        setDeletedOpen(true);
+      },
+    },
   ];
-  if (items.length === 0) return null;
   return (
-    <ActionMenu
-      label="More actions"
-      align="end"
-      trigger={
-        <Button variant="outline" size="icon" aria-label="More actions" className="size-9 rounded-[9px] text-ink-muted">
-          <MoreHorizontal aria-hidden />
-        </Button>
-      }
-      items={items}
-    />
+    <>
+      <ActionMenu
+        label="More actions"
+        align="end"
+        trigger={
+          <Button variant="outline" size="icon" aria-label="More actions" className="size-9 rounded-[9px] text-ink-muted">
+            <MoreHorizontal aria-hidden />
+          </Button>
+        }
+        items={items}
+      />
+      <RecentlyDeleted object={object} open={deletedOpen} onOpenChange={setDeletedOpen} />
+    </>
   );
 }
 

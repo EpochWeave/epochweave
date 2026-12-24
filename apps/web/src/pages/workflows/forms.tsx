@@ -61,6 +61,7 @@ export function TriggerForm({ trigger, onChange }: { trigger: WorkflowTrigger; o
                   { value: 'updated', label: 'is updated' },
                   { value: 'transitioned', label: 'changes stage' },
                   { value: 'deleted', label: 'is deleted' },
+                  { value: 'restored', label: 'is restored' },
                 ]}
                 onValueChange={(v) => {
                   onChange({ ...trigger, event: v as typeof trigger.event });

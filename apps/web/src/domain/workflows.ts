@@ -33,10 +33,11 @@ export const TRIGGER_LABEL: Readonly<Record<WorkflowTrigger['type'], string>> = 
   moduleEvent: 'When a module reports an event',
 };
 
-const RECORD_EVENT_LABEL: Readonly<Record<'created' | 'updated' | 'deleted' | 'transitioned', string>> = {
+const RECORD_EVENT_LABEL: Readonly<Record<'created' | 'updated' | 'deleted' | 'restored' | 'transitioned', string>> = {
   created: 'is created',
   updated: 'is updated',
   deleted: 'is deleted',
+  restored: 'is restored',
   transitioned: 'changes stage',
 };
 
