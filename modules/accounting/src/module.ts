@@ -2,6 +2,7 @@ import { defineModule } from '@ew/sdk';
 import { ACCOUNTANTS, define, f, field, NS, object, onlyWhen, options, statementReport, type Entry, type Props } from './build';
 import { bank } from './bank';
 import { close } from './close';
+import { balanceSheetExtras, overview, profitAndLossExtras } from './reports';
 import { receivables, starterTaxCodes } from './receivables';
 
 /**
@@ -853,79 +854,85 @@ const reports: Entry[] = [
   define(
     `report:${NS}.profitAndLoss`,
     'report',
-    statementReport({
-      name: 'Profit and loss',
-      description: 'Income and expenses over a period, against the period before.',
-      icon: 'trending-up',
-      period: 'range',
-      ...ledgerReport,
-      // Closing entries move the year's result into retained earnings; the year still shows it.
-      filter: [...ledgerReport.filter, { field: 'entry.yearEnd', op: 'isNull' }],
-      columns: [
-        { id: 'current', label: 'This period', show: 'value' },
-        { id: 'previous', label: 'Previous period', show: 'value', when: 'previous' },
-      ],
-      elements: [
-        byGroup('revenue', 'Revenue', 'revenue', -1),
-        byGroup('costOfSales', 'Cost of sales', 'costOfSales'),
-        total('grossProfit', 'Gross profit', [['revenue'], ['costOfSales', -1]]),
-        byGroup('operatingExpenses', 'Operating expenses', 'operatingExpense'),
-        total('operatingProfit', 'Operating profit', [['grossProfit'], ['operatingExpenses', -1]]),
-        byGroup('otherIncome', 'Other income', 'otherIncome', -1),
-        byGroup('otherExpenses', 'Other expenses', 'otherExpense'),
-        total('netProfit', 'Net profit', [['operatingProfit'], ['otherIncome'], ['otherExpenses', -1]]),
-      ],
-    }),
+    statementReport(
+      {
+        name: 'Profit and loss',
+        description: 'Income and expenses over a period, against the period before.',
+        icon: 'trending-up',
+        period: 'range',
+        ...ledgerReport,
+        // Closing entries move the year's result into retained earnings; the year still shows it.
+        filter: [...ledgerReport.filter, { field: 'entry.yearEnd', op: 'isNull' }],
+        columns: [
+          { id: 'current', label: 'This period', show: 'value' },
+          { id: 'previous', label: 'Previous period', show: 'value', when: 'previous' },
+        ],
+        elements: [
+          byGroup('revenue', 'Revenue', 'revenue', -1),
+          byGroup('costOfSales', 'Cost of sales', 'costOfSales'),
+          total('grossProfit', 'Gross profit', [['revenue'], ['costOfSales', -1]]),
+          byGroup('operatingExpenses', 'Operating expenses', 'operatingExpense'),
+          total('operatingProfit', 'Operating profit', [['grossProfit'], ['operatingExpenses', -1]]),
+          byGroup('otherIncome', 'Other income', 'otherIncome', -1),
+          byGroup('otherExpenses', 'Other expenses', 'otherExpense'),
+          total('netProfit', 'Net profit', [['operatingProfit'], ['otherIncome'], ['otherExpenses', -1]]),
+        ],
+      },
+      profitAndLossExtras,
+    ),
   ),
   define(
     `report:${NS}.balanceSheet`,
     'report',
-    statementReport({
-      name: 'Balance sheet',
-      description: 'What the business owns and owes on a date, against a year earlier. Assets equal liabilities plus equity.',
-      icon: 'landmark',
-      period: 'asOf',
-      ...ledgerReport,
-      columns: [
-        { id: 'current', label: 'On this date', show: 'value' },
-        { id: 'previous', label: 'A year earlier', show: 'value', when: 'previous' },
-      ],
-      elements: [
-        { id: 'assetsHeading', kind: 'heading', label: 'Assets' },
-        byGroup('bankAndCash', 'Bank and cash', 'bankAndCash'),
-        byGroup('receivables', 'Receivables', 'receivable'),
-        byGroup('inventory', 'Inventory', 'inventory'),
-        byGroup('currentAssets', 'Other current assets', 'currentAsset'),
-        byGroup('fixedAssets', 'Fixed assets', 'fixedAsset'),
-        byGroup('otherAssets', 'Other non-current assets', 'otherAsset'),
-        total('totalAssets', 'Total assets', [
-          ['bankAndCash'],
-          ['receivables'],
-          ['inventory'],
-          ['currentAssets'],
-          ['fixedAssets'],
-          ['otherAssets'],
-        ]),
-        { id: 'liabilitiesHeading', kind: 'heading', label: 'Liabilities' },
-        byGroup('payables', 'Payables', 'payable', -1),
-        byGroup('taxes', 'Taxes', 'tax', -1),
-        byGroup('currentLiabilities', 'Other current liabilities', 'currentLiability', -1),
-        byGroup('nonCurrentLiabilities', 'Non-current liabilities', 'nonCurrentLiability', -1),
-        total('totalLiabilities', 'Total liabilities', [['payables'], ['taxes'], ['currentLiabilities'], ['nonCurrentLiabilities']]),
-        { id: 'equityHeading', kind: 'heading', label: 'Equity' },
-        byGroup('equity', 'Owner’s equity', 'equity', -1),
-        byGroup('retainedEarnings', 'Retained earnings', 'retainedEarnings', -1),
-        {
-          id: 'earnings',
-          kind: 'section',
-          label: 'Earnings not yet closed',
-          filter: [{ field: 'account.type', op: 'in', value: ['income', 'expense'] }],
-          sign: -1,
-        },
-        total('totalEquity', 'Total equity', [['equity'], ['retainedEarnings'], ['earnings']]),
-        total('liabilitiesAndEquity', 'Total liabilities and equity', [['totalLiabilities'], ['totalEquity']]),
-      ],
-    }),
+    statementReport(
+      {
+        name: 'Balance sheet',
+        description: 'What the business owns and owes on a date, against a year earlier. Assets equal liabilities plus equity.',
+        icon: 'landmark',
+        period: 'asOf',
+        ...ledgerReport,
+        columns: [
+          { id: 'current', label: 'On this date', show: 'value' },
+          { id: 'previous', label: 'A year earlier', show: 'value', when: 'previous' },
+        ],
+        elements: [
+          { id: 'assetsHeading', kind: 'heading', label: 'Assets' },
+          byGroup('bankAndCash', 'Bank and cash', 'bankAndCash'),
+          byGroup('receivables', 'Receivables', 'receivable'),
+          byGroup('inventory', 'Inventory', 'inventory'),
+          byGroup('currentAssets', 'Other current assets', 'currentAsset'),
+          byGroup('fixedAssets', 'Fixed assets', 'fixedAsset'),
+          byGroup('otherAssets', 'Other non-current assets', 'otherAsset'),
+          total('totalAssets', 'Total assets', [
+            ['bankAndCash'],
+            ['receivables'],
+            ['inventory'],
+            ['currentAssets'],
+            ['fixedAssets'],
+            ['otherAssets'],
+          ]),
+          { id: 'liabilitiesHeading', kind: 'heading', label: 'Liabilities' },
+          byGroup('payables', 'Payables', 'payable', -1),
+          byGroup('taxes', 'Taxes', 'tax', -1),
+          byGroup('currentLiabilities', 'Other current liabilities', 'currentLiability', -1),
+          byGroup('nonCurrentLiabilities', 'Non-current liabilities', 'nonCurrentLiability', -1),
+          total('totalLiabilities', 'Total liabilities', [['payables'], ['taxes'], ['currentLiabilities'], ['nonCurrentLiabilities']]),
+          { id: 'equityHeading', kind: 'heading', label: 'Equity' },
+          byGroup('equity', 'Owner’s equity', 'equity', -1),
+          byGroup('retainedEarnings', 'Retained earnings', 'retainedEarnings', -1),
+          {
+            id: 'earnings',
+            kind: 'section',
+            label: 'Earnings not yet closed',
+            filter: [{ field: 'account.type', op: 'in', value: ['income', 'expense'] }],
+            sign: -1,
+          },
+          total('totalEquity', 'Total equity', [['equity'], ['retainedEarnings'], ['earnings']]),
+          total('liabilitiesAndEquity', 'Total liabilities and equity', [['totalLiabilities'], ['totalEquity']]),
+        ],
+      },
+      balanceSheetExtras,
+    ),
   ),
 ];
 
@@ -933,11 +940,23 @@ export default defineModule({
   manifest: {
     key: 'accounting',
     name: 'Accounting',
-    version: '0.4.0',
+    version: '0.5.0',
     tier: 'official',
     description:
       'Double-entry bookkeeping: chart of accounts, journals, posted entries that never change, fiscal periods, statements, invoices, bills, payments, aging, bank reconciliation and year-end close.',
     publisher: 'EpochWeave',
   },
-  layer: [...accounts, ...journals, ...periods, ...entries, ...workflows, ...pages, ...reports, ...receivables, ...bank, ...close],
+  layer: [
+    ...accounts,
+    ...journals,
+    ...periods,
+    ...entries,
+    ...workflows,
+    ...pages,
+    ...reports,
+    ...receivables,
+    ...bank,
+    ...close,
+    overview,
+  ],
 });

@@ -68,21 +68,31 @@ export const clearDrafts = (id: string, link: string): Props[] => [
 ];
 
 /**
- * A report that is one statement (sections, lines per account, signed totals): the statement as
- * its dataset, shown by one statement block. Comparison columns show while comparing.
+ * A report around one statement (sections, lines per account, signed totals): the statement as a
+ * dataset shown by a full-width statement block, after any figures and charts given in `extra`.
+ * Comparison columns show while comparing.
  */
-export const statementReport = (p: Props): Props => {
+export const statementReport = (
+  p: Props,
+  extra: { datasets?: Props; blocks?: Props[]; defaultPeriod?: string; compare?: string } = {},
+): Props => {
   const { name, description, icon, period, object, date, filter, sums, value, columns, elements } = p;
   const previous = Array.isArray(columns) && columns.some((c) => (c as Props)['when'] === 'previous');
+  const blocks = extra.blocks ?? [];
   return {
     name,
     ...(description !== undefined ? { description } : {}),
     ...(icon !== undefined ? { icon } : {}),
     period,
-    ...(previous ? { compare: 'previous' } : {}),
+    ...(extra.defaultPeriod !== undefined ? { defaultPeriod: extra.defaultPeriod } : {}),
+    ...(extra.compare !== undefined ? { compare: extra.compare } : previous ? { compare: 'previous' } : {}),
     datasets: {
+      ...(extra.datasets ?? {}),
       statement: { kind: 'statement', object, date, ...(filter !== undefined ? { filter } : {}), sums, value, columns, elements },
     },
-    elements: [{ id: 'statement', kind: 'statement', dataset: 'statement', width: 12 }],
+    elements: [
+      ...blocks.map((b, i) => ({ ...b, position: i + 1 })),
+      { id: 'statement', kind: 'statement', dataset: 'statement', width: 12, position: blocks.length + 1 },
+    ],
   };
 };
