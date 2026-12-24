@@ -121,7 +121,17 @@ export function diffComponents(before: Components, after: Components): Component
 
 /** Removing an object or a field loses the data stored in it. */
 export function destructiveChanges(diff: readonly ComponentChange[]): string[] {
-  return diff.filter((d) => d.change === 'removed' && (d.type === 'object' || d.type === 'field')).map((d) => d.componentId);
+  // A module's object that goes away entirely (the module was uninstalled) is archived with its
+  // data, not dropped, so neither it nor its fields lose anything.
+  const archived = new Set(
+    diff
+      .filter((d) => d.change === 'removed' && d.type === 'object' && !String(d.before?.['key']).startsWith('custom.'))
+      .map((d) => String(d.before?.['key'])),
+  );
+  return diff
+    .filter((d) => d.change === 'removed' && (d.type === 'object' || d.type === 'field'))
+    .filter((d) => !archived.has(String(d.before?.[d.type === 'object' ? 'key' : 'object'])))
+    .map((d) => d.componentId);
 }
 
 function isRecordType(t: unknown): t is { record: Record<string, unknown> } {

@@ -102,6 +102,10 @@ CI runs a Postgres service for the integration tests.
   the scenario runner from its records; the pipeline checks the nested input. Prompt 2026-12-24.3;
   the editor offers two-link fields. The API test refuses a lease whose renter's guarantor is
   blacklisted.
+- Module uninstall keeps data (WP-16, 2026-12-24): a module's tables are archived when it is
+  uninstalled (renamed "<table>__arch<n>", data kept, no approval asked) and restored when it is
+  installed again; the workspace's own objects are still dropped with approval. Tested end to end
+  in `runtime-server` (module-events.test.ts).
 - Workflow editor in the web app (2026-12-24): Builder > Workflows lists them; a workflow opens on
   a canvas (trigger, then steps top to bottom, a + between any two) with the selected card's
   settings beside it. Forms for record create, update and stage moves, approvals, waits, email
@@ -261,8 +265,7 @@ CI runs a Postgres service for the integration tests.
    tests (needs sandbox workspaces, WP-06), AI chat and agents on the same gateway. Web app follow-ups: flow and model editors, editing steps inside branches on the canvas,
    calendar view, OR filter groups, favourites, record page layouts, http-only cookie sessions
    (ADR 0015).
-2. WP-16: persisted install history and archive on uninstall, signed registry packages (WP-27);
-   a workflow editor in the web app that offers module events.
+2. Signed registry packages and marketplace publishing (WP-27); reporting (WP-28).
 3. Access follow-ups: teams commands, field-level permissions, share cleanup when a person leaves,
    refresh starter-role grants when capabilities are added.
 4. Rate limits backed by Valkey when the API runs in more than one process.

@@ -153,7 +153,7 @@
       "status": "partial",
       "review": "approved",
       "test": "pnpm nx test runtime-module-host sdk runtime-server module-fixture-events",
-      "notes": "Done: manifests, semver install planner, install-time validation, tier rules, dev registry, @ew/sdk/testing, ctx.models; install, upgrade (mergeUpgrade) and uninstall through the change pipeline; module event contracts (ADR 0017: events declared as data, publishEvent steps in a module's own workflows, moduleEvent triggers). The registry holds test fixtures only (fixture-calc, fixture-calc-extension, fixture-wasm, fixture-events). Missing: archive of a module's data on uninstall, packaging and signing (WP-27)."
+      "notes": "Done: manifests, semver install planner, install-time validation, tier rules, dev registry, @ew/sdk/testing, ctx.models; install, upgrade (mergeUpgrade) and uninstall through the change pipeline; module event contracts (ADR 0017: events declared as data, publishEvent steps in a module's own workflows, moduleEvent triggers). The registry holds test fixtures only (fixture-calc, fixture-calc-extension, fixture-wasm, fixture-events). Uninstall archives the module's tables with their data and reinstall restores them. Missing: packaging and signing (WP-27)."
     },
     {
       "id": "WP-17",

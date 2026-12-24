@@ -1,4 +1,12 @@
-import { changeSetInputSchema, modelPropsSchema, type Actor, type ChangeSetInput, type Layer, type LayerEntry, type ModuleEventContract } from '@ew/shared/contracts';
+import {
+  changeSetInputSchema,
+  modelPropsSchema,
+  type Actor,
+  type ChangeSetInput,
+  type Layer,
+  type LayerEntry,
+  type ModuleEventContract,
+} from '@ew/shared/contracts';
 import { conflictKey, mergeUpgrade, resolveLayers, type ResolvedComponent } from '@ew/platform/layering';
 import { EngineError, type Engine, type ModelDefinition, type ModelElement } from '@ew/kernel';
 import { DomainError, stableStringify, type Clock } from '@ew/shared/utils';

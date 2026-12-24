@@ -51,4 +51,30 @@ describe('storage from metadata', () => {
     expect(plan.blocked).toEqual(['shop.order.customerName: stored as integer, metadata asks for text; this needs a data migration']);
     expect(plan.steps.filter((s) => s.destructive).map((s) => s.description)).toEqual(['drop column shop__order.old']);
   });
+
+  it("archives a module's tables when it goes, restores them when it returns, and drops the workspace's own", () => {
+    const cols = [
+      { column: 'id', sqlType: 'uuid' },
+      { column: 'customer_name', sqlType: 'text' },
+    ];
+    const gone = planDdl(
+      't_x',
+      [],
+      [
+        { table: 'shop__order', columns: cols, uniqueColumns: [] },
+        { table: 'shop__order__arch1', columns: cols, uniqueColumns: [] },
+        { table: 'custom__note', columns: cols, uniqueColumns: [] },
+      ],
+    );
+    expect(gone.steps.map((x) => [x.sql, x.destructive])).toEqual([
+      ['ALTER TABLE "t_x"."shop__order" RENAME TO "shop__order__arch2"', false],
+      ['DROP TABLE "t_x"."custom__note"', true],
+    ]);
+    const back = planDdl('t_x', desiredTables([order], fields), [
+      { table: 'shop__order__arch1', columns: cols, uniqueColumns: [] },
+      { table: 'shop__order__arch2', columns: cols, uniqueColumns: ['customer_name'] },
+    ]);
+    expect(back.steps.map((x) => x.description)).toEqual(['restore archived shop.order', 'add shop.order.total', 'add shop.order.total']);
+    expect(back.steps[0]?.sql).toBe('ALTER TABLE "t_x"."shop__order__arch2" RENAME TO "shop__order"');
+  });
 });
