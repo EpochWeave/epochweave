@@ -1,8 +1,10 @@
+import { randomInt } from 'node:crypto';
 import { hash, verify } from '@node-rs/argon2';
 import type { PoolClient } from 'pg';
 import type { TenantDatabase } from '@ew/platform/tenancy';
 import { DomainError, randomToken, sha256, systemClock, uuidv7, type Clock } from '@ew/shared/utils';
 import { checkPassword, normalizeEmail, OWNER_ROLE, type Role } from '../domain/policy';
+import { newTotpSecret, totpUri, verifyTotp } from '../domain/totp';
 
 export interface User {
   readonly id: string;
@@ -79,6 +81,17 @@ function unknownRole(e: unknown, role: string): unknown {
 }
 
 const ARGON = { memoryCost: 19456, timeCost: 2, parallelism: 1 };
+const RESET_MINUTES = 60;
+const MFA_CHALLENGE_MINUTES = 10;
+const MFA_ATTEMPTS = 5;
+/** A recovery code: ten letters and digits people can read out, in two groups. */
+function recoveryCode(): string {
+  const alphabet = 'abcdefghjkmnpqrstuvwxyz23456789';
+  let out = '';
+  for (let i = 0; i < 10; i++) out += alphabet[randomInt(alphabet.length)] ?? 'a';
+  return `${out.slice(0, 5)}-${out.slice(5)}`;
+}
+const normalizeRecovery = (code: string): string => code.toLowerCase().replace(/[^a-z0-9]/g, '');
 const SESSION_DAYS = 14;
 const INVITE_DAYS = 7;
 // Verified when the email is unknown, so a wrong email and a wrong password take the same time.
@@ -93,6 +106,8 @@ export class IdentityService {
     private readonly db: TenantDatabase,
     private readonly clock: Clock = systemClock,
     private readonly hooks: IdentityHooks = {},
+    /** Seals two-factor secrets at rest; without it two-factor sign-in cannot be turned on. */
+    private readonly secrets?: { seal(plaintext: string, context: string): string; open(sealed: string, context: string): string },
   ) {}
 
   private async global<T>(fn: (c: PoolClient) => Promise<T>): Promise<T> {
@@ -165,7 +180,11 @@ export class IdentityService {
     });
   }
 
-  async signIn(emailInput: string, password: string): Promise<{ session: Session; token: string }> {
+  /**
+   * Sign in with email and password. With two-factor sign-in on, no session yet: a challenge the
+   * person answers with a code (`completeMfa`).
+   */
+  async signIn(emailInput: string, password: string): Promise<{ session: Session; token: string } | { mfaRequired: true; challenge: string }> {
     const fail = new DomainError('UNAUTHENTICATED', 'The email or password is not right');
     let email: string;
     try {
@@ -189,7 +208,19 @@ export class IdentityService {
     }
     if (!(await verify(row.password_hash, password))) throw fail;
     const user: User = { id: row.id, email: row.email, displayName: row.display_name };
-    return this.global((c) => this.newSession(c, user));
+    return this.global(async (c) => {
+      const mfa = (await c.query<{ enabled_at: Date | null }>('SELECT enabled_at FROM ew.user_mfa WHERE user_id = $1', [user.id])).rows[0];
+      if (mfa?.enabled_at) {
+        const challenge = randomToken(32);
+        await c.query('INSERT INTO ew.mfa_challenges (token_hash, user_id, expires_at) VALUES ($1, $2, $3)', [
+          sha256(challenge),
+          user.id,
+          new Date(this.clock.now().getTime() + MFA_CHALLENGE_MINUTES * 60_000).toISOString(),
+        ]);
+        return { mfaRequired: true as const, challenge };
+      }
+      return this.newSession(c, user);
+    });
   }
 
   /** The session for a bearer token, or UNAUTHENTICATED. */
@@ -436,5 +467,354 @@ export class IdentityService {
       if (!r) throw new DomainError('NOT_FOUND', 'No such agent');
       await this.hooks.agentChanged?.(c, { tenantId, agentId, from: r.role });
     });
+  }
+
+  // --- Your account (ADR 0027) ---------------------------------------------------------------
+
+  /** The account with what secures it: whether it has a password, two-factor, linked providers. */
+  async account(userId: string): Promise<{ user: User; hasPassword: boolean; mfa: boolean; providers: string[] }> {
+    return this.global(async (c) => {
+      const u = (
+        await c.query<{ id: string; email: string; display_name: string; password_hash: string | null }>(
+          'SELECT id, email, display_name, password_hash FROM ew.users WHERE id = $1',
+          [userId],
+        )
+      ).rows[0];
+      if (!u) throw new DomainError('NOT_FOUND', 'No such account');
+      const mfa = (await c.query<{ enabled_at: Date | null }>('SELECT enabled_at FROM ew.user_mfa WHERE user_id = $1', [userId])).rows[0];
+      const ids = (await c.query<{ provider: string }>('SELECT provider FROM ew.user_identities WHERE user_id = $1 ORDER BY provider', [userId])).rows;
+      return {
+        user: { id: u.id, email: u.email, displayName: u.display_name },
+        hasPassword: u.password_hash !== null,
+        mfa: mfa?.enabled_at != null,
+        providers: ids.map((x) => x.provider),
+      };
+    });
+  }
+
+  async setDisplayName(userId: string, name: string): Promise<User> {
+    const displayName = name.trim();
+    if (displayName.length < 1 || displayName.length > 120)
+      throw new DomainError('VALIDATION_FAILED', 'Enter your name (up to 120 characters)', { field: 'displayName' });
+    return this.global(async (c) => {
+      const r = (
+        await c.query<{ id: string; email: string }>('UPDATE ew.users SET display_name = $2 WHERE id = $1 RETURNING id, email', [userId, displayName])
+      ).rows[0];
+      if (!r) throw new DomainError('NOT_FOUND', 'No such account');
+      return { id: r.id, email: r.email, displayName };
+    });
+  }
+
+  /**
+   * Change the password: the current one is asked, and other sessions end. An account without a
+   * password (signed on by a provider) sets one with a reset link, which proves the email.
+   */
+  async changePassword(userId: string, current: string, next: string, keepSession?: string): Promise<void> {
+    const row = await this.global(
+      async (c) =>
+        (await c.query<{ email: string; password_hash: string | null }>('SELECT email, password_hash FROM ew.users WHERE id = $1', [userId])).rows[0],
+    );
+    if (!row) throw new DomainError('NOT_FOUND', 'No such account');
+    if (row.password_hash === null)
+      throw new DomainError('CONFLICT', 'This account has no password yet; set one with a reset link', { field: 'current' });
+    if (!(await verify(row.password_hash, current)))
+      throw new DomainError('VALIDATION_FAILED', 'The current password is not right', { field: 'current' });
+    checkPassword(next, row.email);
+    const passwordHash = await hash(next, ARGON);
+    await this.global(async (c) => {
+      await c.query('UPDATE ew.users SET password_hash = $2 WHERE id = $1', [userId, passwordHash]);
+      await this.endSessions(c, userId, keepSession);
+    });
+  }
+
+  private async endSessions(c: PoolClient, userId: string, keep?: string): Promise<void> {
+    await c.query('UPDATE ew.sessions SET revoked_at = $3 WHERE user_id = $1 AND revoked_at IS NULL AND ($2::uuid IS NULL OR id <> $2)', [
+      userId,
+      keep ?? null,
+      this.clock.now().toISOString(),
+    ]);
+  }
+
+  /** Where the account is signed in now. */
+  async sessions(userId: string): Promise<{ id: string; createdAt: string; expiresAt: string; userAgent?: string; lastSeenAt?: string }[]> {
+    return this.global(async (c) =>
+      (
+        await c.query<{ id: string; created_at: Date; expires_at: Date; user_agent: string | null; last_seen_at: Date | null }>(
+          'SELECT id, created_at, expires_at, user_agent, last_seen_at FROM ew.sessions WHERE user_id = $1 AND revoked_at IS NULL AND expires_at > $2 ORDER BY created_at DESC',
+          [userId, this.clock.now().toISOString()],
+        )
+      ).rows.map((r) => ({
+        id: r.id,
+        createdAt: new Date(r.created_at).toISOString(),
+        expiresAt: new Date(r.expires_at).toISOString(),
+        ...(r.user_agent !== null ? { userAgent: r.user_agent } : {}),
+        ...(r.last_seen_at !== null ? { lastSeenAt: new Date(r.last_seen_at).toISOString() } : {}),
+      })),
+    );
+  }
+
+  /** End one session of the account, or every one but `keep`. */
+  async endSession(userId: string, sessionId: string): Promise<void> {
+    await this.global(async (c) => {
+      const r = await c.query('UPDATE ew.sessions SET revoked_at = $3 WHERE user_id = $1 AND id = $2 AND revoked_at IS NULL', [
+        userId,
+        sessionId,
+        this.clock.now().toISOString(),
+      ]);
+      if ((r.rowCount ?? 0) === 0) throw new DomainError('NOT_FOUND', 'No such session');
+    });
+  }
+
+  async endOtherSessions(userId: string, keep: string): Promise<void> {
+    await this.global((c) => this.endSessions(c, userId, keep));
+  }
+
+  /** Note the browser a session runs in, once, when it is first used. */
+  async noteSession(sessionId: string, userAgent: string | undefined): Promise<void> {
+    await this.global((c) =>
+      c.query('UPDATE ew.sessions SET user_agent = coalesce(user_agent, $2), last_seen_at = $3 WHERE id = $1', [
+        sessionId,
+        userAgent?.slice(0, 300) ?? null,
+        this.clock.now().toISOString(),
+      ]),
+    );
+  }
+
+  // --- Password reset ------------------------------------------------------------------------
+
+  /**
+   * A reset token for the account with this email, to send by email; undefined when there is no
+   * such account. Callers answer the same either way.
+   */
+  async requestPasswordReset(emailInput: string): Promise<{ token: string; user: User } | undefined> {
+    let email: string;
+    try {
+      email = normalizeEmail(emailInput);
+    } catch {
+      return undefined;
+    }
+    return this.global(async (c) => {
+      const u = (
+        await c.query<{ id: string; email: string; display_name: string; disabled_at: Date | null }>(
+          'SELECT id, email, display_name, disabled_at FROM ew.users WHERE email = $1',
+          [email],
+        )
+      ).rows[0];
+      if (!u || u.disabled_at !== null) return undefined;
+      const token = randomToken(32);
+      const now = this.clock.now();
+      await c.query('INSERT INTO ew.password_resets (token_hash, user_id, created_at, expires_at) VALUES ($1, $2, $3, $4)', [
+        sha256(token),
+        u.id,
+        now.toISOString(),
+        new Date(now.getTime() + RESET_MINUTES * 60_000).toISOString(),
+      ]);
+      return { token, user: { id: u.id, email: u.email, displayName: u.display_name } };
+    });
+  }
+
+  /** Set a new password with a reset token: it works once, within the hour, and ends every session. */
+  async resetPassword(token: string, password: string): Promise<void> {
+    const fail = new DomainError('VALIDATION_FAILED', 'This reset link is not valid any more; ask for a new one', { field: 'token' });
+    const row = await this.global(
+      async (c) =>
+        (
+          await c.query<{ user_id: string; expires_at: Date; used_at: Date | null; email: string }>(
+            'SELECT r.user_id, r.expires_at, r.used_at, u.email FROM ew.password_resets r JOIN ew.users u ON u.id = r.user_id WHERE r.token_hash = $1',
+            [sha256(token)],
+          )
+        ).rows[0],
+    );
+    if (!row || row.used_at !== null || new Date(row.expires_at) <= this.clock.now()) throw fail;
+    checkPassword(password, row.email);
+    const passwordHash = await hash(password, ARGON);
+    await this.global(async (c) => {
+      const used = await c.query('UPDATE ew.password_resets SET used_at = $2 WHERE token_hash = $1 AND used_at IS NULL', [
+        sha256(token),
+        this.clock.now().toISOString(),
+      ]);
+      if ((used.rowCount ?? 0) === 0) throw fail;
+      await c.query('UPDATE ew.users SET password_hash = $2 WHERE id = $1', [row.user_id, passwordHash]);
+      await this.endSessions(c, row.user_id);
+    });
+  }
+
+  // --- Two-factor sign-in --------------------------------------------------------------------
+
+  private sealer(): NonNullable<IdentityService['secrets']> {
+    if (!this.secrets) throw new DomainError('NOT_CONFIGURED', 'Two-factor sign-in needs the platform’s secret keys (SECRETS_KEYS) to be set');
+    return this.secrets;
+  }
+
+  /** Start setting up two-factor sign-in: a new secret, pending until a code confirms it. */
+  async beginMfa(userId: string): Promise<{ secret: string; uri: string }> {
+    const box = this.sealer();
+    return this.global(async (c) => {
+      const u = (await c.query<{ email: string }>('SELECT email FROM ew.users WHERE id = $1', [userId])).rows[0];
+      if (!u) throw new DomainError('NOT_FOUND', 'No such account');
+      const on = (await c.query<{ enabled_at: Date | null }>('SELECT enabled_at FROM ew.user_mfa WHERE user_id = $1', [userId])).rows[0];
+      if (on?.enabled_at) throw new DomainError('CONFLICT', 'Two-factor sign-in is already on');
+      const secret = newTotpSecret();
+      await c.query(
+        `INSERT INTO ew.user_mfa (user_id, secret_sealed) VALUES ($1, $2)
+         ON CONFLICT (user_id) DO UPDATE SET secret_sealed = EXCLUDED.secret_sealed, enabled_at = NULL, last_step = 0, recovery_hashes = '{}'`,
+        [userId, box.seal(secret, `user/${userId}/totp`)],
+      );
+      return { secret, uri: totpUri(secret, u.email) };
+    });
+  }
+
+  /** Confirm setup with a code: two-factor goes on, and ten recovery codes are shown once. */
+  async enableMfa(userId: string, code: string): Promise<{ recoveryCodes: string[] }> {
+    const box = this.sealer();
+    return this.global(async (c) => {
+      const m = (
+        await c.query<{ secret_sealed: string; enabled_at: Date | null }>('SELECT secret_sealed, enabled_at FROM ew.user_mfa WHERE user_id = $1 FOR UPDATE', [userId])
+      ).rows[0];
+      if (!m) throw new DomainError('CONFLICT', 'Start setting up two-factor sign-in first');
+      if (m.enabled_at) throw new DomainError('CONFLICT', 'Two-factor sign-in is already on');
+      const step = verifyTotp(box.open(m.secret_sealed, `user/${userId}/totp`), code, this.clock.now());
+      if (step === undefined) throw new DomainError('VALIDATION_FAILED', 'That code is not right; check the time on your phone and try again', { field: 'code' });
+      const codes = Array.from({ length: 10 }, () => recoveryCode());
+      await c.query('UPDATE ew.user_mfa SET enabled_at = $2, last_step = $3, recovery_hashes = $4 WHERE user_id = $1', [
+        userId,
+        this.clock.now().toISOString(),
+        step,
+        codes.map((x) => sha256(normalizeRecovery(x))),
+      ]);
+      return { recoveryCodes: codes };
+    });
+  }
+
+  /** Turn two-factor sign-in off: the password and a code (or a recovery code) are asked. */
+  async disableMfa(userId: string, password: string, code: string): Promise<void> {
+    const row = await this.global(
+      async (c) => (await c.query<{ password_hash: string | null }>('SELECT password_hash FROM ew.users WHERE id = $1', [userId])).rows[0],
+    );
+    if (row?.password_hash == null || !(await verify(row.password_hash, password)))
+      throw new DomainError('VALIDATION_FAILED', 'The password is not right', { field: 'password' });
+    await this.global(async (c) => {
+      if (!(await this.useCode(c, userId, code))) throw new DomainError('VALIDATION_FAILED', 'That code is not right', { field: 'code' });
+      await c.query('DELETE FROM ew.user_mfa WHERE user_id = $1', [userId]);
+    });
+  }
+
+  /** Check a code or a recovery code for the account; a code or recovery code works once. */
+  private async useCode(c: PoolClient, userId: string, code: string): Promise<boolean> {
+    const m = (
+      await c.query<{ secret_sealed: string; enabled_at: Date | null; last_step: string; recovery_hashes: string[] }>(
+        'SELECT secret_sealed, enabled_at, last_step, recovery_hashes FROM ew.user_mfa WHERE user_id = $1 FOR UPDATE',
+        [userId],
+      )
+    ).rows[0];
+    if (!m?.enabled_at) return false;
+    const box = this.sealer();
+    const step = verifyTotp(box.open(m.secret_sealed, `user/${userId}/totp`), code, this.clock.now());
+    if (step !== undefined) {
+      if (step <= Number(m.last_step)) return false;
+      await c.query('UPDATE ew.user_mfa SET last_step = $2 WHERE user_id = $1', [userId, step]);
+      return true;
+    }
+    const h = sha256(normalizeRecovery(code));
+    if (!m.recovery_hashes.includes(h)) return false;
+    await c.query('UPDATE ew.user_mfa SET recovery_hashes = array_remove(recovery_hashes, $2) WHERE user_id = $1', [userId, h]);
+    return true;
+  }
+
+  /** Answer a sign-in challenge with a code or a recovery code; five wrong answers end it. */
+  async completeMfa(challenge: string, code: string): Promise<{ session: Session; token: string }> {
+    return this.global(async (c) => {
+      const ch = (
+        await c.query<{ user_id: string; expires_at: Date; attempts: number }>(
+          'SELECT user_id, expires_at, attempts FROM ew.mfa_challenges WHERE token_hash = $1 FOR UPDATE',
+          [sha256(challenge)],
+        )
+      ).rows[0];
+      if (!ch || new Date(ch.expires_at) <= this.clock.now() || ch.attempts >= MFA_ATTEMPTS)
+        throw new DomainError('UNAUTHENTICATED', 'This sign-in has ended; sign in again');
+      if (!(await this.useCode(c, ch.user_id, code))) {
+        // Counted in this transaction, which commits: the wrong answer is refused after it.
+        await c.query('UPDATE ew.mfa_challenges SET attempts = attempts + 1 WHERE token_hash = $1', [sha256(challenge)]);
+        return undefined;
+      }
+      await c.query('DELETE FROM ew.mfa_challenges WHERE token_hash = $1', [sha256(challenge)]);
+      const u = (await c.query<{ id: string; email: string; display_name: string }>('SELECT id, email, display_name FROM ew.users WHERE id = $1', [ch.user_id]))
+        .rows[0];
+      if (!u) throw new DomainError('UNAUTHENTICATED', 'This sign-in has ended; sign in again');
+      return this.newSession(c, { id: u.id, email: u.email, displayName: u.display_name });
+    }).then((out) => {
+      if (!out) throw new DomainError('VALIDATION_FAILED', 'That code is not right', { field: 'code' });
+      return out;
+    });
+  }
+
+  // --- Single sign-on ------------------------------------------------------------------------
+
+  /**
+   * Sign in a person a sign-on provider vouched for: by the provider's subject; on first use by a
+   * verified email (linking that account), else a new account without a password. Two-factor is
+   * the provider's job here.
+   */
+  async signInExternal(input: {
+    provider: string;
+    subject: string;
+    email: string | undefined;
+    emailVerified: boolean;
+    name: string | undefined;
+  }): Promise<{ session: Session; token: string; created: boolean }> {
+    return this.global(async (c) => {
+      const linked = (
+        await c.query<{ id: string; email: string; display_name: string; disabled_at: Date | null }>(
+          'SELECT u.id, u.email, u.display_name, u.disabled_at FROM ew.user_identities i JOIN ew.users u ON u.id = i.user_id WHERE i.provider = $1 AND i.subject = $2',
+          [input.provider, input.subject],
+        )
+      ).rows[0];
+      if (linked) {
+        if (linked.disabled_at !== null) throw new DomainError('UNAUTHENTICATED', 'This account is turned off');
+        return { ...(await this.newSession(c, { id: linked.id, email: linked.email, displayName: linked.display_name })), created: false };
+      }
+      if (input.email === undefined || !input.emailVerified)
+        throw new DomainError('UNAUTHENTICATED', 'The provider did not confirm an email address for this account');
+      const email = normalizeEmail(input.email);
+      const existing = (
+        await c.query<{ id: string; email: string; display_name: string; disabled_at: Date | null }>(
+          'SELECT id, email, display_name, disabled_at FROM ew.users WHERE email = $1',
+          [email],
+        )
+      ).rows[0];
+      let user: User;
+      let created = false;
+      if (existing) {
+        if (existing.disabled_at !== null) throw new DomainError('UNAUTHENTICATED', 'This account is turned off');
+        user = { id: existing.id, email: existing.email, displayName: existing.display_name };
+      } else {
+        const displayName = (input.name?.trim() || email.split('@')[0] || email).slice(0, 120);
+        user = { id: uuidv7(), email, displayName };
+        await c.query('INSERT INTO ew.users (id, email, display_name, password_hash) VALUES ($1, $2, $3, NULL)', [user.id, email, displayName]);
+        created = true;
+      }
+      await c.query('INSERT INTO ew.user_identities (provider, subject, user_id, email) VALUES ($1, $2, $3, $4)', [
+        input.provider,
+        input.subject,
+        user.id,
+        email,
+      ]);
+      return { ...(await this.newSession(c, user)), created };
+    });
+  }
+
+  /** Create another workspace for a signed-in person, who owns it. */
+  async createWorkspace(user: User, name: string): Promise<Membership> {
+    const workspaceName = name.trim();
+    if (workspaceName.length < 1 || workspaceName.length > 200)
+      throw new DomainError('VALIDATION_FAILED', 'Enter a workspace name (up to 200 characters)', { field: 'workspaceName' });
+    const tenantId = uuidv7();
+    await this.db.provisionTenant(tenantId, workspaceName);
+    await this.global(async (c) => {
+      await this.hooks.workspaceCreated?.(c, tenantId, user.id);
+      await c.query('INSERT INTO ew.memberships (tenant_id, user_id, role) VALUES ($1, $2, $3)', [tenantId, user.id, OWNER_ROLE]);
+      await this.hooks.membershipChanged?.(c, { tenantId, userId: user.id, to: OWNER_ROLE });
+    });
+    return { tenantId, workspaceName, role: OWNER_ROLE };
   }
 }
