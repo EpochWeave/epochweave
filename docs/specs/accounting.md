@@ -3,7 +3,8 @@
 Owner request (2026-12-24): build one product module in depth, the way any module is created,
 installed and connected, and choose accounting. Research how established systems do it first.
 
-Status: in progress. Money-sensitive: every part is listed under "Needs human approval".
+Status: phase A (ledger and statements) done; phases B to D to come. Money-sensitive: every part is
+listed under "Needs human approval".
 
 ## 1. What established systems agree on
 
@@ -105,6 +106,13 @@ journals, created by a setup workflow the first time (so they are the tenant's r
 editable), not hard-coded.
 
 **Roles**: accountant (post, reverse, close periods), bookkeeper (draft entries), viewer.
+
+**Statements** (report components, ADR 0022), from posted and reversed lines (an entry and its
+reversal net to zero): a trial balance as of a date (each account on its debit or credit side,
+totals equal), a profit and loss for a period against the period before (revenue, cost of sales,
+gross profit, operating expenses, operating profit, other income and expenses, net profit), and a
+balance sheet as of a date against a year earlier (assets by group; liabilities and equity, with
+earnings not yet closed, so that the two sides are equal). Each account line opens the account.
 
 ## 4. Later phases
 

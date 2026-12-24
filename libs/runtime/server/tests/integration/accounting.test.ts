@@ -327,6 +327,57 @@ describe('accounting', () => {
     expect((await post(e, member)).values['status']).toBe('posted');
   });
 
+  it('reports a trial balance, profit and loss and balance sheet from posted lines only', async () => {
+    interface Row {
+      id: string;
+      label: string;
+      cells: Record<string, string | null>;
+      lines: { label: string; cells: Record<string, string | null>; record?: { id: string } }[];
+    }
+    const report = (id: string, to: string, from?: string, as = owner) =>
+      run<{ rows: Row[]; currency: string; previous?: { from?: string; to: string } }>(
+        'reports.run',
+        { report: `report:${NS}.${id}`, to, ...(from !== undefined ? { from } : {}) },
+        as,
+      );
+    const row = (rows: Row[], id: string) => rows.find((r) => r.id === id);
+
+    const tb = await report('trialBalance', '2026-12-31');
+    expect(tb.currency).toBe('KES');
+    const total = row(tb.rows, 'total');
+    expect(total?.cells['debit']).toBe(total?.cells['credit']);
+    // Drafts and the unbalanced entry are not in it; the reversed fuel entry nets to nothing.
+    const labels = row(tb.rows, 'accounts')?.lines.map((l) => l.label) ?? [];
+    expect(labels).toContain('6100 Rent');
+    expect(labels).not.toContain('6400 Transport and fuel');
+    expect(row(tb.rows, 'accounts')?.lines.find((l) => l.label === '6100 Rent')?.cells).toEqual({ debit: '45000', credit: null });
+
+    const pnl = await report('profitAndLoss', '2026-12-31', '2026-12-01');
+    expect(pnl.previous).toEqual({ from: '2026-10-31', to: '2026-11-30' });
+    expect(row(pnl.rows, 'revenue')?.cells['current']).toBe('12935');
+    expect(row(pnl.rows, 'operatingExpenses')?.lines.map((l) => [l.label, l.cells['current']])).toEqual([
+      ['6100 Rent', '45000'],
+      ['6200 Utilities', '3200'],
+      ['6300 Telephone and internet', '2500'],
+      ['6600 Office supplies', '700'],
+    ]);
+    expect(row(pnl.rows, 'netProfit')?.cells).toEqual({ current: '-38465', previous: null });
+    // January's entry belongs to the next period.
+    expect(row((await report('profitAndLoss', '2027-01-31', '2027-01-01')).rows, 'netProfit')?.cells['current']).toBe('-50');
+
+    const bs = await report('balanceSheet', '2026-12-31');
+    expect(row(bs.rows, 'totalAssets')?.cells['current']).toBe(row(bs.rows, 'liabilitiesAndEquity')?.cells['current']);
+    expect(row(bs.rows, 'earnings')?.cells['current']).toBe('-38465');
+    // A line opens its account.
+    const rent = row(tb.rows, 'accounts')?.lines.find((l) => l.label === '6100 Rent');
+    expect(rent?.record?.id).toBe(account('6100'));
+
+    // A viewer reads the same figures; a report that is not there is refused.
+    expect(row((await report('trialBalance', '2026-12-31', undefined, viewer)).rows, 'total')?.cells).toEqual(total?.cells);
+    expect((await failure(run('reports.run', { report: 'report:accounting.nope', to: '2026-12-31' }))).code).toBe('NOT_FOUND');
+    expect((await failure(report('profitAndLoss', '2026-12-31'))).message).toContain('first day');
+  });
+
   it('shows another workspace nothing', async () => {
     const s = await p.identity.signUp({ email: 'other@books.test', password: PASS, displayName: 'Other', workspaceName: 'Other' });
     await p.access.flush();
