@@ -34,7 +34,7 @@ export function InlineField({
 }): ReactElement {
   const f = field.props;
   const { meta, settings } = useWorkspace();
-  const titles = useRelationTitles(f.type === 'relation' ? [field] : []);
+  const titles = useRelationTitles(f.type === 'relation' ? [field] : [], [{ [f.key]: value }]);
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState<Draft>(() => toDraft(f, value));
   const [error, setError] = useState<string>();

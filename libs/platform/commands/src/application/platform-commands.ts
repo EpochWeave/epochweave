@@ -17,7 +17,10 @@ const filter = z.object({
 });
 
 /** Record commands work on any metadata-defined object of the workspace. */
-export type RecordStore = Pick<RecordRepository, 'create' | 'update' | 'delete' | 'get' | 'list' | 'count' | 'history' | 'transition'>;
+export type RecordStore = Pick<
+  RecordRepository,
+  'create' | 'update' | 'delete' | 'get' | 'list' | 'count' | 'countEach' | 'titles' | 'history' | 'transition'
+>;
 
 /** A status move the rules decided on. */
 export interface StatusMove {
@@ -186,6 +189,53 @@ export function recordCommands(deps: {
           m,
           scope.all ? q : { ...q, restrict: { ...(scope.ownedBy !== undefined ? { ownedBy: scope.ownedBy } : {}), ids: scope.ids } },
         );
+      },
+    }),
+    defineCommand({
+      name: 'records.countEach',
+      title: 'Count records for several views',
+      description: 'How many records match each of several sets of filters, answered together in one query (a count per view tab).',
+      requires: 'member',
+      readOnly: true,
+      surfaces: { ui: 'Object list > view tab counts', ai: true },
+      input: z.object({
+        object: objectKey,
+        queries: z.array(z.object({ filter: z.array(filter).max(20).optional(), search: z.string().max(200).optional() })).max(20),
+      }),
+      handler: async (ctx, i) => {
+        const m = await model(ctx, i.object);
+        const scope = await ctx.access.readScope(i.object);
+        const queries = i.queries.map((q) => ({
+          ...(q.filter !== undefined ? { filter: q.filter } : {}),
+          ...(q.search !== undefined ? { search: q.search } : {}),
+        }));
+        const counts = await deps.repo.countEach(
+          rc(ctx),
+          m,
+          queries,
+          scope.all ? undefined : { ...(scope.ownedBy !== undefined ? { ownedBy: scope.ownedBy } : {}), ids: scope.ids },
+        );
+        return { counts };
+      },
+    }),
+    defineCommand({
+      name: 'records.titles',
+      title: 'Names of records',
+      description: 'The names (titles) of the given records of one object, in one query; records you may not read are left out.',
+      requires: 'member',
+      readOnly: true,
+      surfaces: { ui: 'Lists and record pages > linked record names', ai: true },
+      input: z.object({ object: objectKey, ids: z.array(z.uuid()).max(500) }),
+      handler: async (ctx, i) => {
+        const m = await model(ctx, i.object);
+        const scope = await ctx.access.readScope(i.object);
+        const titles = await deps.repo.titles(
+          rc(ctx),
+          m,
+          i.ids,
+          scope.all ? undefined : { ...(scope.ownedBy !== undefined ? { ownedBy: scope.ownedBy } : {}), ids: scope.ids },
+        );
+        return { titles };
       },
     }),
     defineCommand({

@@ -76,7 +76,12 @@ export function Block({
 /** Up to four figures: values of the record, or how many related records there are. */
 function Highlights({ element, record }: { element: LayoutElement; record: RecordJson }): ReactElement {
   const { meta, settings } = useWorkspace();
-  const titles = useRelationTitles([]);
+  const titles = useRelationTitles(
+    (element.figures ?? [])
+      .flatMap((f) => (f.field !== undefined ? [meta.field(record.object, f.field)] : []))
+      .filter((f): f is FieldInfo => f !== undefined),
+    [record.values],
+  );
   const figures = (element.figures ?? []).filter((f) => f.field === undefined || meta.field(record.object, f.field) !== undefined);
   return (
     <BlockFrame {...(element.label !== undefined ? { title: element.label } : {})} bare>
@@ -133,11 +138,14 @@ function Related({ element, record }: { element: LayoutElement; record: RecordJs
     .map((k) => meta.field(other, k))
     .filter((f): f is FieldInfo => f !== undefined && f.props.key !== via?.props.key)
     .slice(0, 4);
-  const titles = useRelationTitles(columns);
   const list = useRead<Page>(
     'records.list',
     { object: other, filter: [{ field: via?.props.key ?? '', op: 'eq', value: record.id }], limit: 50 },
     { enabled: via !== undefined && o !== undefined },
+  );
+  const titles = useRelationTitles(
+    columns,
+    (list.data?.records ?? []).map((r) => r.values),
   );
   if (!o || !via) return null;
   const rows = list.data?.records ?? [];
@@ -268,8 +276,11 @@ function LinesTable({
   const columns = (chosen ?? meta.fields(object).map((f) => f.props.key))
     .map((k) => meta.field(object, k))
     .filter((f): f is FieldInfo => f !== undefined && f.props.key !== via && f.props.type !== 'json');
-  const titles = useRelationTitles(columns);
   const list = useRead<Page>('records.list', { object, filter: [{ field: via, op: 'eq', value: record.id }], limit: 500 });
+  const titles = useRelationTitles(
+    columns,
+    (list.data?.records ?? []).map((r) => r.values),
+  );
   const rows = [...(list.data?.records ?? [])].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
   const [editing, setEditing] = useState<string>();
   // Lines belong to the record: changing them needs rights on it as well as on the lines.
@@ -517,7 +528,7 @@ function DocumentBlock({ element, record }: { element: LayoutElement; record: Re
   const { meta, settings } = useWorkspace();
   const o = meta.object(record.object);
   const header = (element.fields ?? []).map((k) => meta.field(record.object, k)).filter((f): f is FieldInfo => f !== undefined);
-  const titles = useRelationTitles(header);
+  const titles = useRelationTitles(header, [record.values]);
   const kid = linesObject(meta, record.object, element);
   const lineCols = kid
     ? meta
@@ -691,7 +702,10 @@ function Timeline({ record, limit }: { record: RecordJson; limit?: number }): Re
   const { meta, settings } = useWorkspace();
   const history = useRead<HistoryEntry[]>('records.history', { object: record.object, id: record.id, v: record.version });
   const fields = meta.allFields(record.object);
-  const titles = useRelationTitles(fields);
+  const titles = useRelationTitles(
+    fields,
+    (history.data ?? []).flatMap((h) => [h.before ?? {}, h.after ?? {}]),
+  );
   const who = useWho();
   const ctx = { timeZone: settings.timeZone, relationTitle: titles };
   const when = (at: string): string =>

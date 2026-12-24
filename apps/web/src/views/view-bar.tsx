@@ -44,8 +44,10 @@ import {
   CONDITIONS,
   CONDITION_LABEL,
   NO_VALUE,
+  fromProps,
   groupableFields,
   hasValue,
+  toApiFilter,
   valueList,
   type Condition,
   type ViewFilter,
@@ -289,6 +291,25 @@ export function ViewBar({ object, views, search, onSearchChange }: ViewBarProps)
   const tabs = views.views.slice(0, MAX_TABS);
   if (!tabs.some((v) => v.key === views.current.key)) tabs.push(views.current);
   const overflow = views.views.filter((v) => !tabs.some((t) => t.key === v.key));
+  // How many records each view holds, all in one request (one query on the server), never one per
+  // tab. The open view counts with the filters you see, so its badge follows your changes.
+  const counted = [...tabs, ...overflow].slice(0, 20);
+  const typeOf = (k: string): FieldInfo['props']['type'] | undefined => field(k)?.props.type;
+  const counts = useRead<{ counts: number[] }>(
+    'records.countEach',
+    {
+      object,
+      queries: counted.map((v) => {
+        const filter = toApiFilter(v.key === views.current.key ? s.filters : fromProps(meta, object, v.props).filters, typeOf);
+        return filter.length > 0 ? { filter } : {};
+      }),
+    },
+    { keepPrevious: true },
+  );
+  const countOf = (v: SavedView): number | undefined => {
+    const at = counted.findIndex((c) => c.key === v.key);
+    return at < 0 ? undefined : counts.data?.counts[at];
+  };
   // The kind shown for a view: what you see for the open one (it may be changed and not saved yet).
   const kindOf = (v: SavedView): ViewKind => (v.key === views.current.key ? s.kind : v.props?.kind === 'kanban' ? 'kanban' : 'table');
 
@@ -301,6 +322,7 @@ export function ViewBar({ object, views, search, onSearchChange }: ViewBarProps)
               key={v.key}
               view={v}
               kind={kindOf(v)}
+              count={countOf(v)}
               on={v.key === views.current.key}
               kanbanable={kanbanable}
               onSelect={() => {
@@ -342,6 +364,7 @@ export function ViewBar({ object, views, search, onSearchChange }: ViewBarProps)
                     <KindIcon kind={kindOf(v)} />
                     <span className="flex-1 truncate">{v.name}</span>
                     <span className="text-xs text-muted-foreground">{v.visibility === 'personal' ? 'Only me' : ''}</span>
+                    <CountBadge count={countOf(v)} />
                   </DropdownMenuItem>
                 ))}
               </DropdownMenuContent>
@@ -684,6 +707,20 @@ function SaveAsDialog({
   );
 }
 
+/** A small count of a view's records beside its name (nothing until it is known). */
+function CountBadge({ count, on }: { count: number | undefined; on?: boolean }): ReactElement | null {
+  if (count === undefined) return null;
+  return (
+    <span
+      className={`ew-figures min-w-5 rounded-full px-1.5 text-center text-[11px] font-medium leading-[18px] ${on === true ? 'bg-ink text-paper' : 'bg-sunken text-ink-muted'}`}
+    >
+      <span className="sr-only">, </span>
+      {count.toLocaleString()}
+      <span className="sr-only"> {count === 1 ? 'record' : 'records'}</span>
+    </span>
+  );
+}
+
 type ViewKind = 'table' | 'kanban';
 
 const KIND_LABEL: Readonly<Record<ViewKind, string>> = { table: 'Table', kanban: 'Board' };
@@ -701,6 +738,7 @@ function KindIcon({ kind, className }: { kind: ViewKind; className?: string }): 
 function ViewTab({
   view,
   kind,
+  count,
   on,
   kanbanable,
   onSelect,
@@ -710,6 +748,7 @@ function ViewTab({
 }: {
   view: SavedView;
   kind: ViewKind;
+  count: number | undefined;
   on: boolean;
   kanbanable: boolean;
   onSelect: () => void;
@@ -730,8 +769,9 @@ function ViewTab({
             className={`flex h-full items-center gap-1.5 pl-3 pr-1 text-sm transition-colors ${on ? 'font-semibold text-ink' : 'text-ink-muted hover:text-ink'}`}
           >
             <KindIcon kind={kind} className={`size-4 shrink-0 ${on ? 'text-ink' : 'text-ink-faint'}`} />
-            {view.name}
+            <span>{view.name}</span>
             {view.visibility === 'personal' ? <span className="text-xs font-normal text-ink-faint">only me</span> : null}
+            <CountBadge count={count} on={on} />
           </button>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>

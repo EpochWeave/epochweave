@@ -149,9 +149,33 @@ describe('web app', () => {
     expect(await within(open_).findByRole('button', { name: 'Acme mill' })).toBeTruthy();
   });
 
+  it('counts every view tab in one request, the open one with the filters on screen', async () => {
+    api.personalViews = [
+      {
+        id: '0190f5a2-0000-7000-8000-0000000000f3',
+        version: 1,
+        props: { object: 'crm.deal', name: 'Won', kind: 'table', elements: [], filter: [{ field: 'status', op: 'in', value: ['won'] }] },
+      },
+    ];
+    open(`/w/${WS}/o/crm.deal`);
+    const tabs = await screen.findByRole('navigation', { name: 'Views' });
+    const tabText = (): string[] =>
+      within(tabs)
+        .getAllByRole('button')
+        .map((b) => b.textContent);
+    await waitFor(() => {
+      expect(tabText()).toContain('Wononly me, 0 records');
+    });
+    expect(tabText()).toContain('All deals, 1 record');
+    // Every ask covers all the tabs at once: one before the saved views arrive, one after; never one per tab.
+    const asks = api.calls.filter((c) => c.name === 'records.countEach').map((c) => c.input);
+    expect(asks.length).toBeLessThanOrEqual(2);
+    expect(asks.at(-1)).toEqual({ object: 'crm.deal', queries: [{}, { filter: [{ field: 'status', op: 'in', value: ['won'] }] }] });
+  });
+
   it('edits a saved view’s name and kind from its tab’s menu', async () => {
     api.personalViews = [
-      { id: '0190f5a2-0000-7000-8000-0000000000f2', version: 3, props: { object: 'crm.deal', name: 'Mine', kind: 'table' } },
+      { id: '0190f5a2-0000-7000-8000-0000000000f2', version: 3, props: { object: 'crm.deal', name: 'Mine', kind: 'table', elements: [] } },
     ];
     open(`/w/${WS}/o/crm.deal`);
     const tabs = await screen.findByRole('navigation', { name: 'Views' });

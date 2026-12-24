@@ -412,6 +412,64 @@ export class RecordRepository {
     });
   }
 
+  /**
+   * How many records match each of several queries, in one statement: a count per view comes back
+   * from one round trip, never a query per view.
+   */
+  async countEach(
+    ctx: RecordContext,
+    m: ObjectModel,
+    queries: readonly Pick<ListQuery, 'filter' | 'search'>[],
+    restrict?: ListQuery['restrict'],
+  ): Promise<number[]> {
+    if (queries.length === 0) return [];
+    const params: unknown[] = [];
+    const base = this.conditions(m, restrict !== undefined ? { restrict } : {}, params);
+    const counts = queries.map((q, i) => {
+      const own = this.conditions(
+        m,
+        { ...(q.filter !== undefined ? { filter: q.filter } : {}), ...(q.search !== undefined ? { search: q.search } : {}) },
+        params,
+      );
+      return `count(*) FILTER (WHERE ${own.join(' AND ')}) AS n${String(i)}`;
+    });
+    return this.db.withTenant(ctx.tenantId, async (c) => {
+      const r = await c.query<Record<string, string>>(
+        `SELECT ${counts.join(', ')} FROM ${this.table(ctx, m)} WHERE ${base.join(' AND ')}`,
+        params,
+      );
+      const row = r.rows[0] ?? {};
+      return queries.map((_, i) => Number(row[`n${String(i)}`] ?? 0));
+    });
+  }
+
+  /**
+   * The titles of the given records, in one statement, for lists that show linked records by name.
+   * Records the caller may not read, or that were deleted, are left out.
+   */
+  async titles(
+    ctx: RecordContext,
+    m: ObjectModel,
+    ids: readonly string[],
+    restrict?: ListQuery['restrict'],
+  ): Promise<Record<string, string>> {
+    if (ids.length === 0) return {};
+    const key = m.object.titleField ?? m.fields.find((f) => f.type === 'text')?.key;
+    const column = m.table.columns.find((x) => x.field === key)?.column;
+    const params: unknown[] = [];
+    const where = this.conditions(m, restrict !== undefined ? { restrict } : {}, params);
+    params.push([...new Set(ids)]);
+    where.push(`id = ANY($${String(params.length)}::uuid[])`);
+    const title = column !== undefined ? `${ident(column)}::text` : 'NULL';
+    return this.db.withTenant(ctx.tenantId, async (c) => {
+      const r = await c.query<{ id: string; t: string | null }>(
+        `SELECT id, ${title} AS t FROM ${this.table(ctx, m)} WHERE ${where.join(' AND ')}`,
+        params,
+      );
+      return Object.fromEntries(r.rows.map((row) => [row.id, row.t ?? '']));
+    });
+  }
+
   async list(ctx: RecordContext, m: ObjectModel, q: ListQuery = {}): Promise<{ records: RecordJson[]; next?: string }> {
     const limit = Math.min(Math.max(q.limit ?? 50, 1), 500);
     const params: unknown[] = [];
