@@ -182,6 +182,12 @@ function layoutIssues(components: Components): Issue[] {
     };
     const users = objects.filter((o) => o.props['layout'] === c.id).map((o) => String(o.props['key']));
     const somewhere = (field: string): boolean => users.length === 0 || users.some((o) => components.has(`field:${o}.${field}`));
+    // A lines block shows the records that are part of the page's record: its columns are fields of
+    // those line objects (a relation marked parent that points at one of the layout's objects).
+    const lineObjects = [...components.values()]
+      .filter((x) => x.type === 'field' && x.props['parent'] === true && users.includes(str(x.props['target']) ?? ''))
+      .map((x) => str(x.props['object']) ?? '');
+    const onLines = (field: string): boolean => users.length === 0 || lineObjects.some((o) => components.has(`field:${o}.${field}`));
     const els = elementsOf(c);
     const ids = new Map(els.map((e) => [String(e['id']), String(e['kind'])]));
     if (ids.size !== els.length) bad('two elements share an id');
@@ -194,13 +200,17 @@ function layoutIssues(components: Components): Issue[] {
       if (kind === 'field' && str(e['field']) === undefined) bad(`field element "${id}" names no field`);
       if (kind === 'block' && str(e['block']) === undefined) bad(`block "${id}" does not say which block it is`);
       if (kind === 'action' && str(e['action']) === undefined) bad(`action "${id}" does not say what it does`);
+      const lines = e['block'] === 'lines';
       const fields = [
         str(e['field']),
-        ...strs(e['columns']).map((x) => (str(e['object']) === undefined ? x : undefined)),
+        ...strs(e['columns']).map((x) => (str(e['object']) === undefined && !lines ? x : undefined)),
         ...strs(e['fields']),
         ...strs(e['totals']),
       ];
       for (const f of fields) if (f !== undefined && !somewhere(f)) bad(`"${f}" is not a field of ${users.join(', ')}`);
+      if (lines)
+        for (const col of strs(e['columns']))
+          if (!onLines(col)) bad(`"${col}" is not a field of the lines of ${users.join(', ')} (${lineObjects.join(', ') || 'none'})`);
       const other = str(e['object']);
       if (other !== undefined) {
         if (!components.has(`object:${other}`)) bad(`block "${id}" shows "${other}", which does not exist`);

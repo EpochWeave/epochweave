@@ -156,3 +156,29 @@ describe('navigation and screen checks', () => {
     expect(propsIssues(all).map((i) => i.code)).toEqual(['INVALID_PROPS']);
   });
 });
+
+describe('lines block columns', () => {
+  const lineLayout = c('layout:t.entry', 'layout', {
+    name: 'Entry',
+    template: 'standard',
+    elements: [
+      { id: 'tab', kind: 'tab' },
+      { id: 'lines', kind: 'block', parent: 'tab', block: 'lines', columns: ['account', 'debit', 'nope'], totals: ['total'] },
+    ],
+  });
+  const all = new Map([
+    object('t.entry', { layout: 'layout:t.entry' }),
+    field('t.entry', 'total', 'money'),
+    object('t.line'),
+    field('t.line', 'entry', 'relation', { target: 't.entry', parent: true }),
+    field('t.line', 'account'),
+    field('t.line', 'debit', 'money'),
+    lineLayout,
+  ]);
+
+  it('are fields of the line objects, not of the page’s object', () => {
+    expect(codes(referenceIssues(all))).toEqual([
+      'BROKEN_REFERENCE: layout:t.entry: "nope" is not a field of the lines of t.entry (t.line)',
+    ]);
+  });
+});
