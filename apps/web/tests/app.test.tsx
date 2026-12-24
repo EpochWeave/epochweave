@@ -211,6 +211,39 @@ describe('web app', () => {
     });
   });
 
+  it('builds a workflow on the canvas and publishes it as a checked change', async () => {
+    open(`/w/${WS}/builder/workflow/new`);
+    fireEvent.change(await screen.findByLabelText('Workflow name'), { target: { value: 'Welcome deals' } });
+    fireEvent.click(screen.getByRole('button', { name: /Create a deal/ }));
+    fireEvent.change(await screen.findByLabelText(/^Name/), { target: { value: 'Hello' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Publish' }));
+    await waitFor(() => {
+      expect(api.calls.find((c) => c.name === 'metadata.apply')?.input).toEqual({
+        expectedVersion: 7,
+        changeSet: {
+          title: 'Add workflow Welcome deals',
+          source: 'user',
+          ops: [
+            {
+              op: 'upsertEntry',
+              entry: {
+                op: 'define',
+                id: 'workflow:custom.welcomeDeals',
+                type: 'workflow',
+                props: {
+                  name: 'Welcome deals',
+                  trigger: { type: 'manual' },
+                  steps: [{ id: 'create', type: 'recordCreate', object: 'crm.deal', values: { name: 'Hello' } }],
+                  enabled: true,
+                },
+              },
+            },
+          ],
+        },
+      });
+    });
+  });
+
   it('opens the command menu with Ctrl+K and goes where you pick', async () => {
     open(`/w/${WS}`);
     await screen.findByRole('heading', { name: 'Kilimo Traders', level: 1 });

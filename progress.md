@@ -102,6 +102,17 @@ CI runs a Postgres service for the integration tests.
   the scenario runner from its records; the pipeline checks the nested input. Prompt 2026-12-24.3;
   the editor offers two-link fields. The API test refuses a lease whose renter's guarantor is
   blacklisted.
+- Workflow editor in the web app (2026-12-24): Builder > Workflows lists them; a workflow opens on
+  a canvas (trigger, then steps top to bottom, a + between any two) with the selected card's
+  settings beside it. Forms for record create, update and stage moves, approvals, waits, email
+  and web API calls; "Insert data" adds the trigger's or an earlier step's data as a formula; other
+  steps (branches, repeats, forms, code, module steps) and the whole workflow can be edited as
+  JSON. Changes stay a draft in the browser until Publish (a checked metadata change). The panel
+  shows runs (a chosen run marks each step on the canvas; running ones can be cancelled), versions
+  from the metadata history (restore into the draft), a webhook's address and secret, and Test run
+  for hand-run workflows. Records offer their hand-run workflows in the record menu. Metadata now
+  returns the installed modules' events, which the trigger form offers. Walked through in Chrome:
+  a lease created a "Welcome pack for 4B" task through a workflow built on the canvas.
 - Dates against date-times in rules (2026-12-24): a date-time compared with a date is compared by
   its calendar day in the workspace's time zone. The compiler adds a day input (`days` on the
   model); the platform fills it from the workspace setting, the scenario runner from its time zone.
@@ -247,7 +258,7 @@ CI runs a Postgres service for the integration tests.
 ## Next (in order)
 
 1. Composer follow-ups: scenario editing in the UI, workflows in
-   tests (needs sandbox workspaces, WP-06), AI chat and agents on the same gateway. Web app follow-ups: flow, workflow and model editors,
+   tests (needs sandbox workspaces, WP-06), AI chat and agents on the same gateway. Web app follow-ups: flow and model editors, editing steps inside branches on the canvas,
    calendar view, OR filter groups, favourites, record page layouts, http-only cookie sessions
    (ADR 0015).
 2. WP-16: persisted install history and archive on uninstall, signed registry packages (WP-27);

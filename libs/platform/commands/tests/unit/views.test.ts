@@ -49,7 +49,7 @@ describe('workspace views from a module', () => {
       preview: unused,
       history: unused,
       rollback: unused,
-      resolved: () => Promise.resolve({ version: 3, modules: [], components: [moduleView], tenantEntries: [] }),
+      resolved: () => Promise.resolve({ version: 3, modules: [], components: [moduleView], tenantEntries: [], events: [] }),
       apply: (_t, cs) => {
         applied.push(cs);
         return Promise.resolve({ version: 4, report: { ok: true, issues: [], diff: [], models: [], destructive: [] } });

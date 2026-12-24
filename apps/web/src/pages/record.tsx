@@ -68,6 +68,11 @@ function RecordView({ record }: { record: RecordJson }): ReactElement {
   const [sharing, setSharing] = useState(false);
   const flows = meta.flows(record.object);
   const label = o?.props.labelSingular ?? 'Record';
+  // Workflows run by hand on this kind of record.
+  const runnable = meta
+    .workflows()
+    .filter((w) => w.props.enabled !== false && w.props.trigger.type === 'manual' && w.props.trigger.object === record.object);
+  const startRun = useWrite<{ workflow: string; recordId: string }, { runId: string }>('workflows.start');
   const save = (): void => {
     const values = form.collect();
     if (!values || Object.keys(values).length === 0) return;
@@ -99,8 +104,26 @@ function RecordView({ record }: { record: RecordJson }): ReactElement {
               </Button>
             }
             items={[
+              ...runnable.map((w) => ({
+                label: `Run: ${w.props.name}`,
+                disabled: startRun.isPending,
+                onSelect: () => {
+                  startRun.mutate(
+                    { workflow: w.id, recordId: record.id },
+                    {
+                      onSuccess: () => {
+                        toast({ tone: 'settled', message: `${w.props.name} started` });
+                      },
+                      onError: (e) => {
+                        toast({ tone: 'refused', message: e.message });
+                      },
+                    },
+                  );
+                },
+              })),
               {
                 label: 'Share',
+                separated: runnable.length > 0,
                 onSelect: () => {
                   setSharing(true);
                 },

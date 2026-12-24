@@ -162,6 +162,9 @@ export class FakeApi {
       case 'records.history':
       case 'members.list':
       case 'metadata.history':
+      case 'workflows.runs':
+      case 'roles.list':
+      case 'connections.list':
         return [];
       case 'metadata.apply':
         return { version: this.metadata.version + 1, report: { ok: true, issues: [] } };

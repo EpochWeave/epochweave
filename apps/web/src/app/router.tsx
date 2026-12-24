@@ -8,6 +8,9 @@ import { Home, RequireSession, WorkspaceHome, WorkspaceShell } from '../pages/sh
 import { Inbox, Runs } from '../pages/work';
 
 const builder = async (): Promise<{ Component: () => ReactElement }> => ({ Component: (await import('../pages/builder')).Builder });
+const workflow = async (): Promise<{ Component: () => ReactElement }> => ({
+  Component: (await import('../pages/workflows/editor')).WorkflowEditor,
+});
 const compose = async (): Promise<{ Component: () => ReactElement }> => ({ Component: (await import('../pages/compose/compose')).Compose });
 const settings = async (): Promise<{ Component: () => ReactElement }> => ({
   Component: (await import('../pages/settings/settings')).Settings,
@@ -35,6 +38,7 @@ export const routes: RouteObject[] = [
           { path: 'builder', lazy: builder },
           { path: 'compose', lazy: compose },
           { path: 'builder/~/:tab', lazy: builder },
+          { path: 'builder/workflow/:workflowId', lazy: workflow },
           { path: 'builder/:object', lazy: builder },
         ],
       },

@@ -1,4 +1,13 @@
-import type { FieldProps, FlowProps, LayerEntry, ObjectProps, Ownership, ViewProps } from '@ew/shared/contracts';
+import type {
+  FieldProps,
+  FlowProps,
+  LayerEntry,
+  ModuleEventContract,
+  ObjectProps,
+  Ownership,
+  ViewProps,
+  WorkflowProps,
+} from '@ew/shared/contracts';
 
 /** A component after layering, as metadata.resolved returns it. */
 export interface Component<P = Record<string, unknown>> {
@@ -16,12 +25,15 @@ export interface ResolvedMetadata {
   readonly modules: readonly { key: string; version: string }[];
   readonly components: readonly Component[];
   readonly tenantEntries: readonly LayerEntry[];
+  /** Events the installed modules publish (what workflows can start from). */
+  readonly events?: readonly ModuleEventContract[];
 }
 
 export type ObjectInfo = Component<ObjectProps>;
 export type FieldInfo = Component<FieldProps>;
 export type ViewInfo = Component<ViewProps>;
 export type FlowInfo = Component<FlowProps>;
+export type WorkflowInfo = Component<WorkflowProps>;
 
 /** Where a value comes from, in words people use. */
 export function layerName(layer: string | undefined): string {
@@ -126,6 +138,16 @@ export class WorkspaceMeta {
     return this.ofType<ViewProps>('view').filter(
       (v) => v.props.object === objectKey && v.props.hidden !== true && (kind === undefined || v.props.kind === kind),
     );
+  }
+
+  /** Every workflow, by name. */
+  workflows(): WorkflowInfo[] {
+    return this.ofType<WorkflowProps>('workflow').sort((a, b) => a.props.name.localeCompare(b.props.name));
+  }
+
+  /** Events of installed modules that workflows can start from. */
+  events(): readonly ModuleEventContract[] {
+    return this.resolved.events ?? [];
   }
 
   flows(objectKey: string): FlowInfo[] {
