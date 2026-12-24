@@ -157,7 +157,8 @@ export function toApiFilter(filters: readonly ViewFilter[], fieldType: (field: s
         out.push({ field: f.field, op: 'eq', value: true });
         break;
       case 'isNo':
-        out.push({ field: f.field, op: 'eq', value: false });
+        // An empty checkbox is not ticked: "no" is anything but yes.
+        out.push({ field: f.field, op: 'neq', value: true });
         break;
     }
   }
@@ -184,7 +185,8 @@ export function fromProps(meta: WorkspaceMeta, object: string, props: ViewProps 
   const filters: ViewFilter[] = (props.filter ?? []).map((f) => {
     const type = typeOf(f.field);
     if (f.op === 'isNull') return { field: f.field, condition: f.value === false ? 'isNotEmpty' : 'isEmpty' };
-    if (type === 'boolean') return { field: f.field, condition: f.value === true ? 'isYes' : 'isNo' };
+    // A checkbox is yes when it equals true or is not false; anything else means no (empty included).
+    if (type === 'boolean') return { field: f.field, condition: (f.op === 'neq') !== (f.value === true) ? 'isYes' : 'isNo' };
     let condition = API_TO_CONDITION[f.op] ?? 'is';
     if (type === 'date' || type === 'datetime') condition = f.op === 'gte' ? 'onOrAfter' : condition;
     if (type === 'multiSelect' && f.op === 'contains') condition = 'anyOf';

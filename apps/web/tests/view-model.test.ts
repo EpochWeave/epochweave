@@ -56,10 +56,28 @@ describe('view model', () => {
       { field: 'amount', op: 'gte', value: '1000' },
       { field: 'size', op: 'notIn', value: ['s'] },
       { field: 'tags', op: 'contains', value: ['a', 'b'] },
-      { field: 'won', op: 'eq', value: false },
+      // An empty checkbox counts as no.
+      { field: 'won', op: 'neq', value: true },
       { field: 'size', op: 'isNull', value: true },
     ]);
     expect(hasValue({ field: 'size', condition: 'anyOf', value: [] })).toBe(false);
+  });
+
+  it('reads a saved yes/no filter by its operator: "not yes" is no, "not no" is yes', () => {
+    const props = (op: 'eq' | 'neq', value: boolean) => ({
+      object: 'crm.deal',
+      name: 'V',
+      kind: 'table' as const,
+      elements: [],
+      filter: [{ field: 'won', op, value }],
+    });
+    const condition = (op: 'eq' | 'neq', value: boolean) => fromProps(meta, 'crm.deal', props(op, value)).filters[0]?.condition;
+    expect([condition('eq', true), condition('neq', false), condition('eq', false), condition('neq', true)]).toEqual([
+      'isYes',
+      'isYes',
+      'isNo',
+      'isNo',
+    ]);
   });
 
   it('stores a view and reads it back the same', () => {
