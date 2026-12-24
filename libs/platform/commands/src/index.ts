@@ -36,7 +36,19 @@ export type {
   PersonalViewsPort,
   AiSettingsPort,
 } from './application/platform-commands';
-export { runReport, previousPeriod, dec } from './application/report-runner';
+export { runReport, previousPeriod, comparisonPeriod, bucketLabel, dec } from './application/report-runner';
 export { importRow, importDate, importNumber } from './application/import-values';
 export type { DateFormat, ImportOptions } from './application/import-values';
-export type { ReportResult, ReportRow, ReportLine, ReportPeriod, ReportData } from './application/report-runner';
+export type {
+  ReportResult,
+  ReportRow,
+  ReportLine,
+  ReportPeriod,
+  ReportData,
+  DatasetResult,
+  GroupsResult,
+  GroupsRow,
+  StatementResult,
+  RecordsResult,
+  CompareWith,
+} from './application/report-runner';

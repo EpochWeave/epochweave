@@ -52,6 +52,22 @@ async function startAndFinish(workflow: string, recordId?: string, as = owner): 
   return run('workflows.run', { runId }, as);
 }
 
+/** A statement report's result: its statement dataset, with the comparison period. */
+interface StatementRun {
+  rows: {
+    id: string;
+    label: string;
+    cells: Record<string, string | null>;
+    lines: { label: string; cells: Record<string, string | null>; record?: { id: string } }[];
+  }[];
+  currency: string;
+  previous?: { from?: string; to: string };
+}
+async function statementOf(input: unknown, as = owner): Promise<StatementRun> {
+  const r = await run<{ datasets: Record<string, Record<string, unknown>>; previous?: unknown }>('reports.run', input, as);
+  return { ...r.datasets['statement'], previous: r.previous } as unknown as StatementRun;
+}
+
 let accounts: Map<string, Rec>;
 let general: Rec;
 const account = (code: string): string => {
@@ -335,11 +351,7 @@ describe('accounting', () => {
       lines: { label: string; cells: Record<string, string | null>; record?: { id: string } }[];
     }
     const report = (id: string, to: string, from?: string, as = owner) =>
-      run<{ rows: Row[]; currency: string; previous?: { from?: string; to: string } }>(
-        'reports.run',
-        { report: `report:${NS}.${id}`, to, ...(from !== undefined ? { from } : {}) },
-        as,
-      );
+      statementOf({ report: `report:${NS}.${id}`, to, ...(from !== undefined ? { from } : {}) }, as);
     const row = (rows: Row[], id: string) => rows.find((r) => r.id === id);
 
     const tb = await report('trialBalance', '2026-12-31');
@@ -564,7 +576,7 @@ describe('accounting', () => {
         taxCode: await code('S0'),
       });
       await issue(recent);
-      const aged = await run<{ rows: { id: string; cells: Record<string, string | null>; lines: { label: string }[] }[] }>('reports.run', {
+      const aged = await statementOf({
         report: `report:${NS}.invoiceAging`,
         to: '2026-12-31',
       });
@@ -579,9 +591,7 @@ describe('accounting', () => {
         '8000',
       ]);
       expect(aged.rows.find((x) => x.id === 'days90')?.lines.map((l) => l.label)).toEqual(['Mama Mboga Ltd']);
-      const tb = await run<{
-        rows: { id: string; cells: Record<string, string | null>; lines: { label: string; cells: Record<string, string | null> }[] }[];
-      }>('reports.run', {
+      const tb = await statementOf({
         report: `report:${NS}.trialBalance`,
         to: '2026-12-31',
       });
@@ -732,7 +742,7 @@ describe('accounting', () => {
       lines: { label: string; cells: Record<string, string | null> }[];
     }
     const report = (id: string, to: string, from?: string) =>
-      run<{ rows: Row[] }>('reports.run', { report: `report:${NS}.${id}`, to, ...(from !== undefined ? { from } : {}) });
+      statementOf({ report: `report:${NS}.${id}`, to, ...(from !== undefined ? { from } : {}) });
     const cell = async (id: string, row: string, to: string, from?: string) =>
       (await report(id, to, from)).rows.find((r) => r.id === row)?.cells['current'] ?? null;
     const year = (name: string) => create('yearEnd', { name, start: `${name}-01-01`, end: `${name}-12-31` });

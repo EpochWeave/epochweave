@@ -66,3 +66,23 @@ export const clearDrafts = (id: string, link: string): Props[] => [
     ],
   },
 ];
+
+/**
+ * A report that is one statement (sections, lines per account, signed totals): the statement as
+ * its dataset, shown by one statement block. Comparison columns show while comparing.
+ */
+export const statementReport = (p: Props): Props => {
+  const { name, description, icon, period, object, date, filter, sums, value, columns, elements } = p;
+  const previous = Array.isArray(columns) && columns.some((c) => (c as Props)['when'] === 'previous');
+  return {
+    name,
+    ...(description !== undefined ? { description } : {}),
+    ...(icon !== undefined ? { icon } : {}),
+    period,
+    ...(previous ? { compare: 'previous' } : {}),
+    datasets: {
+      statement: { kind: 'statement', object, date, ...(filter !== undefined ? { filter } : {}), sums, value, columns, elements },
+    },
+    elements: [{ id: 'statement', kind: 'statement', dataset: 'statement', width: 12 }],
+  };
+};

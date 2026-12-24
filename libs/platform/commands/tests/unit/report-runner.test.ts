@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { FieldProps, ObjectProps, ReportProps } from '@ew/shared/contracts';
 import { desiredTables, type GroupQuery, type GroupRow, type ObjectModel } from '@ew/platform/data';
-import { dec, previousPeriod, runReport, type ReportData } from '../../src';
+import { bucketLabel, comparisonPeriod, dec, previousPeriod, runReport, type ReportData, type StatementResult } from '../../src';
 
 describe('decimal cells', () => {
   it('add, negate and compare exactly', () => {
@@ -84,11 +84,11 @@ const data = (queries: GroupQuery[]): ReportData => ({
     return Promise.resolve([...by.values()]);
   },
 });
-const pnl: ReportProps = {
-  name: 'Profit and loss',
+type Statement = Extract<ReportProps['datasets'][string], { kind: 'statement' }>;
+const pnlStatement: Statement = {
+  kind: 'statement',
   object: 'r.line',
   date: 'date',
-  period: 'range',
   sums: { debit: 'debit', credit: 'credit' },
   value: { add: ['debit'], subtract: ['credit'] },
   columns: [
@@ -108,14 +108,23 @@ const pnl: ReportProps = {
     { id: 'net', kind: 'total', label: 'Net profit', of: [{ row: 'income' }, { row: 'expenses', sign: -1 }] },
   ],
 };
+const reportOf = (ds: Statement, period: ReportProps['period'] = 'range'): ReportProps => ({
+  name: 'Report',
+  period,
+  datasets: { s: ds },
+  elements: [{ id: 'statement', kind: 'statement', dataset: 's' }],
+});
+const statementOf = (r: { datasets: Record<string, unknown> }) => r.datasets['s'] as StatementResult;
 
-describe('running a report', () => {
-  it('signs sections, totals them, and fills the comparison column', async () => {
+describe('running a statement', () => {
+  it('signs sections, totals them, and fills the comparison column while comparing', async () => {
     const queries: GroupQuery[] = [];
-    const r = await runReport('report:r.pnl', pnl, { from: '2026-12-01', to: '2026-12-31' }, data(queries));
-    expect(r.currency).toBe('KES');
+    const r = await runReport('report:r.pnl', reportOf(pnlStatement), { from: '2026-12-01', to: '2026-12-31' }, data(queries), 'previous');
+    const st = statementOf(r);
+    expect(st.currency).toBe('KES');
     expect(r.previous).toEqual({ from: '2026-10-31', to: '2026-11-30' });
-    const [income, expenses, net] = r.rows;
+    expect(st.columns.map((c) => c.id)).toEqual(['now', 'before']);
+    const [income, expenses, net] = st.rows;
     expect(income?.lines.map((l) => [l.label, l.cells['now'], l.cells['before']])).toEqual([
       ['Sales', '1000', '600'],
       ['Services', '250.5', null],
@@ -128,11 +137,17 @@ describe('running a report', () => {
     expect(queries.length).toBe(4);
   });
 
+  it('leaves the comparison columns out when not comparing', async () => {
+    const queries: GroupQuery[] = [];
+    const r = await runReport('report:r.pnl', reportOf(pnlStatement), { from: '2026-12-01', to: '2026-12-31' }, data(queries));
+    expect(r.compare).toBe('none');
+    expect(statementOf(r).columns.map((c) => c.id)).toEqual(['now']);
+    expect(queries.length).toBe(2);
+  });
+
   it('splits a trial balance into debit and credit columns by sign', async () => {
-    const tb: ReportProps = {
-      ...pnl,
-      name: 'Trial balance',
-      period: 'asOf',
+    const tb: Statement = {
+      ...pnlStatement,
       columns: [
         { id: 'dr', label: 'Debit', show: 'positive' },
         { id: 'cr', label: 'Credit', show: 'negative' },
@@ -142,29 +157,63 @@ describe('running a report', () => {
         { id: 'total', kind: 'total', label: 'Total', of: [{ row: 'accounts' }] },
       ],
     };
-    const r = await runReport('report:r.tb', tb, { to: '2026-12-31' }, data([]));
-    expect(r.rows[0]?.lines.map((l) => [l.label, l.cells['dr'], l.cells['cr']])).toEqual([
+    const st = statementOf(await runReport('report:r.tb', reportOf(tb, 'asOf'), { to: '2026-12-31' }, data([])));
+    expect(st.rows[0]?.lines.map((l) => [l.label, l.cells['dr'], l.cells['cr']])).toEqual([
       ['Rent', '400', null],
       ['Sales', null, '1600'],
       ['Services', null, '250.5'],
     ]);
-    expect(r.rows[1]?.cells).toEqual({ dr: '400', cr: '1850.5' });
+    expect(st.rows[1]?.cells).toEqual({ dr: '400', cr: '1850.5' });
   });
 
   it('turns days relative to the report’s date into days of the period it is run for', async () => {
-    const aging: ReportProps = {
-      ...pnl,
-      period: 'asOf',
+    const aging: Statement = {
+      ...pnlStatement,
       columns: [{ id: 'now', label: 'Balance', show: 'value' }],
       elements: [{ id: 'late', kind: 'section', label: '1-30 days', filter: [{ field: 'date', op: 'gte', value: { days: -30 } }] }],
     };
     const queries: GroupQuery[] = [];
-    await runReport('report:r.aging', aging, { to: '2026-12-31' }, data(queries));
+    await runReport('report:r.aging', reportOf(aging, 'asOf'), { to: '2026-12-31' }, data(queries));
     expect(queries[0]?.filter.find((f) => f.field === 'date' && f.op === 'gte')?.value).toBe('2026-12-01');
   });
 
   it('refuses a range report without its first day, and a period that ends before it starts', async () => {
-    await expect(runReport('report:r.pnl', pnl, { to: '2026-12-31' }, data([]))).rejects.toThrow('first day');
-    await expect(runReport('report:r.pnl', pnl, { from: '2026-12-31', to: '2026-12-01' }, data([]))).rejects.toThrow('end on or after');
+    await expect(runReport('report:r.pnl', reportOf(pnlStatement), { to: '2026-12-31' }, data([]))).rejects.toThrow('first day');
+    await expect(runReport('report:r.pnl', reportOf(pnlStatement), { from: '2026-12-31', to: '2026-12-01' }, data([]))).rejects.toThrow(
+      'end on or after',
+    );
+  });
+});
+
+describe('report helpers', () => {
+  it('round exact fractions the engine gives to decimal text', () => {
+    expect(dec.fromExact('100/3')).toBe('33.333333');
+    expect(dec.fromExact('200/3', 2)).toBe('66.67');
+    expect(dec.fromExact('-1/8', 2)).toBe('-0.13');
+    expect(dec.fromExact('2.5')).toBe('2.5');
+    expect(dec.fromExact('1.23456789', 4)).toBe('1.2346');
+  });
+
+  it('compare with the period before or the same period a year earlier', () => {
+    expect(comparisonPeriod('range', { from: '2026-12-01', to: '2026-12-31' }, 'lastYear')).toEqual({
+      from: '2025-12-01',
+      to: '2025-12-31',
+    });
+    expect(comparisonPeriod('range', { from: '2024-02-29', to: '2024-02-29' }, 'lastYear')).toEqual({
+      from: '2023-02-28',
+      to: '2023-02-28',
+    });
+    expect(comparisonPeriod('asOf', { to: '2026-12-31' }, 'previous')).toEqual({ to: '2025-12-31' });
+    expect(comparisonPeriod('range', { from: '2026-12-01', to: '2026-12-31' }, 'none')).toBeUndefined();
+    expect(comparisonPeriod('none', { to: '2026-12-31' }, 'lastYear')).toBeUndefined();
+  });
+
+  it('name buckets the way people read them', () => {
+    expect(bucketLabel('2026-03-01', 'month')).toBe('Mar 2026');
+    expect(bucketLabel('2026-04-01', 'quarter')).toBe('Q2 2026');
+    expect(bucketLabel('2026-12-07', 'week')).toBe('Week of 7 Dec 2026');
+    expect(bucketLabel('2026-12-07', 'day')).toBe('7 Dec 2026');
+    expect(bucketLabel('7', 'weekday')).toBe('Sun');
+    expect(bucketLabel('9', 'hour')).toBe('09:00');
   });
 });

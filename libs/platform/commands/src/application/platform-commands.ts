@@ -699,15 +699,20 @@ export function reportCommands(deps: {
   reports: (tenantId: string) => Promise<ReadonlyMap<string, ReportProps>>;
   /** The workspace's time zone, for date-time buckets. */
   timeZone?: (tenantId: string) => Promise<string>;
+  /** Evaluate report formulas with the engine. */
+  evaluate?: ReportData['evaluate'];
 }): AnyCommand[] {
   const rc = (ctx: CommandContext): { tenantId: string; actor: CommandContext['actor'] } => ({ tenantId: ctx.tenantId, actor: ctx.actor });
   const restrictFor = async (ctx: CommandContext, object: string) => {
     const scope = await ctx.access.readScope(object);
     return scope.all ? undefined : { ...(scope.ownedBy !== undefined ? { ownedBy: scope.ownedBy } : {}), ids: scope.ids };
   };
-  const dataFor = (ctx: CommandContext, models: ReadonlyMap<string, ObjectModel>): ReportData => ({
+  const dataFor = (ctx: CommandContext, models: ReadonlyMap<string, ObjectModel>, timeZone?: string): ReportData => ({
     model: (object) => models.get(object),
     groups: (m, q) => deps.repo.groups(rc(ctx), m, q),
+    list: (m, q) => deps.repo.list(rc(ctx), m, q),
+    ...(deps.evaluate ? { evaluate: deps.evaluate } : {}),
+    ...(timeZone !== undefined ? { timeZone } : {}),
     restrict: (m) => restrictFor(ctx, m.object.key),
     relatedRestrict: async (m, relations) => {
       const out: Record<string, { ownedBy?: string; ids: readonly string[] }> = {};
@@ -763,19 +768,27 @@ export function reportCommands(deps: {
           id,
           name: r.name,
           ...(r.description !== undefined ? { description: r.description } : {}),
-          object: r.object,
+          objects: [...new Set(Object.values(r.datasets).map((d) => d.object))],
           period: r.period,
+          blocks: r.elements
+            .filter((b) => b.hidden !== true)
+            .map((b) => ({ id: b.id, kind: b.kind, ...(b.title !== undefined ? { title: b.title } : {}) })),
         })),
     }),
     defineCommand({
       name: 'reports.run',
       title: 'Run a report',
       description:
-        'Calculate a report for a period (from and to) or as of a date (to), with its comparison column when it has one. Only records you may read count.',
+        'Calculate a report for a period (from and to) or as of a date (to): every dataset its blocks show, compared with the period before or the same period last year when asked. Only records you may read count.',
       requires: 'member',
       readOnly: true,
       surfaces: { ui: 'Report page', ai: true },
-      input: z.object({ report: z.string().regex(/^report:[a-zA-Z0-9._-]{3,160}$/), from: day.optional(), to: day }),
+      input: z.object({
+        report: z.string().regex(/^report:[a-zA-Z0-9._-]{3,160}$/),
+        from: day.optional(),
+        to: day,
+        compare: z.enum(['none', 'previous', 'lastYear']).optional(),
+      }),
       handler: async (ctx, i) => {
         const r = (await deps.reports(ctx.tenantId)).get(i.report);
         if (!r) throw new DomainError('NOT_FOUND', `This workspace has no report ${i.report}`);
@@ -783,7 +796,8 @@ export function reportCommands(deps: {
           i.report,
           r,
           { ...(i.from !== undefined ? { from: i.from } : {}), to: i.to },
-          dataFor(ctx, await deps.models(ctx.tenantId)),
+          dataFor(ctx, await deps.models(ctx.tenantId), deps.timeZone ? await deps.timeZone(ctx.tenantId) : undefined),
+          i.compare ?? r.compare ?? 'none',
         );
       },
     }),
