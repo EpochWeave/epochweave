@@ -53,14 +53,21 @@ describe('your account', () => {
   it('renames you and shows what secures the account', async () => {
     const p = await person();
     expect((await ids.setDisplayName(p.userId, '  Amina Otieno ')).displayName).toBe('Amina Otieno');
-    expect(await ids.account(p.userId)).toMatchObject({ hasPassword: true, mfa: false, providers: [], user: { displayName: 'Amina Otieno' } });
+    expect(await ids.account(p.userId)).toMatchObject({
+      hasPassword: true,
+      mfa: false,
+      providers: [],
+      user: { displayName: 'Amina Otieno' },
+    });
     expect(await code(ids.setDisplayName(p.userId, '   '))).toBe('VALIDATION_FAILED');
   });
 
   it('changes the password only with the current one, and ends the other sessions', async () => {
     const p = await person();
     const other = await ids.signIn(p.email, PASS);
-    expect(await code(ids.changePassword(p.userId, 'not the passphrase', 'another long passphrase', p.sessionId))).toBe('VALIDATION_FAILED');
+    expect(await code(ids.changePassword(p.userId, 'not the passphrase', 'another long passphrase', p.sessionId))).toBe(
+      'VALIDATION_FAILED',
+    );
     expect(await code(ids.changePassword(p.userId, PASS, 'short', p.sessionId))).toBe('VALIDATION_FAILED');
     await ids.changePassword(p.userId, PASS, 'another long passphrase', p.sessionId);
     expect((await ids.authenticate(p.token)).user.id).toBe(p.userId);
@@ -175,9 +182,9 @@ describe('single sign-on', () => {
     expect(again.session.user.id).toBe(p.userId);
     expect((await ids.account(p.userId)).providers).toEqual(['acme']);
 
-    expect(await code(ids.signInExternal({ provider: 'acme', subject: 's-2', email: 'new@shop.test', emailVerified: false, name: 'N' }))).toBe(
-      'UNAUTHENTICATED',
-    );
+    expect(
+      await code(ids.signInExternal({ provider: 'acme', subject: 's-2', email: 'new@shop.test', emailVerified: false, name: 'N' })),
+    ).toBe('UNAUTHENTICATED');
     const made = await ids.signInExternal({ provider: 'acme', subject: 's-2', email: 'New@Shop.test', emailVerified: true, name: 'Njeri' });
     expect(made).toMatchObject({ created: true, session: { user: { email: 'new@shop.test', displayName: 'Njeri' } } });
     expect(await ids.account(made.session.user.id)).toMatchObject({ hasPassword: false });

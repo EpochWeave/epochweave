@@ -184,7 +184,10 @@ export class IdentityService {
    * Sign in with email and password. With two-factor sign-in on, no session yet: a challenge the
    * person answers with a code (`completeMfa`).
    */
-  async signIn(emailInput: string, password: string): Promise<{ session: Session; token: string } | { mfaRequired: true; challenge: string }> {
+  async signIn(
+    emailInput: string,
+    password: string,
+  ): Promise<{ session: Session; token: string } | { mfaRequired: true; challenge: string }> {
     const fail = new DomainError('UNAUTHENTICATED', 'The email or password is not right');
     let email: string;
     try {
@@ -482,7 +485,9 @@ export class IdentityService {
       ).rows[0];
       if (!u) throw new DomainError('NOT_FOUND', 'No such account');
       const mfa = (await c.query<{ enabled_at: Date | null }>('SELECT enabled_at FROM ew.user_mfa WHERE user_id = $1', [userId])).rows[0];
-      const ids = (await c.query<{ provider: string }>('SELECT provider FROM ew.user_identities WHERE user_id = $1 ORDER BY provider', [userId])).rows;
+      const ids = (
+        await c.query<{ provider: string }>('SELECT provider FROM ew.user_identities WHERE user_id = $1 ORDER BY provider', [userId])
+      ).rows;
       return {
         user: { id: u.id, email: u.email, displayName: u.display_name },
         hasPassword: u.password_hash !== null,
@@ -498,7 +503,10 @@ export class IdentityService {
       throw new DomainError('VALIDATION_FAILED', 'Enter your name (up to 120 characters)', { field: 'displayName' });
     return this.global(async (c) => {
       const r = (
-        await c.query<{ id: string; email: string }>('UPDATE ew.users SET display_name = $2 WHERE id = $1 RETURNING id, email', [userId, displayName])
+        await c.query<{ id: string; email: string }>('UPDATE ew.users SET display_name = $2 WHERE id = $1 RETURNING id, email', [
+          userId,
+          displayName,
+        ])
       ).rows[0];
       if (!r) throw new DomainError('NOT_FOUND', 'No such account');
       return { id: r.id, email: r.email, displayName };
@@ -512,7 +520,11 @@ export class IdentityService {
   async changePassword(userId: string, current: string, next: string, keepSession?: string): Promise<void> {
     const row = await this.global(
       async (c) =>
-        (await c.query<{ email: string; password_hash: string | null }>('SELECT email, password_hash FROM ew.users WHERE id = $1', [userId])).rows[0],
+        (
+          await c.query<{ email: string; password_hash: string | null }>('SELECT email, password_hash FROM ew.users WHERE id = $1', [
+            userId,
+          ])
+        ).rows[0],
     );
     if (!row) throw new DomainError('NOT_FOUND', 'No such account');
     if (row.password_hash === null)
@@ -642,7 +654,8 @@ export class IdentityService {
   // --- Two-factor sign-in --------------------------------------------------------------------
 
   private sealer(): NonNullable<IdentityService['secrets']> {
-    if (!this.secrets) throw new DomainError('NOT_CONFIGURED', 'Two-factor sign-in needs the platform’s secret keys (SECRETS_KEYS) to be set');
+    if (!this.secrets)
+      throw new DomainError('NOT_CONFIGURED', 'Two-factor sign-in needs the platform’s secret keys (SECRETS_KEYS) to be set');
     return this.secrets;
   }
 
@@ -669,12 +682,16 @@ export class IdentityService {
     const box = this.sealer();
     return this.global(async (c) => {
       const m = (
-        await c.query<{ secret_sealed: string; enabled_at: Date | null }>('SELECT secret_sealed, enabled_at FROM ew.user_mfa WHERE user_id = $1 FOR UPDATE', [userId])
+        await c.query<{ secret_sealed: string; enabled_at: Date | null }>(
+          'SELECT secret_sealed, enabled_at FROM ew.user_mfa WHERE user_id = $1 FOR UPDATE',
+          [userId],
+        )
       ).rows[0];
       if (!m) throw new DomainError('CONFLICT', 'Start setting up two-factor sign-in first');
       if (m.enabled_at) throw new DomainError('CONFLICT', 'Two-factor sign-in is already on');
       const step = verifyTotp(box.open(m.secret_sealed, `user/${userId}/totp`), code, this.clock.now());
-      if (step === undefined) throw new DomainError('VALIDATION_FAILED', 'That code is not right; check the time on your phone and try again', { field: 'code' });
+      if (step === undefined)
+        throw new DomainError('VALIDATION_FAILED', 'That code is not right; check the time on your phone and try again', { field: 'code' });
       const codes = Array.from({ length: 10 }, () => recoveryCode());
       await c.query('UPDATE ew.user_mfa SET enabled_at = $2, last_step = $3, recovery_hashes = $4 WHERE user_id = $1', [
         userId,
@@ -738,8 +755,11 @@ export class IdentityService {
         return undefined;
       }
       await c.query('DELETE FROM ew.mfa_challenges WHERE token_hash = $1', [sha256(challenge)]);
-      const u = (await c.query<{ id: string; email: string; display_name: string }>('SELECT id, email, display_name FROM ew.users WHERE id = $1', [ch.user_id]))
-        .rows[0];
+      const u = (
+        await c.query<{ id: string; email: string; display_name: string }>('SELECT id, email, display_name FROM ew.users WHERE id = $1', [
+          ch.user_id,
+        ])
+      ).rows[0];
       if (!u) throw new DomainError('UNAUTHENTICATED', 'This sign-in has ended; sign in again');
       return this.newSession(c, { id: u.id, email: u.email, displayName: u.display_name });
     }).then((out) => {
@@ -790,7 +810,11 @@ export class IdentityService {
       } else {
         const displayName = (input.name?.trim() || email.split('@')[0] || email).slice(0, 120);
         user = { id: uuidv7(), email, displayName };
-        await c.query('INSERT INTO ew.users (id, email, display_name, password_hash) VALUES ($1, $2, $3, NULL)', [user.id, email, displayName]);
+        await c.query('INSERT INTO ew.users (id, email, display_name, password_hash) VALUES ($1, $2, $3, NULL)', [
+          user.id,
+          email,
+          displayName,
+        ]);
         created = true;
       }
       await c.query('INSERT INTO ew.user_identities (provider, subject, user_id, email) VALUES ($1, $2, $3, $4)', [

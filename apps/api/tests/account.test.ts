@@ -40,12 +40,23 @@ async function call(method: 'GET' | 'POST', url: string, body?: unknown, token?:
 async function providerFetch(url: string, init?: { method?: string; body?: string }) {
   const json = (v: unknown, ok = true) => ({ ok, status: ok ? 200 : 400, json: () => Promise.resolve(v) });
   if (url === `${ISSUER}/.well-known/openid-configuration`)
-    return json({ issuer: ISSUER, authorization_endpoint: `${ISSUER}/authorize`, token_endpoint: `${ISSUER}/token`, jwks_uri: `${ISSUER}/jwks` });
+    return json({
+      issuer: ISSUER,
+      authorization_endpoint: `${ISSUER}/authorize`,
+      token_endpoint: `${ISSUER}/token`,
+      jwks_uri: `${ISSUER}/jwks`,
+    });
   if (url === `${ISSUER}/jwks`) return json({ keys: [jwk] });
   if (url === `${ISSUER}/token`) {
     const body = new URLSearchParams(init?.body);
     const g = grants.get(body.get('code') ?? '');
-    if (!g || createHash('sha256').update(body.get('code_verifier') ?? '').digest('base64url') !== g.challenge) return json({}, false);
+    if (
+      !g ||
+      createHash('sha256')
+        .update(body.get('code_verifier') ?? '')
+        .digest('base64url') !== g.challenge
+    )
+      return json({}, false);
     const now = Math.floor(Date.now() / 1000);
     const idToken = await new SignJWT(g.claims)
       .setProtectedHeader({ alg: 'RS256', kid: 'k1' })
@@ -72,7 +83,11 @@ beforeAll(async () => {
     registryDir: fileURLToPath(new URL('../../../modules/', import.meta.url)),
     secrets: new SecretBox({ k1: randomBytes(32).toString('base64') }, 'k1'),
     mailer: mail,
-    oidc: { providers: [{ id: 'acme', name: 'Acme ID', issuer: ISSUER, clientId: 'ew-client' }], redirectBase: 'http://web.test/sign-in/sso', fetch: providerFetch },
+    oidc: {
+      providers: [{ id: 'acme', name: 'Acme ID', issuer: ISSUER, clientId: 'ew-client' }],
+      redirectBase: 'http://web.test/sign-in/sso',
+      fetch: providerFetch,
+    },
     openFga: {
       apiUrl: process.env['EW_TEST_OPENFGA_URL'] ?? 'http://localhost:58080',
       storeName: `ew-account-test-${randomBytes(6).toString('hex')}`,
@@ -95,17 +110,27 @@ async function signUp(email: string): Promise<string> {
 describe('account security over the API', () => {
   it('resets a forgotten password from the emailed link, with the same answer for unknown emails', async () => {
     const token = await signUp('reset@api.test');
-    expect(await call('POST', '/v1/auth/password-reset/request', { email: 'nobody@api.test' })).toEqual({ status: 202, json: { sent: true } });
+    expect(await call('POST', '/v1/auth/password-reset/request', { email: 'nobody@api.test' })).toEqual({
+      status: 202,
+      json: { sent: true },
+    });
     expect(mail.sent).toHaveLength(0);
-    expect(await call('POST', '/v1/auth/password-reset/request', { email: 'Reset@api.test' })).toEqual({ status: 202, json: { sent: true } });
+    expect(await call('POST', '/v1/auth/password-reset/request', { email: 'Reset@api.test' })).toEqual({
+      status: 202,
+      json: { sent: true },
+    });
     const m = mail.sent.at(-1);
     expect(m?.to).toBe('reset@api.test');
     const link = /http:\/\/web\.test\/reset-password#token=(\S+)/.exec(m?.text ?? '');
     expect(link).not.toBeNull();
     const resetToken = decodeURIComponent(link?.[1] ?? '');
-    expect((await call('POST', '/v1/auth/password-reset/complete', { token: resetToken, password: 'a brand new passphrase' })).status).toBe(204);
+    expect((await call('POST', '/v1/auth/password-reset/complete', { token: resetToken, password: 'a brand new passphrase' })).status).toBe(
+      204,
+    );
     expect((await call('GET', '/v1/auth/me', undefined, token)).status).toBe(401);
-    expect((await call('POST', '/v1/auth/password-reset/complete', { token: resetToken, password: 'another new passphrase' })).status).toBe(422);
+    expect((await call('POST', '/v1/auth/password-reset/complete', { token: resetToken, password: 'another new passphrase' })).status).toBe(
+      422,
+    );
     expect((await call('POST', '/v1/auth/sign-in', { email: 'reset@api.test', password: 'a brand new passphrase' })).status).toBe(200);
   });
 
@@ -133,14 +158,22 @@ describe('account security over the API', () => {
   it('profile and sessions: rename, list with the current one marked, end others, change password', async () => {
     const token = await signUp('me@api.test');
     const other = await call('POST', '/v1/auth/sign-in', { email: 'me@api.test', password: PASS });
-    expect((await call('POST', '/v1/auth/account', { displayName: 'Achieng Odhiambo' }, token)).json).toMatchObject({ user: { displayName: 'Achieng Odhiambo' } });
-    const list = (await call('GET', '/v1/auth/sessions', undefined, token)).json['sessions'] as { id: string; current: boolean; userAgent?: string }[];
+    expect((await call('POST', '/v1/auth/account', { displayName: 'Achieng Odhiambo' }, token)).json).toMatchObject({
+      user: { displayName: 'Achieng Odhiambo' },
+    });
+    const list = (await call('GET', '/v1/auth/sessions', undefined, token)).json['sessions'] as {
+      id: string;
+      current: boolean;
+      userAgent?: string;
+    }[];
     expect(list).toHaveLength(2);
     expect(list.filter((s) => s.current)).toHaveLength(1);
     expect(list.every((s) => s.userAgent === 'AccountTest/1.0')).toBe(true);
     expect((await call('POST', '/v1/auth/sessions/end-others', undefined, token)).status).toBe(204);
     expect((await call('GET', '/v1/auth/me', undefined, String(other.json['token']))).status).toBe(401);
-    expect((await call('POST', '/v1/auth/account/password', { current: 'wrong passphrase', password: 'a new passphrase here' }, token)).status).toBe(422);
+    expect(
+      (await call('POST', '/v1/auth/account/password', { current: 'wrong passphrase', password: 'a new passphrase here' }, token)).status,
+    ).toBe(422);
     expect((await call('POST', '/v1/auth/account/password', { current: PASS, password: 'a new passphrase here' }, token)).status).toBe(204);
     expect((await call('GET', '/v1/auth/me', undefined, token)).status).toBe(200);
     expect((await call('GET', '/v1/auth/account', undefined, 'ewa_not_a_session_token_at_all_123')).status).toBe(401);
@@ -166,6 +199,8 @@ describe('account security over the API', () => {
     const id = String(ws.json['tenantId']);
     expect((await call('POST', `/v1/workspaces/${id}/commands/workspace.settings`, {}, token)).status).toBe(200);
     // The state works once.
-    expect((await call('POST', '/v1/auth/oidc/acme/callback', { code: 'the-code', state: url.searchParams.get('state') })).status).toBe(401);
+    expect((await call('POST', '/v1/auth/oidc/acme/callback', { code: 'the-code', state: url.searchParams.get('state') })).status).toBe(
+      401,
+    );
   });
 });

@@ -107,7 +107,48 @@ export class FakeApi {
     );
   }
 
+  /** Account routes under /v1/auth: answers by path; calls are recorded as `auth:<path>`. */
+  auth: Record<string, (input: Record<string, unknown>) => unknown> = {
+    me: () => ({ user: { id: 'u1', email: 'amina@shop.test', displayName: 'Amina Otieno' }, workspaces: [] }),
+    'oidc/providers': () => ({ providers: [] }),
+    account: () => ({
+      user: { id: 'u1', email: 'amina@shop.test', displayName: 'Amina Otieno' },
+      hasPassword: true,
+      mfa: false,
+      providers: [],
+    }),
+    sessions: () => ({
+      sessions: [
+        {
+          id: 's1',
+          createdAt: '2026-12-20T08:00:00Z',
+          expiresAt: '2027-01-03T08:00:00Z',
+          userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0) AppleWebKit/537.36 Chrome/131.0 Safari/537.36',
+          current: true,
+        },
+        {
+          id: 's2',
+          createdAt: '2026-12-21T08:00:00Z',
+          expiresAt: '2027-01-04T08:00:00Z',
+          userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Version/18.0 Mobile/15E148 Safari/604.1',
+          current: false,
+        },
+      ],
+    }),
+  };
+
   readonly fetch = async (url: string, init: RequestInit): Promise<Response> => {
+    const a = /\/v1\/auth\/(.+)$/.exec(url);
+    if (a) {
+      const path = a[1] ?? '';
+      const input = (typeof init.body === 'string' ? JSON.parse(init.body) : {}) as Record<string, unknown>;
+      this.calls.push({ name: `auth:${path}`, input });
+      await Promise.resolve();
+      const route = this.auth[path];
+      if (!route) return new Response(null, { status: 204 });
+      const out = route(input);
+      return out instanceof Response ? out : json(200, out);
+    }
     const m = /\/v1\/workspaces\/[^/]+\/commands\/([\w.]+)$/.exec(url);
     if (!m) return json(404, { code: 'NOT_FOUND', message: 'No route' });
     const name = m[1] ?? '';

@@ -836,7 +836,10 @@ export async function createPlatform(params: PlatformParams): Promise<Platform> 
     refreshRates: async () => (rateProvider ? refreshRates(rates, rateProvider) : { stored: 0, failed: [] }),
     access,
     identity,
-    oidc: params.oidc && params.oidc.providers.length > 0 ? new OidcSignOn(db, clock, params.oidc.providers, params.oidc.redirectBase, params.oidc.fetch) : null,
+    oidc:
+      params.oidc && params.oidc.providers.length > 0
+        ? new OidcSignOn(db, clock, params.oidc.providers, params.oidc.redirectBase, params.oidc.fetch)
+        : null,
     mailer: params.mailer ?? logMailer(() => undefined),
     bus,
     registry,

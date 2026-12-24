@@ -89,7 +89,9 @@ export class AccountController {
   @HttpCode(200)
   async rename(@Headers('authorization') auth: string | undefined, @Body() body: unknown): Promise<unknown> {
     const s = await this.session(auth);
-    return { user: await this.p.identity.setDisplayName(s.user.id, parse(z.object({ displayName: z.string().max(200) }), body).displayName) };
+    return {
+      user: await this.p.identity.setDisplayName(s.user.id, parse(z.object({ displayName: z.string().max(200) }), body).displayName),
+    };
   }
 
   @Post('account/password')

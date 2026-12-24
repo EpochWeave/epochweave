@@ -1,6 +1,8 @@
-import { Button, FormField, Input } from '@ew/ui/components';
-import { useState, type ReactElement, type ReactNode } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router';
+import { Button, FormField, Input, Separator } from '@ew/ui/components';
+import { useQuery } from '@tanstack/react-query';
+import { useEffect, useRef, useState, type ReactElement, type ReactNode } from 'react';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
+import type { ApiClient } from '../api/client';
 import { useSession } from '../app/session';
 import { Mark } from '../app/mark';
 import { ErrorNote } from '../app/ui';
@@ -36,29 +38,127 @@ function AuthFrame({ title, children, footer }: { title: string; children: React
   );
 }
 
+/** Where to go after signing in: a path inside the app, never another site. */
+function safeNext(next: string | null | undefined): string {
+  return next?.startsWith('/') === true && !next.startsWith('//') ? next : '/';
+}
+
+/** "Continue with ..." for each sign-on provider the operator set up; nothing when there are none. */
+function SsoButtons({ api, next }: { api: ApiClient; next: string }): ReactElement | null {
+  const providers = useQuery({ queryKey: ['sso-providers'], queryFn: () => api.ssoProviders(), retry: false });
+  const [error, setError] = useState<unknown>();
+  const [busy, setBusy] = useState<string>();
+  const list = providers.data ?? [];
+  if (list.length === 0) return null;
+  const go = async (id: string): Promise<void> => {
+    setBusy(id);
+    setError(undefined);
+    try {
+      const { url } = await api.ssoStart(id, next === '/' ? undefined : next);
+      window.location.assign(url);
+    } catch (err) {
+      setError(err);
+      setBusy(undefined);
+    }
+  };
+  return (
+    <div className="flex flex-col gap-3">
+      {list.map((p) => (
+        <Button key={p.id} type="button" variant="outline" disabled={busy !== undefined} onClick={() => void go(p.id)}>
+          {busy === p.id ? `Opening ${p.name}` : `Continue with ${p.name}`}
+        </Button>
+      ))}
+      {error !== undefined ? <ErrorNote error={error} /> : null}
+      <div className="flex items-center gap-3 text-[13px] text-ink-muted">
+        <Separator className="flex-1" />
+        or
+        <Separator className="flex-1" />
+      </div>
+    </div>
+  );
+}
+
 export function SignIn(): ReactElement {
   const { api, begin } = useSession();
   const navigate = useNavigate();
   const [params] = useSearchParams();
+  const next = safeNext(params.get('next'));
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [challenge, setChallenge] = useState<string>();
+  const [code, setCode] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>();
-  const submit = async (e: { preventDefault: () => void }): Promise<void> => {
+  const run = async (e: { preventDefault: () => void }, step: () => Promise<void>): Promise<void> => {
     e.preventDefault();
     setBusy(true);
     setError(undefined);
     try {
-      const s = await api.signIn(email, password);
-      begin(s);
-      const next = params.get('next');
-      void navigate(next?.startsWith('/') === true && !next.startsWith('//') ? next : '/');
+      await step();
     } catch (err) {
       setError(err);
     } finally {
       setBusy(false);
     }
   };
+  const submit = (e: { preventDefault: () => void }) =>
+    run(e, async () => {
+      const r = await api.signIn(email, password);
+      if ('challenge' in r) {
+        setChallenge(r.challenge);
+        return;
+      }
+      begin(r);
+      void navigate(next);
+    });
+  const submitCode = (e: { preventDefault: () => void }) =>
+    run(e, async () => {
+      const r = await api.signInMfa(challenge ?? '', code.trim());
+      begin(r);
+      void navigate(next);
+    });
+
+  if (challenge !== undefined)
+    return (
+      <AuthFrame
+        title="Enter your code"
+        footer={
+          <button
+            type="button"
+            className="text-thread underline"
+            onClick={() => {
+              setChallenge(undefined);
+              setCode('');
+              setError(undefined);
+            }}
+          >
+            Sign in again
+          </button>
+        }
+      >
+        <form className="flex flex-col gap-4" onSubmit={(e) => void submitCode(e)}>
+          <FormField label="Code" hint="The 6 digits in your authenticator app, or one of your recovery codes.">
+            {(p) => (
+              <Input
+                {...p}
+                autoFocus
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                value={code}
+                onChange={(e) => {
+                  setCode(e.target.value);
+                }}
+              />
+            )}
+          </FormField>
+          {error !== undefined ? <ErrorNote error={error} /> : null}
+          <Button type="submit" disabled={busy || code.trim().length < 6}>
+            {busy ? 'Checking' : 'Continue'}
+          </Button>
+        </form>
+      </AuthFrame>
+    );
+
   return (
     <AuthFrame
       title="Sign in"
@@ -71,8 +171,90 @@ export function SignIn(): ReactElement {
         </>
       }
     >
+      <div className="flex flex-col gap-4">
+        {params.get('reset') === '1' ? (
+          <p role="status" className="rounded-lg bg-settled/10 px-3 py-2 text-[13.5px] text-ink">
+            Your new password is saved. Sign in with it.
+          </p>
+        ) : null}
+        <SsoButtons api={api} next={next} />
+        <form className="flex flex-col gap-4" onSubmit={(e) => void submit(e)}>
+          <FormField label="Email">
+            {(p) => (
+              <Input
+                {...p}
+                type="email"
+                autoComplete="email"
+                value={email}
+                onChange={(e) => {
+                  setEmail(e.target.value);
+                }}
+              />
+            )}
+          </FormField>
+          <FormField label="Password">
+            {(p) => (
+              <Input
+                {...p}
+                type="password"
+                autoComplete="current-password"
+                value={password}
+                onChange={(e) => {
+                  setPassword(e.target.value);
+                }}
+              />
+            )}
+          </FormField>
+          <Link className="-mt-1 self-end text-[13px] text-ink-muted underline hover:text-ink" to="/forgot-password">
+            Forgot your password?
+          </Link>
+          {error !== undefined ? <ErrorNote error={error} /> : null}
+          <Button type="submit" disabled={busy}>
+            {busy ? 'Signing in' : 'Sign in'}
+          </Button>
+        </form>
+      </div>
+    </AuthFrame>
+  );
+}
+
+/** Ask for a reset link. The answer is the same whether or not the email has an account. */
+export function ForgotPassword(): ReactElement {
+  const { api } = useSession();
+  const [email, setEmail] = useState('');
+  const [sent, setSent] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<unknown>();
+  const submit = async (e: { preventDefault: () => void }): Promise<void> => {
+    e.preventDefault();
+    setBusy(true);
+    setError(undefined);
+    try {
+      await api.requestPasswordReset(email);
+      setSent(true);
+    } catch (err) {
+      setError(err);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const back = (
+    <Link className="text-thread underline" to="/sign-in">
+      Back to sign in
+    </Link>
+  );
+  if (sent)
+    return (
+      <AuthFrame title="Check your email" footer={back}>
+        <p className="text-ink-muted">
+          If {email} has an account, a link to choose a new password is on its way. It works once, for an hour.
+        </p>
+      </AuthFrame>
+    );
+  return (
+    <AuthFrame title="Reset your password" footer={back}>
       <form className="flex flex-col gap-4" onSubmit={(e) => void submit(e)}>
-        <FormField label="Email">
+        <FormField label="Email" hint="We send a link to choose a new password.">
           {(p) => (
             <Input
               {...p}
@@ -85,12 +267,60 @@ export function SignIn(): ReactElement {
             />
           )}
         </FormField>
-        <FormField label="Password">
+        {error !== undefined ? <ErrorNote error={error} /> : null}
+        <Button type="submit" disabled={busy || email.trim() === ''}>
+          {busy ? 'Sending' : 'Send the link'}
+        </Button>
+      </form>
+    </AuthFrame>
+  );
+}
+
+/** The emailed link lands here; the token is in the fragment, so it never reaches a server log. */
+export function ResetPassword(): ReactElement {
+  const { api } = useSession();
+  const navigate = useNavigate();
+  const [token] = useState(() => new URLSearchParams(window.location.hash.slice(1)).get('token') ?? '');
+  const [password, setPassword] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<unknown>();
+  useEffect(() => {
+    // Take the token out of the address bar and history once it is read.
+    if (window.location.hash !== '') window.history.replaceState(null, '', window.location.pathname);
+  }, []);
+  const submit = async (e: { preventDefault: () => void }): Promise<void> => {
+    e.preventDefault();
+    setBusy(true);
+    setError(undefined);
+    try {
+      await api.resetPassword(token, password);
+      void navigate('/sign-in?reset=1', { replace: true });
+    } catch (err) {
+      setError(err);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const footer = (
+    <Link className="text-thread underline" to="/forgot-password">
+      Ask for a new link
+    </Link>
+  );
+  if (token === '')
+    return (
+      <AuthFrame title="This link is incomplete" footer={footer}>
+        <p className="text-ink-muted">Open the link from the email again, or ask for a new one.</p>
+      </AuthFrame>
+    );
+  return (
+    <AuthFrame title="Choose a new password" footer={footer}>
+      <form className="flex flex-col gap-4" onSubmit={(e) => void submit(e)}>
+        <FormField label="New password" hint="At least 12 characters. You will be signed out everywhere else.">
           {(p) => (
             <Input
               {...p}
               type="password"
-              autoComplete="current-password"
+              autoComplete="new-password"
               value={password}
               onChange={(e) => {
                 setPassword(e.target.value);
@@ -100,9 +330,50 @@ export function SignIn(): ReactElement {
         </FormField>
         {error !== undefined ? <ErrorNote error={error} /> : null}
         <Button type="submit" disabled={busy}>
-          {busy ? 'Signing in' : 'Sign in'}
+          {busy ? 'Saving' : 'Save the password'}
         </Button>
       </form>
+    </AuthFrame>
+  );
+}
+
+/** A sign-on provider sends people back here with a code; the API checks it and signs them in. */
+export function SsoReturn(): ReactElement {
+  const { api, begin } = useSession();
+  const navigate = useNavigate();
+  const { provider = '' } = useParams();
+  const [params] = useSearchParams();
+  const code = params.get('code');
+  const state = params.get('state');
+  const [error, setError] = useState<unknown>(() =>
+    code === null || state === null
+      ? new Error(params.get('error_description') ?? 'The sign-on was cancelled or did not finish')
+      : undefined,
+  );
+  const started = useRef(false);
+  useEffect(() => {
+    if (started.current || code === null || state === null) return;
+    started.current = true;
+    api.ssoComplete(provider, code, state).then(
+      (r) => {
+        begin(r);
+        void navigate(safeNext(r.returnTo), { replace: true });
+      },
+      (err: unknown) => {
+        setError(err);
+      },
+    );
+  }, [api, begin, navigate, code, state, provider]);
+  return (
+    <AuthFrame
+      title={error === undefined ? 'Signing you in' : 'Sign-on did not finish'}
+      footer={
+        <Link className="text-thread underline" to="/sign-in">
+          Back to sign in
+        </Link>
+      }
+    >
+      {error !== undefined ? <ErrorNote error={error} /> : <p className="text-ink-muted">One moment.</p>}
     </AuthFrame>
   );
 }

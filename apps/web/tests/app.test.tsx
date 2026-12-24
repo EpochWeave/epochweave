@@ -729,4 +729,89 @@ describe('web app', () => {
       expect(block.style.getPropertyValue('--ew-chart1')).toBe('#d55e00');
     });
   });
+
+  describe('account security', () => {
+    it('asks for a code after the password when two-factor sign-in is on', async () => {
+      window.localStorage.clear();
+      api.auth['sign-in'] = () => ({ mfaRequired: true, challenge: 'challenge-token-0123456789' });
+      api.auth['sign-in/mfa'] = () => ({
+        token: 'tok2',
+        expiresAt: '2999-01-01T00:00:00Z',
+        user: { id: 'u1', email: 'amina@shop.test', displayName: 'Amina' },
+      });
+      open('/sign-in?next=/w/' + WS + '/profile');
+      fireEvent.change(await screen.findByLabelText('Email'), { target: { value: 'amina@shop.test' } });
+      fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'a long and memorable passphrase' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
+      const code = await screen.findByLabelText('Code');
+      expect(screen.getByRole('heading', { name: 'Enter your code' })).toBeTruthy();
+      fireEvent.change(code, { target: { value: '123456' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+      await waitFor(() => {
+        expect(api.calls.find((c) => c.name === 'auth:sign-in/mfa')?.input).toEqual({
+          challenge: 'challenge-token-0123456789',
+          code: '123456',
+        });
+      });
+      await waitFor(() => {
+        expect(JSON.parse(window.localStorage.getItem('ew.session') ?? '{}')).toMatchObject({ token: 'tok2' });
+      });
+    });
+
+    it('offers each sign-on provider and a way to reset a forgotten password', async () => {
+      window.localStorage.clear();
+      api.auth['oidc/providers'] = () => ({ providers: [{ id: 'acme', name: 'Acme ID' }] });
+      open('/sign-in');
+      expect(await screen.findByRole('button', { name: 'Continue with Acme ID' })).toBeTruthy();
+      fireEvent.click(screen.getByRole('link', { name: 'Forgot your password?' }));
+      fireEvent.change(await screen.findByLabelText('Email'), { target: { value: 'amina@shop.test' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Send the link' }));
+      expect(await screen.findByRole('heading', { name: 'Check your email' })).toBeTruthy();
+      expect(api.calls.find((c) => c.name === 'auth:password-reset/request')?.input).toEqual({ email: 'amina@shop.test' });
+    });
+
+    it('sets a new password from the emailed link, reading the token from the fragment', async () => {
+      window.localStorage.clear();
+      window.history.replaceState(null, '', '/reset-password#token=reset-token-0123456789abcdef');
+      open('/reset-password');
+      fireEvent.change(await screen.findByLabelText('New password'), { target: { value: 'a fresh long passphrase' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Save the password' }));
+      await waitFor(() => {
+        expect(api.calls.find((c) => c.name === 'auth:password-reset/complete')?.input).toEqual({
+          token: 'reset-token-0123456789abcdef',
+          password: 'a fresh long passphrase',
+        });
+      });
+      expect(await screen.findByText('Your new password is saved. Sign in with it.')).toBeTruthy();
+      expect(window.location.hash).toBe('');
+    });
+
+    it('profile: lists devices, signs one out, and turns on two-factor sign-in with recovery codes', async () => {
+      api.auth['mfa/setup'] = () => ({
+        secret: 'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP',
+        uri: 'otpauth://totp/EpochWeave:amina%40shop.test?secret=JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP',
+      });
+      api.auth['mfa/enable'] = () => ({ recoveryCodes: ['abcde-fghjk', 'mnpqr-stuvw'] });
+      open(`/w/${WS}/profile`);
+      const devices = await screen.findByRole('region', { name: "Where you're signed in" });
+      expect(await within(devices).findByText('Chrome on macOS')).toBeTruthy();
+      expect(within(devices).getByText('This device')).toBeTruthy();
+      fireEvent.click(within(devices).getByRole('button', { name: 'Sign out Safari on iPhone or iPad' }));
+      await waitFor(() => {
+        expect(api.calls.some((c) => c.name === 'auth:sessions/s2/end')).toBe(true);
+      });
+
+      fireEvent.click(screen.getByRole('button', { name: 'Turn on' }));
+      expect(await screen.findByText('JBSW Y3DP EHPK 3PXP JBSW Y3DP EHPK 3PXP')).toBeTruthy();
+      fireEvent.change(screen.getByLabelText('Code'), { target: { value: '12 34 56' } });
+      fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Turn on' }));
+      const codes = await screen.findByRole('list', { name: 'Recovery codes' });
+      expect(
+        within(codes)
+          .getAllByRole('listitem')
+          .map((li) => li.textContent),
+      ).toEqual(['abcde-fghjk', 'mnpqr-stuvw']);
+      expect(api.calls.find((c) => c.name === 'auth:mfa/enable')?.input).toEqual({ code: '123456' });
+    });
+  });
 });

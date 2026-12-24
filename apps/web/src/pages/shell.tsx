@@ -1,6 +1,8 @@
 import {
   ActionMenu,
   Button,
+  FormField,
+  Input,
   type CommandMenuItem,
   CommandMenu,
   Hint,
@@ -38,10 +40,52 @@ export function Home(): ReactElement {
     );
   if (!me.data) return <Loading />;
   const first = me.data.workspaces[0];
-  return first ? (
-    <Navigate to={`/w/${first.tenantId}`} replace />
-  ) : (
-    <p className="p-6 text-ink-muted">You are not a member of any workspace yet. Ask for an invitation, or create one.</p>
+  return first ? <Navigate to={`/w/${first.tenantId}`} replace /> : <FirstWorkspace />;
+}
+
+/** Someone with an account and no workspace (signed on for the first time, or removed from all). */
+function FirstWorkspace(): ReactElement {
+  const { api } = useSession();
+  const navigate = useNavigate();
+  const [name, setName] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<unknown>();
+  const submit = async (e: { preventDefault: () => void }): Promise<void> => {
+    e.preventDefault();
+    setBusy(true);
+    setError(undefined);
+    try {
+      const m = await api.createWorkspace(name);
+      void navigate(`/w/${m.tenantId}`);
+    } catch (err) {
+      setError(err);
+      setBusy(false);
+    }
+  };
+  return (
+    <main className="grid min-h-dvh place-items-center bg-paper px-5">
+      <form className="flex w-full max-w-sm flex-col gap-4" onSubmit={(e) => void submit(e)}>
+        <div>
+          <h1 className="text-2xl font-semibold tracking-tight text-ink">Create your workspace</h1>
+          <p className="mt-1.5 text-ink-muted">You are not in a workspace yet. Make one, or open an invitation someone sent you.</p>
+        </div>
+        <FormField label="Workspace name" hint="Usually your organization. You can change it later.">
+          {(p) => (
+            <Input
+              {...p}
+              value={name}
+              onChange={(e) => {
+                setName(e.target.value);
+              }}
+            />
+          )}
+        </FormField>
+        {error !== undefined ? <ErrorNote error={error} /> : null}
+        <Button type="submit" disabled={busy || name.trim() === ''}>
+          {busy ? 'Creating' : 'Create workspace'}
+        </Button>
+      </form>
+    </main>
   );
 }
 

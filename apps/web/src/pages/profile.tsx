@@ -7,6 +7,7 @@ import { ErrorNote } from '../app/ui';
 import { useWorkspace, useWrite } from '../app/workspace';
 import { SettingRow, SettingsGroup } from './settings/rows';
 import { dateOptions, numberOptions, timeOptions } from './settings/general';
+import { AccountSecurity } from './profile-security';
 
 const WORKSPACE = 'workspace';
 type Theme = UserPreferences['theme'];
@@ -104,11 +105,12 @@ export function Profile(): ReactElement {
           </span>
           <div className="min-w-0">
             <h1 className="text-2xl font-semibold tracking-tight text-ink">{name}</h1>
-            <p className="truncate text-[13px] text-ink-muted">{user?.email} · only you see these choices</p>
+            <p className="truncate text-[13px] text-ink-muted">{user?.email}</p>
           </div>
         </div>
       </header>
       <div className="mx-auto flex w-full max-w-[820px] flex-col gap-8 px-6 pt-6 pb-16 md:px-10">
+        <AccountSecurity />
         <section aria-labelledby="appearance" className="flex flex-col gap-3">
           <h2 id="appearance" className="text-[15px] font-semibold text-ink">
             Appearance

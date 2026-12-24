@@ -34,13 +34,20 @@ async function fakeProvider() {
     fetch: async (url: string, init?: { method?: string; body?: string }) => {
       const json = (v: unknown, ok = true) => ({ ok, status: ok ? 200 : 400, json: () => Promise.resolve(v) });
       if (url === `${ISSUER}/.well-known/openid-configuration`)
-        return json({ issuer: ISSUER, authorization_endpoint: `${ISSUER}/authorize`, token_endpoint: `${ISSUER}/token`, jwks_uri: `${ISSUER}/jwks` });
+        return json({
+          issuer: ISSUER,
+          authorization_endpoint: `${ISSUER}/authorize`,
+          token_endpoint: `${ISSUER}/token`,
+          jwks_uri: `${ISSUER}/jwks`,
+        });
       if (url === `${ISSUER}/jwks`) return json({ keys: [jwk] });
       if (url === `${ISSUER}/token` && init?.method === 'POST') {
         state.tokenRequests++;
         const body = new URLSearchParams(init.body);
         const grant = issued.get(body.get('code') ?? '');
-        const challenge = createHash('sha256').update(body.get('code_verifier') ?? '').digest('base64url');
+        const challenge = createHash('sha256')
+          .update(body.get('code_verifier') ?? '')
+          .digest('base64url');
         if (!grant || grant.verifier !== challenge) return json({ error: 'invalid_grant' }, false);
         issued.delete(body.get('code') ?? '');
         const c = { ...grant.claims };
@@ -82,7 +89,13 @@ afterAll(async () => {
 describe('single sign-on (OIDC)', () => {
   it('runs the code flow with PKCE, a state and a nonce, and returns what the provider vouched for', async () => {
     const fake = await fakeProvider();
-    const oidc = new OidcSignOn(t.db, clock, [{ id: 'acme', name: 'Acme', issuer: ISSUER, clientId: 'client-1' }], 'https://app.test/sign-in/sso', fake.fetch);
+    const oidc = new OidcSignOn(
+      t.db,
+      clock,
+      [{ id: 'acme', name: 'Acme', issuer: ISSUER, clientId: 'client-1' }],
+      'https://app.test/sign-in/sso',
+      fake.fetch,
+    );
     expect(oidc.providers()).toEqual([{ id: 'acme', name: 'Acme' }]);
     const { url } = await oidc.start('acme', '/w/abc');
     const u = new URL(url);
@@ -134,7 +147,13 @@ describe('single sign-on (OIDC)', () => {
 
   it('keeps only a same-site return path', async () => {
     const fake = await fakeProvider();
-    const oidc = new OidcSignOn(t.db, clock, [{ id: 'acme', name: 'Acme', issuer: ISSUER, clientId: 'client-1' }], 'https://app.test/sso/', fake.fetch);
+    const oidc = new OidcSignOn(
+      t.db,
+      clock,
+      [{ id: 'acme', name: 'Acme', issuer: ISSUER, clientId: 'client-1' }],
+      'https://app.test/sso/',
+      fake.fetch,
+    );
     const { url } = await oidc.start('acme', '//evil.test/x');
     const back = fake.approve(url, { sub: 's' });
     const done = await oidc.complete('acme', back.code, back.state);
