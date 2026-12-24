@@ -2,7 +2,7 @@ import { closestCenter, DndContext, KeyboardSensor, PointerSensor, useSensor, us
 import { SortableContext, sortableKeyboardCoordinates, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { Button, Input, SimpleDialog, Tabs, TabsContent, TabsList, TabsTrigger, cn, useToast } from '@ew/ui/components';
 import type { LayoutElement } from '@ew/shared/contracts';
-import { ChevronLeft, ChevronRight, Maximize2 } from 'lucide-react';
+import { ChevronLeft, ChevronRight, ExternalLink, X } from 'lucide-react';
 import { useId, useState, type ReactElement } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { useEditMode } from '../../app/edit-mode';
@@ -53,10 +53,13 @@ export function RecordFrame({
   loaded,
   variant = 'page',
   onClose,
+  onEdit,
 }: {
   loaded: RecordJson;
   variant?: 'page' | 'drawer';
   onClose?: () => void;
+  /** The drawer's Edit button: change the record's fields in a form. */
+  onEdit?: () => void;
 }): ReactElement {
   const { id: ws, meta, can } = useWorkspace();
   const edit = useEditMode();
@@ -74,147 +77,176 @@ export function RecordFrame({
   const [deleting, setDeleting] = useState(false);
   const actions = childrenOf(elements, 'action');
   const page = variant === 'page';
-  return (
-    <RecordRightsProvider value={rights}>
-      <div className={cn('flex min-h-0 flex-1 flex-col', page ? '' : 'h-full')}>
-        <header className={cn('flex flex-col gap-1.5 border-b border-rule', page ? 'px-6 pb-3 pt-2.5' : 'px-5 pb-3 pr-12 pt-3')}>
-          <div className="flex min-h-7 items-center gap-2 text-sm text-ink-muted">
-            {page ? (
-              <nav aria-label="Breadcrumb" className="flex min-w-0 flex-1 items-center gap-1.5">
-                <Link to={`/w/${ws}/o/${record.object}`} className="hover:text-ink hover:underline">
-                  {o?.props.labelPlural}
-                </Link>
-                <span aria-hidden>/</span>
-                <span className="truncate text-ink">{title}</span>
-              </nav>
-            ) : (
-              <span className="flex-1">{o?.props.labelSingular} preview</span>
-            )}
-            {page && pos !== undefined ? (
-              <span className="flex items-center gap-1">
-                <span className="ew-figures mr-1 text-xs">
-                  {pos.at} of {pos.total}
-                </span>
-                <Button
-                  asChild={pos.prev !== undefined}
-                  variant="outline"
-                  size="icon-xs"
-                  disabled={pos.prev === undefined}
-                  aria-label="Previous record"
-                >
-                  {pos.prev !== undefined ? (
-                    <Link to={`/w/${ws}/o/${record.object}/${pos.prev}`}>
-                      <ChevronLeft aria-hidden />
-                    </Link>
-                  ) : (
-                    <ChevronLeft aria-hidden />
-                  )}
-                </Button>
-                <Button
-                  asChild={pos.next !== undefined}
-                  variant="outline"
-                  size="icon-xs"
-                  disabled={pos.next === undefined}
-                  aria-label="Next record"
-                >
-                  {pos.next !== undefined ? (
-                    <Link to={`/w/${ws}/o/${record.object}/${pos.next}`}>
-                      <ChevronRight aria-hidden />
-                    </Link>
-                  ) : (
-                    <ChevronRight aria-hidden />
-                  )}
-                </Button>
-              </span>
-            ) : null}
-            {!page ? (
-              <Button asChild variant="outline" size="sm">
-                <Link to={`/w/${ws}/o/${record.object}/${record.id}`}>
-                  <Maximize2 aria-hidden />
-                  Open page
-                </Link>
+  const actionGroup = (
+    <RecordActions
+      record={record}
+      actions={actions}
+      onChanged={editor.replace}
+      canChange={rights.update}
+      onShare={
+        rights.update
+          ? () => {
+              setSharing(true);
+            }
+          : undefined
+      }
+      onDelete={
+        rights.delete
+          ? () => {
+              setDeleting(true);
+            }
+          : undefined
+      }
+      onEditLayout={
+        page && can('manageViews')
+          ? () => {
+              edit.start({ kind: 'layout', layout, object: record.object });
+            }
+          : undefined
+      }
+    />
+  );
+  const avatar =
+    picture !== undefined ? (
+      <RecordAvatar
+        name={title}
+        kind={picture}
+        src={picField !== undefined ? (record.values[picField] as string | undefined) : undefined}
+        size={page ? 'lg' : 'md'}
+      />
+    ) : null;
+  const dialogs = (
+    <>
+      {sharing ? (
+        <ShareDialog
+          record={record}
+          onClose={() => {
+            setSharing(false);
+          }}
+        />
+      ) : null}
+      <DeleteDialog record={record} open={deleting} onOpenChange={setDeleting} {...(onClose !== undefined ? { onDeleted: onClose } : {})} />
+    </>
+  );
+  if (!page)
+    return (
+      <RecordRightsProvider value={rights}>
+        <div className="flex h-full min-h-0 flex-1 flex-col">
+          <div className="flex items-center gap-2 border-b border-hairline px-5 py-3.5">
+            <span className="flex-1 text-xs text-ink-muted">{o?.props.labelSingular} preview</span>
+            <Button asChild variant="outline" size="sm" className="h-8 rounded-lg px-2.5 text-xs font-medium">
+              <Link to={`/w/${ws}/o/${record.object}/${record.id}`}>
+                <ExternalLink aria-hidden />
+                Open page
+              </Link>
+            </Button>
+            {onClose !== undefined ? (
+              <Button variant="ghost" size="icon" aria-label="Close" className="size-8 rounded-lg text-ink-muted" onClick={onClose}>
+                <X aria-hidden />
               </Button>
             ) : null}
           </div>
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-2.5">
-            <div className="flex min-w-0 flex-[1_1_16rem] items-center gap-3">
-              {picture !== undefined ? (
-                <RecordAvatar
-                  name={title}
-                  kind={picture}
-                  src={picField !== undefined ? (record.values[picField] as string | undefined) : undefined}
-                  size={page ? 'lg' : 'md'}
-                />
-              ) : null}
-              <TitleHeading record={record} title={title} editor={editor} size={page ? 'text-2xl' : 'text-xl'} />
+          <div className="flex min-h-0 flex-1 flex-col gap-[18px] overflow-y-auto px-6 py-5">
+            <div className="flex flex-col gap-2.5">
+              <div className="flex min-w-0 items-center gap-2.5">
+                {avatar}
+                <TitleHeading record={record} title={title} editor={editor} size="text-lg" />
+              </div>
+              {actionGroup}
             </div>
-            <RecordActions
-              record={record}
-              actions={actions}
-              size={page ? 'default' : 'sm'}
-              onChanged={editor.replace}
-              canChange={rights.update}
-              onShare={
-                rights.update
-                  ? () => {
-                      setSharing(true);
-                    }
-                  : undefined
-              }
-              onDelete={
-                rights.delete
-                  ? () => {
-                      setDeleting(true);
-                    }
-                  : undefined
-              }
-              onEditLayout={
-                page && can('manageViews')
-                  ? () => {
-                      edit.start({ kind: 'layout', layout, object: record.object });
-                    }
-                  : undefined
-              }
-            />
-          </div>
-        </header>
-        {page ? (
-          <div className="grid min-h-0 flex-1 gap-x-8 gap-y-6 px-6 py-5 lg:grid-cols-[minmax(17rem,21rem)_minmax(0,1fr)]">
-            <aside aria-label="Details" className="flex min-w-0 flex-col gap-5">
-              {editing ? <EditFieldPanel object={record.object} /> : <FieldPanel record={record} editor={editor} elements={elements} />}
-            </aside>
-            <MainArea record={record} elements={elements} editing={editing} />
-          </div>
-        ) : (
-          <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-5 py-4">
             <FieldPanel record={record} editor={editor} elements={elements} drawer />
             {childrenOf(elements, 'block')
-              .filter(
-                (b) =>
-                  b.drawer !== false &&
-                  shows(b, { drawer: true, ...stageOf(meta, record) }) &&
-                  (b.block === 'highlights' || b.block === 'timeline'),
-              )
-              .slice(0, 2)
+              .filter((b) => b.drawer !== false && shows(b, { drawer: true, ...stageOf(meta, record) }) && b.block === 'timeline')
+              .slice(0, 1)
               .map((b) => (
                 <Block key={b.id} element={b} record={record} compact />
               ))}
           </div>
-        )}
-        {sharing ? (
-          <ShareDialog
-            record={record}
-            onClose={() => {
-              setSharing(false);
-            }}
-          />
-        ) : null}
-        <DeleteDialog
-          record={record}
-          open={deleting}
-          onOpenChange={setDeleting}
-          {...(onClose !== undefined ? { onDeleted: onClose } : {})}
-        />
+          <div className="flex justify-end gap-2 border-t border-hairline px-5 py-3.5">
+            {onEdit !== undefined && rights.update ? (
+              <Button variant="outline" className="h-9 rounded-[9px] px-3.5" onClick={onEdit}>
+                Edit
+              </Button>
+            ) : null}
+            <Button asChild className="h-9 rounded-[9px] px-3.5 font-semibold">
+              <Link to={`/w/${ws}/o/${record.object}/${record.id}`}>Open full page</Link>
+            </Button>
+          </div>
+          {dialogs}
+        </div>
+      </RecordRightsProvider>
+    );
+  return (
+    <RecordRightsProvider value={rights}>
+      <div className="flex min-h-0 flex-1 flex-col">
+        <header className="flex flex-col gap-1.5 border-b border-hairline px-6 pb-3 pt-2.5">
+          <div className="flex min-h-[26px] items-center gap-2 text-xs text-ink-muted">
+            <nav aria-label="Breadcrumb" className="flex min-w-0 flex-1 items-center gap-1.5">
+              <Link to={`/w/${ws}/o/${record.object}`} className="hover:text-ink hover:underline">
+                {o?.props.labelPlural}
+              </Link>
+              <span aria-hidden>/</span>
+              <span className="truncate text-ink">{title}</span>
+            </nav>
+            {pos !== undefined ? (
+              <span className="flex items-center gap-2">
+                <span className="ew-figures">
+                  {pos.at} of {pos.total}
+                </span>
+                <span className="flex gap-1.5">
+                  <Button
+                    asChild={pos.prev !== undefined}
+                    variant="outline"
+                    size="icon-xs"
+                    className="size-[26px] rounded-[7px] text-ink-muted"
+                    disabled={pos.prev === undefined}
+                    aria-label="Previous record"
+                  >
+                    {pos.prev !== undefined ? (
+                      <Link to={`/w/${ws}/o/${record.object}/${pos.prev}`}>
+                        <ChevronLeft aria-hidden />
+                      </Link>
+                    ) : (
+                      <ChevronLeft aria-hidden />
+                    )}
+                  </Button>
+                  <Button
+                    asChild={pos.next !== undefined}
+                    variant="outline"
+                    size="icon-xs"
+                    className="size-[26px] rounded-[7px] text-ink-muted"
+                    disabled={pos.next === undefined}
+                    aria-label="Next record"
+                  >
+                    {pos.next !== undefined ? (
+                      <Link to={`/w/${ws}/o/${record.object}/${pos.next}`}>
+                        <ChevronRight aria-hidden />
+                      </Link>
+                    ) : (
+                      <ChevronRight aria-hidden />
+                    )}
+                  </Button>
+                </span>
+              </span>
+            ) : null}
+          </div>
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="flex min-w-0 flex-[1_1_15rem] items-center gap-3">
+              {avatar}
+              <TitleHeading record={record} title={title} editor={editor} size="text-2xl" />
+            </div>
+            {actionGroup}
+          </div>
+        </header>
+        <div className="flex min-h-0 flex-1 flex-wrap content-start gap-6 px-6 pb-5 pt-4">
+          <aside aria-label="Details" className="flex min-w-0 max-w-[320px] flex-[1_1_280px] flex-col gap-3.5">
+            {editing ? <EditFieldPanel object={record.object} /> : <FieldPanel record={record} editor={editor} elements={elements} />}
+          </aside>
+          <div className="min-w-0 flex-[1_1_480px]">
+            <MainArea record={record} elements={elements} editing={editing} />
+          </div>
+        </div>
+        {dialogs}
       </div>
     </RecordRightsProvider>
   );
@@ -299,7 +331,7 @@ function TitleHeading({
         <button
           type="button"
           aria-describedby={hintId}
-          className="-mx-1.5 max-w-full truncate rounded-md px-1.5 text-left hover:bg-sunken"
+          className="max-w-full truncate rounded-sm text-left hover:bg-sunken hover:shadow-[0_0_0_6px_var(--color-sunken)]"
           onClick={() => {
             setDraft(asText(record.values[field.props.key]));
           }}
@@ -348,8 +380,8 @@ function FieldPanel({
       {sections.map((s) => {
         if (s.stage === true)
           return flow ? (
-            <section key={s.id} aria-label={s.label ?? 'Stage'} className="flex flex-col gap-1.5">
-              <h2 className="px-2.5 text-sm font-semibold text-ink">{s.label ?? 'Stage'}</h2>
+            <section key={s.id} aria-label={s.label ?? 'Stage'} className="flex flex-col gap-0.5">
+              <h2 className="px-2.5 pb-1 font-semibold text-ink">{s.label ?? 'Stage'}</h2>
               <StageList record={record} flow={flow} />
             </section>
           ) : null;
@@ -359,9 +391,10 @@ function FieldPanel({
           <section
             key={s.id}
             aria-label={s.label ?? 'Details'}
-            className="flex flex-col gap-0.5 border-t border-rule pt-4 first:border-t-0 first:pt-0"
+            className={cn('flex flex-col gap-0.5', drawer === true ? '' : 'border-t border-hairline pt-3 first:border-t-0 first:pt-0')}
           >
-            <h2 className="px-2.5 pb-1 text-sm font-semibold text-ink">{s.label ?? 'Details'}</h2>
+            {/* The drawer lists the fields without a heading, as one block under the stages. */}
+            <h2 className={cn('px-2.5 pb-1 font-semibold text-ink', drawer === true && 'sr-only')}>{s.label ?? 'Details'}</h2>
             {fields.map((f) => (
               <InlineField
                 key={`${f.id}:${String(record.version)}`}
@@ -429,23 +462,56 @@ function MainArea({
   if (tabs.length === 0) return <div />;
   return (
     <Tabs value={current} onValueChange={setActive} className="min-w-0">
-      <TabsList variant="line" aria-label="Record sections" className="w-full justify-start border-b border-rule">
+      <TabsList
+        variant="line"
+        aria-label="Record sections"
+        className="h-auto w-full justify-start gap-0.5 rounded-none border-b border-hairline p-0"
+      >
         {tabs.map((t) => (
-          <TabsTrigger key={t.id} value={t.id} className="flex-none pointer-coarse:min-h-10 pointer-coarse:px-3">
+          <TabsTrigger
+            key={t.id}
+            value={t.id}
+            className="h-auto flex-none rounded-none px-3 py-[9px] text-sm font-normal text-ink-muted data-active:font-semibold data-active:text-ink pointer-coarse:min-h-10"
+          >
             {t.label ?? 'Tab'}
           </TabsTrigger>
         ))}
       </TabsList>
       {tabs.map((t) => (
-        <TabsContent key={t.id} value={t.id} className="flex min-w-0 flex-col gap-6 pt-4">
-          {childrenOf(elements, 'block', t.id)
-            .filter((b) => shows(b, { ...at, phone }))
-            .map((b) => (
-              <Block key={b.id} element={b} record={record} />
-            ))}
+        <TabsContent key={t.id} value={t.id} className="min-w-0 pt-3.5">
+          <TabBlocks blocks={childrenOf(elements, 'block', t.id).filter((b) => shows(b, { ...at, phone }))} record={record} />
         </TabsContent>
       ))}
     </Tabs>
+  );
+}
+
+/**
+ * A tab's blocks as the design lays them out: figures and documents across the full width, then
+ * the other blocks two to a row on a wide screen (the first a little wider), one under another below.
+ */
+function TabBlocks({ blocks, record }: { blocks: readonly LayoutElement[]; record: RecordJson }): ReactElement {
+  const wide = (b: LayoutElement): boolean => b.block === 'highlights' || b.block === 'document' || b.block === 'lines';
+  const rows: LayoutElement[][] = [];
+  for (const b of blocks) {
+    const last = rows.at(-1);
+    if (!wide(b) && last !== undefined && last.length === 1 && last[0] !== undefined && !wide(last[0])) last.push(b);
+    else rows.push([b]);
+  }
+  return (
+    <div className="flex min-w-0 flex-col gap-5">
+      {rows.map((r) =>
+        r.length === 2 ? (
+          <div key={r.map((b) => b.id).join('+')} className="grid min-w-0 gap-[18px] xl:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
+            {r.map((b) => (
+              <Block key={b.id} element={b} record={record} />
+            ))}
+          </div>
+        ) : (
+          r.map((b) => <Block key={b.id} element={b} record={record} />)
+        ),
+      )}
+    </div>
   );
 }
 

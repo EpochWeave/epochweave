@@ -31,10 +31,10 @@ function BlockFrame({
   bare?: boolean;
 }): ReactElement {
   return (
-    <section aria-label={title} className="flex flex-col gap-2.5">
+    <section aria-label={title} className="flex min-w-0 flex-col gap-2">
       {title !== undefined || action !== undefined ? (
         <div className="flex min-h-7 items-center gap-2">
-          {title !== undefined ? <h3 className="flex-1 text-sm font-semibold text-ink">{title}</h3> : <span className="flex-1" />}
+          {title !== undefined ? <h3 className="flex-1 font-semibold text-ink">{title}</h3> : <span className="flex-1" />}
           {action}
         </div>
       ) : null}
@@ -80,16 +80,16 @@ function Highlights({ element, record }: { element: LayoutElement; record: Recor
   const figures = (element.figures ?? []).filter((f) => f.field === undefined || meta.field(record.object, f.field) !== undefined);
   return (
     <BlockFrame {...(element.label !== undefined ? { title: element.label } : {})} bare>
-      <dl className="grid grid-cols-[repeat(auto-fit,minmax(11rem,1fr))] gap-2">
+      <dl className="grid grid-cols-[repeat(auto-fit,minmax(10rem,1fr))] gap-2">
         {figures.map((fig) => {
           if (fig.count !== undefined) return <CountFigure key={fig.id} object={fig.count} record={record} label={fig.label} />;
           const f = meta.field(record.object, fig.field ?? '');
           if (!f) return null;
           const v = displayValue(f.props, record.values[f.props.key], { timeZone: settings.timeZone, relationTitle: titles });
           return (
-            <div key={fig.id} className="rounded-xl bg-sunken px-3.5 py-2.5">
+            <div key={fig.id} className="rounded-[10px] bg-sunken px-3 py-2.5">
               <dt className="truncate text-xs text-ink-muted">{fig.label ?? f.props.label}</dt>
-              <dd className="ew-figures mt-0.5 truncate text-lg font-semibold tracking-tight text-ink">{v || '—'}</dd>
+              <dd className="ew-figures mt-0.5 truncate text-[18px] font-semibold text-ink">{v || '—'}</dd>
             </div>
           );
         })}
@@ -109,9 +109,9 @@ function CountFigure({ object, record, label }: { object: string; record: Record
   );
   if (!via || !o) return null;
   return (
-    <div className="rounded-xl bg-sunken px-3.5 py-2.5">
+    <div className="rounded-[10px] bg-sunken px-3 py-2.5">
       <dt className="truncate text-xs text-ink-muted">{label ?? o.props.labelPlural}</dt>
-      <dd className="ew-figures mt-0.5 text-lg font-semibold tracking-tight text-ink">{n.data?.total ?? '—'}</dd>
+      <dd className="ew-figures mt-0.5 text-[18px] font-semibold text-ink">{n.data?.total ?? '—'}</dd>
     </div>
   );
 }
@@ -148,24 +148,24 @@ function Related({ element, record }: { element: LayoutElement; record: RecordJs
       title={element.label ?? o.props.labelPlural}
       action={
         canCreate ? (
-          <Button asChild variant="ghost" size="xs" className="text-thread">
+          <Button asChild variant="ghost" size="xs" className="text-xs font-semibold text-thread">
             <Link to={`/w/${ws}/o/${other}?new=1&${encodeURIComponent(via.props.key)}=${record.id}`}>
               <Plus aria-hidden />
-              Add
+              Add {o.props.labelSingular.toLowerCase()}
             </Link>
           </Button>
         ) : undefined
       }
     >
       {rows.length === 0 ? (
-        <p className="rounded-xl border border-dashed border-rule px-4 py-4 text-sm text-ink-muted">
+        <p className="rounded-[10px] border border-dashed border-rule px-3 py-3 text-ink-muted">
           No {o.props.labelPlural.toLowerCase()} yet.
         </p>
       ) : (
-        <div className="overflow-x-auto rounded-xl border border-rule">
+        <div className="relative overflow-x-auto rounded-[10px] border border-hairline">
           <table className="w-full text-sm">
             <thead>
-              <tr className="border-b border-rule bg-sunken/60 text-left text-xs text-ink-muted">
+              <tr className="border-b border-hairline bg-head-band text-left text-xs text-ink-muted">
                 {columns.map((c) => (
                   <th key={c.id} scope="col" className={cn('px-3 py-2 font-medium', c.props.type === 'money' && 'text-right')}>
                     {c.props.label}
@@ -175,7 +175,7 @@ function Related({ element, record }: { element: LayoutElement; record: RecordJs
             </thead>
             <tbody>
               {rows.map((r) => (
-                <tr key={r.id} className="border-b border-rule last:border-b-0 hover:bg-sunken/50">
+                <tr key={r.id} className="border-b border-neutral-soft last:border-b-0 hover:bg-sunken">
                   {columns.map((c, i) => (
                     <td key={c.id} className={cn('px-3 py-2', c.props.type === 'money' && 'ew-figures text-right')}>
                       {i === 0 ? (
@@ -193,7 +193,7 @@ function Related({ element, record }: { element: LayoutElement; record: RecordJs
             </tbody>
             {money.length > 0 ? (
               <tfoot>
-                <tr className="border-t border-rule bg-sunken/40 font-semibold">
+                <tr className="border-t border-hairline bg-head-band font-semibold">
                   {columns.map((c, i) => (
                     <td key={c.id} className={cn('px-3 py-2', c.props.type === 'money' && 'ew-figures text-right')}>
                       {i === 0
@@ -532,7 +532,7 @@ function DocumentBlock({ element, record }: { element: LayoutElement; record: Re
   return (
     <article
       aria-label={`${o?.props.labelSingular ?? 'Document'} ${recordTitle(meta, record)}`}
-      className="mx-auto flex w-full min-w-0 max-w-3xl flex-col gap-6 rounded-md border border-rule bg-surface px-4 py-6 shadow-overlay sm:px-10 sm:py-9"
+      className="flex w-full min-w-0 max-w-[720px] flex-col gap-5 rounded-md border border-rule bg-surface px-4 py-6 shadow-[0_12px_32px_rgb(21_29_42/0.08)] sm:px-9 sm:py-8"
     >
       <header className="flex flex-wrap items-start justify-between gap-4">
         <div className="flex items-center gap-2.5">

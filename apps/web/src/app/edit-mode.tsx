@@ -2,6 +2,7 @@ import type { LayoutElement, NavigationElement } from '@ew/shared/contracts';
 import { createContext, useCallback, useContext, useMemo, useState, type ReactElement, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import type { PageLayout } from '../domain/layout';
+import { navigationElements } from '../domain/navigation';
 import { useSession } from './session';
 import { useWorkspace } from './workspace';
 
@@ -58,13 +59,21 @@ export function EditModeProvider({ children }: { children: ReactNode }): ReactEl
   const [past, setPast] = useState<Snapshot[]>([]);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<unknown>();
+  // The sidebar as it was when edit mode began: saved again only if it changed.
+  const [navStart, setNavStart] = useState<readonly NavigationElement[]>();
 
-  const start = useCallback((t: EditTarget) => {
-    setTarget(t);
-    setCurrent(t.kind === 'layout' ? { layout: t.layout.elements, name: t.layout.name } : { nav: t.elements });
-    setPast([]);
-    setError(undefined);
-  }, []);
+  // Editing a page also opens the sidebar for editing, as one mode with one Save.
+  const start = useCallback(
+    (t: EditTarget) => {
+      const nav = t.kind === 'navigation' ? t.elements : navigationElements(meta);
+      setTarget(t);
+      setNavStart(nav);
+      setCurrent(t.kind === 'layout' ? { layout: t.layout.elements, name: t.layout.name, nav } : { nav });
+      setPast([]);
+      setError(undefined);
+    },
+    [meta],
+  );
   const push = useCallback(
     (next: Snapshot) => {
       setPast((p) => [...p, current].slice(-100));
@@ -84,20 +93,29 @@ export function EditModeProvider({ children }: { children: ReactNode }): ReactEl
     setSaving(true);
     setError(undefined);
     try {
+      let version = meta.version;
       if (target.kind === 'layout') {
         const l = target.layout;
-        const r = await api.command<{ version: number }>(ws, 'layouts.save', {
-          id: l.id,
-          expectedVersion: meta.version,
-          props: { name: current.name ?? l.name, template: l.template, elements: current.layout ?? l.elements },
-        });
-        // A generated layout becomes the object's own once it is saved.
-        if (l.generated) await api.command(ws, 'layouts.use', { object: target.object, layout: l.id, expectedVersion: r.version });
-      } else {
+        const layoutChanged = JSON.stringify(current.layout) !== JSON.stringify(l.elements) || (current.name ?? l.name) !== l.name;
+        if (layoutChanged) {
+          const r = await api.command<{ version: number }>(ws, 'layouts.save', {
+            id: l.id,
+            expectedVersion: version,
+            props: { name: current.name ?? l.name, template: l.template, elements: current.layout ?? l.elements },
+          });
+          version = r.version;
+          // A generated layout becomes the object's own once it is saved.
+          if (l.generated)
+            version = (
+              await api.command<{ version: number }>(ws, 'layouts.use', { object: target.object, layout: l.id, expectedVersion: version })
+            ).version;
+        }
+      }
+      if (current.nav !== undefined && JSON.stringify(current.nav) !== JSON.stringify(navStart)) {
         await api.command(ws, 'navigation.save', {
           id: 'navigation:workspace',
-          expectedVersion: meta.version,
-          props: { elements: current.nav ?? target.elements },
+          expectedVersion: version,
+          props: { elements: current.nav },
         });
       }
       await qc.invalidateQueries({ queryKey: [ws] });
@@ -109,7 +127,7 @@ export function EditModeProvider({ children }: { children: ReactNode }): ReactEl
     } finally {
       setSaving(false);
     }
-  }, [api, ws, meta.version, target, current, qc, cancel]);
+  }, [api, ws, meta.version, target, current, navStart, qc, cancel]);
 
   const value = useMemo<EditModeValue>(
     () => ({

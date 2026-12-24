@@ -46,7 +46,7 @@ function TaskDot(): ReactElement | null {
 export function useNavEntries(): NavEntry[] {
   const { meta } = useWorkspace();
   const edit = useEditMode();
-  const els = edit.target?.kind === 'navigation' ? (edit.navDraft ?? []) : navigationElements(meta);
+  const els = edit.navDraft ?? navigationElements(meta);
   return navigationTree(meta, els);
 }
 
@@ -66,7 +66,7 @@ function RailLink({ entry, base }: { entry: NavEntry; base: string }): ReactElem
               type="button"
               aria-label={entry.label}
               className={cn(
-                'grid size-10 place-items-center rounded-xl transition-colors',
+                'grid size-10 place-items-center rounded-[11px] transition-colors',
                 active ? 'bg-night-raised text-white' : 'text-night-muted hover:bg-night-raised hover:text-white',
               )}
             >
@@ -102,7 +102,7 @@ function RailLink({ entry, base }: { entry: NavEntry; base: string }): ReactElem
         base={base}
         label={entry.label}
         className={cn(
-          'relative grid size-10 place-items-center rounded-xl transition-colors',
+          'relative grid size-10 place-items-center rounded-[11px] transition-colors',
           here ? 'bg-brand text-brand-ink' : 'text-night-muted hover:bg-night-raised hover:text-white',
         )}
       >
@@ -394,7 +394,7 @@ export function NavEditor(): ReactElement {
     );
   };
   return (
-    <div className="flex h-full w-64 flex-col gap-3 overflow-y-auto bg-night px-2.5 py-3 text-sm text-night-ink">
+    <div className="flex h-full w-[232px] flex-col gap-1 overflow-y-auto bg-night px-3 py-3.5 text-night-ink/80">
       <p className="px-1.5 text-xs text-night-muted">Drag to reorder, or use each entry's menu. Hidden entries stay here, greyed.</p>
       {list(tree, 0)}
       {folders.map((f) =>
@@ -409,7 +409,7 @@ export function NavEditor(): ReactElement {
         <Button
           variant="outline"
           size="sm"
-          className="justify-start border-dashed border-night-raised bg-transparent text-night-ink hover:bg-night-raised hover:text-white"
+          className="h-[34px] justify-center rounded-[9px] border-dashed border-white/15 bg-transparent font-normal text-night-ink/80 hover:bg-night-raised hover:text-white"
           onClick={() => {
             set(addNav(els, { kind: 'folder', label: 'New folder' }, 'folder'));
           }}
@@ -420,7 +420,7 @@ export function NavEditor(): ReactElement {
         <Button
           variant="outline"
           size="sm"
-          className="justify-start border-dashed border-night-raised bg-transparent text-night-ink hover:bg-night-raised hover:text-white"
+          className="h-[34px] justify-center rounded-[9px] border-dashed border-white/15 bg-transparent font-normal text-night-ink/80 hover:bg-night-raised hover:text-white"
           onClick={() => {
             setLinking(true);
           }}
@@ -467,7 +467,7 @@ function AddViewOrScreen({
         <Button
           variant="outline"
           size="sm"
-          className="justify-start border-dashed border-night-raised bg-transparent text-night-ink hover:bg-night-raised hover:text-white"
+          className="h-[34px] justify-center rounded-[9px] border-dashed border-white/15 bg-transparent font-normal text-night-ink/80 hover:bg-night-raised hover:text-white"
         >
           <Plus aria-hidden />
           Add a view or screen

@@ -23,8 +23,8 @@ export const palette = {
     threadSoft: '#FEF6E0',
     settled: '#166534',
     settledSoft: '#E6F4EC',
-    attention: '#92400E',
-    attentionSoft: '#FEF3C7',
+    attention: '#7A5306',
+    attentionSoft: '#FEF6E0',
     refused: '#B91C1C',
     refusedSoft: '#FDECEC',
     brand: '#FBBF24',
@@ -34,6 +34,28 @@ export const palette = {
     nightRaised: '#2A3445',
     nightInk: '#E6E9EE',
     nightMuted: '#8A96A8',
+    info: '#1D4ED8',
+    infoSoft: '#E8EFFD',
+    neutralInk: '#444D5A',
+    neutralSoft: '#F1F3F5',
+    dotSettled: '#16A34A',
+    dotAttention: '#F59E0B',
+    dotRefused: '#DC2626',
+    dotInfo: '#2563EB',
+    dotNeutral: '#8A96A8',
+    tintBlue: '#DBE4F3',
+    tintBlueInk: '#2A4A85',
+    tintClay: '#F3E3D6',
+    tintClayInk: '#8A4A1C',
+    tintGreen: '#E2EFE0',
+    tintGreenInk: '#355E2C',
+    tintPurple: '#E6E0F3',
+    tintPurpleInk: '#4B3A85',
+    tintAmber: '#FEF0C3',
+    tintAmberInk: '#7A5306',
+    rowOpen: '#FFFBEF',
+    headBand: '#FAFBFC',
+    hairline: '#ECEEF1',
   },
   dark: {
     ground: '#0F141C',
@@ -63,6 +85,28 @@ export const palette = {
     nightRaised: '#1F2937',
     nightInk: '#E6E9EE',
     nightMuted: '#8A96A8',
+    info: '#93B4F8',
+    infoSoft: '#172440',
+    neutralInk: '#C4CAD3',
+    neutralSoft: '#253041',
+    dotSettled: '#4ADE80',
+    dotAttention: '#FBBF24',
+    dotRefused: '#F87171',
+    dotInfo: '#60A5FA',
+    dotNeutral: '#8A96A8',
+    tintBlue: '#1E2C45',
+    tintBlueInk: '#A9C0EC',
+    tintClay: '#3A2618',
+    tintClayInk: '#E9B48C',
+    tintGreen: '#1C3020',
+    tintGreenInk: '#A7D49B',
+    tintPurple: '#2B2340',
+    tintPurpleInk: '#C4B5F0',
+    tintAmber: '#3A2E0F',
+    tintAmberInk: '#FBD27A',
+    rowOpen: '#2A2410',
+    headBand: '#1A2230',
+    hairline: '#243042',
   },
 } as const;
 
@@ -75,7 +119,7 @@ export type ColorToken = keyof (typeof palette)['light'];
 export const type = {
   family: 'ui-sans-serif, system-ui, -apple-system, "Segoe UI Variable Text", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif',
   mono: 'ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, monospace',
-  size: { xs: '12px', sm: '13px', base: '14px', md: '15px', lg: '18px', xl: '22px', xxl: '28px' },
+  size: { xs: '13px', sm: '14px', base: '14px', md: '15px', lg: '20px', xl: '22px', xxl: '24px' },
   leading: { tight: '1.2', snug: '1.35', normal: '1.5' },
   weight: { regular: '400', medium: '500', strong: '600' },
 } as const;
@@ -96,7 +140,7 @@ export const space = {
 } as const;
 
 /** Rounded controls (8 px), softer cards (12 px); tables stay square. */
-export const radius = { control: '8px', overlay: '10px', sheet: '14px', none: '0' } as const;
+export const radius = { control: '9px', overlay: '10px', sheet: '16px', none: '0' } as const;
 
 /** Cards lift a hair; only overlays float. */
 export const shadow = {
@@ -138,5 +182,5 @@ export const SEMANTIC = {
   destructive: 'refused',
   border: 'rule',
   input: 'ruleStrong',
-  ring: 'thread',
+  ring: 'brand',
 } as const satisfies Record<string, ColorToken>;

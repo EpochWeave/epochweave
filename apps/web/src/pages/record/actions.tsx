@@ -10,7 +10,7 @@ import {
   useToast,
 } from '@ew/ui/components';
 import type { LayoutElement } from '@ew/shared/contracts';
-import { ArrowRight, LayoutTemplate, MoreHorizontal, Play, Share2, Trash2, Zap } from 'lucide-react';
+import { Flag, LayoutTemplate, MoreHorizontal, Play, Share2, Trash2 } from 'lucide-react';
 import type { ReactElement } from 'react';
 import { describeError } from '../../api/client';
 import { useWorkspace, useWrite } from '../../app/workspace';
@@ -104,9 +104,9 @@ export function RecordActions({
           }}
           disabled={!primary.allowed || move.isPending}
           title={why(primary)}
-          className="bg-brand font-semibold text-brand-ink hover:bg-brand/90 disabled:opacity-60"
+          className="border-brand bg-brand px-3 font-semibold text-brand-ink hover:bg-brand/90 disabled:opacity-60"
         >
-          <ArrowRight aria-hidden />
+          <Flag aria-hidden />
           {primary.label ?? primary.event}
         </Button>
       ) : null}
@@ -115,13 +115,14 @@ export function RecordActions({
           key={m.event}
           size={size}
           variant="outline"
+          className="px-3 font-medium"
           disabled={!m.allowed || move.isPending}
           title={why(m)}
           onClick={() => {
             doMove(m);
           }}
         >
-          <Zap aria-hidden />
+          <Flag aria-hidden />
           {m.label ?? m.event}
         </Button>
       ))}
@@ -161,7 +162,7 @@ export function RecordActions({
         </DropdownMenu>
       ) : null}
       {onShare !== undefined ? (
-        <Button size={size} variant="outline" onClick={onShare}>
+        <Button size={size} variant="outline" className="px-3 font-medium" onClick={onShare}>
           <Share2 aria-hidden />
           Share
         </Button>
@@ -169,7 +170,12 @@ export function RecordActions({
       {others.length > 1 || onEditLayout !== undefined || onDelete !== undefined ? (
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button size={size === 'sm' ? 'icon-sm' : 'icon'} variant="outline" aria-label="More actions">
+            <Button
+              size={size === 'sm' ? 'icon-sm' : 'icon'}
+              variant="outline"
+              aria-label="More actions"
+              className="w-[34px] text-ink-muted"
+            >
               <MoreHorizontal aria-hidden />
             </Button>
           </DropdownMenuTrigger>

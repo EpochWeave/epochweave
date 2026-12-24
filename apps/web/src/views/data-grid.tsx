@@ -22,7 +22,7 @@ import {
   cn,
   notify,
 } from '@ew/ui/components';
-import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, EyeOff, GripVertical, Pencil, Plus } from 'lucide-react';
+import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, EyeOff, GripVertical, Pencil } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactElement } from 'react';
 import { useNavigate } from 'react-router';
 import { describeError } from '../api/client';
@@ -167,7 +167,7 @@ function HeaderCell({
       aria-sort={sort === 'asc' ? 'ascending' : sort === 'desc' ? 'descending' : undefined}
       style={{ width, transform: CSS.Translate.toString(transform), transition, zIndex: isDragging ? 2 : undefined }}
       className={cn(
-        'group relative h-9 border-b bg-paper p-0 text-left text-xs font-medium text-muted-foreground pointer-coarse:h-11',
+        'group relative h-10 border-y border-hairline bg-head-band p-0 text-left text-xs font-medium text-ink-muted pointer-coarse:h-11',
         // The name column stays put when a narrow screen scrolls the others sideways.
         first && 'sticky left-10 z-20 shadow-[1px_0_0_var(--color-rule)]',
         isDragging && 'opacity-80',
@@ -365,7 +365,6 @@ export interface DataGridProps {
   readonly loading: boolean;
   readonly hasMore: boolean;
   readonly onLoadMore: () => void;
-  readonly onNew?: (() => void) | undefined;
   readonly relationTitle: (id: string) => string | undefined;
   /** Opening a record: the list's side panel. Without it the record's page opens. */
   readonly onOpen?: ((id: string) => void) | undefined;
@@ -375,7 +374,7 @@ export interface DataGridProps {
 
 /** Records as an editable grid: arrow keys move, Enter or typing edits, Escape cancels. */
 /** A cell that stays put while the row scrolls under it needs the row's own background. */
-const stuck = (picked: boolean): string => (picked ? 'bg-thread-soft' : 'bg-paper group-hover/row:bg-sunken');
+const stuck = (picked: boolean): string => (picked ? 'bg-row-open' : 'bg-paper group-hover/row:bg-sunken');
 
 export function DataGrid({
   object,
@@ -386,7 +385,6 @@ export function DataGrid({
   loading,
   hasMore,
   onLoadMore,
-  onNew,
   relationTitle,
   onOpen,
   openId,
@@ -542,9 +540,9 @@ export function DataGrid({
             aria-rowcount={total ?? rows.length}
             className="w-max min-w-full table-fixed border-collapse text-sm"
           >
-            <thead className="sticky top-0 z-10 bg-paper">
+            <thead className="sticky top-0 z-10 bg-head-band">
               <tr>
-                <th scope="col" className="sticky left-0 z-20 h-9 w-10 border-b bg-paper pl-5">
+                <th scope="col" className="sticky left-0 z-20 h-10 w-10 border-y border-hairline bg-head-band pl-6">
                   <Checkbox
                     aria-label="Select all"
                     checked={allSelected}
@@ -587,7 +585,7 @@ export function DataGrid({
                     );
                   })}
                 </SortableContext>
-                <th className="border-b bg-paper" aria-hidden />
+                <th className="border-y border-hairline bg-head-band" aria-hidden />
               </tr>
             </thead>
             {groups.map((g) => (
@@ -624,11 +622,17 @@ export function DataGrid({
                         key={r.id}
                         aria-selected={selected.has(r.id)}
                         className={cn(
-                          'group/row h-10 transition-colors hover:bg-sunken',
-                          (selected.has(r.id) || r.id === openId) && 'bg-thread-soft hover:bg-thread-soft',
+                          'group/row h-[45px] transition-colors hover:bg-sunken',
+                          (selected.has(r.id) || r.id === openId) && 'bg-row-open hover:bg-row-open',
                         )}
                       >
-                        <td className={cn('sticky left-0 z-[1] border-b pl-5', stuck(selected.has(r.id) || r.id === openId))}>
+                        <td
+                          className={cn(
+                            'sticky left-0 z-[1] border-b border-neutral-soft pl-6',
+                            stuck(selected.has(r.id) || r.id === openId),
+                            r.id === openId && 'shadow-[inset_3px_0_0_var(--color-dot-attention)]',
+                          )}
+                        >
                           <Checkbox
                             aria-label={`Select row ${String(rowIndex + 1)}`}
                             checked={selected.has(r.id)}
@@ -658,7 +662,7 @@ export function DataGrid({
                                 if (editable(col)) setEditing({ row: rowIndex, col });
                               }}
                               className={cn(
-                                'h-10 max-w-0 truncate border-b px-3 outline-none',
+                                'h-[45px] max-w-0 truncate border-b border-neutral-soft px-3 outline-none',
                                 col === 0 &&
                                   cn(
                                     'sticky left-10 z-[1] shadow-[1px_0_0_var(--color-rule)]',
@@ -685,7 +689,7 @@ export function DataGrid({
                                 <button
                                   type="button"
                                   tabIndex={-1}
-                                  className="max-w-full truncate font-medium hover:underline"
+                                  className="max-w-full truncate font-semibold hover:underline"
                                   onClick={(e) => {
                                     e.stopPropagation();
                                     if (onOpen) onOpen(r.id);
@@ -717,7 +721,7 @@ export function DataGrid({
                             </td>
                           );
                         })}
-                        <td className="border-b" aria-hidden />
+                        <td className="border-b border-neutral-soft" aria-hidden />
                       </tr>
                     ))}
               </tbody>
@@ -732,14 +736,12 @@ export function DataGrid({
           </div>
         ) : null}
       </div>
-      <div className="flex items-center gap-3 border-t px-5 py-2 text-sm text-muted-foreground">
-        {onNew ? (
-          <Button variant="ghost" size="sm" onClick={onNew}>
-            <Plus aria-hidden />
-            New
-          </Button>
-        ) : null}
-        <span aria-live="polite">{total === undefined ? '' : `${total.toLocaleString()} ${total === 1 ? 'record' : 'records'}`}</span>
+      <div className="flex items-center gap-3 px-7 py-3 text-xs text-ink-muted">
+        <span aria-live="polite">
+          {total === undefined
+            ? ''
+            : `${total.toLocaleString()} ${(total === 1 ? o?.props.labelSingular : o?.props.labelPlural)?.toLowerCase() ?? 'records'}`}
+        </span>
         {hasMore ? (
           <Button variant="outline" size="sm" className="ml-auto" disabled={loading} onClick={onLoadMore}>
             Show more

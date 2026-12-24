@@ -37,30 +37,29 @@ export function EditBar(): ReactElement | null {
   const users = t.kind === 'layout' ? t.layout.usedBy.map((k) => meta.object(k)).filter((o) => o !== undefined) : [];
   return (
     <>
-      <div
-        role="region"
-        aria-label="Edit mode"
-        className="flex flex-wrap items-center gap-x-3 gap-y-2 bg-night px-4 py-2 text-sm text-night-ink"
-      >
+      <div role="region" aria-label="Edit mode" className="flex flex-wrap items-center gap-x-3 gap-y-2 bg-night px-4 py-2 text-night-ink">
         <span className="flex items-center gap-2 font-semibold text-white">
           <span aria-hidden className="size-2 rounded-full bg-brand ring-3 ring-brand/25" />
           {t.kind === 'layout' ? 'Editing layout' : 'Editing the sidebar'}
         </span>
         {t.kind === 'layout' ? (
           <>
-            <RenameText
-              value={edit.name ?? t.layout.name}
-              label="the layout"
-              className="font-medium text-white hover:bg-night-raised"
-              onRename={edit.rename}
-            />
-            <span className="text-night-muted">
-              Saving changes it for every record of {pluralNames(users)}
-              <RecordCount objects={t.layout.usedBy} />
+            <span className="text-night-ink/80">Changes apply to every record that uses</span>
+            <span className="inline-flex h-[30px] items-center gap-1 rounded-lg border border-white/15 bg-night-raised pr-2.5 text-white">
+              <RenameText
+                value={edit.name ?? t.layout.name}
+                label="the layout"
+                className="font-normal text-white hover:bg-transparent"
+                onRename={edit.rename}
+              />
+              <span className="text-night-muted">
+                · {pluralNames(users)}
+                <RecordCount objects={t.layout.usedBy} />
+              </span>
             </span>
           </>
         ) : (
-          <span className="text-night-muted">Saving changes the sidebar for everyone in the workspace.</span>
+          <span className="text-night-ink/80">Saving changes the sidebar for everyone in the workspace.</span>
         )}
         <span className="flex-1" />
         {edit.error !== undefined ? (
@@ -75,7 +74,7 @@ export function EditBar(): ReactElement | null {
         <Button
           variant="ghost"
           size="sm"
-          className="text-night-ink hover:bg-night-raised hover:text-white"
+          className="h-[30px] rounded-lg font-normal text-night-ink/80 hover:bg-night-raised hover:text-white"
           disabled={!edit.canUndo}
           onClick={edit.undo}
         >
@@ -85,7 +84,7 @@ export function EditBar(): ReactElement | null {
         <Button
           variant="outline"
           size="sm"
-          className="border-night-raised bg-transparent text-white hover:bg-night-raised hover:text-white"
+          className="h-[30px] rounded-lg border-white/15 bg-transparent px-3 font-normal text-white hover:bg-night-raised hover:text-white"
           onClick={() => {
             if (edit.dirty) setConfirm(true);
             else edit.cancel();
@@ -95,7 +94,7 @@ export function EditBar(): ReactElement | null {
         </Button>
         <Button
           size="sm"
-          className="bg-brand font-semibold text-brand-ink hover:bg-brand/90"
+          className="h-[30px] rounded-lg bg-brand px-3.5 font-semibold text-brand-ink hover:bg-brand/90"
           disabled={edit.saving || !edit.dirty}
           onClick={() => void edit.save()}
         >

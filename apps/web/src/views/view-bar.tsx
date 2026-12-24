@@ -33,20 +33,7 @@ import {
   ToggleGroupItem,
   notify,
 } from '@ew/ui/components';
-import {
-  ArrowDown,
-  ArrowUp,
-  ArrowUpDown,
-  ChevronDown,
-  Columns3,
-  ListFilter,
-  MoreHorizontal,
-  Plus,
-  Search,
-  Settings2,
-  Table2,
-  X,
-} from 'lucide-react';
+import { ArrowDown, ArrowUp, ChevronDown, Plus, Search, X } from 'lucide-react';
 import { useState, type ReactElement } from 'react';
 import { describeError } from '../api/client';
 import { useRead, useWorkspace } from '../app/workspace';
@@ -120,9 +107,9 @@ function FilterChip({
         if (!o && !hasValue(filter)) onRemove();
       }}
     >
-      <div className="inline-flex h-8 items-center rounded-lg border bg-card text-sm">
+      <div className="inline-flex h-[34px] items-center rounded-[9px] bg-thread-soft pr-1.5 font-medium text-attention">
         <PopoverTrigger asChild>
-          <button type="button" className="h-full max-w-72 truncate px-2 hover:bg-muted">
+          <button type="button" className="h-full max-w-72 truncate rounded-l-[9px] pl-[11px] pr-1.5 hover:bg-brand-soft">
             {chipText(filter, field, choices)}
           </button>
         </PopoverTrigger>
@@ -236,9 +223,11 @@ export interface ViewBarProps {
   readonly onSearchChange: (s: string) => void;
 }
 
+/** The layout switch: a segmented control, the chosen one raised on white. */
+const SEGMENT =
+  'h-auto rounded-[7px] border-0 px-3 py-[5px] text-sm text-ink-muted hover:bg-transparent hover:text-ink data-[state=on]:bg-paper data-[state=on]:font-semibold data-[state=on]:text-ink data-[state=on]:shadow-[0_1px_2px_rgb(21_29_42/0.1)]';
+
 /** Choose a view, search, filter, sort, set columns, grouping and layout, and save it all. */
-/** The chosen layout reads clearly: dark, like the other chosen things on the page. */
-const ON = 'data-[state=on]:border-ink data-[state=on]:bg-ink data-[state=on]:text-paper';
 
 export function ViewBar({ object, views, search, onSearchChange }: ViewBarProps): ReactElement {
   const { meta } = useWorkspace();
@@ -283,8 +272,8 @@ export function ViewBar({ object, views, search, onSearchChange }: ViewBarProps)
   const viewMenu = (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="ghost" size="icon-sm" aria-label={`More about the view ${views.current.name}`} className="mb-1">
-          <MoreHorizontal aria-hidden />
+        <Button variant="ghost" size="icon-sm" aria-label="Add view" className="mb-1.5 text-ink-muted">
+          <Plus aria-hidden />
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="w-60">
@@ -385,34 +374,31 @@ export function ViewBar({ object, views, search, onSearchChange }: ViewBarProps)
         <ToggleGroup
           type="single"
           size="sm"
-          variant="outline"
           aria-label="Layout"
-          className="mb-1.5"
+          className="mb-2 gap-0 rounded-[9px] bg-ground p-[3px]"
           value={s.kind}
           onValueChange={(k) => {
             if (k === 'kanban') set({ kind: 'kanban', groupBy: s.groupBy ?? groupable[0]?.props.key });
             else if (k === 'table') set({ kind: 'table' });
           }}
         >
-          <ToggleGroupItem value="table" aria-label="Table" className={ON}>
-            <Table2 aria-hidden />
+          <ToggleGroupItem value="table" aria-label="Table" className={SEGMENT}>
             Table
           </ToggleGroupItem>
-          <ToggleGroupItem value="kanban" aria-label="Board" disabled={!kanbanable} className={ON}>
-            <Columns3 aria-hidden />
+          <ToggleGroupItem value="kanban" aria-label="Board" disabled={!kanbanable} className={SEGMENT}>
             Board
           </ToggleGroupItem>
         </ToggleGroup>
       </div>
 
       <div className="flex flex-wrap items-center gap-2 px-6 py-2.5">
-        <InputGroup className="h-8 w-64">
+        <InputGroup className="h-[34px] w-[260px] rounded-[9px]">
           <InputGroupAddon>
             <Search aria-hidden />
           </InputGroupAddon>
           <InputGroupInput
             aria-label="Search"
-            placeholder="Search"
+            placeholder={`Search ${meta.object(object)?.props.labelPlural.toLowerCase() ?? ''}`}
             value={search}
             onChange={(e) => {
               onSearchChange(e.target.value);
@@ -440,8 +426,11 @@ export function ViewBar({ object, views, search, onSearchChange }: ViewBarProps)
         ))}
         <Popover open={filterOpen} onOpenChange={setFilterOpen}>
           <PopoverTrigger asChild>
-            <Button variant="outline" size="sm" className="border-dashed text-ink-muted">
-              <ListFilter aria-hidden />
+            <Button
+              variant="outline"
+              className="h-[34px] rounded-[9px] border-dashed border-rule-strong px-[11px] font-normal text-ink-muted"
+            >
+              <Plus aria-hidden />
               Filter
             </Button>
           </PopoverTrigger>
@@ -460,7 +449,7 @@ export function ViewBar({ object, views, search, onSearchChange }: ViewBarProps)
         <span className="flex-1" />
 
         {s.sorts.map((x) => (
-          <div key={`sort:${x.field}`} className="inline-flex h-8 items-center rounded-lg border bg-card text-sm">
+          <div key={`sort:${x.field}`} className="inline-flex h-[34px] items-center rounded-[9px] bg-sunken text-ink-muted">
             <button
               type="button"
               className="inline-flex h-full items-center gap-1 px-2 hover:bg-muted"
@@ -488,8 +477,7 @@ export function ViewBar({ object, views, search, onSearchChange }: ViewBarProps)
         ))}
         <Popover open={sortOpen} onOpenChange={setSortOpen}>
           <PopoverTrigger asChild>
-            <Button variant="ghost" size="sm">
-              <ArrowUpDown aria-hidden />
+            <Button variant="ghost" className="h-[34px] rounded-[9px] px-[11px] font-normal text-ink-muted">
               Sort
             </Button>
           </PopoverTrigger>
@@ -526,9 +514,8 @@ export function ViewBar({ object, views, search, onSearchChange }: ViewBarProps)
 
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button variant="ghost" size="sm">
-              <Settings2 aria-hidden />
-              Display
+            <Button variant="ghost" className="h-[34px] rounded-[9px] px-[11px] font-normal text-ink-muted">
+              Columns
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-60">

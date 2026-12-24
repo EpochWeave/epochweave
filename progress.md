@@ -27,12 +27,19 @@ screens as metadata) and 0019 (calculated fields).
    blocks; saving changes every record using the layout) and for the sidebar (folders, links,
    hide, rename); the till screen; home as one ledger in sidebar order; new sign-in; a proper
    not-found and error page; touch and narrow-screen fixes.
-5. **Fixed on the way**: `asText` looped forever on numbers (any number shown as text crashed the
+5. **Matched to the design canvas** (owner's check): every screen the canvas covers was compared
+   with its board and brought to it: the type scale (13/14/15/20/24) on a 16px rem, soft status
+   pills with dots, avatar tints, amber focus, the segmented Table/Board switch, the list's tabs,
+   toolbar and 45px rows with the open row marked in amber, 520px drawers (preview with Edit and
+   Open full page, create with paired short fields and choice buttons), the record header and
+   two-column blocks, a left-aligned invoice document, the full-screen till with its night bar, and
+   one edit mode that edits the page layout and the sidebar together.
+6. **Fixed on the way**: `asText` looped forever on numbers (any number shown as text crashed the
    page); the rail lost its colours because the tooltip trigger joins class names; new layout and
    sidebar elements landed first instead of last when positions had gaps; a document wider than a
    320px screen; the board's move menu and the line edit button were invisible on touch screens.
-6. **Proof**: unit tests (web 46, layout/navigation domain 18, commands, pipeline checks, calculated
-   fields, showcase integration on real Postgres and OpenFGA); a Chrome walkthrough of 46 checks
+7. **Proof**: unit tests (web 46, layout/navigation domain 18, commands, pipeline checks, calculated
+   fields, showcase integration on real Postgres and OpenFGA); a Chrome walkthrough of 48 checks
    (views, filters, sort, board drag, create and preview drawers, inline edits, guards, lines and
    totals, conversation, layout edit/cancel/save shared by two objects, keyboard reordering, sidebar
    folders, a hand-made object's generated layout, a view-only member, the till, phone widths);

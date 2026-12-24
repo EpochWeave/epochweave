@@ -2,11 +2,14 @@ import { Button, InputGroup, InputGroupAddon, InputGroupInput, cn, useToast } fr
 import type { ScreenElement } from '@ew/shared/contracts';
 import { Minus, Plus, Search, ShoppingBasket } from 'lucide-react';
 import { useEffect, useId, useState, type ReactElement } from 'react';
-import { useParams } from 'react-router';
+import { useQuery } from '@tanstack/react-query';
+import { Link, useParams } from 'react-router';
 import { describeError } from '../api/client';
-import { IconByName } from '../app/icons';
+import { Mark } from '../app/mark';
+import { useSession } from '../app/session';
 import { ErrorNote } from '../app/ui';
 import { useRead, useWorkspace, useWrite } from '../app/workspace';
+import { initials } from '../domain/layout';
 import { asText, displayValue, type RecordJson } from '../domain/values';
 import { recordTitle } from './records';
 import { useTransitions } from './record/stage';
@@ -56,12 +59,18 @@ export function ScreenPage(): ReactElement {
   const blocks = [...s.props.elements].filter((e) => e.hidden !== true).sort((a, b) => (a.position ?? 0) - (b.position ?? 0));
   const basket = blocks.find((b) => b.kind === 'basket');
   return (
-    <div className="flex min-h-0 flex-1 flex-col bg-ground">
-      <header className="flex items-center gap-3 border-b border-rule bg-paper px-6 py-3">
-        <span aria-hidden className="grid size-9 place-items-center rounded-xl bg-night text-brand">
-          <IconByName name={s.props.icon} className="size-5" />
-        </span>
-        <h1 className="text-xl font-semibold tracking-tight text-ink">{s.props.name}</h1>
+    <div className="flex min-h-0 flex-1 flex-col bg-ground text-[15px]">
+      <header className="flex h-14 shrink-0 items-center gap-4 bg-night px-5 text-night-ink">
+        <Mark className="size-[26px]" label="" />
+        <h1 className="truncate font-semibold text-white">{s.props.name}</h1>
+        {s.definedBy.startsWith('module:') ? (
+          <span className="hidden truncate text-night-muted sm:inline">Screen from the {s.definedBy.slice('module:'.length)} module</span>
+        ) : null}
+        <span className="flex-1" />
+        <Person />
+        <Link to={`/w/${ws}`} className="shrink-0 font-semibold text-brand hover:underline">
+          Back to the app
+        </Link>
       </header>
       <div className="flex min-h-0 flex-1 flex-wrap gap-4 overflow-y-auto p-4 pb-24 lg:pb-4">
         {blocks.map((b) =>
@@ -73,6 +82,22 @@ export function ScreenPage(): ReactElement {
         )}
       </div>
     </div>
+  );
+}
+
+/** Who is at the till: initials and first name. */
+function Person(): ReactElement | null {
+  const { api } = useSession();
+  const me = useQuery({ queryKey: ['me'], queryFn: () => api.me() });
+  const name = me.data?.user.displayName;
+  if (name === undefined) return null;
+  return (
+    <span className="hidden items-center gap-2 sm:inline-flex">
+      <span aria-hidden className="grid size-7 place-items-center rounded-full bg-night-raised text-[11px] font-semibold text-night-ink">
+        {initials(name)}
+      </span>
+      {name.split(/\s+/)[0]}
+    </span>
   );
 }
 
@@ -107,7 +132,7 @@ function Tiles({
       className="flex min-w-0 flex-[999_1_32rem] flex-col gap-3"
     >
       <div className="flex flex-wrap items-center gap-2">
-        <InputGroup className="h-11 min-w-56 flex-1 bg-paper">
+        <InputGroup className="h-11 min-w-60 flex-1 rounded-xl bg-paper">
           <InputGroupAddon>
             <Search aria-hidden />
           </InputGroupAddon>
@@ -128,7 +153,7 @@ function Tiles({
                 size="lg"
                 variant={group === o.id ? 'default' : 'outline'}
                 aria-pressed={group === o.id}
-                className={cn('h-11 rounded-xl px-4', group !== o.id && 'bg-paper')}
+                className={cn('h-11 rounded-xl px-4 text-[15px] font-medium', group !== o.id && 'bg-paper')}
                 onClick={() => {
                   setGroup(o.id);
                 }}
@@ -140,7 +165,7 @@ function Tiles({
         ) : null}
       </div>
       {list.error ? <ErrorNote error={list.error} /> : null}
-      <ul className="grid grid-cols-[repeat(auto-fill,minmax(11rem,1fr))] gap-3">
+      <ul className="grid grid-cols-2 gap-3 md:grid-cols-3">
         {(list.data?.records ?? []).map((r) => (
           <li key={r.id}>
             <button
@@ -151,7 +176,7 @@ function Tiles({
                   if (problem !== undefined) toast({ tone: 'refused', message: problem });
                 });
               }}
-              className="flex h-full min-h-28 w-full flex-col justify-between gap-4 rounded-xl border border-rule bg-paper p-4 text-left transition-colors hover:border-ink/30 hover:shadow-sheet active:scale-[0.99] disabled:opacity-60"
+              className="flex h-full min-h-24 w-full flex-col justify-between gap-[22px] rounded-xl border border-rule bg-paper p-3.5 text-left transition-colors hover:border-ink/30 active:scale-[0.99] disabled:opacity-60"
             >
               <span className="font-semibold text-ink">{recordTitle(meta, r)}</span>
               {sub ? (
@@ -267,10 +292,10 @@ function Basket({
     <aside
       id={saleId}
       aria-label={element.label ?? o?.props.labelSingular}
-      className="flex min-h-[28rem] scroll-mt-3 flex-[1_1_22rem] flex-col gap-1 self-stretch rounded-2xl bg-paper p-5 shadow-sheet lg:max-w-md"
+      className="flex min-h-[28rem] scroll-mt-3 flex-[1_1_380px] flex-col gap-1.5 self-stretch rounded-2xl bg-paper p-5 lg:max-w-[440px]"
     >
       <div className="flex items-center gap-2 pb-2">
-        <h2 className="flex-1 text-lg font-semibold text-ink">{element.label ?? o?.props.labelSingular}</h2>
+        <h2 className="flex-1 text-[20px] font-semibold text-ink">{element.label ?? o?.props.labelSingular}</h2>
         {record.data !== undefined && titleOf(record.data) !== '' ? (
           <span className="text-sm text-ink-muted">{titleOf(record.data)}</span>
         ) : null}
@@ -285,16 +310,14 @@ function Basket({
           {rows.map((r) => {
             const name = titles(asText(r.values[lines?.item ?? ''])) ?? '…';
             return (
-              <li key={r.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1.5 border-b border-rule py-3">
-                <span className="min-w-0 text-ink">{name}</span>
-                <span className="ew-figures text-right font-medium text-ink">
-                  {amountField ? displayValue(amountField.props, r.values[amountField.props.key], { timeZone: settings.timeZone }) : ''}
-                </span>
+              <li key={r.id} className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-3 border-b border-hairline py-3">
+                <span className="min-w-0 truncate text-ink">{name}</span>
                 {lines?.quantity !== undefined ? (
-                  <span className="col-span-2 flex items-center gap-1.5">
+                  <span className="flex items-center gap-1.5">
                     <Button
                       variant="outline"
                       size="icon-sm"
+                      className="size-7 rounded-lg"
                       aria-label={`One less ${name}`}
                       onClick={() => {
                         step(r, -1);
@@ -302,10 +325,11 @@ function Basket({
                     >
                       <Minus aria-hidden />
                     </Button>
-                    <span className="ew-figures w-6 text-center">{asText(r.values[lines.quantity])}</span>
+                    <span className="ew-figures w-5 text-center">{asText(r.values[lines.quantity])}</span>
                     <Button
                       variant="outline"
                       size="icon-sm"
+                      className="size-7 rounded-lg"
                       aria-label={`One more ${name}`}
                       onClick={() => {
                         step(r, 1);
@@ -314,18 +338,23 @@ function Basket({
                       <Plus aria-hidden />
                     </Button>
                   </span>
-                ) : null}
+                ) : (
+                  <span />
+                )}
+                <span className="ew-figures min-w-[60px] text-right text-ink">
+                  {amountField ? displayValue(amountField.props, r.values[amountField.props.key], { timeZone: settings.timeZone }) : ''}
+                </span>
               </li>
             );
           })}
         </ul>
       )}
-      <div className="flex justify-between pt-3 text-sm text-ink-muted">
+      <div className="flex justify-between pt-3 text-ink-muted">
         <span>Items</span>
         <span className="ew-figures">{items}</span>
       </div>
       {totalField ? (
-        <p className="flex items-baseline justify-between pb-3 text-3xl font-semibold tracking-tight text-ink">
+        <p className="mb-3 mt-1.5 flex items-baseline justify-between text-[28px] font-semibold tracking-tight text-ink">
           <span>Total</span>
           <span className="ew-figures">{totalText}</span>
         </p>
@@ -355,7 +384,7 @@ function Basket({
       ) : (
         <div className="grid grid-cols-2 gap-2.5">
           {(element.events ?? []).map((e) => (
-            <Button key={e} disabled className="h-16 rounded-xl text-base">
+            <Button key={e} disabled className="h-[60px] rounded-xl text-[17px] font-semibold">
               {flow?.props.states[flow.props.initial]?.on?.[e]?.label ?? e}
             </Button>
           ))}
@@ -364,13 +393,13 @@ function Basket({
       {basketId !== undefined ? (
         <Button
           variant="outline"
-          className="mt-2 h-11 rounded-xl"
+          className="mt-1 h-11 rounded-xl text-[15px] font-normal"
           onClick={() => {
             onBasket(undefined);
             toast({ tone: 'neutral', message: 'Held: it stays open in the list' });
           }}
         >
-          Hold and start another
+          Hold sale
         </Button>
       ) : null}
       {rows.length > 0 ? (
@@ -415,7 +444,7 @@ function Moves({
           key={m.event}
           disabled={busy || !m.allowed}
           title={m.allowed ? undefined : m.reasons.join('; ')}
-          className={cn('h-16 rounded-xl text-base font-semibold', i === 0 && 'bg-brand text-brand-ink hover:bg-brand/90')}
+          className={cn('h-[60px] rounded-xl text-[17px] font-semibold', i === 0 && 'bg-brand text-brand-ink hover:bg-brand/90')}
           onClick={() => {
             onMove(m);
           }}

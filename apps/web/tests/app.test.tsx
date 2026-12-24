@@ -92,7 +92,7 @@ describe('web app', () => {
     });
     expect(within(grid).getByText(/KES\s?1,250,000\.50/)).toBeTruthy();
     expect(within(grid).getByText('Open')).toBeTruthy();
-    expect(await screen.findByText('1 record')).toBeTruthy();
+    expect(await screen.findByText('1 deal')).toBeTruthy();
   });
 
   it('filters from the view bar, prefills new records from the filter, and saves the view for you', async () => {

@@ -51,7 +51,14 @@ export function FormField({ label, hint, error, required, className, layout = 's
     >
       <FieldLabel htmlFor={id} className={layout === 'inline' ? 'font-normal text-muted-foreground' : undefined}>
         {label}
-        {required ? <span className="font-normal text-muted-foreground">(required)</span> : null}
+        {required ? (
+          <>
+            <span aria-hidden className="text-thread">
+              *
+            </span>
+            <span className="sr-only">(required)</span>
+          </>
+        ) : null}
       </FieldLabel>
       {children({
         id,

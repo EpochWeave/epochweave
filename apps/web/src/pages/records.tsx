@@ -1,4 +1,5 @@
 import {
+  ActionMenu,
   Button,
   Checkbox,
   Sheet,
@@ -11,14 +12,16 @@ import {
   useToast,
 } from '@ew/ui/components';
 import { useInfiniteQuery, useQueries } from '@tanstack/react-query';
-import { Plus, X } from 'lucide-react';
+import { MoreHorizontal, Plus } from 'lucide-react';
 import { useEffect, useMemo, useState, type ReactElement } from 'react';
-import { useParams, useSearchParams } from 'react-router';
+import { useNavigate, useParams, useSearchParams } from 'react-router';
 import { describeError } from '../api/client';
+import { useEditMode } from '../app/edit-mode';
 import { useSession } from '../app/session';
 import { ErrorNote, Loading } from '../app/ui';
 import { useRead, useWorkspace, useWrite } from '../app/workspace';
 import { flowStates, type FieldInfo, type WorkspaceMeta } from '../domain/metadata';
+import { navigationElements } from '../domain/navigation';
 import { asText, type RecordJson } from '../domain/values';
 import { DataGrid } from '../views/data-grid';
 import { Kanban } from '../views/kanban';
@@ -147,13 +150,12 @@ function ObjectRecords({ object }: { object: string }): ReactElement {
   };
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <header className="flex flex-wrap items-center gap-3 px-6 pb-2 pt-5">
-        <div className="min-w-0 flex-1">
-          <h1 className="truncate text-2xl font-semibold tracking-tight text-ink">{o?.props.labelPlural}</h1>
-          {o?.props.description !== undefined ? <p className="mt-0.5 truncate text-sm text-ink-muted">{o.props.description}</p> : null}
-        </div>
+      <header className="flex flex-wrap items-center gap-2.5 px-6 pb-2.5 pt-3.5">
+        <h1 className="min-w-0 flex-1 truncate text-xl font-semibold tracking-tight text-ink">{o?.props.labelPlural}</h1>
+        <ListActions object={object} />
         {canCreate ? (
           <Button
+            className="h-9 rounded-[9px] pl-3 pr-3.5 font-semibold"
             onClick={() => {
               setCreating(prefill());
             }}
@@ -200,13 +202,6 @@ function ObjectRecords({ object }: { object: string }): ReactElement {
             loading={list.isLoading || list.isFetchingNextPage}
             hasMore={list.hasNextPage}
             onLoadMore={() => void list.fetchNextPage()}
-            onNew={
-              canCreate
-                ? () => {
-                    setCreating(prefill());
-                  }
-                : undefined
-            }
             relationTitle={titles}
             onOpen={setPeek}
             openId={peek}
@@ -249,27 +244,134 @@ function ObjectRecords({ object }: { object: string }): ReactElement {
 }
 
 /** Drawers fill the height of the window from the right, like every Sheet. */
-const DRAWER = 'gap-0 p-0 data-[side=right]:w-full data-[side=right]:sm:max-w-[34rem]';
+const DRAWER = 'gap-0 p-0 data-[side=right]:w-full data-[side=right]:sm:max-w-[520px]';
 
 /** A record in the preview drawer: change it without losing your place; open its page for more. */
+/** The list's own menu: where its object is built, and the sidebar. */
+function ListActions({ object }: { object: string }): ReactElement | null {
+  const { id: ws, can, meta } = useWorkspace();
+  const navigate = useNavigate();
+  const edit = useEditMode();
+  const items = [
+    ...(can('manageMetadata') ? [{ label: 'Change fields and stages', onSelect: () => void navigate(`/w/${ws}/builder/${object}`) }] : []),
+    ...(can('manageViews')
+      ? [
+          {
+            label: 'Edit sidebar',
+            onSelect: () => {
+              edit.start({ kind: 'navigation', elements: navigationElements(meta) });
+            },
+          },
+        ]
+      : []),
+  ];
+  if (items.length === 0) return null;
+  return (
+    <ActionMenu
+      label="More actions"
+      align="end"
+      trigger={
+        <Button variant="outline" size="icon" aria-label="More actions" className="size-9 rounded-[9px] text-ink-muted">
+          <MoreHorizontal aria-hidden />
+        </Button>
+      }
+      items={items}
+    />
+  );
+}
+
 function RecordPeek({ object, id, onClose }: { object: string; id: string; onClose: () => void }): ReactElement {
   const record = useRead<RecordJson>('records.get', { object, id });
+  const [editing, setEditing] = useState(false);
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <SheetClose asChild>
-        <Button variant="ghost" size="icon-sm" aria-label="Close" className="absolute right-3 top-3 z-10">
-          <X aria-hidden />
-        </Button>
-      </SheetClose>
       {record.error ? (
         <div className="p-5">
           <ErrorNote error={record.error} />
         </div>
       ) : record.data ? (
-        <RecordFrame key={record.data.id} loaded={record.data} variant="drawer" onClose={onClose} />
+        editing ? (
+          <EditPanel
+            record={record.data}
+            onDone={() => {
+              setEditing(false);
+            }}
+          />
+        ) : (
+          <RecordFrame
+            key={record.data.id}
+            loaded={record.data}
+            variant="drawer"
+            onClose={onClose}
+            onEdit={() => {
+              setEditing(true);
+            }}
+          />
+        )
       ) : (
         <Loading />
       )}
+    </div>
+  );
+}
+
+/** A record's fields as a form in the drawer; only what changed is sent, at the version shown. */
+function EditPanel({ record, onDone }: { record: RecordJson; onDone: () => void }): ReactElement {
+  const { meta } = useWorkspace();
+  const o = meta.object(record.object);
+  const fields = meta.formFields(record.object);
+  const form = useRecordForm(fields, record.values);
+  const update = useWrite<{ object: string; id: string; version: number; values: Record<string, unknown> }, RecordJson>('records.update');
+  const toast = useToast();
+  const label = o?.props.labelSingular.toLowerCase() ?? 'record';
+  const save = (): void => {
+    const values = form.collect();
+    if (!values) return;
+    if (Object.keys(values).length === 0) {
+      onDone();
+      return;
+    }
+    update.mutate(
+      { object: record.object, id: record.id, version: record.version, values },
+      {
+        onSuccess: () => {
+          toast({ tone: 'settled', message: 'Changes saved' });
+          onDone();
+        },
+      },
+    );
+  };
+  return (
+    <div className="flex h-full min-h-0 flex-col">
+      <div className="flex items-start gap-2 border-b border-hairline px-6 pb-4 pt-5">
+        <div className="flex-1">
+          <h2 className="text-lg font-semibold tracking-tight">Edit {label}</h2>
+          <p className="mt-1 text-ink-muted">{recordTitle(meta, record)}</p>
+        </div>
+      </div>
+      <form
+        className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-6 py-[22px]"
+        onSubmit={(e) => {
+          e.preventDefault();
+          save();
+        }}
+      >
+        <RecordFields fields={fields} form={form} />
+        <button type="submit" hidden aria-hidden tabIndex={-1} />
+        {update.error ? (
+          <p role="alert" className="rounded-lg bg-refused-soft px-3 py-2 text-sm text-refused">
+            {describeError(update.error)}
+          </p>
+        ) : null}
+      </form>
+      <div className="flex justify-end gap-2 border-t border-hairline px-6 py-3.5">
+        <Button variant="outline" className="h-9 rounded-[9px] px-3.5" onClick={onDone}>
+          Cancel
+        </Button>
+        <Button className="h-9 rounded-[9px] px-4 font-semibold" disabled={update.isPending} onClick={save}>
+          {update.isPending ? 'Saving' : 'Save changes'}
+        </Button>
+      </div>
     </div>
   );
 }
@@ -323,13 +425,16 @@ function CreateSheet({
       }}
     >
       <SheetContent side="right" className={DRAWER}>
-        <SheetHeader className="border-b border-rule px-5 py-4">
-          <SheetTitle className="text-lg">New {label.toLowerCase()}</SheetTitle>
-          <SheetDescription>{first !== undefined ? `It starts as ${first}. ` : ''}</SheetDescription>
+        <SheetHeader className="gap-1 border-b border-hairline px-6 pb-4 pt-5">
+          <SheetTitle className="text-lg font-semibold tracking-tight">New {label.toLowerCase()}</SheetTitle>
+          <SheetDescription>
+            {first !== undefined ? `It starts as ${first}. ` : ''}
+            {fields.some((f) => f.props.required === true) ? 'Fields marked * are needed.' : ''}
+          </SheetDescription>
         </SheetHeader>
         <form
           id="create-record"
-          className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-5 py-5"
+          className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-6 py-[22px]"
           onSubmit={(e) => {
             e.preventDefault();
             save();
@@ -343,7 +448,7 @@ function CreateSheet({
             </p>
           ) : null}
         </form>
-        <SheetFooter className="flex-row items-center gap-2 border-t border-rule px-5 py-3">
+        <SheetFooter className="flex-row items-center gap-2 border-t border-hairline px-6 py-3.5">
           <label className="mr-auto flex items-center gap-2 text-sm text-ink-muted">
             <Checkbox
               checked={another}
@@ -354,9 +459,11 @@ function CreateSheet({
             Create another
           </label>
           <SheetClose asChild>
-            <Button variant="outline">Cancel</Button>
+            <Button variant="outline" className="h-9 rounded-[9px] px-3.5">
+              Cancel
+            </Button>
           </SheetClose>
-          <Button type="button" onClick={save} disabled={create.isPending}>
+          <Button type="button" className="h-9 rounded-[9px] px-4 font-semibold" onClick={save} disabled={create.isPending}>
             {create.isPending ? 'Creating' : `Create ${label.toLowerCase()}`}
           </Button>
         </SheetFooter>

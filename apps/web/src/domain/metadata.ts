@@ -310,16 +310,31 @@ export class WorkspaceMeta {
 
 /** How an option is marked: a tone, and a shape that says where a status stands in its flow. */
 export interface OptionMark {
-  readonly tone: 'neutral' | 'thread' | 'settled' | 'attention' | 'refused';
+  readonly tone: 'neutral' | 'thread' | 'settled' | 'attention' | 'refused' | 'info';
   readonly shape: 'ring' | 'dot' | 'square';
 }
 
-const TONE_NAMES = new Set<OptionMark['tone']>(['neutral', 'thread', 'settled', 'attention', 'refused']);
+/** Colour names metadata may use, and the tone each is shown in. */
+const TONES: Readonly<Record<string, OptionMark['tone']>> = {
+  neutral: 'neutral',
+  grey: 'neutral',
+  gray: 'neutral',
+  thread: 'attention',
+  attention: 'attention',
+  amber: 'attention',
+  yellow: 'attention',
+  orange: 'attention',
+  settled: 'settled',
+  green: 'settled',
+  refused: 'refused',
+  red: 'refused',
+  info: 'info',
+  blue: 'info',
+};
 
 /** The mark of an option from its metadata colour; unknown colours are neutral dots. */
 export function optionMark(color: string | undefined): OptionMark {
   if (color === 'initial') return { tone: 'neutral', shape: 'ring' };
   if (color === 'final') return { tone: 'neutral', shape: 'square' };
-  if (color !== undefined && TONE_NAMES.has(color as OptionMark['tone'])) return { tone: color as OptionMark['tone'], shape: 'dot' };
-  return { tone: 'neutral', shape: 'dot' };
+  return { tone: (color !== undefined ? TONES[color] : undefined) ?? 'neutral', shape: 'dot' };
 }

@@ -12,7 +12,7 @@ import {
   useCommandShortcut,
 } from '@ew/ui/components';
 import { useQuery } from '@tanstack/react-query';
-import { Menu as MenuIcon, Plus, Search, Settings, Shapes, Sparkles, ArrowRight, type LucideIcon } from 'lucide-react';
+import { Menu as MenuIcon, Search, Shapes, Sparkles, ArrowRight, type LucideIcon } from 'lucide-react';
 import { useCallback, useMemo, useState, type ReactElement } from 'react';
 import { Link, NavLink, Navigate, Outlet, useLocation, useNavigate, useParams } from 'react-router';
 import { useSession } from '../app/session';
@@ -76,11 +76,14 @@ export function WorkspaceShell(): ReactElement {
 }
 
 /** The workspace's tile, opening its menu: settings, the sidebar, the look, signing out. */
-function WorkspaceMenu({ name, onSignOut }: { name: string; onSignOut: () => void }): ReactElement {
+function WorkspaceMenu({ name, onSignOut, onFind }: { name: string; onSignOut: () => void; onFind: () => void }): ReactElement {
   const { id, can, meta } = useWorkspace();
   const edit = useEditMode();
   const navigate = useNavigate();
   const [theme, setTheme] = useState<Theme>(readTheme);
+  const { api } = useSession();
+  const me = useQuery({ queryKey: ['me'], queryFn: () => api.me() });
+  const person = me.data?.user.displayName ?? name;
   const pick = (t: Theme): void => {
     applyTheme(t);
     setTheme(t);
@@ -93,14 +96,16 @@ function WorkspaceMenu({ name, onSignOut }: { name: string; onSignOut: () => voi
         <button
           type="button"
           aria-label={`${name}: workspace menu`}
-          className="grid size-9 place-items-center rounded-full bg-night-raised text-xs font-semibold text-night-ink ring-brand/60 hover:ring-2"
+          className="grid size-8 place-items-center rounded-full bg-night-raised text-xs font-semibold text-night-ink ring-brand/60 hover:ring-2"
         >
-          {initials(name) || 'W'}
+          {initials(person) || 'W'}
         </button>
       }
       items={[
-        { label: name, disabled: true, onSelect: () => undefined },
-        { label: 'Settings', separated: true, onSelect: () => void navigate(`/w/${id}/settings`) },
+        { label: `${person}, ${name}`, disabled: true, onSelect: () => undefined },
+        { label: 'Find (Ctrl K)', separated: true, onSelect: onFind },
+        ...(can('manageMetadata') ? [{ label: 'Builder', onSelect: () => void navigate(`/w/${id}/builder`) }] : []),
+        { label: 'Settings', onSelect: () => void navigate(`/w/${id}/settings`) },
         ...(can('manageViews')
           ? [
               {
@@ -195,48 +200,29 @@ function FrameInside(): ReactElement {
   // The tooltip trigger joins class names, so the active look is worked out here, not by NavLink.
   const loc = useLocation();
   const at = (path: string): boolean => loc.pathname.startsWith(`${base}${path}`);
-  const railButton = 'grid size-10 place-items-center rounded-xl text-night-muted transition-colors hover:bg-night-raised hover:text-white';
+  const railButton =
+    'grid size-10 place-items-center rounded-[11px] text-night-muted transition-colors hover:bg-night-raised hover:text-white';
+  // A custom screen (a till) fills the window with its own bar; the app's frame steps aside.
+  if (loc.pathname.startsWith(`${base}/s/`))
+    return (
+      <div className="flex h-dvh flex-col bg-ground text-ink">
+        <Outlet />
+        <CommandMenu open={finding} onOpenChange={setFinding} commands={commands} />
+      </div>
+    );
   return (
     <div className="flex h-dvh flex-col bg-ground text-ink">
       <EditBar />
       <div className="flex min-h-0 flex-1">
-        {edit.target?.kind === 'navigation' ? (
+        {edit.target !== undefined ? (
           <aside className="hidden shrink-0 md:block">
             <NavEditor />
           </aside>
         ) : (
-          <aside className="hidden w-16 shrink-0 flex-col items-center gap-1 overflow-y-auto bg-night py-3 md:flex">
-            <NavLink to={base} aria-label={`${settings.name} home`} className="mb-3 grid size-10 place-items-center">
-              <Mark className="size-8" />
+          <aside className="hidden w-16 shrink-0 flex-col items-center gap-1.5 overflow-y-auto bg-night py-3.5 md:flex">
+            <NavLink to={base} aria-label={`${settings.name} home`} className="mb-4 grid size-10 place-items-center">
+              <Mark className="size-[30px]" />
             </NavLink>
-            <Hint content="Find (Ctrl K)" side="right">
-              <button
-                type="button"
-                aria-label="Find"
-                className={railButton}
-                onClick={() => {
-                  setFinding(true);
-                }}
-              >
-                <Search aria-hidden className="size-[1.15rem]" strokeWidth={1.8} />
-              </button>
-            </Hint>
-            {creatable.length > 0 ? (
-              <ActionMenu
-                label="Create"
-                align="start"
-                trigger={
-                  <button type="button" aria-label="Create" className={railButton}>
-                    <Plus aria-hidden className="size-[1.15rem]" strokeWidth={1.8} />
-                  </button>
-                }
-                items={creatable.map((o) => ({
-                  label: `New ${o.props.labelSingular.toLowerCase()}`,
-                  onSelect: () => void navigate(`${base}/o/${o.props.key}?new=1`),
-                }))}
-              />
-            ) : null}
-            <span aria-hidden className="my-1.5 h-px w-8 bg-night-raised" />
             <RailEntries base={base} />
             <span className="flex-1" />
             {can('manageMetadata') ? (
@@ -250,24 +236,20 @@ function FrameInside(): ReactElement {
                     <Sparkles aria-hidden className="size-[1.15rem]" strokeWidth={1.8} />
                   </Link>
                 </Hint>
-                <Hint content="Builder" side="right">
-                  <Link to={`${base}/builder`} aria-label="Builder" className={cn(railButton, at('/builder') && 'bg-brand text-brand-ink')}>
-                    <Shapes aria-hidden className="size-[1.15rem]" strokeWidth={1.8} />
-                  </Link>
-                </Hint>
               </>
             ) : null}
-            <Hint content="Settings" side="right">
-              <Link to={`${base}/settings`} aria-label="Settings" className={cn(railButton, at('/settings') && 'bg-brand text-brand-ink')}>
-                <Settings aria-hidden className="size-[1.15rem]" strokeWidth={1.8} />
-              </Link>
-            </Hint>
-            <div className="mt-2">
-              <WorkspaceMenu name={settings.name} onSignOut={signOut} />
+            <div className="mt-1.5">
+              <WorkspaceMenu
+                name={settings.name}
+                onSignOut={signOut}
+                onFind={() => {
+                  setFinding(true);
+                }}
+              />
             </div>
           </aside>
         )}
-        <div className="flex min-w-0 flex-1 flex-col overflow-hidden md:p-2 md:pl-2">
+        <div className="flex min-w-0 flex-1 flex-col overflow-hidden md:p-3">
           <div className="flex h-12 shrink-0 items-center gap-2 border-b border-rule bg-paper px-3 md:hidden">
             <Button
               variant="ghost"

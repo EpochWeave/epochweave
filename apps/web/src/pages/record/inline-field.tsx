@@ -105,12 +105,12 @@ export function InlineField({
   return (
     <div
       className={cn(
-        'grid items-start gap-x-3 rounded-lg',
-        compact === true ? 'grid-cols-[7rem_minmax(0,1fr)]' : 'grid-cols-[7.5rem_minmax(0,1fr)]',
-        editing ? 'bg-sunken px-2.5 py-2' : 'px-2.5 py-1.5',
+        'grid items-center gap-x-0 rounded-[9px] transition-colors',
+        compact === true ? 'grid-cols-[120px_minmax(0,1fr)]' : 'grid-cols-[116px_minmax(0,1fr)]',
+        editing ? 'bg-sunken px-2.5 py-1.5' : 'px-2.5 py-1.5 hover:bg-sunken',
       )}
     >
-      <label htmlFor={id} className="truncate pt-0.5 text-ink-muted">
+      <label htmlFor={id} className="truncate pr-2 text-ink-muted">
         {f.label}
         {f.required === true ? <span className="sr-only"> (required)</span> : null}
       </label>
@@ -166,7 +166,7 @@ export function InlineField({
           type="button"
           onClick={open}
           aria-label={`${f.label}: ${text || 'empty'}. Change it`}
-          className="group/field -mx-1.5 flex min-h-7 min-w-0 cursor-text items-center justify-between gap-2 rounded-md px-1.5 text-left text-ink hover:bg-sunken"
+          className="group/field flex min-h-[22px] min-w-0 cursor-text items-center justify-between gap-2 text-left text-ink pointer-coarse:min-h-9"
         >
           <span className="min-w-0 truncate">{shown}</span>
           <Pencil

@@ -164,6 +164,14 @@ describe('option marks', () => {
       lost: { tone: 'neutral', shape: 'square' },
     });
     expect(optionMark('chartreuse')).toEqual({ tone: 'neutral', shape: 'dot' });
+    // Plain colour names from modules get the design's tones.
+    expect(['green', 'amber', 'red', 'blue', 'grey'].map((c) => optionMark(c).tone)).toEqual([
+      'settled',
+      'attention',
+      'refused',
+      'info',
+      'neutral',
+    ]);
   });
 });
 
