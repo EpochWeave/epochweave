@@ -1,0 +1,133 @@
+{
+  "description": "Round a component once for the whole document, then apportion it to lines with ALLOCATE so the lines always add up.",
+  "inputs": {
+    "lines": {
+      "list": {
+        "record": {
+          "quantity": "number",
+          "unitPrice": "money"
+        }
+      }
+    },
+    "rate": "number"
+  },
+  "outputs": [
+    "lines",
+    "componentTotal",
+    "total"
+  ],
+  "elements": [
+    {
+      "kind": "value",
+      "name": "net",
+      "formula": "quantity * unitPrice",
+      "collection": "lines"
+    },
+    {
+      "kind": "value",
+      "name": "exactAmount",
+      "formula": "net * rate",
+      "collection": "lines"
+    },
+    {
+      "kind": "value",
+      "name": "componentTotal",
+      "formula": "ROUND(SUM(lines, x => x.exactAmount), 0.01, \"half-up\")"
+    },
+    {
+      "kind": "value",
+      "name": "shares",
+      "formula": "ALLOCATE(componentTotal, MAP(lines, x => AMOUNT(x.exactAmount)), 0.01)"
+    },
+    {
+      "kind": "value",
+      "name": "amount",
+      "formula": "AT(shares, POSITION())",
+      "collection": "lines"
+    },
+    {
+      "kind": "value",
+      "name": "total",
+      "formula": "SUM(lines, x => x.net) + componentTotal"
+    },
+    {
+      "kind": "check",
+      "name": "linesAddUp",
+      "formula": "SUM(lines, x => x.amount) = componentTotal"
+    },
+    {
+      "kind": "example",
+      "name": "169.83 cents rounds to 1.70, apportioned 0.57/0.57/0.56",
+      "input": {
+        "rate": "0.17",
+        "lines": [
+          {
+            "quantity": "1",
+            "unitPrice": {
+              "amount": "3.33",
+              "currency": "XTS"
+            }
+          },
+          {
+            "quantity": "1",
+            "unitPrice": {
+              "amount": "3.33",
+              "currency": "XTS"
+            }
+          },
+          {
+            "quantity": "1",
+            "unitPrice": {
+              "amount": "3.33",
+              "currency": "XTS"
+            }
+          }
+        ]
+      },
+      "expect": {
+        "componentTotal": {
+          "amount": "1.70",
+          "currency": "XTS"
+        },
+        "total": {
+          "amount": "11.69",
+          "currency": "XTS"
+        },
+        "lines": [
+          {
+            "amount": {
+              "amount": "0.57",
+              "currency": "XTS"
+            }
+          },
+          {
+            "amount": {
+              "amount": "0.57",
+              "currency": "XTS"
+            }
+          },
+          {
+            "amount": {
+              "amount": "0.56",
+              "currency": "XTS"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "kind": "example",
+      "name": "no lines",
+      "input": {
+        "rate": "0.17",
+        "lines": []
+      },
+      "expect": {
+        "componentTotal": {
+          "amount": "0",
+          "currency": null
+        }
+      }
+    }
+  ]
+}

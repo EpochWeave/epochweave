@@ -1,0 +1,124 @@
+{
+  "description": "Choosing a price is a policy, so it is a model: list priority with quantity breaks, or simply the cheapest valid price.",
+  "inputs": {
+    "date": "date",
+    "quantity": "number",
+    "customerList": "text",
+    "prices": {
+      "list": {
+        "record": {
+          "list": "text",
+          "minQuantity": "number",
+          "price": "money",
+          "validFrom": "date",
+          "validTo": "date"
+        }
+      }
+    }
+  },
+  "outputs": [
+    "byListPriority",
+    "cheapest"
+  ],
+  "elements": [
+    {
+      "kind": "value",
+      "name": "valid",
+      "formula": "FILTER(prices, p => (ISBLANK(p.validFrom) OR p.validFrom <= date) AND (ISBLANK(p.validTo) OR date <= p.validTo) AND p.minQuantity <= quantity)"
+    },
+    {
+      "kind": "value",
+      "name": "byListPriority",
+      "formula": "FIRST(MAP([customerList, \"retail\"], l => FIRST(SORT(FILTER(valid, p => p.list = l), p => p.minQuantity, \"desc\"))), x => NOT ISBLANK(x)).price"
+    },
+    {
+      "kind": "value",
+      "name": "cheapest",
+      "formula": "FIRST(SORT(valid, p => p.price)).price"
+    },
+    {
+      "kind": "example",
+      "name": "an expired customer list falls back to a quantity break",
+      "input": {
+        "date": "2026-06-01",
+        "quantity": "12",
+        "customerList": "acme",
+        "prices": [
+          {
+            "list": "acme",
+            "minQuantity": "0",
+            "price": {
+              "amount": "8.00",
+              "currency": "XTS"
+            },
+            "validTo": "2026-05-31"
+          },
+          {
+            "list": "retail",
+            "minQuantity": "0",
+            "price": {
+              "amount": "10.00",
+              "currency": "XTS"
+            }
+          },
+          {
+            "list": "retail",
+            "minQuantity": "10",
+            "price": {
+              "amount": "9.50",
+              "currency": "XTS"
+            }
+          }
+        ]
+      },
+      "expect": {
+        "byListPriority": {
+          "amount": "9.50",
+          "currency": "XTS"
+        },
+        "cheapest": {
+          "amount": "9.50",
+          "currency": "XTS"
+        }
+      }
+    },
+    {
+      "kind": "example",
+      "name": "a valid customer list wins even when it is not the cheapest",
+      "input": {
+        "date": "2026-06-01",
+        "quantity": "12",
+        "customerList": "acme",
+        "prices": [
+          {
+            "list": "acme",
+            "minQuantity": "0",
+            "price": {
+              "amount": "9.80",
+              "currency": "XTS"
+            },
+            "validFrom": "2026-01-01"
+          },
+          {
+            "list": "retail",
+            "minQuantity": "10",
+            "price": {
+              "amount": "9.50",
+              "currency": "XTS"
+            }
+          }
+        ]
+      },
+      "expect": {
+        "byListPriority": {
+          "amount": "9.80",
+          "currency": "XTS"
+        },
+        "cheapest": {
+          "amount": "9.50",
+          "currency": "XTS"
+        }
+      }
+    }
+  ]
+}

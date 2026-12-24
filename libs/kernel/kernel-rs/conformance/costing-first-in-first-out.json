@@ -1,0 +1,131 @@
+{
+  "description": "First-in-first-out costing written with REDUCE and CONSUME. The order lots are consumed in is data: sort the layers differently for last-in or first-expiry.",
+  "inputs": {
+    "movements": {
+      "list": {
+        "record": {
+          "kind": "text",
+          "quantity": "number",
+          "unitCost": "money"
+        }
+      }
+    }
+  },
+  "outputs": [
+    "issueCosts",
+    "remaining",
+    "remainingValue"
+  ],
+  "elements": [
+    {
+      "kind": "value",
+      "name": "ledger",
+      "formula": "REDUCE(movements, {layers: [], issues: []}, (acc, m) => IF(m.kind = \"in\", {layers: APPEND(acc.layers, {qty: m.quantity, cost: m.unitCost}), issues: acc.issues}, issueFrom(acc.layers, m.quantity, acc.issues)))"
+    },
+    {
+      "kind": "function",
+      "name": "issueFrom",
+      "parameters": [
+        {
+          "name": "layers",
+          "type": {
+            "list": {
+              "record": {
+                "qty": "number",
+                "cost": "money"
+              }
+            }
+          }
+        },
+        {
+          "name": "quantity",
+          "type": "number"
+        },
+        {
+          "name": "issues",
+          "type": {
+            "list": "money"
+          }
+        }
+      ],
+      "formula": "IF(SUM(CONSUME(layers, quantity, l => l.qty)) < quantity, ERROR(\"not enough stock to issue \" & quantity), {layers: FILTER(MAP(layers, (l, i) => {qty: l.qty - AT(CONSUME(layers, quantity, x => x.qty), i), cost: l.cost}), l => l.qty > 0), issues: APPEND(issues, SUM(MAP(layers, (l, i) => l.cost * AT(CONSUME(layers, quantity, x => x.qty), i))))})"
+    },
+    {
+      "kind": "value",
+      "name": "issueCosts",
+      "formula": "ledger.issues"
+    },
+    {
+      "kind": "value",
+      "name": "remaining",
+      "formula": "SUM(ledger.layers, l => l.qty)"
+    },
+    {
+      "kind": "value",
+      "name": "remainingValue",
+      "formula": "SUM(ledger.layers, l => l.cost * l.qty)"
+    },
+    {
+      "kind": "example",
+      "name": "an issue spans two layers",
+      "input": {
+        "movements": [
+          {
+            "kind": "in",
+            "quantity": "10",
+            "unitCost": {
+              "amount": "5.00",
+              "currency": "XTS"
+            }
+          },
+          {
+            "kind": "in",
+            "quantity": "10",
+            "unitCost": {
+              "amount": "6.00",
+              "currency": "XTS"
+            }
+          },
+          {
+            "kind": "out",
+            "quantity": "15"
+          }
+        ]
+      },
+      "expect": {
+        "issueCosts": [
+          {
+            "amount": "80.00",
+            "currency": "XTS"
+          }
+        ],
+        "remaining": "5",
+        "remainingValue": {
+          "amount": "30.00",
+          "currency": "XTS"
+        }
+      }
+    },
+    {
+      "kind": "example",
+      "name": "issuing without stock is refused",
+      "input": {
+        "movements": [
+          {
+            "kind": "in",
+            "quantity": "1",
+            "unitCost": {
+              "amount": "5.00",
+              "currency": "XTS"
+            }
+          },
+          {
+            "kind": "out",
+            "quantity": "2"
+          }
+        ]
+      },
+      "error": "not enough stock"
+    }
+  ]
+}

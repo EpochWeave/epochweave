@@ -1,0 +1,30 @@
+# PowerSync service for offline mobile (WP-25). Replicates from Postgres; writes go through apps/api.
+telemetry:
+  disable_telemetry_sharing: true
+
+replication:
+  connections:
+    - type: postgresql
+      uri: postgresql://powersync_role:powersync_dev@postgres:5432/epochweave
+      sslmode: disable
+
+storage:
+  type: postgresql
+  uri: postgresql://ew_owner:ew_owner_dev@postgres:5432/powersync_storage
+  sslmode: disable
+
+port: 8080
+
+sync_rules:
+  path: sync-rules.yaml
+
+client_auth:
+  # Dev only: api issues HS256 JWTs for devices. Production uses JWKS from api (/.well-known/jwks.json).
+  supabase: false
+  jwks:
+    keys:
+      - kty: oct
+        alg: HS256
+        kid: ew-dev
+        k: ZXctZGV2LXBvd2Vyc3luYy1zZWNyZXQtY2hhbmdlLW1lLTMyYnl0ZXM
+  audience: ["epochweave-powersync"]

@@ -1,0 +1,281 @@
+# Progress
+
+Last updated: 2026-12-23. Branch: `build/walking-skeleton`.
+Status of every package, with notes: [work-packages.json](work-packages.json).
+
+## Latest session (2026-12-20): the logic engine
+
+Owner direction: build the blocks that any business system is made from; no business method in
+code; no product modules in this repository (they are marketplace packages). ADR 0009 records it
+and supersedes ADRs 0005, 0006 and 0007.
+
+1. **Logic engine** (`libs/kernel`, WP-12). The old kernel's tax, pricing, costing and primitive
+   operations are deleted. The engine now evaluates calculation models: a typed formula language
+   with exact fractions, explicit rounding (7 modes), money with currency, decision tables (first,
+   collect, unary tests), dated parameters, functions, exceptions ("unless"), checks, examples,
+   a trace of every value, a step budget and batch evaluation. Only domain-free built-ins
+   (ALLOCATE, BANDS, SPLITBANDS, CONSUME, CLAMP, PRORATE, list functions, REDUCE, dates).
+   One WebAssembly build; the native addon is gone.
+2. **Proof.** `libs/kernel/kernel-rs/conformance/` reproduces every removed kernel operation as data
+   with the same numbers (document components inclusive and exclusive, components on earlier ones,
+   line and document rounding, price selection, FIFO and moving-average costing, bands, caps,
+   proration), plus language features and 18 rejected-model diagnostics. Property tests (2,000 cases
+   each) for exact arithmetic, rounding and allocation. Clippy clean.
+3. **Platform.** Component type `rule` (ZEN) replaced by `model`. Model elements merge layer by
+   layer by id, so an extension pack or tenant changes one value, adds an input or a dated
+   parameter version, or removes an element, without restating the model. `ctx.models` gives
+   modules the effective model in force. The ZEN runtime and `@gorules/zen-engine` are removed.
+4. **No product modules.** `payroll`, `payroll-ke` and `@ew/contracts/payroll` are removed. Two test
+   fixtures (`modules/fixture-calc`, `modules/fixture-calc-extension`) prove install -> layer ->
+   tenant patch -> evaluate, including dated parameters, exceptions, removal, broken-model
+   diagnostics and model checks.
+5. **Gates.** The purity check now fails if engine source names any business concept (tax, price,
+   payroll, stock, discount, invoice, ...). AGENTS.md, docs/architecture.md and work-packages.json
+   updated; product-module packages (WP-17 to WP-22, WP-29) are marked `marketplace`.
+
+Local note: the wasm32 Rust target cannot be downloaded in this environment, so local runs used
+the development host of the same core (`EW_ENGINE_DEV_CLI`). CI builds and tests the WebAssembly
+file. Confirm the CI run is green.
+
+## Session 2 (2026-12-20, afternoon): platform foundation
+
+Owner: "proceed with the rest; decisions yes". Recorded: ADR 0009 approved; exact big numbers;
+local wasm32 target still unavailable here (CI builds WebAssembly).
+
+| Package                         | Result                                                                                                                                                                                                                                   | Proof                                                              |
+| ------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------ |
+| Engine                          | Exact numbers of any size (limit ~1,200 digits, LIMIT error); licence gate covers Rust crates                                                                                                                                            | `kernel-rs`, `pnpm check:licenses`                                 |
+| WP-06 change pipeline           | Every metadata change checked against the whole workspace: schemas, layering, references, models (type check + all examples), module install/upgrade (three-way merge)/uninstall, data loss approval; versions, rollback; Postgres store | `platform-change-pipeline`, `runtime-module-host`                  |
+| WP-07 tenancy + data            | Forced row-level security, runtime role without BYPASSRLS, per-tenant schemas; storage planned from metadata; records with validation, optimistic locking, audit and outbox in one transaction                                           | `platform-tenancy`, `platform-data` (real Postgres)                |
+| WP-04 identity                  | Accounts, workspace owner on sign-up, Argon2id, hashed session and invitation tokens, roles with a guaranteed owner                                                                                                                      | `platform-identity`                                                |
+| WP-23 design system             | Tokens (light and dark, AA contrast tested), Radix components, ledger table, ⌘K command menu, status thread, exact-decimal formatting                                                                                                    | `ui-tokens`, `ui-components`                                       |
+| WP-24 web app                   | Metadata-driven screens: lists, forms, record pages with status threads, history, sharing, inbox, runs, layer-aware builder with roll back, settings, Ctrl+K                                                                             | `web`, `api` (end to end in Chrome)                                |
+| WP-24b views                    | Saved views (workspace and personal), filters, sorts, grouping, search, editable grid, kanban with flow-aware moves                                                                                                                      | `web`, `platform-data`, `api` (end to end in Chrome)               |
+| WP-26 AI composer               | Gateway (Anthropic or OpenAI-compatible, budget), interview, editable blueprint, matching, compile, in-memory scenario tests, apply                                                                                                      | `platform-ai-gateway`, `composer-*`, `runtime-flows`, `api`, `web` |
+| WP-10 events                    | Versioned contracts, outbox relay (SKIP LOCKED), exactly-once inbox, retries and dead letters                                                                                                                                            | `platform-events`                                                  |
+| WP-08 commands + API generation | Typed commands with permissions and agent scopes, parity test, MCP tools, OpenAPI, GraphQL SDL                                                                                                                                           | `platform-commands`, `platform-api-gen`                            |
+
+CI runs a Postgres service for the integration tests.
+
+## Session 3 (2026-12-22 to 23): API, worker, access control
+
+- Rules in blueprints (ADR 0016): conditions on a record's own fields, on save or before a move,
+  compiled by code into validation models and flow guards; editable in Build with AI (Rules under
+  each object); prompt 2026-12-23.4 writes them (with "when" for conditional rules). Generated tests pick values that pass simple rules.
+  End to end in the API test: the preview runs the rules, and the built system refuses signing
+  without a deposit and a zero rent with the rules' messages. Rules across records (overlaps,
+  credit limits, stock) need related records in validation models: next platform step.
+  Rules read linked records too ("Customer.Credit limit", "Matter.Status", one link deep): the
+  record rules runner gets them from the caller (LinkedRecords), the platform loads them with the
+  caller's read access, the scenario runner from its records, and the pipeline checks the linked
+  fields and types. Prompt 2026-12-23.5; the editor offers linked fields.
+  Rules count and add up other records (2026-12-24): blueprint conditions take count or sum with
+  filters (a value, a field of this record, this record); they compile to model inputs with an
+  `aggregates` spec; the repository computes count and sum (money keeps its currency, mixed
+  currencies fail), leaving the record being saved out; the scenario runner computes them from its
+  records; the editor builds them ("Number of other records…", "Sum over other records…").
+  Prompt 2026-12-24.1. The API test builds "One lease per unit" and sees it refuse a second lease.
+- Module event contracts (WP-16, ADR 0017, 2026-12-24): manifests declare published events as data
+  (name, version, typed payload) and the events they listen to; the platform registers a bus
+  contract for each; a module's own workflows publish with a `publishEvent` step (pipeline and
+  engine refuse it anywhere else); workspaces start workflows with a `moduleEvent` trigger and read
+  the payload as `event`. Fixture `fixture-events` (partner, no server code) proves it end to end
+  in `runtime-server` (module-events.test.ts).
+  Rules may read the record's own stage ("when Status is not Cancelled"). Targeted eval on six
+  booking and payment cases: all built, every scenario passed; the model wrote no-double-booking,
+  overlapping-dates (two filters), fully-paid and lines-before-issue rules on its own.
+  Full run on prompt 2026-12-24.1: 87% built (baseline 90%), 99.4% concepts, 98.8% tests; 78 of
+  100 blueprints used counts or sums. Fixes from its failures: a sum over no records counts as
+  nothing (passes "at most" and "equal 0", fails "at least"); an unticked box matches "is false";
+  filters take "one of" a list of stages. Prompt 2026-12-24.2.
+  Re-run of the 12 cases that failed: 10 now build. Left: comparing a date with a date-time
+  ("licence valid for the whole trip") is refused as different kinds of value; one scenario moved a
+  delivery before choosing its rider.
+  Full run on prompt 2026-12-24.2 (the new baseline): 90% built, 98.5% concepts, 100% flows, 98.8%
+  tests; 80 of 100 blueprints count or add up records. What still fails: rules two links deep
+  ("Loan.Member", "Contact.Company": four cases), date against date-time, a status field named in
+  Swahili ("Hali"), and the model's own scenario mistakes.
+  Evals have no schedule (a full run costs about US$16): fixes are checked on the cases they
+  concern (`[evals-only: …]`) or on the cases the baseline did not build (`[evals-failed]`).
+- Rules follow two links (2026-12-24): "Loan.Member" compares as a link, "Loan.Member.Suspended"
+  reads the second record. The platform loads it with the caller's read access, like the first;
+  the scenario runner from its records; the pipeline checks the nested input. Prompt 2026-12-24.3;
+  the editor offers two-link fields. The API test refuses a lease whose renter's guarantor is
+  blacklisted.
+- Dates against date-times in rules (2026-12-24): a date-time compared with a date is compared by
+  its calendar day in the workspace's time zone. The compiler adds a day input (`days` on the
+  model); the platform fills it from the workspace setting, the scenario runner from its time zone.
+  Prompt 2026-12-24.4.
+  Full eval run with rules: 90% built, 97.6% concepts, 100% flows, 98.9% tests (the new baseline).
+  Fixes it found: rule guards are on: manual (on: transition runs them on every move); the
+  scenario runner gives rules the linked record's id, not the scenario's name for it; links compare
+  with links (a reviewer who is not the preparer); samples take the currency a rule names.
+
+- First real eval runs (Claude Sonnet 5.5 on Microsoft Foundry, 3 cases): the setup works end to
+  end. Fixes from them: the Anthropic answer tool is offered (tool_choice auto) rather than forced,
+  which some models and platforms refuse; provider errors carry the provider's reason, and a 403
+  no longer says the key was refused; busy providers (429, 503, 529) are asked again up to 4 times,
+  as retry-after says or after 2, 4, 8, 16 s, within 90 s. Generated tests now create linked records
+  that need links of their own first (Lease -> Unit -> Property), which made valid designs fail;
+  cycles of required links are skipped; "An assignment". The eval report lists each failed test's
+  first failing step and whether our generator or the model wrote it. The Name field the compiler
+  adds for a title is optional (the model's scenarios never fill it), and scenario checks on a link
+  compare with the linked record's id ({ $ref }). After these, 3 of 3 cases: 99% of tests pass.
+- First full run (100 cases, Sonnet 5.5): 51% built, 99.1% of expected concepts and 98.6% of
+  status flows found, 97.3% of tests passed, about 1.1M tokens, 36 s per case. Every failure was in
+  a test the model wrote: date-times without a T (now read leniently: "2027-03-01 09:00", no zone =
+  UTC), rules a blueprint cannot express yet (limits, overlaps, payment before a move; the prompt,
+  version 2026-12-23.2, now puts order rules into stages and moves and names the rest as rules to
+  add later), and a few slips. Next composer feature: conditions on moves and saves in blueprints.
+- Second full run (prompt 2026-12-23.2): 87% built, 98.2% concepts, 100% flows, 100% tests; it is
+  the committed baseline. Not built: bare amounts in a field without a currency (now the blueprint's
+  one currency, else XTS), the status named by its flow ("Hatua za mkataba"; now accepted), and one
+  draft over 170 s. `[evals-only: id,id]` reruns named cases from a branch.
+
+- Access fix (owner approved; still needs review before main): `flush()` returned at once when
+  another process held the queue, so a person who signed up, accepted an invitation or had a role
+  changed at that moment could be refused until the worker's next run. New `AccessControl.settle()`
+  waits its turn (up to 5 s) and applies until every change queued before the call is in OpenFGA;
+  sign-up, invitations, role, member and agent changes use it. Tests hold the queue's lock and show
+  each path now works (they fail with the old behaviour). ADR 0010 updated.
+- Deadlock fixed in the same code (found by the eval harness hanging in CI): applying changes held
+  one owner-pool connection and asked the pool for another to count what was left. The owner pool
+  has 4 connections, so 4 callers at once (such as sign-ups during a worker run) waited on each
+  other for ever. The count now runs after the connection is given back; a test runs 16 callers
+  at once (it hangs with the old code).
+
+- WP-30: composer evals (`apps/composer-evals`). 100 business descriptions with the concepts and
+  status flows a good design must have; each runs on the real platform in its own workspace
+  (model set up as in Settings > AI, interview, draft, preview with pipeline checks and scenario
+  tests, build). Reports build rate, concept and flow coverage, scenario pass rate, size, tokens
+  and time; compares with a committed baseline and fails on regressions. Nightly workflow runs
+  once the repository has the model secret and variables. Checked through the CLI against a
+  local OpenAI-compatible stand-in; no real-model run yet (no key here).
+
+- Visual pass with the third-party taste-skill (installed for the agent only, not in this repo; its
+  scripts were reviewed first, and its font advice was not taken because SIL OFL is not on the
+  licence allowlist). The app now sits on a tinted ground with the work on a raised sheet (new
+  `ground` token, `shadow-sheet`, `radius-sheet`); the palette moved to indigo thread on cool
+  linen, with contrast tested on every ground. The rail has one-colour icons and a workspace tile;
+  page headers are compact with an icon and context; the record page has a side pane for stages and
+  history (stages, fields, history on phones); the start page offers "Describe your business" or
+  "Add an object yourself"; sign-in sits on a sheet. Options carry a mark from metadata colour: ring
+  where a flow starts, dot on the way, square where it ends; a named tone (settled, attention,
+  refused, thread) wins, so no business meaning is guessed. Kanban lanes and grid headers are tinted.
+  shadcn files untouched. Checked in Chrome at desktop, phone and dark.
+
+- WP-26: AI composer (ADR 0016). AI gateway per workspace (provider, model, key in a connection,
+  usage and monthly budget). Describe a system, answer a few questions, edit the blueprint the AI
+  writes, then preview: plain code compiles it, the pipeline checks it, and its scenarios plus
+  generated tests (required fields, every flow state reachable) run in memory on the proposed
+  metadata. Building is an AI change people apply. Checked end to end in Chrome through a local
+  OpenAI-compatible stand-in (10 of 10 tests, then the built objects worked).
+- shadcn styles need `shadcn/tailwind.css` (its variants over Radix's data-state); it was missing,
+  so switches and checkbox fills did not show their state. Imported in @ew/ui/tokens.
+- UI rebuilt on shadcn/ui (style radix-mira), installed with the shadcn CLI and never edited; our
+  tokens give it the EpochWeave look (AGENTS.md rule). Views spec written from the reference CRM's public
+  docs only: docs/specs/views.md.
+- WP-24b views: a view bar (view menu, search, filter and sort chips, options for layout,
+  grouping, fields and compact cards, Save, Save as new view, Reset), a grid you edit like a
+  spreadsheet (resize and reorder columns, header menus, grouping, selection with delete, counts)
+  and a kanban board (drag runs status transitions; a refused move bounces back with the reason).
+  Checked end to end in Chrome against the running API.
+- WP-24: the web app (`apps/web`, ADR 0015). Every screen comes from `metadata.resolved` and
+  `workspace.myAccess` (new commands); writes go through the same commands as every client.
+  The builder keeps changes to module components as workspace patches, so they can be undone and
+  survive upgrades. Checked end to end in Chrome against a running API (sign up, build an object,
+  create a record, move it through a flow, edit it, light, dark and phone widths).
+  React hooks lint rules now apply to UI code.
+- WP-23: design system (`@ew/ui/tokens`, `@ew/ui/components`). Paper, ink and rules with one
+  indigo accent, the thread; status flows are drawn as a thread with knots. System fonts with
+  tabular figures: SIL OFL fonts are not on the licence allowlist, so a bundled typeface needs an
+  exception approved by the owner.
+- `apps/api` (REST, GraphQL, MCP, OpenAPI over one command bus) and `apps/worker` (event relay,
+  permission flush). Storage changes run inside metadata apply.
+- WP-09: identity no longer knows role names; roles, grants, sharing and agents live in
+  `@ew/platform/authz` on OpenFGA v1.23.1 (bumped from 1.8.16 for idempotent writes).
+- The provenance allowlist is empty: the UUID helper was rewritten, not excused.
+- WP-32: connections. Protocols (http, smtp) in the platform; providers (SMS, WhatsApp, payments)
+  belong to marketplace modules that use connections through `ew_http`. New capability
+  `manageConnections`. The SDK now accepts manifests without fields that have defaults.
+- WP-14b: schedule and webhook triggers; workspace time zone setting; `@ew/platform/secrets`
+  (AES-256-GCM with key rotation) seals webhook secrets. Scheduled and webhook runs act as the
+  person who last saved the workflow. Module-event triggers wait for module event contracts (WP-16).
+- WP-15: sandboxed code. The Extism SDK does not cap a plugin's own memory; the host rewrites
+  the module's memory section instead. Plugin author guide: docs/extensions.md.
+- WP-14: workflows on Postgres instead of Restate (BSL licence, one service fewer; ADR 0012).
+  `@ew/runtime/server` is the composition shared by API and worker. Removed leftover
+  business-specific error codes from shared utils.
+- WP-13: status flows and record validation models (WP-11's write path). The engine reports every
+  failed check with `allChecks`; a bug where checks over a list no value used never ran is fixed.
+
+## Done
+
+| Area                                   | What works                                                                                                                                                                 | Proof                                                        |
+| -------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------ |
+| WP-01 scaffold                         | Monorepo, strict TS 6, boundary tags, generators, licence gate (npm and Rust), CI, boundary and provenance checks                                                          | `pnpm gates`, `pnpm check`                                   |
+| WP-02 infra                            | Postgres 17, Valkey, OpenFGA, Restate, ClickHouse, PowerSync                                                                                                               | `pnpm infra:up`                                              |
+| WP-04 identity (partial)               | See above; missing OIDC, password reset, MFA                                                                                                                               | `platform-identity`                                          |
+| WP-05 layering (partial)               | Layer resolution, ownership, element merge, three-way upgrade merge                                                                                                        | `platform-layering`                                          |
+| WP-06 change pipeline (partial)        | Apply plans and runs storage changes with metadata; missing sandbox copies                                                                                                 | `platform-change-pipeline`                                   |
+| WP-07 tenancy + data (partial)         | See above; missing restore, keyset paging for huge tables                                                                                                                  | `platform-tenancy`, `platform-data`                          |
+| WP-08 commands + API                   | REST, GraphQL, MCP and OpenAPI over one command bus (`apps/api`); event relay worker (`apps/worker`)                                                                       | `platform-commands`, `platform-api-gen`, `api`, `worker`     |
+| WP-09 access control                   | Roles as data (per-object read/create/update/delete, all or own), record sharing, agents limited to their person, OpenFGA via an outbox (ADR 0010)                         | `platform-authz` (real OpenFGA), `api`                       |
+| WP-13 status flows                     | Flows as data on status fields, guards and save/transition rules from validation models, role-limited transitions, `record.transitioned` events (ADR 0011)                 | `runtime-flows`, `api`                                       |
+| WP-14 workflows                        | Durable runs on Postgres: typed steps checked at save, record-event triggers (exactly once), approvals/forms/delays, replay-safe side effects, loop limit (ADR 0012)       | `runtime-workflows`, `runtime-server`                        |
+| WP-15 sandboxed code                   | Extism plugins at record.prepare/validate and workflow.step with capped memory, deadlines, scoped host functions; JavaScript code steps in QuickJS (ADR 0013)              | `runtime-wasm-host`, `runtime-server`, `module-fixture-wasm` |
+| WP-14b workflow triggers               | Schedules in the workspace time zone (fire once per due time, heal missed syncs), HMAC-signed webhooks with sealed secrets and delivery ids                                | `runtime-server`, `api`, `platform-secrets`                  |
+| WP-32 connections                      | Web API and SMTP connections with sealed write-only secrets, SSRF-proof outbound client, httpRequest/sendEmail steps with idempotency keys, ew_http for plugins (ADR 0014) | `platform-connections`, `runtime-server`                     |
+| WP-10 events                           | See above                                                                                                                                                                  | `platform-events`                                            |
+| WP-11 models in the platform (partial) | `model` components, element-level layering, `ctx.models`                                                                                                                   | `runtime-module-host`, `module-fixture-calc-extension`       |
+| WP-12 logic engine                     | Typed formula language, calculation models, exact numbers, trace, limits, WebAssembly                                                                                      | `kernel-rs`, `kernel-ts`, `pnpm check:kernel-purity`         |
+| WP-30 composer evals                   | 100 cases on the real platform, scores, reports, baseline comparison, nightly workflow (needs a model key)                                                                 | `composer-evals`                                             |
+| WP-16 module system (partial)          | Install planner, validation, tiers, dev registry, `@ew/sdk/testing`, registry adapter for the pipeline                                                                     | `runtime-module-host`, `sdk`                                 |
+
+## Owner decisions (2026-12-24)
+
+- Every ADR (0001 to 0017) and every package that was waiting for review is approved.
+- An outside security review comes before launch (WP-31).
+- Merges to `main` go through the owner's pull request (#1, `build/walking-skeleton`), with CI green.
+  Merge it with "Create a merge commit" so every commit, with its date, lands on `main`.
+- The eval model and key stay as the owner set them.
+- No legal review or study notes (WP-03 dropped): the reference CRM is named nowhere in the
+  repository; the provenance check reads its address from the repository variable
+  `PROVENANCE_REFERENCE_REPO`.
+- From here the agent makes every technical decision itself and records it here or in an ADR.
+
+## Next (in order)
+
+1. Composer follow-ups: scenario editing in the UI, workflows in
+   tests (needs sandbox workspaces, WP-06), AI chat and agents on the same gateway. Web app follow-ups: flow, workflow and model editors,
+   calendar view, OR filter groups, favourites, record page layouts, http-only cookie sessions
+   (ADR 0015).
+2. WP-16: persisted install history and archive on uninstall, signed registry packages (WP-27);
+   a workflow editor in the web app that offers module events.
+3. Access follow-ups: teams commands, field-level permissions, share cleanup when a person leaves,
+   refresh starter-role grants when capabilities are added.
+4. Rate limits backed by Valkey when the API runs in more than one process.
+
+## Open problems
+
+- Database pools now handle idle connections the server ends (a warning, not a crash; this was
+  the occasional "terminating connection" error in API tests). A test helper still leaves one
+  pool open when the test drops its database: find it (it shows as a DatabaseWarning).
+
+- Licence review: the PowerSync service (offline sync) is not under an allowlisted licence;
+  decide before WP-25 whether to keep it, license it, or replace it (Restate was replaced, ADR 0012).
+
+- Quantities have no units yet (money has currencies).
+- The dev registry loads module TypeScript through Vite or a TS loader; production needs a
+  bundle-sign-publish step (WP-16/WP-27).
+- PowerSync sync rules (`infra/powersync/sync-rules.yaml`) reference tables that WP-07 will create.
+- Existing Rust code was never formatted with one rustfmt config, so `cargo fmt --check` is not a
+  gate yet; format once in a commit without logic changes, then add it to CI.
+
+## Environment notes
+
+- Rust via rustup (stable) with the wasm32-unknown-unknown target. Without it, build the
+  development host: `node libs/kernel/kernel-rs/build.mjs --dev-cli` and set
+  `EW_ENGINE_DEV_CLI=libs/kernel/kernel-rs/pkg/ew-engine-dev`.
+- Docker runs the infra; ports 55432 (Postgres), 56379 (Valkey), 58080 (OpenFGA),
+  58070/59070 (Restate), 58123 (ClickHouse), 58090 (PowerSync).

@@ -1,0 +1,37 @@
+import { z } from 'zod';
+
+const schema = z.object({
+  DATABASE_OWNER_URL: z.url(),
+  DATABASE_APP_URL: z.url(),
+  LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
+  RELAY_IDLE_MS: z.coerce.number().int().min(10).max(60_000).default(500),
+  RELAY_RETRY_EVERY_MS: z.coerce.number().int().min(1000).max(3_600_000).default(30_000),
+  OPENFGA_URL: z.url(),
+  OPENFGA_STORE: z.string().min(1).max(64).default('epochweave'),
+  OPENFGA_TOKEN: z.string().min(1).optional(),
+  /** How often queued permission changes are applied to OpenFGA (the API also applies them at once). */
+  AUTHZ_FLUSH_EVERY_MS: z.coerce.number().int().min(100).max(600_000).default(5_000),
+  /** Directory of the development module registry (packages in production). */
+  MODULE_REGISTRY: z.string().min(1),
+  SECRETS_KEYS: z.string().min(1).optional(),
+  /** Development only: connections may reach private addresses and plain http. Refused in production. */
+  ALLOW_PRIVATE_NETWORKS: z.enum(['true', 'false']).default('false'),
+  NODE_ENV: z.string().default('development'),
+  /** How often due schedules fire. */
+  SCHEDULE_TICK_MS: z.coerce.number().int().min(1000).max(300_000).default(15_000),
+  /** How often workspaces whose triggers missed a metadata change are synced again. */
+  TRIGGER_HEAL_MS: z.coerce.number().int().min(10_000).max(3_600_000).default(300_000),
+  /** How often due workflow runs are picked up. */
+  WORKFLOW_TICK_MS: z.coerce.number().int().min(50).max(60_000).default(500),
+  RELAY_BATCH: z.coerce.number().int().min(1).max(10_000).default(100),
+});
+
+export type WorkerConfig = z.infer<typeof schema>;
+
+export function loadConfig(env: Record<string, string | undefined> = process.env): WorkerConfig {
+  const r = schema.safeParse(env);
+  if (!r.success) throw new Error(`Invalid configuration: ${r.error.issues.map((i) => `${i.path.join('.')} ${i.message}`).join('; ')}`);
+  if (r.data.ALLOW_PRIVATE_NETWORKS === 'true' && r.data.NODE_ENV === 'production')
+    throw new Error('ALLOW_PRIVATE_NETWORKS must not be set in production');
+  return r.data;
+}

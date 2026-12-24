@@ -1,0 +1,12 @@
+{
+  "name": "composer-blueprint",
+  "$schema": "../../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "libs/composer/blueprint/src",
+  "projectType": "library",
+  "tags": ["scope:composer", "type:lib"],
+  "targets": {
+    "typecheck": {},
+    "lint": {},
+    "test": {}
+  }
+}

@@ -1,0 +1,34 @@
+/**
+ * Public API of @ew/platform/commands: the typed command layer shared by UI, API, MCP and AI
+ * agents, with the same validation, access checks and audit for all of them.
+ */
+export { defineCommand } from './domain/command';
+export type { AnyCommand, CommandAccess, CommandContext, CommandDefinition, CommandRequirement } from './domain/command';
+export { CommandBus, CommandRegistry, parityIssues } from './application/command-bus';
+export type { CommandAudit } from './application/command-bus';
+export {
+  recordCommands,
+  metadataCommands,
+  roleCommands,
+  memberCommands,
+  agentCommands,
+  workflowCommands,
+  workspaceCommands,
+  connectionCommands,
+  viewCommands,
+  aiCommands,
+} from './application/platform-commands';
+export type {
+  RecordStore,
+  RecordRulesPort,
+  StatusMove,
+  MetadataPipeline,
+  RoleStore,
+  MemberDirectory,
+  AgentDirectory,
+  WorkflowsPort,
+  WorkspaceSettingsPort,
+  ConnectionsPort,
+  PersonalViewsPort,
+  AiSettingsPort,
+} from './application/platform-commands';

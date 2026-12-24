@@ -1,0 +1,42 @@
+{
+  "name": "kernel-rs",
+  "$schema": "../../../node_modules/nx/schemas/project-schema.json",
+  "projectType": "library",
+  "sourceRoot": "libs/kernel/kernel-rs",
+  "tags": ["scope:kernel", "type:lib", "lang:rust"],
+  "targets": {
+    "build": {
+      "executor": "nx:run-commands",
+      "cache": true,
+      "inputs": [
+        "{projectRoot}/core/**/*",
+        "{projectRoot}/wasm/**/*",
+        "{projectRoot}/Cargo.toml",
+        "{projectRoot}/Cargo.lock",
+        "{projectRoot}/build.mjs"
+      ],
+      "outputs": ["{projectRoot}/pkg"],
+      "options": {
+        "command": "node libs/kernel/kernel-rs/build.mjs"
+      }
+    },
+    "test": {
+      "executor": "nx:run-commands",
+      "cache": true,
+      "inputs": ["{projectRoot}/core/**/*", "{projectRoot}/conformance/**/*"],
+      "options": {
+        "command": "node tools/scripts/cargo.mjs test -p ew-kernel-core --quiet --cwd libs/kernel/kernel-rs"
+      }
+    },
+    "lint": {
+      "executor": "nx:run-commands",
+      "options": {
+        "commands": [
+          "node tools/scripts/check-kernel-purity.mjs",
+          "node tools/scripts/cargo.mjs clippy -p ew-kernel-core -p ew-kernel-wasm -p ew-engine-dev --all-targets --cwd libs/kernel/kernel-rs -- -D warnings"
+        ],
+        "parallel": false
+      }
+    }
+  }
+}

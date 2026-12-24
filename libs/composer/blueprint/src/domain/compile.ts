@@ -1,0 +1,373 @@
+import type { ComponentType, LayerEntry } from '@ew/shared/contracts';
+import type { Blueprint, BlueprintObject } from './blueprint';
+import { keyOf, sameName } from './keys';
+import { compileRules, type CompiledRule, type RuleField } from './rules';
+
+/** An object that already exists in the workspace, as the compiler needs to see it. */
+export interface ExistingObject {
+  readonly key: string;
+  readonly labelSingular: string;
+  readonly labelPlural: string;
+  readonly fields: readonly {
+    key: string;
+    label: string;
+    type: string;
+    options?: readonly { id: string; label: string }[];
+    currency?: string;
+    target?: string;
+  }[];
+  /** The status field of its flow, when it has one. */
+  readonly statusField?: string;
+  readonly flow?: {
+    readonly states: readonly { key: string; label: string }[];
+    readonly moves: readonly { event: string; label: string }[];
+  };
+}
+
+/** What to do with a blueprint object: make a new one, or add to one that exists. */
+export type Decision = { readonly action: 'create' } | { readonly action: 'reuse'; readonly object: string };
+
+/** How names in the blueprint map to keys, for compiling scenarios and showing the result. */
+export interface CompiledObject {
+  readonly name: string;
+  readonly key: string;
+  readonly reused: boolean;
+  readonly fields: readonly {
+    name: string;
+    key: string;
+    type: string;
+    required: boolean;
+    options: readonly { id: string; label: string }[];
+    currency?: string;
+    target?: string;
+  }[];
+  readonly statusField?: string;
+  /** The state new records start in (known for flows this blueprint defines). */
+  readonly start?: string;
+  readonly states: readonly { name: string; key: string }[];
+  readonly moves: readonly { name: string; event: string; from: string; to: string }[];
+  /** The object's rules, with field keys and move events (see rules.ts). */
+  readonly rules: readonly CompiledRule[];
+}
+
+export interface Compiled {
+  readonly title: string;
+  readonly ops: readonly { op: 'upsertEntry'; entry: LayerEntry }[];
+  readonly objects: readonly CompiledObject[];
+  /** What could not be compiled. The change set is incomplete while there are any. */
+  readonly problems: readonly string[];
+}
+
+const ns = 'custom';
+
+/**
+ * Compile a blueprint into a change set. Plain code, no model: the same blueprint and decisions
+ * always give the same change set. New objects go in the workspace's own namespace; reused objects
+ * get only the fields they lack.
+ */
+export function compileBlueprint(
+  bp: Blueprint,
+  existing: readonly ExistingObject[],
+  decisions: Readonly<Record<string, Decision>> = {},
+): Compiled {
+  const problems: string[] = [];
+  const ops: { op: 'upsertEntry'; entry: LayerEntry }[] = [];
+  const define = (id: string, type: ComponentType, props: Record<string, unknown>): void => {
+    ops.push({ op: 'upsertEntry', entry: { op: 'define', id, type, props } });
+  };
+  const takenObjects = new Set(existing.map((o) => o.key));
+
+  // Decide every object's key first, so relations can point at objects defined later.
+  const plan = bp.objects.map((o) => {
+    const d = decisions[o.name] ?? { action: 'create' };
+    if (d.action === 'reuse') {
+      const target = existing.find((e) => e.key === d.object);
+      if (target) return { o, key: target.key, reused: target };
+      problems.push(`${o.name}: the object to reuse (${d.object}) does not exist`);
+    }
+    let key = `${ns}.${keyOf(o.name) || 'object'}`;
+    for (let i = 2; takenObjects.has(key); i++) key = `${ns}.${(keyOf(o.name) || 'object').slice(0, 36)}${String(i)}`;
+    takenObjects.add(key);
+    return { o, key, reused: undefined as ExistingObject | undefined };
+  });
+
+  const objectKeyFor = (name: string): string | undefined =>
+    plan.find((p) => sameName(p.o.name, name) || sameName(p.o.plural, name))?.key ??
+    existing.find((e) => sameName(e.labelSingular, name) || sameName(e.labelPlural, name) || e.key === name)?.key;
+
+  // Rules may read fields of linked records, which may be compiled after them: a first pass (whose
+  // output is dropped) learns every object's field keys, the same ones the real pass gives them.
+  const known = new Map<string, readonly RuleField[]>();
+  // A record's stage is a field rules may read too ("Matter.Status is not Closed").
+  const status = (key: string | undefined, states: readonly { key: string; name: string }[]): RuleField[] =>
+    key === undefined ? [] : [{ name: 'Status', key, type: 'status', options: states.map((x) => ({ id: x.key, label: x.name })) }];
+  for (const e of existing)
+    known.set(e.key, [
+      ...e.fields
+        .filter((f) => f.type !== 'status')
+        .map((f) => ({
+          name: f.label,
+          key: f.key,
+          type: f.type,
+          options: f.options ?? [],
+          ...(f.currency ? { currency: f.currency } : {}),
+          ...(f.target ? { target: f.target } : {}),
+        })),
+      ...status(e.statusField, e.flow?.states.map((x) => ({ key: x.key, name: x.label })) ?? []),
+    ]);
+  for (const { o, key, reused } of plan) {
+    const first = compileObject(
+      o,
+      key,
+      reused,
+      objectKeyFor,
+      () => undefined,
+      [],
+      () => undefined,
+    );
+    known.set(key, [...first.fields, ...status(first.statusField, first.states)]);
+  }
+  const linkedFieldsOf = (target: string): readonly RuleField[] | undefined => known.get(target);
+  const objectNamed = (name: string): { key: string; fields: readonly RuleField[] } | undefined => {
+    const hit = plan.find((x) => sameName(x.o.name, name) || sameName(x.o.plural, name));
+    const key = hit?.key ?? existing.find((e) => sameName(e.labelSingular, name) || sameName(e.labelPlural, name) || e.key === name)?.key;
+    const fields = key !== undefined ? known.get(key) : undefined;
+    return key !== undefined && fields ? { key, fields } : undefined;
+  };
+
+  const objects: CompiledObject[] = [];
+  for (const { o, key, reused } of plan)
+    objects.push(compileObject(o, key, reused, objectKeyFor, define, problems, linkedFieldsOf, objectNamed));
+
+  const created = bp.objects.filter((o) => (decisions[o.name] ?? { action: 'create' }).action === 'create').map((o) => o.plural);
+  const added = objects.filter((o) => o.reused).map((o) => o.name);
+  const title = [created.length > 0 ? `Add ${list(created)}` : '', added.length > 0 ? `extend ${list(added)}` : '']
+    .filter(Boolean)
+    .join(', ');
+  return { title: title.charAt(0).toUpperCase() + title.slice(1) || 'Composer change', ops, objects, problems };
+}
+
+function list(names: readonly string[]): string {
+  return names.length <= 1 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} and ${names.at(-1) ?? ''}`;
+}
+
+function compileObject(
+  o: BlueprintObject,
+  key: string,
+  reused: ExistingObject | undefined,
+  objectKeyFor: (name: string) => string | undefined,
+  define: (id: string, type: ComponentType, props: Record<string, unknown>) => void,
+  problems: string[],
+  linkedFieldsOf: (target: string) => readonly RuleField[] | undefined,
+  objectNamed: (name: string) => { key: string; fields: readonly RuleField[] } | undefined = () => undefined,
+): CompiledObject {
+  const fields: {
+    name: string;
+    key: string;
+    type: string;
+    required: boolean;
+    options: { id: string; label: string }[];
+    currency?: string;
+    target?: string;
+  }[] = [];
+  const takenFields = new Set(reused?.fields.map((f) => f.key) ?? []);
+  // A reused object keeps its fields; blueprint fields with the same name are the same field.
+  for (const f of reused?.fields ?? []) {
+    fields.push({
+      name: f.label,
+      key: f.key,
+      type: f.type,
+      required: false,
+      options: [...(f.options ?? [])],
+      ...(f.currency ? { currency: f.currency } : {}),
+      ...(f.target ? { target: f.target } : {}),
+    });
+  }
+  const seen = new Set<string>();
+  for (const f of o.fields) {
+    const k = keyOf(f.name);
+    if (k === '') {
+      problems.push(`${o.name}: "${f.name}" is not a usable field name`);
+      continue;
+    }
+    if (seen.has(k)) {
+      problems.push(`${o.name}: there are two fields named "${f.name}"`);
+      continue;
+    }
+    seen.add(k);
+    if (reused?.fields.some((x) => sameName(x.label, f.name) || x.key === k)) continue;
+    let fieldKey = k;
+    for (let i = 2; takenFields.has(fieldKey) || fieldKey === 'status'; i++) fieldKey = `${k.slice(0, 37)}${String(i)}`;
+    takenFields.add(fieldKey);
+    const options = (f.options ?? []).map((label, i) => ({ id: keyOf(label) || `option${String(i + 1)}`, label }));
+    let target: string | undefined;
+    if (f.type === 'relation') {
+      target = f.linksTo !== undefined ? objectKeyFor(f.linksTo) : undefined;
+      if (!target) {
+        problems.push(
+          `${o.name}: "${f.name}" links to ${f.linksTo ? `"${f.linksTo}", which is not in the blueprint or the workspace` : 'nothing; say which object'}`,
+        );
+        continue;
+      }
+    }
+    if ((f.type === 'select' || f.type === 'multiSelect') && options.length === 0) problems.push(`${o.name}: "${f.name}" needs choices`);
+    fields.push({
+      name: f.name,
+      key: fieldKey,
+      type: f.type,
+      required: f.required === true,
+      options,
+      ...(f.currency ? { currency: f.currency } : {}),
+      ...(target ? { target } : {}),
+    });
+    define(`field:${key}.${fieldKey}`, 'field', {
+      object: key,
+      key: fieldKey,
+      type: f.type,
+      label: f.name,
+      ...(f.description ? { description: f.description } : {}),
+      ...(f.required === true ? { required: true } : {}),
+      ...(options.length > 0 ? { options } : {}),
+      ...(target ? { target } : {}),
+      ...(f.type === 'money' && f.currency ? { currency: f.currency } : {}),
+    });
+  }
+
+  // Every record needs a name: the first text field, or one added for it.
+  let titleField = fields.find((f) => f.type === 'text')?.key;
+  if (!reused && titleField === undefined) {
+    titleField = takenFields.has('name') ? 'recordName' : 'name';
+    // Added for a title only; the blueprint's scenarios do not know it, so it must not be required.
+    fields.unshift({ name: 'Name', key: titleField, type: 'text', required: false, options: [] });
+    define(`field:${key}.${titleField}`, 'field', { object: key, key: titleField, type: 'text', label: 'Name' });
+  }
+  if (!reused) {
+    define(`object:${key}`, 'object', {
+      key,
+      labelSingular: o.name,
+      labelPlural: o.plural,
+      ...(o.description ? { description: o.description } : {}),
+      ...(titleField ? { titleField } : {}),
+    });
+  }
+
+  // The status flow: a status field, the flow, and a board view by stage.
+  const states: { name: string; key: string }[] = [];
+  const moves: { name: string; event: string; from: string; to: string }[] = [];
+  let ruleSet: ReturnType<typeof compileRules> | undefined;
+  let statusField = reused?.statusField;
+  let startKey: string | undefined;
+  if (reused?.flow) {
+    states.push(...reused.flow.states.map((s) => ({ name: s.label, key: s.key })));
+    moves.push(...reused.flow.moves.map((m) => ({ name: m.label, event: m.event, from: '', to: '' })));
+  }
+  if (o.statusFlow && reused?.flow) {
+    problems.push(`${o.name}: it already has a status flow; the blueprint's flow was left out`);
+  } else if (o.statusFlow) {
+    const flow = o.statusFlow;
+    statusField = takenFields.has('status') ? 'stage' : 'status';
+    for (const s of flow.states) {
+      const k = keyOf(s.name, 60);
+      if (k === '' || states.some((x) => x.key === k)) problems.push(`${o.name}: state "${s.name}" is empty or named twice`);
+      else states.push({ name: s.name, key: k });
+    }
+    const stateKey = (name: string): string | undefined => states.find((s) => sameName(s.name, name))?.key;
+    const start = stateKey(flow.start);
+    startKey = start;
+    if (!start) problems.push(`${o.name}: the flow starts in "${flow.start}", which is not one of its states`);
+    const on: Record<string, Record<string, { target: string; label: string; guard?: string }>> = {};
+    for (const m of flow.moves) {
+      const from = stateKey(m.from);
+      const to = stateKey(m.to);
+      const event = keyOf(m.name, 60);
+      if (!from || !to) {
+        problems.push(`${o.name}: move "${m.name}" goes from "${m.from}" to "${m.to}", which are not both states`);
+        continue;
+      }
+      if (event === '') {
+        problems.push(`${o.name}: "${m.name}" is not a usable move name`);
+        continue;
+      }
+      on[from] = { ...on[from], [event]: { target: to, label: m.name } };
+      moves.push({ name: m.name, event, from, to });
+    }
+    // Rules may read the record's own stage too ("when Status is not Cancelled").
+    const ownStatus = statusField
+      ? [{ name: 'Status', key: statusField, type: 'status', options: states.map((x) => ({ id: x.key, label: x.name })) }]
+      : [];
+    ruleSet = compileRules(o.name, o.rules ?? [], [...fields, ...ownStatus], moves, problems, linkedFieldsOf, objectNamed);
+    for (const [event, model] of ruleSet.byMove) {
+      const m = moves.find((x) => x.event === event);
+      const move = m ? on[m.from]?.[event] : undefined;
+      if (m && move) {
+        const id = `model:${key}.${event}Rules`;
+        on[m.from] = { ...on[m.from], [event]: { ...move, guard: id } };
+        define(id, 'model', {
+          name: `Before ${m.name}`,
+          object: key,
+          purpose: 'validation',
+          on: 'manual',
+          elements: model.elements,
+          ...(model.aggregates ? { aggregates: model.aggregates } : {}),
+          ...(model.days ? { days: model.days } : {}),
+        });
+      }
+    }
+    const finals = new Set(flow.states.filter((s) => s.final === true).map((s) => keyOf(s.name, 60)));
+    if (start) {
+      const reached = new Set([start]);
+      for (let grew = true; grew;) {
+        grew = false;
+        for (const m of moves) if (reached.has(m.from) && !reached.has(m.to)) grew = reached.add(m.to).size > 0;
+      }
+      for (const st of states) if (!reached.has(st.key)) problems.push(`${o.name}: no moves lead to "${st.name}" from "${flow.start}"`);
+    }
+    for (const f of finals)
+      if (on[f]) problems.push(`${o.name}: final state "${states.find((s) => s.key === f)?.name ?? f}" has moves out of it`);
+    if (start) {
+      define(`field:${key}.${statusField}`, 'field', { object: key, key: statusField, type: 'status', label: 'Status' });
+      define(`flow:${key}.${keyOf(flow.name) || 'stages'}`, 'flow', {
+        object: key,
+        field: statusField,
+        name: flow.name,
+        initial: start,
+        states: Object.fromEntries(
+          states.map((s) => [
+            s.key,
+            { label: s.name, ...(finals.has(s.key) ? { type: 'final' } : {}), ...(on[s.key] ? { on: on[s.key] } : {}) },
+          ]),
+        ),
+      });
+      define(`view:${key}.board`, 'view', {
+        object: key,
+        name: `${o.plural} by status`,
+        kind: 'kanban',
+        groupBy: statusField,
+        elements: fields.slice(0, 5).map((f, i) => ({ id: f.key, field: f.key, position: i })),
+      });
+    }
+  }
+  // Rules of an object without its own flow here can only be checked on save.
+  ruleSet ??= compileRules(o.name, o.rules ?? [], fields, [], problems, linkedFieldsOf, objectNamed);
+  if (ruleSet.save)
+    define(`model:${key}.saveRules`, 'model', {
+      name: `${o.name} rules`,
+      object: key,
+      purpose: 'validation',
+      on: 'save',
+      elements: ruleSet.save.elements,
+      ...(ruleSet.save.aggregates ? { aggregates: ruleSet.save.aggregates } : {}),
+      ...(ruleSet.save.days ? { days: ruleSet.save.days } : {}),
+    });
+  return {
+    name: o.name,
+    key,
+    reused: reused !== undefined,
+    fields,
+    rules: ruleSet.compiled,
+    ...(statusField ? { statusField } : {}),
+    ...(startKey ? { start: startKey } : {}),
+    states,
+    moves,
+  };
+}

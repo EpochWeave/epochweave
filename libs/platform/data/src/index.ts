@@ -1,0 +1,18 @@
+/**
+ * Public API of @ew/platform/data: storage generated from metadata, and the record repository
+ * (validation, optimistic locking, audit trail and outbox in one transaction, tenant isolation).
+ */
+export { desiredTables, tableName, columnName, SYSTEM_COLUMNS, StorageError } from './domain/storage';
+export type { TableSpec, ColumnSpec } from './domain/storage';
+export { planDdl } from './domain/ddl';
+export type { DdlPlan, DdlStep, ActualTable, ActualColumn } from './domain/ddl';
+export { encodeValues, decodeValues, normalizeDecimal } from './domain/values';
+export type { FieldValue } from './domain/values';
+export { objectModels } from './domain/object-model';
+export type { ObjectModel } from './domain/object-model';
+export { readCatalog, syncSchema } from './infrastructure/schema-sync';
+export { metadataStorage } from './infrastructure/storage-sync';
+export { RecordRepository } from './infrastructure/record-repository';
+export type { RecordContext, RecordJson, ListQuery, FilterOp } from './infrastructure/record-repository';
+export { PersonalViews, PERSONAL_VIEWS_MIGRATIONS } from './infrastructure/personal-views';
+export type { PersonalView } from './infrastructure/personal-views';

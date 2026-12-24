@@ -1,0 +1,984 @@
+import { z } from 'zod';
+import { changeSetInputSchema, type LayerEntry } from '@ew/shared/contracts';
+import { aiSettingsSchema, type AiSettings } from '@ew/platform/ai-gateway';
+import { CAPABILITIES, OWNER_ROLE, roleInputSchema, roleKeySchema, type AccessControl, type RecordRef } from '@ew/platform/authz';
+import type { ChangePipeline } from '@ew/platform/change-pipeline';
+import type { ObjectModel, RecordJson, RecordRepository } from '@ew/platform/data';
+import type { IdentityService } from '@ew/platform/identity';
+import { DomainError } from '@ew/shared/utils';
+import { defineCommand, type AnyCommand, type CommandContext } from '../domain/command';
+
+const objectKey = z.string().regex(/^[a-z][a-z0-9]{0,19}\.[a-z][a-zA-Z0-9]{0,39}$/);
+const values = z.record(z.string(), z.unknown());
+const filter = z.object({
+  field: z.string(),
+  op: z.enum(['eq', 'neq', 'gt', 'gte', 'lt', 'lte', 'contains', 'notContains', 'in', 'notIn', 'isNull']),
+  value: z.unknown().optional(),
+});
+
+/** Record commands work on any metadata-defined object of the workspace. */
+export type RecordStore = Pick<RecordRepository, 'create' | 'update' | 'delete' | 'get' | 'list' | 'count' | 'history' | 'transition'>;
+
+/** A status move the rules decided on. */
+export interface StatusMove {
+  readonly field: string;
+  readonly event: string;
+  readonly from: string;
+  readonly to: string;
+}
+
+/**
+ * Record rules of the workspace: status flows and validation models (implemented by
+ * @ew/runtime/flows and wired by the app). Without it, records have no rules beyond field types.
+ */
+export interface RecordRulesPort {
+  prepareCreate(ctx: CommandContext, m: ObjectModel, values: Record<string, unknown>): Promise<Record<string, unknown>>;
+  /** Checks an update and returns the changes to save (extensions may add values). */
+  checkUpdate(ctx: CommandContext, m: ObjectModel, current: RecordJson, changes: Record<string, unknown>): Promise<Record<string, unknown>>;
+  options(ctx: CommandContext, m: ObjectModel, record: RecordJson): Promise<unknown[]>;
+  transition(ctx: CommandContext, m: ObjectModel, record: RecordJson, event: string, field?: string): Promise<StatusMove>;
+}
+export type MetadataPipeline = Pick<ChangePipeline, 'check' | 'apply' | 'history' | 'rollback' | 'resolved' | 'preview'>;
+export type RoleStore = Pick<AccessControl, 'roles' | 'defineRole' | 'removeRole' | 'settle'>;
+export type MemberDirectory = Pick<IdentityService, 'members' | 'invite' | 'setRole'>;
+export type AgentDirectory = Pick<IdentityService, 'createAgent' | 'agents' | 'revokeAgent'>;
+
+export function recordCommands(deps: {
+  repo: RecordStore;
+  models: (tenantId: string) => Promise<ReadonlyMap<string, ObjectModel>>;
+  rules?: RecordRulesPort;
+}): AnyCommand[] {
+  const model = async (ctx: CommandContext, object: string): Promise<ObjectModel> => {
+    const m = (await deps.models(ctx.tenantId)).get(object);
+    if (!m) throw new DomainError('NOT_FOUND', `This workspace has no object "${object}"`);
+    return m;
+  };
+  const rc = (ctx: CommandContext): { tenantId: string; actor: CommandContext['actor'] } => ({ tenantId: ctx.tenantId, actor: ctx.actor });
+  /** Load a record and check the action on it; unreadable records look missing. */
+  const load = async (ctx: CommandContext, m: ObjectModel, id: string, action: 'read' | 'update' | 'delete'): Promise<RecordJson> => {
+    const r = await deps.repo.get(rc(ctx), m, id);
+    if (!r) throw new DomainError('NOT_FOUND', `No ${m.object.key} record ${id}`);
+    await ctx.access.assertRecord(m.object.key, r, action);
+    return r;
+  };
+  const ref = (r: RecordJson): RecordRef => ({ id: r.id, createdBy: r.createdBy });
+  const target = z.discriminatedUnion('type', [
+    z.object({ type: z.literal('user'), id: z.uuid() }),
+    z.object({ type: z.literal('role'), key: roleKeySchema }),
+  ]);
+  return [
+    defineCommand({
+      name: 'records.create',
+      title: 'Create a record',
+      description: 'Create a record of an object with field values.',
+      requires: 'member',
+      readOnly: false,
+      surfaces: { ui: 'Object list > New', ai: true },
+      // An id chosen by the caller makes retries safe: the same id never creates twice.
+      input: z.object({ object: objectKey, values, id: z.uuid().optional() }),
+      handler: async (ctx, i) => {
+        const m = await model(ctx, i.object);
+        await ctx.access.assertCanCreate(i.object);
+        const values = deps.rules ? await deps.rules.prepareCreate(ctx, m, i.values) : i.values;
+        return deps.repo.create(rc(ctx), m, values, i.id !== undefined ? { id: i.id } : {});
+      },
+    }),
+    defineCommand({
+      name: 'records.update',
+      title: 'Update a record',
+      description: 'Change field values of a record; give the version you read.',
+      requires: 'member',
+      readOnly: false,
+      surfaces: { ui: 'Record > Edit', ai: true },
+      input: z.object({ object: objectKey, id: z.uuid(), version: z.number().int().min(1), values }),
+      handler: async (ctx, i) => {
+        const m = await model(ctx, i.object);
+        const current = await load(ctx, m, i.id, 'update');
+        const changes = deps.rules ? await deps.rules.checkUpdate(ctx, m, current, i.values) : i.values;
+        return deps.repo.update(rc(ctx), m, i.id, i.version, changes);
+      },
+    }),
+    defineCommand({
+      name: 'records.delete',
+      title: 'Delete a record',
+      description: 'Delete a record (kept in history); give the version you read.',
+      requires: 'member',
+      readOnly: false,
+      surfaces: { ui: 'Record > Delete', ai: true },
+      input: z.object({ object: objectKey, id: z.uuid(), version: z.number().int().min(1) }),
+      handler: async (ctx, i) => {
+        const m = await model(ctx, i.object);
+        await load(ctx, m, i.id, 'delete');
+        await deps.repo.delete(rc(ctx), m, i.id, i.version);
+        return { deleted: true };
+      },
+    }),
+    defineCommand({
+      name: 'records.get',
+      title: 'Open a record',
+      description: 'Read one record by id.',
+      requires: 'member',
+      readOnly: true,
+      surfaces: { ui: 'Record page', ai: true },
+      input: z.object({ object: objectKey, id: z.uuid() }),
+      handler: async (ctx, i) => load(ctx, await model(ctx, i.object), i.id, 'read'),
+    }),
+    defineCommand({
+      name: 'records.list',
+      title: 'List records',
+      description: 'List records of an object with filters, sorting and pages.',
+      requires: 'member',
+      readOnly: true,
+      surfaces: { ui: 'Object list', ai: true },
+      input: z.object({
+        object: objectKey,
+        filter: z.array(filter).max(20).optional(),
+        search: z.string().max(200).optional(),
+        sort: z
+          .array(z.object({ field: z.string(), direction: z.enum(['asc', 'desc']) }))
+          .max(5)
+          .optional(),
+        limit: z.number().int().min(1).max(500).optional(),
+        after: z.string().max(100).optional(),
+      }),
+      handler: async (ctx, i) => {
+        const { object, ...q } = i;
+        const m = await model(ctx, object);
+        const scope = await ctx.access.readScope(object);
+        return deps.repo.list(
+          rc(ctx),
+          m,
+          scope.all ? q : { ...q, restrict: { ...(scope.ownedBy !== undefined ? { ownedBy: scope.ownedBy } : {}), ids: scope.ids } },
+        );
+      },
+    }),
+    defineCommand({
+      name: 'records.count',
+      title: 'Count records',
+      description: 'How many records of an object match filters and search, in total and per value of a field.',
+      requires: 'member',
+      readOnly: true,
+      surfaces: { ui: 'Object list > Kanban column counts', ai: true },
+      input: z.object({
+        object: objectKey,
+        filter: z.array(filter).max(20).optional(),
+        search: z.string().max(200).optional(),
+        groupBy: z.string().max(64).optional(),
+      }),
+      handler: async (ctx, i) => {
+        const { object, ...q } = i;
+        const m = await model(ctx, object);
+        const scope = await ctx.access.readScope(object);
+        return deps.repo.count(
+          rc(ctx),
+          m,
+          scope.all ? q : { ...q, restrict: { ...(scope.ownedBy !== undefined ? { ownedBy: scope.ownedBy } : {}), ids: scope.ids } },
+        );
+      },
+    }),
+    defineCommand({
+      name: 'records.history',
+      title: 'Record history',
+      description: 'Who changed a record, when, and what changed.',
+      requires: 'member',
+      readOnly: true,
+      surfaces: { ui: 'Record > History', ai: true },
+      input: z.object({ object: objectKey, id: z.uuid() }),
+      handler: async (ctx, i) => {
+        const m = await model(ctx, i.object);
+        await load(ctx, m, i.id, 'read');
+        return deps.repo.history(rc(ctx), m, i.id);
+      },
+    }),
+    defineCommand({
+      name: 'records.transitions',
+      title: 'Possible status changes',
+      description: 'The transitions out of a record’s current status, and whether you may make each (with reasons).',
+      requires: 'member',
+      readOnly: true,
+      surfaces: { ui: 'Record > Status menu', ai: true },
+      input: z.object({ object: objectKey, id: z.uuid() }),
+      handler: async (ctx, i) => {
+        const m = await model(ctx, i.object);
+        const r = await load(ctx, m, i.id, 'read');
+        if (!deps.rules) return [];
+        // Without edit rights nothing is possible, whatever the flow says.
+        const editable = await ctx.access.canRecord(i.object, ref(r), 'update');
+        const options = (await deps.rules.options(ctx, m, r)) as { allowed: boolean; reasons: string[] }[];
+        return editable ? options : options.map((o) => ({ ...o, allowed: false, reasons: ['You may not edit this record'] }));
+      },
+    }),
+    defineCommand({
+      name: 'records.transition',
+      title: 'Change status',
+      description: 'Move a record along its status flow with an event (e.g. "submit"); give the version you read.',
+      requires: 'member',
+      readOnly: false,
+      surfaces: { ui: 'Record > Status menu', ai: true },
+      input: z.object({
+        object: objectKey,
+        id: z.uuid(),
+        version: z.number().int().min(1),
+        event: z.string().min(1).max(60),
+        field: z.string().max(64).optional(),
+      }),
+      handler: async (ctx, i) => {
+        if (!deps.rules) throw new DomainError('NOT_FOUND', `${i.object} has no status flow`);
+        const m = await model(ctx, i.object);
+        const r = await load(ctx, m, i.id, 'update');
+        if (r.version !== i.version)
+          throw new DomainError(
+            'VERSION_CONFLICT',
+            `${m.object.labelSingular} was changed by someone else (now version ${r.version}); reload and try again`,
+            { current: r.version },
+          );
+        const move = await deps.rules.transition(ctx, m, r, i.event, i.field);
+        return deps.repo.transition(rc(ctx), m, i.id, i.version, move);
+      },
+    }),
+    defineCommand({
+      name: 'records.share',
+      title: 'Share a record',
+      description: 'Let a person or everyone with a role view or edit one record. Needs edit rights on it.',
+      requires: 'member',
+      readOnly: false,
+      surfaces: { ui: 'Record > Share', ai: true },
+      input: z.object({ object: objectKey, id: z.uuid(), with: target, level: z.enum(['viewer', 'editor']) }),
+      handler: async (ctx, i) => {
+        const r = await load(ctx, await model(ctx, i.object), i.id, 'update');
+        await ctx.access.share(i.object, ref(r), i.with, i.level);
+        return { shared: true };
+      },
+    }),
+    defineCommand({
+      name: 'records.unshare',
+      title: 'Stop sharing a record',
+      description: 'Remove a person or role from a record they were shared with.',
+      requires: 'member',
+      readOnly: false,
+      surfaces: { ui: 'Record > Share', ai: true },
+      input: z.object({ object: objectKey, id: z.uuid(), with: target }),
+      handler: async (ctx, i) => {
+        const r = await load(ctx, await model(ctx, i.object), i.id, 'update');
+        await ctx.access.unshare(i.object, ref(r), i.with);
+        return { shared: false };
+      },
+    }),
+    defineCommand({
+      name: 'records.shares',
+      title: 'Who a record is shared with',
+      description: 'People and roles a record is shared with directly, and at which level.',
+      requires: 'member',
+      readOnly: true,
+      surfaces: { ui: 'Record > Share', ai: true },
+      input: z.object({ object: objectKey, id: z.uuid() }),
+      handler: async (ctx, i) => {
+        const r = await load(ctx, await model(ctx, i.object), i.id, 'read');
+        return ctx.access.shares(i.object, ref(r));
+      },
+    }),
+  ];
+}
+
+/** Metadata commands: every customization, by a person or the AI, goes through the change pipeline. */
+export function metadataCommands(deps: { pipeline: MetadataPipeline }): AnyCommand[] {
+  /** Components every member may see to use the workspace; models and workflows are builder material. */
+  const MEMBER_TYPES = new Set(['object', 'field', 'view', 'flow']);
+  return [
+    defineCommand({
+      name: 'metadata.resolved',
+      title: 'Workspace metadata',
+      description:
+        'The objects, fields, views and status flows of this workspace after layering, with the layer behind each property. People who manage metadata also get models, workflows and the workspace’s own layer.',
+      requires: 'member',
+      readOnly: true,
+      surfaces: { ui: 'Every page (what objects and fields exist)', ai: true },
+      input: z.object({}),
+      handler: async (ctx) => {
+        const r = await deps.pipeline.resolved(ctx.tenantId);
+        if (await ctx.access.can('manageMetadata')) return r;
+        return {
+          version: r.version,
+          modules: r.modules,
+          components: r.components.filter((c) => MEMBER_TYPES.has(c.type)),
+          tenantEntries: [],
+        };
+      },
+    }),
+    defineCommand({
+      name: 'workspace.myAccess',
+      title: 'What you may do',
+      description: 'Your workspace capabilities and the objects you may create records of, to show only actions you can take.',
+      requires: 'member',
+      readOnly: true,
+      surfaces: { ui: 'Every page (which actions to show)', ai: true },
+      input: z.object({}),
+      handler: async (ctx) => {
+        const r = await deps.pipeline.resolved(ctx.tenantId);
+        const capabilities: string[] = [];
+        for (const c of CAPABILITIES) if (await ctx.access.can(c)) capabilities.push(c);
+        const canCreate: string[] = [];
+        for (const c of r.components) {
+          const key = c.type === 'object' ? c.props['key'] : undefined;
+          if (typeof key === 'string' && (await ctx.access.canCreate(key))) canCreate.push(key);
+        }
+        return { capabilities, canCreate };
+      },
+    }),
+    defineCommand({
+      name: 'metadata.check',
+      title: 'Check a change',
+      description: 'Check a change set against the whole workspace without applying it.',
+      requires: 'manageMetadata',
+      readOnly: true,
+      surfaces: { ui: 'Builder > Review changes', ai: true },
+      input: z.object({ changeSet: changeSetInputSchema }),
+      handler: (ctx, i) => deps.pipeline.check(ctx.tenantId, i.changeSet),
+    }),
+    defineCommand({
+      name: 'metadata.apply',
+      title: 'Apply a change',
+      description: 'Apply a checked change set as the next metadata version.',
+      requires: 'manageMetadata',
+      readOnly: false,
+      surfaces: { ui: 'Builder > Apply', ai: true },
+      input: z.object({ changeSet: changeSetInputSchema, expectedVersion: z.number().int().min(0) }),
+      handler: (ctx, i) => deps.pipeline.apply(ctx.tenantId, i.changeSet, ctx.actor, i.expectedVersion),
+    }),
+    defineCommand({
+      name: 'metadata.history',
+      title: 'Change history',
+      description: 'Every applied metadata version with who made it.',
+      requires: 'member',
+      readOnly: true,
+      surfaces: { ui: 'Builder > History', ai: true },
+      input: z.object({}),
+      handler: (ctx) => deps.pipeline.history(ctx.tenantId),
+    }),
+    defineCommand({
+      name: 'metadata.rollback',
+      title: 'Roll back',
+      description: 'Restore an earlier metadata version as a new, fully checked version.',
+      requires: 'manageMetadata',
+      readOnly: false,
+      surfaces: { ui: 'Builder > History > Restore', ai: true },
+      input: z.object({ toVersion: z.number().int().min(1), expectedVersion: z.number().int().min(1) }),
+      handler: (ctx, i) => deps.pipeline.rollback(ctx.tenantId, i.toVersion, ctx.actor, i.expectedVersion),
+    }),
+  ];
+}
+
+/** Roles are workspace data: list them, define your own, remove unused ones. */
+export function roleCommands(deps: { roles: RoleStore }): AnyCommand[] {
+  return [
+    defineCommand({
+      name: 'roles.list',
+      title: 'Roles',
+      description: 'The roles of this workspace and what each grants.',
+      requires: 'member',
+      readOnly: true,
+      surfaces: { ui: 'Settings > Roles', ai: true },
+      input: z.object({}),
+      handler: (ctx) => deps.roles.roles(ctx.tenantId),
+    }),
+    defineCommand({
+      name: 'roles.define',
+      title: 'Define a role',
+      description:
+        'Create a role or change one (give the version you read). Grants say what holders may do per object or for all objects ("*").',
+      requires: 'manageRoles',
+      readOnly: false,
+      surfaces: { ui: 'Settings > Roles > Edit', ai: true },
+      input: z.object({ role: roleInputSchema, version: z.number().int().min(1).optional() }),
+      handler: async (ctx, i) => {
+        // Nobody hands out a workspace capability they do not hold themselves.
+        for (const c of i.role.grants.capabilities) {
+          if (!(await ctx.access.can(c))) throw new DomainError('FORBIDDEN', `You cannot grant ${c}: your own role does not have it`);
+        }
+        return deps.roles.defineRole(ctx.tenantId, i.role, i.version);
+      },
+    }),
+    defineCommand({
+      name: 'roles.remove',
+      title: 'Remove a role',
+      description: 'Remove a role that nobody holds. Built-in roles stay.',
+      requires: 'manageRoles',
+      readOnly: false,
+      surfaces: { ui: 'Settings > Roles > Remove', ai: true },
+      input: z.object({ key: roleKeySchema }),
+      handler: async (ctx, i) => {
+        await deps.roles.removeRole(ctx.tenantId, i.key);
+        return { removed: true };
+      },
+    }),
+  ];
+}
+
+/** Members and invitations. Only owners give or take the owner role. */
+export function memberCommands(deps: { members: MemberDirectory; roles: RoleStore }): AnyCommand[] {
+  const assertOwnerRules = async (ctx: CommandContext, roles: readonly (string | undefined)[]): Promise<void> => {
+    if (roles.includes(OWNER_ROLE) && !(await ctx.access.holdsRole(OWNER_ROLE)))
+      throw new DomainError('FORBIDDEN', 'Only an owner can give or take the owner role');
+  };
+  const actorUser = (ctx: CommandContext): string => {
+    if (ctx.actor.type === 'user') return ctx.actor.id;
+    if (ctx.actor.type === 'agent') return ctx.actor.onBehalfOf;
+    throw new DomainError('FORBIDDEN', 'Only people and their agents manage members');
+  };
+  const change = async (ctx: CommandContext, userId: string, to: string | undefined): Promise<void> => {
+    const current = (await deps.members.members(ctx.tenantId)).find((m) => m.user.id === userId);
+    if (!current) throw new DomainError('NOT_FOUND', 'That person is not a member of this workspace');
+    await assertOwnerRules(ctx, [current.role, to]);
+    await deps.members.setRole(ctx.tenantId, userId, to);
+    await deps.roles.settle();
+  };
+  return [
+    defineCommand({
+      name: 'members.list',
+      title: 'Members',
+      description: 'People in this workspace and their roles.',
+      requires: 'member',
+      readOnly: true,
+      surfaces: { ui: 'Settings > Members', ai: true },
+      input: z.object({}),
+      handler: (ctx) => deps.members.members(ctx.tenantId),
+    }),
+    defineCommand({
+      name: 'members.invite',
+      title: 'Invite someone',
+      description: 'Invite a person by email with a role. Returns the invitation token once, for the link.',
+      requires: 'manageMembers',
+      readOnly: false,
+      surfaces: { ui: 'Settings > Members > Invite', ai: true },
+      input: z.object({ email: z.string().max(320), role: roleKeySchema }),
+      handler: async (ctx, i) => {
+        await assertOwnerRules(ctx, [i.role]);
+        return deps.members.invite(ctx.tenantId, actorUser(ctx), i.email, i.role);
+      },
+    }),
+    defineCommand({
+      name: 'members.setRole',
+      title: 'Change a role',
+      description: "Change a member's role.",
+      requires: 'manageMembers',
+      readOnly: false,
+      surfaces: { ui: 'Settings > Members > Role', ai: true },
+      input: z.object({ userId: z.uuid(), role: roleKeySchema }),
+      handler: async (ctx, i) => {
+        await change(ctx, i.userId, i.role);
+        return { role: i.role };
+      },
+    }),
+    defineCommand({
+      name: 'members.remove',
+      title: 'Remove a member',
+      description: 'Remove a person from this workspace. A workspace always keeps an owner.',
+      requires: 'manageMembers',
+      readOnly: false,
+      surfaces: { ui: 'Settings > Members > Remove', ai: true },
+      input: z.object({ userId: z.uuid() }),
+      handler: async (ctx, i) => {
+        await change(ctx, i.userId, undefined);
+        return { removed: true };
+      },
+    }),
+  ];
+}
+
+/**
+ * Agents: credentials people create for AI clients (MCP) and automations. An agent acts for the
+ * person who made it, with its own role, and is allowed only what both are allowed.
+ */
+export function agentCommands(deps: { agents: AgentDirectory; roles: RoleStore }): AnyCommand[] {
+  const person = (ctx: CommandContext): string => {
+    if (ctx.actor.type !== 'user') throw new DomainError('FORBIDDEN', 'Only people create and manage agents');
+    return ctx.actor.id;
+  };
+  return [
+    defineCommand({
+      name: 'agents.create',
+      title: 'Create an agent',
+      description: 'Create an agent that acts for you with a role. Returns its token once.',
+      requires: 'member',
+      readOnly: false,
+      surfaces: { ui: 'Settings > Agents > New', ai: true },
+      input: z.object({ name: z.string().max(80), role: roleKeySchema, expiresAt: z.iso.datetime().optional() }),
+      handler: async (ctx, i) => {
+        const r = await deps.agents.createAgent({
+          tenantId: ctx.tenantId,
+          userId: person(ctx),
+          name: i.name,
+          role: i.role,
+          ...(i.expiresAt ? { expiresAt: i.expiresAt } : {}),
+        });
+        await deps.roles.settle();
+        return r;
+      },
+    }),
+    defineCommand({
+      name: 'agents.list',
+      title: 'Agents',
+      description: 'Your agents; everyone’s if you manage members.',
+      requires: 'member',
+      readOnly: true,
+      surfaces: { ui: 'Settings > Agents', ai: true },
+      input: z.object({}),
+      handler: async (ctx) => deps.agents.agents(ctx.tenantId, (await ctx.access.can('manageMembers')) ? undefined : person(ctx)),
+    }),
+    defineCommand({
+      name: 'agents.revoke',
+      title: 'Revoke an agent',
+      description: 'Stop an agent at once. You can revoke your own; members managers can revoke any.',
+      requires: 'member',
+      readOnly: false,
+      surfaces: { ui: 'Settings > Agents > Revoke', ai: true },
+      input: z.object({ agentId: z.uuid() }),
+      handler: async (ctx, i) => {
+        const me = person(ctx);
+        const mine = (await deps.agents.agents(ctx.tenantId, me)).some((a) => a.id === i.agentId);
+        if (!mine && !(await ctx.access.can('manageMembers'))) throw new DomainError('NOT_FOUND', 'No such agent');
+        await deps.agents.revokeAgent(ctx.tenantId, i.agentId);
+        await deps.roles.settle();
+        return { revoked: true };
+      },
+    }),
+  ];
+}
+
+/** What the workflow commands need from the workflow runtime (implemented by @ew/runtime/workflows). */
+export interface WorkflowsPort {
+  startManually(ctx: CommandContext, workflow: string, recordId?: string): Promise<string>;
+  tasks(ctx: CommandContext): Promise<unknown[]>;
+  answer(
+    ctx: CommandContext,
+    taskId: string,
+    answer: { decision?: 'approved' | 'rejected'; comment?: string; values?: Record<string, unknown> },
+  ): Promise<unknown>;
+  runs(
+    tenantId: string,
+    filter: { workflow?: string; status?: 'running' | 'waiting' | 'completed' | 'failed' | 'cancelled'; limit?: number },
+  ): Promise<{ actor: CommandContext['actor'] }[]>;
+  run(tenantId: string, runId: string): Promise<{ actor: CommandContext['actor'] }>;
+  cancel(tenantId: string, runId: string): Promise<void>;
+  webhookSecret(tenantId: string, workflow: string): Promise<{ path: string; secret: string; rotatedAt: string }>;
+  rotateWebhookSecret(tenantId: string, workflow: string): Promise<{ path: string; secret: string; rotatedAt: string }>;
+}
+
+/**
+ * Workflows: start one by hand, see runs, answer approvals and forms, cancel. People see the runs
+ * they caused; those who manage metadata see all.
+ */
+export function workflowCommands(deps: { workflows: WorkflowsPort }): AnyCommand[] {
+  const person = (a: CommandContext['actor']): string | undefined =>
+    a.type === 'user' ? a.id : a.type === 'agent' ? a.onBehalfOf : undefined;
+  const mine = (ctx: CommandContext, r: { actor: CommandContext['actor'] }): boolean =>
+    person(r.actor) !== undefined && person(r.actor) === person(ctx.actor);
+  const seeAll = (ctx: CommandContext): Promise<boolean> => ctx.access.can('manageMetadata');
+  return [
+    defineCommand({
+      name: 'workflows.start',
+      title: 'Run a workflow',
+      description: 'Start a workflow that is run by hand, on a record when it needs one. It acts as you.',
+      requires: 'member',
+      readOnly: false,
+      surfaces: { ui: 'Record > Run workflow', ai: true },
+      input: z.object({ workflow: z.string().regex(/^workflow:[a-zA-Z0-9._-]{3,160}$/), recordId: z.uuid().optional() }),
+      handler: async (ctx, i) => ({ runId: await deps.workflows.startManually(ctx, i.workflow, i.recordId) }),
+    }),
+    defineCommand({
+      name: 'workflows.runs',
+      title: 'Workflow runs',
+      description: 'Recent runs: yours, or everyone’s if you manage metadata.',
+      requires: 'member',
+      readOnly: true,
+      surfaces: { ui: 'Automations > Runs', ai: true },
+      input: z.object({
+        workflow: z.string().max(200).optional(),
+        status: z.enum(['running', 'waiting', 'completed', 'failed', 'cancelled']).optional(),
+        limit: z.number().int().min(1).max(500).optional(),
+      }),
+      handler: async (ctx, i) => {
+        const runs = await deps.workflows.runs(ctx.tenantId, i);
+        return (await seeAll(ctx)) ? runs : runs.filter((r) => mine(ctx, r));
+      },
+    }),
+    defineCommand({
+      name: 'workflows.run',
+      title: 'Workflow run',
+      description: 'One run: each step it took, what it gave, and what it waits for.',
+      requires: 'member',
+      readOnly: true,
+      surfaces: { ui: 'Automations > Runs > Run', ai: true },
+      input: z.object({ runId: z.uuid() }),
+      handler: async (ctx, i) => {
+        const r = await deps.workflows.run(ctx.tenantId, i.runId);
+        if (!mine(ctx, r) && !(await seeAll(ctx))) throw new DomainError('NOT_FOUND', `No run ${i.runId}`);
+        return r;
+      },
+    }),
+    defineCommand({
+      name: 'workflows.cancel',
+      title: 'Cancel a run',
+      description: 'Stop a running or waiting run; its open tasks are cancelled.',
+      requires: 'member',
+      readOnly: false,
+      surfaces: { ui: 'Automations > Runs > Cancel', ai: true },
+      input: z.object({ runId: z.uuid() }),
+      handler: async (ctx, i) => {
+        const r = await deps.workflows.run(ctx.tenantId, i.runId);
+        if (!mine(ctx, r) && !(await seeAll(ctx))) throw new DomainError('NOT_FOUND', `No run ${i.runId}`);
+        await deps.workflows.cancel(ctx.tenantId, i.runId);
+        return { cancelled: true };
+      },
+    }),
+    defineCommand({
+      name: 'workflows.webhookSecret',
+      title: 'Webhook secret',
+      description: 'The signing secret and path of a webhook workflow, to set up the sender.',
+      requires: 'manageMetadata',
+      readOnly: true,
+      surfaces: { ui: 'Automations > Workflow > Webhook', ai: true },
+      input: z.object({ workflow: z.string().regex(/^workflow:[a-zA-Z0-9._-]{3,160}$/) }),
+      handler: (ctx, i) => deps.workflows.webhookSecret(ctx.tenantId, i.workflow),
+    }),
+    defineCommand({
+      name: 'workflows.rotateWebhookSecret',
+      title: 'New webhook secret',
+      description: 'Replace a webhook’s signing secret; requests signed with the old one stop working.',
+      requires: 'manageMetadata',
+      readOnly: false,
+      surfaces: { ui: 'Automations > Workflow > Webhook > Rotate', ai: true },
+      input: z.object({ workflow: z.string().regex(/^workflow:[a-zA-Z0-9._-]{3,160}$/) }),
+      handler: (ctx, i) => deps.workflows.rotateWebhookSecret(ctx.tenantId, i.workflow),
+    }),
+    defineCommand({
+      name: 'workflows.tasks',
+      title: 'My tasks',
+      description: 'Approvals and forms waiting for you.',
+      requires: 'member',
+      readOnly: true,
+      surfaces: { ui: 'Inbox > Tasks', ai: true },
+      input: z.object({}),
+      handler: (ctx) => deps.workflows.tasks(ctx),
+    }),
+    defineCommand({
+      name: 'workflows.answer',
+      title: 'Answer a task',
+      description: 'Approve or reject an approval (with a comment), or submit a form’s values. The workflow continues.',
+      requires: 'member',
+      readOnly: false,
+      surfaces: { ui: 'Inbox > Tasks > Answer', ai: true },
+      input: z.object({
+        taskId: z.uuid(),
+        decision: z.enum(['approved', 'rejected']).optional(),
+        comment: z.string().max(4000).optional(),
+        values: z.record(z.string(), z.unknown()).optional(),
+      }),
+      handler: (ctx, i) => {
+        const { taskId, ...answer } = i;
+        return deps.workflows.answer(ctx, taskId, answer);
+      },
+    }),
+  ];
+}
+
+/** What the workspace commands need (implemented by @ew/platform/tenancy). */
+export interface WorkspaceSettingsPort {
+  get(tenantId: string): Promise<{ name: string; timeZone: string }>;
+  setTimeZone(tenantId: string, timeZone: string): Promise<{ name: string; timeZone: string }>;
+}
+
+/** Workspace settings: its time zone decides when schedules fire. */
+export function workspaceCommands(deps: {
+  settings: WorkspaceSettingsPort;
+  onTimeZoneChanged?: (tenantId: string, actor: CommandContext['actor']) => Promise<void>;
+}): AnyCommand[] {
+  return [
+    defineCommand({
+      name: 'workspace.settings',
+      title: 'Workspace settings',
+      description: 'The workspace name and time zone.',
+      requires: 'member',
+      readOnly: true,
+      surfaces: { ui: 'Settings > Workspace', ai: true },
+      input: z.object({}),
+      handler: (ctx) => deps.settings.get(ctx.tenantId),
+    }),
+    defineCommand({
+      name: 'workspace.setTimeZone',
+      title: 'Set the time zone',
+      description: 'The IANA time zone (e.g. Africa/Nairobi) schedules use unless they name their own.',
+      requires: 'manageMetadata',
+      readOnly: false,
+      surfaces: { ui: 'Settings > Workspace > Time zone', ai: true },
+      input: z.object({ timeZone: z.string().min(1).max(64) }),
+      handler: async (ctx, i) => {
+        const out = await deps.settings.setTimeZone(ctx.tenantId, i.timeZone);
+        await deps.onTimeZoneChanged?.(ctx.tenantId, ctx.actor);
+        return out;
+      },
+    }),
+  ];
+}
+
+/** What the connection commands need (implemented by @ew/platform/connections). */
+export interface ConnectionsPort {
+  list(tenantId: string): Promise<unknown[]>;
+  define(tenantId: string, input: unknown, actor: CommandContext['actor'], expectedVersion?: number): Promise<unknown>;
+  remove(tenantId: string, key: string): Promise<void>;
+  test(tenantId: string, key: string): Promise<{ ok: boolean; detail: string }>;
+}
+
+/**
+ * Connections to outside systems (web APIs, SMTP). Secrets go in and never come out; only people
+ * whose role allows managing connections see or change them.
+ */
+export function connectionCommands(deps: { connections: ConnectionsPort }): AnyCommand[] {
+  const key = z.string().regex(/^[a-z][a-zA-Z0-9]{1,39}$/);
+  return [
+    defineCommand({
+      name: 'connections.list',
+      title: 'Connections',
+      description: 'Web API and email connections of this workspace: settings and which secrets are set (never their values).',
+      requires: 'manageConnections',
+      readOnly: true,
+      surfaces: { ui: 'Settings > Connections', ai: true },
+      input: z.object({}),
+      handler: (ctx) => deps.connections.list(ctx.tenantId),
+    }),
+    defineCommand({
+      name: 'connections.define',
+      title: 'Set up a connection',
+      description:
+        'Create or change a web API (base URL, authentication) or SMTP connection. Secrets given replace stored ones; others stay.',
+      requires: 'manageConnections',
+      readOnly: false,
+      surfaces: { ui: 'Settings > Connections > Edit', ai: true },
+      input: z.object({ connection: z.record(z.string(), z.unknown()), version: z.number().int().min(1).optional() }),
+      handler: (ctx, i) => deps.connections.define(ctx.tenantId, i.connection, ctx.actor, i.version),
+    }),
+    defineCommand({
+      name: 'connections.remove',
+      title: 'Remove a connection',
+      description: 'Remove a connection and its secrets. Workflows that use it fail until it is set up again.',
+      requires: 'manageConnections',
+      readOnly: false,
+      surfaces: { ui: 'Settings > Connections > Remove', ai: true },
+      input: z.object({ key }),
+      handler: async (ctx, i) => {
+        await deps.connections.remove(ctx.tenantId, i.key);
+        return { removed: true };
+      },
+    }),
+    defineCommand({
+      name: 'connections.test',
+      title: 'Test a connection',
+      description: 'Check that a connection answers: a request to its base URL, or an SMTP handshake.',
+      requires: 'manageConnections',
+      readOnly: true,
+      surfaces: { ui: 'Settings > Connections > Test', ai: true },
+      input: z.object({ key }),
+      handler: (ctx, i) => deps.connections.test(ctx.tenantId, i.key),
+    }),
+  ];
+}
+
+/** Personal views (implemented by @ew/platform/data). */
+export interface PersonalViewsPort {
+  list(tenantId: string, userId: string, object: string): Promise<{ id: string; object: string; props: unknown; version: number }[]>;
+  save(tenantId: string, userId: string, input: { id?: string; version?: number; props: unknown }): Promise<unknown>;
+  remove(tenantId: string, userId: string, id: string): Promise<void>;
+}
+
+const viewIdSchema = z.string().regex(/^view:[a-zA-Z0-9._-]{3,160}$/);
+
+/**
+ * Views: workspace views are `view` metadata components (so modules ship them, workspaces patch
+ * them, and every change is a version that can be rolled back); personal views belong to one
+ * person. Saving a workspace view needs the manageViews capability.
+ */
+export function viewCommands(deps: { pipeline: MetadataPipeline; personal: PersonalViewsPort }): AnyCommand[] {
+  const person = (ctx: CommandContext): string => {
+    const id = ctx.actor.type === 'user' ? ctx.actor.id : ctx.actor.type === 'agent' ? ctx.actor.onBehalfOf : undefined;
+    if (id === undefined) throw new DomainError('FORBIDDEN', 'Only people and their agents have personal views');
+    return id;
+  };
+  const props = z.record(z.string(), z.unknown());
+  return [
+    defineCommand({
+      name: 'views.list',
+      title: 'Views of an object',
+      description: 'The workspace views of an object and your own, and whether you may change workspace views.',
+      requires: 'member',
+      readOnly: true,
+      surfaces: { ui: 'Object list > Views', ai: true },
+      input: z.object({ object: objectKey }),
+      handler: async (ctx, i) => {
+        const r = await deps.pipeline.resolved(ctx.tenantId);
+        const workspace = r.components
+          .filter((c) => c.type === 'view' && c.props['object'] === i.object && c.props['hidden'] !== true)
+          .map((c) => ({ id: c.id, props: c.props, definedBy: c.definedBy }));
+        return {
+          metadataVersion: r.version,
+          canManage: await ctx.access.can('manageViews'),
+          workspace,
+          personal: await deps.personal.list(ctx.tenantId, person(ctx), i.object),
+        };
+      },
+    }),
+    defineCommand({
+      name: 'views.save',
+      title: 'Save a view',
+      description:
+        'Save a view for yourself, or for everyone in the workspace (needs manageViews). A workspace view from a module is kept as a workspace change on top of it.',
+      requires: 'member',
+      readOnly: false,
+      surfaces: { ui: 'Object list > View bar > Save', ai: true },
+      input: z.discriminatedUnion('visibility', [
+        z.object({ visibility: z.literal('personal'), id: z.uuid().optional(), version: z.number().int().min(1).optional(), props }),
+        z.object({ visibility: z.literal('workspace'), id: viewIdSchema, props, expectedVersion: z.number().int().min(0) }),
+      ]),
+      handler: async (ctx, i) => {
+        if (i.visibility === 'personal') {
+          return deps.personal.save(ctx.tenantId, person(ctx), {
+            props: i.props,
+            ...(i.id !== undefined ? { id: i.id } : {}),
+            ...(i.version !== undefined ? { version: i.version } : {}),
+          });
+        }
+        if (!(await ctx.access.can('manageViews')))
+          throw new DomainError('FORBIDDEN', 'Saving views for the whole workspace needs the "manageViews" capability', {
+            capability: 'manageViews',
+          });
+        const r = await deps.pipeline.resolved(ctx.tenantId);
+        const existing = r.components.find((c) => c.id === i.id);
+        if (existing && existing.type !== 'view') throw new DomainError('VALIDATION_FAILED', `${i.id} is not a view`);
+        let entry: LayerEntry;
+        if (!existing || existing.definedBy === 'tenant') {
+          entry = { op: 'define', id: i.id, type: 'view', props: i.props };
+        } else {
+          // A module's view: patch its properties; elements merge one by one.
+          const { elements, ...rest } = i.props;
+          const next = Array.isArray(elements) ? (elements as Record<string, unknown>[]) : [];
+          const before = Array.isArray(existing.props['elements']) ? (existing.props['elements'] as { id: string }[]) : [];
+          const kept = new Set(next.map((e) => e['id']));
+          entry = {
+            op: 'patch',
+            id: i.id,
+            props: Object.fromEntries(Object.entries(rest).filter(([k]) => k !== 'object' && k !== 'kind')),
+            elements: next,
+            removeElements: before.map((e) => e.id).filter((id) => !kept.has(id)),
+          };
+        }
+        const title = typeof i.props['name'] === 'string' ? i.props['name'] : i.id;
+        return deps.pipeline.apply(
+          ctx.tenantId,
+          { title: `Save view ${title}`, source: ctx.actor.type === 'agent' ? 'ai' : 'user', ops: [{ op: 'upsertEntry', entry }] },
+          ctx.actor,
+          i.expectedVersion,
+        );
+      },
+    }),
+    defineCommand({
+      name: 'views.remove',
+      title: 'Delete a view',
+      description:
+        'Delete one of your views, or a workspace view this workspace made (needs manageViews). Module views can only be hidden.',
+      requires: 'member',
+      readOnly: false,
+      surfaces: { ui: 'Object list > Views > Delete', ai: true },
+      input: z.discriminatedUnion('visibility', [
+        z.object({ visibility: z.literal('personal'), id: z.uuid() }),
+        z.object({ visibility: z.literal('workspace'), id: viewIdSchema, expectedVersion: z.number().int().min(0) }),
+      ]),
+      handler: async (ctx, i) => {
+        if (i.visibility === 'personal') {
+          await deps.personal.remove(ctx.tenantId, person(ctx), i.id);
+          return { removed: true };
+        }
+        if (!(await ctx.access.can('manageViews')))
+          throw new DomainError('FORBIDDEN', 'Deleting workspace views needs the "manageViews" capability', { capability: 'manageViews' });
+        const r = await deps.pipeline.resolved(ctx.tenantId);
+        const existing = r.components.find((c) => c.id === i.id && c.type === 'view');
+        if (!existing) throw new DomainError('NOT_FOUND', 'No such view');
+        const op =
+          existing.definedBy === 'tenant'
+            ? ({ op: 'removeEntry', id: i.id } as const)
+            : ({ op: 'upsertEntry', entry: { op: 'patch', id: i.id, props: { hidden: true } } } as const);
+        await deps.pipeline.apply(ctx.tenantId, { title: `Delete view ${i.id}`, source: 'user', ops: [op] }, ctx.actor, i.expectedVersion);
+        return { removed: true };
+      },
+    }),
+  ];
+}
+
+/** AI settings and usage (implemented by @ew/platform/ai-gateway). */
+export interface AiSettingsPort {
+  settings(tenantId: string): Promise<AiSettings | undefined>;
+  configure(tenantId: string, settings: AiSettings, actor: CommandContext['actor']): Promise<void>;
+  clear(tenantId: string): Promise<void>;
+  month(tenantId: string): Promise<unknown>;
+  /** The kind of a connection, or undefined when it does not exist. */
+  connectionKind(tenantId: string, key: string): Promise<string | undefined>;
+  /** Whether calls can be made (settings exist, or a model is wired in directly). */
+  configured(tenantId: string): Promise<boolean>;
+}
+
+/**
+ * The workspace's AI provider, model and budget. The key lives in a connection, so choosing a
+ * provider needs the same capability as managing connections.
+ */
+export function aiCommands(deps: { ai: AiSettingsPort }): AnyCommand[] {
+  return [
+    defineCommand({
+      name: 'ai.status',
+      title: 'Is AI available',
+      description: 'Whether this workspace has AI set up, so assistants can be offered.',
+      requires: 'member',
+      readOnly: true,
+      surfaces: { ui: 'Builder > Build with AI', ai: true },
+      input: z.object({}),
+      handler: async (ctx) => ({ configured: await deps.ai.configured(ctx.tenantId) }),
+    }),
+    defineCommand({
+      name: 'ai.settings',
+      title: 'AI settings',
+      description: 'The provider, model, connection and monthly token budget, and this month’s usage.',
+      requires: 'manageConnections',
+      readOnly: true,
+      surfaces: { ui: 'Settings > AI', ai: true },
+      input: z.object({}),
+      handler: async (ctx) => ({ settings: (await deps.ai.settings(ctx.tenantId)) ?? null, usage: await deps.ai.month(ctx.tenantId) }),
+    }),
+    defineCommand({
+      name: 'ai.configure',
+      title: 'Set up AI',
+      description: 'Choose the AI provider and model, the connection that holds the key, and an optional monthly token budget.',
+      requires: 'manageConnections',
+      readOnly: false,
+      surfaces: { ui: 'Settings > AI', ai: true },
+      input: z.object({ settings: aiSettingsSchema }),
+      handler: async (ctx, i) => {
+        const kind = await deps.ai.connectionKind(ctx.tenantId, i.settings.connection);
+        if (kind === undefined)
+          throw new DomainError('NOT_FOUND', `No connection "${i.settings.connection}". Add the provider as a web API connection first.`);
+        if (kind !== 'http') throw new DomainError('VALIDATION_FAILED', `"${i.settings.connection}" is not a web API connection`);
+        await deps.ai.configure(ctx.tenantId, i.settings, ctx.actor);
+        return { settings: i.settings };
+      },
+    }),
+    defineCommand({
+      name: 'ai.clear',
+      title: 'Turn AI off',
+      description: 'Remove the AI settings; nothing in the workspace calls a model afterwards.',
+      requires: 'manageConnections',
+      readOnly: false,
+      surfaces: { ui: 'Settings > AI', ai: true },
+      input: z.object({}),
+      handler: async (ctx) => {
+        await deps.ai.clear(ctx.tenantId);
+        return { cleared: true };
+      },
+    }),
+  ];
+}

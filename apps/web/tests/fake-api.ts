@@ -1,0 +1,176 @@
+import type { ResolvedMetadata } from '../src/domain/metadata';
+import type { RecordJson } from '../src/domain/values';
+
+/** An in-memory stand-in for the platform's command endpoint, recording every call. */
+export class FakeApi {
+  readonly calls: { name: string; input: Record<string, unknown> }[] = [];
+  records: RecordJson[] = [];
+  capabilities: string[] = ['manageMetadata', 'manageMembers', 'manageRoles', 'manageConnections', 'manageViews'];
+  canCreate: string[] = ['crm.deal'];
+
+  personalViews: { id: string; version: number; props: unknown }[] = [];
+  blueprint = {
+    summary: 'Leases of flats to tenants.',
+    objects: [
+      {
+        name: 'Lease',
+        plural: 'Leases',
+        fields: [{ name: 'Unit', type: 'text', required: true }],
+        statusFlow: {
+          name: 'Stages',
+          start: 'Draft',
+          states: [{ name: 'Draft' }, { name: 'Signed', final: true }],
+          moves: [{ name: 'Sign', from: 'Draft', to: 'Signed' }],
+        },
+      },
+    ],
+    scenarios: [
+      {
+        name: 'A lease is signed',
+        steps: [
+          { do: 'create', object: 'Lease', as: 'lease', values: { Unit: '4B' } },
+          { do: 'move', record: 'lease', move: 'Sign' },
+        ],
+      },
+    ],
+  };
+
+  constructor(public metadata: ResolvedMetadata) {}
+
+  /** Records of the object that pass the simple filters and search the tests use. */
+  private matching(i: Record<string, unknown>): RecordJson[] {
+    const filters = (i['filter'] as { field: string; op: string; value?: unknown }[] | undefined) ?? [];
+    const search = typeof i['search'] === 'string' ? i['search'].toLowerCase() : '';
+    return this.records.filter(
+      (r) =>
+        r.object === i['object'] &&
+        (search === '' || JSON.stringify(r.values).toLowerCase().includes(search)) &&
+        filters.every((f) => {
+          const v = r.values[f.field];
+          if (f.op === 'in') return (f.value as unknown[]).includes(v);
+          if (f.op === 'eq') return v === f.value;
+          if (f.op === 'contains') return typeof v === 'string' && v.toLowerCase().includes(String(f.value).toLowerCase());
+          return true;
+        }),
+    );
+  }
+
+  readonly fetch = async (url: string, init: RequestInit): Promise<Response> => {
+    const m = /\/v1\/workspaces\/[^/]+\/commands\/([\w.]+)$/.exec(url);
+    if (!m) return json(404, { code: 'NOT_FOUND', message: 'No route' });
+    const name = m[1] ?? '';
+    const input = (typeof init.body === 'string' ? JSON.parse(init.body) : {}) as Record<string, unknown>;
+    this.calls.push({ name, input });
+    await Promise.resolve();
+    const result = this.handle(name, input);
+    return result instanceof Response ? result : json(200, { result });
+  };
+
+  private handle(name: string, i: Record<string, unknown>): unknown {
+    const now = '2026-12-23T10:00:00.000Z';
+    const actor = { type: 'user', id: 'u1' };
+    switch (name) {
+      case 'metadata.resolved':
+        return this.metadata;
+      case 'workspace.myAccess':
+        return { capabilities: this.capabilities, canCreate: this.canCreate };
+      case 'workspace.settings':
+        return { name: 'Kilimo Traders', timeZone: 'Africa/Nairobi' };
+      case 'records.list':
+        return { records: this.matching(i) };
+      case 'records.count':
+        return { total: this.matching(i).length };
+      case 'ai.status':
+        return { configured: true };
+      case 'composer.interview':
+        return {
+          summary: 'Leases of flats.',
+          questions: [
+            { id: 'deposit', question: 'Do you take a deposit?', why: 'Leases may hold a deposit', suggestedAnswer: 'Yes, one month' },
+          ],
+        };
+      case 'composer.draft':
+      case 'composer.revise':
+        return {
+          blueprint: this.blueprint,
+          matches: [{ name: 'Lease', suggestion: { action: 'create' }, reason: 'Nothing like it exists yet', candidates: [] }],
+        };
+      case 'composer.preview':
+        return {
+          title: 'Add Leases',
+          changeSet: {
+            ops: [{ entry: { id: 'object:custom.lease', type: 'object' } }, { entry: { id: 'field:custom.lease.unit', type: 'field' } }],
+          },
+          problems: [],
+          matches: [],
+          decisions: { Lease: { action: 'create' } },
+          report: { ok: true, issues: [] },
+          results: [
+            {
+              name: 'A lease can be created with its required fields',
+              origin: 'generated',
+              ok: true,
+              steps: [{ index: 0, ok: true, message: 'Create record (custom.lease)' }],
+            },
+            { name: 'A lease is signed', origin: 'blueprint', ok: true, steps: [{ index: 0, ok: true, message: 'sign on lease' }] },
+          ],
+          passed: true,
+          metadataVersion: this.metadata.version,
+        };
+      case 'composer.apply':
+        return { version: this.metadata.version + 1, title: 'Add Leases' };
+      case 'views.list':
+        return {
+          metadataVersion: this.metadata.version,
+          canManage: this.capabilities.includes('manageViews'),
+          workspace: [],
+          personal: this.personalViews,
+        };
+      case 'views.save': {
+        const v = { id: (i['id'] as string | undefined) ?? '0190f5a2-0000-7000-8000-0000000000f1', version: 1, props: i['props'] };
+        this.personalViews = [...this.personalViews.filter((x) => x.id !== v.id), v];
+        return v;
+      }
+      case 'records.get':
+        return this.records.find((r) => r.id === i['id']) ?? json(404, { code: 'NOT_FOUND', message: 'No such record' });
+      case 'records.create': {
+        const r: RecordJson = {
+          id: String(i['id']),
+          object: String(i['object']),
+          version: 1,
+          createdAt: now,
+          updatedAt: now,
+          createdBy: actor,
+          updatedBy: actor,
+          values: { status: 'open', ...(i['values'] as object) },
+        };
+        this.records.push(r);
+        return r;
+      }
+      case 'records.transitions':
+        return [
+          { field: 'status', event: 'qualify', label: 'Qualify', from: 'open', to: 'qualified', allowed: true, reasons: [] },
+          { field: 'status', event: 'win', from: 'open', to: 'won', allowed: false, reasons: ['Add an amount first'] },
+        ];
+      case 'records.transition': {
+        const r = this.records.find((x) => x.id === i['id']);
+        if (!r) return json(404, { code: 'NOT_FOUND', message: 'No such record' });
+        const next = { ...r, version: r.version + 1, values: { ...r.values, status: 'qualified' } };
+        this.records = this.records.map((x) => (x.id === r.id ? next : x));
+        return next;
+      }
+      case 'records.history':
+      case 'members.list':
+      case 'metadata.history':
+        return [];
+      case 'metadata.apply':
+        return { version: this.metadata.version + 1, report: { ok: true, issues: [] } };
+      default:
+        return json(400, { code: 'UNKNOWN_COMMAND', message: name });
+    }
+  }
+}
+
+function json(status: number, body: unknown): Response {
+  return new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+}

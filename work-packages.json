@@ -1,0 +1,309 @@
+{
+  "$comment": "status: todo | partial | done | deferred. review: none | pending (agent decided under proceed-and-flag, human to confirm) | approved | blocked. Status \"marketplace\": a product module, built as a marketplace package outside this repository (owner decision 2026-12-20); listed for planning only.",
+  "updated": "2026-12-23",
+  "packages": [
+    {
+      "id": "WP-01",
+      "title": "Repo scaffold: pnpm + Nx, tags and boundary rules, strict TypeScript, generators, CI, license allowlist, provenance check",
+      "deps": [],
+      "status": "done",
+      "review": "approved",
+      "test": "pnpm gates && pnpm check",
+      "notes": "Done: monorepo, tags + boundary rules (incl. no imports from modules/), generators, licence check, CI workflow (.github/workflows/ci.yml), check:boundaries negative test, provenance check (winnowing; one allowlisted UUIDv7 false positive pending review). Wildcard dependency versions pinned; unused @extism/extism rc and @gorules/zen-engine-wasm removed. CI green (run 50600522905), including native/WASM parity."
+    },
+    {
+      "id": "WP-02",
+      "title": "Local infra: PostgreSQL, Valkey, OpenFGA, PowerSync, ClickHouse",
+      "deps": ["WP-01"],
+      "status": "done",
+      "review": "approved",
+      "test": "pnpm infra:up",
+      "notes": "Valkey replaces Redis and MinIO is excluded (ADR 0002). PowerSync sync rules reference tables that WP-07 creates."
+    },
+    {
+      "id": "WP-03",
+      "title": "Reference study notes (prose only)",
+      "deps": ["WP-01"],
+      "status": "dropped",
+      "review": "none",
+      "test": "",
+      "notes": "Dropped by the owner (2026-12-24): no study notes. We build from public product behaviour only; the reference CRM is named nowhere in the repository, and the automatic provenance check compares every change with its code."
+    },
+    {
+      "id": "WP-04",
+      "title": "Identity and workspaces: sign-up, users, invitations, sessions, OIDC SSO",
+      "deps": ["WP-01", "WP-02"],
+      "status": "partial",
+      "review": "approved",
+      "test": "pnpm nx test platform-identity",
+      "notes": "Done 2026-12-20: sign-up into a new workspace as owner, sign-in (Argon2id, same answer for wrong email or password, timing-equalized), sessions (random tokens stored as SHA-256, 14-day expiry, sign-out), workspaces per user, roles owner/admin/member/viewer, invitations bound to an email (token once, 7 days, single use, row-level security), role changes with at least one owner and owner-only owner grants. Missing: OIDC SSO, password reset by email, rate limiting (with the API), MFA."
+    },
+    {
+      "id": "WP-05",
+      "title": "Layered metadata registry: layers, component IDs, resolution, merge for views and forms, ownership per property",
+      "deps": ["WP-01", "WP-03"],
+      "status": "partial",
+      "review": "approved",
+      "test": "pnpm nx test platform-layering",
+      "notes": "Resolution, ownership, element merge and three-way upgrade merge done with property tests (ADR 0004). Persisted registry and versions wait for WP-06/WP-07. Started without WP-03 under the proceed-and-flag decision."
+    },
+    {
+      "id": "WP-06",
+      "title": "Change pipeline: change sets, static checks, Atlas plan and lint, sandbox copy, versioning, rollback",
+      "deps": ["WP-02", "WP-05"],
+      "status": "partial",
+      "review": "approved",
+      "test": "pnpm nx test platform-change-pipeline runtime-module-host",
+      "notes": "Done 2026-12-20: change sets checked against the whole workspace (schemas, layering, references, every affected calculation model type-checked and its examples run by the engine), module install/upgrade (three-way merge with resolutions)/uninstall, destructive-change approval, versions with actor and source, optimistic concurrency, rollback as a new checked version. Memory store and registry adapter. Postgres store done (row-level security, optimistic concurrency). Missing: run the storage plan as part of apply, sandbox copies."
+    },
+    {
+      "id": "WP-07",
+      "title": "Hybrid tenancy and data layer: tenant_id + RLS, per-tenant schemas, dynamic DDL, query builder",
+      "deps": ["WP-05"],
+      "status": "partial",
+      "review": "approved",
+      "test": "pnpm nx test platform-tenancy platform-data",
+      "notes": "Done 2026-12-20: platform schema with row-level security forced on every tenant-owned table; runtime role without BYPASSRLS; per-tenant schemas; withTenant transactions; storage planned from metadata (create, add, unique, relations; drops destructive; type changes blocked) and applied as owner; record repository with validation of every field type, optimistic locking, soft delete, audit trail and outbox event in the same transaction, filters/sort/pages; isolation tests against real Postgres. Done 2026-12-22: schema sync runs inside change-pipeline apply (blocked storage changes stop the change). Missing: restore of deleted records, keyset pagination for very large tables."
+    },
+    {
+      "id": "WP-08",
+      "title": "Command layer and API generation: GraphQL, REST and MCP from resolved metadata, parity check",
+      "deps": ["WP-05", "WP-07"],
+      "status": "partial",
+      "review": "approved",
+      "test": "pnpm nx test platform-commands platform-api-gen api worker",
+      "notes": "Done 2026-12-20: typed command layer (zod input, permission per command, role permissions, agents get the intersection of their scope and their user role, audit hook), record and metadata commands, parity enforced by test (every command has a UI path and AI/MCP exposure), MCP tool descriptors and OpenAPI 3.1 from the same registry, GraphQL SDL from the workspace objects. Done 2026-12-22: apps/api (NestJS on Fastify, thin shell over a framework-free composition root): session auth, rate-limited sign-in and sign-up, REST for every command, GraphQL executed over the workspace's generated schema (cached per metadata version), MCP JSON-RPC (initialize, tools/list, tools/call), OpenAPI, health checks, one error shape mapped from DomainError; end-to-end test against real Postgres. apps/worker runs the event relay with idle back-off and timed retries. Missing: agent tokens and OpenFGA checks (WP-09), shared rate-limit store."
+    },
+    {
+      "id": "WP-09",
+      "title": "Permissions on OpenFGA: tenant roles, record sharing, agent scopes",
+      "deps": ["WP-04", "WP-07"],
+      "status": "done",
+      "review": "approved",
+      "test": "pnpm nx test platform-authz platform-commands api",
+      "notes": "Done 2026-12-23 (ADR 0010): roles are workspace data with grants (capabilities manageMetadata/manageMembers/manageRoles; per object or \"*\": read/update/delete all|own, create); starter roles editable except the built-in owner; OpenFGA model with contextual tuples for record parent/owner (no write per record); tuple changes through a Postgres outbox (ew.authz_changes) applied in order with idempotent writes, retried by the worker; record sharing to people and roles; record commands check per record (unreadable looks missing) and lists are limited to readable records; agents with their own token and role, checked as both agent and person, scoped to one workspace; members/roles/agents commands; no granting capabilities you lack; only owners manage owners. Tested against real OpenFGA and Postgres. Missing: teams commands, field-level permissions, share cleanup when a person leaves."
+    },
+    {
+      "id": "WP-10",
+      "title": "Events: outbox, relay, inbox, versioned event contracts",
+      "deps": ["WP-07"],
+      "status": "done",
+      "review": "approved",
+      "test": "pnpm nx test platform-events",
+      "notes": "Done 2026-12-20: versioned event contracts (zod), platform record events, outbox relay with SKIP LOCKED, handlers run in the event tenant transaction under row-level security, inbox for exactly-once handling, retries with exponential backoff and dead letters after 8 attempts. A production relay role with BYPASSRLS replaces the owner pool at deployment (WP-31)."
+    },
+    {
+      "id": "WP-11",
+      "title": "Calculation models in the platform: validation at save, routing, model editor support",
+      "deps": ["WP-05"],
+      "status": "partial",
+      "review": "approved",
+      "test": "pnpm nx test runtime-module-host module-fixture-calc-extension",
+      "notes": "ZEN runtime removed (ADR 0009). Done: component type `model`, element-level layering, models resolved per workspace and evaluated by the engine, effective dating of model versions and parameters. Done 2026-12-23: validation models run on save and on transitions with every failed check reported; record models must read fields of matching types. Missing: routing models, editor support (diagnostics with spans exist), plain-sentence rendering of models."
+    },
+    {
+      "id": "WP-12",
+      "title": "Logic engine: typed formula language, calculation models, exact numbers, one WebAssembly build",
+      "deps": ["WP-01"],
+      "status": "done",
+      "review": "approved",
+      "test": "pnpm nx test kernel-rs kernel-ts && pnpm check:kernel-purity",
+      "notes": "Rewritten 2026-12-20 (ADR 0009): no business logic in the engine (purity gate bans domain words). Exact fractions, explicit rounding, money with currency, decision tables, dated parameters, exceptions, checks, examples, trace, step budget, batch evaluation. Native addon removed; WASM only. Conformance suite reproduces every removed kernel operation as data with the same numbers. Money: needs owner approval before merge. Open: big-number fallback beyond 38 digits, quantity units."
+    },
+    {
+      "id": "WP-13",
+      "title": "Status flows: flows as data (XState-compatible), guards from validation models, permission-checked transitions",
+      "deps": ["WP-09", "WP-11"],
+      "status": "done",
+      "review": "approved",
+      "test": "pnpm nx test runtime-flows platform-change-pipeline api",
+      "notes": "Done 2026-12-23 (ADR 0011): flow props name a status field; own interpreter, XState config export; new records start in the initial state, status changes only through records.transition; transitions need edit rights, listed roles (agent and person) and passing guard plus on-transition validation models, evaluated on the record after the move; records.transitions lists options with reasons; versioned write with audit and record.transitioned event; pipeline rejects broken flows and warns about unreachable states."
+    },
+    {
+      "id": "WP-14",
+      "title": "Workflows: durable runs on Postgres, triggers, waits, approvals and forms",
+      "deps": ["WP-10", "WP-13"],
+      "status": "done",
+      "review": "approved",
+      "test": "pnpm nx test runtime-workflows runtime-server platform-change-pipeline",
+      "notes": "Done 2026-12-23 (ADR 0012, Postgres instead of Restate): workflows as data with typed steps (record create/update/transition/find, command, branch, iterator, delay, approval, form); every formula type-checked by the engine at save; runs start from record events exactly once (inbox) or by hand, act as the person who caused them (changes carry via {workflow, run, depth}), keep the definition they started with, replay from a journal after restarts (idempotent creates by derived id, update/transition skipped when the record moved on), wait for time and tasks, time out, stop at depth 5; tasks for roles or people; runs visible to their person or metadata managers. Missing: schedule/webhook/module-event triggers (WP-14b), email/message/HTTP steps (WP-32), code steps (WP-15), AI steps (WP-26)."
+    },
+    {
+      "id": "WP-14b",
+      "title": "Workflow triggers: schedules in the workspace time zone, signed webhooks",
+      "deps": ["WP-14"],
+      "status": "done",
+      "review": "approved",
+      "test": "pnpm nx test runtime-server api platform-secrets platform-change-pipeline",
+      "notes": "Done 2026-12-23: schedule triggers (five-field cron, optional time zone, default the workspace setting) fire once per due time including after downtime; webhook triggers verify HMAC-SHA256 over timestamp and raw body with a per-workflow secret sealed by @ew/platform/secrets, refuse stale timestamps (5 min), dedupe by delivery id, map declared JSON fields to a typed payload; both follow metadata (sync after apply, heal by sync version) and run as the person who last saved the workflow; secrets can be read and rotated by metadata managers. Module-event triggers moved to WP-16 (needs module event contracts)."
+    },
+    {
+      "id": "WP-15",
+      "title": "Sandboxed code: Extism plugins at extension points, QuickJS code steps, limits, scoped host functions",
+      "deps": ["WP-05", "WP-09"],
+      "status": "done",
+      "review": "approved",
+      "test": "pnpm nx test runtime-wasm-host runtime-server module-fixture-wasm",
+      "notes": "Done 2026-12-23 (ADR 0013): extension points record.prepare, record.validate, workflow.step declared in module manifests with file checksum and limits; PluginHost runs Extism plugins in worker threads with deadlines, memory capped by rewriting the module memory section (Extism maxPages does not cap plugin memory), no WASI/files/network, only kernel and ew_log/ew_model/ew_records imports, instances per workspace; host functions scoped to the call (caller access, declared reads); outputs checked against contracts; code steps run JavaScript in QuickJS with memory limit and deadline, declared outputs typed for formulas. Author guide docs/extensions.md. Missing: more extension points as needed, signed registry packages (WP-27)."
+    },
+    {
+      "id": "WP-16",
+      "title": "Module system and SDK: manifests, dependencies, contracts, install planner, upgrade merge, uninstall",
+      "deps": ["WP-06", "WP-10", "WP-15"],
+      "status": "partial",
+      "review": "approved",
+      "test": "pnpm nx test runtime-module-host sdk runtime-server module-fixture-events",
+      "notes": "Done: manifests, semver install planner, install-time validation, tier rules, dev registry, @ew/sdk/testing, ctx.models; install, upgrade (mergeUpgrade) and uninstall through the change pipeline; module event contracts (ADR 0017: events declared as data, publishEvent steps in a module's own workflows, moduleEvent triggers). The registry holds test fixtures only (fixture-calc, fixture-calc-extension, fixture-wasm, fixture-events). Missing: archive of a module's data on uninstall, packaging and signing (WP-27)."
+    },
+    {
+      "id": "WP-17",
+      "title": "Core objects module: Party, Item, Account, Document, Payment, Location, Person, Asset",
+      "deps": ["WP-16"],
+      "status": "marketplace",
+      "review": "none",
+      "test": "(marketplace package)",
+      "notes": "Product module: built as a marketplace package outside this repository, from the platform's blocks (owner decision 2026-12-20)."
+    },
+    {
+      "id": "WP-18",
+      "title": "Ledger module: double entry, periods, statements",
+      "deps": ["WP-12", "WP-17"],
+      "status": "marketplace",
+      "review": "none",
+      "test": "(marketplace package)",
+      "notes": "Product module: built as a marketplace package outside this repository, from the platform's blocks (owner decision 2026-12-20)."
+    },
+    {
+      "id": "WP-19",
+      "title": "Stock module: movements, FIFO and average cost, locations",
+      "deps": ["WP-18"],
+      "status": "marketplace",
+      "review": "none",
+      "test": "(marketplace package)",
+      "notes": "Product module: built as a marketplace package outside this repository, from the platform's blocks (owner decision 2026-12-20)."
+    },
+    {
+      "id": "WP-20",
+      "title": "Billing and payments module",
+      "deps": ["WP-18"],
+      "status": "marketplace",
+      "review": "none",
+      "test": "(marketplace package)",
+      "notes": "Product module: built as a marketplace package outside this repository, from the platform's blocks (owner decision 2026-12-20)."
+    },
+    {
+      "id": "WP-21",
+      "title": "People and payroll, approvals, documents modules",
+      "deps": ["WP-13", "WP-14", "WP-17"],
+      "status": "marketplace",
+      "review": "none",
+      "test": "(marketplace package)",
+      "notes": "Product module: built as a marketplace package outside this repository, from the platform's blocks (owner decision 2026-12-20). The earlier in-repo payroll and Kenyan rule pack were removed; their hand-calculated payslips remain valid test cases for that package."
+    },
+    {
+      "id": "WP-22",
+      "title": "Compliance and messaging: eTIMS, M-Pesa Daraja, WhatsApp and SMS (sandbox only)",
+      "deps": ["WP-14", "WP-20"],
+      "status": "marketplace",
+      "review": "none",
+      "test": "(marketplace package)",
+      "notes": "Product module: built as a marketplace package outside this repository, from the platform's blocks (owner decision 2026-12-20)."
+    },
+    {
+      "id": "WP-23",
+      "title": "Design system: tokens and components on Radix",
+      "deps": ["WP-01"],
+      "status": "done",
+      "review": "none",
+      "test": "pnpm nx run-many -t test -p ui-tokens ui-components",
+      "notes": "\"Ledger and loom\": paper, ink, rules and one indigo accent; system fonts with tabular figures (no bundled typeface: SIL OFL is not on the licence allowlist). Our own components on Radix Primitives, not copied shadcn/ui code. LedgerTable, CommandMenu, StatusThread; exact-decimal formatting."
+    },
+    {
+      "id": "WP-24",
+      "title": "Web app: views, forms, portals, command menu, layer-aware editors",
+      "deps": ["WP-08", "WP-11", "WP-13", "WP-16", "WP-23"],
+      "status": "done",
+      "review": "none",
+      "test": "pnpm nx test web",
+      "notes": "Metadata-driven SPA over the command API (ADR 0015): records (ledger lists, forms, record pages with status threads, history, sharing), inbox and runs, layer-aware builder for objects and fields with roll back, settings (time zone, members, roles, agents, connections), Ctrl+K. Still to do: flow and workflow editors, kanban and calendar views, http-only cookie sessions."
+    },
+    {
+      "id": "WP-24b",
+      "title": "Views: saved views (workspace and personal), view bar with filters, sorts, grouping and columns, editing in the table, kanban",
+      "deps": ["WP-24"],
+      "status": "done",
+      "review": "none",
+      "test": "pnpm nx test web platform-data api",
+      "notes": "Spec: docs/specs/views.md (from the reference CRM's public user guide, no source read). UI on shadcn/ui installed by the CLI."
+    },
+    {
+      "id": "WP-25",
+      "title": "Mobile offline: Expo, PowerSync, the logic engine and models on device",
+      "deps": ["WP-11", "WP-12", "WP-19", "WP-20", "WP-23"],
+      "status": "todo",
+      "review": "none",
+      "test": ""
+    },
+    {
+      "id": "WP-26",
+      "title": "AI composer: interview, blueprint, change sets, schema matching, scenario tests",
+      "deps": ["WP-06", "WP-16", "WP-24"],
+      "status": "done",
+      "review": "approved",
+      "test": "pnpm nx run-many -t test -p platform-ai-gateway composer-blueprint composer-matching composer-scenario-gen runtime-flows api web",
+      "notes": "Model-agnostic gateway configured per workspace (ADR 0008, 0016): Anthropic or OpenAI-compatible, key in a connection, usage log and monthly budget. Composer: interview, blueprint (editable), matching, compile, preview with in-memory scenario tests (blueprint and generated), apply as an AI change. Web: Settings > AI, Build with AI. Checked end to end in Chrome through a local OpenAI-compatible stand-in. Review: spending and credentials."
+    },
+    {
+      "id": "WP-27",
+      "title": "Marketplace: publishing, review, billing, payouts",
+      "deps": ["WP-16"],
+      "status": "todo",
+      "review": "none",
+      "test": ""
+    },
+    {
+      "id": "WP-28",
+      "title": "Reporting: ClickHouse fed from the outbox, dashboards",
+      "deps": ["WP-10"],
+      "status": "todo",
+      "review": "none",
+      "test": ""
+    },
+    {
+      "id": "WP-29",
+      "title": "Six starter templates",
+      "deps": ["WP-18", "WP-19", "WP-20", "WP-21", "WP-22", "WP-26"],
+      "status": "marketplace",
+      "review": "none",
+      "test": "(marketplace package)",
+      "notes": "Product module: built as a marketplace package outside this repository, from the platform's blocks (owner decision 2026-12-20)."
+    },
+    {
+      "id": "WP-30",
+      "title": "Eval harness for 100 business descriptions, nightly",
+      "deps": ["WP-26"],
+      "status": "done",
+      "review": "none",
+      "test": "pnpm nx test composer-evals",
+      "notes": "apps/composer-evals: 100 business descriptions (4 in Swahili) with expected concepts and status flows. Each case runs on the real platform in its own workspace: model set up as in Settings > AI, interview, draft with suggested answers, preview (pipeline checks and scenario tests), build. Scores build rate, concept and flow coverage, scenario pass rate, size, tokens, time; Markdown and JSON reports; baseline comparison fails on regressions. Nightly workflow once EW_EVAL_API_KEY, EW_EVAL_PROVIDER and EW_EVAL_MODEL are set. No baseline yet: commit a reviewed real run as apps/composer-evals/baseline.json."
+    },
+    {
+      "id": "WP-31",
+      "title": "Hardening: load, backups, observability, security review, launch criteria",
+      "deps": [],
+      "status": "todo",
+      "review": "none",
+      "test": "",
+      "notes": "Depends on all other packages."
+    },
+    {
+      "id": "WP-32",
+      "title": "Connections and messaging: secrets vault, outbound HTTP with SSRF protection, email and SMS/WhatsApp providers as workspace connections, workflow steps for them",
+      "deps": ["WP-09", "WP-14"],
+      "status": "done",
+      "review": "approved",
+      "test": "pnpm nx test platform-connections platform-secrets runtime-server",
+      "notes": "Done 2026-12-23 (ADR 0014): workspace connections of kind http (base URL, auth none/bearer/basic/header/query) and smtp; secrets sealed with @ew/platform/secrets, write-only, merged on update; capability manageConnections; safeRequest: https only, private/loopback/link-local/CGNAT/reserved addresses refused after DNS (IPv4, IPv6, mapped, NAT64), vetted address pinned, redirects re-vetted with credentials dropped across hosts, paths kept under the base URL, owned headers protected, time and size caps; SMTP hosts vetted the same way; workflow steps httpRequest (outputs from JSON body, failOnError) and sendEmail with idempotency key and Message-ID from run and step; plugins call ew_http only when their extension point declares network. SMS/WhatsApp/payments are provider modules (WP-22) using connections."
+    }
+  ]
+}

@@ -1,0 +1,90 @@
+import { describe, expect, it } from 'vitest';
+import type { FieldProps, ObjectProps } from '@ew/shared/contracts';
+import {
+  agentCommands,
+  CommandRegistry,
+  memberCommands,
+  metadataCommands,
+  parityIssues,
+  recordCommands,
+  roleCommands,
+  workflowCommands,
+  workspaceCommands,
+  connectionCommands,
+  type MetadataPipeline,
+  type RecordStore,
+  type RoleStore,
+} from '@ew/platform/commands';
+import { desiredTables, type ObjectModel } from '@ew/platform/data';
+import { graphqlSdl, mcpTools, openApi } from '../../src';
+
+// Generation reads definitions only; handlers never run here.
+const unused = (): Promise<never> => Promise.reject(new Error('not used'));
+const repo: RecordStore = {
+  create: unused,
+  update: unused,
+  delete: unused,
+  get: unused,
+  list: unused,
+  count: unused,
+  history: unused,
+  transition: unused,
+};
+const roles: RoleStore = { roles: unused, defineRole: unused, removeRole: unused, settle: unused };
+const pipeline: MetadataPipeline = { check: unused, apply: unused, history: unused, rollback: unused, resolved: unused, preview: unused };
+const registry = new CommandRegistry().register(
+  ...recordCommands({ repo, models: () => Promise.resolve(new Map()) }),
+  ...metadataCommands({ pipeline }),
+  ...roleCommands({ roles }),
+  ...memberCommands({ members: { members: unused, invite: unused, setRole: unused }, roles }),
+  ...agentCommands({ agents: { createAgent: unused, agents: unused, revokeAgent: unused }, roles }),
+  ...workflowCommands({
+    workflows: {
+      startManually: unused,
+      tasks: unused,
+      answer: unused,
+      runs: unused,
+      run: unused,
+      cancel: unused,
+      webhookSecret: unused,
+      rotateWebhookSecret: unused,
+    },
+  }),
+  ...workspaceCommands({ settings: { get: unused, setTimeZone: unused } }),
+  ...connectionCommands({ connections: { list: unused, define: unused, remove: unused, test: unused } }),
+);
+
+describe('API surfaces from one command registry', () => {
+  it('every platform command has a UI path and is available to AI (parity)', () => {
+    expect(parityIssues(registry)).toEqual([]);
+  });
+
+  it('MCP tools and REST operations cover the same commands with the same schemas', () => {
+    const tools = mcpTools(registry);
+    const doc = openApi(registry, { title: 'EpochWeave', version: '1' }) as {
+      paths: Record<string, { post: { operationId: string; requestBody: { content: { 'application/json': { schema: unknown } } } } }>;
+    };
+    expect(tools.map((t) => t.name)).toEqual(Object.values(doc.paths).map((p) => p.post.operationId));
+    const create = tools.find((t) => t.name === 'records_create');
+    expect(create?.inputSchema).toEqual(doc.paths['/v1/commands/records.create']?.post.requestBody.content['application/json'].schema);
+    expect(create?.inputSchema['required']).toEqual(['object', 'values']);
+    expect(tools.find((t) => t.name === 'records_list')?.annotations.readOnlyHint).toBe(true);
+  });
+
+  it('GraphQL types follow the metadata', () => {
+    const customer: ObjectProps = { key: 'crm.customer', labelSingular: 'Customer', labelPlural: 'Customers' };
+    const fields: FieldProps[] = [
+      { object: 'crm.customer', key: 'name', type: 'text', label: 'Name', required: true },
+      { object: 'crm.customer', key: 'credit', type: 'money', label: 'Credit' },
+      { object: 'crm.customer', key: 'tags', type: 'multiSelect', label: 'Tags' },
+    ];
+    const [table] = desiredTables([customer], fields);
+    if (!table) throw new Error('no table');
+    const models = new Map<string, ObjectModel>([['crm.customer', { object: customer, fields, table }]]);
+    const sdl = graphqlSdl(models);
+    expect(sdl).toContain('type CrmCustomer {');
+    expect(sdl).toContain('  name: String!');
+    expect(sdl).toContain('  credit: Money');
+    expect(sdl).toContain('  crmCustomerList(limit: Int, after: String): CrmCustomerPage!');
+  });
+});

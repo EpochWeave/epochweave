@@ -1,0 +1,12 @@
+{
+  "name": "composer-matching",
+  "$schema": "../../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "libs/composer/matching/src",
+  "projectType": "library",
+  "tags": ["scope:composer", "type:lib"],
+  "targets": {
+    "typecheck": {},
+    "lint": {},
+    "test": {}
+  }
+}

@@ -1,0 +1,677 @@
+import { z } from 'zod';
+
+/**
+ * The metadata model. Every customizable part of a workspace is a *component* with a stable id.
+ * Components are contributed by layers (platform -> modules in dependency order -> tenant) and
+ * resolved into one effective definition per id. See docs/adr/0004-layered-metadata.md.
+ */
+
+export const IDENT = /^[a-z][a-zA-Z0-9]{0,39}$/;
+export const NAMESPACE = /^[a-z][a-z0-9]{0,19}$/;
+
+export const identSchema = z.string().regex(IDENT, 'camelCase identifier, max 40 chars');
+/** Object keys are namespaced by the layer that defines them: "ledger.journalEntry", "custom.unit". */
+export const objectKeySchema = z.string().regex(/^[a-z][a-z0-9]{0,19}\.[a-z][a-zA-Z0-9]{0,39}$/, 'namespace.objectName');
+
+export const FIELD_TYPES = [
+  'text',
+  'longText',
+  'integer',
+  'decimal',
+  'money',
+  'boolean',
+  'date',
+  'datetime',
+  'select',
+  'multiSelect',
+  'email',
+  'phone',
+  'url',
+  'relation',
+  'status',
+  'json',
+] as const;
+export const fieldTypeSchema = z.enum(FIELD_TYPES);
+export type FieldType = z.infer<typeof fieldTypeSchema>;
+
+export const OWNERSHIP = ['locked', 'customizable', 'tenantOwned'] as const;
+export const ownershipSchema = z.enum(OWNERSHIP);
+/** locked: only the defining layer may change it. customizable: higher layers may override it.
+ * tenantOwned: the tenant's value always wins, including across module upgrades. */
+export type Ownership = z.infer<typeof ownershipSchema>;
+
+export const selectOptionSchema = z.object({
+  id: z.string().min(1).max(60),
+  label: z.string().min(1).max(120),
+  color: z.string().max(20).optional(),
+});
+
+export const fieldPropsSchema = z.object({
+  object: objectKeySchema,
+  key: identSchema,
+  type: fieldTypeSchema,
+  label: z.string().min(1).max(120),
+  description: z.string().max(500).optional(),
+  required: z.boolean().optional(),
+  unique: z.boolean().optional(),
+  defaultValue: z.unknown().optional(),
+  options: z.array(selectOptionSchema).optional(),
+  /** relation target object key (many-to-one). */
+  target: objectKeySchema.optional(),
+  /** money: fixed currency, or omitted for per-record currency. */
+  currency: z.string().length(3).optional(),
+  /** decimal: digits after the point. */
+  scale: z.number().int().min(0).max(12).optional(),
+  maxLength: z.number().int().min(1).max(100_000).optional(),
+  hidden: z.boolean().optional(),
+  readOnly: z.boolean().optional(),
+});
+export type FieldProps = z.infer<typeof fieldPropsSchema>;
+
+export const objectPropsSchema = z.object({
+  key: objectKeySchema,
+  labelSingular: z.string().min(1).max(120),
+  labelPlural: z.string().min(1).max(120),
+  description: z.string().max(500).optional(),
+  icon: z.string().max(40).optional(),
+  titleField: identSchema.optional(),
+  hidden: z.boolean().optional(),
+  /** true for typed tables owned by an official module's SQL migrations (no generated DDL). */
+  managedStorage: z.boolean().optional(),
+});
+export type ObjectProps = z.infer<typeof objectPropsSchema>;
+
+/** Elements of views, forms and menus merge element by element using these ids. */
+export const viewElementSchema = z.object({
+  id: z.string().min(1).max(80),
+  field: identSchema.optional(),
+  label: z.string().max(120).optional(),
+  width: z.number().int().min(40).max(1200).optional(),
+  hidden: z.boolean().optional(),
+  position: z.number().optional(),
+});
+export type ViewElement = z.infer<typeof viewElementSchema>;
+
+export const viewPropsSchema = z.object({
+  object: objectKeySchema,
+  name: z.string().min(1).max(120),
+  kind: z.enum(['table', 'kanban', 'calendar', 'timeline', 'form']),
+  elements: z.array(viewElementSchema),
+  /** Table: group rows by this select or status field. Kanban: the field whose options are the columns. */
+  groupBy: identSchema.optional(),
+  dateField: identSchema.optional(),
+  /** Kanban: cards show the record name only. */
+  compact: z.boolean().optional(),
+  sort: z.array(z.object({ field: identSchema, direction: z.enum(['asc', 'desc']) })).optional(),
+  filter: z
+    .array(
+      z.object({
+        field: identSchema,
+        op: z.enum(['eq', 'neq', 'gt', 'gte', 'lt', 'lte', 'contains', 'notContains', 'in', 'notIn', 'isNull']),
+        value: z.unknown(),
+      }),
+    )
+    .optional(),
+  hidden: z.boolean().optional(),
+});
+export type ViewProps = z.infer<typeof viewPropsSchema>;
+
+export const isoDateSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'YYYY-MM-DD');
+
+/**
+ * One element of a calculation model: input, value, parameter, table, function, check or example.
+ * Elements merge layer by layer by `id`, so a module or tenant can change one value of a model
+ * without restating the rest. The logic engine validates everything else (`model.check`).
+ */
+export const modelElementSchema = z.looseObject({
+  id: z.string().regex(/^[a-zA-Z0-9._:-]{1,160}$/),
+  kind: z.enum(['input', 'value', 'parameter', 'table', 'function', 'check', 'example']),
+  name: z.string().min(1).max(200),
+});
+export type ModelElementProps = z.infer<typeof modelElementSchema>;
+
+/**
+ * A calculation model: business logic as data, evaluated by the logic engine. Modules ship models,
+ * rule packs and tenants patch their elements, the AI edits them through the same change pipeline.
+ */
+/**
+ * A number a validation model reads about other records: how many there are, or the sum of one of
+ * their fields, among the records of an object that match its filters. A filter compares a field of
+ * those records with a constant or with a field of the record being checked ("this"; "id" is the
+ * record itself). The record being checked is never one of them.
+ */
+export const modelAggregateSchema = z.object({
+  measure: z.enum(['count', 'sum']),
+  object: objectKeySchema,
+  /** For a sum: the number or money field added up. */
+  field: z
+    .string()
+    .regex(/^[a-z][a-zA-Z0-9]{0,62}$/)
+    .optional(),
+  where: z
+    .array(
+      z.object({
+        field: z.string().regex(/^[a-z][a-zA-Z0-9]{0,62}$/),
+        /** in: the field is one of `value` (a list). */
+        op: z.enum(['eq', 'neq', 'gt', 'gte', 'lt', 'lte', 'in']),
+        /** A field of the record being checked, or "id" for the record itself. */
+        this: z
+          .string()
+          .regex(/^[a-z][a-zA-Z0-9]{0,62}$/)
+          .optional(),
+        value: z
+          .union([
+            z.string().max(200),
+            z.number(),
+            z.boolean(),
+            z
+              .array(z.union([z.string().max(200), z.number()]))
+              .min(1)
+              .max(20),
+          ])
+          .optional(),
+      }),
+    )
+    .max(10),
+});
+export type ModelAggregate = z.infer<typeof modelAggregateSchema>;
+
+export const modelPropsSchema = z.object({
+  name: z.string().min(1).max(120),
+  description: z.string().max(4000).optional(),
+  /** The object the model calculates for, when it belongs to one. */
+  object: objectKeySchema.optional(),
+  /**
+   * calculation: produces values. validation: its checks must hold (on save or transition).
+   * routing: produces the path to take (approvals, assignment).
+   */
+  purpose: z.enum(['calculation', 'validation', 'routing']).default('calculation'),
+  /** When the platform runs it. compute: when a module asks for it. */
+  on: z.enum(['save', 'transition', 'manual', 'compute']).default('compute'),
+  /** Models that play the same role share a group (e.g. "payroll.payslip"). */
+  group: z
+    .string()
+    .regex(/^[a-z][a-zA-Z0-9]*(\.[a-zA-Z0-9]+)*$/)
+    .max(80)
+    .optional(),
+  /** Inclusive validity window of this version of the model. */
+  effectiveFrom: isoDateSchema.optional(),
+  effectiveTo: isoDateSchema.optional(),
+  /** Names returned when the model is evaluated; defaults to every value. */
+  outputs: z.array(z.string().min(1).max(64)).optional(),
+  elements: z.array(modelElementSchema).max(2000),
+  /** Inputs computed from other records, by input name (validation models of an object). */
+  aggregates: z.record(z.string().regex(/^[a-z][a-zA-Z0-9]{0,62}$/), modelAggregateSchema).optional(),
+  /**
+   * Inputs holding the calendar day of one of the object's date-time fields, in the workspace's
+   * time zone, by input name: { startDay: "start" }. A date-time is then compared with dates by day.
+   */
+  days: z.record(z.string().regex(/^[a-z][a-zA-Z0-9]{0,62}$/), z.string().regex(/^[a-z][a-zA-Z0-9]{0,62}$/)).optional(),
+  enabled: z.boolean().optional(),
+});
+export type ModelProps = z.infer<typeof modelPropsSchema>;
+
+const flowKeySchema = z.string().regex(/^[a-zA-Z][a-zA-Z0-9_]{0,59}$/, 'Use letters, digits and _ (start with a letter)');
+
+/**
+ * A status flow: the states a record moves through and the transitions between them, as data.
+ * The shape is a subset of an XState machine config (initial, states, on, target, guard), so XState
+ * tooling can read and draw it; the platform runs it itself (see @ew/runtime/flows).
+ * The record's state lives in `field`, a field of type "status" on `object`. People and agents
+ * change it only through transitions.
+ */
+export const flowPropsSchema = z.object({
+  object: objectKeySchema,
+  /** The status field holding the state (default "status"). */
+  field: identSchema.default('status'),
+  name: z.string().min(1).max(120),
+  description: z.string().max(2000).optional(),
+  initial: flowKeySchema,
+  states: z.record(
+    flowKeySchema,
+    z.object({
+      label: z.string().max(120).optional(),
+      color: z.string().max(20).optional(),
+      /** A final state has no way out. */
+      type: z.enum(['final']).optional(),
+      on: z
+        .record(
+          flowKeySchema,
+          z.object({
+            target: flowKeySchema,
+            label: z.string().max(120).optional(),
+            /** Validation model (component id) whose checks must hold on the record for this transition. */
+            guard: z.string().optional(),
+            /**
+             * Workspace roles allowed to make this transition, besides needing edit rights on the
+             * record. Omitted: anyone who may edit the record.
+             */
+            roles: z
+              .array(z.string().regex(/^[a-z][a-z0-9_]{1,39}$/))
+              .max(50)
+              .optional(),
+          }),
+        )
+        .optional(),
+    }),
+  ),
+});
+export type FlowProps = z.infer<typeof flowPropsSchema>;
+
+/**
+ * Values in workflow steps: plain JSON, where `{ "$formula": "..." }` anywhere inside is replaced
+ * by the result of that formula (logic engine). Formulas see the trigger `record` (and `before` for
+ * updates), the outputs of earlier steps by step id, and `item` inside an iterator.
+ */
+export const formulaRefSchema = z.object({ $formula: z.string().min(1).max(4000) }).strict();
+export type WorkflowValue = null | string | number | boolean | { $formula: string } | WorkflowValue[] | { [key: string]: WorkflowValue };
+export const workflowValueSchema: z.ZodType<WorkflowValue> = z.lazy(() =>
+  z.union([
+    z.null(),
+    z.string().max(10_000),
+    z.number(),
+    z.boolean(),
+    formulaRefSchema,
+    z.array(workflowValueSchema).max(500),
+    z.record(z.string(), workflowValueSchema),
+  ]),
+);
+
+/** Who a human task goes to: anyone holding one of the roles, or the listed people (formulas giving user ids). */
+export const assigneesSchema = z
+  .object({
+    roles: z
+      .array(z.string().regex(/^[a-z][a-z0-9_]{1,39}$/))
+      .max(20)
+      .optional(),
+    users: z.array(formulaRefSchema).max(20).optional(),
+  })
+  .strict()
+  .refine((a) => (a.roles?.length ?? 0) + (a.users?.length ?? 0) > 0, 'Name at least one role or person');
+
+/** ISO 8601 duration: P1D, PT4H, P1DT12H, PT30M. */
+export const durationSchema = z.string().regex(/^P(?!$)(\d+D)?(T(?=\d)(\d+H)?(\d+M)?(\d+S)?)?$/, 'ISO 8601 duration, e.g. PT4H or P2D');
+
+const stepId = identSchema;
+/** Named, typed outputs a step promises (code and extension steps). */
+export const stepOutputsSchema = z
+  .record(identSchema, z.enum(['text', 'number', 'money', 'bool', 'date']))
+  .refine((o) => Object.keys(o).length <= 50, 'At most 50 outputs');
+const stepBase = { id: stepId, name: z.string().max(120).optional() };
+
+export interface WorkflowStep {
+  id: string;
+  name?: string | undefined;
+  type:
+    | 'recordCreate'
+    | 'recordUpdate'
+    | 'recordTransition'
+    | 'recordFind'
+    | 'command'
+    | 'branch'
+    | 'iterator'
+    | 'delay'
+    | 'approval'
+    | 'form'
+    | 'sendEmail'
+    | 'sendMessage'
+    | 'httpRequest'
+    | 'code'
+    | 'extension'
+    | 'publishEvent'
+    | 'aiAgent';
+  [key: string]: unknown;
+}
+
+/** "<module>.<name>@<version>" of a module event (see moduleEventSchema). */
+const MODULE_EVENT_REF = z.string().regex(/^[a-z][a-z0-9-]{1,39}\.[a-z][a-zA-Z0-9]{0,39}@[1-9]\d{0,2}$/);
+
+/** Steps that later packages provide; the change pipeline rejects them until then. */
+export const UNAVAILABLE_STEP_TYPES = {
+  /** SMS and WhatsApp come from messaging modules (their extension steps), not the platform. */
+  sendMessage: 'WP-22',
+  aiAgent: 'WP-26',
+} as const;
+
+export const workflowStepSchema: z.ZodType<WorkflowStep> = z.lazy(() =>
+  z.discriminatedUnion('type', [
+    z
+      .object({ ...stepBase, type: z.literal('recordCreate'), object: objectKeySchema, values: z.record(identSchema, workflowValueSchema) })
+      .strict(),
+    z
+      .object({
+        ...stepBase,
+        type: z.literal('recordUpdate'),
+        object: objectKeySchema,
+        record: formulaRefSchema,
+        values: z.record(identSchema, workflowValueSchema),
+      })
+      .strict(),
+    z
+      .object({
+        ...stepBase,
+        type: z.literal('recordTransition'),
+        object: objectKeySchema,
+        record: formulaRefSchema,
+        event: z.string().min(1).max(60),
+      })
+      .strict(),
+    z
+      .object({
+        ...stepBase,
+        type: z.literal('recordFind'),
+        object: objectKeySchema,
+        filter: z
+          .array(
+            z
+              .object({
+                field: identSchema,
+                op: z.enum(['eq', 'neq', 'gt', 'gte', 'lt', 'lte', 'contains', 'in', 'isNull']),
+                value: workflowValueSchema.optional(),
+              })
+              .strict(),
+          )
+          .max(20)
+          .optional(),
+        limit: z.number().int().min(1).max(100).optional(),
+      })
+      .strict(),
+    z
+      .object({
+        ...stepBase,
+        type: z.literal('command'),
+        command: z.string().regex(/^[a-z][a-zA-Z0-9]*(\.[a-z][a-zA-Z0-9]*)+$/),
+        input: workflowValueSchema,
+      })
+      .strict(),
+    z
+      .object({
+        ...stepBase,
+        type: z.literal('branch'),
+        branches: z
+          .array(
+            z
+              .object({
+                when: z.string().min(1).max(4000),
+                label: z.string().max(120).optional(),
+                steps: z.array(workflowStepSchema).max(200),
+              })
+              .strict(),
+          )
+          .min(1)
+          .max(20),
+        otherwise: z.array(workflowStepSchema).max(200).optional(),
+      })
+      .strict(),
+    z
+      .object({ ...stepBase, type: z.literal('iterator'), over: formulaRefSchema, steps: z.array(workflowStepSchema).min(1).max(200) })
+      .strict(),
+    z
+      .object({ ...stepBase, type: z.literal('delay'), for: durationSchema.optional(), until: formulaRefSchema.optional() })
+      .strict()
+      .refine((d) => (d.for === undefined) !== (d.until === undefined), 'Give either "for" or "until"'),
+    z
+      .object({
+        ...stepBase,
+        type: z.literal('approval'),
+        title: z.string().min(1).max(200),
+        description: workflowValueSchema.optional(),
+        assignees: assigneesSchema,
+        timeout: durationSchema.optional(),
+        /** What happens when nobody decides in time: continue with decision "expired", or fail the run. */
+        onTimeout: z.enum(['continue', 'fail']).optional(),
+      })
+      .strict(),
+    z
+      .object({
+        ...stepBase,
+        type: z.literal('form'),
+        title: z.string().min(1).max(200),
+        assignees: assigneesSchema,
+        fields: z
+          .array(
+            z
+              .object({
+                key: identSchema,
+                label: z.string().min(1).max(120),
+                type: z.enum(['text', 'number', 'money', 'bool', 'date']),
+                required: z.boolean().optional(),
+              })
+              .strict(),
+          )
+          .min(1)
+          .max(50),
+        timeout: durationSchema.optional(),
+        onTimeout: z.enum(['continue', 'fail']).optional(),
+      })
+      .strict(),
+    z
+      .object({
+        ...stepBase,
+        type: z.literal('code'),
+        language: z.literal('javascript'),
+        /** A function body that receives `input` and returns JSON. Runs sandboxed: no network, no files, bounded time and memory. */
+        source: z.string().min(1).max(100_000),
+        input: workflowValueSchema.optional(),
+        /** Declared outputs: later steps can use them in formulas. Without them the output is kept but not typed. */
+        outputs: stepOutputsSchema.optional(),
+        timeoutMs: z.number().int().min(10).max(5000).optional(),
+      })
+      .strict(),
+    z
+      .object({
+        ...stepBase,
+        type: z.literal('extension'),
+        /** "<module key>.<extension id>" of a workflow.step extension of an installed module. */
+        extension: z.string().regex(/^[a-z][a-z0-9-]*\.[a-z][a-zA-Z0-9]{0,39}$/),
+        input: workflowValueSchema.optional(),
+        outputs: stepOutputsSchema.optional(),
+      })
+      .strict(),
+    z
+      .object({
+        ...stepBase,
+        type: z.literal('httpRequest'),
+        /** A web API connection of the workspace (its key). */
+        connection: z.string().regex(/^[a-z][a-zA-Z0-9]{1,39}$/),
+        method: z.enum(['GET', 'POST', 'PUT', 'PATCH', 'DELETE']),
+        /** Path under the connection's base URL. */
+        path: workflowValueSchema,
+        query: z.record(z.string().regex(/^[A-Za-z0-9_.-]{1,64}$/), workflowValueSchema).optional(),
+        headers: z.record(z.string().regex(/^[A-Za-z0-9-]{1,64}$/), workflowValueSchema).optional(),
+        body: workflowValueSchema.optional(),
+        /** Fields of the JSON response that later steps use; status and ok are always there. */
+        outputs: stepOutputsSchema.optional(),
+        /** Fail the run on a 4xx or 5xx answer (default). With false, later steps check `ok`. */
+        failOnError: z.boolean().optional(),
+      })
+      .strict(),
+    z
+      .object({
+        ...stepBase,
+        type: z.literal('sendEmail'),
+        /** An SMTP connection of the workspace (its key). */
+        connection: z.string().regex(/^[a-z][a-zA-Z0-9]{1,39}$/),
+        /** One address or a list. */
+        to: workflowValueSchema,
+        cc: workflowValueSchema.optional(),
+        subject: workflowValueSchema,
+        text: workflowValueSchema,
+        html: workflowValueSchema.optional(),
+      })
+      .strict(),
+    z
+      .object({
+        ...stepBase,
+        type: z.literal('publishEvent'),
+        /**
+         * "<module>.<name>@<version>": an event the module that defines this workflow publishes.
+         * Only that module's workflows may publish it; the workspace's own workflows listen to it.
+         */
+        event: MODULE_EVENT_REF,
+        payload: z.record(z.string().regex(/^[a-z][a-zA-Z0-9]{0,39}$/), workflowValueSchema),
+      })
+      .strict(),
+    ...(['sendMessage', 'aiAgent'] as const).map((t) => z.looseObject({ ...stepBase, type: z.literal(t) })),
+  ]),
+);
+
+export const workflowTriggerSchema = z.discriminatedUnion('type', [
+  z
+    .object({
+      type: z.literal('recordEvent'),
+      object: objectKeySchema,
+      event: z.enum(['created', 'updated', 'deleted', 'transitioned']),
+      /** Start only when this formula (over `record`, and `before` for updates) is true. */
+      condition: z.string().min(1).max(4000).optional(),
+      /** transitioned: only for this event or target state. */
+      transitionEvent: z.string().max(60).optional(),
+      toState: z.string().max(60).optional(),
+    })
+    .strict(),
+  z.object({ type: z.literal('manual'), object: objectKeySchema.optional() }).strict(),
+  z
+    .object({
+      type: z.literal('schedule'),
+      /** Five-field cron ("minute hour day month weekday"), e.g. "30 8 * * 1-5". */
+      cron: z.string().min(9).max(120),
+      /** IANA time zone; default: the workspace's. */
+      timeZone: z.string().max(64).optional(),
+    })
+    .strict(),
+  z
+    .object({
+      type: z.literal('webhook'),
+      /** The URL path: POST /v1/hooks/<workspace>/<path>, signed with the workflow's secret. */
+      path: z.string().regex(/^[a-z0-9-]{3,60}$/),
+      /** The JSON fields of the request body that formulas see as `payload` (others are ignored). */
+      fields: stepOutputsSchema.default({}),
+    })
+    .strict(),
+  z
+    .object({
+      type: z.literal('moduleEvent'),
+      /** "<module>.<name>@<version>" of an event an installed module publishes; formulas see its payload as `event`. */
+      event: MODULE_EVENT_REF,
+      /** Start only when this formula (over `event`) is true. */
+      condition: z.string().min(1).max(4000).optional(),
+    })
+    .strict(),
+]);
+export type WorkflowTrigger = z.infer<typeof workflowTriggerSchema>;
+
+/** Triggers that need a later package; the change pipeline rejects them until then. */
+export const UNAVAILABLE_TRIGGERS: Readonly<Record<string, string>> = {};
+
+/**
+ * A workflow: steps that run when something happens. A run acts as the person (or agent) whose
+ * change started it, so automation never does more than that person may. Scheduled and webhook
+ * runs act as the person who last saved the workflow.
+ */
+export const workflowPropsSchema = z.object({
+  name: z.string().min(1).max(120),
+  description: z.string().max(2000).optional(),
+  trigger: workflowTriggerSchema,
+  steps: z.array(workflowStepSchema).min(1).max(200),
+  enabled: z.boolean().optional(),
+});
+export type WorkflowProps = z.infer<typeof workflowPropsSchema>;
+
+/**
+ * The engine type that holds a field's value (record values use the engine's JSON conventions).
+ * json fields have none: formulas cannot read them.
+ */
+export const FIELD_ENGINE_TYPE: Readonly<Record<FieldType, unknown>> = {
+  text: 'text',
+  longText: 'text',
+  email: 'text',
+  phone: 'text',
+  url: 'text',
+  select: 'text',
+  status: 'text',
+  relation: 'text',
+  datetime: 'text',
+  integer: 'number',
+  decimal: 'number',
+  money: 'money',
+  boolean: 'bool',
+  date: 'date',
+  multiSelect: { list: 'text' },
+  json: undefined,
+};
+
+export const COMPONENT_TYPES = ['object', 'field', 'view', 'model', 'flow', 'workflow'] as const;
+export const componentTypeSchema = z.enum(COMPONENT_TYPES);
+export type ComponentType = z.infer<typeof componentTypeSchema>;
+
+export const PROPS_SCHEMA_BY_TYPE = {
+  object: objectPropsSchema,
+  field: fieldPropsSchema,
+  view: viewPropsSchema,
+  model: modelPropsSchema,
+  flow: flowPropsSchema,
+  workflow: workflowPropsSchema,
+} as const;
+
+export interface PropsByType {
+  object: ObjectProps;
+  field: FieldProps;
+  view: ViewProps;
+  model: ModelProps;
+  flow: FlowProps;
+  workflow: WorkflowProps;
+}
+
+/** Component id conventions: "object:ledger.journalEntry", "field:ledger.journalEntry.memo", "view:...". */
+export const componentIdSchema = z.string().regex(/^(object|field|view|model|flow|workflow):[a-zA-Z0-9._-]{3,160}$/);
+
+/** A full definition, contributed by the layer that introduces the component. */
+export const componentDefinitionSchema = z.object({
+  op: z.literal('define'),
+  id: componentIdSchema,
+  type: componentTypeSchema,
+  props: z.record(z.string(), z.unknown()),
+  /** Ownership per property; unlisted properties are customizable. */
+  ownership: z.record(z.string(), ownershipSchema).optional(),
+});
+
+/** A patch from a higher layer. Element arrays (view.elements) merge by element id. */
+export const componentPatchSchema = z.object({
+  op: z.literal('patch'),
+  id: componentIdSchema,
+  props: z.record(z.string(), z.unknown()).optional(),
+  /** Element-wise merge for `elements`: upsert by id. */
+  elements: z.array(z.record(z.string(), z.unknown())).optional(),
+  /** Element ids to remove from the merged result. */
+  removeElements: z.array(z.string()).optional(),
+});
+
+export const layerEntrySchema = z.discriminatedUnion('op', [componentDefinitionSchema, componentPatchSchema]);
+export type ComponentDefinition = z.infer<typeof componentDefinitionSchema>;
+export type ComponentPatch = z.infer<typeof componentPatchSchema>;
+export type LayerEntry = z.infer<typeof layerEntrySchema>;
+
+export const LAYER_KINDS = ['platform', 'module', 'tenant'] as const;
+export type LayerKind = (typeof LAYER_KINDS)[number];
+
+export const layerSchema = z.object({
+  id: z.string().min(1).max(80),
+  kind: z.enum(LAYER_KINDS),
+  /** Module key for module layers. */
+  module: z.string().optional(),
+  version: z.string().optional(),
+  entries: z.array(layerEntrySchema),
+});
+export type Layer = z.infer<typeof layerSchema>;
+
+export function objectComponentId(objectKey: string): string {
+  return `object:${objectKey}`;
+}
+export function fieldComponentId(objectKey: string, fieldKey: string): string {
+  return `field:${objectKey}.${fieldKey}`;
+}
+export function namespaceOf(objectKey: string): string {
+  const ns = objectKey.split('.')[0];
+  if (ns === undefined || ns === '') throw new Error(`Invalid object key ${objectKey}`);
+  return ns;
+}

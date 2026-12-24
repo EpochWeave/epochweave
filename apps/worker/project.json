@@ -1,0 +1,26 @@
+{
+  "name": "worker",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "apps/worker/src",
+  "projectType": "application",
+  "tags": ["scope:app", "type:app"],
+  "targets": {
+    "typecheck": {},
+    "lint": {},
+    "test": {},
+    "build": {
+      "executor": "nx:run-commands",
+      "outputs": ["{workspaceRoot}/dist/apps/worker"],
+      "options": {
+        "command": "esbuild apps/worker/src/main.ts --bundle --platform=node --format=esm --target=node24 --packages=external --tsconfig=tsconfig.base.json --outfile=dist/apps/worker/main.mjs --sourcemap"
+      }
+    },
+    "serve": {
+      "executor": "nx:run-commands",
+      "dependsOn": [],
+      "options": {
+        "command": "tsx apps/worker/src/main.ts"
+      }
+    }
+  }
+}

@@ -1,0 +1,8 @@
+packages:
+  - "."
+onlyBuiltDependencies:
+  - esbuild
+  - nx
+  - "@nx/*"
+  - "@node-rs/argon2"
+  - "@swc/core"

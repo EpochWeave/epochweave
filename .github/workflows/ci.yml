@@ -1,0 +1,106 @@
+# Every push and pull request runs every gate in AGENTS.md. A red CI blocks merge.
+name: ci
+
+on:
+  push:
+    branches: [main, 'build/**']
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  NX_NO_CLOUD: 'true'
+  CARGO_TERM_COLOR: always
+
+jobs:
+  gates:
+    name: gates (typecheck, lint, test, checks, engine conformance)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: ew_owner
+          POSTGRES_PASSWORD: ew_owner_dev
+          POSTGRES_DB: epochweave
+        ports: ['55432:5432']
+        options: >-
+          --health-cmd "pg_isready -U ew_owner -d epochweave" --health-interval 2s --health-timeout 3s --health-retries 30
+    env:
+      EW_TEST_ADMIN_URL: postgres://ew_owner:ew_owner_dev@localhost:55432/postgres
+      EW_TEST_OPENFGA_URL: http://localhost:58080
+    steps:
+      - uses: actions/checkout@v4
+
+      # Same version as infra/compose.yml; in-memory, tests make their own stores.
+      - name: OpenFGA
+        run: |
+          docker run -d --name openfga -p 58080:8080 openfga/openfga:v1.23.1 run
+          for i in $(seq 1 60); do curl -fsS http://localhost:58080/healthz && exit 0; sleep 1; done
+          docker logs openfga; exit 1
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Rust toolchain (stable, wasm32 target, clippy)
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+          components: clippy
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: libs/kernel/kernel-rs
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Licences, kernel purity, boundaries, provenance self-test
+        run: |
+          pnpm check:licenses
+          pnpm check:kernel-purity
+          pnpm check:boundaries
+          node tools/provenance/check.mjs --self-test
+
+      - name: Build the logic engine (WebAssembly)
+        run: pnpm kernel:build
+
+      - name: Typecheck, lint (incl. clippy) and test, including the engine conformance suite on WebAssembly
+        run: pnpm gates
+
+  provenance:
+    name: clean-room provenance (vs the reference codebase)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      # Reference only: compared automatically, never read or copied (AGENTS.md "Clean-room rules").
+      - name: Fetch reference codebase
+        env:
+          # The repository's address lives in a repository variable, not in our code.
+          REFERENCE_REPO: ${{ vars.PROVENANCE_REFERENCE_REPO }}
+        run: |
+          if [ -z "$REFERENCE_REPO" ]; then
+            echo "::error::Set the repository variable PROVENANCE_REFERENCE_REPO to the reference codebase's git address."
+            exit 1
+          fi
+          git clone --depth 1 --filter=blob:limit=1m "$REFERENCE_REPO" "$RUNNER_TEMP/reference"
+
+      - name: Compare
+        env:
+          REFERENCE_SRC: ${{ runner.temp }}/reference
+        run: node --max-old-space-size=4096 tools/provenance/check.mjs --require

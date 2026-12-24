@@ -1,0 +1,24 @@
+{
+  "name": "api",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "apps/api/src",
+  "projectType": "application",
+  "tags": ["scope:app", "type:app"],
+  "targets": {
+    "typecheck": {},
+    "lint": {},
+    "test": { "dependsOn": ["kernel-rs:build"] },
+    "build": {
+      "executor": "nx:run-commands",
+      "outputs": ["{workspaceRoot}/dist/apps/api"],
+      "options": {
+        "command": "esbuild apps/api/src/main.ts --bundle --platform=node --format=esm --target=node24 --packages=external --tsconfig=tsconfig.base.json --outfile=dist/apps/api/main.mjs --sourcemap"
+      }
+    },
+    "serve": {
+      "executor": "nx:run-commands",
+      "dependsOn": ["kernel-rs:build"],
+      "options": { "command": "tsx apps/api/src/main.ts" }
+    }
+  }
+}

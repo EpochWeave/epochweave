@@ -1,0 +1,383 @@
+import type { Engine, ModelDefinition, ModelElement, ValueJson } from '@ew/kernel';
+import { EngineError } from '@ew/kernel';
+import type { ResolvedComponent } from '@ew/platform/layering';
+import { flowPropsSchema, modelPropsSchema, type FieldProps, type ModelAggregate, type ModelProps } from '@ew/shared/contracts';
+import { DomainError, systemClock, type Clock } from '@ew/shared/utils';
+import { compileFlow, transitionsFrom, type Flow, type Transition } from '../domain/flow';
+
+/** Why a rule said no: one failed check of one model. */
+export interface RuleFailure {
+  readonly model: string;
+  readonly check?: string;
+  readonly message: string;
+  readonly item?: number;
+}
+
+/** A transition someone could make now, and whether they may. */
+export interface TransitionOption {
+  readonly field: string;
+  readonly event: string;
+  readonly label?: string;
+  readonly from: string;
+  readonly to: string;
+  readonly allowed: boolean;
+  /** Why not, when not allowed. */
+  readonly reasons: readonly string[];
+}
+
+export interface TransitionResult {
+  readonly field: string;
+  readonly event: string;
+  readonly from: string;
+  readonly to: string;
+}
+
+/** Does the caller hold one of these workspace roles? (Answered by access control.) */
+export type RoleCheck = (roles: readonly string[]) => Promise<boolean>;
+
+type Values = Readonly<Record<string, unknown>>;
+
+/**
+ * What the caller loaded for rules that read beyond the record: linked records by link field (the
+ * record's id and values, or null when the link is empty or not readable), and aggregate values by
+ * aggregate name (a count, a sum, or null for a sum over nothing).
+ */
+export type LinkedRecords = Readonly<Record<string, unknown>>;
+
+/** An aggregate a rule of an object needs, with the name its value goes under. */
+export interface RuleAggregate {
+  readonly name: string;
+  readonly spec: ModelAggregate;
+}
+
+interface RecordModel {
+  readonly id: string;
+  readonly props: ModelProps;
+  readonly definition: ModelDefinition;
+  readonly inputs: readonly string[];
+  /** Inputs that are a linked record (a link field read as { record: {...} }), with the types of its fields. */
+  readonly linked: ReadonlyMap<string, Readonly<Record<string, unknown>>>;
+  /** Inputs computed from other records, with their types. */
+  readonly aggregates: ReadonlyMap<string, { readonly spec: ModelAggregate; readonly type: unknown }>;
+}
+
+/**
+ * The record rules of one workspace version: status flows and the validation models that run on
+ * save and on transitions. Built from resolved metadata; holds no business logic of its own.
+ */
+export class RecordRules {
+  private readonly flows = new Map<string, Flow[]>();
+  private readonly models = new Map<string, RecordModel>();
+
+  constructor(
+    components: ReadonlyMap<string, ResolvedComponent>,
+    private readonly engine: Engine,
+    private readonly clock: Clock = systemClock,
+  ) {
+    for (const c of components.values()) {
+      if (c.type === 'flow') {
+        const p = flowPropsSchema.safeParse(c.props);
+        if (!p.success) continue;
+        const f = compileFlow(c.id, p.data);
+        this.flows.set(f.object, [...(this.flows.get(f.object) ?? []), f]);
+      } else if (c.type === 'model') {
+        const p = modelPropsSchema.safeParse(c.props);
+        if (!p.success || p.data.object === undefined) continue;
+        const elements = p.data.elements as unknown as ModelElement[];
+        this.models.set(c.id, {
+          id: c.id,
+          props: p.data,
+          definition: { ...(p.data.outputs ? { outputs: p.data.outputs } : {}), elements },
+          inputs: elements.filter((e) => e.kind === 'input').map((e) => e.name),
+          aggregates: new Map(
+            Object.entries(p.data.aggregates ?? {}).map(([name, spec]) => [
+              name,
+              { spec, type: (elements.find((e) => e.kind === 'input' && e.name === name) as { type?: unknown } | undefined)?.type },
+            ]),
+          ),
+          linked: new Map(
+            elements
+              .filter((e) => e.kind === 'input')
+              .flatMap((e) => {
+                const t = (e as { type?: unknown }).type;
+                return t !== null && typeof t === 'object' && 'record' in t
+                  ? [[e.name, (t as { record: Record<string, unknown> }).record] as const]
+                  : [];
+              }),
+          ),
+        });
+      }
+    }
+  }
+
+  flowsOf(object: string): readonly Flow[] {
+    return this.flows.get(object) ?? [];
+  }
+
+  /** The aggregates the rules of an object need; callers compute them (LinkedRecords). */
+  aggregatesFor(object: string): RuleAggregate[] {
+    const guards = new Set(
+      this.flowsOf(object).flatMap((f) =>
+        [...f.states.values()].flatMap((s) => s.transitions.flatMap((t) => (t.guard !== undefined ? [t.guard] : []))),
+      ),
+    );
+    const out: RuleAggregate[] = [];
+    for (const m of this.models.values())
+      if (m.props.object === object || guards.has(m.id)) for (const [name, a] of m.aggregates) out.push({ name, spec: a.spec });
+    return out;
+  }
+
+  /** Inputs holding the calendar day of a date-time field; callers fill them in the workspace's time zone. */
+  daysFor(object: string): { name: string; field: string }[] {
+    const guards = new Set(
+      this.flowsOf(object).flatMap((f) =>
+        [...f.states.values()].flatMap((s) => s.transitions.flatMap((t) => (t.guard !== undefined ? [t.guard] : []))),
+      ),
+    );
+    const out = new Map<string, string>();
+    for (const m of this.models.values())
+      if (m.props.object === object || guards.has(m.id))
+        for (const [name, field] of Object.entries(m.props.days ?? {})) out.set(name, field);
+    return [...out].map(([name, field]) => ({ name, field }));
+  }
+
+  /** The link fields whose records the rules of an object read; callers load them (LinkedRecords). */
+  linkedFields(object: string): string[] {
+    const guards = new Set(
+      this.flowsOf(object).flatMap((f) =>
+        [...f.states.values()].flatMap((s) => s.transitions.flatMap((t) => (t.guard !== undefined ? [t.guard] : []))),
+      ),
+    );
+    const names = new Set<string>();
+    for (const m of this.models.values()) if (m.props.object === object || guards.has(m.id)) for (const k of m.linked.keys()) names.add(k);
+    return [...names];
+  }
+
+  /** Links of linked records that the rules read as records too ("Loan.Member.Name"); callers load them. */
+  deepLinks(object: string): { link: string; sub: string }[] {
+    const guards = new Set(
+      this.flowsOf(object).flatMap((f) =>
+        [...f.states.values()].flatMap((s) => s.transitions.flatMap((t) => (t.guard !== undefined ? [t.guard] : []))),
+      ),
+    );
+    const out = new Map<string, { link: string; sub: string }>();
+    for (const m of this.models.values()) {
+      if (m.props.object !== object && !guards.has(m.id)) continue;
+      for (const [link, rec] of m.linked)
+        for (const [sub, t] of Object.entries(rec))
+          if (t !== null && typeof t === 'object' && 'record' in t) out.set(`${link}.${sub}`, { link, sub });
+    }
+    return [...out.values()];
+  }
+
+  /** New records start in each flow's initial state; nobody picks another one. Then save rules run. */
+  prepareCreate(object: string, fields: readonly FieldProps[], values: Values, linked?: LinkedRecords): Record<string, unknown> {
+    const out: Record<string, unknown> = { ...values };
+    for (const f of this.flowsOf(object)) {
+      const given = values[f.field];
+      if (given !== undefined && given !== null && given !== f.initial)
+        throw new DomainError('VALIDATION_FAILED', `New records start as "${f.initial}" in ${f.name}; move them on with a transition`, {
+          field: f.field,
+        });
+      out[f.field] = f.initial;
+    }
+    this.assertValid(object, fields, out, 'save', linked);
+    return out;
+  }
+
+  /** Status fields change only through transitions. Save rules run on the record as it would be. */
+  checkUpdate(object: string, fields: readonly FieldProps[], current: Values, changes: Values, linked?: LinkedRecords): void {
+    for (const f of this.flowsOf(object)) {
+      if (f.field in changes && changes[f.field] !== current[f.field])
+        throw new DomainError('VALIDATION_FAILED', `Change "${f.field}" with a transition of ${f.name}, not by editing it`, {
+          field: f.field,
+        });
+    }
+    this.assertValid(object, fields, { ...current, ...changes }, 'save', linked);
+  }
+
+  /** The transitions out of the record's current states, each with whether the caller may make it. */
+  async options(
+    object: string,
+    fields: readonly FieldProps[],
+    values: Values,
+    holds: RoleCheck,
+    linked?: LinkedRecords,
+  ): Promise<TransitionOption[]> {
+    const out: TransitionOption[] = [];
+    for (const f of this.flowsOf(object)) {
+      for (const t of transitionsFrom(f, values[f.field] as string | null | undefined)) {
+        const reasons = await this.reasonsAgainst(object, fields, values, f, t, holds, linked);
+        out.push({
+          field: f.field,
+          event: t.event,
+          ...(t.label !== undefined ? { label: t.label } : {}),
+          from: t.from,
+          to: t.target,
+          allowed: reasons.length === 0,
+          reasons,
+        });
+      }
+    }
+    return out;
+  }
+
+  /** Decide a transition: which field moves from where to where. Throws when it is not allowed. */
+  async transition(
+    object: string,
+    fields: readonly FieldProps[],
+    values: Values,
+    event: string,
+    holds: RoleCheck,
+    field?: string,
+    linked?: LinkedRecords,
+  ): Promise<TransitionResult> {
+    const candidates = this.flowsOf(object).filter((f) => field === undefined || f.field === field);
+    if (candidates.length === 0)
+      throw new DomainError(
+        'NOT_FOUND',
+        field === undefined ? `${object} has no status flow` : `${object} has no status flow on "${field}"`,
+      );
+    const matches = candidates.flatMap((f) =>
+      transitionsFrom(f, values[f.field] as string | null | undefined)
+        .filter((t) => t.event === event)
+        .map((t) => ({ f, t })),
+    );
+    const [hit, ...more] = matches;
+    if (!hit) {
+      const where = candidates.map((f) => `${f.field} is ${JSON.stringify(values[f.field] ?? null)}`).join(', ');
+      throw new DomainError('CONFLICT', `"${event}" is not possible now (${where})`, { event });
+    }
+    if (more.length > 0)
+      throw new DomainError('VALIDATION_FAILED', `"${event}" exists in several flows of ${object}; say which field`, { event });
+    if (hit.t.roles && !(await holds(hit.t.roles)))
+      throw new DomainError('FORBIDDEN', `Only ${hit.t.roles.join(', ')} can ${hit.t.label ?? event}`, { roles: [...hit.t.roles] });
+    const failures = this.transitionFailures(object, fields, values, hit.f, hit.t, linked);
+    if (failures.length > 0) throw rulesFailed(failures);
+    return { field: hit.f.field, event, from: hit.t.from, to: hit.t.target };
+  }
+
+  private async reasonsAgainst(
+    object: string,
+    fields: readonly FieldProps[],
+    values: Values,
+    f: Flow,
+    t: Transition,
+    holds: RoleCheck,
+    linked?: LinkedRecords,
+  ): Promise<string[]> {
+    if (t.roles && !(await holds(t.roles))) return [`Only ${t.roles.join(', ')} can do this`];
+    return this.transitionFailures(object, fields, values, f, t, linked).map((x) => x.message);
+  }
+
+  /** The guard and the object's transition rules, run on the record as it will be after the move. */
+  private transitionFailures(
+    object: string,
+    fields: readonly FieldProps[],
+    values: Values,
+    f: Flow,
+    t: Transition,
+    linked?: LinkedRecords,
+  ): RuleFailure[] {
+    const after = { ...values, [f.field]: t.target };
+    const ids = new Set(this.rulesFor(object, 'transition').map((m) => m.id));
+    if (t.guard !== undefined) ids.add(t.guard);
+    return [...ids].flatMap((id) => {
+      const m = this.models.get(id);
+      return m ? this.run(m, fields, after, linked) : [{ model: id, message: `The rule ${id} is missing` }];
+    });
+  }
+
+  /** Validation models of an object that run on save or on transitions, in force today. */
+  private rulesFor(object: string, on: 'save' | 'transition'): RecordModel[] {
+    const today = this.clock.now().toISOString().slice(0, 10);
+    return [...this.models.values()].filter(
+      (m) =>
+        m.props.object === object &&
+        m.props.purpose === 'validation' &&
+        m.props.on === on &&
+        m.props.enabled !== false &&
+        (m.props.effectiveFrom === undefined || m.props.effectiveFrom <= today) &&
+        (m.props.effectiveTo === undefined || today <= m.props.effectiveTo),
+    );
+  }
+
+  private assertValid(object: string, fields: readonly FieldProps[], values: Values, on: 'save', linked?: LinkedRecords): void {
+    const failures = this.rulesFor(object, on).flatMap((m) => this.run(m, fields, values, linked));
+    if (failures.length > 0) throw rulesFailed(failures);
+  }
+
+  /** Run one model on record values; every failed check is a failure. */
+  private run(m: RecordModel, fields: readonly FieldProps[], values: Values, linked?: LinkedRecords): RuleFailure[] {
+    const input: Record<string, ValueJson> = {};
+    for (const name of m.inputs) {
+      const agg = m.aggregates.get(name);
+      if (agg !== undefined) {
+        input[name] = bySpec(agg.type, linked?.[name]);
+        continue;
+      }
+      if (m.props.days?.[name] !== undefined) {
+        const day = linked?.[name];
+        input[name] = typeof day === 'string' ? day : null;
+        continue;
+      }
+      const types = m.linked.get(name);
+      if (types !== undefined) {
+        // A linked record: its fields as the model asks for them; empty when not loaded or not linked.
+        const rec = values[name] === undefined || values[name] === null ? null : ((linked?.[name] as Values | null | undefined) ?? null);
+        input[name] = rec === null ? null : Object.fromEntries(Object.entries(types).map(([k, t]) => [k, bySpec(t, rec[k])]));
+        continue;
+      }
+      input[name] = toEngine(
+        fields.find((f) => f.key === name),
+        values[name],
+      );
+    }
+    try {
+      const r = this.engine.evaluate(m.definition, input, { asOf: this.clock.now().toISOString().slice(0, 10), allChecks: true });
+      return (r.failedChecks ?? []).map((d) => ({
+        model: m.id,
+        message: d.message,
+        ...(d.element !== undefined ? { check: d.element } : {}),
+        ...(d.item !== undefined ? { item: d.item } : {}),
+      }));
+    } catch (e) {
+      if (e instanceof EngineError) return [{ model: m.id, message: `${m.props.name} could not run: ${e.message}` }];
+      throw e;
+    }
+  }
+}
+
+/** The calendar day (YYYY-MM-DD) of an ISO instant in an IANA time zone; null when it is not one. */
+export function dayIn(instant: unknown, timeZone: string): string | null {
+  if (typeof instant !== 'string') return null;
+  const t = new Date(instant);
+  if (Number.isNaN(t.getTime())) return null;
+  const parts = new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(t);
+  const get = (type: string): string => parts.find((p) => p.type === type)?.value ?? '';
+  return `${get('year')}-${get('month')}-${get('day')}`;
+}
+
+/** Record values are stored in the engine's JSON conventions already; only absent becomes null. */
+function toEngine(field: FieldProps | undefined, v: unknown): ValueJson {
+  if (v === undefined || v === null || field === undefined) return null;
+  if ((field.type === 'integer' || field.type === 'decimal') && typeof v === 'number') return String(v);
+  return v as ValueJson;
+}
+
+/** A value of a linked record in the engine's conventions, by the type the model declares. */
+function bySpec(t: unknown, v: unknown): ValueJson {
+  if (v === undefined || v === null) return null;
+  if (t !== null && typeof t === 'object' && 'record' in t) {
+    // A record two links deep: only when loaded (an unloaded link is just its id).
+    if (typeof v !== 'object' || Array.isArray(v)) return null;
+    const rec = v as Record<string, unknown>;
+    return Object.fromEntries(Object.entries((t as { record: Record<string, unknown> }).record).map(([k, s]) => [k, bySpec(s, rec[k])]));
+  }
+  if (t === 'number' && typeof v === 'number') return String(v);
+  return v as ValueJson;
+}
+
+function rulesFailed(failures: readonly RuleFailure[]): DomainError {
+  return new DomainError('VALIDATION_FAILED', failures.map((f) => f.message).join('; '), { failures: failures.map((f) => ({ ...f })) });
+}

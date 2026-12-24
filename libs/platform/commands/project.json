@@ -1,0 +1,12 @@
+{
+  "name": "platform-commands",
+  "$schema": "../../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "libs/platform/commands/src",
+  "projectType": "library",
+  "tags": ["scope:platform", "type:lib", "expose:composer"],
+  "targets": {
+    "typecheck": {},
+    "lint": {},
+    "test": {}
+  }
+}

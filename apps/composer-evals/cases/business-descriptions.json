@@ -1,0 +1,1871 @@
+{
+  "version": 1,
+  "cases": [
+    {
+      "id": "property-rentals",
+      "industry": "property",
+      "lang": "en",
+      "description": "We own three apartment blocks in Nairobi and rent out about 90 units. We need to track each unit, the tenants, their leases (from signing until they move out) and monthly rent with a one-month deposit.",
+      "expect": [
+        {
+          "names": ["lease", "tenancy", "rental agreement"],
+          "flow": true
+        },
+        {
+          "names": ["tenant", "renter", "occupant"]
+        },
+        {
+          "names": ["unit", "apartment", "house", "flat"]
+        }
+      ]
+    },
+    {
+      "id": "dairy-cooperative",
+      "industry": "agriculture",
+      "lang": "en",
+      "description": "Our dairy cooperative in Nyandarua collects milk from about 400 farmers every morning at 12 collection points. We record litres per farmer per day and pay farmers monthly after deducting feeds they took on credit.",
+      "expect": [
+        {
+          "names": ["farmer", "member", "supplier"]
+        },
+        {
+          "names": ["collection", "delivery", "milk record", "intake"]
+        },
+        {
+          "names": ["payout", "payment", "pay run", "statement"]
+        }
+      ]
+    },
+    {
+      "id": "matatu-sacco",
+      "industry": "transport",
+      "lang": "en",
+      "description": "We are a matatu SACCO with 60 vehicles owned by members. Each vehicle pays a daily contribution, and we track drivers, the vehicle each one drives, and fines when a vehicle breaks the rules.",
+      "expect": [
+        {
+          "names": ["vehicle", "matatu", "bus"]
+        },
+        {
+          "names": ["member", "owner"]
+        },
+        {
+          "names": ["contribution", "collection", "daily payment", "remittance"]
+        },
+        {
+          "names": ["driver"]
+        }
+      ]
+    },
+    {
+      "id": "hardware-shop",
+      "industry": "retail",
+      "lang": "en",
+      "description": "A hardware shop in Thika selling cement, iron sheets and tools. We take orders from contractors, some pay later on credit, and orders go from quoted to paid to delivered.",
+      "expect": [
+        {
+          "names": ["order", "sale", "quotation", "quote"],
+          "flow": true
+        },
+        {
+          "names": ["customer", "contractor", "client"]
+        },
+        {
+          "names": ["product", "item", "stock"]
+        }
+      ]
+    },
+    {
+      "id": "school-fees",
+      "industry": "education",
+      "lang": "en",
+      "description": "A private primary school with 500 pupils. We need to bill fees per term per pupil, record payments by parents (often in parts) and see who still owes.",
+      "expect": [
+        {
+          "names": ["pupil", "student", "learner"]
+        },
+        {
+          "names": ["invoice", "fee", "bill"]
+        },
+        {
+          "names": ["payment", "receipt"]
+        }
+      ]
+    },
+    {
+      "id": "dental-clinic",
+      "industry": "health",
+      "lang": "en",
+      "description": "A dental clinic with three dentists. Patients book appointments, which are confirmed, attended or missed, and we keep a record of the treatment done at each visit.",
+      "expect": [
+        {
+          "names": ["patient"]
+        },
+        {
+          "names": ["appointment", "booking", "visit"],
+          "flow": true
+        },
+        {
+          "names": ["dentist", "doctor", "practitioner"]
+        }
+      ]
+    },
+    {
+      "id": "law-firm",
+      "industry": "professional services",
+      "lang": "en",
+      "description": "A small law firm. Each client can have several matters; a matter is opened, worked on and closed. Advocates record time spent on each matter so we can bill it.",
+      "expect": [
+        {
+          "names": ["client"]
+        },
+        {
+          "names": ["matter", "case", "file"],
+          "flow": true
+        },
+        {
+          "names": ["time entry", "time record", "timesheet", "time log", "time"]
+        }
+      ]
+    },
+    {
+      "id": "event-planning",
+      "industry": "events",
+      "lang": "en",
+      "description": "We plan weddings and corporate events. For each event we track the client, the date, the venue, the vendors we hire (caterers, tents, sound) and the stage from enquiry to booked to done.",
+      "expect": [
+        {
+          "names": ["event", "booking"],
+          "flow": true
+        },
+        {
+          "names": ["client", "customer"]
+        },
+        {
+          "names": ["vendor", "supplier"]
+        }
+      ]
+    },
+    {
+      "id": "car-hire",
+      "industry": "transport",
+      "lang": "en",
+      "description": "We rent out 25 cars in Mombasa. Customers book a car for some days, pick it up, return it, and we check for damage on return.",
+      "expect": [
+        {
+          "names": ["car", "vehicle"]
+        },
+        {
+          "names": ["booking", "rental", "hire", "reservation"],
+          "flow": true
+        },
+        {
+          "names": ["customer", "client", "renter"]
+        }
+      ]
+    },
+    {
+      "id": "boda-deliveries",
+      "industry": "logistics",
+      "lang": "en",
+      "description": "We run a boda boda delivery service for shops in Kisumu. Shops request deliveries, a rider picks the parcel and delivers it, and we charge per delivery.",
+      "expect": [
+        {
+          "names": ["delivery", "parcel", "order", "job", "request"],
+          "flow": true
+        },
+        {
+          "names": ["rider", "driver"]
+        },
+        {
+          "names": ["shop", "customer", "client", "merchant"]
+        }
+      ]
+    },
+    {
+      "id": "coffee-exporter",
+      "industry": "agriculture",
+      "lang": "en",
+      "description": "We buy coffee from cooperatives, grade it into lots and sell lots to overseas buyers under contracts. Contracts go from draft to signed to shipped.",
+      "expect": [
+        {
+          "names": ["lot", "batch"]
+        },
+        {
+          "names": ["contract", "sale"],
+          "flow": true
+        },
+        {
+          "names": ["buyer", "customer"]
+        },
+        {
+          "names": ["cooperative", "supplier", "society"]
+        }
+      ]
+    },
+    {
+      "id": "chama-loans",
+      "industry": "finance",
+      "lang": "en",
+      "description": "Our chama has 30 members who contribute every month. Members can borrow from the pool; a loan is applied for, approved by the committee, paid out and repaid in instalments.",
+      "expect": [
+        {
+          "names": ["member"]
+        },
+        {
+          "names": ["contribution", "saving", "deposit"]
+        },
+        {
+          "names": ["loan"],
+          "flow": true
+        },
+        {
+          "names": ["repayment", "instalment", "installment"]
+        }
+      ]
+    },
+    {
+      "id": "beauty-salon",
+      "industry": "services",
+      "lang": "en",
+      "description": "A beauty salon with six stylists. Clients book services like braiding or nails with a stylist; bookings are confirmed, done or cancelled.",
+      "expect": [
+        {
+          "names": ["booking", "appointment"],
+          "flow": true
+        },
+        {
+          "names": ["stylist", "staff"]
+        },
+        {
+          "names": ["client", "customer"]
+        },
+        {
+          "names": ["service", "treatment"]
+        }
+      ]
+    },
+    {
+      "id": "recruitment-agency",
+      "industry": "professional services",
+      "lang": "en",
+      "description": "A recruitment agency. Employers give us job openings, candidates apply, and each application moves through screening, interview, offer and placed or rejected.",
+      "expect": [
+        {
+          "names": ["candidate", "applicant"]
+        },
+        {
+          "names": ["job", "opening", "vacancy", "position"]
+        },
+        {
+          "names": ["application", "placement"],
+          "flow": true
+        },
+        {
+          "names": ["employer", "client", "company"]
+        }
+      ]
+    },
+    {
+      "id": "it-helpdesk",
+      "industry": "internal",
+      "lang": "en",
+      "description": "Our IT team handles support tickets from 200 staff. Tickets are opened, assigned, resolved and closed, and we track the laptops and phones each person has.",
+      "expect": [
+        {
+          "names": ["ticket", "request", "issue"],
+          "flow": true
+        },
+        {
+          "names": ["asset", "device", "equipment", "laptop"]
+        },
+        {
+          "names": ["staff", "employee", "user", "person"]
+        }
+      ]
+    },
+    {
+      "id": "building-contractor",
+      "industry": "construction",
+      "lang": "en",
+      "description": "A building contractor running about 10 sites at a time. We track projects, their stages from tender to handover, subcontractors on each project and materials delivered to site.",
+      "expect": [
+        {
+          "names": ["project", "site", "job"],
+          "flow": true
+        },
+        {
+          "names": ["subcontractor", "contractor", "supplier"]
+        },
+        {
+          "names": ["material", "delivery"]
+        }
+      ]
+    },
+    {
+      "id": "ngo-grants",
+      "industry": "non-profit",
+      "lang": "en",
+      "description": "An NGO that receives grants from donors. Each grant has a budget, reporting dates and a stage from proposal to awarded to closed. We also track the reports we submit.",
+      "expect": [
+        {
+          "names": ["grant", "award", "proposal"],
+          "flow": true
+        },
+        {
+          "names": ["donor", "funder"]
+        },
+        {
+          "names": ["report"]
+        }
+      ]
+    },
+    {
+      "id": "catering-orders",
+      "industry": "food",
+      "lang": "en",
+      "description": "A catering company. Customers place orders for events with menu items and number of guests; orders go from quote to confirmed to delivered to paid.",
+      "expect": [
+        {
+          "names": ["order", "booking", "event", "quote"],
+          "flow": true
+        },
+        {
+          "names": ["menu item", "dish", "item", "product"]
+        },
+        {
+          "names": ["customer", "client"]
+        }
+      ]
+    },
+    {
+      "id": "auto-garage",
+      "industry": "automotive",
+      "lang": "en",
+      "description": "A garage in Nakuru. When a car comes in we open a job card with the customer's complaint, record parts and labour, and the job moves from received to in progress to ready to collected.",
+      "expect": [
+        {
+          "names": ["job card", "job", "work order", "repair", "service"],
+          "flow": true
+        },
+        {
+          "names": ["vehicle", "car"]
+        },
+        {
+          "names": ["customer", "client", "owner"]
+        },
+        {
+          "names": ["part"]
+        }
+      ]
+    },
+    {
+      "id": "freight-forwarding",
+      "industry": "logistics",
+      "lang": "en",
+      "description": "We clear and forward containers through Mombasa port. Each shipment belongs to a client, has containers, documents, and a status from arrival to customs to released to delivered.",
+      "expect": [
+        {
+          "names": ["shipment", "consignment", "job"],
+          "flow": true
+        },
+        {
+          "names": ["client", "customer", "importer"]
+        },
+        {
+          "names": ["container"]
+        }
+      ]
+    },
+    {
+      "id": "guest-house",
+      "industry": "hospitality",
+      "lang": "en",
+      "description": "A 15-room guest house in Naivasha. Guests make reservations for rooms; reservations are confirmed, checked in, checked out or cancelled.",
+      "expect": [
+        {
+          "names": ["reservation", "booking", "stay"],
+          "flow": true
+        },
+        {
+          "names": ["room"]
+        },
+        {
+          "names": ["guest", "customer"]
+        }
+      ]
+    },
+    {
+      "id": "gym",
+      "industry": "fitness",
+      "lang": "en",
+      "description": "A gym with 800 members. Members buy monthly or yearly memberships that start, expire and can be frozen. We also run group classes members sign up for.",
+      "expect": [
+        {
+          "names": ["member", "customer"]
+        },
+        {
+          "names": ["membership", "subscription", "plan"],
+          "flow": true
+        },
+        {
+          "names": ["class", "session"]
+        }
+      ]
+    },
+    {
+      "id": "church-members",
+      "industry": "faith",
+      "lang": "en",
+      "description": "A church with 1,200 members in several fellowship groups. We track members, the group each belongs to, and pledges members make for the building fund and what they have paid.",
+      "expect": [
+        {
+          "names": ["member", "congregant"]
+        },
+        {
+          "names": ["group", "fellowship", "cell"]
+        },
+        {
+          "names": ["pledge", "contribution", "giving", "payment"]
+        }
+      ]
+    },
+    {
+      "id": "agrovet",
+      "industry": "retail",
+      "lang": "en",
+      "description": "An agrovet selling seeds, fertiliser and animal drugs to farmers. We take orders, give credit to known farmers and record what they pay back.",
+      "expect": [
+        {
+          "names": ["product", "item"]
+        },
+        {
+          "names": ["order", "sale"]
+        },
+        {
+          "names": ["farmer", "customer"]
+        },
+        {
+          "names": ["payment", "repayment", "receipt"]
+        }
+      ]
+    },
+    {
+      "id": "print-shop",
+      "industry": "services",
+      "lang": "en",
+      "description": "A printing shop doing business cards, banners and books. Each job is quoted, approved by the customer, printed and collected.",
+      "expect": [
+        {
+          "names": ["job", "order", "print job"],
+          "flow": true
+        },
+        {
+          "names": ["customer", "client"]
+        }
+      ]
+    },
+    {
+      "id": "cleaning-company",
+      "industry": "services",
+      "lang": "en",
+      "description": "An office cleaning company with contracts at 40 sites. Each site gets scheduled cleaning visits by a team; visits are planned, done or missed and supervisors rate them.",
+      "expect": [
+        {
+          "names": ["site", "location", "client"]
+        },
+        {
+          "names": ["contract"]
+        },
+        {
+          "names": ["visit", "job", "shift", "clean"],
+          "flow": true
+        },
+        {
+          "names": ["team", "cleaner", "staff"]
+        }
+      ]
+    },
+    {
+      "id": "solar-installer",
+      "industry": "energy",
+      "lang": "en",
+      "description": "We install solar systems for homes and schools. A lead gets a site survey, then a quote, then installation and commissioning. We track the equipment installed at each site.",
+      "expect": [
+        {
+          "names": ["installation", "project", "job"],
+          "flow": true
+        },
+        {
+          "names": ["customer", "client", "lead"]
+        },
+        {
+          "names": ["quote", "quotation"]
+        },
+        {
+          "names": ["equipment", "component", "panel"]
+        }
+      ]
+    },
+    {
+      "id": "water-delivery",
+      "industry": "utilities",
+      "lang": "en",
+      "description": "We deliver water by truck to homes and construction sites. Customers order by the litre; orders are scheduled, delivered and paid.",
+      "expect": [
+        {
+          "names": ["order", "delivery"],
+          "flow": true
+        },
+        {
+          "names": ["customer", "client"]
+        },
+        {
+          "names": ["truck", "vehicle", "bowser"]
+        }
+      ]
+    },
+    {
+      "id": "pharmacy",
+      "industry": "health",
+      "lang": "en",
+      "description": "A retail pharmacy. We stock products with batch numbers and expiry dates, sell to walk-in customers, and reorder from suppliers when stock is low.",
+      "expect": [
+        {
+          "names": ["product", "item", "medicine", "drug"]
+        },
+        {
+          "names": ["batch", "stock", "lot"]
+        },
+        {
+          "names": ["supplier", "vendor"]
+        },
+        {
+          "names": ["sale", "order", "purchase order", "reorder"]
+        }
+      ]
+    },
+    {
+      "id": "vet-clinic",
+      "industry": "animals",
+      "lang": "en",
+      "description": "A veterinary clinic for pets and livestock. Owners bring animals for visits; each visit records the problem and treatment, and we remind owners about vaccinations.",
+      "expect": [
+        {
+          "names": ["animal", "pet", "patient"]
+        },
+        {
+          "names": ["owner", "client", "customer"]
+        },
+        {
+          "names": ["visit", "appointment", "consultation"]
+        },
+        {
+          "names": ["vaccination", "vaccine", "reminder"]
+        }
+      ]
+    },
+    {
+      "id": "driving-school",
+      "industry": "education",
+      "lang": "en",
+      "description": "A driving school. Students enrol in a course, book lessons with instructors, take a test and pass or fail.",
+      "expect": [
+        {
+          "names": ["student", "learner"]
+        },
+        {
+          "names": ["lesson", "booking"],
+          "flow": true
+        },
+        {
+          "names": ["instructor", "teacher"]
+        },
+        {
+          "names": ["course", "enrolment", "enrollment"]
+        }
+      ]
+    },
+    {
+      "id": "tour-operator",
+      "industry": "tourism",
+      "lang": "en",
+      "description": "A safari tour operator. Clients book tours (Maasai Mara, Amboseli) for dates; a booking is enquired, confirmed with deposit, paid in full, completed or cancelled. Each tour has a guide and a vehicle.",
+      "expect": [
+        {
+          "names": ["booking", "reservation", "trip"],
+          "flow": true
+        },
+        {
+          "names": ["tour", "package", "safari"]
+        },
+        {
+          "names": ["client", "customer", "guest"]
+        },
+        {
+          "names": ["guide", "driver"]
+        }
+      ]
+    },
+    {
+      "id": "security-guards",
+      "industry": "security",
+      "lang": "en",
+      "description": "A security company with 300 guards posted at client sites. We plan shifts, record attendance per shift, and log incidents at sites.",
+      "expect": [
+        {
+          "names": ["guard", "officer", "staff"]
+        },
+        {
+          "names": ["site", "post", "client"]
+        },
+        {
+          "names": ["shift", "roster", "deployment"]
+        },
+        {
+          "names": ["incident", "occurrence"]
+        }
+      ]
+    },
+    {
+      "id": "tailor",
+      "industry": "fashion",
+      "lang": "en",
+      "description": "A tailoring shop. Customers order suits and dresses; we keep their measurements, and an order moves from fitting to sewing to ready to collected.",
+      "expect": [
+        {
+          "names": ["order", "garment", "job"],
+          "flow": true
+        },
+        {
+          "names": ["customer", "client"]
+        },
+        {
+          "names": ["measurement"]
+        }
+      ]
+    },
+    {
+      "id": "furniture-workshop",
+      "industry": "manufacturing",
+      "lang": "en",
+      "description": "A furniture workshop making sofas and beds to order. Each order has a design, materials used, a deposit, and goes from ordered to in production to delivered.",
+      "expect": [
+        {
+          "names": ["order"],
+          "flow": true
+        },
+        {
+          "names": ["customer", "client"]
+        },
+        {
+          "names": ["material"]
+        }
+      ]
+    },
+    {
+      "id": "equipment-rental",
+      "industry": "rental",
+      "lang": "en",
+      "description": "We rent out film and sound equipment. Customers book items for dates; we check items out, check them back in and note damage.",
+      "expect": [
+        {
+          "names": ["equipment", "item", "asset", "gear"]
+        },
+        {
+          "names": ["booking", "rental", "hire", "reservation"],
+          "flow": true
+        },
+        {
+          "names": ["customer", "client"]
+        }
+      ]
+    },
+    {
+      "id": "coworking",
+      "industry": "real estate",
+      "lang": "en",
+      "description": "A coworking space with hot desks, fixed desks and meeting rooms. Members have plans, and anyone can book a meeting room by the hour.",
+      "expect": [
+        {
+          "names": ["member", "customer"]
+        },
+        {
+          "names": ["plan", "membership", "subscription"]
+        },
+        {
+          "names": ["room", "desk", "space", "resource"]
+        },
+        {
+          "names": ["booking", "reservation"]
+        }
+      ]
+    },
+    {
+      "id": "research-lab",
+      "industry": "science",
+      "lang": "en",
+      "description": "A university soil research lab. Samples come in from field sites, get tests run on them, and results are reviewed before release to the researcher.",
+      "expect": [
+        {
+          "names": ["sample"],
+          "flow": true
+        },
+        {
+          "names": ["test", "analysis", "result"]
+        },
+        {
+          "names": ["researcher", "client", "project"]
+        }
+      ]
+    },
+    {
+      "id": "tree-nursery",
+      "industry": "agriculture",
+      "lang": "en",
+      "description": "A tree nursery raising seedlings in batches. Customers (schools, county, farmers) order seedlings; we track batches, stock, and orders from ordered to picked up.",
+      "expect": [
+        {
+          "names": ["batch", "seedling"]
+        },
+        {
+          "names": ["order"],
+          "flow": true
+        },
+        {
+          "names": ["customer", "client"]
+        }
+      ]
+    },
+    {
+      "id": "poultry-farm",
+      "industry": "agriculture",
+      "lang": "en",
+      "description": "A layers farm with five houses. We track each flock, daily egg collection, feed used and egg sales to traders.",
+      "expect": [
+        {
+          "names": ["flock", "house", "batch"]
+        },
+        {
+          "names": ["egg collection", "collection", "production", "egg record"]
+        },
+        {
+          "names": ["sale", "order"]
+        },
+        {
+          "names": ["feed"]
+        }
+      ]
+    },
+    {
+      "id": "fish-farm",
+      "industry": "agriculture",
+      "lang": "en",
+      "description": "A tilapia farm with 20 ponds. We stock fingerlings, record feeding and sampling weights, and harvest and sell fish to hotels.",
+      "expect": [
+        {
+          "names": ["pond", "tank"]
+        },
+        {
+          "names": ["stocking", "batch", "cycle", "stock"]
+        },
+        {
+          "names": ["harvest", "sale", "order"]
+        },
+        {
+          "names": ["feeding", "feed"]
+        }
+      ]
+    },
+    {
+      "id": "tea-collection",
+      "industry": "agriculture",
+      "lang": "en",
+      "description": "A tea factory collecting green leaf from 3,000 smallholder growers at buying centres. Clerks record kilograms per grower per day, and growers are paid monthly.",
+      "expect": [
+        {
+          "names": ["grower", "farmer", "supplier"]
+        },
+        {
+          "names": ["collection", "delivery", "leaf record", "weighing"]
+        },
+        {
+          "names": ["buying centre", "buying center", "centre", "center"]
+        },
+        {
+          "names": ["payment", "payout"]
+        }
+      ]
+    },
+    {
+      "id": "courier-branches",
+      "industry": "logistics",
+      "lang": "en",
+      "description": "A courier company with 12 branches. Customers send parcels from one branch to another; parcels are received, dispatched, arrived and collected.",
+      "expect": [
+        {
+          "names": ["parcel", "package", "shipment", "consignment"],
+          "flow": true
+        },
+        {
+          "names": ["branch", "office"]
+        },
+        {
+          "names": ["customer", "sender"]
+        }
+      ]
+    },
+    {
+      "id": "insurance-agency",
+      "industry": "finance",
+      "lang": "en",
+      "description": "An insurance agency. We sell motor and medical policies from several insurers to clients, track renewals, and help clients with claims that go from reported to settled or declined.",
+      "expect": [
+        {
+          "names": ["policy"]
+        },
+        {
+          "names": ["client", "customer"]
+        },
+        {
+          "names": ["claim"],
+          "flow": true
+        },
+        {
+          "names": ["insurer", "underwriter", "company"]
+        }
+      ]
+    },
+    {
+      "id": "real-estate-sales",
+      "industry": "property",
+      "lang": "en",
+      "description": "A real estate agency selling plots and houses. Buyers are leads; we arrange viewings, and a deal goes from offer to sale agreement to completed.",
+      "expect": [
+        {
+          "names": ["property", "plot", "listing", "house"]
+        },
+        {
+          "names": ["lead", "buyer", "client"]
+        },
+        {
+          "names": ["viewing"]
+        },
+        {
+          "names": ["deal", "sale", "offer"],
+          "flow": true
+        }
+      ]
+    },
+    {
+      "id": "architects",
+      "industry": "professional services",
+      "lang": "en",
+      "description": "An architecture firm. Projects go through concept, design, approvals and construction stages. We keep drawings per project with revisions and the client for each project.",
+      "expect": [
+        {
+          "names": ["project"],
+          "flow": true
+        },
+        {
+          "names": ["drawing", "document"]
+        },
+        {
+          "names": ["client"]
+        }
+      ]
+    },
+    {
+      "id": "accounting-practice",
+      "industry": "professional services",
+      "lang": "en",
+      "description": "An accounting practice serving 150 small businesses. Each client has engagements like monthly bookkeeping or annual tax returns, and each engagement moves from not started to in progress to review to filed.",
+      "expect": [
+        {
+          "names": ["client"]
+        },
+        {
+          "names": ["engagement", "job", "task", "assignment"],
+          "flow": true
+        }
+      ]
+    },
+    {
+      "id": "marketing-agency",
+      "industry": "professional services",
+      "lang": "en",
+      "description": "A digital marketing agency running campaigns for clients. Campaigns go from brief to approved to live to ended, and we track deliverables like posts and ads with their due dates.",
+      "expect": [
+        {
+          "names": ["campaign"],
+          "flow": true
+        },
+        {
+          "names": ["client"]
+        },
+        {
+          "names": ["deliverable", "post", "task", "asset"]
+        }
+      ]
+    },
+    {
+      "id": "software-agency",
+      "industry": "technology",
+      "lang": "en",
+      "description": "A software agency building apps for clients. Each project has tasks that move from to do to in progress to review to done, and we log hours per task.",
+      "expect": [
+        {
+          "names": ["project"]
+        },
+        {
+          "names": ["task", "ticket", "issue"],
+          "flow": true
+        },
+        {
+          "names": ["client"]
+        },
+        {
+          "names": ["time", "hour", "timesheet", "time entry"]
+        }
+      ]
+    },
+    {
+      "id": "bookshop",
+      "industry": "retail",
+      "lang": "en",
+      "description": "A bookshop with school textbooks and novels. Schools place bulk orders that are packed and delivered; we also keep stock per title.",
+      "expect": [
+        {
+          "names": ["book", "title", "product"]
+        },
+        {
+          "names": ["order"],
+          "flow": true
+        },
+        {
+          "names": ["school", "customer"]
+        }
+      ]
+    },
+    {
+      "id": "photography",
+      "industry": "creative",
+      "lang": "en",
+      "description": "A wedding photographer. Couples book a package, pay a deposit, the shoot happens, and the edited photos are delivered.",
+      "expect": [
+        {
+          "names": ["booking", "job", "shoot"],
+          "flow": true
+        },
+        {
+          "names": ["package"]
+        },
+        {
+          "names": ["client", "couple", "customer"]
+        }
+      ]
+    },
+    {
+      "id": "music-school",
+      "industry": "education",
+      "lang": "en",
+      "description": "A music school offering piano, guitar and violin lessons. Students enrol, get a weekly lesson slot with a teacher, and some rent instruments.",
+      "expect": [
+        {
+          "names": ["student"]
+        },
+        {
+          "names": ["teacher", "instructor", "tutor"]
+        },
+        {
+          "names": ["lesson", "enrolment", "enrollment", "class"]
+        },
+        {
+          "names": ["instrument", "rental"]
+        }
+      ]
+    },
+    {
+      "id": "football-academy",
+      "industry": "sports",
+      "lang": "en",
+      "description": "A youth football academy with teams by age group. We track players, the team each plays in, fixtures and results, and monthly fees.",
+      "expect": [
+        {
+          "names": ["player"]
+        },
+        {
+          "names": ["team"]
+        },
+        {
+          "names": ["fixture", "match", "game"]
+        },
+        {
+          "names": ["fee", "payment"]
+        }
+      ]
+    },
+    {
+      "id": "permit-applications",
+      "industry": "public sector",
+      "lang": "en",
+      "description": "A county office processing business permit applications. An application is submitted, inspected, approved or rejected, and the permit is issued for a year.",
+      "expect": [
+        {
+          "names": ["application"],
+          "flow": true
+        },
+        {
+          "names": ["permit", "licence", "license"]
+        },
+        {
+          "names": ["applicant", "business"]
+        },
+        {
+          "names": ["inspection"]
+        }
+      ]
+    },
+    {
+      "id": "maintenance-requests",
+      "industry": "property",
+      "lang": "en",
+      "description": "A property manager handling repair requests from tenants. Requests are logged per unit, assigned to a technician, fixed and closed, with the cost recorded.",
+      "expect": [
+        {
+          "names": ["request", "ticket", "work order", "job", "repair"],
+          "flow": true
+        },
+        {
+          "names": ["unit", "property", "apartment"]
+        },
+        {
+          "names": ["technician", "fundi", "contractor"]
+        }
+      ]
+    },
+    {
+      "id": "testing-lab",
+      "industry": "science",
+      "lang": "en",
+      "description": "A food testing laboratory. Clients submit samples, we run tests on each, and certificates of analysis are issued after review.",
+      "expect": [
+        {
+          "names": ["sample"],
+          "flow": true
+        },
+        {
+          "names": ["test", "analysis"]
+        },
+        {
+          "names": ["client", "customer"]
+        },
+        {
+          "names": ["certificate", "report", "result"]
+        }
+      ]
+    },
+    {
+      "id": "car-dealer",
+      "industry": "automotive",
+      "lang": "en",
+      "description": "A used car dealer importing cars from Japan. Each car arrives, is cleared, listed, and sold; buyers often pay in instalments.",
+      "expect": [
+        {
+          "names": ["car", "vehicle", "stock"],
+          "flow": true
+        },
+        {
+          "names": ["buyer", "customer", "client"]
+        },
+        {
+          "names": ["payment", "instalment", "installment", "sale"]
+        }
+      ]
+    },
+    {
+      "id": "bakery-wholesale",
+      "industry": "food",
+      "lang": "en",
+      "description": "A bakery supplying bread to 60 shops daily. Shops have standing orders; drivers deliver on routes, and returns of unsold bread are recorded.",
+      "expect": [
+        {
+          "names": ["shop", "customer", "outlet"]
+        },
+        {
+          "names": ["order", "delivery"]
+        },
+        {
+          "names": ["route", "driver"]
+        },
+        {
+          "names": ["return"]
+        }
+      ]
+    },
+    {
+      "id": "borehole-drilling",
+      "industry": "construction",
+      "lang": "en",
+      "description": "A borehole drilling company. For each client we do a survey, quote, drill, test pump and hand over. We track rigs and which site each rig is at.",
+      "expect": [
+        {
+          "names": ["project", "job", "borehole", "site"],
+          "flow": true
+        },
+        {
+          "names": ["client", "customer"]
+        },
+        {
+          "names": ["rig", "equipment"]
+        }
+      ]
+    },
+    {
+      "id": "waste-collection",
+      "industry": "services",
+      "lang": "en",
+      "description": "A waste collection company serving estates. Households subscribe, we collect on set days by route, and we record missed pickups and complaints.",
+      "expect": [
+        {
+          "names": ["household", "customer", "subscriber", "client"]
+        },
+        {
+          "names": ["collection", "pickup", "pick-up"]
+        },
+        {
+          "names": ["route"]
+        },
+        {
+          "names": ["complaint", "issue"]
+        }
+      ]
+    },
+    {
+      "id": "internet-provider",
+      "industry": "telecom",
+      "lang": "en",
+      "description": "A small internet service provider. Subscribers sign up for a package, we install, they pay monthly, and they raise support tickets.",
+      "expect": [
+        {
+          "names": ["subscriber", "customer", "client"]
+        },
+        {
+          "names": ["package", "plan", "subscription"]
+        },
+        {
+          "names": ["installation"],
+          "flow": true
+        },
+        {
+          "names": ["ticket", "support", "issue"]
+        }
+      ]
+    },
+    {
+      "id": "laundry",
+      "industry": "services",
+      "lang": "en",
+      "description": "A laundry and dry cleaning service. Customers drop off items, the order is washed, ready and collected or delivered, and paid.",
+      "expect": [
+        {
+          "names": ["order", "job"],
+          "flow": true
+        },
+        {
+          "names": ["customer", "client"]
+        },
+        {
+          "names": ["item", "garment"]
+        }
+      ]
+    },
+    {
+      "id": "daycare",
+      "industry": "childcare",
+      "lang": "en",
+      "description": "A daycare centre for 60 children. We track children, their guardians who may pick them up, daily attendance and monthly fees.",
+      "expect": [
+        {
+          "names": ["child", "kid", "pupil"]
+        },
+        {
+          "names": ["guardian", "parent"]
+        },
+        {
+          "names": ["attendance", "check-in", "check in"]
+        },
+        {
+          "names": ["fee", "invoice", "payment"]
+        }
+      ]
+    },
+    {
+      "id": "home-care",
+      "industry": "care",
+      "lang": "en",
+      "description": "A home care agency sending caregivers to elderly clients. Visits are scheduled, done or missed, and caregivers note what they did.",
+      "expect": [
+        {
+          "names": ["client", "patient"]
+        },
+        {
+          "names": ["caregiver", "carer", "staff"]
+        },
+        {
+          "names": ["visit", "shift", "appointment"],
+          "flow": true
+        }
+      ]
+    },
+    {
+      "id": "translation-agency",
+      "industry": "professional services",
+      "lang": "en",
+      "description": "A translation agency. Clients send documents for translation; each job goes from quoted to assigned to a translator to delivered to paid.",
+      "expect": [
+        {
+          "names": ["job", "project", "order"],
+          "flow": true
+        },
+        {
+          "names": ["translator", "linguist"]
+        },
+        {
+          "names": ["client", "customer"]
+        }
+      ]
+    },
+    {
+      "id": "conference",
+      "industry": "events",
+      "lang": "en",
+      "description": "We organise a yearly tech conference. Attendees register for ticket types, registrations are pending until paid, and we schedule sessions with speakers.",
+      "expect": [
+        {
+          "names": ["registration", "ticket", "booking", "attendee"],
+          "flow": true
+        },
+        {
+          "names": ["session", "talk"]
+        },
+        {
+          "names": ["speaker"]
+        }
+      ]
+    },
+    {
+      "id": "volunteers",
+      "industry": "non-profit",
+      "lang": "en",
+      "description": "A food bank coordinating 200 volunteers. Volunteers sign up for shifts at our two warehouses, and we track hours they served.",
+      "expect": [
+        {
+          "names": ["volunteer"]
+        },
+        {
+          "names": ["shift"]
+        },
+        {
+          "names": ["hour", "time", "attendance", "signup", "sign-up"]
+        }
+      ]
+    },
+    {
+      "id": "library",
+      "industry": "education",
+      "lang": "en",
+      "description": "A community library. Members borrow books; loans are out, returned or overdue, and we charge fines for late returns.",
+      "expect": [
+        {
+          "names": ["member", "borrower", "patron"]
+        },
+        {
+          "names": ["book", "item", "title"]
+        },
+        {
+          "names": ["loan", "borrowing", "checkout"],
+          "flow": true
+        }
+      ]
+    },
+    {
+      "id": "factory-maintenance",
+      "industry": "manufacturing",
+      "lang": "en",
+      "description": "A factory maintenance team. Each machine has scheduled maintenance and breakdowns; work orders are raised, assigned, done and closed, with parts used.",
+      "expect": [
+        {
+          "names": ["machine", "equipment", "asset"]
+        },
+        {
+          "names": ["work order", "job", "ticket", "maintenance"],
+          "flow": true
+        },
+        {
+          "names": ["part", "spare"]
+        }
+      ]
+    },
+    {
+      "id": "quality-inspection",
+      "industry": "manufacturing",
+      "lang": "en",
+      "description": "A packaging plant inspecting each production batch. A batch is sampled, tested against limits, and passed, held or rejected.",
+      "expect": [
+        {
+          "names": ["batch", "lot"],
+          "flow": true
+        },
+        {
+          "names": ["inspection", "test", "check"]
+        }
+      ]
+    },
+    {
+      "id": "procurement",
+      "industry": "internal",
+      "lang": "en",
+      "description": "Purchasing for a mid-size company. Staff raise purchase requests, managers approve, we issue purchase orders to suppliers, and goods are received.",
+      "expect": [
+        {
+          "names": ["purchase request", "requisition", "request"],
+          "flow": true
+        },
+        {
+          "names": ["purchase order", "order"]
+        },
+        {
+          "names": ["supplier", "vendor"]
+        }
+      ]
+    },
+    {
+      "id": "leave-requests",
+      "industry": "internal",
+      "lang": "en",
+      "description": "HR for 120 employees. Employees request annual or sick leave; requests are approved or declined by their manager, and we track balances.",
+      "expect": [
+        {
+          "names": ["employee", "staff"]
+        },
+        {
+          "names": ["leave request", "leave", "request", "absence"],
+          "flow": true
+        }
+      ]
+    },
+    {
+      "id": "expense-claims",
+      "industry": "internal",
+      "lang": "en",
+      "description": "Staff submit expense claims with receipts; claims go to their manager for approval, then finance pays them.",
+      "expect": [
+        {
+          "names": ["claim", "expense"],
+          "flow": true
+        },
+        {
+          "names": ["employee", "staff"]
+        }
+      ]
+    },
+    {
+      "id": "asset-register",
+      "industry": "internal",
+      "lang": "en",
+      "description": "We need a register of company assets (laptops, vehicles, furniture) with tag numbers, who each is assigned to, and when it was bought.",
+      "expect": [
+        {
+          "names": ["asset", "equipment", "item"]
+        },
+        {
+          "names": ["employee", "staff", "assignee", "person"]
+        },
+        {
+          "names": ["assignment", "allocation", "issue"]
+        }
+      ]
+    },
+    {
+      "id": "fleet",
+      "industry": "transport",
+      "lang": "en",
+      "description": "Fleet management for 40 lorries. We record trips, fuel purchases per vehicle, servicing schedules and drivers.",
+      "expect": [
+        {
+          "names": ["vehicle", "lorry", "truck"]
+        },
+        {
+          "names": ["trip", "journey"]
+        },
+        {
+          "names": ["fuel"]
+        },
+        {
+          "names": ["service", "maintenance"]
+        },
+        {
+          "names": ["driver"]
+        }
+      ]
+    },
+    {
+      "id": "flower-exporter",
+      "industry": "agriculture",
+      "lang": "en",
+      "description": "A flower farm exporting roses. Buyers in Europe place orders for stems by variety; orders are confirmed, packed, shipped and invoiced.",
+      "expect": [
+        {
+          "names": ["order"],
+          "flow": true
+        },
+        {
+          "names": ["buyer", "customer", "client"]
+        },
+        {
+          "names": ["variety", "product", "stem"]
+        }
+      ]
+    },
+    {
+      "id": "avocado-aggregator",
+      "industry": "agriculture",
+      "lang": "en",
+      "description": "We buy avocados from small farmers, grade them at our packhouse, and export in containers. We pay farmers per kilo of accepted fruit.",
+      "expect": [
+        {
+          "names": ["farmer", "supplier", "grower"]
+        },
+        {
+          "names": ["purchase", "collection", "delivery", "intake"]
+        },
+        {
+          "names": ["container", "shipment", "export"]
+        },
+        {
+          "names": ["payment", "payout"]
+        }
+      ]
+    },
+    {
+      "id": "honey-coop",
+      "industry": "agriculture",
+      "lang": "en",
+      "description": "A beekeepers cooperative. Members deliver honey to our centre, we test and process it, sell jars to shops, and share proceeds.",
+      "expect": [
+        {
+          "names": ["member", "beekeeper", "farmer"]
+        },
+        {
+          "names": ["delivery", "intake", "collection"]
+        },
+        {
+          "names": ["sale", "order"]
+        }
+      ]
+    },
+    {
+      "id": "student-hostel",
+      "industry": "property",
+      "lang": "en",
+      "description": "A student hostel with 120 beds. Students are allocated beds per semester, pay rent, and report repairs.",
+      "expect": [
+        {
+          "names": ["student", "resident", "tenant"]
+        },
+        {
+          "names": ["bed", "room"]
+        },
+        {
+          "names": ["allocation", "booking", "lease", "tenancy"]
+        },
+        {
+          "names": ["repair", "request", "maintenance", "issue"]
+        }
+      ]
+    },
+    {
+      "id": "bus-tickets",
+      "industry": "transport",
+      "lang": "en",
+      "description": "A long-distance bus company. Passengers book seats on trips between towns; bookings are reserved, paid, boarded or cancelled.",
+      "expect": [
+        {
+          "names": ["booking", "ticket", "reservation"],
+          "flow": true
+        },
+        {
+          "names": ["trip", "journey", "departure", "schedule"]
+        },
+        {
+          "names": ["route"]
+        },
+        {
+          "names": ["passenger", "customer"]
+        }
+      ]
+    },
+    {
+      "id": "film-production",
+      "industry": "creative",
+      "lang": "en",
+      "description": "A film production company. Each production goes from development to pre-production to shoot to post to delivered, with crew and locations booked.",
+      "expect": [
+        {
+          "names": ["production", "project", "film"],
+          "flow": true
+        },
+        {
+          "names": ["crew", "staff", "person"]
+        },
+        {
+          "names": ["location"]
+        }
+      ]
+    },
+    {
+      "id": "podcast-network",
+      "industry": "media",
+      "lang": "en",
+      "description": "A podcast network. Episodes go from idea to recorded to edited to published; we book guests and track sponsors per episode.",
+      "expect": [
+        {
+          "names": ["episode"],
+          "flow": true
+        },
+        {
+          "names": ["guest"]
+        },
+        {
+          "names": ["sponsor", "sponsorship"]
+        },
+        {
+          "names": ["show", "podcast"]
+        }
+      ]
+    },
+    {
+      "id": "magazine",
+      "industry": "media",
+      "lang": "en",
+      "description": "A monthly magazine. Writers pitch articles; articles go from pitch to commissioned to draft to edited to published in an issue.",
+      "expect": [
+        {
+          "names": ["article", "story", "piece"],
+          "flow": true
+        },
+        {
+          "names": ["writer", "author", "contributor"]
+        },
+        {
+          "names": ["issue", "edition"]
+        }
+      ]
+    },
+    {
+      "id": "licence-tracking",
+      "industry": "compliance",
+      "lang": "en",
+      "description": "Our company needs to track business licences and permits across 8 branches, with their expiry dates, renewal status and who is responsible.",
+      "expect": [
+        {
+          "names": ["licence", "license", "permit"],
+          "flow": true
+        },
+        {
+          "names": ["branch", "location", "site"]
+        }
+      ]
+    },
+    {
+      "id": "residents-association",
+      "industry": "community",
+      "lang": "en",
+      "description": "An estate residents association. We track households, monthly security levies they pay, and complaints raised to the committee.",
+      "expect": [
+        {
+          "names": ["household", "resident", "member", "house"]
+        },
+        {
+          "names": ["levy", "payment", "contribution", "fee"]
+        },
+        {
+          "names": ["complaint", "issue", "request"],
+          "flow": true
+        }
+      ]
+    },
+    {
+      "id": "housing-coop",
+      "industry": "finance",
+      "lang": "en",
+      "description": "A housing cooperative where members save towards plots. We track members, savings deposits, plots, and the allocation of plots to members.",
+      "expect": [
+        {
+          "names": ["member"]
+        },
+        {
+          "names": ["saving", "deposit", "contribution"]
+        },
+        {
+          "names": ["plot", "property"]
+        },
+        {
+          "names": ["allocation", "assignment"]
+        }
+      ]
+    },
+    {
+      "id": "machinery-hire",
+      "industry": "agriculture",
+      "lang": "en",
+      "description": "We hire out tractors and planters to farmers per acre. Farmers book a machine and an operator, the job is done and they pay.",
+      "expect": [
+        {
+          "names": ["machine", "tractor", "equipment"]
+        },
+        {
+          "names": ["booking", "hire", "job", "order"],
+          "flow": true
+        },
+        {
+          "names": ["farmer", "customer", "client"]
+        },
+        {
+          "names": ["operator", "driver"]
+        }
+      ]
+    },
+    {
+      "id": "milk-processor",
+      "industry": "food",
+      "lang": "en",
+      "description": "A milk processor buying from suppliers. Each delivery is tested for quality and either accepted or rejected, and accepted litres are paid.",
+      "expect": [
+        {
+          "names": ["supplier", "farmer"]
+        },
+        {
+          "names": ["delivery", "intake", "collection"],
+          "flow": true
+        },
+        {
+          "names": ["test", "quality"]
+        }
+      ]
+    },
+    {
+      "id": "bicycle-shop",
+      "industry": "retail",
+      "lang": "en",
+      "description": "A bicycle shop selling new bikes and doing repairs. Repairs are booked in, worked on and collected; we keep customers and their bikes.",
+      "expect": [
+        {
+          "names": ["repair", "service", "job"],
+          "flow": true
+        },
+        {
+          "names": ["customer", "client"]
+        },
+        {
+          "names": ["bike", "bicycle"]
+        },
+        {
+          "names": ["sale", "product"]
+        }
+      ]
+    },
+    {
+      "id": "scholarships",
+      "industry": "non-profit",
+      "lang": "en",
+      "description": "A foundation giving secondary school scholarships. Students apply; applications are reviewed, shortlisted, interviewed and awarded or declined; awarded students' fees are paid each term.",
+      "expect": [
+        {
+          "names": ["application", "applicant", "student"],
+          "flow": true
+        },
+        {
+          "names": ["scholarship", "award"]
+        },
+        {
+          "names": ["payment", "disbursement", "fee"]
+        }
+      ]
+    },
+    {
+      "id": "complaints-desk",
+      "industry": "customer service",
+      "lang": "en",
+      "description": "A customer complaints desk for a utility. Complaints are received, investigated, resolved and closed, and we track the customer and category.",
+      "expect": [
+        {
+          "names": ["complaint", "case", "ticket"],
+          "flow": true
+        },
+        {
+          "names": ["customer", "client"]
+        }
+      ]
+    },
+    {
+      "id": "b2b-crm",
+      "industry": "sales",
+      "lang": "en",
+      "description": "We sell industrial pumps to factories. We keep companies, contacts at each company, and deals that move from lead to quote to won or lost.",
+      "expect": [
+        {
+          "names": ["company", "organisation", "organization", "account", "client"]
+        },
+        {
+          "names": ["contact", "person"]
+        },
+        {
+          "names": ["deal", "opportunity", "lead"],
+          "flow": true
+        }
+      ]
+    },
+    {
+      "id": "subscription-box",
+      "industry": "retail",
+      "lang": "en",
+      "description": "A monthly snack subscription box. Subscribers choose a plan; subscriptions are active, paused or cancelled, and we record each month's shipment.",
+      "expect": [
+        {
+          "names": ["subscriber", "customer"]
+        },
+        {
+          "names": ["subscription", "plan"],
+          "flow": true
+        },
+        {
+          "names": ["shipment", "delivery", "box"]
+        }
+      ]
+    },
+    {
+      "id": "art-gallery",
+      "industry": "creative",
+      "lang": "en",
+      "description": "An art gallery representing 30 artists. We keep artworks with prices, exhibitions, and sales to collectors with the artist's commission.",
+      "expect": [
+        {
+          "names": ["artwork", "piece", "work"]
+        },
+        {
+          "names": ["artist"]
+        },
+        {
+          "names": ["sale"]
+        },
+        {
+          "names": ["exhibition", "show"]
+        }
+      ]
+    },
+    {
+      "id": "small-shop-stock",
+      "industry": "retail",
+      "lang": "en",
+      "description": "A small electronics shop. We want to know what products we have, stock counts, and what we sold each day.",
+      "expect": [
+        {
+          "names": ["product", "item"]
+        },
+        {
+          "names": ["sale"]
+        },
+        {
+          "names": ["stock", "inventory", "count"]
+        }
+      ]
+    },
+    {
+      "id": "hall-hire",
+      "industry": "events",
+      "lang": "en",
+      "description": "We rent out a community hall for meetings and weddings. People book dates; bookings are provisional until a deposit is paid, then confirmed, then completed.",
+      "expect": [
+        {
+          "names": ["booking", "reservation", "event"],
+          "flow": true
+        },
+        {
+          "names": ["client", "customer", "hirer"]
+        }
+      ]
+    },
+    {
+      "id": "rentals-sw",
+      "industry": "property",
+      "lang": "sw",
+      "description": "Tunamiliki nyumba za kupangisha Eldoret. Tunataka kufuatilia wapangaji, mikataba yao ya kupanga (kutoka kusainiwa hadi kuhama) na kodi ya kila mwezi.",
+      "expect": [
+        {
+          "names": ["mkataba", "mikataba", "lease", "tenancy", "upangishaji"],
+          "flow": true
+        },
+        {
+          "names": ["mpangaji", "wapangaji", "tenant"]
+        },
+        {
+          "names": ["kodi", "malipo", "rent", "payment"]
+        }
+      ]
+    },
+    {
+      "id": "chama-sw",
+      "industry": "finance",
+      "lang": "sw",
+      "description": "Chama chetu kina wanachama 25. Kila mwezi wanachama wanachangia, na mwanachama anaweza kuomba mkopo ambao unaidhinishwa na kamati, kutolewa na kulipwa kwa awamu.",
+      "expect": [
+        {
+          "names": ["mwanachama", "wanachama", "member"]
+        },
+        {
+          "names": ["mchango", "michango", "contribution"]
+        },
+        {
+          "names": ["mkopo", "mikopo", "loan"],
+          "flow": true
+        }
+      ]
+    },
+    {
+      "id": "dairy-sw",
+      "industry": "agriculture",
+      "lang": "sw",
+      "description": "Tuna chama cha ushirika cha maziwa. Tunapokea maziwa kutoka kwa wakulima kila asubuhi, tunarekodi lita za kila mkulima, na tunawalipa kila mwezi.",
+      "expect": [
+        {
+          "names": ["mkulima", "wakulima", "farmer", "member"]
+        },
+        {
+          "names": ["maziwa", "mapokezi", "ukusanyaji", "collection", "delivery"]
+        },
+        {
+          "names": ["malipo", "payment", "payout"]
+        }
+      ]
+    },
+    {
+      "id": "boda-sw",
+      "industry": "logistics",
+      "lang": "sw",
+      "description": "Tunaendesha huduma ya kusafirisha vifurushi kwa bodaboda mjini Kisumu. Maduka yanaomba usafirishaji, mwendeshaji anachukua kifurushi na kukifikisha.",
+      "expect": [
+        {
+          "names": ["usafirishaji", "kifurushi", "vifurushi", "delivery", "parcel", "order"],
+          "flow": true
+        },
+        {
+          "names": ["mwendeshaji", "waendeshaji", "rider"]
+        },
+        {
+          "names": ["duka", "maduka", "shop", "customer"]
+        }
+      ]
+    }
+  ]
+}

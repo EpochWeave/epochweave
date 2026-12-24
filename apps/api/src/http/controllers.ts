@@ -1,0 +1,267 @@
+import { Body, Controller, Get, Headers, HttpCode, Inject, Ip, Param, Post, Req } from '@nestjs/common';
+import type { FastifyRequest } from 'fastify';
+import { graphql } from 'graphql';
+import { z } from 'zod';
+import type { CommandContext } from '@ew/platform/commands';
+import { DomainError, isUuid } from '@ew/shared/utils';
+import type { Platform } from '@ew/runtime/server';
+import { bearer, workspaceContext } from './auth';
+import type { RateLimiter } from './rate-limit';
+import { AUTH_LIMITER, PLATFORM } from './tokens';
+
+function parse<T>(schema: z.ZodType<T>, body: unknown): T {
+  const r = schema.safeParse(body);
+  if (!r.success)
+    throw new DomainError('VALIDATION_FAILED', r.error.issues.map((i) => `${i.path.join('.') || '(body)'} ${i.message}`).join('; '));
+  return r.data;
+}
+
+const signUpBody = z.object({
+  email: z.string().max(320),
+  password: z.string().max(256),
+  displayName: z.string().max(120),
+  workspaceName: z.string().max(200),
+});
+const signInBody = z.object({ email: z.string().max(320), password: z.string().max(256) });
+
+@Controller('v1/auth')
+export class AuthController {
+  constructor(
+    @Inject(PLATFORM) private readonly p: Platform,
+    @Inject(AUTH_LIMITER) private readonly limiter: RateLimiter,
+  ) {}
+
+  @Post('sign-up')
+  async signUp(@Body() body: unknown, @Ip() ip: string): Promise<unknown> {
+    this.limiter.hit(`sign-up:${ip}`);
+    const r = await this.p.identity.signUp(parse(signUpBody, body));
+    await this.p.access.settle();
+    return { token: r.token, expiresAt: r.session.expiresAt, user: r.session.user, workspaceId: r.tenantId };
+  }
+
+  @Post('sign-in')
+  @HttpCode(200)
+  async signIn(@Body() body: unknown, @Ip() ip: string): Promise<unknown> {
+    const b = parse(signInBody, body);
+    this.limiter.hit(`sign-in:${ip}:${b.email.trim().toLowerCase()}`);
+    const r = await this.p.identity.signIn(b.email, b.password);
+    return { token: r.token, expiresAt: r.session.expiresAt, user: r.session.user };
+  }
+
+  /** Accept an invitation as the signed-in user. */
+  @Post('invitations/accept')
+  @HttpCode(200)
+  async accept(@Headers('authorization') auth: string | undefined, @Body() body: unknown): Promise<unknown> {
+    const s = await this.p.identity.authenticate(bearer(auth));
+    const m = await this.p.identity.acceptInvitation(parse(z.object({ token: z.string().min(20).max(200) }), body).token, s.user);
+    await this.p.access.settle();
+    return m;
+  }
+
+  @Post('sign-out')
+  @HttpCode(204)
+  async signOut(@Headers('authorization') auth: string | undefined): Promise<void> {
+    await this.p.identity.signOut(bearer(auth));
+  }
+
+  @Get('me')
+  async me(@Headers('authorization') auth: string | undefined): Promise<unknown> {
+    const s = await this.p.identity.authenticate(bearer(auth));
+    return { user: s.user, workspaces: await this.p.identity.workspaces(s.user.id) };
+  }
+}
+
+@Controller('v1/workspaces/:workspaceId')
+export class WorkspaceController {
+  constructor(@Inject(PLATFORM) private readonly p: Platform) {}
+
+  /** REST: every command at POST /v1/workspaces/:id/commands/<name>. */
+  @Post('commands/:name')
+  @HttpCode(200)
+  async command(
+    @Param('workspaceId') id: string,
+    @Param('name') name: string,
+    @Headers('authorization') auth: string | undefined,
+    @Body() body: unknown,
+  ): Promise<unknown> {
+    const { ctx } = await workspaceContext(this.p, auth, id);
+    return { result: await this.p.bus.execute(ctx, name, body ?? {}) };
+  }
+
+  @Get('openapi.json')
+  openApi(): Record<string, unknown> {
+    return this.p.openApi;
+  }
+
+  /** GraphQL over the workspace's generated schema. Reads and writes go through the command bus. */
+  @Post('graphql')
+  @HttpCode(200)
+  async graphql(
+    @Param('workspaceId') id: string,
+    @Headers('authorization') auth: string | undefined,
+    @Body() body: unknown,
+  ): Promise<unknown> {
+    const { ctx } = await workspaceContext(this.p, auth, id);
+    const req = parse(
+      z.object({
+        query: z.string().max(100_000),
+        variables: z.record(z.string(), z.unknown()).optional(),
+        operationName: z.string().max(200).optional(),
+      }),
+      body,
+    );
+    const ws = await this.p.workspace(id);
+    const flatten = (r: unknown): unknown => {
+      if (r === null || typeof r !== 'object') return r;
+      const rec = r as { id: string; version: number; createdAt: string; updatedAt: string; values: Record<string, unknown> };
+      return { ...rec.values, id: rec.id, version: rec.version, createdAt: rec.createdAt, updatedAt: rec.updatedAt };
+    };
+    const rootValue: Record<string, unknown> = {
+      executeCommand: (args: { name: string; input: unknown }) => this.p.bus.execute(ctx, args.name, args.input),
+    };
+    for (const [field, q] of Object.entries(ws.graphql.queries)) {
+      rootValue[field] =
+        q.kind === 'get'
+          ? async (args: { id: string }) => {
+              try {
+                return flatten(await this.p.bus.execute(ctx, 'records.get', { object: q.object, id: args.id }));
+              } catch (e) {
+                if (e instanceof DomainError && e.code === 'NOT_FOUND') return null;
+                throw e;
+              }
+            }
+          : async (args: { limit?: number; after?: string }) => {
+              const page = (await this.p.bus.execute(ctx, 'records.list', { object: q.object, ...args })) as {
+                records: unknown[];
+                next?: string;
+              };
+              return { records: page.records.map(flatten), pageInfo: { next: page.next ?? null } };
+            };
+    }
+    const out = await graphql({
+      schema: ws.graphql.schema,
+      source: req.query,
+      rootValue,
+      variableValues: req.variables ?? null,
+      operationName: req.operationName ?? null,
+    });
+    return {
+      ...(out.data !== undefined ? { data: out.data } : {}),
+      ...(out.errors
+        ? {
+            errors: out.errors.map((e) => ({
+              message: e.message,
+              path: e.path,
+              extensions: e.cause instanceof DomainError ? { code: e.cause.code } : {},
+            })),
+          }
+        : {}),
+    };
+  }
+
+  /** MCP (Streamable HTTP, JSON responses): the same commands, as tools for AI clients. */
+  @Post('mcp')
+  @HttpCode(200)
+  async mcp(@Param('workspaceId') id: string, @Headers('authorization') auth: string | undefined, @Body() body: unknown): Promise<unknown> {
+    const { ctx } = await workspaceContext(this.p, auth, id);
+    const msg = parse(
+      z.object({
+        jsonrpc: z.literal('2.0'),
+        id: z.union([z.string(), z.number()]).optional(),
+        method: z.string(),
+        params: z.record(z.string(), z.unknown()).optional(),
+      }),
+      body,
+    );
+    const reply = (result: unknown): unknown => ({ jsonrpc: '2.0', id: msg.id ?? null, result });
+    switch (msg.method) {
+      case 'initialize':
+        return reply({
+          protocolVersion: '2025-06-18',
+          capabilities: { tools: { listChanged: false } },
+          serverInfo: { name: 'epochweave', version: '1.0.0' },
+        });
+      case 'notifications/initialized':
+        return {};
+      case 'ping':
+        return reply({});
+      case 'tools/list':
+        return reply({ tools: this.p.mcpTools });
+      case 'tools/call':
+        return reply(await this.callTool(ctx, msg.params ?? {}));
+      default:
+        return { jsonrpc: '2.0', id: msg.id ?? null, error: { code: -32601, message: `Unknown method ${msg.method}` } };
+    }
+  }
+
+  private async callTool(ctx: CommandContext, params: Record<string, unknown>): Promise<unknown> {
+    const name = typeof params['name'] === 'string' ? params['name'] : '';
+    const tool = this.p.mcpTools.find((t) => t.name === name);
+    if (!tool) return { isError: true, content: [{ type: 'text', text: `Unknown tool ${name}` }] };
+    try {
+      const result = await this.p.bus.execute(ctx, name.replace(/_/g, '.'), params['arguments'] ?? {});
+      return { content: [{ type: 'text', text: JSON.stringify(result) }], structuredContent: { result } };
+    } catch (e) {
+      if (e instanceof DomainError) return { isError: true, content: [{ type: 'text', text: `${e.code}: ${e.message}` }] };
+      throw e;
+    }
+  }
+}
+
+/**
+ * Webhook triggers: anyone may call, but only a request signed with the workflow's secret
+ * starts a run. See WorkflowTriggers.receive for the headers.
+ */
+@Controller('v1/hooks')
+export class HookController {
+  constructor(
+    @Inject(PLATFORM) private readonly p: Platform,
+    @Inject(AUTH_LIMITER) private readonly limiter: RateLimiter,
+  ) {}
+
+  @Post(':workspaceId/:path')
+  @HttpCode(202)
+  async receive(
+    @Param('workspaceId') workspaceId: string,
+    @Param('path') path: string,
+    @Headers('x-ew-timestamp') timestamp: string | undefined,
+    @Headers('x-ew-signature') signature: string | undefined,
+    @Headers('x-ew-delivery') delivery: string | undefined,
+    @Req() req: FastifyRequest,
+    @Ip() ip: string,
+  ): Promise<unknown> {
+    if (!isUuid(workspaceId) || !/^[a-z0-9-]{3,60}$/.test(path)) throw new DomainError('NOT_FOUND', 'No such webhook');
+    // Failed signatures count against the caller, like failed sign-ins.
+    try {
+      return await this.p.triggers.receive(
+        workspaceId,
+        path,
+        {
+          ...(timestamp !== undefined ? { timestamp } : {}),
+          ...(signature !== undefined ? { signature } : {}),
+          ...(delivery !== undefined ? { delivery } : {}),
+        },
+        (req as { rawBody?: string }).rawBody ?? '',
+      );
+    } catch (e) {
+      if (e instanceof DomainError && e.code === 'UNAUTHENTICATED') this.limiter.hit(`hook:${ip}`);
+      throw e;
+    }
+  }
+}
+
+@Controller('health')
+export class HealthController {
+  constructor(@Inject(PLATFORM) private readonly p: Platform) {}
+
+  @Get('live')
+  live(): { status: string } {
+    return { status: 'ok' };
+  }
+
+  @Get('ready')
+  async ready(): Promise<{ status: string }> {
+    await this.p.db.app.query('SELECT 1');
+    return { status: 'ok' };
+  }
+}

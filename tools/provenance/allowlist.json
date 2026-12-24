@@ -1,0 +1,4 @@
+{
+  "$comment": "Reviewed false positives only. Each entry allows a file up to maxMatches shared fingerprints; more fails again. Every entry needs human review (see progress.md).",
+  "entries": []
+}

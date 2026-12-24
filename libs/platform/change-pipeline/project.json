@@ -1,0 +1,14 @@
+{
+  "name": "platform-change-pipeline",
+  "$schema": "../../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "libs/platform/change-pipeline/src",
+  "projectType": "library",
+  "tags": ["scope:platform", "type:lib", "expose:composer"],
+  "targets": {
+    "typecheck": {},
+    "lint": {},
+    "test": {
+      "dependsOn": ["kernel-rs:build"]
+    }
+  }
+}

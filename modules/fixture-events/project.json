@@ -1,0 +1,8 @@
+{
+  "name": "module-fixture-events",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "modules/fixture-events/src",
+  "projectType": "library",
+  "tags": ["scope:module", "type:module", "tier:partner"],
+  "targets": { "typecheck": {}, "lint": {}, "test": {} }
+}
