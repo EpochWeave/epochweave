@@ -109,6 +109,25 @@ describe('calculated fields', () => {
     expect((await get('invoice', inv.id)).values).toMatchObject({ total: kes('701'), lineCount: '1' });
   });
 
+  it('restore a deleted line into its invoice total, and let only those who could delete it restore it', async () => {
+    const inv = await create('invoice', { number: 'INV-R1', customer: (await create('person', { name: 'Rehema' })).id });
+    const a = await create('invoiceLine', { invoice: inv.id, description: 'Rent', qty: 1, price: kes('1000') });
+    await create('invoiceLine', { invoice: inv.id, description: 'Water', qty: 1, price: kes('250') });
+    await run('records.delete', { object: `${NS}.invoiceLine`, id: a.id, version: a.version });
+    expect((await get('invoice', inv.id)).values).toMatchObject({ total: kes('250'), lineCount: '1' });
+
+    const listed = await run<{ records: { record: Rec; deletedBy: { id: string } }[] }>('records.deleted', { object: `${NS}.invoiceLine` });
+    const gone = listed.records.find((d) => d.record.id === a.id);
+    expect(gone?.record.values['description']).toBe('Rent');
+
+    // A viewer sees nothing to restore and may not restore it.
+    expect((await failure(run('records.restore', { object: `${NS}.invoiceLine`, id: a.id, version: gone?.record.version ?? 0 }, viewer))).code).toBe(
+      'FORBIDDEN',
+    );
+    await run('records.restore', { object: `${NS}.invoiceLine`, id: a.id, version: gone?.record.version ?? 0 });
+    expect((await get('invoice', inv.id)).values).toMatchObject({ total: kes('1250'), lineCount: '2' });
+  });
+
   it('price a till line from the product it names', async () => {
     const bread = await create('product', { name: 'Bread', price: kes('65') });
     const sale = await create('sale', {});

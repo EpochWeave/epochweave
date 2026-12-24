@@ -27,6 +27,8 @@ const repo: RecordStore = {
   get: unused,
   list: unused,
   count: unused,
+  restore: unused,
+  deleted: unused,
   countEach: unused,
   titles: unused,
   history: unused,
