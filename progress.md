@@ -75,6 +75,9 @@ CI runs a Postgres service for the integration tests.
   currencies fail), leaving the record being saved out; the scenario runner computes them from its
   records; the editor builds them ("Number of other records…", "Sum over other records…").
   Prompt 2026-12-24.1. The API test builds "One lease per unit" and sees it refuse a second lease.
+  Rules may read the record's own stage ("when Status is not Cancelled"). Targeted eval on six
+  booking and payment cases: all built, every scenario passed; the model wrote no-double-booking,
+  overlapping-dates (two filters), fully-paid and lines-before-issue rules on its own.
   Full eval run with rules: 90% built, 97.6% concepts, 100% flows, 98.9% tests (the new baseline).
   Fixes it found: rule guards are on: manual (on: transition runs them on every move); the
   scenario runner gives rules the linked record's id, not the scenario's name for it; links compare
