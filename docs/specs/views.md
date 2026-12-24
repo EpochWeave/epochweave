@@ -1,8 +1,8 @@
 # Spec: views (table, kanban), filters, sorting, grouping, editing in place
 
 Status: built in WP-24b (2026-12-23), except where marked later. Written in our own words from the public user guide of
-Twenty (docs.twenty.com, read 2026-12-23) and general CRM practice. **No Twenty source code was
-read.** Build sessions use this spec, never Twenty's code (AGENTS.md, clean room). Where we
+The reference CRM (its public user guide, read 2026-12-23) and general CRM practice. **No source code of the reference CRM
+was read.** Build sessions use this spec, never the reference CRM's code (AGENTS.md, clean room). Where we
 differ on purpose, the spec says so.
 
 ## 1. Views
@@ -103,5 +103,5 @@ A view is a saved way to look at one object's records.
 
 ## Sources
 
-- Twenty user guide, Views and pipelines: overview, table views, kanban views, filters and
-  sorting, view settings (docs.twenty.com/user-guide/views-pipelines/…), read 2026-12-23.
+- The reference CRM user guide, Views and pipelines: overview, table views, kanban views, filters and
+  sorting, view settings (public user guide), read 2026-12-23.

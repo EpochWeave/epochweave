@@ -1,6 +1,6 @@
 # 0010. Access control: roles are data, relationships live in OpenFGA
 
-Status: Accepted, pending human review. Date: 2026-12-23.
+Status: Accepted, approved by the owner on 2026-12-24. Date: 2026-12-23.
 
 ## Context
 

@@ -1,6 +1,6 @@
 # 0014. Connections: protocols in the platform, providers in modules, one guarded way out
 
-Status: Accepted, pending human review. Date: 2026-12-23. Touches secrets and outbound network
+Status: Accepted, approved by the owner on 2026-12-24. Date: 2026-12-23. Touches secrets and outbound network
 access: needs human approval before merge (AGENTS.md).
 
 ## Context

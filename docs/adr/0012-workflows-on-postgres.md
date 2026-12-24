@@ -1,6 +1,6 @@
 # 0012. Durable workflows on Postgres instead of Restate
 
-Status: Accepted, pending human review. Date: 2026-12-23. Changes the Restate part of
+Status: Accepted, approved by the owner on 2026-12-24. Date: 2026-12-23. Changes the Restate part of
 [0002](0002-infra-and-licences.md).
 
 ## Context

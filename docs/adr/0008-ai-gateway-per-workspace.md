@@ -1,6 +1,6 @@
 # 0008. Model-agnostic AI gateway, configured per workspace
 
-Status: Accepted, pending human review (owner decision, 2026-12-20). Date: 2026-12-20.
+Status: Accepted, approved by the owner on 2026-12-24 (owner decision, 2026-12-20). Date: 2026-12-20.
 
 ## Decision
 

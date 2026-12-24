@@ -1,6 +1,6 @@
 # 0011. Status flows run on our interpreter; the format stays XState-compatible
 
-Status: Accepted, pending human review. Date: 2026-12-23.
+Status: Accepted, approved by the owner on 2026-12-24. Date: 2026-12-23.
 
 ## Context
 

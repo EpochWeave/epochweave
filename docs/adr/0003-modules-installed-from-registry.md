@@ -1,6 +1,6 @@
 # 0003. Modules are installed at runtime from a registry
 
-Status: Accepted, pending human review. Date: 2026-12-20.
+Status: Accepted, approved by the owner on 2026-12-24. Date: 2026-12-20.
 
 ## Context
 

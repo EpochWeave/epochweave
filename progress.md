@@ -169,7 +169,7 @@ CI runs a Postgres service for the integration tests.
 - shadcn styles need `shadcn/tailwind.css` (its variants over Radix's data-state); it was missing,
   so switches and checkbox fills did not show their state. Imported in @ew/ui/tokens.
 - UI rebuilt on shadcn/ui (style radix-mira), installed with the shadcn CLI and never edited; our
-  tokens give it the EpochWeave look (AGENTS.md rule). Views spec written from Twenty's public
+  tokens give it the EpochWeave look (AGENTS.md rule). Views spec written from the reference CRM's public
   docs only: docs/specs/views.md.
 - WP-24b views: a view bar (view menu, search, filter and sort chips, options for layout,
   grouping, fields and compact cards, Save, Save as new view, Reset), a grid you edit like a
@@ -228,17 +228,17 @@ CI runs a Postgres service for the integration tests.
 | WP-30 composer evals                   | 100 cases on the real platform, scores, reports, baseline comparison, nightly workflow (needs a model key)                                                                 | `composer-evals`                                             |
 | WP-16 module system (partial)          | Install planner, validation, tiers, dev registry, `@ew/sdk/testing`, registry adapter for the pipeline                                                                     | `runtime-module-host`, `sdk`                                 |
 
-## Pending human review
+## Owner decisions (2026-12-24)
 
-- ADRs 0001 to 0004, 0008, 0010 to 0015 (0009, 0016 and 0017 approved by the owner).
-- Security-sensitive packages (permissions, isolation, sandbox): WP-04, WP-07, WP-08, WP-09, WP-15,
-  WP-32, WP-26 are `review: pending`.
-
-Approved by the owner on 2026-12-24: rules that count or add up records see the whole workspace;
-linked records in rules are read with the caller's access (one or two links deep); module events
-(ADR 0017); the sign-up access fix and `AccessControl.settle()` in WP-09.
-
-- WP-03 stays deferred until a lawyer reviews the clean-room process.
+- Every ADR (0001 to 0017) and every package that was waiting for review is approved.
+- An outside security review comes before launch (WP-31).
+- Merges to `main` go through the owner's pull request (#1, `build/walking-skeleton`), with CI green.
+  Squash-merge it with the title as the message.
+- The eval model and key stay as the owner set them.
+- No legal review or study notes (WP-03 dropped): the reference CRM is named nowhere in the
+  repository; the provenance check reads its address from the repository variable
+  `PROVENANCE_REFERENCE_REPO`.
+- From here the agent makes every technical decision itself and records it here or in an ADR.
 
 ## Next (in order)
 

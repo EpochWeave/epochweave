@@ -78,7 +78,7 @@ jobs:
         run: pnpm gates
 
   provenance:
-    name: clean-room provenance (vs Twenty)
+    name: clean-room provenance (vs the reference codebase)
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -90,9 +90,17 @@ jobs:
 
       # Reference only: compared automatically, never read or copied (AGENTS.md "Clean-room rules").
       - name: Fetch reference codebase
-        run: git clone --depth 1 --filter=blob:limit=1m https://github.com/twentyhq/twenty "$RUNNER_TEMP/twenty"
+        env:
+          # The repository's address lives in a repository variable, not in our code.
+          REFERENCE_REPO: ${{ vars.PROVENANCE_REFERENCE_REPO }}
+        run: |
+          if [ -z "$REFERENCE_REPO" ]; then
+            echo "::error::Set the repository variable PROVENANCE_REFERENCE_REPO to the reference codebase's git address."
+            exit 1
+          fi
+          git clone --depth 1 --filter=blob:limit=1m "$REFERENCE_REPO" "$RUNNER_TEMP/reference"
 
       - name: Compare
         env:
-          TWENTY_SRC: ${{ runner.temp }}/twenty
+          REFERENCE_SRC: ${{ runner.temp }}/reference
         run: node --max-old-space-size=4096 tools/provenance/check.mjs --require

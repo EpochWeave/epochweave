@@ -2,14 +2,14 @@
 // Clean-room provenance check (AGENTS.md "Clean-room rules").
 //
 // Flags any of our source files that share long identical token runs with a reference codebase
-// (Twenty). Uses winnowed k-gram fingerprints (Schleimer, Wilkerson, Aiken: "Winnowing", 2003, the
+// (the reference CRM). Uses winnowed k-gram fingerprints (Schleimer, Wilkerson, Aiken: "Winnowing", 2003, the
 // method behind MOSS): comments and whitespace are ignored, identifiers and literals are kept, so
 // renaming-free copies and reformatted copies are both caught, while short common idioms are not.
 //
 // Usage:
-//   TWENTY_SRC=/path/to/twenty node tools/provenance/check.mjs [--require]
+//   REFERENCE_SRC=/path/to/reference node tools/provenance/check.mjs [--require]
 //   node tools/provenance/check.mjs --self-test
-// Without TWENTY_SRC the check is skipped (exit 0), unless --require is given (CI), then it fails.
+// Without REFERENCE_SRC the check is skipped (exit 0), unless --require is given (CI), then it fails.
 // Tunables: PROVENANCE_K (tokens per k-gram, default 40), PROVENANCE_W (winnow window, default 12),
 // PROVENANCE_THRESHOLD (matching fingerprints per file to fail, default 3).
 import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync, mkdirSync } from 'node:fs';
@@ -187,13 +187,13 @@ const args = new Set(process.argv.slice(2));
 if (args.has('--self-test')) {
   selfTest();
 } else {
-  const src = process.env.TWENTY_SRC;
+  const src = process.env.REFERENCE_SRC;
   if (!src) {
     if (args.has('--require')) {
-      console.error('provenance: TWENTY_SRC is required (path to a Twenty checkout)');
+      console.error('provenance: REFERENCE_SRC is required (path to a checkout of the reference codebase)');
       process.exit(1);
     }
-    console.log('provenance: skipped (set TWENTY_SRC to a Twenty checkout to run it; CI always runs it)');
+    console.log('provenance: skipped (set REFERENCE_SRC to a checkout of the reference codebase to run it; CI always runs it)');
   } else {
     const { hits: raw, refFiles, ourFiles } = compare(OUR_ROOTS, src);
     const allow = loadAllowlist();

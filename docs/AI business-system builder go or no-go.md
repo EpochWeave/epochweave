@@ -32,7 +32,7 @@ Four parts make it up:
 1. **Block engine.** Generic blocks (objects, fields, views, forms, workflows, agents, roles) plus business blocks with the rules built in (ledger, stock, pricing, tax, payroll, bookings, leases, approvals).
 2. **AI composer.** Interviews the owner, writes a plain-language blueprint, turns it into block configuration, then tests it with example scenarios before anything goes live.
 3. **Marketplace.** Views, blocks, integrations and whole vertical blueprints published by us, partners and developers.
-4. **Platform features at Twenty’s level.** App installs, integrations, APIs, webhooks, permissions and an SDK for developers.
+4. **Platform features at the reference CRM’s level.** App installs, integrations, APIs, webhooks, permissions and an SDK for developers.
 
 ## Market
 
@@ -55,7 +55,7 @@ What this means: a Kenyan business can pay for software it understands, that kee
 | [Airtable Omni](https://www.airtable.com/platform/app-building)                                                                                                                                          | AI builds tables, interfaces and automations from production components                   | $20–24 per seat a month (Team)       | No accounting, stock or tax blocks. Dollar pricing per seat. New owner focused on margins.         |
 | [Softr AI Co-Builder](https://www.softr.io/blog/introducing-softr-ai)                                                                                                                                    | AI builds a database and business app with permissions                                    | From $19 a month (Basic, annual)     | Portals and internal tools. No ledger or offline mobile.                                           |
 | [Zoho Creator Zia App Builder](https://help.zoho.com/portal/en/kb/creator/developer-guide/creating-applications/create-applications/articles/creating-applications-using-plan-mode-with-zia-app-builder) | Plan mode writes a requirements document, then generates forms, workflows and permissions | AI on paid plans only                | Strongest direct rival. Low-code with Deluge scripting, aimed at builders rather than shop owners. |
-| [Twenty](https://docs.twenty.com/getting-started/core-concepts/apps)                                                                                                                                     | Open-source CRM with objects, views, workflows, agents and a TypeScript apps SDK          | Open source (AGPL), cloud plans      | CRM only. Built for technical teams. No AI composer for non-technical users.                       |
+| The reference CRM                                                                                                                                                                                        | Open-source CRM with objects, views, workflows, agents and a TypeScript apps SDK          | Open source (AGPL), cloud plans      | CRM only. Built for technical teams. No AI composer for non-technical users.                       |
 | [ERPNext / Frappe](https://frappe.io/erpnext)                                                                                                                                                            | Metadata-driven open-source ERP with KRA compliance through partners                      | $0 license. Success Pack from $1,800 | Needs an implementer. Rigid for non-technical owners.                                              |
 | [Odoo AI](https://www.odoo.com/app/artificial-intelligence-features)                                                                                                                                     | Agents, tools and skills inside the Odoo suite                                            | Per-app pricing                      | AI helps with tasks, it doesn’t design the system. Customizing still needs Studio or developers.   |
 | [Runik AI](https://dynamicbusiness.com/ai-tools/runik-ai-business-management-platform.html)                                                                                                              | Chat builds tables, views and dashboards. 26 industry templates. MCP server               | Free for 1 user                      | Closest to the pitch, but generic tables with no business rule blocks or local compliance.         |
@@ -95,7 +95,7 @@ The real threats are Zoho, which is cheap, global and already does plan-then-bui
 6. **Compliance and payments built in.** eTIMS (OSCU/VSCU), M-Pesa through Daraja (STK Push, C2B, B2C, reconciliation), statutory payroll deductions, receipts printed or sent by WhatsApp.
 7. **Offline-first mobile.** Field jobs, sales, collections and stock counts keep working without internet and sync later.
 
-### Table stakes (Twenty-level)
+### Table stakes (reference-CRM level)
 
 8. **Views and layouts.** Table, kanban, calendar, timeline, dashboards, forms, portals, all configurable and publishable to the marketplace.
 9. **Agents and automations.** Triggers, schedules, approvals, waits and AI steps, all running on a durable workflow engine with permissions enforced.
@@ -293,9 +293,6 @@ After launch, the kill criteria in the verdict decide whether to continue.
 - [Introducing Softr AI](https://www.softr.io/blog/introducing-softr-ai)
 - [Softr pricing, verified Oct 2026 (Toolradar)](https://toolradar.com/tools/softr/pricing.md)
 - [Zoho Creator: Zia App Builder plan mode](https://help.zoho.com/portal/en/kb/creator/developer-guide/creating-applications/create-applications/articles/creating-applications-using-plan-mode-with-zia-app-builder)
-- [Twenty architecture](https://www.mintlify.com/twentyhq/twenty/developers/architecture)
-- [Twenty apps docs](https://docs.twenty.com/getting-started/core-concepts/apps)
-- [Twenty metadata engine source tour](https://pyshine.com/Twenty-Metadata-Engine-Source-Tour/)
 - [Frappe framework: why metadata-driven](https://docs.frappe.io/framework-git)
 - [Frappe Starter Pack pricing](https://frappe.io/starter-pack)
 - [Odoo AI features](https://www.odoo.com/app/artificial-intelligence-features)

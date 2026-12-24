@@ -131,7 +131,7 @@ human review) -> Wasm at an extension point. Module code only maps inputs and ou
 - AI output is a change set the user can see and edit before applying.
 - No AI-only features: every command needs a UI path and an AI/MCP tool (`pnpm check:parity`).
 
-## AI and workflows (match Twenty's features and UX, write our own code)
+## AI and workflows (match the reference CRM's features and UX, write our own code)
 
 - Triggers: record event, manual, schedule, webhook, module event.
 - Actions: record ops, send email, HTTP request, code (JS compiled to Wasm),
@@ -169,12 +169,13 @@ human review) -> Wasm at an extension point. Module code only maps inputs and ou
 - All gates green. Update progress.md (done, next, open problems) and work-packages.json.
 - Open a PR with a summary and request the reviewer agent.
 
-## Clean-room rules (Twenty)
+## Clean-room rules
 
-- Build sessions never open Twenty's source. Use docs/reference/twenty-*.md only.
-- Study sessions (WP-03) write prose and diagrams only. No code, identifiers or tests.
-  WP-03 is deferred until a lawyer has reviewed the clean-room process.
-- Never copy code, names, comments or tests from Twenty or any AGPL/GPL project.
+- Never open the reference CRM's source. Build from its public product behaviour and our own specs.
+- Never copy code, names, comments or tests from the reference CRM or any AGPL/GPL project.
+- Never name the reference CRM anywhere in the repository: code, comments, docs, commit messages
+  or tests. The provenance check reads its address from the repository variable
+  `PROVENANCE_REFERENCE_REPO`.
 
 ## Architecture rules (never break)
 
@@ -206,7 +207,7 @@ human review) -> Wasm at an extension point. Module code only maps inputs and ou
   `EW_ENGINE_DEV_CLI=libs/kernel/kernel-rs/pkg/ew-engine-dev` (development only; CI uses WebAssembly).
 - Checks: `pnpm check` runs `check:licenses`, `check:kernel-purity`, `check:boundaries`
   (proves forbidden imports are rejected) and `check:provenance` (clean-room fingerprint
-  comparison; needs `TWENTY_SRC`, otherwise skipped locally; `--self-test` checks the detector).
+  comparison; needs `REFERENCE_SRC`, otherwise skipped locally; `--self-test` checks the detector).
   Reviewed false positives go in tools/provenance/allowlist.json with a reason and human review.
 - CI: .github/workflows/ci.yml runs every gate on each push and PR, builds the engine as
   WebAssembly and runs the conformance suite on it, and runs provenance against the reference
