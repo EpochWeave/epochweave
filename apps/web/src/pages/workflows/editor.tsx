@@ -1,6 +1,5 @@
 import type { WorkflowProps, WorkflowStep } from '@ew/shared/contracts';
 import { Button, FormField, Input, LedgerTable, StatusBadge, Tabs, TabsContent, TabsList, TabsTrigger, useToast } from '@ew/ui/components';
-import { Workflow } from 'lucide-react';
 import { useMemo, useState, type ReactElement } from 'react';
 import { useNavigate, useParams } from 'react-router';
 import { useApply } from '../../app/apply';
@@ -146,7 +145,6 @@ function Editor({ workflowId }: { workflowId: string }): ReactElement {
   return (
     <div className="flex h-full min-h-0 flex-col">
       <PageHeader
-        icon={Workflow}
         title={
           <span className="flex items-center gap-3">
             <Input

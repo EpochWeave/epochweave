@@ -26,7 +26,7 @@ export interface DisplayContext {
 export function asText(v: unknown): string {
   if (v === null || v === undefined) return '';
   if (typeof v === 'string') return v;
-  if (typeof v === 'number' || typeof v === 'boolean' || typeof v === 'bigint') return asText(v);
+  if (typeof v === 'number' || typeof v === 'boolean' || typeof v === 'bigint') return String(v);
   return JSON.stringify(v);
 }
 
@@ -142,4 +142,30 @@ export function fromDraft(f: Field, d: Draft): Parsed {
     default:
       return { ok: true, value: asText(d) };
   }
+}
+
+/**
+ * The sum of amounts shown in a table column, exactly (decimal strings added as integers of the
+ * smallest digit). Amounts in different currencies are kept apart. Display only: stored totals
+ * come from calculation models.
+ */
+export function sumAmounts(values: readonly unknown[]): { amount: string; currency: string }[] {
+  const by = new Map<string, { units: bigint; scale: number }>();
+  for (const v of values) {
+    if (typeof v !== 'object' || v === null) continue;
+    const m = v as { amount?: unknown; currency?: unknown };
+    if (typeof m.amount !== 'string' || typeof m.currency !== 'string' || !/^-?\d+(\.\d+)?$/.test(m.amount)) continue;
+    const [whole = '0', frac = ''] = m.amount.replace('-', '').split('.');
+    const neg = m.amount.startsWith('-');
+    const cur = by.get(m.currency) ?? { units: 0n, scale: 0 };
+    const scale = Math.max(cur.scale, frac.length);
+    const units = BigInt(whole + frac.padEnd(scale, '0')) * (neg ? -1n : 1n);
+    by.set(m.currency, { units: cur.units * 10n ** BigInt(scale - cur.scale) + units, scale });
+  }
+  return [...by].map(([currency, { units, scale }]) => {
+    const neg = units < 0n;
+    const digits = (neg ? -units : units).toString().padStart(scale + 1, '0');
+    const amount = scale === 0 ? digits : `${digits.slice(0, -scale)}.${digits.slice(-scale)}`;
+    return { amount: `${neg ? '-' : ''}${amount}`, currency };
+  });
 }

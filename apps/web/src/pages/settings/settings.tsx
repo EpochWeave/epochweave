@@ -1,4 +1,3 @@
-import { Settings as SettingsIcon } from 'lucide-react';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@ew/ui/components';
 import type { ReactElement } from 'react';
 import { useNavigate, useParams } from 'react-router';
@@ -28,7 +27,7 @@ export function Settings(): ReactElement {
   ];
   return (
     <>
-      <PageHeader icon={SettingsIcon} title="Settings" description="The workspace, its people and how it connects to other services." />
+      <PageHeader title="Settings" description="The workspace, its people and how it connects to other services." />
       <Tabs
         value={tab}
         orientation="vertical"

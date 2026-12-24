@@ -196,11 +196,19 @@ export function ActionMenu({
 }
 
 /** A short explanation on hover and keyboard focus. */
-export function Hint({ content, children }: { content: ReactNode; children: ReactElement }): ReactElement {
+export function Hint({
+  content,
+  children,
+  side,
+}: {
+  content: ReactNode;
+  children: ReactElement;
+  side?: 'top' | 'right' | 'bottom' | 'left';
+}): ReactElement {
   return (
     <Tooltip>
       <TooltipTrigger asChild>{children}</TooltipTrigger>
-      <TooltipContent>{content}</TooltipContent>
+      <TooltipContent {...(side !== undefined ? { side } : {})}>{content}</TooltipContent>
     </Tooltip>
   );
 }

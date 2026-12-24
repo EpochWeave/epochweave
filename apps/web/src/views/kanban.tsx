@@ -322,7 +322,7 @@ function Card({
               variant="ghost"
               size="icon-xs"
               aria-label={`Move ${title}`}
-              className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
+              className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100 pointer-coarse:size-9 pointer-coarse:opacity-100"
               onPointerDown={(e) => {
                 e.stopPropagation();
               }}

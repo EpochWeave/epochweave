@@ -1,25 +1,31 @@
-import { ActionMenu, Button, type CommandMenuItem, CommandMenu, Kbd, SimpleDialog, useCommandShortcut } from '@ew/ui/components';
-import { useQuery } from '@tanstack/react-query';
 import {
-  ChevronsUpDown,
-  House,
-  Inbox,
-  Menu as MenuIcon,
-  Plus,
-  Search,
-  Settings,
-  Shapes,
-  Sparkles,
-  Table2,
-  Workflow,
-  type LucideIcon,
-} from 'lucide-react';
-import { useMemo, useState, type ReactElement } from 'react';
-import { NavLink, Navigate, Outlet, useLocation, useNavigate, useParams } from 'react-router';
+  ActionMenu,
+  Button,
+  type CommandMenuItem,
+  CommandMenu,
+  Hint,
+  Sheet,
+  SheetContent,
+  SheetHeader,
+  SheetTitle,
+  cn,
+  useCommandShortcut,
+} from '@ew/ui/components';
+import { useQuery } from '@tanstack/react-query';
+import { Menu as MenuIcon, Plus, Search, Settings, Shapes, Sparkles, ArrowRight, type LucideIcon } from 'lucide-react';
+import { useCallback, useMemo, useState, type ReactElement } from 'react';
+import { Link, NavLink, Navigate, Outlet, useLocation, useNavigate, useParams } from 'react-router';
 import { useSession } from '../app/session';
 import { applyTheme, readTheme, type Theme } from '../app/theme';
 import { ErrorNote, Loading } from '../app/ui';
+import { EditBar } from '../app/edit-bar';
+import { EditModeProvider, useEditMode } from '../app/edit-mode';
 import { WorkspaceProvider, useRead, useWorkspace } from '../app/workspace';
+import { initials } from '../domain/layout';
+import { navigationElements, type NavEntry } from '../domain/navigation';
+import { IconByName } from '../app/icons';
+import { Mark } from '../app/mark';
+import { NavEditor, NavList, RailEntries, useNavEntries } from './nav';
 
 /** "/" goes to your first workspace. */
 export function Home(): ReactElement {
@@ -69,62 +75,10 @@ export function WorkspaceShell(): ReactElement {
   );
 }
 
-interface NavItem {
-  readonly to: string;
-  readonly label: string;
-  readonly icon: LucideIcon;
-  /** An object's key: the item shows how many records it has. */
-  readonly object?: string;
-  /** The inbox: the item shows how many tasks wait. */
-  readonly tasks?: boolean;
-  readonly end?: boolean;
-}
-
-function useNav(): { group: string; items: NavItem[] }[] {
-  const { id, meta, can } = useWorkspace();
-  const base = `/w/${id}`;
-  return [
-    { group: '', items: [{ to: base, label: 'Home', icon: House, end: true }] },
-    {
-      group: 'Records',
-      items: meta.objects().map((o) => ({ to: `${base}/o/${o.props.key}`, label: o.props.labelPlural, icon: Table2, object: o.props.key })),
-    },
-    {
-      group: 'Work',
-      items: [
-        { to: `${base}/inbox`, label: 'Inbox', icon: Inbox, tasks: true },
-        { to: `${base}/runs`, label: 'Workflow runs', icon: Workflow },
-      ],
-    },
-    {
-      group: 'Workspace',
-      items: [
-        ...(can('manageMetadata')
-          ? [
-              { to: `${base}/builder`, label: 'Builder', icon: Shapes },
-              { to: `${base}/compose`, label: 'Build with AI', icon: Sparkles },
-            ]
-          : []),
-        { to: `${base}/settings`, label: 'Settings', icon: Settings },
-      ],
-    },
-  ];
-}
-
-function RecordCount({ object }: { object: string }): ReactElement | null {
-  const count = useRead<{ total: number }>('records.count', { object });
-  return count.data ? <span className="ew-figures text-xs text-ink-faint">{count.data.total}</span> : null;
-}
-
-function TaskCount(): ReactElement | null {
-  const tasks = useRead<{ status: string }[]>('workflows.tasks');
-  const open = (tasks.data ?? []).filter((t) => t.status === 'open').length;
-  return open > 0 ? <span className="rounded-full bg-thread px-1.5 text-xs font-medium text-thread-ink">{open}</span> : null;
-}
-
-/** The workspace's name, opening a menu: settings, look, signing out. */
+/** The workspace's tile, opening its menu: settings, the sidebar, the look, signing out. */
 function WorkspaceMenu({ name, onSignOut }: { name: string; onSignOut: () => void }): ReactElement {
-  const { id } = useWorkspace();
+  const { id, can, meta } = useWorkspace();
+  const edit = useEditMode();
   const navigate = useNavigate();
   const [theme, setTheme] = useState<Theme>(readTheme);
   const pick = (t: Theme): void => {
@@ -136,19 +90,27 @@ function WorkspaceMenu({ name, onSignOut }: { name: string; onSignOut: () => voi
       label="Workspace menu"
       align="start"
       trigger={
-        <button type="button" className="flex items-center gap-2.5 rounded-control px-1 py-1 text-left hover:bg-ink/[0.04]">
-          <span
-            aria-hidden
-            className="grid size-7 shrink-0 place-items-center rounded-control bg-primary text-sm font-semibold text-primary-foreground"
-          >
-            {initial(name)}
-          </span>
-          <span className="flex-1 truncate font-semibold text-ink">{name}</span>
-          <ChevronsUpDown aria-hidden className="size-4 text-ink-faint" />
+        <button
+          type="button"
+          aria-label={`${name}: workspace menu`}
+          className="grid size-9 place-items-center rounded-full bg-night-raised text-xs font-semibold text-night-ink ring-brand/60 hover:ring-2"
+        >
+          {initials(name) || 'W'}
         </button>
       }
       items={[
-        { label: 'Settings', onSelect: () => void navigate(`/w/${id}/settings`) },
+        { label: name, disabled: true, onSelect: () => undefined },
+        { label: 'Settings', separated: true, onSelect: () => void navigate(`/w/${id}/settings`) },
+        ...(can('manageViews')
+          ? [
+              {
+                label: 'Edit sidebar',
+                onSelect: () => {
+                  edit.start({ kind: 'navigation', elements: navigationElements(meta) });
+                },
+              },
+            ]
+          : []),
         {
           label: `Light${theme === 'light' ? ' ✓' : ''}`,
           separated: true,
@@ -174,137 +136,198 @@ function WorkspaceMenu({ name, onSignOut }: { name: string; onSignOut: () => voi
   );
 }
 
-/** The first letter of the workspace's name, for its tile. */
-function initial(name: string): string {
-  return (name.trim()[0] ?? 'W').toUpperCase();
+function Frame(): ReactElement {
+  return (
+    <EditModeProvider>
+      <FrameInside />
+    </EditModeProvider>
+  );
 }
 
-function Frame(): ReactElement {
-  const { id, meta, settings, access } = useWorkspace();
+function FrameInside(): ReactElement {
+  const { id, meta, settings, access, can } = useWorkspace();
   const { end } = useSession();
+  const edit = useEditMode();
   const navigate = useNavigate();
-  const nav = useNav();
+  const entries = useNavEntries();
   const [finding, setFinding] = useState(false);
   const [menu, setMenu] = useState(false);
   useCommandShortcut(setFinding);
+  const base = `/w/${id}`;
   const creatable = meta.objects().filter((o) => access.canCreate.includes(o.props.key));
+  const signOut = useCallback((): void => void end().then(() => navigate('/sign-in')), [end, navigate]);
   const commands = useMemo<CommandMenuItem[]>(() => {
-    const go = nav.flatMap((g) =>
-      g.items.map((i) => ({ id: `go:${i.to}`, label: i.label, group: 'Go to', run: () => void navigate(i.to) })),
-    );
-    const create = meta
-      .objects()
-      .filter((o) => access.canCreate.includes(o.props.key))
-      .map((o) => ({
-        id: `new:${o.props.key}`,
-        label: `New ${o.props.labelSingular.toLowerCase()}`,
-        group: 'Create',
-        keywords: ['add', 'create'],
-        run: () => void navigate(`/w/${id}/o/${o.props.key}?new=1`),
-      }));
-    const account = [{ id: 'sign-out', label: 'Sign out', group: 'Account', run: () => void end().then(() => navigate('/sign-in')) }];
-    return [...go, ...create, ...account];
-  }, [nav, meta, access, id, navigate, end]);
+    const flat = entries.flatMap((e) => (e.kind === 'folder' ? e.children : [e])).filter((e) => e.to !== undefined && e.external !== true);
+    const go = flat.map((e) => ({ id: `go:${e.id}`, label: e.label, group: 'Go to', run: () => void navigate(`${base}${e.to ?? ''}`) }));
+    const fixed = [
+      ...(can('manageMetadata')
+        ? [
+            { id: 'go:builder', label: 'Builder', group: 'Go to', run: () => void navigate(`${base}/builder`) },
+            { id: 'go:compose', label: 'Build with AI', group: 'Go to', run: () => void navigate(`${base}/compose`) },
+          ]
+        : []),
+      { id: 'go:settings', label: 'Settings', group: 'Go to', run: () => void navigate(`${base}/settings`) },
+    ];
+    const create = creatable.map((o) => ({
+      id: `new:${o.props.key}`,
+      label: `New ${o.props.labelSingular.toLowerCase()}`,
+      group: 'Create',
+      keywords: ['add', 'create'],
+      run: () => void navigate(`${base}/o/${o.props.key}?new=1`),
+    }));
+    const editing = can('manageViews')
+      ? [
+          {
+            id: 'edit:sidebar',
+            label: 'Edit sidebar',
+            group: 'Edit',
+            keywords: ['navigation', 'menu', 'order'],
+            run: () => {
+              edit.start({ kind: 'navigation', elements: navigationElements(meta) });
+            },
+          },
+        ]
+      : [];
+    const account = [{ id: 'sign-out', label: 'Sign out', group: 'Account', run: signOut }];
+    return [...go, ...fixed, ...create, ...editing, ...account];
+  }, [entries, creatable, base, navigate, can, edit, meta, signOut]);
 
-  const links = (onPick?: () => void): ReactElement => (
-    <nav aria-label="Workspace" className="flex flex-col gap-4">
-      {nav.map((g) =>
-        g.items.length === 0 ? null : (
-          <div key={g.group}>
-            {g.group !== '' ? <p className="px-2 pb-1.5 text-xs font-medium text-ink-faint">{g.group}</p> : null}
-            <ul className="flex flex-col gap-px">
-              {g.items.map((i) => (
-                <li key={i.to}>
-                  <NavLink
-                    to={i.to}
-                    end={i.end === true}
-                    {...(onPick !== undefined ? { onClick: onPick } : {})}
-                    className={({ isActive }) =>
-                      `flex h-8 items-center gap-2.5 rounded-control px-2 transition-colors ${isActive ? 'bg-ink/[0.06] font-medium text-ink [&>svg]:text-ink' : 'text-ink-muted hover:bg-ink/[0.04] hover:text-ink'}`
-                    }
-                  >
-                    <i.icon aria-hidden className="size-4 shrink-0" strokeWidth={1.75} />
-                    <span className="flex-1 truncate">{i.label}</span>
-                    {i.object !== undefined ? <RecordCount object={i.object} /> : null}
-                    {i.tasks === true ? <TaskCount /> : null}
-                  </NavLink>
-                </li>
-              ))}
-            </ul>
-          </div>
-        ),
-      )}
-    </nav>
-  );
-
+  // The tooltip trigger joins class names, so the active look is worked out here, not by NavLink.
+  const loc = useLocation();
+  const at = (path: string): boolean => loc.pathname.startsWith(`${base}${path}`);
+  const railButton = 'grid size-10 place-items-center rounded-xl text-night-muted transition-colors hover:bg-night-raised hover:text-white';
   return (
-    <div className="flex h-dvh bg-paper text-ink">
-      <aside className="hidden w-60 shrink-0 flex-col gap-5 overflow-y-auto border-r border-rule bg-ground px-3 py-3 md:flex">
-        <WorkspaceMenu name={settings.name} onSignOut={() => void end().then(() => navigate('/sign-in'))} />
-        <div className="flex gap-1.5">
-          <button
-            type="button"
-            onClick={() => {
-              setFinding(true);
-            }}
-            className="flex h-8 flex-1 items-center gap-2 rounded-control border border-rule bg-paper px-2 text-ink-muted transition-colors hover:border-rule-strong hover:text-ink"
+    <div className="flex h-dvh flex-col bg-ground text-ink">
+      <EditBar />
+      <div className="flex min-h-0 flex-1">
+        {edit.target?.kind === 'navigation' ? (
+          <aside className="hidden shrink-0 md:block">
+            <NavEditor />
+          </aside>
+        ) : (
+          <aside className="hidden w-16 shrink-0 flex-col items-center gap-1 overflow-y-auto bg-night py-3 md:flex">
+            <NavLink to={base} aria-label={`${settings.name} home`} className="mb-3 grid size-10 place-items-center">
+              <Mark className="size-8" />
+            </NavLink>
+            <Hint content="Find (Ctrl K)" side="right">
+              <button
+                type="button"
+                aria-label="Find"
+                className={railButton}
+                onClick={() => {
+                  setFinding(true);
+                }}
+              >
+                <Search aria-hidden className="size-[1.15rem]" strokeWidth={1.8} />
+              </button>
+            </Hint>
+            {creatable.length > 0 ? (
+              <ActionMenu
+                label="Create"
+                align="start"
+                trigger={
+                  <button type="button" aria-label="Create" className={railButton}>
+                    <Plus aria-hidden className="size-[1.15rem]" strokeWidth={1.8} />
+                  </button>
+                }
+                items={creatable.map((o) => ({
+                  label: `New ${o.props.labelSingular.toLowerCase()}`,
+                  onSelect: () => void navigate(`${base}/o/${o.props.key}?new=1`),
+                }))}
+              />
+            ) : null}
+            <span aria-hidden className="my-1.5 h-px w-8 bg-night-raised" />
+            <RailEntries base={base} />
+            <span className="flex-1" />
+            {can('manageMetadata') ? (
+              <>
+                <Hint content="Build with AI" side="right">
+                  <Link
+                    to={`${base}/compose`}
+                    aria-label="Build with AI"
+                    className={cn(railButton, at('/compose') ? 'bg-brand text-brand-ink' : 'text-brand')}
+                  >
+                    <Sparkles aria-hidden className="size-[1.15rem]" strokeWidth={1.8} />
+                  </Link>
+                </Hint>
+                <Hint content="Builder" side="right">
+                  <Link to={`${base}/builder`} aria-label="Builder" className={cn(railButton, at('/builder') && 'bg-brand text-brand-ink')}>
+                    <Shapes aria-hidden className="size-[1.15rem]" strokeWidth={1.8} />
+                  </Link>
+                </Hint>
+              </>
+            ) : null}
+            <Hint content="Settings" side="right">
+              <Link to={`${base}/settings`} aria-label="Settings" className={cn(railButton, at('/settings') && 'bg-brand text-brand-ink')}>
+                <Settings aria-hidden className="size-[1.15rem]" strokeWidth={1.8} />
+              </Link>
+            </Hint>
+            <div className="mt-2">
+              <WorkspaceMenu name={settings.name} onSignOut={signOut} />
+            </div>
+          </aside>
+        )}
+        <div className="flex min-w-0 flex-1 flex-col overflow-hidden md:p-2 md:pl-2">
+          <div className="flex h-12 shrink-0 items-center gap-2 border-b border-rule bg-paper px-3 md:hidden">
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label="Open navigation"
+              onClick={() => {
+                setMenu(true);
+              }}
+            >
+              <MenuIcon aria-hidden />
+            </Button>
+            <Mark className="size-6" />
+            <p className="flex-1 truncate font-semibold">{settings.name}</p>
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label="Find"
+              onClick={() => {
+                setFinding(true);
+              }}
+            >
+              <Search aria-hidden />
+            </Button>
+          </div>
+          <main
+            className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto bg-paper md:rounded-sheet md:shadow-sheet"
+            data-metadata-version={meta.version}
           >
-            <Search className="size-4" aria-hidden strokeWidth={1.75} />
-            <span className="flex-1 text-left">Find</span>
-            <Kbd>Ctrl K</Kbd>
-          </button>
-          {creatable.length > 0 ? (
-            <ActionMenu
-              label="Create"
-              align="start"
-              trigger={
-                <Button variant="outline" size="icon" className="bg-paper">
-                  <Plus aria-hidden />
-                </Button>
-              }
-              items={creatable.map((o) => ({
-                label: `New ${o.props.labelSingular.toLowerCase()}`,
-                onSelect: () => void navigate(`/w/${id}/o/${o.props.key}?new=1`),
-              }))}
-            />
-          ) : null}
+            <Outlet />
+          </main>
         </div>
-        {links()}
-      </aside>
-      <div className="flex min-w-0 flex-1 flex-col overflow-hidden bg-paper">
-        <div className="flex h-12 shrink-0 items-center gap-2 border-b border-rule px-3 md:hidden">
-          <Button
-            variant="ghost"
-            size="icon"
-            aria-label="Open navigation"
-            onClick={() => {
-              setMenu(true);
-            }}
-          >
-            <MenuIcon aria-hidden />
-          </Button>
-          <p className="flex-1 truncate font-semibold">{settings.name}</p>
-          <Button
-            variant="ghost"
-            size="icon"
-            aria-label="Find"
-            onClick={() => {
-              setFinding(true);
-            }}
-          >
-            <Search aria-hidden />
-          </Button>
-        </div>
-        <main className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto" data-metadata-version={meta.version}>
-          <Outlet />
-        </main>
       </div>
       <CommandMenu open={finding} onOpenChange={setFinding} commands={commands} />
-      <SimpleDialog open={menu} onOpenChange={setMenu} title={settings.name}>
-        {links(() => {
-          setMenu(false);
-        })}
-      </SimpleDialog>
+      <Sheet open={menu} onOpenChange={setMenu}>
+        <SheetContent side="left" className="w-72 gap-0 p-0">
+          <SheetHeader className="border-b border-rule">
+            <SheetTitle className="flex items-center gap-2">
+              <Mark className="size-6" />
+              {settings.name}
+            </SheetTitle>
+          </SheetHeader>
+          <div className="flex flex-col gap-4 overflow-y-auto p-3">
+            <NavList
+              base={base}
+              onPick={() => {
+                setMenu(false);
+              }}
+            />
+            <div className="border-t border-rule pt-3">
+              <NavList
+                base={base}
+                onPick={() => {
+                  setMenu(false);
+                }}
+                fixed
+              />
+            </div>
+          </div>
+        </SheetContent>
+      </Sheet>
     </div>
   );
 }
@@ -316,6 +339,10 @@ export function WorkspaceHome(): ReactElement {
   const me = useQuery({ queryKey: ['me'], queryFn: () => api.me() });
   const objects = meta.objects();
   const base = `/w/${id}`;
+  // What the sidebar shows, in its order, without folders: the objects and screens people use.
+  const shelf = useNavEntries()
+    .flatMap((e) => (e.kind === 'folder' ? e.children : [e]))
+    .filter((e) => !e.hidden && (e.kind === 'object' || e.kind === 'screen'));
   const now = new Date();
   const hour = Number(new Intl.DateTimeFormat('en-GB', { hour: 'numeric', hourCycle: 'h23', timeZone: settings.timeZone }).format(now));
   const greeting = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
@@ -324,7 +351,6 @@ export function WorkspaceHome(): ReactElement {
     <div className="mx-auto flex w-full max-w-6xl flex-col gap-8 px-8 py-10">
       <div>
         <p className="text-sm text-ink-muted">
-          {settings.name} ·{' '}
           {new Intl.DateTimeFormat(undefined, { weekday: 'long', day: 'numeric', month: 'long', timeZone: settings.timeZone }).format(now)}
         </p>
         <h1 className="mt-1 text-2xl font-semibold tracking-tight text-ink">
@@ -359,17 +385,14 @@ export function WorkspaceHome(): ReactElement {
         <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_20rem]">
           <section aria-label="Records" className="flex flex-col gap-3">
             <h2 className="text-sm font-medium text-ink-muted">Records</h2>
-            <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-              {objects.map((o) => (
-                <li key={o.id}>
-                  <ObjectTile
-                    to={`${base}/o/${o.props.key}`}
-                    objectKey={o.props.key}
-                    label={o.props.labelPlural}
-                    description={o.props.description}
-                  />
+            {/* One ledger, in the sidebar's order: hairlines between entries rather than a card each. */}
+            <ul className="grid gap-px overflow-hidden rounded-sheet border border-rule bg-rule sm:grid-cols-2">
+              {shelf.map((e) => (
+                <li key={e.id} className="bg-paper">
+                  <ObjectTile entry={e} base={base} />
                 </li>
               ))}
+              {shelf.length % 2 === 1 ? <li aria-hidden className="hidden bg-paper sm:block" /> : null}
             </ul>
           </section>
           <div className="flex flex-col gap-8">
@@ -464,39 +487,35 @@ function RecentRuns({ base }: { base: string }): ReactElement {
 }
 
 /** One kind of record: its name, how many there are, and what it is for. */
-function ObjectTile({
-  to,
-  objectKey,
-  label,
-  description,
-}: {
-  to: string;
-  objectKey: string;
-  label: string;
-  description?: string | undefined;
-}): ReactElement {
-  const count = useRead<{ total: number }>('records.count', { object: objectKey });
+function ObjectTile({ entry, base }: { entry: NavEntry; base: string }): ReactElement {
+  const { meta } = useWorkspace();
+  const objectKey = entry.kind === 'object' ? entry.object : undefined;
+  const description = objectKey !== undefined ? meta.object(objectKey)?.props.description : undefined;
+  const count = useRead<{ total: number }>('records.count', { object: objectKey ?? '' }, { enabled: objectKey !== undefined });
   return (
-    <NavLink
-      to={to}
-      className="group flex h-full flex-col gap-4 rounded-sheet border border-rule bg-surface p-4 transition-colors hover:border-rule-strong hover:bg-sunken/40"
+    <Link
+      to={`${base}${entry.to ?? ''}`}
+      className="group flex h-full items-center gap-3 px-4 py-3.5 transition-colors hover:bg-sunken focus-visible:relative focus-visible:z-10"
     >
-      <span className="flex items-center justify-between">
-        <span
-          aria-hidden
-          className="grid size-8 place-items-center rounded-control border border-rule bg-paper text-ink-muted group-hover:text-ink"
-        >
-          <Table2 className="size-4" strokeWidth={1.75} />
-        </span>
+      <span
+        aria-hidden
+        className="grid size-9 shrink-0 place-items-center rounded-lg bg-sunken text-ink-muted group-hover:bg-brand-soft group-hover:text-brand-ink"
+      >
+        <IconByName name={entry.icon} className="size-[1.1rem]" strokeWidth={1.8} />
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block truncate font-medium text-ink">{entry.label}</span>
+        {description !== undefined ? <span className="block truncate text-sm text-ink-muted">{description}</span> : null}
+        {entry.kind === 'screen' ? <span className="block truncate text-sm text-ink-muted">Screen</span> : null}
+      </span>
+      {objectKey !== undefined ? (
         <span className="ew-figures text-xl font-semibold tracking-tight text-ink">
           {count.data ? count.data.total.toLocaleString() : ''}
         </span>
-      </span>
-      <span>
-        <span className="block font-medium text-ink">{label}</span>
-        {description !== undefined ? <span className="mt-0.5 block truncate text-sm text-ink-muted">{description}</span> : null}
-      </span>
-    </NavLink>
+      ) : (
+        <ArrowRight aria-hidden className="size-4 text-ink-faint group-hover:text-ink" />
+      )}
+    </Link>
   );
 }
 

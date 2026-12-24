@@ -44,7 +44,13 @@ const lineAmount = (obj: string): Entry =>
       { id: 'qty', kind: 'input', name: 'qty', type: 'number' },
       { id: 'price', kind: 'input', name: 'price', type: 'money' },
       { id: 'amount', kind: 'value', name: 'amount', formula: 'IF(ISBLANK(price) OR ISBLANK(qty), NULL, price * qty)' },
-      { id: 'ex', kind: 'example', name: 'Three at 19.99', input: { qty: '3', price: { amount: '19.99', currency: 'KES' } }, expect: { amount: { amount: '59.97', currency: 'KES' } } },
+      {
+        id: 'ex',
+        kind: 'example',
+        name: 'Three at 19.99',
+        input: { qty: '3', price: { amount: '19.99', currency: 'KES' } },
+        expect: { amount: { amount: '59.97', currency: 'KES' } },
+      },
     ],
   });
 /** total = the sum of the lines' amounts; lines = how many there are. */
@@ -86,7 +92,13 @@ export default defineModule({
     // People and companies: picture objects with generated pages.
     object('company', 'Company', 'Companies', { titleField: 'name', icon: 'building', picture: { kind: 'company', field: 'logo' } }),
     field('company', 'name', 'text', 'Name', { required: true }),
-    field('company', 'industry', 'select', 'Industry', options(['retail', 'Retail', 'blue'], ['health', 'Health', 'green'], ['property', 'Property', 'amber'])),
+    field(
+      'company',
+      'industry',
+      'select',
+      'Industry',
+      options(['retail', 'Retail', 'blue'], ['health', 'Health', 'green'], ['property', 'Property', 'amber']),
+    ),
     field('company', 'website', 'url', 'Website'),
     field('company', 'logo', 'url', 'Logo'),
     object('person', 'Person', 'People', { titleField: 'name', icon: 'user', picture: { kind: 'person', field: 'photo' } }),
@@ -94,7 +106,13 @@ export default defineModule({
     field('person', 'email', 'email', 'Email'),
     field('person', 'phone', 'phone', 'Phone'),
     field('person', 'company', 'relation', 'Company', { target: `${NS}.company` }),
-    field('person', 'standing', 'select', 'Standing', options(['good', 'Good standing', 'green'], ['watch', 'On watch', 'amber'], ['blocked', 'Blocked', 'red'])),
+    field(
+      'person',
+      'standing',
+      'select',
+      'Standing',
+      options(['good', 'Good standing', 'green'], ['watch', 'On watch', 'amber'], ['blocked', 'Blocked', 'red']),
+    ),
     field('person', 'since', 'date', 'Customer since'),
     field('person', 'photo', 'url', 'Photo'),
 
@@ -141,7 +159,13 @@ export default defineModule({
       on: 'save',
       elements: [
         { id: 'rent', kind: 'input', name: 'rent', type: 'money' },
-        { id: 'c', kind: 'check', name: 'positive', formula: 'ISBLANK(rent) OR rent > MONEY(0, CURRENCY(rent))', message: 'The rent must be more than 0' },
+        {
+          id: 'c',
+          kind: 'check',
+          name: 'positive',
+          formula: 'ISBLANK(rent) OR rent > MONEY(0, CURRENCY(rent))',
+          message: 'The rent must be more than 0',
+        },
       ],
     }),
     define(`layout:${NS}.lease`, 'layout', {
@@ -210,7 +234,13 @@ export default defineModule({
     field('quote', 'validUntil', 'date', 'Valid until'),
     field('quote', 'total', 'money', 'Total', KES),
     field('quote', 'lineCount', 'integer', 'Lines'),
-    field('quote', 'status', 'status', 'Stage', options(['draft', 'Draft'], ['sent', 'Sent', 'blue'], ['accepted', 'Accepted', 'green'], ['declined', 'Declined', 'red'])),
+    field(
+      'quote',
+      'status',
+      'status',
+      'Stage',
+      options(['draft', 'Draft'], ['sent', 'Sent', 'blue'], ['accepted', 'Accepted', 'green'], ['declined', 'Declined', 'red']),
+    ),
     define(`flow:${NS}.quote`, 'flow', {
       object: `${NS}.quote`,
       field: 'status',
@@ -241,7 +271,14 @@ export default defineModule({
         { id: 'total', kind: 'field', parent: 'money', field: 'total' },
         { id: 'lineCount', kind: 'field', parent: 'money', field: 'lineCount' },
         { id: 'documentTab', kind: 'tab', label: 'Document' },
-        { id: 'paper', kind: 'block', parent: 'documentTab', block: 'document', fields: ['customer', 'issued', 'due', 'validUntil'], totals: ['total'] },
+        {
+          id: 'paper',
+          kind: 'block',
+          parent: 'documentTab',
+          block: 'document',
+          fields: ['customer', 'issued', 'due', 'validUntil'],
+          totals: ['total'],
+        },
         { id: 'linesTab', kind: 'tab', label: 'Lines' },
         { id: 'lines', kind: 'block', parent: 'linesTab', block: 'lines', totals: ['total'] },
         { id: 'historyTab', kind: 'tab', label: 'History' },
@@ -254,7 +291,13 @@ export default defineModule({
     field('ticket', 'subject', 'text', 'Subject', { required: true }),
     field('ticket', 'requester', 'relation', 'Requester', { target: `${NS}.person` }),
     field('ticket', 'priority', 'select', 'Priority', options(['low', 'Low'], ['normal', 'Normal', 'blue'], ['urgent', 'Urgent', 'red'])),
-    field('ticket', 'status', 'status', 'Stage', options(['open', 'Open', 'blue'], ['waiting', 'Waiting on customer', 'amber'], ['solved', 'Solved', 'green'])),
+    field(
+      'ticket',
+      'status',
+      'status',
+      'Stage',
+      options(['open', 'Open', 'blue'], ['waiting', 'Waiting on customer', 'amber'], ['solved', 'Solved', 'green']),
+    ),
     define(`flow:${NS}.ticket`, 'flow', {
       object: `${NS}.ticket`,
       field: 'status',
@@ -288,12 +331,24 @@ export default defineModule({
     object('product', 'Product', 'Products', { titleField: 'name', icon: 'package' }),
     field('product', 'name', 'text', 'Name', { required: true }),
     field('product', 'price', 'money', 'Price', KES),
-    field('product', 'category', 'select', 'Category', options(['bakery', 'Bakery'], ['dairy', 'Dairy'], ['dry', 'Dry goods'], ['household', 'Household'])),
+    field(
+      'product',
+      'category',
+      'select',
+      'Category',
+      options(['bakery', 'Bakery'], ['dairy', 'Dairy'], ['dry', 'Dry goods'], ['household', 'Household']),
+    ),
     object('sale', 'Sale', 'Sales', { titleField: 'reference', icon: 'shopping-cart' }),
     field('sale', 'reference', 'text', 'Reference'),
     field('sale', 'total', 'money', 'Total', KES),
     field('sale', 'lineCount', 'integer', 'Items'),
-    field('sale', 'status', 'status', 'Stage', options(['open', 'Open', 'amber'], ['paidMpesa', 'Paid by M-Pesa', 'green'], ['paidCash', 'Paid in cash', 'green'])),
+    field(
+      'sale',
+      'status',
+      'status',
+      'Stage',
+      options(['open', 'Open', 'amber'], ['paidMpesa', 'Paid by M-Pesa', 'green'], ['paidCash', 'Paid in cash', 'green']),
+    ),
     define(`flow:${NS}.sale`, 'flow', {
       object: `${NS}.sale`,
       field: 'status',
@@ -324,7 +379,7 @@ export default defineModule({
     documentTotal('sale', 'saleLine'),
     define(`screen:${NS}.till`, 'screen', {
       name: 'Till',
-      icon: 'shopping-cart',
+      icon: 'store',
       elements: [
         { id: 'products', kind: 'tiles', object: `${NS}.product`, subtitle: 'price', groupBy: 'category' },
         {

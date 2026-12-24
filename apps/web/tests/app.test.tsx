@@ -128,8 +128,7 @@ describe('web app', () => {
   it('shows records as a kanban board with a column per stage and a count', async () => {
     open(`/w/${WS}/o/crm.deal`);
     await screen.findByRole('grid', { name: 'Deals' });
-    fireEvent.pointerDown(screen.getByRole('button', { name: 'Options' }), { button: 0, ctrlKey: false });
-    fireEvent.click(await screen.findByRole('menuitemradio', { name: 'Kanban' }));
+    fireEvent.click(screen.getByRole('radio', { name: 'Board' }));
     const board = await screen.findByRole('list', { name: 'Deals by Stage' });
     expect(
       within(board)
@@ -159,10 +158,13 @@ describe('web app', () => {
     });
     expect(created?.input['id']).toMatch(/^[0-9a-f-]{36}$/);
 
-    const thread = await screen.findByRole('region', { name: 'Deal stages' });
+    const [thread] = await screen.findAllByRole('list', { name: 'Deal stages' });
+    if (!thread) throw new Error('no stage list');
     expect(within(thread).getByText('Open').closest('li')?.getAttribute('aria-current')).toBe('step');
     expect(within(thread).getByText('Add an amount first')).toBeTruthy();
-    fireEvent.click(await within(thread).findByRole('button', { name: 'Qualify' }));
+    const [qualify] = await screen.findAllByRole('button', { name: 'Qualify' });
+    if (!qualify) throw new Error('no Qualify button');
+    fireEvent.click(qualify);
     await waitFor(() => {
       expect(api.calls.find((c) => c.name === 'records.transition')?.input).toMatchObject({
         object: 'crm.deal',
@@ -181,6 +183,37 @@ describe('web app', () => {
     await screen.findByRole('grid', { name: 'Deals' });
     expect(screen.queryByRole('button', { name: 'New deal' })).toBeNull();
     expect(screen.queryByRole('link', { name: 'Builder' })).toBeNull();
+  });
+
+  it('changes a field where it is shown, at the version you read, and twice in a row', async () => {
+    open(`/w/${WS}/o/crm.deal/0190f5a2-0000-7000-8000-0000000000a1`);
+    fireEvent.click(await screen.findByRole('button', { name: /^Name: Acme mill/ }));
+    const input = await screen.findByRole('textbox', { name: 'Name' });
+    fireEvent.change(input, { target: { value: 'Acme mills' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    await screen.findByRole('button', { name: /^Name: Acme mills/ });
+    fireEvent.click(screen.getByRole('button', { name: /^Name: Acme mills/ }));
+    const again = await screen.findByRole('textbox', { name: 'Name' });
+    fireEvent.change(again, { target: { value: 'Acme mills Ltd' } });
+    fireEvent.keyDown(again, { key: 'Enter' });
+    await screen.findByRole('button', { name: /^Name: Acme mills Ltd/ });
+    const updates = api.calls.filter((c) => c.name === 'records.update').map((c) => c.input);
+    expect(updates).toMatchObject([
+      { object: 'crm.deal', version: 1, values: { name: 'Acme mills' } },
+      { object: 'crm.deal', version: 2, values: { name: 'Acme mills Ltd' } },
+    ]);
+  });
+
+  it('offers no changes on a record you may only read', async () => {
+    api.recordRights = { update: false, delete: false };
+    open(`/w/${WS}/o/crm.deal/0190f5a2-0000-7000-8000-0000000000a1`);
+    await screen.findByRole('heading', { name: 'Acme mill' });
+    await waitFor(() => {
+      expect(api.calls.some((c) => c.name === 'records.access')).toBe(true);
+    });
+    expect(screen.queryByRole('button', { name: /^Name: .*Change/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Qualify' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Share' })).toBeNull();
   });
 
   it('adds a field in the builder as a checked change at the version you saw', async () => {

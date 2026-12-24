@@ -1,53 +1,68 @@
 /**
- * EpochWeave design tokens. Quiet neutral surfaces so the records are what you see; ink for the
- * primary action; one cobalt accent for focus, selection, links and status flows; muted signal
- * colours for outcomes. One source: CSS variables (tokens.css) and Tailwind's theme come from it.
+ * EpochWeave design tokens, from the brand of epochweave.com: slate ink for the main action, a
+ * night-blue rail, the amber of the mark for the next move and for focus, and muted signal colours
+ * for outcomes. One source: CSS variables (tokens.css) and Tailwind's theme come from it.
  */
 export const palette = {
-  // ground: the sidebar and app frame. paper: where the work is. surface: cards and overlays.
+  // ground: the app frame. paper: where the work is. surface: cards and overlays. night: the rail.
+  // brand: the amber of the EpochWeave mark, for the one next move on a screen.
   light: {
-    ground: '#F7F7F8',
+    ground: '#F1F3F5',
     paper: '#FFFFFF',
     surface: '#FFFFFF',
-    sunken: '#F4F4F6',
-    ink: '#17181C',
-    inkMuted: '#5C606C',
-    inkFaint: '#8E919B',
-    rule: '#E9E9EC',
-    ruleStrong: '#DCDDE2',
-    primary: '#17181C',
+    sunken: '#F6F7F9',
+    ink: '#1B252F',
+    inkMuted: '#5B6573',
+    inkFaint: '#66707D',
+    rule: '#E3E6EA',
+    ruleStrong: '#CDD2D9',
+    primary: '#1B252F',
     primaryInk: '#FFFFFF',
-    thread: '#2F5BDB',
+    thread: '#A16207',
     threadInk: '#FFFFFF',
-    threadSoft: '#EEF2FD',
-    settled: '#1B7447',
-    settledSoft: '#E7F5EE',
-    attention: '#94590A',
-    attentionSoft: '#FDF3E1',
-    refused: '#C2302A',
-    refusedSoft: '#FDECEA',
+    threadSoft: '#FEF6E0',
+    settled: '#166534',
+    settledSoft: '#E6F4EC',
+    attention: '#92400E',
+    attentionSoft: '#FEF3C7',
+    refused: '#B91C1C',
+    refusedSoft: '#FDECEC',
+    brand: '#FBBF24',
+    brandInk: '#151D2A',
+    brandSoft: '#FEF0C3',
+    night: '#151D2A',
+    nightRaised: '#2A3445',
+    nightInk: '#E6E9EE',
+    nightMuted: '#8A96A8',
   },
   dark: {
-    ground: '#111113',
-    paper: '#151518',
-    surface: '#1B1B1F',
-    sunken: '#1F1F23',
-    ink: '#EDEDF0',
-    inkMuted: '#A2A4AD',
-    inkFaint: '#6E717B',
-    rule: '#27282D',
-    ruleStrong: '#34353B',
-    primary: '#EDEDF0',
-    primaryInk: '#151518',
-    thread: '#86A2F6',
-    threadInk: '#111113',
-    threadSoft: '#1E2541',
-    settled: '#5BC48D',
-    settledSoft: '#13291D',
-    attention: '#E3A94C',
-    attentionSoft: '#2E2310',
-    refused: '#F2837A',
-    refusedSoft: '#341816',
+    ground: '#0F141C',
+    paper: '#161D29',
+    surface: '#1B2330',
+    sunken: '#202A38',
+    ink: '#E8ECF1',
+    inkMuted: '#A3ADBA',
+    inkFaint: '#7D8896',
+    rule: '#283243',
+    ruleStrong: '#344055',
+    primary: '#E8ECF1',
+    primaryInk: '#161D29',
+    thread: '#FBBF24',
+    threadInk: '#151D2A',
+    threadSoft: '#3A2E0F',
+    settled: '#4ADE80',
+    settledSoft: '#12301F',
+    attention: '#F59E0B',
+    attentionSoft: '#33260C',
+    refused: '#F87171',
+    refusedSoft: '#3A1717',
+    brand: '#FBBF24',
+    brandInk: '#151D2A',
+    brandSoft: '#3A2E0F',
+    night: '#0B1017',
+    nightRaised: '#1F2937',
+    nightInk: '#E6E9EE',
+    nightMuted: '#8A96A8',
   },
 } as const;
 
@@ -81,12 +96,12 @@ export const space = {
 } as const;
 
 /** Rounded controls (8 px), softer cards (12 px); tables stay square. */
-export const radius = { control: '8px', overlay: '10px', sheet: '12px', none: '0' } as const;
+export const radius = { control: '8px', overlay: '10px', sheet: '14px', none: '0' } as const;
 
 /** Cards lift a hair; only overlays float. */
 export const shadow = {
-  sheet: '0 1px 2px rgb(16 17 20 / 0.04), 0 0 0 1px rgb(16 17 20 / 0.05)',
-  overlay: '0 12px 32px -8px rgb(16 17 20 / 0.18), 0 2px 6px -2px rgb(16 17 20 / 0.08)',
+  sheet: '0 1px 2px rgb(21 29 42 / 0.06)',
+  overlay: '0 16px 40px -8px rgb(21 29 42 / 0.22), 0 2px 6px -2px rgb(21 29 42 / 0.08)',
 } as const;
 
 /** Motion answers actions only: opening, closing, a status moving. */

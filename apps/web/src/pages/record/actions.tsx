@@ -1,0 +1,212 @@
+import {
+  Button,
+  ButtonGroup,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+  useToast,
+} from '@ew/ui/components';
+import type { LayoutElement } from '@ew/shared/contracts';
+import { ArrowRight, LayoutTemplate, MoreHorizontal, Play, Share2, Trash2, Zap } from 'lucide-react';
+import type { ReactElement } from 'react';
+import { describeError } from '../../api/client';
+import { useWorkspace, useWrite } from '../../app/workspace';
+import type { RecordJson } from '../../domain/values';
+import { useTransitions, type TransitionOption } from './stage';
+
+/**
+ * A record's actions as one group of icon buttons: the next stage move first (amber when it is
+ * possible), other moves, workflows to run, sharing, and the rest in a menu. A layout can name
+ * its own actions; otherwise every move and manual workflow of the object is offered.
+ */
+export function RecordActions({
+  record,
+  actions,
+  onChanged,
+  onShare,
+  onDelete,
+  onEditLayout,
+  canChange,
+  size = 'default',
+}: {
+  record: RecordJson;
+  actions: readonly LayoutElement[];
+  onChanged: (r: RecordJson) => void;
+  /** Left out when you may not share or delete this record. */
+  onShare?: (() => void) | undefined;
+  onDelete?: (() => void) | undefined;
+  /** Whether you may change this record: without it, no moves or workflows are offered. */
+  canChange: boolean;
+  onEditLayout?: (() => void) | undefined;
+  size?: 'default' | 'sm';
+}): ReactElement {
+  const { meta } = useWorkspace();
+  const toast = useToast();
+  const moves = useTransitions(record);
+  const move = useWrite<{ object: string; id: string; version: number; event: string; field: string }, RecordJson>('records.transition');
+  const start = useWrite<{ workflow: string; recordId: string }, { runId: string }>('workflows.start');
+  const manual = meta
+    .workflows()
+    .filter((w) => w.props.enabled !== false && w.props.trigger.type === 'manual' && w.props.trigger.object === record.object);
+  const named = actions.filter((a) => a.hidden !== true);
+  // Which moves and workflows show: the layout's, else all of them.
+  const allMoves =
+    named.length > 0 ? named.filter((a) => a.action === 'transition').flatMap((a) => moves.filter((m) => m.event === a.ref)) : moves;
+  const allRuns =
+    named.length > 0 ? named.filter((a) => a.action === 'workflow').flatMap((a) => manual.filter((w) => w.id === a.ref)) : manual;
+  const shownMoves = canChange ? allMoves : [];
+  const shownRuns = canChange ? allRuns : [];
+  const label = meta.object(record.object)?.props.labelSingular.toLowerCase() ?? 'record';
+  const primary = shownMoves.find((m) => m.allowed) ?? shownMoves[0];
+  const others = shownMoves.filter((m) => m !== primary);
+
+  const doMove = (m: TransitionOption): void => {
+    move.mutate(
+      { object: record.object, id: record.id, version: record.version, event: m.event, field: m.field },
+      {
+        onSuccess: (r) => {
+          onChanged(r);
+          const flow = meta.flows(record.object).find((f) => f.props.field === m.field);
+          const to = flow?.props.states[m.to]?.label ?? m.to;
+          toast({ tone: 'settled', message: `Moved to ${to}` });
+        },
+        onError: (e) => {
+          toast({ tone: 'refused', message: describeError(e) });
+        },
+      },
+    );
+  };
+  const run = (id: string, name: string): void => {
+    start.mutate(
+      { workflow: id, recordId: record.id },
+      {
+        onSuccess: () => {
+          toast({ tone: 'settled', message: `${name} started` });
+        },
+        onError: (e) => {
+          toast({ tone: 'refused', message: describeError(e) });
+        },
+      },
+    );
+  };
+  const why = (m: TransitionOption): string => (m.allowed ? '' : m.reasons.join('; '));
+
+  return (
+    <ButtonGroup aria-label="Actions">
+      {primary !== undefined ? (
+        <Button
+          size={size}
+          onClick={() => {
+            doMove(primary);
+          }}
+          disabled={!primary.allowed || move.isPending}
+          title={why(primary)}
+          className="bg-brand font-semibold text-brand-ink hover:bg-brand/90 disabled:opacity-60"
+        >
+          <ArrowRight aria-hidden />
+          {primary.label ?? primary.event}
+        </Button>
+      ) : null}
+      {others.slice(0, 1).map((m) => (
+        <Button
+          key={m.event}
+          size={size}
+          variant="outline"
+          disabled={!m.allowed || move.isPending}
+          title={why(m)}
+          onClick={() => {
+            doMove(m);
+          }}
+        >
+          <Zap aria-hidden />
+          {m.label ?? m.event}
+        </Button>
+      ))}
+      {shownRuns.length === 1 && shownRuns[0] !== undefined ? (
+        <Button
+          size={size}
+          variant="outline"
+          disabled={start.isPending}
+          onClick={() => {
+            const w = shownRuns[0];
+            if (w) run(w.id, w.props.name);
+          }}
+        >
+          <Play aria-hidden />
+          {shownRuns[0].props.name}
+        </Button>
+      ) : shownRuns.length > 1 ? (
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button size={size} variant="outline">
+              <Play aria-hidden />
+              Run workflow
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            {shownRuns.map((w) => (
+              <DropdownMenuItem
+                key={w.id}
+                onSelect={() => {
+                  run(w.id, w.props.name);
+                }}
+              >
+                {w.props.name}
+              </DropdownMenuItem>
+            ))}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      ) : null}
+      {onShare !== undefined ? (
+        <Button size={size} variant="outline" onClick={onShare}>
+          <Share2 aria-hidden />
+          Share
+        </Button>
+      ) : null}
+      {others.length > 1 || onEditLayout !== undefined || onDelete !== undefined ? (
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button size={size === 'sm' ? 'icon-sm' : 'icon'} variant="outline" aria-label="More actions">
+              <MoreHorizontal aria-hidden />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="w-60">
+            {others.length > 1 ? (
+              <>
+                <DropdownMenuLabel>Move to</DropdownMenuLabel>
+                {others.slice(1).map((m) => (
+                  <DropdownMenuItem
+                    key={m.event}
+                    disabled={!m.allowed}
+                    onSelect={() => {
+                      doMove(m);
+                    }}
+                  >
+                    {m.label ?? m.event}
+                    {!m.allowed ? <span className="ml-auto truncate pl-2 text-xs text-muted-foreground">{m.reasons[0]}</span> : null}
+                  </DropdownMenuItem>
+                ))}
+                <DropdownMenuSeparator />
+              </>
+            ) : null}
+            {onEditLayout !== undefined ? (
+              <DropdownMenuItem onSelect={onEditLayout}>
+                <LayoutTemplate aria-hidden />
+                Edit layout
+              </DropdownMenuItem>
+            ) : null}
+            {onDelete !== undefined ? (
+              <DropdownMenuItem variant="destructive" onSelect={onDelete}>
+                <Trash2 aria-hidden />
+                Delete {label}
+              </DropdownMenuItem>
+            ) : null}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      ) : null}
+    </ButtonGroup>
+  );
+}

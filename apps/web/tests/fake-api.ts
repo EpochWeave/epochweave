@@ -7,6 +7,8 @@ export class FakeApi {
   records: RecordJson[] = [];
   capabilities: string[] = ['manageMetadata', 'manageMembers', 'manageRoles', 'manageConnections', 'manageViews'];
   canCreate: string[] = ['crm.deal'];
+  /** What every record lets you do (records.access). */
+  recordRights = { update: true, delete: true };
 
   personalViews: { id: string; version: number; props: unknown }[] = [];
   blueprint = {
@@ -131,6 +133,8 @@ export class FakeApi {
         this.personalViews = [...this.personalViews.filter((x) => x.id !== v.id), v];
         return v;
       }
+      case 'records.access':
+        return this.recordRights;
       case 'records.get':
         return this.records.find((r) => r.id === i['id']) ?? json(404, { code: 'NOT_FOUND', message: 'No such record' });
       case 'records.create': {
@@ -156,6 +160,14 @@ export class FakeApi {
         const r = this.records.find((x) => x.id === i['id']);
         if (!r) return json(404, { code: 'NOT_FOUND', message: 'No such record' });
         const next = { ...r, version: r.version + 1, values: { ...r.values, status: 'qualified' } };
+        this.records = this.records.map((x) => (x.id === r.id ? next : x));
+        return next;
+      }
+      case 'records.update': {
+        const r = this.records.find((x) => x.id === i['id']);
+        if (!r) return json(404, { code: 'NOT_FOUND', message: 'No such record' });
+        if (r.version !== i['version']) return json(409, { code: 'VERSION_CONFLICT', message: 'Someone changed it first' });
+        const next = { ...r, version: r.version + 1, values: { ...r.values, ...(i['values'] as Record<string, unknown>) } };
         this.records = this.records.map((x) => (x.id === r.id ? next : x));
         return next;
       }

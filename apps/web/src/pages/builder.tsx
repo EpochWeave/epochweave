@@ -1,4 +1,3 @@
-import { Shapes, Table2 } from 'lucide-react';
 import {
   Button,
   Checkbox,
@@ -60,7 +59,6 @@ export function Builder(): ReactElement {
     <>
       <PageHeader
         title="Builder"
-        icon={Shapes}
         description="The objects, fields, status flows and workflows of this workspace. Each change is checked first and becomes a version you can roll back."
         actions={
           <Button asChild variant="outline">
@@ -265,7 +263,6 @@ function ObjectBuilder({ objectKey }: { objectKey: string }): ReactElement {
     <>
       <PageHeader
         title={o.props.labelPlural}
-        icon={Table2}
         description={
           <>
             {o.props.key} · from {layerName(o.definedBy).toLowerCase()}

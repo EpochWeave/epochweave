@@ -21,6 +21,14 @@ saving it changes every record that uses it.
    with a status flow is the **stage list**: every stage, who moved the record there and when, and
    under the current stage what the next move still needs.
 3. **Main area**: tabs; each tab holds blocks.
+4. **What you may do**: the page asks `records.access` (whether you may change and delete this
+   record) and offers only that: no inline editing, moves, workflows, share or line editing on a
+   record you may only read, and no delete without the right. It is a hint for the screen; every
+   change command still checks for itself.
+5. **The title** is the record's name field and is changed in place on the heading itself.
+6. **Touch**: controls that appear on hover elsewhere (line edit, board card menu) are always
+   shown and larger on touch screens; on a narrow screen the table keeps the name column in place
+   while the other columns scroll.
 
 Drawers (shadcn Sheet, full height, from the right) preview a record, create one and edit one. They
 use the same layout: the preview shows the title, the actions, the stage list and the first
@@ -28,17 +36,17 @@ section; the create drawer shows the field sections, required fields first.
 
 ## Blocks
 
-| Block          | Shows                                                                                       |
-| -------------- | ------------------------------------------------------------------------------------------- |
-| `fields`       | (field panel sections) a titled group of fields                                             |
-| `stage`        | (field panel) the stage list with what the next move needs                                  |
-| `highlights`   | up to four figures: record fields, or how many related records there are                   |
-| `related`      | records of another object that link to this one, with a total row for money fields          |
-| `lines`        | editable child rows (objects whose link to this object is marked `parent`), with totals     |
-| `document`     | the record as a printable page: header fields, its lines and its totals                     |
-| `conversation` | child records with a text field shown as messages, with a box to add one                    |
-| `timeline`     | the record's history: who changed what, and stage moves                                     |
-| `runs`         | workflow runs that started from this record                                                 |
+| Block          | Shows                                                                                   |
+| -------------- | --------------------------------------------------------------------------------------- |
+| `fields`       | (field panel sections) a titled group of fields                                         |
+| `stage`        | (field panel) the stage list with what the next move needs                              |
+| `highlights`   | up to four figures: record fields, or how many related records there are                |
+| `related`      | records of another object that link to this one, with a total row for money fields      |
+| `lines`        | editable child rows (objects whose link to this object is marked `parent`), with totals |
+| `document`     | the record as a printable page: header fields, its lines and its totals                 |
+| `conversation` | child records with a text field shown as messages, with a box to add one                |
+| `timeline`     | the record's history: who changed what, and stage moves                                 |
+| `runs`         | workflow runs that started from this record                                             |
 
 Every block can be limited to stages (`showWhen.stages`), to the drawer or not (`drawer`), and
 hidden on phones (`phone: false`).
@@ -120,4 +128,9 @@ Web (unit tests on a fake API, and a browser walkthrough):
     on every record of the object and on every object sharing the layout; Cancel drops changes.
 12. Edit navigation: move, hide and add a folder; save; the sidebar changes for everyone.
 13. The till screen adds products to the basket, shows the total, and a payment button moves the
-    sale to its paid stage.
+    sale to its paid stage. On a phone a bar keeps the total in sight.
+14. A member who may only read a record sees no edit controls; `records.access` answers
+    `{update, delete}` for the asking person, and a refused change is still refused by the server.
+15. The record's title is changed on the heading, twice in a row, each at the version last read.
+16. An address that leads nowhere shows a "page does not exist" page inside the app, and a page
+    that fails while drawing offers a reload, instead of the router's developer page.

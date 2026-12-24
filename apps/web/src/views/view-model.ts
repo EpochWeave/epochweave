@@ -283,5 +283,7 @@ export function prefillFromFilters(filters: readonly ViewFilter[], field: (key: 
 
 /** Fields a table can group by, and a kanban can make columns from. */
 export function groupableFields(meta: WorkspaceMeta, object: string): FieldInfo[] {
-  return meta.fields(object).filter((f) => f.props.type === 'select' || f.props.type === 'status');
+  // Stages first: a board of a record with stages is usually a board of its stages.
+  const all = meta.fields(object).filter((f) => f.props.type === 'select' || f.props.type === 'status');
+  return [...all.filter((f) => f.props.type === 'status'), ...all.filter((f) => f.props.type !== 'status')];
 }

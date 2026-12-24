@@ -32,6 +32,7 @@ import { displayValue, fromDraft, toDraft, type Draft, type RecordJson } from '.
 import { FieldInput } from '../pages/field-input';
 import type { ViewColumn, ViewState } from './view-model';
 import { LinkChip, OptionMark, OptionPill } from './option-mark';
+import { pictureKind } from '../domain/layout';
 
 const DEFAULT_WIDTH = 180;
 const NUMERIC = new Set(['integer', 'decimal', 'money']);
@@ -166,7 +167,9 @@ function HeaderCell({
       aria-sort={sort === 'asc' ? 'ascending' : sort === 'desc' ? 'descending' : undefined}
       style={{ width, transform: CSS.Translate.toString(transform), transition, zIndex: isDragging ? 2 : undefined }}
       className={cn(
-        'group relative h-9 border-b bg-paper p-0 text-left text-xs font-medium text-muted-foreground',
+        'group relative h-9 border-b bg-paper p-0 text-left text-xs font-medium text-muted-foreground pointer-coarse:h-11',
+        // The name column stays put when a narrow screen scrolls the others sideways.
+        first && 'sticky left-10 z-20 shadow-[1px_0_0_var(--color-rule)]',
         isDragging && 'opacity-80',
       )}
     >
@@ -371,6 +374,9 @@ export interface DataGridProps {
 }
 
 /** Records as an editable grid: arrow keys move, Enter or typing edits, Escape cancels. */
+/** A cell that stays put while the row scrolls under it needs the row's own background. */
+const stuck = (picked: boolean): string => (picked ? 'bg-thread-soft' : 'bg-paper group-hover/row:bg-sunken');
+
 export function DataGrid({
   object,
   state,
@@ -528,7 +534,7 @@ export function DataGrid({
           </Button>
         </div>
       ) : null}
-      <div ref={gridRef} className="min-h-0 flex-1 overflow-auto" onKeyDown={onKey}>
+      <div ref={gridRef} className="relative min-h-0 flex-1 overflow-auto" onKeyDown={onKey}>
         <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
           <table
             role="grid"
@@ -538,7 +544,7 @@ export function DataGrid({
           >
             <thead className="sticky top-0 z-10 bg-paper">
               <tr>
-                <th scope="col" className="h-9 w-10 border-b bg-paper pl-5">
+                <th scope="col" className="sticky left-0 z-20 h-9 w-10 border-b bg-paper pl-5">
                   <Checkbox
                     aria-label="Select all"
                     checked={allSelected}
@@ -618,11 +624,11 @@ export function DataGrid({
                         key={r.id}
                         aria-selected={selected.has(r.id)}
                         className={cn(
-                          'h-10 transition-colors hover:bg-sunken/70',
-                          (selected.has(r.id) || r.id === openId) && 'bg-thread-soft/60',
+                          'group/row h-10 transition-colors hover:bg-sunken',
+                          (selected.has(r.id) || r.id === openId) && 'bg-thread-soft hover:bg-thread-soft',
                         )}
                       >
-                        <td className="border-b pl-5">
+                        <td className={cn('sticky left-0 z-[1] border-b pl-5', stuck(selected.has(r.id) || r.id === openId))}>
                           <Checkbox
                             aria-label={`Select row ${String(rowIndex + 1)}`}
                             checked={selected.has(r.id)}
@@ -653,6 +659,11 @@ export function DataGrid({
                               }}
                               className={cn(
                                 'h-10 max-w-0 truncate border-b px-3 outline-none',
+                                col === 0 &&
+                                  cn(
+                                    'sticky left-10 z-[1] shadow-[1px_0_0_var(--color-rule)]',
+                                    stuck(selected.has(r.id) || r.id === openId),
+                                  ),
                                 NUMERIC.has(f.props.type) && 'text-right',
                                 isActive && !isEditing && 'ring-2 ring-thread/60 ring-inset',
                                 isEditing && 'p-0',
@@ -699,7 +710,7 @@ export function DataGrid({
                                   })}
                                 </span>
                               ) : f.props.type === 'relation' && text !== '' ? (
-                                <LinkChip>{text}</LinkChip>
+                                <LinkChip picture={pictureKind(meta, f.props.target ?? '')}>{text}</LinkChip>
                               ) : (
                                 text
                               )}

@@ -91,7 +91,7 @@ export function Compose(): ReactElement {
   if (status.data?.configured === false)
     return (
       <>
-        <PageHeader icon={Sparkles} title="Build with AI" />
+        <PageHeader title="Build with AI" />
         <div className="max-w-2xl px-6 py-6">
           <EmptyState
             title="AI is not set up in this workspace"
@@ -183,7 +183,6 @@ export function Compose(): ReactElement {
     <>
       <PageHeader
         title="Build with AI"
-        icon={Sparkles}
         description="Describe the system you need. The AI proposes a design you can change; it is tested before anything is built, and you build it."
         actions={
           draft.step !== 'describe' ? (

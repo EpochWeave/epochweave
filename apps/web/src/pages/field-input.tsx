@@ -1,4 +1,4 @@
-import { Checkbox, Input, OptionSelect, Textarea } from '@ew/ui/components';
+import { Checkbox, Input, OptionSelect, Switch, Textarea } from '@ew/ui/components';
 import type { ReactElement } from 'react';
 import { useRead, useWorkspace } from '../app/workspace';
 import type { FieldInfo } from '../domain/metadata';
@@ -52,14 +52,20 @@ export function FieldInput({
         />
       );
     case 'boolean':
+      // In a row of its own so the form's full-width rule does not stretch it.
       return (
-        <Checkbox
-          {...common}
-          checked={value === true}
-          onCheckedChange={(v) => {
-            onChange(v === true);
-          }}
-        />
+        <span className="flex h-8 items-center gap-2">
+          <Switch
+            {...common}
+            checked={value === true}
+            onCheckedChange={(v) => {
+              onChange(v);
+            }}
+          />
+          <span aria-hidden className="text-sm text-ink-muted">
+            {value === true ? 'Yes' : 'No'}
+          </span>
+        </span>
       );
     case 'integer':
     case 'decimal':

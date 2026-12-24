@@ -2,26 +2,35 @@ import { Button, FormField, Input } from '@ew/ui/components';
 import { useState, type ReactElement, type ReactNode } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { useSession } from '../app/session';
+import { Mark } from '../app/mark';
 import { ErrorNote } from '../app/ui';
 
 function AuthFrame({ title, children, footer }: { title: string; children: ReactNode; footer: ReactNode }): ReactElement {
   return (
-    <main className="flex min-h-dvh items-start justify-center bg-ground px-4 pt-[10vh] pb-10">
-      <div className="w-full max-w-sm">
-        <p className="mb-6 flex items-center gap-2.5 px-1 text-md font-semibold text-ink">
-          <span
-            aria-hidden
-            className="grid size-7 place-items-center rounded-control bg-primary text-sm font-semibold text-primary-foreground"
-          >
-            E
-          </span>
+    <main className="grid min-h-dvh bg-paper lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
+      {/* The brand side: the same night as the app's rail, so signing in feels like the app. */}
+      <aside className="hidden flex-col justify-between bg-night p-10 text-night-ink lg:flex">
+        <p className="flex items-center gap-3 text-lg font-semibold text-white">
+          <Mark className="size-9" label="" />
           EpochWeave
         </p>
-        <div className="rounded-sheet bg-paper p-6 shadow-sheet">
-          <h1 className="mb-5 text-xl font-semibold text-ink">{title}</h1>
-          {children}
+        <div className="max-w-md">
+          <p className="text-3xl font-semibold leading-tight tracking-tight text-white">
+            Records, stages and workflows, arranged the way your business works.
+          </p>
+          <p className="mt-4 text-night-muted">Describe your business or build it yourself. Every change is checked before it goes live.</p>
         </div>
-        <p className="mt-5 px-1 text-ink-muted">{footer}</p>
+      </aside>
+      <div className="flex flex-col items-center justify-center px-5 py-12">
+        <div className="w-full max-w-sm">
+          <p className="mb-8 flex items-center gap-2.5 text-md font-semibold text-ink lg:hidden">
+            <Mark className="size-7" label="" />
+            EpochWeave
+          </p>
+          <h1 className="mb-6 text-2xl font-semibold tracking-tight text-ink">{title}</h1>
+          {children}
+          <p className="mt-6 text-ink-muted">{footer}</p>
+        </div>
       </div>
     </main>
   );
