@@ -1,0 +1,163 @@
+# Accounting module
+
+Owner request (2026-12-24): build one product module in depth, the way any module is created,
+installed and connected, and choose accounting. Research how established systems do it first.
+
+Status: in progress. Money-sensitive: every part is listed under "Needs human approval".
+
+## 1. What established systems agree on
+
+Sources: the public documentation of Odoo, ERPNext, Xero, QuickBooks, Sage Intacct, Oracle,
+Dynamics, Beancount, and Fowler's accounting patterns (links at the end).
+
+1. **Double entry.** Every transaction is a set of postings whose debits equal their credits. An
+   entry that does not balance cannot be posted.
+2. **Five account types.** Asset, liability, equity, income, expense. The type decides the
+   statement (balance sheet or profit and loss) and the normal side (debit for assets and expenses,
+   credit for the rest). Accounts carry a code; ranges by type (1xxx assets, 2xxx liabilities, ...)
+   are a convention, not a rule. Group accounts organise; only ledger accounts take postings.
+   Some accounts have a role the system relies on (receivable, payable, retained earnings, tax).
+3. **The ledger is immutable once posted.** A posted entry is never edited or deleted. A mistake
+   is corrected by a reversing entry (the original with debits and credits swapped), then a new
+   entry. Both stay visible and are linked. (ERPNext's "immutable ledger"; Fowler's reversal
+   adjustment.)
+4. **Drafts are free.** Until posting, an entry can change or be deleted. Posting gives it its
+   number from a gap-free sequence per journal and year.
+5. **Journals** group entries by kind (general, sales, purchases, bank, cash) and give the
+   numbering.
+6. **Closed periods.** A lock date or closed accounting period refuses posting (and reversal) into
+   it. Closing a year moves income and expense balances to retained earnings with a closing entry;
+   the history stays.
+7. **Reports are derived, never stored**: trial balance, profit and loss, balance sheet, general
+   ledger by account, each for a date or a period, with drill-down to the postings.
+8. **Multi-currency.** Each posting keeps its amount in the transaction currency and its value in
+   the company currency at a rate. Balances and reports are in the company currency. Revaluing
+   open foreign balances books unrealised gains or losses (later phase).
+9. **Receivables and payables** come from invoices and bills that post their own entries (posting
+   rules): receivable or payable against income or expense, with tax to its own account. Payments
+   are allocated to invoices; what is left open is aged (current, 1-30, 31-60, 61-90, over 90 days
+   past due).
+10. **Bank reconciliation** matches bank statement lines to ledger postings on the bank account,
+    by rules (amount, date, reference) with suggestions; a statement is reconciled when every line
+    is matched and its closing balance equals the ledger.
+11. **Dimensions** (cost centre, project, branch) tag postings for reporting without multiplying
+    accounts (later phase).
+
+## 2. How it is built here
+
+Accounting is a module like any other: `modules/accounting/src/module.ts` with `defineModule`,
+importing only `@ew/sdk`, `@ew/contracts/*` and `@ew/shared/*`. A workspace installs it through the
+change pipeline (`installModule`), from the Modules page or a change set. Every business rule is
+data the module ships and a tenant can patch: objects, fields, flows, calculation and validation
+models, workflows, layouts, navigation and reports. Nothing about accounting goes into the engine,
+the platform or the web app.
+
+When the module needs something the platform cannot yet do, the platform gains a generic block
+(usable by any module), with its own spec section, tests and ADR:
+
+| Block          | What it does (generic)                                                                                                                     |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| Module tooling | `pnpm nx g @ew/tools:module`; `modules.available`; Settings → Modules to install, upgrade and remove                                       |
+| Locked states  | A flow state with `lock: true` refuses edits and deletes of the record and of its lines; fields marked `editableWhenLocked` stay editable  |
+| Sequences      | A text field with `sequence` gets a gap-free number (pattern, per-scope counter, yearly reset) on create or on entering a state            |
+| Lookups        | A calculation model reads a field of a record linked by a relation field, at save time (`lookups`)                                         |
+| Aggregation    | `records.aggregate`: group by fields (and one-level relation paths), count and sum, with list filters and the read scope, in one statement |
+| Reports        | A `report` component: sections, detail rows, formula rows and period columns; a report page with drill-down                                |
+| CSV import     | Import rows into any object with a column mapping, checked like any create                                                                 |
+
+## 3. The module (phase A: the ledger)
+
+Namespace `accounting`. Base currency: a model parameter `baseCurrency` (default `KES`) that the
+tenant sets once; every ledger amount must be in it.
+
+**Account** (`accounting.account`): code (unique), name, type (asset, liability, equity, income,
+expense), group (current asset, bank and cash, receivable, fixed asset, current liability,
+payable, non-current liability, equity, retained earnings, revenue, other income, cost of sales,
+operating expense, other expense), parent account, role (none, receivable, payable, retained
+earnings, tax collected, tax paid, rounding), postable (yes), archived, description. Normal side is
+calculated from the type. Validation: a group account cannot be postable and have a parent of the
+wrong type.
+
+**Journal** (`accounting.journal`): code (unique), name, kind (general, sales, purchases, bank,
+cash), default account.
+
+**Fiscal period** (`accounting.period`): name, start, end; flow open → closed (reopen allowed with a
+role). Validation: start ≤ end; periods do not overlap.
+
+**Journal entry** (`accounting.entry`): number (sequence `{journal}-{YYYY}-{####}` on posting),
+date, journal, reference, memo, reversal of (entry), totals (debit, credit, difference, line count;
+calculated from lines). Flow: draft → posted → reversed (final); posted is locked, reversed is
+locked. Posting guard (validation on transition): at least two lines; debits equal credits and are
+above zero; the date is in no closed period.
+
+**Journal line** (`accounting.line`): entry (parent), account, description, debit, credit (company
+currency), amount in currency and rate (optional), partner (text, later a relation). Validation on
+save: exactly one of debit and credit above zero, neither negative; amounts in the base currency;
+the account is postable and not archived. When amount in currency and rate are given, debit or
+credit is calculated from them.
+
+**Reversal** (workflow, manual on a posted entry, for people with the accountant role): asks for
+the date, creates an entry with the lines swapped and `reversalOf` set, posts it, then moves the
+original to reversed. If the date is in a closed period, nothing changes.
+
+**Chart of accounts**: a starter chart (about 40 accounts, codes by type, no country rules) and
+journals, created by a setup workflow the first time (so they are the tenant's records, freely
+editable), not hard-coded.
+
+**Roles**: accountant (post, reverse, close periods), bookkeeper (draft entries), viewer.
+
+## 4. Later phases
+
+- **B. Receivables and payables**: tax codes (rate, account, dated), customer invoices and
+  supplier bills with lines (account, tax code; tax by lookup), posting workflows (the posting
+  rule as data), payments and allocations, amount open, aging report.
+- **C. Bank**: CSV import, statements and lines, match suggestions, reconciliation guard.
+- **D. Close**: year-end closing entry to retained earnings, opening balances, revaluation of
+  foreign balances, dimensions.
+
+## 5. Integrity requirements (all phases)
+
+- Posting and line writes are serialised: a line write locks its parent row for share and checks
+  the parent is not locked; a transition locks the record for update before its guard reads the
+  lines. A line added while an entry is being posted either lands before (and is counted) or is
+  refused.
+- Amounts are exact decimals with currency; sums never use floats.
+- Every change is audited; posted entries can only be reversed, never deleted (restore of a draft
+  is fine).
+- Reports read only posted lines.
+
+## 6. Acceptance tests (phase A)
+
+1. A new workspace installs the module from the registry; the objects, flows, layouts and sidebar
+   appear; setup creates the starter chart and journals once.
+2. A balanced draft entry posts and gets the next number; a second posted entry in the same journal
+   and year gets the following number with no gap, even when a draft between them was deleted.
+3. An unbalanced entry, an entry with one line, an entry with a zero total, and an entry dated in a
+   closed period are refused with readable messages.
+4. A line with both debit and credit, a negative amount, another currency, or a group or archived
+   account is refused.
+5. A posted entry and its lines cannot be edited or deleted; adding a line to it is refused.
+6. Reversing a posted entry creates a posted mirror entry linked to it and marks the original
+   reversed; the trial balance is unchanged by the pair.
+7. A line saved concurrently with posting is either counted or refused (no unbalanced posted
+   entry).
+8. A viewer cannot post; a bookkeeper can draft but not post; an accountant can post and reverse.
+9. Another tenant sees nothing.
+
+## Sources
+
+- Odoo bank reconciliation and reconciliation models:
+  https://www.odoo.com/documentation/master/applications/finance/accounting/bank/reconciliation.html
+- ERPNext immutable ledger, period closing voucher, exchange rate revaluation:
+  https://docs.frappe.io/erpnext/immutable-ledger-in-erpnext,
+  https://docs.frappe.io/erpnext/user/manual/en/accounts/period-closing-voucher,
+  https://docs.frappe.io/erpnext/exchange-rate-revaluation.md
+- Xero chart of accounts: https://www.xero.com/glossary/chart-of-accounts/
+- Sage Intacct foreign currency revaluation:
+  https://www.intacct.com/ia/docs/en_ZA/help_action/Company/Currencies_and_exchange_rates/Currencies/foreign-currency-revaluation-overview.htm
+- Dynamics 365 bank reconciliation matching rules:
+  https://learn.microsoft.com/en-us/dynamics365/finance/cash-bank-management/set-up-bank-reconciliation-matching-rules
+- NetSuite accounts receivable aging:
+  https://www.netsuite.com/portal/resource/articles/accounting/accounts-receivable-aging.shtml
+- Beancount design: https://beancount.github.io/docs/beancount_design_doc/
+- Fowler, reversal adjustment: https://martinfowler.com/eaaDev/ReversalAdjustment.html

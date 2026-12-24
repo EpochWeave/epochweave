@@ -19,6 +19,9 @@
 | 0015 | [Web app: a metadata-driven single-page app over the command API](0015-web-app.md)                       | Accepted, approved by the owner |
 | 0016 | [AI composer: a blueprint compiled into checked, tested change sets](0016-ai-composer.md)                | Accepted, approved by the owner |
 | 0017 | [Module event contracts: typed events declared as data](0017-module-events.md)                           | Accepted, approved by the owner |
+| 0018 | [Record layouts, navigation and screens as metadata](0018-record-layouts.md)                             | Accepted, approved by the owner |
+| 0019 | [Calculated fields from calculation models on save](0019-calculated-fields.md)                           | Accepted, approved by the owner |
+| 0020 | [Product modules in the repository, built as real modules](0020-product-modules-in-the-repository.md)    | Accepted, decided by the owner  |
 
 Statuses: Proposed, Accepted, Superseded by NNNN. "Pending human review" means an agent made the
 decision under the owner's standing "proceed and flag" instruction (2026-12-20); a human confirms it.
