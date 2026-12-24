@@ -1,6 +1,7 @@
 import { defineModule } from '@ew/sdk';
 import { ACCOUNTANTS, define, f, field, NS, object, onlyWhen, options, type Entry, type Props } from './build';
 import { bank } from './bank';
+import { close } from './close';
 import { receivables, starterTaxCodes } from './receivables';
 
 /**
@@ -86,6 +87,7 @@ const BALANCE_SHEET: [string, string, string, string, string][] = [
   ['3000', "Owner's capital", 'equity', 'equity', ''],
   ['3100', "Owner's drawings", 'equity', 'equity', ''],
   ['3200', 'Retained earnings', 'equity', 'retainedEarnings', 'retainedEarnings'],
+  ['3900', 'Opening balance equity', 'equity', 'equity', 'openingBalance'],
 ];
 const PROFIT_AND_LOSS: [string, string, string, string, string][] = [
   ['4000', 'Sales', 'income', 'revenue', ''],
@@ -141,6 +143,7 @@ const accounts: Entry[] = [
       ['taxCollected', 'Tax collected'],
       ['taxPaid', 'Tax paid'],
       ['retainedEarnings', 'Retained earnings'],
+      ['openingBalance', 'Opening balances'],
       ['rounding', 'Rounding'],
     ),
   ),
@@ -275,6 +278,7 @@ const entries: Entry[] = [
   field('entry', 'memo', 'text', 'Memo'),
   field('entry', 'notes', 'longText', 'Notes', { editableWhenLocked: true }),
   field('entry', 'reversalOf', 'relation', 'Reverses', { target: `${NS}.entry` }),
+  field('entry', 'yearEnd', 'relation', 'Closes year', { target: `${NS}.yearEnd` }),
   field('entry', 'totalDebit', 'money', 'Total debit'),
   field('entry', 'totalCredit', 'money', 'Total credit'),
   field('entry', 'difference', 'money', 'Difference'),
@@ -345,12 +349,22 @@ const entries: Entry[] = [
           { field: 'end', op: 'gte', this: 'date' },
         ],
       },
+      closedYears: {
+        measure: 'count',
+        object: `${NS}.yearEnd`,
+        where: [
+          { field: 'status', op: 'eq', value: 'closed' },
+          { field: 'start', op: 'lte', this: 'date' },
+          { field: 'end', op: 'gte', this: 'date' },
+        ],
+      },
     },
     elements: [
       { id: 'debitSum', kind: 'input', name: 'debitSum', type: 'money' },
       { id: 'creditSum', kind: 'input', name: 'creditSum', type: 'money' },
       { id: 'lines', kind: 'input', name: 'lines', type: 'number' },
       { id: 'closedPeriods', kind: 'input', name: 'closedPeriods', type: 'number' },
+      { id: 'closedYears', kind: 'input', name: 'closedYears', type: 'number' },
       { id: 'twoLines', kind: 'check', name: 'twoLines', formula: 'lines >= 2', message: 'A journal entry needs at least two lines' },
       {
         id: 'amounts',
@@ -373,6 +387,13 @@ const entries: Entry[] = [
         formula: 'closedPeriods = 0',
         message: 'The entry’s date is in a closed period',
       },
+      {
+        id: 'openYear',
+        kind: 'check',
+        name: 'openYear',
+        formula: 'closedYears = 0',
+        message: 'The entry’s date is in a closed year; reopen the year to post in it',
+      },
     ],
   }),
   define(`model:${NS}.reversalRules`, 'model', {
@@ -392,6 +413,14 @@ const entries: Entry[] = [
     },
     elements: [
       { id: 'mirrors', kind: 'input', name: 'mirrors', type: 'number' },
+      { id: 'yearEnd', kind: 'input', name: 'yearEnd', type: { record: { status: 'text' } } },
+      {
+        id: 'closingEntry',
+        kind: 'check',
+        name: 'closingEntry',
+        formula: 'ISBLANK(yearEnd) OR yearEnd.status = "open"',
+        message: 'Reopen the year to undo its closing entry',
+      },
       {
         id: 'mirrored',
         kind: 'check',
@@ -512,7 +541,7 @@ const workflows: Entry[] = [
     steps: [
       onlyWhen(
         'reversible',
-        'record.status = "posted"',
+        'record.status = "posted" AND ISBLANK(record.yearEnd)',
         [
           {
             id: 'mirror',
@@ -642,6 +671,7 @@ const pages: Entry[] = [
       { id: 'reference', kind: 'field', parent: 'details', field: 'reference' },
       { id: 'memo', kind: 'field', parent: 'details', field: 'memo' },
       { id: 'reversalOf', kind: 'field', parent: 'details', field: 'reversalOf' },
+      { id: 'yearEnd', kind: 'field', parent: 'details', field: 'yearEnd' },
       { id: 'totals', kind: 'section', label: 'Totals' },
       { id: 'totalDebit', kind: 'field', parent: 'totals', field: 'totalDebit' },
       { id: 'totalCredit', kind: 'field', parent: 'totals', field: 'totalCredit' },
@@ -821,6 +851,8 @@ const reports: Entry[] = [
     icon: 'trending-up',
     period: 'range',
     ...ledgerReport,
+    // Closing entries move the year's result into retained earnings; the year still shows it.
+    filter: [...ledgerReport.filter, { field: 'entry.yearEnd', op: 'isNull' }],
     columns: [
       { id: 'current', label: 'This period', show: 'value' },
       { id: 'previous', label: 'Previous period', show: 'value', when: 'previous' },
@@ -888,11 +920,11 @@ export default defineModule({
   manifest: {
     key: 'accounting',
     name: 'Accounting',
-    version: '0.3.0',
+    version: '0.4.0',
     tier: 'official',
     description:
-      'Double-entry bookkeeping: chart of accounts, journals, posted entries that never change, fiscal periods, statements, invoices, bills, payments, aging and bank reconciliation.',
+      'Double-entry bookkeeping: chart of accounts, journals, posted entries that never change, fiscal periods, statements, invoices, bills, payments, aging, bank reconciliation and year-end close.',
     publisher: 'EpochWeave',
   },
-  layer: [...accounts, ...journals, ...periods, ...entries, ...workflows, ...pages, ...reports, ...receivables, ...bank],
+  layer: [...accounts, ...journals, ...periods, ...entries, ...workflows, ...pages, ...reports, ...receivables, ...bank, ...close],
 });

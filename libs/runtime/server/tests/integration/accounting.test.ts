@@ -102,7 +102,7 @@ beforeAll(async () => {
   await p.access.flush();
   await run('metadata.apply', {
     expectedVersion: 0,
-    changeSet: { title: 'Install Accounting', source: 'user', ops: [{ op: 'installModule', module: 'accounting', version: '0.3.0' }] },
+    changeSet: { title: 'Install Accounting', source: 'user', ops: [{ op: 'installModule', module: 'accounting', version: '0.4.0' }] },
   });
   for (const [email, role] of [
     ['member@books.test', 'member'],
@@ -128,7 +128,7 @@ describe('accounting', () => {
     expect(first.error).toBeUndefined();
     expect(first.status).toBe('completed');
     const chart = await list('account');
-    expect(chart.length).toBe(42);
+    expect(chart.length).toBe(43);
     accounts = new Map(chart.map((r) => [String(r.values['code']), r]));
     expect(accounts.get('1100')?.values).toMatchObject({ type: 'asset', group: 'receivable', role: 'receivable', normalBalance: 'debit' });
     expect(accounts.get('4000')?.values).toMatchObject({ type: 'income', normalBalance: 'credit' });
@@ -139,7 +139,7 @@ describe('accounting', () => {
     general = found;
     // A second run changes nothing.
     expect((await startAndFinish(`workflow:${NS}.setup`)).status).toBe('completed');
-    expect((await list('account')).length).toBe(42);
+    expect((await list('account')).length).toBe(43);
   });
 
   it('refuses an account whose group belongs to another type', async () => {
@@ -722,6 +722,212 @@ describe('accounting', () => {
           )
         ).code,
       ).toBe('CONFLICT');
+    });
+  });
+
+  describe('year-end close', () => {
+    interface Row {
+      id: string;
+      cells: Record<string, string | null>;
+      lines: { label: string; cells: Record<string, string | null> }[];
+    }
+    const report = (id: string, to: string, from?: string) =>
+      run<{ rows: Row[] }>('reports.run', { report: `report:${NS}.${id}`, to, ...(from !== undefined ? { from } : {}) });
+    const cell = async (id: string, row: string, to: string, from?: string) =>
+      (await report(id, to, from)).rows.find((r) => r.id === row)?.cells['current'] ?? null;
+    const year = (name: string) => create('yearEnd', { name, start: `${name}-01-01`, end: `${name}-12-31` });
+    const linesOf = async (entryId: string) =>
+      (await list('line', [{ field: 'entry', op: 'eq', value: entryId }]))
+        .map((l) => {
+          const code = [...accounts.values()].find((a) => a.id === l.values['account'])?.values['code'];
+          const d = l.values['debitAmount'] as { amount: string } | null;
+          const c = l.values['creditAmount'] as { amount: string } | null;
+          return `${String(code)} ${d ? `Dr ${d.amount}` : `Cr ${c?.amount ?? '?'}`}`;
+        })
+        .sort();
+    const message = (r: { error?: unknown }) => (r.error as { message?: string } | undefined)?.message ?? '';
+    let y2025: Rec;
+
+    it('closes a year: one entry on its last day moves every income and expense balance into retained earnings', async () => {
+      for (const [lines, date] of [
+        [
+          [
+            { account: '1010', debit: '100000' },
+            { account: '4000', credit: '100000' },
+          ],
+          '2025-03-10',
+        ],
+        [
+          [
+            { account: '6100', debit: '30000' },
+            { account: '1010', credit: '30000' },
+          ],
+          '2025-06-30',
+        ],
+        [
+          [
+            { account: '6200', debit: '5000.50' },
+            { account: '1010', credit: '5000.50' },
+          ],
+          '2025-12-31',
+        ],
+      ] as const)
+        await post(await draft([...lines], date));
+      y2025 = await year('2025');
+      expect(y2025.values['status']).toBe('open');
+
+      const r = await startAndFinish(`workflow:${NS}.yearEnd.close`, y2025.id);
+      expect(message(r)).toBe('');
+      expect(r.status).toBe('completed');
+      y2025 = await get('yearEnd', y2025.id);
+      expect(y2025.values['status']).toBe('closed');
+      const closing = await get('entry', String(y2025.values['closingEntry']));
+      expect(closing.values).toMatchObject({ status: 'posted', date: '2025-12-31', yearEnd: y2025.id, number: 'GJ-2025-0004' });
+      expect(closing.values['totalDebit']).toEqual(kes('100000'));
+      expect(await linesOf(closing.id)).toEqual(['3200 Cr 64999.5', '4000 Dr 100000', '6100 Cr 30000', '6200 Cr 5000.5']);
+    });
+
+    it('keeps the year’s profit in its profit and loss, and the balance sheet still balances with it in retained earnings', async () => {
+      expect(await cell('profitAndLoss', 'netProfit', '2025-12-31', '2025-01-01')).toBe('64999.5');
+      const bs = await report('balanceSheet', '2025-12-31');
+      const at = (id: string) => bs.rows.find((r) => r.id === id)?.cells['current'] ?? null;
+      expect(at('retainedEarnings')).toBe('64999.5');
+      expect([null, '0']).toContain(at('earnings'));
+      expect(at('totalAssets')).toBe(at('liabilitiesAndEquity'));
+      // The trial balance after closing has no income or expense left for the year.
+      const tb = await report('trialBalance', '2025-12-31');
+      const labels = tb.rows.find((r) => r.id === 'accounts')?.lines.map((l) => l.label) ?? [];
+      expect(labels).not.toContain('4000 Sales');
+      expect(labels).toContain('3200 Retained earnings');
+    });
+
+    it('refuses postings dated in a closed year, and closing it again', async () => {
+      const late = await draft(
+        [
+          { account: '6100', debit: '10' },
+          { account: '1010', credit: '10' },
+        ],
+        '2025-07-01',
+      );
+      expect((await failure(post(late))).message).toContain('closed year');
+      await run('records.delete', { object: `${NS}.entry`, id: late.id, version: late.version });
+      expect((await startAndFinish(`workflow:${NS}.yearEnd.close`, y2025.id)).status).toBe('failed');
+      expect((await failure(year('2025'))).message).toContain('cannot overlap');
+      expect((await failure(create('yearEnd', { name: 'Long', start: '2019-01-01', end: '2020-06-30' }))).message).toContain('53 weeks');
+    });
+
+    it('closes a loss with a debit to retained earnings, after refusing while a draft is dated in the year', async () => {
+      const y = await year('2024');
+      const pending = await draft([{ account: '6100', debit: '2000' }], '2024-03-01');
+      const blocked = await startAndFinish(`workflow:${NS}.yearEnd.close`, y.id);
+      expect(blocked.status).toBe('failed');
+      expect(message(blocked)).toContain('draft entries dated in this year');
+      // Refused before anything was written: the year is still open and has no entry.
+      expect((await get('yearEnd', y.id)).values).toMatchObject({ status: 'open', closingEntry: null });
+      await run('records.delete', { object: `${NS}.entry`, id: pending.id, version: (await get('entry', pending.id)).version });
+      await post(
+        await draft(
+          [
+            { account: '6100', debit: '2000' },
+            { account: '1010', credit: '2000' },
+          ],
+          '2024-03-01',
+        ),
+      );
+      await post(
+        await draft(
+          [
+            { account: '1010', debit: '500' },
+            { account: '4000', credit: '500' },
+          ],
+          '2024-04-01',
+        ),
+      );
+      expect((await startAndFinish(`workflow:${NS}.yearEnd.close`, y.id)).status).toBe('completed');
+      const closed = await get('yearEnd', y.id);
+      expect(await linesOf(String(closed.values['closingEntry']))).toEqual(['3200 Dr 1500', '4000 Dr 500', '6100 Cr 2000']);
+      expect(await cell('profitAndLoss', 'netProfit', '2024-12-31', '2024-01-01')).toBe('-1500');
+    });
+
+    it('refuses a year with nothing to close, or with no retained earnings account, and writes nothing', async () => {
+      const empty = await year('2023');
+      const r = await startAndFinish(`workflow:${NS}.yearEnd.close`, empty.id);
+      expect(message(r)).toContain('Nothing to close');
+      expect((await get('yearEnd', empty.id)).values['status']).toBe('open');
+
+      const retained = await get('account', account('3200'));
+      await run('records.update', { object: `${NS}.account`, id: retained.id, version: retained.version, values: { role: null } });
+      await post(
+        await draft(
+          [
+            { account: '1010', debit: '1' },
+            { account: '4000', credit: '1' },
+          ],
+          '2023-05-05',
+        ),
+      );
+      expect(message(await startAndFinish(`workflow:${NS}.yearEnd.close`, empty.id))).toContain('retained earnings role');
+      const back = await get('account', account('3200'));
+      await run('records.update', { object: `${NS}.account`, id: back.id, version: back.version, values: { role: 'retainedEarnings' } });
+      expect(await list('entry', [{ field: 'yearEnd', op: 'eq', value: empty.id }])).toEqual([]);
+    });
+
+    it('lets only accountants close and only owners and admins reopen (not accountants), writing nothing when refused', async () => {
+      const y = (await list('yearEnd', [{ field: 'name', op: 'eq', value: '2023' }]))[0];
+      if (!y) throw new Error('no 2023');
+      // The member was made an accountant earlier in this suite; the viewer is not one.
+      const refused = await startAndFinish(`workflow:${NS}.yearEnd.close`, y.id, viewer).catch(() => ({ status: 'refused' }));
+      expect(refused.status).not.toBe('completed');
+      expect((await get('yearEnd', y.id)).values['status']).toBe('open');
+      expect(await list('entry', [{ field: 'yearEnd', op: 'eq', value: y.id }])).toEqual([]);
+      expect((await startAndFinish(`workflow:${NS}.yearEnd.reopen`, y2025.id, member)).status).toBe('failed');
+      expect((await get('yearEnd', y2025.id)).values['status']).toBe('closed');
+    });
+
+    it('undoes a close only by reopening the year: the mirror is posted on the same date, and closing again gives the same figures', async () => {
+      const closingId = String(y2025.values['closingEntry']);
+      expect((await startAndFinish(`workflow:${NS}.reverse`, closingId)).status).toBe('failed');
+      expect((await get('entry', closingId)).values['status']).toBe('posted');
+
+      expect((await startAndFinish(`workflow:${NS}.yearEnd.reopen`, y2025.id)).status).toBe('completed');
+      y2025 = await get('yearEnd', y2025.id);
+      expect(y2025.values).toMatchObject({ status: 'open', closingEntry: null });
+      expect((await get('entry', closingId)).values['status']).toBe('reversed');
+      const mirror = (await list('entry', [{ field: 'reversalOf', op: 'eq', value: closingId }]))[0];
+      expect(mirror?.values).toMatchObject({ status: 'posted', date: '2025-12-31', yearEnd: y2025.id });
+      // Open again: the earnings are back under earnings not yet closed, and the year’s profit is unchanged.
+      // Earnings not yet closed add up every open year: 2025's profit and 2023's KES 1 (2023 is still open).
+      expect(await cell('balanceSheet', 'earnings', '2025-12-31')).toBe('65000.5');
+      expect(await cell('profitAndLoss', 'netProfit', '2025-12-31', '2025-01-01')).toBe('64999.5');
+
+      expect((await startAndFinish(`workflow:${NS}.yearEnd.close`, y2025.id)).status).toBe('completed');
+      y2025 = await get('yearEnd', y2025.id);
+      expect(await linesOf(String(y2025.values['closingEntry']))).toEqual([
+        '3200 Cr 64999.5',
+        '4000 Dr 100000',
+        '6100 Cr 30000',
+        '6200 Cr 5000.5',
+      ]);
+      // Retained earnings add up every closed year: 2025's profit less 2024's loss.
+      expect(await cell('balanceSheet', 'retainedEarnings', '2025-12-31')).toBe('63499.5');
+    });
+
+    it('takes opening balances imported into an entry’s lines, naming accounts by code or name', async () => {
+      const opening = await create('entry', { date: '2022-12-31', journal: general.id, memo: 'Opening balances' });
+      const rows = [
+        { account: '1010', debitAmount: '250,000.00', creditAmount: '' },
+        { account: 'Equipment', debitAmount: '80,000.00', creditAmount: '' },
+        { account: '2000', debitAmount: '', creditAmount: '30,000.00' },
+        { account: '9999', debitAmount: '', creditAmount: '1.00' },
+      ];
+      const opts = { object: `${NS}.line`, values: { entry: opening.id }, currency: 'KES' };
+      const bad = await run<{ ok: boolean; errors: { row: number; message: string }[] }>('records.import', { ...opts, rows });
+      expect(bad.errors).toEqual([{ row: 4, message: 'Account: no account called "9999"' }]);
+      const good = [...rows.slice(0, 3), { account: 'Opening balance equity', debitAmount: '', creditAmount: '300,000.00' }];
+      expect(await run('records.import', { ...opts, rows: good })).toMatchObject({ ok: true, created: 4 });
+      const posted = await post(await get('entry', opening.id));
+      expect(posted.values['status']).toBe('posted');
+      expect(await linesOf(opening.id)).toEqual(['1010 Dr 250000', '1500 Dr 80000', '2000 Cr 30000', '3900 Cr 300000']);
     });
   });
 
