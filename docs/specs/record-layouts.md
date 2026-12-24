@@ -90,7 +90,7 @@ A calculation model with `purpose: calculation` and `on: save` for an object fil
 fields named by its outputs whenever a record is created or updated, before the save rules run.
 Its aggregates (count and sum over linked records) let a parent total its lines. When a child
 record whose link is marked `parent` is created, changed or deleted, the parent is recalculated and
-saved in the same transaction. People cannot type into a calculated field.
+saved right after. People cannot type into a calculated field.
 
 ## Acceptance tests
 

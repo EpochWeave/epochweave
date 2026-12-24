@@ -22,8 +22,11 @@ which the architecture forbids.
 - A field filled by a calculation model is read-only for people and agents: a typed value is
   replaced by the calculated one.
 - When a record whose relation field is marked `parent: true` is created, changed or deleted, and
-  the parent object has calculation models on save, the parent is recalculated and saved in the
-  same transaction (one level only, no cascades), with its own audit entry and event.
+  the parent object has calculation models on save, the parent is recalculated and saved right
+  after the line is committed (its aggregates must see the line), with its own audit entry and
+  event. One level only, no cascades. A version conflict (someone saved the parent meanwhile) is
+  retried up to three times. Because the total is always derived from the committed lines, the
+  next change to the document or any of its lines corrects it if that save ever fails.
 - A model that fails (an engine error or a failed check) fails the save with the engine's message.
 
 ## Consequences
