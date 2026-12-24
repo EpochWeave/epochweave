@@ -186,7 +186,8 @@ export function workflowIssues(
         case 'recordFind': {
           const rt = objectType(st['object'] as string, at);
           for (const [i, f] of ((st['filter'] as { field: string; value?: WorkflowValue }[] | undefined) ?? []).entries()) {
-            if (!fieldsOf(components, st['object'] as string).some((x) => x.key === f.field))
+            // Every record can be found by its id.
+            if (f.field !== 'id' && !fieldsOf(components, st['object'] as string).some((x) => x.key === f.field))
               err(`${at} filters on "${f.field}", which does not exist`, s.id, 'BROKEN_REFERENCE');
             values(f.value, local, `${at}.filter[${i}]`);
           }

@@ -5,7 +5,8 @@ export type EngineType = string | { list: EngineType } | { record: Record<string
 
 /** The type of a record of an object as formulas see it: its id and every field formulas can read. */
 export function recordEngineType(fields: readonly Pick<FieldProps, 'key' | 'type'>[]): EngineType {
-  const record: Record<string, EngineType> = { id: 'text' };
+  // Every record has its id and version (the version a change or delete gives back).
+  const record: Record<string, EngineType> = { id: 'text', version: 'number' };
   for (const f of fields) {
     const t = FIELD_ENGINE_TYPE[f.type] as EngineType | undefined;
     if (t !== undefined) record[f.key] = t;

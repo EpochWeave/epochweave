@@ -136,7 +136,7 @@ export async function runReport(id: string, r: ReportProps, current: ReportPerio
   };
   // A value relative to the report's date ({ days: -30 }) becomes a day of the period it is run for.
   const resolve = (v: unknown, p: ReportPeriod): unknown =>
-    typeof v === 'object' && v !== null && !Array.isArray(v) && 'days' in v ? addDays(p.to, Number((v as { days: number }).days)) : v;
+    typeof v === 'object' && v !== null && !Array.isArray(v) && 'days' in v ? addDays(p.to, (v as { days: number }).days) : v;
   const filters = (fs: ReportProps['filter'], p: ReportPeriod) =>
     (fs ?? []).map((f) => ({ ...path(f.field), op: f.op, value: resolve(f.value, p) }));
   const relations = new Set<string>();

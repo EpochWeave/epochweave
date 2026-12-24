@@ -709,8 +709,9 @@ function fieldsOf(components: ReadonlyMap<string, ResolvedComponent>, object: st
 
 /** Record JSON as formulas see it: values plus id. */
 function asVariable(r: unknown): Record<string, unknown> {
-  const rec = r as { id: string; values: Record<string, unknown> };
-  return { ...rec.values, id: rec.id };
+  const rec = r as { id: string; version?: number; values: Record<string, unknown> };
+  // Numbers are exact decimal text in formulas.
+  return { ...rec.values, id: rec.id, ...(rec.version !== undefined ? { version: String(rec.version) } : {}) };
 }
 
 function stripVia(a: Actor): Actor {

@@ -206,7 +206,8 @@ function layoutIssues(components: Components): Issue[] {
       if (kind === 'field' && str(e['field']) === undefined) bad(`field element "${id}" names no field`);
       if (kind === 'block' && str(e['block']) === undefined) bad(`block "${id}" does not say which block it is`);
       if (kind === 'action' && str(e['action']) === undefined) bad(`action "${id}" does not say what it does`);
-      const lines = e['block'] === 'lines';
+      // Lines and document blocks show the record's lines: their columns are fields of the line objects.
+      const lines = e['block'] === 'lines' || e['block'] === 'document';
       const fields = [
         str(e['field']),
         ...strs(e['columns']).map((x) => (str(e['object']) === undefined && !lines ? x : undefined)),

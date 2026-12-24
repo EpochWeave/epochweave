@@ -11,6 +11,15 @@ import { runReport, type ReportData } from './report-runner';
 
 const objectKey = z.string().regex(/^[a-z][a-z0-9]{0,19}\.[a-z][a-zA-Z0-9]{0,39}$/);
 const values = z.record(z.string(), z.unknown());
+/** The version a caller read; workflows give it as exact decimal text. */
+const version = z.union([
+  z.number().int().min(1),
+  z
+    .string()
+    .regex(/^[1-9]\d{0,15}$/)
+    .transform(Number),
+]);
+
 const filter = z.object({
   field: z.string(),
   op: z.enum(['eq', 'neq', 'gt', 'gte', 'lt', 'lte', 'contains', 'notContains', 'in', 'notIn', 'isNull']),
@@ -124,7 +133,7 @@ export function recordCommands(deps: {
       requires: 'member',
       readOnly: false,
       surfaces: { ui: 'Record > Edit', ai: true },
-      input: z.object({ object: objectKey, id: z.uuid(), version: z.number().int().min(1), values }),
+      input: z.object({ object: objectKey, id: z.uuid(), version, values }),
       handler: async (ctx, i) => {
         const m = await model(ctx, i.object);
         const current = await load(ctx, m, i.id, 'update');
@@ -142,7 +151,7 @@ export function recordCommands(deps: {
       requires: 'member',
       readOnly: false,
       surfaces: { ui: 'Record > Delete', ai: true },
-      input: z.object({ object: objectKey, id: z.uuid(), version: z.number().int().min(1) }),
+      input: z.object({ object: objectKey, id: z.uuid(), version }),
       handler: async (ctx, i) => {
         const m = await model(ctx, i.object);
         const gone = await load(ctx, m, i.id, 'delete');
@@ -199,7 +208,7 @@ export function recordCommands(deps: {
       requires: 'member',
       readOnly: false,
       surfaces: { ui: 'Recently deleted > Restore, and Undo after deleting', ai: true },
-      input: z.object({ object: objectKey, id: z.uuid(), version: z.number().int().min(1) }),
+      input: z.object({ object: objectKey, id: z.uuid(), version }),
       handler: async (ctx, i) => {
         const m = await model(ctx, i.object);
         const found = (await deps.repo.deleted(rc(ctx), m, { restrict: { ids: [i.id] }, limit: 1 })).records[0];
@@ -365,7 +374,7 @@ export function recordCommands(deps: {
       input: z.object({
         object: objectKey,
         id: z.uuid(),
-        version: z.number().int().min(1),
+        version,
         event: z.string().min(1).max(60),
         field: z.string().max(64).optional(),
       }),
