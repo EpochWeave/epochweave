@@ -5,12 +5,11 @@ import { CAPABILITIES, OWNER_ROLE, roleInputSchema, roleKeySchema, type AccessCo
 import type { ChangePipeline } from '@ew/platform/change-pipeline';
 import type { ObjectModel, RecordJson, RecordRepository, WriteGuards } from '@ew/platform/data';
 import type { IdentityService } from '@ew/platform/identity';
-import { DomainError } from '@ew/shared/utils';
+import { DomainError, isUuid } from '@ew/shared/utils';
 import { defineCommand, type AnyCommand, type CommandContext } from '../domain/command';
 import { runReport, type ReportData } from './report-runner';
 import { importRow } from './import-values';
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const objectKey = z.string().regex(/^[a-z][a-z0-9]{0,19}\.[a-z][a-zA-Z0-9]{0,39}$/);
 const values = z.record(z.string(), z.unknown());
 /** The version a caller read; workflows give it as exact decimal text. */
@@ -124,7 +123,7 @@ export function recordCommands(deps: {
             .map((r) => r[f.key])
             .filter((v): v is string => typeof v === 'string')
             .map((v) => v.trim())
-            .filter((v) => v !== '' && !UUID.test(v)),
+            .filter((v) => v !== '' && !isUuid(v.toLowerCase())),
         ),
       ];
       if (texts.length === 0) continue;
@@ -257,7 +256,7 @@ export function recordCommands(deps: {
           const raw: Record<string, unknown> = { ...given };
           const missing: string[] = [];
           for (const [key, { label, noun, ids }] of named) {
-            const text = typeof raw[key] === 'string' ? (raw[key] as string).trim() : '';
+            const text = typeof raw[key] === 'string' ? raw[key].trim() : '';
             const found = ids.get(text);
             if (found === undefined) continue;
             if (found.length === 1) raw[key] = found[0];

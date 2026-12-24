@@ -186,6 +186,8 @@ export const layoutElementSchema = z.object({
   /** related: the object whose records link here, and the link field (default: the first one). */
   object: objectKeySchema.optional(),
   via: identSchema.optional(),
+  /** related: false hides "Add" (records that workflows make, such as reversals). */
+  add: z.boolean().optional(),
   /** related, lines, document: the columns to show. */
   columns: z.array(identSchema).max(12).optional(),
   /** highlights: the figures. document: the header fields. */

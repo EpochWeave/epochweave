@@ -193,7 +193,7 @@ audit. We follow the voucher approach, because the entry is visible, numbered an
   reversal of that year's own closing entry.
 - **Reopen the year** (workflow, owners and admins): posts the mirror of the closing entry on the
   same date, marks the closing entry reversed, then reopens the year. Reverse entry refuses closing
-  entries ("Reopen the year to undo its closing entry").
+  entries: a closing entry is undone only by reopening its year.
 - Closing entries and their mirrors carry the year they close (`entry.yearEnd`). The profit and loss
   leaves them out, so a closed year still shows its profit; the balance sheet and trial balance
   include them, so after closing the earnings move into retained earnings and the totals agree.

@@ -419,7 +419,7 @@ const entries: Entry[] = [
         kind: 'check',
         name: 'closingEntry',
         formula: 'ISBLANK(yearEnd) OR yearEnd.status = "open"',
-        message: 'Reopen the year to undo its closing entry',
+        message: 'Not the closing entry of a closed year (reopen the year to undo one)',
       },
       {
         id: 'mirrored',
@@ -716,6 +716,7 @@ const pages: Entry[] = [
         block: 'related',
         object: `${NS}.entry`,
         via: 'reversalOf',
+        add: false,
         columns: ['number', 'date', 'reference', 'totalDebit', 'status'],
       },
       { id: 'historyTab', kind: 'tab', label: 'History' },

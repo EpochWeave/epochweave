@@ -151,7 +151,7 @@ function Related({ element, record }: { element: LayoutElement; record: RecordJs
   if (!o || !via) return null;
   const rows = list.data?.records ?? [];
   const money = columns.filter((f) => f.props.type === 'money');
-  const canCreate = access.canCreate.includes(other);
+  const canCreate = element.add !== false && access.canCreate.includes(other);
   return (
     <BlockFrame
       title={element.label ?? o.props.labelPlural}

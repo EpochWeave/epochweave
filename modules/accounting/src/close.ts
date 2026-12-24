@@ -384,6 +384,7 @@ export const close: Entry[] = [
         block: 'related',
         object: `${NS}.entry`,
         via: 'yearEnd',
+        add: false,
         columns: ['number', 'date', 'reference', 'totalDebit', 'status'],
       },
       { id: 'historyTab', kind: 'tab', label: 'History' },
