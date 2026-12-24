@@ -146,3 +146,29 @@ describe('write guards', () => {
     expect(posted.values).toMatchObject({ status: 'posted', number: 'PJ-2026-0001' });
   });
 });
+
+describe('creating many records', () => {
+  it('saves every row with its own number, or none when one fails', async () => {
+    const made = await repo.createMany(ctx, entry, [
+      { values: { status: 'draft' }, guards: numbering('IM-2026-') },
+      { values: { status: 'draft' }, guards: numbering('IM-2026-') },
+    ]);
+    expect(made.map((r) => r.values['number'])).toEqual(['IM-2026-0001', 'IM-2026-0002']);
+    const posted = await post((await repo.create(ctx, entry, { status: 'draft' })).id, 1);
+    const before = await repo.aggregate(ctx, line, { measure: 'count', filter: [] });
+    expect(
+      (
+        await failure(
+          repo.createMany(ctx, line, [
+            { values: { entry: made[0]?.id, amount: '1' }, guards: lockedParent(made[0]?.id ?? '') },
+            { values: { entry: posted.id, amount: '2' }, guards: lockedParent(posted.id) },
+          ]),
+        )
+      ).code,
+    ).toBe('CONFLICT');
+    // The first row went back with the second.
+    expect(await repo.aggregate(ctx, line, { measure: 'count', filter: [] })).toBe(before);
+    // And its number was not used up.
+    expect((await repo.create(ctx, entry, { status: 'draft' }, { guards: numbering('IM-2026-') })).values['number']).toBe('IM-2026-0003');
+  });
+});

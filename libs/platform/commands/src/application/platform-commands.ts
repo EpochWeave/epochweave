@@ -8,6 +8,7 @@ import type { IdentityService } from '@ew/platform/identity';
 import { DomainError } from '@ew/shared/utils';
 import { defineCommand, type AnyCommand, type CommandContext } from '../domain/command';
 import { runReport, type ReportData } from './report-runner';
+import { importRow } from './import-values';
 
 const objectKey = z.string().regex(/^[a-z][a-z0-9]{0,19}\.[a-z][a-zA-Z0-9]{0,39}$/);
 const values = z.record(z.string(), z.unknown());
@@ -29,7 +30,19 @@ const filter = z.object({
 /** Record commands work on any metadata-defined object of the workspace. */
 export type RecordStore = Pick<
   RecordRepository,
-  'create' | 'update' | 'delete' | 'restore' | 'deleted' | 'get' | 'list' | 'count' | 'countEach' | 'titles' | 'history' | 'transition'
+  | 'create'
+  | 'update'
+  | 'delete'
+  | 'restore'
+  | 'deleted'
+  | 'get'
+  | 'list'
+  | 'count'
+  | 'countEach'
+  | 'titles'
+  | 'history'
+  | 'transition'
+  | 'createMany'
 >;
 
 /** A status move the rules decided on. */
@@ -159,6 +172,70 @@ export function recordCommands(deps: {
         await deps.repo.delete(rc(ctx), m, i.id, i.version, guards);
         await deps.rules?.afterChange?.(ctx, m, null, gone.values);
         return { deleted: true };
+      },
+    }),
+    defineCommand({
+      name: 'records.import',
+      title: 'Import records',
+      description:
+        'Create many records from rows of text (a spreadsheet or bank statement): each value is read as its field’s type and every row is checked by the object’s rules. With check, nothing is saved; otherwise all rows are saved or none.',
+      requires: 'member',
+      readOnly: false,
+      surfaces: { ui: 'Object list > Import from CSV; lines > Import', ai: true },
+      input: z.object({
+        object: objectKey,
+        rows: z
+          .array(z.record(z.string().max(64), z.unknown()))
+          .min(1)
+          .max(5000),
+        /** Values every row gets (the statement the lines belong to). */
+        values: z.record(z.string().max(64), z.unknown()).optional(),
+        dateFormat: z.enum(['YYYY-MM-DD', 'DD/MM/YYYY', 'MM/DD/YYYY']).optional(),
+        currency: z
+          .string()
+          .regex(/^[A-Z]{3}$/)
+          .optional(),
+        check: z.boolean().optional(),
+      }),
+      handler: async (ctx, i) => {
+        const m = await model(ctx, i.object);
+        await ctx.access.assertCanCreate(i.object);
+        const errors: { row: number; message: string }[] = [];
+        const prepared: Record<string, unknown>[] = [];
+        for (const [n, raw] of i.rows.entries()) {
+          const read = importRow(m.fields, raw, {
+            ...(i.dateFormat !== undefined ? { dateFormat: i.dateFormat } : {}),
+            ...(i.currency !== undefined ? { currency: i.currency } : {}),
+          });
+          if (read.errors.length > 0) {
+            errors.push({ row: n + 1, message: read.errors.join('; ') });
+            continue;
+          }
+          try {
+            const merged = { ...read.values, ...(i.values ?? {}) };
+            prepared.push(deps.rules ? await deps.rules.prepareCreate(ctx, m, merged) : merged);
+          } catch (e) {
+            errors.push({ row: n + 1, message: e instanceof Error ? e.message : String(e) });
+          }
+          if (errors.length >= 100) break;
+        }
+        if (errors.length > 0 || i.check === true) return { ok: errors.length === 0, rows: i.rows.length, errors };
+        const rows = [];
+        for (const values of prepared) {
+          const guards = await deps.rules?.guards?.(ctx, m, 'create', values);
+          rows.push({ values, ...(guards !== undefined ? { guards } : {}) });
+        }
+        const created = await deps.repo.createMany(rc(ctx), m, rows);
+        // Each document the rows belong to is recalculated once, not once per row.
+        const seen = new Set<string>();
+        for (const r of created) {
+          const parents = m.fields.filter((f) => f.type === 'relation' && f.parent === true).map((f) => r.values[f.key] ?? null);
+          const key = JSON.stringify(parents);
+          if (seen.has(key)) continue;
+          seen.add(key);
+          await deps.rules?.afterChange?.(ctx, m, r.values);
+        }
+        return { ok: true, rows: i.rows.length, created: created.length, errors: [] };
       },
     }),
     defineCommand({

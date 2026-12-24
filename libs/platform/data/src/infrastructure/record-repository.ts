@@ -261,6 +261,43 @@ export class RecordRepository {
       .catch((e: unknown) => this.mapDbError(e));
   }
 
+  /**
+   * Create many records in one transaction (an import): all of them, with their audit entries and
+   * events, or none. Each row may carry its own guards (parent locks, numbers).
+   */
+  async createMany(
+    ctx: RecordContext,
+    m: ObjectModel,
+    rows: readonly { readonly values: Record<string, unknown>; readonly guards?: WriteGuards }[],
+  ): Promise<RecordJson[]> {
+    if (rows.length > 5000) throw new DomainError('VALIDATION_FAILED', 'Import at most 5,000 records at a time');
+    for (const r of rows) encodeValues(m.fields, m.table.columns, r.values, false);
+    const actor = JSON.stringify(ctx.actor);
+    return this.db
+      .withTenant(ctx.tenantId, async (c) => {
+        const out: RecordJson[] = [];
+        for (const r of rows) {
+          const numbers = await this.guard(c, ctx, r.guards);
+          const cols = encodeValues(m.fields, m.table.columns, { ...r.values, ...numbers }, false);
+          const names = Object.keys(cols);
+          const id = uuidv7();
+          const row = (
+            await c.query<Record<string, unknown>>(
+              `INSERT INTO ${this.table(ctx, m)} (id, tenant_id, created_by, updated_by${names.map((n) => `, ${ident(n)}`).join('')})
+               VALUES ($1, $2, $3, $4${names.map((_, i) => `, $${i + 5}`).join('')}) RETURNING *`,
+              [id, ctx.tenantId, actor, actor, ...names.map((n) => cols[n])],
+            )
+          ).rows[0];
+          if (!row) throw new DomainError('INTERNAL', 'insert returned no row');
+          const rec = this.toJson(m, row);
+          await this.trail(c, ctx, m, 'create', id, null, rec);
+          out.push(rec);
+        }
+        return out;
+      })
+      .catch((e: unknown) => this.mapDbError(e));
+  }
+
   async get(ctx: RecordContext, m: ObjectModel, id: string): Promise<RecordJson | undefined> {
     return this.db.withTenant(ctx.tenantId, async (c) => {
       const row = (await c.query<Record<string, unknown>>(`SELECT * FROM ${this.table(ctx, m)} WHERE id = $1 AND deleted_at IS NULL`, [id]))
