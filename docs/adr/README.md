@@ -22,6 +22,8 @@
 | 0018 | [Record layouts, navigation and screens as metadata](0018-record-layouts.md)                             | Accepted, approved by the owner |
 | 0019 | [Calculated fields from calculation models on save](0019-calculated-fields.md)                           | Accepted, approved by the owner |
 | 0020 | [Product modules in the repository, built as real modules](0020-product-modules-in-the-repository.md)    | Accepted, decided by the owner  |
+| 0021 | [Locked states, sequence numbers and guards checked under lock](0021-locked-states-and-sequences.md)     | Accepted, pending human review  |
+| 0022 | [Reports as metadata, calculated live from grouped totals](0022-reports.md)                              | Accepted, pending human review  |
 
 Statuses: Proposed, Accepted, Superseded by NNNN. "Pending human review" means an agent made the
 decision under the owner's standing "proceed and flag" instruction (2026-12-20); a human confirms it.

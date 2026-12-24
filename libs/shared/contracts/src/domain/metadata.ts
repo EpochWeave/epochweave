@@ -210,7 +210,7 @@ export type LayoutProps = z.infer<typeof layoutPropsSchema>;
 /** The workspace sidebar. One component, "navigation:workspace". */
 export const navigationElementSchema = z.object({
   id: z.string().min(1).max(80),
-  kind: z.enum(['object', 'view', 'screen', 'link', 'folder', 'page']),
+  kind: z.enum(['object', 'view', 'screen', 'report', 'link', 'folder', 'page']),
   parent: z.string().min(1).max(80).optional(),
   position: z.number().optional(),
   hidden: z.boolean().optional(),
@@ -220,6 +220,8 @@ export const navigationElementSchema = z.object({
   object: objectKeySchema.optional(),
   view: z.string().max(200).optional(),
   screen: z.string().max(200).optional(),
+  /** report: the report id. */
+  report: z.string().max(200).optional(),
   page: z.enum(['home', 'inbox', 'workflows', 'builder', 'compose', 'settings']).optional(),
   /** link: an https address. */
   url: z
@@ -746,7 +748,94 @@ export const FIELD_ENGINE_TYPE: Readonly<Record<FieldType, unknown>> = {
   json: undefined,
 };
 
-export const COMPONENT_TYPES = ['object', 'field', 'view', 'model', 'flow', 'workflow', 'layout', 'navigation', 'screen'] as const;
+/**
+ * A field of the reported object, or of the record a relation points to: "date", "entry.date".
+ */
+const fieldPathSchema = z.string().regex(/^[a-z][a-zA-Z0-9]{0,62}(\.[a-z][a-zA-Z0-9]{0,62})?$/, 'A field, or relation.field');
+const reportFilterSchema = z.object({
+  field: fieldPathSchema,
+  op: z.enum(['eq', 'neq', 'gt', 'gte', 'lt', 'lte', 'in', 'notIn', 'isNull']),
+  value: z.union([z.string().max(200), z.number(), z.boolean(), z.array(z.union([z.string().max(200), z.number()])).max(50)]).optional(),
+});
+
+/**
+ * One row of a report: a section that totals the records matching its filter, one line per value of
+ * `by` (each account) or a single line; a total of other rows; or a heading. `sign: -1` shows the
+ * value the other way round (income as credit minus debit). Rows merge layer by layer by id.
+ */
+export const reportElementSchema = z.object({
+  id: z.string().min(1).max(80),
+  kind: z.enum(['section', 'total', 'heading']),
+  position: z.number().optional(),
+  hidden: z.boolean().optional(),
+  label: z.string().min(1).max(120),
+  filter: z.array(reportFilterSchema).max(10).optional(),
+  /** section: one line per value of this field (a relation shows its records). */
+  by: fieldPathSchema.optional(),
+  /** section with `by` on a relation: fields of the target that name each line ("code", "name"). */
+  labelFields: z.array(identSchema).max(3).optional(),
+  sign: z.union([z.literal(1), z.literal(-1)]).optional(),
+  /** total: the rows it adds up, each with its sign. */
+  of: z
+    .array(z.object({ row: z.string().min(1).max(80), sign: z.union([z.literal(1), z.literal(-1)]).optional() }))
+    .max(20)
+    .optional(),
+  /** section: leave out lines whose every cell is zero or empty. */
+  hideEmpty: z.boolean().optional(),
+});
+export type ReportElement = z.infer<typeof reportElementSchema>;
+
+/**
+ * A report over the records of one object, calculated when it is opened (trial balance, profit and
+ * loss, sales by region). A record's value is its sums added and subtracted (debit minus credit);
+ * `period` says whether the report covers a date range or everything up to a date.
+ */
+export const reportPropsSchema = z.object({
+  name: z.string().min(1).max(120),
+  description: z.string().max(2000).optional(),
+  icon: z.string().max(40).optional(),
+  object: objectKeySchema,
+  /** The date that puts a record in a period ("entry.date"). */
+  date: fieldPathSchema,
+  period: z.enum(['range', 'asOf']),
+  /** Filters every row shares ("entry.status" in posted, reversed). */
+  filter: z.array(reportFilterSchema).max(10).optional(),
+  /** Sums by name, each of a number or money field of the object. */
+  sums: z.record(identSchema, identSchema),
+  /** A record's value: these sums added, those subtracted. */
+  value: z.object({ add: z.array(identSchema).max(6), subtract: z.array(identSchema).max(6).optional() }),
+  /**
+   * value: the signed value. positive / negative: the value in one of two columns by its sign (a
+   * trial balance's debit and credit). Any sum name: that sum. `when: previous` is the same length
+   * of time just before (or a year earlier, for as-of reports).
+   */
+  columns: z
+    .array(
+      z.object({
+        id: z.string().min(1).max(40),
+        label: z.string().min(1).max(60),
+        show: z.string().regex(/^(value|positive|negative|[a-z][a-zA-Z0-9]{0,40})$/),
+        when: z.enum(['current', 'previous']).optional(),
+      }),
+    )
+    .min(1)
+    .max(6),
+  elements: z.array(reportElementSchema).max(200),
+});
+export type ReportProps = z.infer<typeof reportPropsSchema>;
+
+export const COMPONENT_TYPES = [
+  'object',
+  'field',
+  'view',
+  'model',
+  'flow',
+  'workflow',
+  'layout',
+  'navigation',
+  'screen',
+  'report',
+] as const;
 export const componentTypeSchema = z.enum(COMPONENT_TYPES);
 export type ComponentType = z.infer<typeof componentTypeSchema>;
 
@@ -760,6 +849,7 @@ export const PROPS_SCHEMA_BY_TYPE = {
   layout: layoutPropsSchema,
   navigation: navigationPropsSchema,
   screen: screenPropsSchema,
+  report: reportPropsSchema,
 } as const;
 
 export interface PropsByType {
@@ -772,12 +862,13 @@ export interface PropsByType {
   layout: LayoutProps;
   navigation: NavigationProps;
   screen: ScreenProps;
+  report: ReportProps;
 }
 
 /** Component id conventions: "object:ledger.journalEntry", "field:ledger.journalEntry.memo", "view:...". */
 export const componentIdSchema = z
   .string()
-  .regex(/^(object|field|view|model|flow|workflow|layout|navigation|screen):[a-zA-Z0-9._-]{3,160}$/);
+  .regex(/^(object|field|view|model|flow|workflow|layout|navigation|screen|report):[a-zA-Z0-9._-]{3,160}$/);
 
 /** A full definition, contributed by the layer that introduces the component. */
 export const componentDefinitionSchema = z.object({
