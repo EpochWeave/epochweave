@@ -1,6 +1,6 @@
 # Report blocks
 
-Status: building (2026-12-24). Replaces the single-shape report of ADR 0022 with reports built from
+Status: built (2026-12-24). Replaces the single-shape report of ADR 0022 with reports built from
 datasets and visual blocks, the way record pages are built from layout blocks. Decision: ADR 0024.
 Design: the "Reports" row of the design canvas (profit and loss, sales analysis, edit mode).
 

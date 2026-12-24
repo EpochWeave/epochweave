@@ -1,7 +1,52 @@
 # Progress
 
-Last updated: 2026-12-24. Branch: `build/accounting`.
+Last updated: 2026-12-24. Branch: `build/report-blocks` (on `build/accounting`).
 Status of every package, with notes: [work-packages.json](work-packages.json).
+
+## Latest session (2026-12-24, late night): reports built from blocks
+
+Owner request: reports that are custom and visual, with blocks modules and the AI can use for any
+report logic, basic or complex; then rebuild Accounting's reports with them. Research, design and
+decision: [docs/specs/report-blocks.md](docs/specs/report-blocks.md), ADR 0024, and the "Reports" row
+of the design canvas.
+
+1. **Grouped queries** (data layer): date buckets (day, week, month, quarter, year, weekday, hour)
+   on the workspace's clock; count, sum, average, minimum, maximum and distinct count; conditional
+   measures (only records passing a filter, also on a related record's field); ordering by a
+   measure; top N. `records.groups` offers all of it to the AI and the API.
+2. **Report contracts**: a report is named datasets (groups, statement, records) and blocks of 19
+   kinds (KPI, gauge, progress, line, area, bar, stacked bar, combo, donut, treemap, funnel,
+   heatmap, calendar, scatter, waterfall, table, pivot, statement, text). The pipeline checks every
+   path, measure, bucket and option, whether each block's kind fits its dataset, and types formulas
+   with the engine.
+3. **Runner**: formulas over measures in the platform's formula language (exact fractions rounded,
+   a division by zero gives an empty value); comparison with the period before or the same period
+   last year, bucket by bucket; every month of the period shown; totals computed by the database;
+   top N with Other; running totals; record lists; only what the reader may read counts.
+   `reports.preview` runs an unsaved report; `reports.save` saves one as a checked change.
+4. **Web**: blocks on the shadcn chart (Recharts, added by the shadcn CLI) and our own SVG for the
+   heatmap, calendar, waterfall, gauge and funnel, themed by new chart tokens; every chart can be
+   read as its table; bars and lines open their records. The top right of every report is one
+   group: Edit | Download | Print | more. Download gives an Excel workbook (a small writer of our
+   own: a sheet per block, numbers kept as numbers with money and percent formats) or CSV; print
+   keeps the report and drops the app. Edit mode: blocks get outlines, reorder by drag or buttons,
+   duplicate, remove, add; the side panel picks the kind (kinds that do not fit the data are greyed
+   out and say what they need), the measures, title, width and options, with a live preview.
+5. **Accounting rebuilt** (0.5.0): profit and loss with revenue, gross margin, expenses and net
+   profit (with trends), income and expenses by month, revenue to net profit, where the money went
+   and top customers above the statement; balance sheet with assets, liabilities, equity and cash
+   and assets by group; receivables and payables aging with open and past-due totals, the largest
+   balances and the past-due list; a new finance overview.
+
+Proved by Postgres tests of the new queries, pipeline and engine tests of the checks, runner unit
+tests, 5 end-to-end report tests and 33 accounting acceptance tests (the new figures agree with the
+statements beside them), 64 web tests (rendering, chart to table, edit and save), the workbook opened
+by an independent reader, and the Chrome walkthrough (figures, charts, overview, edit mode saving a
+change, Excel download, print). Fixed on the way: ExcelJS was rejected (a dependency without a
+licence), replaced by the small writer; tokens for charts in both themes.
+
+Needs human approval (added): the data layer's new grouped queries; report formulas through the
+engine; `reports.save` and `reports.preview`; the change pipeline's report checks.
 
 ## Latest session (2026-12-24, night): the Accounting module, built as a real module
 
