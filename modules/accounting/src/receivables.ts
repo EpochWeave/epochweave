@@ -877,6 +877,9 @@ const payments: Entry[] = [
             values: {
               entry: f('entry.id'),
               account: f('IF(record.direction = "received", record.account, FIRST(control).id)'),
+              description: f(
+                'IF(record.direction = "received", "Payment received", "Payment sent") & IF(ISBLANK(record.reference), "", " " & record.reference)',
+              ),
               debitAmount: f('record.amount'),
             },
           },
@@ -887,6 +890,9 @@ const payments: Entry[] = [
             values: {
               entry: f('entry.id'),
               account: f('IF(record.direction = "received", FIRST(control).id, record.account)'),
+              description: f(
+                'IF(record.direction = "received", "Payment received", "Payment sent") & IF(ISBLANK(record.reference), "", " " & record.reference)',
+              ),
               creditAmount: f('record.amount'),
             },
           },
