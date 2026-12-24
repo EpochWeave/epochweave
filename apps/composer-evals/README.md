@@ -31,16 +31,17 @@ Options: `--only id,id`, `--limit N`, `--concurrency N` (default 4), `--out dir`
 server on this machine (never in production). A throwaway database is used unless
 `DATABASE_OWNER_URL` and `DATABASE_APP_URL` are set; it is dropped at the end.
 
-## Weekly
+## Running on CI
 
-`.github/workflows/composer-evals.yml` runs every Monday once the repository has the secret
+`.github/workflows/composer-evals.yml` has no schedule: it runs only when asked, once the repository has the secret
 `EW_EVAL_API_KEY` and the variables `EW_EVAL_PROVIDER` and `EW_EVAL_MODEL`. Results are kept as an
 artifact for 90 days and the report appears on the run's summary page.
 
 Cost: a full run is about 1.8 million input and 1.2 million output tokens, about US$16 on Sonnet 5.5
 ($2 and $10 per million). Output is three quarters of it. Run all 100 cases when the prompt or
-model changes on purpose; check a fix on the cases it concerns (`[evals-only: …]`, about US$0.20 a
-case).
+model changes on purpose, or to wrap up; check a fix on the cases it concerns (`[evals-only: …]`)
+or on the cases the baseline did not build (`[evals-failed]`, `--failed-in baseline.json`), about
+US$0.20 a case.
 
 Scheduled and manual runs start only from the default branch. To check the setup from a `build/`
 branch, push a commit whose message contains `[evals-smoke]` (the first 3 cases), `[evals-full]` (all), or

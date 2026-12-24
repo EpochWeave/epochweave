@@ -44,6 +44,7 @@ async function main(): Promise<number> {
     options: {
       cases: { type: 'string', default: DEFAULT_CASES },
       only: { type: 'string' },
+      'failed-in': { type: 'string' },
       limit: { type: 'string' },
       concurrency: { type: 'string', default: '4' },
       out: { type: 'string' },
@@ -57,6 +58,12 @@ async function main(): Promise<number> {
   const set = evalSetSchema.parse(JSON.parse(readFileSync(values.cases, 'utf8')));
   const only = values.only?.split(',').map((s) => s.trim());
   let cases = only ? set.cases.filter((c) => only.includes(c.id)) : set.cases;
+  if (values['failed-in'] !== undefined) {
+    // Only the cases an earlier run did not build: the cheap way to check fixes.
+    const earlier = JSON.parse(readFileSync(values['failed-in'], 'utf8')) as { results: { id: string; built: boolean }[] };
+    const failed = new Set(earlier.results.filter((r) => !r.built).map((r) => r.id));
+    cases = cases.filter((c) => failed.has(c.id));
+  }
   if (values.limit !== undefined) cases = cases.slice(0, Number(values.limit));
   const startedAt = new Date().toISOString();
   const out = resolve(values.out ?? join('dist', 'composer-evals', startedAt.replace(/[:.]/g, '-')));

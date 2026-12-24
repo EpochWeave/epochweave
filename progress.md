@@ -95,7 +95,8 @@ CI runs a Postgres service for the integration tests.
   tests; 80 of 100 blueprints count or add up records. What still fails: rules two links deep
   ("Loan.Member", "Contact.Company": four cases), date against date-time, a status field named in
   Swahili ("Hali"), and the model's own scenario mistakes.
-  The scheduled eval now runs weekly, not nightly: a full run costs about US$16.
+  Evals have no schedule (a full run costs about US$16): fixes are checked on the cases they
+  concern (`[evals-only: …]`) or on the cases the baseline did not build (`[evals-failed]`).
 - Rules follow two links (2026-12-24): "Loan.Member" compares as a link, "Loan.Member.Suspended"
   reads the second record. The platform loads it with the caller's read access, like the first;
   the scenario runner from its records; the pipeline checks the nested input. Prompt 2026-12-24.3;
