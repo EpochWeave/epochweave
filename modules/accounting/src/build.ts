@@ -20,14 +20,12 @@ export const f = (formula: string): { $formula: string } => ({ $formula: formula
 /** Who may post, reverse and close periods. A workspace adds the Accountant role in Settings > Roles. */
 export const ACCOUNTANTS = ['owner', 'admin', 'accountant'];
 
-/** The company currency, as a model parameter a workspace sets once. */
-export const baseCurrency = (from = '2000-01-01'): Props => ({
-  id: 'baseCurrency',
-  kind: 'parameter',
-  name: 'baseCurrency',
-  type: 'text',
-  versions: [{ from, value: 'KES' }],
-});
+/**
+ * The company currency is the workspace's base currency (ADR 0026): a model input the platform fills
+ * from the setting. Models that read it add `settings: BASE`.
+ */
+export const baseCurrency = (): Props => ({ id: 'baseCurrency', kind: 'input', name: 'baseCurrency', type: 'text' });
+export const BASE = { baseCurrency: 'workspace.baseCurrency' } as const;
 
 /**
  * A workflow's steps run only when `when` holds (the record is in the state the steps expect);

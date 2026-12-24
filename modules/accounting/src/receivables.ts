@@ -1,6 +1,5 @@
 import {
   ACCOUNTANTS,
-  baseCurrency,
   clearDrafts,
   define,
   f,
@@ -19,6 +18,10 @@ import { agingExtras } from './reports';
  * Receivables and payables (spec section 4): contacts, tax codes, customer invoices, supplier bills,
  * payments with allocations, the workflows that post them (posting rules as data), and aging.
  */
+
+/** How a payment's ledger lines describe themselves. */
+const PAYMENT_TEXT =
+  'IF(record.direction = "received", "Payment received", "Payment sent") & IF(ISBLANK(record.reference), "", " " & record.reference)';
 
 const money2 = (x: string, cur: string): string => `MONEY(ROUND(${x}, 0.01, "half-up"), ${cur})`;
 
@@ -162,7 +165,9 @@ function document(d: DocSpec): Entry[] {
   });
   return [
     object(d.key, d.singular, d.plural, { titleField: 'number', icon: d.icon, layout: `layout:${NS}.${d.key}` }),
-    field(d.key, 'number', 'text', 'Number', { sequence: { pattern: `${d.prefix}-{YYYY}-{####}`, on: d.open, date: 'date' } }),
+    field(d.key, 'number', 'text', 'Number', {
+      sequence: { pattern: `${d.prefix}-{YYYY}-{####}`, on: d.open, date: 'date', patternSetting: `accounting.${d.key}Numbering` },
+    }),
     field(d.key, d.party, 'relation', d.partyLabel, { target: `${NS}.contact`, required: true }),
     field(d.key, 'date', 'date', 'Date', { required: true }),
     field(d.key, 'terms', 'integer', 'Terms (days)', { description: `Leave empty to use the ${d.party}’s terms` }),
@@ -171,7 +176,8 @@ function document(d: DocSpec): Entry[] {
     field(d.key, 'notes', 'longText', 'Notes', { editableWhenLocked: true }),
     field(d.key, 'subtotal', 'money', 'Subtotal'),
     field(d.key, 'tax', 'money', 'Tax'),
-    field(d.key, 'total', 'money', 'Total'),
+    // Kept in the company currency too, at the document's rate (a person can change the rate).
+    field(d.key, 'total', 'money', 'Total', { convert: { date: 'date' } }),
     field(d.key, 'paid', 'money', 'Paid'),
     field(d.key, 'balance', 'money', 'Balance'),
     field(d.key, 'lineCount', 'integer', 'Lines'),
@@ -211,6 +217,7 @@ function document(d: DocSpec): Entry[] {
       object: obj,
       purpose: 'calculation',
       on: 'save',
+      settings: { defaultTerms: 'accounting.defaultTerms' },
       aggregates: {
         netSum: ofLines('sum', 'net'),
         taxSum: ofLines('sum', 'tax'),
@@ -235,6 +242,7 @@ function document(d: DocSpec): Entry[] {
         { id: 'date', kind: 'input', name: 'date', type: 'date' },
         { id: 'terms', kind: 'input', name: 'terms', type: 'number' },
         { id: 'party', kind: 'input', name: d.party, type: { record: { termsDays: 'number' } } },
+        { id: 'defaultTerms', kind: 'input', name: 'defaultTerms', type: 'number' },
         { id: 'subtotal', kind: 'value', name: 'subtotal', formula: 'netSum' },
         { id: 'tax', kind: 'value', name: 'tax', formula: 'taxSum' },
         { id: 'total', kind: 'value', name: 'total', formula: 'grossSum' },
@@ -250,7 +258,7 @@ function document(d: DocSpec): Entry[] {
           id: 'dueDate',
           kind: 'value',
           name: 'dueDate',
-          formula: `IF(ISBLANK(date), NULL, ADDDAYS(date, IF(NOT ISBLANK(terms), terms, IF(ISBLANK(${d.party}), 30, IF(ISBLANK(${d.party}.termsDays), 30, ${d.party}.termsDays)))))`,
+          formula: `IF(ISBLANK(date), NULL, ADDDAYS(date, IF(NOT ISBLANK(terms), terms, IF(ISBLANK(${d.party}) OR ISBLANK(${d.party}.termsDays), IF(ISBLANK(defaultTerms), 30, defaultTerms), ${d.party}.termsDays))))`,
         },
       ],
     }),
@@ -336,10 +344,12 @@ function document(d: DocSpec): Entry[] {
     field(d.line, 'taxAccount', 'relation', 'Tax account', { target: `${NS}.account`, hidden: true }),
     define(`model:${NS}.${d.line}`, 'model', {
       name: `${d.singular} line`,
-      description: 'Net is quantity times price; tax is the net at the line’s tax rate, kept on the line.',
+      description: 'Net is quantity times price; tax is the net at the line’s tax rate, kept on the line. One currency per document.',
       object: lineObj,
       purpose: 'calculation',
       on: 'save',
+      // The other lines of the same document (the line itself is never counted).
+      aggregates: { otherLines: { measure: 'count', object: lineObj, where: [{ field: d.key, op: 'eq', this: d.key }] } },
       elements: [
         { id: 'quantity', kind: 'input', name: 'quantity', type: 'number' },
         { id: 'unitPrice', kind: 'input', name: 'unitPrice', type: 'money' },
@@ -349,7 +359,8 @@ function document(d: DocSpec): Entry[] {
           name: 'taxCode',
           type: { record: { rate: 'number', account: 'text', active: 'bool', use: 'text' } },
         },
-        baseCurrency(),
+        { id: 'document', kind: 'input', name: d.key, type: { record: { total: 'money' } } },
+        { id: 'otherLines', kind: 'input', name: 'otherLines', type: 'number' },
         {
           id: 'net',
           kind: 'value',
@@ -382,8 +393,8 @@ function document(d: DocSpec): Entry[] {
           id: 'currency',
           kind: 'check',
           name: 'currency',
-          formula: 'ISBLANK(unitPrice) OR CURRENCY(unitPrice) = baseCurrency',
-          message: `${d.singular}s are in the company currency`,
+          formula: `ISBLANK(unitPrice) OR otherLines = 0 OR ISBLANK(${d.key}) OR ISBLANK(${d.key}.total) OR CURRENCY(unitPrice) = CURRENCY(${d.key}.total)`,
+          message: `All lines of a ${d.key} are in one currency`,
         },
         {
           id: 'taxUse',
@@ -471,6 +482,7 @@ function document(d: DocSpec): Entry[] {
                 account: f('FIRST(control).id'),
                 description: d.key === 'invoice' ? 'Amount due from the customer' : 'Amount due to the supplier',
                 [d.controlSide]: f('record.total'),
+                rate: f('record.totalRate'),
               },
             },
             { id: 'lines', type: 'recordFind', object: lineObj, filter: [{ field: d.key, op: 'eq', value: f('record.id') }], limit: 100 },
@@ -488,6 +500,7 @@ function document(d: DocSpec): Entry[] {
                     account: f('item.account'),
                     description: f('item.description'),
                     [d.lineSide]: f('item.net'),
+                    rate: f('record.totalRate'),
                   },
                 },
                 {
@@ -506,6 +519,7 @@ function document(d: DocSpec): Entry[] {
                             account: f('item.taxAccount'),
                             description: f('"Tax on " & item.description'),
                             [d.lineSide]: f('item.tax'),
+                            rate: f('record.totalRate'),
                           },
                         },
                       ],
@@ -574,7 +588,7 @@ function document(d: DocSpec): Entry[] {
                     description: f('item.description'),
                     debitAmount: f('item.creditAmount'),
                     creditAmount: f('item.debitAmount'),
-                    rate: f('item.rate'),
+                    rate: f('item.appliedRate'),
                   },
                 },
               ],
@@ -679,14 +693,17 @@ function document(d: DocSpec): Entry[] {
 
 const payments: Entry[] = [
   object('payment', 'Payment', 'Payments', { titleField: 'number', icon: 'wallet', layout: `layout:${NS}.payment` }),
-  field('payment', 'number', 'text', 'Number', { sequence: { pattern: 'PAY-{YYYY}-{####}', on: 'posted', date: 'date' } }),
+  field('payment', 'number', 'text', 'Number', {
+    sequence: { pattern: 'PAY-{YYYY}-{####}', on: 'posted', date: 'date', patternSetting: 'accounting.paymentNumbering' },
+  }),
   field('payment', 'direction', 'select', 'Direction', {
     required: true,
     ...options(['received', 'Received from a customer', 'green'], ['sent', 'Sent to a supplier', 'amber']),
   }),
   field('payment', 'contact', 'relation', 'Contact', { target: `${NS}.contact`, required: true }),
   field('payment', 'date', 'date', 'Date', { required: true }),
-  field('payment', 'amount', 'money', 'Amount', { required: true }),
+  // In any currency in use; kept in the company currency too, at the payment date's rate.
+  field('payment', 'amount', 'money', 'Amount', { required: true, convert: { date: 'date' } }),
   field('payment', 'account', 'relation', 'Bank or cash account', { target: `${NS}.account`, required: true }),
   field('payment', 'reference', 'text', 'Reference'),
   field('payment', 'allocated', 'money', 'Allocated'),
@@ -714,7 +731,6 @@ const payments: Entry[] = [
       { id: 'amount', kind: 'input', name: 'amount', type: 'money' },
       { id: 'allocatedSum', kind: 'input', name: 'allocatedSum', type: 'money' },
       { id: 'account', kind: 'input', name: 'account', type: { record: { group: 'text' } } },
-      baseCurrency(),
       { id: 'allocated', kind: 'value', name: 'allocated', formula: 'allocatedSum' },
       {
         id: 'unallocated',
@@ -728,13 +744,6 @@ const payments: Entry[] = [
         name: 'positive',
         formula: 'ISBLANK(amount) OR AMOUNT(amount) > 0',
         message: 'The amount must be more than zero',
-      },
-      {
-        id: 'currency',
-        kind: 'check',
-        name: 'currency',
-        formula: 'ISBLANK(amount) OR CURRENCY(amount) = baseCurrency',
-        message: 'Payments are in the company currency',
       },
       {
         id: 'bank',
@@ -782,6 +791,24 @@ const payments: Entry[] = [
   field('allocation', 'invoice', 'relation', 'Invoice', { target: `${NS}.invoice`, parent: true, lockWithParent: false }),
   field('allocation', 'bill', 'relation', 'Bill', { target: `${NS}.bill`, parent: true, lockWithParent: false }),
   field('allocation', 'amount', 'money', 'Amount', { required: true }),
+  field('allocation', 'documentRate', 'decimal', 'Rate of the document', { scale: 6, hidden: true }),
+  define(`model:${NS}.allocationRate`, 'model', {
+    name: 'Allocation rate',
+    description: 'The rate the paid document was posted at, so the receivable or payable is cleared at that rate.',
+    object: `${NS}.allocation`,
+    purpose: 'calculation',
+    on: 'save',
+    elements: [
+      { id: 'invoice', kind: 'input', name: 'invoice', type: { record: { totalRate: 'number' } } },
+      { id: 'bill', kind: 'input', name: 'bill', type: { record: { totalRate: 'number' } } },
+      {
+        id: 'documentRate',
+        kind: 'value',
+        name: 'documentRate',
+        formula: 'IF(NOT ISBLANK(invoice), invoice.totalRate, IF(NOT ISBLANK(bill), bill.totalRate, NULL))',
+      },
+    ],
+  }),
   define(`model:${NS}.allocationRules`, 'model', {
     name: 'Allocation rules',
     description: 'One document, of the payment’s contact and direction, open, and no more than it and the payment have left.',
@@ -839,15 +866,24 @@ const payments: Entry[] = [
         kind: 'check',
         name: 'documentLeft',
         formula:
-          'ISBLANK(amount) OR (IF(ISBLANK(invoice), TRUE, amount <= invoice.balance) AND IF(ISBLANK(bill), TRUE, amount <= bill.balance))',
+          'ISBLANK(amount) OR (IF(ISBLANK(invoice) OR ISBLANK(invoice.balance), TRUE, CURRENCY(amount) <> CURRENCY(invoice.balance) OR amount <= invoice.balance) AND IF(ISBLANK(bill) OR ISBLANK(bill.balance), TRUE, CURRENCY(amount) <> CURRENCY(bill.balance) OR amount <= bill.balance))',
         message: 'That is more than is left to pay on it',
       },
       {
         id: 'paymentLeft',
         kind: 'check',
         name: 'paymentLeft',
-        formula: 'ISBLANK(amount) OR ISBLANK(payment) OR IF(ISBLANK(others), amount, others + amount) <= payment.amount',
+        formula:
+          'ISBLANK(amount) OR ISBLANK(payment) OR CURRENCY(amount) <> CURRENCY(payment.amount) OR (NOT ISBLANK(others) AND CURRENCY(others) <> CURRENCY(amount)) OR IF(ISBLANK(others), amount, others + amount) <= payment.amount',
         message: 'That is more than is left of the payment',
+      },
+      {
+        id: 'sameCurrency',
+        kind: 'check',
+        name: 'sameCurrency',
+        formula:
+          'ISBLANK(amount) OR ((ISBLANK(payment) OR CURRENCY(amount) = CURRENCY(payment.amount)) AND (ISBLANK(invoice) OR CURRENCY(amount) = CURRENCY(invoice.balance)) AND (ISBLANK(bill) OR CURRENCY(amount) = CURRENCY(bill.balance)))',
+        message: 'Pay a document in its own currency, from a payment in that currency',
       },
     ],
   }),
@@ -874,6 +910,13 @@ const payments: Entry[] = [
             limit: 1,
           },
           {
+            id: 'allocations',
+            type: 'recordFind',
+            object: `${NS}.allocation`,
+            filter: [{ field: 'payment', op: 'eq', value: f('record.id') }],
+            limit: 100,
+          },
+          {
             id: 'entry',
             type: 'recordCreate',
             object: `${NS}.entry`,
@@ -885,41 +928,106 @@ const payments: Entry[] = [
               payment: f('record.id'),
             },
           },
+          // The bank side, at the payment's rate.
           {
-            id: 'debit',
+            id: 'bankLine',
             type: 'recordCreate',
             object: `${NS}.line`,
             values: {
               entry: f('entry.id'),
-              account: f('IF(record.direction = "received", record.account, FIRST(control).id)'),
-              description: f(
-                'IF(record.direction = "received", "Payment received", "Payment sent") & IF(ISBLANK(record.reference), "", " " & record.reference)',
-              ),
-              debitAmount: f('record.amount'),
+              account: f('record.account'),
+              description: f(PAYMENT_TEXT),
+              debitAmount: f('IF(record.direction = "received", record.amount, NULL)'),
+              creditAmount: f('IF(record.direction = "sent", record.amount, NULL)'),
+              rate: f('record.amountRate'),
             },
           },
+          // Receivables or payables, each allocation at the rate its document was posted at...
           {
-            id: 'credit',
-            type: 'recordCreate',
-            object: `${NS}.line`,
-            values: {
-              entry: f('entry.id'),
-              account: f('IF(record.direction = "received", FIRST(control).id, record.account)'),
-              description: f(
-                'IF(record.direction = "received", "Payment received", "Payment sent") & IF(ISBLANK(record.reference), "", " " & record.reference)',
-              ),
-              creditAmount: f('record.amount'),
-            },
+            id: 'clear',
+            type: 'iterator',
+            over: f('allocations'),
+            steps: [
+              {
+                id: 'controlLine',
+                type: 'recordCreate',
+                object: `${NS}.line`,
+                values: {
+                  entry: f('entry.id'),
+                  account: f('FIRST(control).id'),
+                  description: f(PAYMENT_TEXT),
+                  debitAmount: f('IF(record.direction = "sent", item.amount, NULL)'),
+                  creditAmount: f('IF(record.direction = "received", item.amount, NULL)'),
+                  rate: f('item.documentRate'),
+                },
+              },
+            ],
+          },
+          // ...and what is not allocated (an advance) at the payment's rate.
+          {
+            id: 'advance',
+            type: 'branch',
+            branches: [
+              {
+                when: 'NOT ISBLANK(record.unallocated) AND AMOUNT(record.unallocated) > 0',
+                steps: [
+                  {
+                    id: 'advanceLine',
+                    type: 'recordCreate',
+                    object: `${NS}.line`,
+                    values: {
+                      entry: f('entry.id'),
+                      account: f('FIRST(control).id'),
+                      description: f(`${PAYMENT_TEXT} & " (not allocated)"`),
+                      debitAmount: f('IF(record.direction = "sent", record.unallocated, NULL)'),
+                      creditAmount: f('IF(record.direction = "received", record.unallocated, NULL)'),
+                      rate: f('record.amountRate'),
+                    },
+                  },
+                ],
+              },
+            ],
+          },
+          // A foreign document paid at another rate leaves a difference in the company currency:
+          // the exchange gain or loss realised on it.
+          { id: 'posted', type: 'recordFind', object: `${NS}.entry`, filter: [{ field: 'id', op: 'eq', value: f('entry.id') }], limit: 1 },
+          {
+            id: 'exchange',
+            type: 'branch',
+            branches: [
+              {
+                when: 'NOT ISBLANK(FIRST(posted).difference) AND AMOUNT(FIRST(posted).difference) <> 0',
+                steps: [
+                  {
+                    id: 'fxAccount',
+                    type: 'recordFind',
+                    object: `${NS}.account`,
+                    filter: [
+                      { field: 'role', op: 'eq', value: f('IF(AMOUNT(FIRST(posted).difference) > 0, "exchangeGain", "exchangeLoss")') },
+                      { field: 'archived', op: 'neq', value: true },
+                    ],
+                    limit: 1,
+                  },
+                  {
+                    id: 'fxLine',
+                    type: 'recordCreate',
+                    object: `${NS}.line`,
+                    values: {
+                      entry: f('entry.id'),
+                      account: f('FIRST(fxAccount).id'),
+                      description: f('IF(AMOUNT(FIRST(posted).difference) > 0, "Exchange gain", "Exchange loss")'),
+                      creditAmount: f('IF(AMOUNT(FIRST(posted).difference) > 0, FIRST(posted).difference, NULL)'),
+                      debitAmount: f(
+                        'IF(AMOUNT(FIRST(posted).difference) < 0, MONEY(0 - AMOUNT(FIRST(posted).difference), CURRENCY(FIRST(posted).difference)), NULL)',
+                      ),
+                    },
+                  },
+                ],
+              },
+            ],
           },
           { id: 'postEntry', type: 'recordTransition', object: `${NS}.entry`, record: f('entry.id'), event: 'post' },
           { id: 'postPayment', type: 'recordTransition', object: `${NS}.payment`, record: f('record.id'), event: 'post' },
-          {
-            id: 'allocations',
-            type: 'recordFind',
-            object: `${NS}.allocation`,
-            filter: [{ field: 'payment', op: 'eq', value: f('record.id') }],
-            limit: 100,
-          },
           {
             id: 'settle',
             type: 'iterator',

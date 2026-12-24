@@ -120,7 +120,7 @@ beforeAll(async () => {
   await run('workspace.update', { locale: { baseCurrency: 'KES' } });
   await run('metadata.apply', {
     expectedVersion: 0,
-    changeSet: { title: 'Install Accounting', source: 'user', ops: [{ op: 'installModule', module: 'accounting', version: '0.5.0' }] },
+    changeSet: { title: 'Install Accounting', source: 'user', ops: [{ op: 'installModule', module: 'accounting', version: '0.6.0' }] },
   });
   for (const [email, role] of [
     ['member@books.test', 'member'],
@@ -1008,6 +1008,99 @@ describe('accounting', () => {
       expect(Number((r.datasets['cash'] as unknown as Groups).total.values['cash'])).not.toBeNaN();
       const payments = r.datasets['payments'] as unknown as { records: unknown[] };
       expect(payments.records.length).toBeGreaterThan(0);
+    });
+  });
+
+  describe('foreign currency and settings', () => {
+    const usd = (amount: string) => ({ amount, currency: 'USD' });
+    const lines = async (entryId: string) =>
+      Object.fromEntries(
+        (await list('line', [{ field: 'entry', op: 'eq', value: entryId }])).map((l) => [
+          [...accounts.entries()].find(([, a]) => a.id === l.values['account'])?.[0] ?? '?',
+          [
+            (l.values['debit'] as { amount: string } | null)?.amount ?? null,
+            (l.values['credit'] as { amount: string } | null)?.amount ?? null,
+            l.values['appliedRate'],
+          ],
+        ]),
+      );
+    const entryOf = async (link: string, id: string) =>
+      (await list('entry', [{ field: link, op: 'eq', value: id }])).find((e) => e.values['status'] !== 'draft');
+    let client: Rec;
+    let invoice: Rec;
+
+    it('issues a dollar invoice at the day’s rate, numbered by the pattern in Settings', async () => {
+      await run('workspace.update', { locale: { currencies: ['USD'] } });
+      await run('rates.set', { from: 'USD', to: 'KES', day: '2026-11-30', rate: '129.5' });
+      await run('rates.set', { from: 'USD', to: 'KES', day: '2026-12-20', rate: '131' });
+      await run('settings.set', { module: 'accounting', setting: 'invoiceNumbering', value: 'EXP-{YY}{MM}-{###}' });
+      await run('settings.set', { module: 'accounting', setting: 'defaultTerms', value: '45' });
+      client = await create('contact', { name: 'Nairobi Exports Inc', isCustomer: true, termsDays: null });
+      invoice = await create('invoice', { customer: client.id, date: '2026-12-01' });
+      // No terms on the document or the contact: the default terms from Settings.
+      expect(invoice.values['dueDate']).toBe('2027-01-15');
+      await create('invoiceLine', {
+        invoice: invoice.id,
+        description: 'Consulting',
+        account: account('4100'),
+        quantity: '1',
+        unitPrice: usd('100'),
+      });
+      // A second line in another currency is refused; one invoice, one currency.
+      expect(
+        (
+          await failure(
+            create('invoiceLine', { invoice: invoice.id, description: 'Extra', account: account('4100'), unitPrice: kes('10') }),
+          )
+        ).message,
+      ).toContain('one currency');
+      invoice = await get('invoice', invoice.id);
+      expect(invoice.values).toMatchObject({ total: usd('100'), totalRate: '129.5', totalBase: kes('12950') });
+      expect((await startAndFinish(`workflow:${NS}.invoice.open`, invoice.id)).error).toBeUndefined();
+      invoice = await get('invoice', invoice.id);
+      expect(invoice.values).toMatchObject({ status: 'issued', number: 'EXP-2612-001' });
+      expect(await lines((await entryOf('invoice', invoice.id))?.id ?? '')).toEqual({
+        '1100': ['12950', null, '129.5'],
+        '4100': [null, '12950', '129.5'],
+      });
+    });
+
+    it('posts the realised exchange gain when the dollars arrive at a better rate', async () => {
+      const pay = await create('payment', {
+        direction: 'received',
+        contact: client.id,
+        date: '2026-12-20',
+        amount: usd('100'),
+        account: account('1010'),
+        reference: 'SWIFT 42',
+      });
+      expect(pay.values).toMatchObject({ amountRate: '131', amountBase: kes('13100') });
+      expect((await failure(create('allocation', { payment: pay.id, invoice: invoice.id, amount: kes('100') }))).message).toContain(
+        'in its own currency',
+      );
+      await create('allocation', { payment: pay.id, invoice: invoice.id, amount: usd('100') });
+      expect((await startAndFinish(`workflow:${NS}.payment.post`, pay.id)).error).toBeUndefined();
+      const entry = await entryOf('payment', pay.id);
+      expect(entry?.values).toMatchObject({ status: 'posted', totalDebit: kes('13100'), totalCredit: kes('13100'), difference: kes('0') });
+      expect(await lines(entry?.id ?? '')).toEqual({
+        '1010': ['13100', null, '131'],
+        '1100': [null, '12950', '129.5'],
+        '4920': [null, '150', '1'],
+      });
+      expect((await get('invoice', invoice.id)).values).toMatchObject({ status: 'paid', balance: usd('0') });
+    });
+
+    it('takes the entry date’s rate on a journal line with no rate typed, and refuses a day without one', async () => {
+      const e = await draft([
+        { account: '1010', debit: '1310' },
+        { account: '1000', credit: '1310' },
+      ]);
+      const line = await create('line', { entry: e.id, account: account('6900'), debitAmount: usd('10') });
+      expect(line.values).toMatchObject({ appliedRate: '131', debit: kes('1310') });
+      const early = await create('entry', { journal: general.id, date: '2026-01-02' });
+      expect((await failure(create('line', { entry: early.id, account: account('6900'), debitAmount: usd('10') }))).message).toContain(
+        'no exchange rate',
+      );
     });
   });
 

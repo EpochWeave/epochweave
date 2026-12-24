@@ -1,5 +1,19 @@
 import { defineModule } from '@ew/sdk';
-import { ACCOUNTANTS, define, f, field, NS, object, onlyWhen, options, statementReport, type Entry, type Props } from './build';
+import {
+  ACCOUNTANTS,
+  BASE,
+  baseCurrency,
+  define,
+  f,
+  field,
+  NS,
+  object,
+  onlyWhen,
+  options,
+  statementReport,
+  type Entry,
+  type Props,
+} from './build';
 import { bank } from './bank';
 import { close } from './close';
 import { balanceSheetExtras, overview, profitAndLossExtras } from './reports';
@@ -15,7 +29,8 @@ import { receivables, starterTaxCodes } from './receivables';
  *   lines; posting needs two lines, equal debits and credits above zero, and a date in no closed
  *   period. Mistakes are corrected by reversing (a mirror entry), never by editing.
  * - Lines are typed in any currency; the company-currency debit and credit are calculated at the
- *   line's rate. The company currency is the `baseCurrency` parameter of the line model.
+ *   rate typed on the line, else the day's rate for the entry date (Settings > Currencies). The
+ *   company currency is the workspace's base currency.
  * - Fiscal periods: open → closed; a closed period refuses postings.
  * - Setup creates a starter chart and journals once, as the workspace's own records.
  *
@@ -95,7 +110,7 @@ const PROFIT_AND_LOSS: [string, string, string, string, string][] = [
   ['4100', 'Service income', 'income', 'revenue', ''],
   ['4900', 'Other income', 'income', 'otherIncome', ''],
   ['4910', 'Interest income', 'income', 'otherIncome', ''],
-  ['4920', 'Exchange gains', 'income', 'otherIncome', ''],
+  ['4920', 'Exchange gains', 'income', 'otherIncome', 'exchangeGain'],
   ['5000', 'Cost of goods sold', 'expense', 'costOfSales', ''],
   ['6000', 'Salaries and wages', 'expense', 'operatingExpense', ''],
   ['6100', 'Rent', 'expense', 'operatingExpense', ''],
@@ -109,7 +124,7 @@ const PROFIT_AND_LOSS: [string, string, string, string, string][] = [
   ['6900', 'Bank charges', 'expense', 'operatingExpense', ''],
   ['6950', 'Depreciation', 'expense', 'operatingExpense', ''],
   ['7000', 'Interest expense', 'expense', 'otherExpense', ''],
-  ['7100', 'Exchange losses', 'expense', 'otherExpense', ''],
+  ['7100', 'Exchange losses', 'expense', 'otherExpense', 'exchangeLoss'],
   ['7900', 'Rounding differences', 'expense', 'otherExpense', 'rounding'],
 ];
 const JOURNALS: [string, string, string][] = [
@@ -146,6 +161,8 @@ const accounts: Entry[] = [
       ['retainedEarnings', 'Retained earnings'],
       ['openingBalance', 'Opening balances'],
       ['rounding', 'Rounding'],
+      ['exchangeGain', 'Exchange gains'],
+      ['exchangeLoss', 'Exchange losses'],
     ),
   ),
   field('account', 'parent', 'relation', 'Parent account', { target: `${NS}.account` }),
@@ -271,7 +288,9 @@ const ofEntry = (measure: 'sum' | 'count', fieldKey?: string): Props => ({
 
 const entries: Entry[] = [
   object('entry', 'Journal entry', 'Journal entries', { titleField: 'number', icon: 'notebook-pen', layout: `layout:${NS}.entry` }),
-  field('entry', 'number', 'text', 'Number', { sequence: { pattern: '{journalCode}-{YYYY}-{####}', on: 'posted', date: 'date' } }),
+  field('entry', 'number', 'text', 'Number', {
+    sequence: { pattern: '{journalCode}-{YYYY}-{####}', on: 'posted', date: 'date', patternSetting: 'accounting.entryNumbering' },
+  }),
   field('entry', 'date', 'date', 'Date', { required: true }),
   field('entry', 'journal', 'relation', 'Journal', { target: `${NS}.journal`, required: true }),
   field('entry', 'journalCode', 'text', 'Journal code', { hidden: true }),
@@ -438,7 +457,11 @@ const entries: Entry[] = [
   field('line', 'description', 'text', 'Description'),
   field('line', 'debitAmount', 'money', 'Debit'),
   field('line', 'creditAmount', 'money', 'Credit'),
-  field('line', 'rate', 'decimal', 'Exchange rate', { scale: 6 }),
+  field('line', 'rate', 'decimal', 'Exchange rate', {
+    scale: 6,
+    description: 'Leave empty to use the rate for the entry date from Settings > Currencies',
+  }),
+  field('line', 'appliedRate', 'decimal', 'Rate used', { scale: 6 }),
   field('line', 'debit', 'money', 'Debit (company currency)'),
   field('line', 'credit', 'money', 'Credit (company currency)'),
   define(`model:${NS}.line`, 'model', {
@@ -447,17 +470,20 @@ const entries: Entry[] = [
     object: `${NS}.line`,
     purpose: 'calculation',
     on: 'save',
+    settings: BASE,
+    rates: { marketRate: { amount: ['debitAmount', 'creditAmount'], date: 'entry.date' } },
     elements: [
       { id: 'debitAmount', kind: 'input', name: 'debitAmount', type: 'money' },
       { id: 'creditAmount', kind: 'input', name: 'creditAmount', type: 'money' },
       { id: 'rate', kind: 'input', name: 'rate', type: 'number' },
+      { id: 'marketRate', kind: 'input', name: 'marketRate', type: 'number' },
       { id: 'account', kind: 'input', name: 'account', type: { record: { postable: 'bool', archived: 'bool' } } },
+      baseCurrency(),
       {
-        id: 'baseCurrency',
-        kind: 'parameter',
-        name: 'baseCurrency',
-        type: 'text',
-        versions: [{ from: '2000-01-01', value: 'KES' }],
+        id: 'appliedRate',
+        kind: 'value',
+        name: 'appliedRate',
+        formula: 'IF(ISBLANK(amount), NULL, IF(CURRENCY(amount) = baseCurrency, 1, IF(NOT ISBLANK(rate) AND rate > 0, rate, marketRate)))',
       },
       {
         id: 'toBase',
@@ -466,13 +492,13 @@ const entries: Entry[] = [
         parameters: [
           { name: 'x', type: 'money' },
           { name: 'r', type: 'number' },
+          { name: 'b', type: 'text' },
         ],
-        formula:
-          'IF(ISBLANK(x), NULL, IF(CURRENCY(x) = baseCurrency, x, IF(ISBLANK(r), NULL, MONEY(ROUND(AMOUNT(x) * r, 0.01, "half-up"), baseCurrency))))',
+        formula: 'IF(ISBLANK(x), NULL, IF(CURRENCY(x) = b, x, IF(ISBLANK(r), NULL, MONEY(ROUND(AMOUNT(x) * r, 0.01, "half-up"), b))))',
       },
       { id: 'amount', kind: 'value', name: 'amount', formula: 'IF(ISBLANK(debitAmount), creditAmount, debitAmount)' },
-      { id: 'debit', kind: 'value', name: 'debit', formula: 'toBase(debitAmount, rate)' },
-      { id: 'credit', kind: 'value', name: 'credit', formula: 'toBase(creditAmount, rate)' },
+      { id: 'debit', kind: 'value', name: 'debit', formula: 'toBase(debitAmount, appliedRate, baseCurrency)' },
+      { id: 'credit', kind: 'value', name: 'credit', formula: 'toBase(creditAmount, appliedRate, baseCurrency)' },
       {
         id: 'oneSide',
         kind: 'check',
@@ -491,8 +517,8 @@ const entries: Entry[] = [
         id: 'rateGiven',
         kind: 'check',
         name: 'rateGiven',
-        formula: 'ISBLANK(amount) OR CURRENCY(amount) = baseCurrency OR (NOT ISBLANK(rate) AND rate > 0)',
-        message: 'Give the exchange rate to the company currency for this amount',
+        formula: 'ISBLANK(amount) OR NOT ISBLANK(appliedRate)',
+        message: 'There is no exchange rate for this currency on the entry date: type one on the line, or add it in Settings > Currencies',
       },
       {
         id: 'openAccount',
@@ -506,23 +532,74 @@ const entries: Entry[] = [
         kind: 'example',
         name: 'A company-currency debit',
         asOf: '2026-12-01',
-        input: { debitAmount: { amount: '1500', currency: 'KES' }, creditAmount: null, rate: null, account: null },
-        expect: { debit: { amount: '1500', currency: 'KES' }, credit: null },
+        input: {
+          debitAmount: { amount: '1500', currency: 'KES' },
+          creditAmount: null,
+          rate: null,
+          marketRate: null,
+          account: null,
+          baseCurrency: 'KES',
+        },
+        expect: { debit: { amount: '1500', currency: 'KES' }, credit: null, appliedRate: '1' },
       },
       {
         id: 'ex.foreign',
         kind: 'example',
-        name: 'A dollar credit at 129.5',
+        name: 'A dollar credit at a typed 129.5, whatever the day’s rate',
         asOf: '2026-12-01',
-        input: { debitAmount: null, creditAmount: { amount: '10', currency: 'USD' }, rate: '129.5', account: null },
-        expect: { debit: null, credit: { amount: '1295.00', currency: 'KES' } },
+        input: {
+          debitAmount: null,
+          creditAmount: { amount: '10', currency: 'USD' },
+          rate: '129.5',
+          marketRate: '130',
+          account: null,
+          baseCurrency: 'KES',
+        },
+        expect: { debit: null, credit: { amount: '1295.00', currency: 'KES' }, appliedRate: '129.5' },
+      },
+      {
+        id: 'ex.market',
+        kind: 'example',
+        name: 'A dollar debit at the day’s rate when none is typed',
+        asOf: '2026-12-01',
+        input: {
+          debitAmount: { amount: '10.03', currency: 'USD' },
+          creditAmount: null,
+          rate: null,
+          marketRate: '129.5',
+          account: null,
+          baseCurrency: 'KES',
+        },
+        expect: { debit: { amount: '1298.89', currency: 'KES' }, credit: null, appliedRate: '129.5' },
+      },
+      {
+        id: 'ex.noRate',
+        kind: 'example',
+        name: 'No rate anywhere is refused',
+        asOf: '2026-12-01',
+        input: {
+          debitAmount: { amount: '10', currency: 'USD' },
+          creditAmount: null,
+          rate: null,
+          marketRate: null,
+          account: null,
+          baseCurrency: 'KES',
+        },
+        error: 'no exchange rate',
       },
       {
         id: 'ex.both',
         kind: 'example',
         name: 'Both sides on one line is refused',
         asOf: '2026-12-01',
-        input: { debitAmount: { amount: '1', currency: 'KES' }, creditAmount: { amount: '1', currency: 'KES' }, rate: null, account: null },
+        input: {
+          debitAmount: { amount: '1', currency: 'KES' },
+          creditAmount: { amount: '1', currency: 'KES' },
+          rate: null,
+          marketRate: null,
+          account: null,
+          baseCurrency: 'KES',
+        },
         error: 'not both',
       },
     ],
@@ -578,7 +655,7 @@ const workflows: Entry[] = [
                   description: f('item.description'),
                   debitAmount: f('item.creditAmount'),
                   creditAmount: f('item.debitAmount'),
-                  rate: f('item.rate'),
+                  rate: f('item.appliedRate'),
                 },
               },
             ],
@@ -936,17 +1013,55 @@ const reports: Entry[] = [
   ),
 ];
 
+/**
+ * Settings a workspace changes in Settings > Modules > Accounting (ADR 0025). Numbers take their
+ * pattern from here; documents without terms take the default terms.
+ */
+const settings: Entry = define('settings:accounting', 'settings', {
+  label: 'Accounting',
+  description: 'How documents are numbered and the terms they default to. The company currency is the workspace’s base currency.',
+  elements: [
+    {
+      id: 'invoiceNumbering',
+      label: 'Invoice numbers',
+      group: 'Numbering',
+      type: 'pattern',
+      default: 'INV-{YYYY}-{####}',
+      description: '{YYYY} year, {YY} short year, {MM} month, {####} the number (one run of # signs, as many digits as #s).',
+    },
+    { id: 'billNumbering', label: 'Bill numbers', group: 'Numbering', type: 'pattern', default: 'BILL-{YYYY}-{####}' },
+    { id: 'paymentNumbering', label: 'Payment numbers', group: 'Numbering', type: 'pattern', default: 'PAY-{YYYY}-{####}' },
+    {
+      id: 'entryNumbering',
+      label: 'Journal entry numbers',
+      group: 'Numbering',
+      type: 'pattern',
+      default: '{journalCode}-{YYYY}-{####}',
+      description: '{journalCode} is the code of the entry’s journal (GJ, SJ, BNK...).',
+    },
+    {
+      id: 'defaultTerms',
+      label: 'Default payment terms (days)',
+      group: 'Defaults',
+      type: 'number',
+      default: '30',
+      description: 'For invoices and bills when neither the document nor the contact gives terms.',
+    },
+  ],
+});
+
 export default defineModule({
   manifest: {
     key: 'accounting',
     name: 'Accounting',
-    version: '0.5.0',
+    version: '0.6.0',
     tier: 'official',
     description:
       'Double-entry bookkeeping: chart of accounts, journals, posted entries that never change, fiscal periods, statements, invoices, bills, payments, aging, bank reconciliation and year-end close.',
     publisher: 'EpochWeave',
   },
   layer: [
+    settings,
     ...accounts,
     ...journals,
     ...periods,

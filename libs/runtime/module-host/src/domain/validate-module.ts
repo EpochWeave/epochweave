@@ -80,6 +80,9 @@ export function validateModule(input: { manifest: unknown; layer: unknown; hasSe
       if (objectNs !== ns && !String(entry.props['key']).startsWith(ns)) {
         throw new ModuleValidationError(`${manifest.key}: field ${entry.id} on ${objectNs} must have a key starting with "${ns}"`);
       }
+    } else if (entry.type === 'settings') {
+      // One settings component per module, named after its namespace (ADR 0025).
+      if (entry.id !== `settings:${ns}`) throw new ModuleValidationError(`${manifest.key}: its settings must be called "settings:${ns}"`);
     } else if (!entry.id.startsWith(`${entry.type}:${ns}.`)) {
       throw new ModuleValidationError(`${manifest.key}: ${entry.id} must have an id starting with "${entry.type}:${ns}."`);
     }

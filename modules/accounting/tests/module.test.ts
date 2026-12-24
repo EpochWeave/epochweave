@@ -23,6 +23,7 @@ describe('accounting', () => {
       'workflow:accounting.reverse',
       'workflow:accounting.setup',
       'layout:accounting.entry',
+      'settings:accounting',
     ])
       expect(ids).toContain(id);
   });
@@ -31,7 +32,7 @@ describe('accounting', () => {
     const ws = await createTestWorkspace({ install: ['accounting'] });
     const expected: Record<string, number> = {
       'model:accounting.accountSide': 2,
-      'model:accounting.line': 3,
+      'model:accounting.line': 5,
       'model:accounting.invoiceLine': 2,
       'model:accounting.billLine': 2,
     };
