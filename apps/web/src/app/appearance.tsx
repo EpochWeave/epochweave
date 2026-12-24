@@ -2,6 +2,7 @@ import { setDisplayFormats } from '@ew/ui/components';
 import type { UserPreferences, WorkspaceSettingsDoc } from '@ew/shared/contracts';
 import { useEffect, useMemo, useSyncExternalStore, type ReactElement } from 'react';
 import { inkOn, paletteVars, resolvePalette, type Modes } from '../reports/palette';
+import { applyTheme } from './theme';
 
 /** CSS rules giving a selector a palette's variables in light and in dark mode. */
 export function paletteCss(
@@ -59,10 +60,9 @@ export function Appearance({
   setDisplayFormats(formats);
 
   const theme = prefs?.theme ?? 'system';
+  // The profile's theme; also remembered in this browser so the next page load starts in it.
   useEffect(() => {
-    const root = document.documentElement;
-    if (theme === 'system') delete root.dataset['theme'];
-    else root.dataset['theme'] = theme;
+    applyTheme(theme);
   }, [theme]);
 
   const accent = settings.branding.accent;

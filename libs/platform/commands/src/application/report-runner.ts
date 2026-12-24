@@ -500,7 +500,7 @@ async function runGroups(ds: GroupsDataset, ctx: Ctx): Promise<GroupsResult> {
     return f?.type === 'money' && ['sum', 'avg', 'min', 'max'].includes(x?.op ?? '');
   };
   const additive = (id: string): boolean => ['sum', 'count'].includes(ds.measures.find((y) => y.id === id)?.op ?? '');
-  const anyCurrency = [...currencyOf.values()].find((c): c is string => c !== null) ?? null;
+  const anyCurrency = [...currencyOf.values()].find((c): c is string => c !== null) ?? data.baseCurrency ?? null;
 
   // Formulas, by the engine, over one row's measures; an empty result where a formula cannot be worked out.
   const types: Record<string, string> = {};

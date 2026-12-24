@@ -49,6 +49,8 @@ tables, `ew.fx_rate` and the fetcher (outbound calls to Frankfurter); settings a
 commands; the logo upload; the `settings` component and its checks; Accounting's foreign-currency
 posting and realised exchange differences.
 
+Follow-up the same night (owner review): settings redesigned with the taste skill (design canvas row "Settings for the workspace, and a profile for each person"): settings grouped as Workspace (General with a live invoice preview, Regional and currency, Branding, Exchange rates), Modules (one page per module), People and Connections, each setting a row of name, reason and control with a quiet "Saved"; personal preferences moved to Your profile (user menu) with theme previews and a format preview; KPI cards in a row share one height with the value on one line and the comparison and sparkline at the bottom; an empty money KPI shows its currency.
+
 Not yet: revaluation of open foreign balances (unrealised gains, Accounting D2); rounding of
 converted line amounts to currencies without cents inside Accounting's models (they round to two
 places); documents printed with the business details (when document templates come).

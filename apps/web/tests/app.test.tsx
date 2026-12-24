@@ -648,14 +648,18 @@ describe('web app', () => {
       await waitFor(() => {
         expect(api.calls.find((c) => c.name === 'workspace.update')?.input).toEqual({ business: { legalName: 'Kilimo Traders Limited' } });
       });
-      const others = screen.getByRole('list', { name: 'Other currencies' });
+      cleanup();
+      open(`/w/${WS}/settings/regional`);
+      const others = await screen.findByRole('list', { name: 'Other currencies' });
       expect(within(others).getByText('USD')).toBeTruthy();
       fireEvent.click(within(others).getByRole('button', { name: 'Stop using USD' }));
       await waitFor(() => {
         expect(api.calls.filter((c) => c.name === 'workspace.update').at(-1)?.input).toEqual({ locale: { currencies: [] } });
       });
       // Presets show their own colours, and choosing one saves it.
-      const presets = screen.getByRole('list', { name: 'Colour presets' });
+      cleanup();
+      open(`/w/${WS}/settings/branding`);
+      const presets = await screen.findByRole('list', { name: 'Colour presets' });
       fireEvent.click(within(presets).getByRole('button', { name: /Colour-blind safe/ }));
       await waitFor(() => {
         expect(api.calls.filter((c) => c.name === 'workspace.update').at(-1)?.input).toEqual({
@@ -665,7 +669,7 @@ describe('web app', () => {
     });
 
     it('applies your own formats and theme, leaving the workspace’s for everyone else', async () => {
-      open(`/w/${WS}/settings/preferences`);
+      open(`/w/${WS}/profile`);
       fireEvent.click(await screen.findByRole('radio', { name: 'Dark' }));
       await waitFor(() => {
         expect(document.documentElement.dataset['theme']).toBe('dark');
@@ -695,7 +699,7 @@ describe('web app', () => {
     });
 
     it('changes a module’s settings, previewing a numbering pattern', async () => {
-      open(`/w/${WS}/settings/modules`);
+      open(`/w/${WS}/settings/module-accounting`);
       expect(await screen.findByText('Next looks like INV-2026-0001')).toBeTruthy();
       const terms = screen.getByLabelText('Default payment terms (days)');
       fireEvent.change(terms, { target: { value: '45' } });

@@ -15,6 +15,7 @@ const workflow = async (): Promise<{ Component: () => ReactElement }> => ({
 });
 const compose = async (): Promise<{ Component: () => ReactElement }> => ({ Component: (await import('../pages/compose/compose')).Compose });
 const report = async (): Promise<{ Component: () => ReactElement }> => ({ Component: (await import('../pages/report')).ReportPage });
+const profile = async (): Promise<{ Component: () => ReactElement }> => ({ Component: (await import('../pages/profile')).Profile });
 const settings = async (): Promise<{ Component: () => ReactElement }> => ({
   Component: (await import('../pages/settings/settings')).Settings,
 });
@@ -44,6 +45,7 @@ export const routes: RouteObject[] = [
               { path: 'runs', element: <Runs /> },
               // Settings and the builder load on first use: most visits never open them.
               { path: 'settings/:tab?', lazy: settings },
+              { path: 'profile', lazy: profile },
               { path: 'builder', lazy: builder },
               { path: 'compose', lazy: compose },
               { path: 'builder/~/:tab', lazy: builder },

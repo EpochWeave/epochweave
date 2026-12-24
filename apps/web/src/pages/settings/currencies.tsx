@@ -4,6 +4,7 @@ import { useState, type ReactElement } from 'react';
 import { ErrorNote, Loading, Section } from '../../app/ui';
 import { useRead, useWorkspace, useWrite } from '../../app/workspace';
 import { todayIn } from '../../domain/periods';
+import { SettingsPage } from './rows';
 
 interface Rate {
   readonly from: string;
@@ -37,9 +38,13 @@ export function Currencies(): ReactElement {
   const editable = can('manageMetadata');
   const base = settings.locale.baseCurrency;
   return (
-    <div className="flex flex-col gap-10">
+    <SettingsPage
+      crumb="Settings › Workspace"
+      title="Exchange rates"
+      lede={`What other currencies are worth in ${base}, where each rate came from, and rates you type yourself.`}
+    >
       <Section
-        title="Exchange rates"
+        title="Rates today"
         actions={
           editable && list.data?.provider ? (
             <Button
@@ -128,7 +133,7 @@ export function Currencies(): ReactElement {
           }}
         />
       ) : null}
-    </div>
+    </SettingsPage>
   );
 }
 

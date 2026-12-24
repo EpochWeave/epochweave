@@ -1,7 +1,8 @@
-import { FormField, Input, OptionSelect, Switch, useToast } from '@ew/ui/components';
+import { Input, OptionSelect, Switch, useToast } from '@ew/ui/components';
 import type { SettingElement } from '@ew/shared/contracts';
 import { useState, type ReactElement } from 'react';
-import { ErrorNote, Section } from '../../app/ui';
+import { ErrorNote } from '../../app/ui';
+import { SettingRow, SettingsGroup, SettingsPage } from './rows';
 import { useRead, useWorkspace, useWrite } from '../../app/workspace';
 import type { RecordJson } from '../../domain/values';
 
@@ -16,16 +17,18 @@ interface ModuleSettings {
  * Each module's settings (ADR 0025): numbering patterns, defaults and so on. A change is a checked
  * metadata change (it can be rolled back from the history) and stays yours across upgrades.
  */
-export function ModuleSettingsList(): ReactElement | null {
+export function useModuleSettings(): { modules: ModuleSettings[]; error: unknown } {
   const list = useRead<{ version: number; modules: ModuleSettings[] }>('settings.list');
-  if (!list.data || list.data.modules.length === 0) return list.error ? <ErrorNote error={list.error} /> : null;
-  return (
-    <div className="flex flex-col gap-10">
-      {list.data.modules.map((m) => (
-        <OneModule key={m.module} m={m} />
-      ))}
-    </div>
-  );
+  return { modules: list.data?.modules ?? [], error: list.error };
+}
+
+/** Settings > <module>: one module's settings, by group. */
+export function ModuleSettingsPage({ module }: { module: string }): ReactElement | null {
+  const { modules, error } = useModuleSettings();
+  const m = modules.find((x) => x.module === module);
+  if (error) return <ErrorNote error={error} />;
+  if (!m) return null;
+  return <OneModule m={m} />;
 }
 
 function OneModule({ m }: { m: ModuleSettings }): ReactElement {
@@ -45,29 +48,29 @@ function OneModule({ m }: { m: ModuleSettings }): ReactElement {
   };
   const groups = [...new Set(m.settings.map((s) => s.group ?? ''))];
   return (
-    <Section title={`${m.label} settings`}>
-      {m.description !== undefined ? <p className="max-w-prose text-ink-muted">{m.description}</p> : null}
+    <SettingsPage
+      crumb="Settings › Modules"
+      title={m.label}
+      lede={m.description ?? `How ${m.label} works in this workspace. A change is a checked change you can roll back from the history.`}
+    >
       {groups.map((g) => (
-        <div key={g} className="flex flex-col gap-3">
-          {g !== '' ? <h3 className="font-medium">{g}</h3> : null}
-          <div className="grid max-w-2xl gap-4 sm:grid-cols-2">
-            {m.settings
-              .filter((s) => (s.group ?? '') === g)
-              .map((s) => (
-                <SettingControl
-                  key={`${s.id}:${String(s.effective)}`}
-                  s={s}
-                  disabled={off}
-                  onSave={(v) => {
-                    save(s.id, v);
-                  }}
-                />
-              ))}
-          </div>
-        </div>
+        <SettingsGroup key={g} title={g === '' ? 'Settings' : g}>
+          {m.settings
+            .filter((s) => (s.group ?? '') === g)
+            .map((s) => (
+              <SettingControl
+                key={`${s.id}:${String(s.effective)}`}
+                s={s}
+                disabled={off}
+                onSave={(v) => {
+                  save(s.id, v);
+                }}
+              />
+            ))}
+        </SettingsGroup>
       ))}
       {set.error ? <ErrorNote error={set.error} /> : null}
-    </Section>
+    </SettingsPage>
   );
 }
 
@@ -100,7 +103,7 @@ function SettingControl({
       : (s.description ?? (fallback !== undefined && current !== fallback ? `Default: ${fallback}` : undefined));
   if (s.type === 'boolean')
     return (
-      <FormField label={s.label} {...(s.description !== undefined ? { hint: s.description } : {})} layout="inline">
+      <SettingRow label={s.label} description={s.description}>
         {(p) => (
           <Switch
             {...p}
@@ -111,11 +114,11 @@ function SettingControl({
             }}
           />
         )}
-      </FormField>
+      </SettingRow>
     );
   if (s.type === 'select')
     return (
-      <FormField label={s.label} {...(hint !== undefined ? { hint } : {})}>
+      <SettingRow label={s.label} description={hint}>
         {(p) => (
           <OptionSelect
             {...p}
@@ -127,11 +130,11 @@ function SettingControl({
             options={(s.options ?? []).map((o) => ({ value: o.id, label: o.label }))}
           />
         )}
-      </FormField>
+      </SettingRow>
     );
   if (s.type === 'record' && s.target !== undefined) return <RecordSetting s={s} disabled={disabled} onSave={onSave} />;
   return (
-    <FormField label={s.label} {...(hint !== undefined ? { hint } : {})}>
+    <SettingRow label={s.label} description={hint}>
       {(p) => (
         <Input
           {...p}
@@ -150,7 +153,7 @@ function SettingControl({
           }}
         />
       )}
-    </FormField>
+    </SettingRow>
   );
 }
 
@@ -168,7 +171,7 @@ function RecordSetting({
   const records = useRead<{ records: RecordJson[] }>('records.list', { object: target, limit: 200 });
   const titleField = meta.object(target)?.props.titleField;
   return (
-    <FormField label={s.label} {...(s.description !== undefined ? { hint: s.description } : {})}>
+    <SettingRow label={s.label} description={s.description}>
       {(p) => (
         <OptionSelect
           {...p}
@@ -183,6 +186,6 @@ function RecordSetting({
           }))}
         />
       )}
-    </FormField>
+    </SettingRow>
   );
 }

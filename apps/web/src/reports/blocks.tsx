@@ -137,7 +137,7 @@ export function ReportBlockView({
         data-block={block.id}
         style={blockVars(block)}
         className={cn(
-          'flex min-w-0 flex-col gap-2.5 rounded-xl border border-hairline bg-surface px-4 py-3.5 break-inside-avoid',
+          'flex h-full min-w-0 flex-col gap-2.5 rounded-xl border border-hairline bg-surface px-4 py-3.5 break-inside-avoid',
           bare && 'gap-1.5',
         )}
       >
@@ -294,30 +294,35 @@ function Kpi({ block, result, measure }: { block: ReportBlock; result: GroupsRes
   const before = result.total.previous?.[measure.id];
   const points = block.options?.trend === true ? result.rows.map((r) => num(r.values[measure.id])) : [];
   const target = targetOf(block, result);
+  const note =
+    block.options?.compare !== false && before !== undefined && (before === null || num(before) === 0) ? (
+      <span className="text-ink-muted">Nothing in the period compared</span>
+    ) : block.options?.compare !== false && before !== undefined ? (
+      <span>
+        <Delta
+          now={now}
+          before={before}
+          {...(block.options?.lowerIsBetter !== undefined ? { lowerIsBetter: block.options.lowerIsBetter } : {})}
+        />{' '}
+        <span className="text-ink-muted">vs {compactValue(before ?? '0', measure)}</span>
+      </span>
+    ) : target !== undefined ? (
+      <span className="text-ink-muted">
+        {Math.round((num(now) / (target || 1)) * 100)}% of {compactValue(String(target), measure)}
+      </span>
+    ) : null;
+  // Label, value, then a footer at the bottom: in a row of KPIs every value sits on the same line.
   return (
-    <div className="flex flex-col gap-1.5">
+    <div className="flex flex-1 flex-col gap-1">
       {block.title === undefined ? <span className="text-[13px] text-ink-muted">{measure.label}</span> : null}
-      <div className="flex items-end justify-between gap-3">
-        <span className="text-2xl font-semibold tracking-tight tabular-nums" title={formatValue(now, measure)}>
-          {compactValue(now ?? '0', measure)}
-        </span>
-        <Spark points={points} />
-      </div>
-      {block.options?.compare !== false && before !== undefined && (before === null || num(before) === 0) ? (
-        <span className="text-[12.5px] text-ink-muted">Nothing in the period compared</span>
-      ) : block.options?.compare !== false && before !== undefined ? (
-        <span className="text-[12.5px]">
-          <Delta
-            now={now}
-            before={before}
-            {...(block.options?.lowerIsBetter !== undefined ? { lowerIsBetter: block.options.lowerIsBetter } : {})}
-          />{' '}
-          <span className="text-ink-muted">vs {compactValue(before ?? '0', measure)}</span>
-        </span>
-      ) : target !== undefined ? (
-        <span className="text-[12.5px] text-ink-muted">
-          {Math.round((num(now) / (target || 1)) * 100)}% of {compactValue(String(target), measure)}
-        </span>
+      <span className="text-2xl leading-tight font-semibold tracking-tight tabular-nums" title={formatValue(now, measure)}>
+        {compactValue(now ?? '0', measure)}
+      </span>
+      {note !== null || points.length > 1 ? (
+        <div className="mt-auto flex min-h-6 items-end justify-between gap-3 pt-1 text-[12.5px]">
+          {note ?? <span />}
+          <Spark points={points} />
+        </div>
       ) : null}
     </div>
   );

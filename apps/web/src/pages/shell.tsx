@@ -16,7 +16,6 @@ import { Menu as MenuIcon, Search, Shapes, Sparkles, ArrowRight, type LucideIcon
 import { useCallback, useMemo, useState, type ReactElement } from 'react';
 import { Link, NavLink, Navigate, Outlet, useLocation, useNavigate, useParams } from 'react-router';
 import { useSession } from '../app/session';
-import { applyTheme, readTheme, type Theme } from '../app/theme';
 import { ErrorNote, Loading } from '../app/ui';
 import { EditBar } from '../app/edit-bar';
 import { EditModeProvider, useEditMode } from '../app/edit-mode';
@@ -75,19 +74,14 @@ export function WorkspaceShell(): ReactElement {
   );
 }
 
-/** The workspace's tile, opening its menu: settings, the sidebar, the look, signing out. */
+/** Your tile, opening the menu: your profile, finding, the builder, settings, the sidebar, signing out. */
 function WorkspaceMenu({ name, onSignOut, onFind }: { name: string; onSignOut: () => void; onFind: () => void }): ReactElement {
   const { id, can, meta } = useWorkspace();
   const edit = useEditMode();
   const navigate = useNavigate();
-  const [theme, setTheme] = useState<Theme>(readTheme);
   const { api } = useSession();
   const me = useQuery({ queryKey: ['me'], queryFn: () => api.me() });
   const person = me.data?.user.displayName ?? name;
-  const pick = (t: Theme): void => {
-    applyTheme(t);
-    setTheme(t);
-  };
   return (
     <ActionMenu
       label="Workspace menu"
@@ -103,7 +97,8 @@ function WorkspaceMenu({ name, onSignOut, onFind }: { name: string; onSignOut: (
       }
       items={[
         { label: `${person}, ${name}`, disabled: true, onSelect: () => undefined },
-        { label: 'Find (Ctrl K)', separated: true, onSelect: onFind },
+        { label: 'Your profile', separated: true, onSelect: () => void navigate(`/w/${id}/profile`) },
+        { label: 'Find (Ctrl K)', onSelect: onFind },
         ...(can('manageMetadata') ? [{ label: 'Builder', onSelect: () => void navigate(`/w/${id}/builder`) }] : []),
         { label: 'Settings', onSelect: () => void navigate(`/w/${id}/settings`) },
         ...(can('manageViews')
@@ -116,25 +111,6 @@ function WorkspaceMenu({ name, onSignOut, onFind }: { name: string; onSignOut: (
               },
             ]
           : []),
-        {
-          label: `Light${theme === 'light' ? ' ✓' : ''}`,
-          separated: true,
-          onSelect: () => {
-            pick('light');
-          },
-        },
-        {
-          label: `Dark${theme === 'dark' ? ' ✓' : ''}`,
-          onSelect: () => {
-            pick('dark');
-          },
-        },
-        {
-          label: `Same as the device${theme === 'system' ? ' ✓' : ''}`,
-          onSelect: () => {
-            pick('system');
-          },
-        },
         { label: 'Sign out', separated: true, onSelect: onSignOut },
       ]}
     />
