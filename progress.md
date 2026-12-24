@@ -1,7 +1,16 @@
 # Progress
 
-Last updated: 2026-12-24. Branch: `build/settings-currency` (on `build/report-blocks`).
+Last updated: 2026-12-25. Branch: `build/identity` (on main).
 Status of every package, with notes: [work-packages.json](work-packages.json).
+
+## Latest session (2026-12-25): identity security (WP-04)
+
+The owner approved and merged PRs #1 to #7 (WP-07, WP-28, WP-33 and WP-34 reviews approved). Order
+agreed for what is left: WP-04 identity; WP-08 rate limits with WP-06 sandboxes; accounting
+revaluation (WP-33); WP-16 with WP-27 signed packages and the marketplace; WP-31 hardening; WP-28
+dashboards (after hardening, since reports already cover most of it); WP-25 mobile offline last.
+
+WP-04, spec [docs/specs/identity-security.md](docs/specs/identity-security.md), ADR 0027: in progress.
 
 ## Latest session (2026-12-24, night, later): settings, currencies and report colours
 
