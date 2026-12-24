@@ -20,7 +20,8 @@ function titleOf(key) {
  * @param {{key: string, name?: string, description: string, tier?: string, publisher?: string}} o
  */
 function moduleFiles(o) {
-  if (!/^[a-z][a-z0-9-]{1,39}$/.test(o.key)) throw new Error(`Invalid module key "${o.key}": lowercase letters, digits and -, 2 to 40 long.`);
+  if (!/^[a-z][a-z0-9-]{1,39}$/.test(o.key))
+    throw new Error(`Invalid module key "${o.key}": lowercase letters, digits and -, 2 to 40 long.`);
   if (o.key.startsWith('fixture-')) throw new Error('fixture-* keys are for test fixtures; name a product module after what it does.');
   const tier = o.tier ?? 'partner';
   if (!TIERS.includes(tier)) throw new Error(`Unknown tier "${tier}". Use one of ${TIERS.join(', ')}.`);
@@ -41,7 +42,9 @@ function moduleFiles(o) {
         null,
         2,
       ) + '\n',
-    'tsconfig.json': JSON.stringify({ extends: '../../tsconfig.base.json', include: ['src/**/*.ts', 'tests/**/*.ts', 'vitest.config.ts'] }, null, 2) + '\n',
+    'tsconfig.json':
+      JSON.stringify({ extends: '../../tsconfig.base.json', include: ['src/**/*.ts', 'tests/**/*.ts', 'vitest.config.ts'] }, null, 2) +
+      '\n',
     'vitest.config.ts': "import { preset } from '../../tools/vitest.preset.ts';\n\nexport default preset({ environment: 'node' });\n",
     'README.md': `# ${name}\n\n${o.description}\n\nA module package: installed per workspace through the change pipeline (Settings → Modules, or a\nchange set with \`installModule\`). Its rules are data in \`src/module.ts\`. Test it through the install\npath (\`createTestWorkspace\` from \`@ew/sdk/testing\`).\n`,
     'src/module.ts': `import { defineModule, type LayerEntry } from '@ew/sdk';

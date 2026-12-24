@@ -121,9 +121,9 @@ describe('calculated fields', () => {
     expect(gone?.record.values['description']).toBe('Rent');
 
     // A viewer sees nothing to restore and may not restore it.
-    expect((await failure(run('records.restore', { object: `${NS}.invoiceLine`, id: a.id, version: gone?.record.version ?? 0 }, viewer))).code).toBe(
-      'FORBIDDEN',
-    );
+    expect(
+      (await failure(run('records.restore', { object: `${NS}.invoiceLine`, id: a.id, version: gone?.record.version ?? 0 }, viewer))).code,
+    ).toBe('FORBIDDEN');
     await run('records.restore', { object: `${NS}.invoiceLine`, id: a.id, version: gone?.record.version ?? 0 });
     expect((await get('invoice', inv.id)).values).toMatchObject({ total: kes('1250'), lineCount: '2' });
   });
