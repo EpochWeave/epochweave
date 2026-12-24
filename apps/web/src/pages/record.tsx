@@ -1,24 +1,27 @@
-import { ActionMenu, Button, OptionSelect, SimpleDialog, StatusBadge, StatusThread, type ThreadState, useToast } from '@ew/ui/components';
+import {
+  ActionMenu,
+  Button,
+  OptionSelect,
+  SimpleDialog,
+  StatusBadge,
+  Tabs,
+  TabsContent,
+  TabsList,
+  TabsTrigger,
+  type ThreadState,
+  useToast,
+} from '@ew/ui/components';
 import { MoreHorizontal, Table2 } from 'lucide-react';
 import { useState, type ReactElement } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
-import { describeError } from '../api/client';
 import { ErrorNote, Loading, PageHeader, Section } from '../app/ui';
 import { useRead, useWorkspace, useWrite } from '../app/workspace';
 import { flowStates, type FlowInfo } from '../domain/metadata';
-import { asText, displayValue, type RecordJson } from '../domain/values';
+import { displayValue, type RecordJson } from '../domain/values';
 import { RecordFields, useRecordForm } from './record-form';
 import { recordTitle, useRelationTitles } from './records';
-
-interface TransitionOption {
-  readonly field: string;
-  readonly event: string;
-  readonly label?: string;
-  readonly from: string | null;
-  readonly to: string;
-  readonly allowed: boolean;
-  readonly reasons: readonly string[];
-}
+import { LinkedRecords, linkingFields } from './record-linked';
+import { StagePath } from '../views/stage-path';
 
 interface HistoryEntry {
   readonly at: string;
@@ -56,35 +59,19 @@ export function RecordPage(): ReactElement {
 }
 
 function RecordView({ record }: { record: RecordJson }): ReactElement {
-  const { id: ws, meta, settings } = useWorkspace();
+  const { id: ws, meta } = useWorkspace();
   const navigate = useNavigate();
   const toast = useToast();
   const o = meta.object(record.object);
-  const fields = meta.formFields(record.object);
-  const form = useRecordForm(fields, record.values);
-  const update = useWrite<{ object: string; id: string; version: number; values: Record<string, unknown> }, RecordJson>('records.update');
   const remove = useWrite<{ object: string; id: string; version: number }>('records.delete');
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [sharing, setSharing] = useState(false);
-  const flows = meta.flows(record.object);
   const label = o?.props.labelSingular ?? 'Record';
   // Workflows run by hand on this kind of record.
   const runnable = meta
     .workflows()
     .filter((w) => w.props.enabled !== false && w.props.trigger.type === 'manual' && w.props.trigger.object === record.object);
   const startRun = useWrite<{ workflow: string; recordId: string }, { runId: string }>('workflows.start');
-  const save = (): void => {
-    const values = form.collect();
-    if (!values || Object.keys(values).length === 0) return;
-    update.mutate(
-      { object: record.object, id: record.id, version: record.version, values },
-      {
-        onSuccess: () => {
-          toast({ tone: 'settled', message: 'Changes saved' });
-        },
-      },
-    );
-  };
   return (
     <>
       <PageHeader
@@ -139,49 +126,7 @@ function RecordView({ record }: { record: RecordJson }): ReactElement {
           />
         }
       />
-      {/* Fields, then status and history on small screens; status and history beside them on wide ones. */}
-      <div className="grid flex-1 lg:grid-cols-[minmax(0,1fr)_22rem]">
-        <form
-          className="relative flex min-w-0 flex-col"
-          onSubmit={(e) => {
-            e.preventDefault();
-            save();
-          }}
-        >
-          <div className="mx-auto flex w-full max-w-3xl flex-col gap-6 px-6 py-8">
-            <div>
-              <h2 className="text-xl font-semibold tracking-tight text-ink">{recordTitle(meta, record)}</h2>
-              <p className="mt-1 text-sm text-ink-muted">
-                {label}
-                {record.updatedAt !== ''
-                  ? ` · updated ${new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeZone: settings.timeZone }).format(new Date(record.updatedAt))}`
-                  : ''}
-              </p>
-            </div>
-            <section aria-label="Details" className="rounded-sheet border border-rule bg-surface p-5">
-              <RecordFields fields={fields} form={form} properties />
-            </section>
-            {update.error ? <ErrorNote error={update.error} /> : null}
-          </div>
-          {form.dirty ? (
-            <div className="sticky bottom-0 mt-auto flex items-center justify-end gap-2 border-t border-rule bg-paper/90 px-6 py-3 backdrop-blur">
-              <span className="mr-auto text-sm text-ink-muted">Unsaved changes</span>
-              <Button type="button" variant="ghost" onClick={form.reset}>
-                Discard
-              </Button>
-              <Button type="submit" disabled={update.isPending}>
-                {update.isPending ? 'Saving' : 'Save changes'}
-              </Button>
-            </div>
-          ) : null}
-        </form>
-        <aside className="flex flex-col gap-8 border-t border-rule px-5 py-6 lg:border-t-0 lg:border-l">
-          {flows.map((f) => (
-            <FlowPanel key={f.id} flow={f} record={record} />
-          ))}
-          <History record={record} timeZone={settings.timeZone} />
-        </aside>
-      </div>
+      <RecordBody record={record} />
       <SimpleDialog
         open={confirmDelete}
         onOpenChange={setConfirmDelete}
@@ -235,41 +180,100 @@ function RecordView({ record }: { record: RecordJson }): ReactElement {
   );
 }
 
-function FlowPanel({ flow, record }: { flow: FlowInfo; record: RecordJson }): ReactElement {
-  const options = useRead<TransitionOption[]>('records.transitions', { object: record.object, id: record.id });
-  const move = useWrite<{ object: string; id: string; version: number; event: string; field: string }, RecordJson>('records.transition');
+/**
+ * A record as a document: its name and where it stands, its stage path, then its details, the
+ * records that link to it and its history in tabs. The list's side panel shows the same, compact.
+ */
+export function RecordBody({ record, compact }: { record: RecordJson; compact?: boolean }): ReactElement {
+  const { meta, settings } = useWorkspace();
   const toast = useToast();
-  const field = flow.props.field;
-  const states = flowOrder(flow);
-  const current = record.values[field];
-  const moves = (options.data ?? [])
-    .filter((m) => m.field === field)
-    .map((m) => ({ event: m.event, label: m.label, to: m.to, allowed: m.allowed, reasons: m.reasons }));
+  const o = meta.object(record.object);
+  const fields = meta.formFields(record.object);
+  const form = useRecordForm(fields, record.values);
+  const update = useWrite<{ object: string; id: string; version: number; values: Record<string, unknown> }, RecordJson>('records.update');
+  const flows = meta.flows(record.object);
+  const linking = linkingFields(meta, record.object);
+  const title = recordTitle(meta, record);
+  const save = (): void => {
+    const values = form.collect();
+    if (!values || Object.keys(values).length === 0) return;
+    update.mutate(
+      { object: record.object, id: record.id, version: record.version, values },
+      {
+        onSuccess: () => {
+          toast({ tone: 'settled', message: 'Changes saved' });
+        },
+      },
+    );
+  };
+  const when = (at: string): string =>
+    new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeZone: settings.timeZone }).format(new Date(at));
   return (
-    <Section title={flow.props.name}>
-      {options.error ? <ErrorNote error={options.error} /> : null}
-      <StatusThread
-        label={flow.props.name}
-        states={states}
-        current={typeof current === 'string' ? current : null}
-        moves={moves}
-        busy={move.isPending || options.isLoading}
-        onMove={(event) => {
-          move.mutate(
-            { object: record.object, id: record.id, version: record.version, event, field },
-            {
-              onSuccess: (r) => {
-                const to = states.find((s) => s.key === r.values[field])?.label ?? asText(r.values[field]);
-                toast({ tone: 'settled', message: `Moved to ${to}` });
-              },
-              onError: (e) => {
-                toast({ tone: 'refused', message: describeError(e) });
-              },
-            },
-          );
-        }}
-      />
-    </Section>
+    <form
+      className="relative flex min-h-0 flex-1 flex-col"
+      onSubmit={(e) => {
+        e.preventDefault();
+        save();
+      }}
+    >
+      <div className={compact === true ? 'flex flex-col gap-5 px-5 py-5' : 'mx-auto flex w-full max-w-4xl flex-col gap-6 px-8 py-8'}>
+        <div className="flex items-center gap-4">
+          <span
+            aria-hidden
+            className={`grid shrink-0 place-items-center rounded-xl bg-thread-soft font-semibold text-thread ${compact === true ? 'size-10 text-base' : 'size-12 text-lg'}`}
+          >
+            {(title.trim()[0] ?? '?').toUpperCase()}
+          </span>
+          <div className="min-w-0">
+            <h2 className={`truncate font-semibold tracking-tight text-ink ${compact === true ? 'text-lg' : 'text-2xl'}`}>{title}</h2>
+            <p className="truncate text-sm text-ink-muted">
+              {o?.props.labelSingular}
+              {record.createdAt !== '' ? ` · added ${when(record.createdAt)}` : ''}
+              {record.updatedAt !== '' && record.updatedAt !== record.createdAt ? ` · changed ${when(record.updatedAt)}` : ''}
+            </p>
+          </div>
+        </div>
+        {flows.map((f) => (
+          <StagePath key={f.id} flow={f} record={record} {...(compact === true ? { compact: true } : {})} />
+        ))}
+        <Tabs defaultValue="details">
+          <TabsList variant="line" aria-label="Record">
+            <TabsTrigger value="details">Details</TabsTrigger>
+            {linking.length > 0 ? <TabsTrigger value="linked">Linked records</TabsTrigger> : null}
+            <TabsTrigger value="history">History</TabsTrigger>
+          </TabsList>
+          <TabsContent value="details" className="pt-4">
+            <section aria-label="Details" className="rounded-xl border border-rule bg-surface p-5">
+              <RecordFields fields={fields} form={form} properties />
+            </section>
+            {update.error ? (
+              <div className="pt-3">
+                <ErrorNote error={update.error} />
+              </div>
+            ) : null}
+          </TabsContent>
+          {linking.length > 0 ? (
+            <TabsContent value="linked" className="pt-4">
+              <LinkedRecords record={record} />
+            </TabsContent>
+          ) : null}
+          <TabsContent value="history" className="pt-4">
+            <History record={record} timeZone={settings.timeZone} />
+          </TabsContent>
+        </Tabs>
+      </div>
+      {form.dirty ? (
+        <div className="sticky bottom-0 mt-auto flex items-center justify-end gap-2 border-t border-rule bg-paper/90 px-6 py-3 backdrop-blur">
+          <span className="mr-auto text-sm text-ink-muted">Unsaved changes</span>
+          <Button type="button" variant="ghost" onClick={form.reset}>
+            Discard
+          </Button>
+          <Button type="submit" disabled={update.isPending}>
+            {update.isPending ? 'Saving' : 'Save changes'}
+          </Button>
+        </div>
+      ) : null}
+    </form>
   );
 }
 

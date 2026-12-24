@@ -102,6 +102,14 @@ CI runs a Postgres service for the integration tests.
   the scenario runner from its records; the pipeline checks the nested input. Prompt 2026-12-24.3;
   the editor offers two-link fields. The API test refuses a lease whose renter's guarantor is
   blacklisted.
+- New arrangement (2026-12-24): lists open a record in a side panel beside them (change it
+  without losing your place, "Open page" for more; the URL keeps it); record pages lead with the
+  record's name and a stage path across the page (passed stages ticked, moves beside it, blocked
+  moves say why), then tabs for details, linked records (every record of another object that links
+  here) and history; home greets you and shows records with counts, what waits on you and recent
+  runs; the sidebar has a workspace menu (settings, light, dark or device theme, sign out), a quick
+  create button, record counts and an inbox badge; settings use a side menu; tables show choices
+  as pills and linked records as chips; list titles show their count.
 - New design (2026-12-24): components reinstalled by the shadcn CLI in the Nova style (bordered,
   transparent inputs that sit on the page, 32 px controls, 8 px radius); a new palette (neutral
   surfaces, ink primary buttons, one cobalt accent for focus, selection and flows); 14 px type on

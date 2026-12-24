@@ -27,3 +27,28 @@ export function OptionMark({ color, className }: { color: string | undefined; cl
     />
   );
 }
+
+/** A choice shown as a soft pill with its mark. */
+export function OptionPill({ color, children }: { color: string | undefined; children: string }): ReactElement {
+  return (
+    <span className="inline-flex max-w-full items-center gap-1.5 rounded-md border border-rule bg-sunken/70 px-1.5 py-0.5 text-xs font-medium text-ink">
+      <OptionMark color={color} />
+      <span className="truncate">{children}</span>
+    </span>
+  );
+}
+
+/** A linked record shown as a chip: its initial and name. */
+export function LinkChip({ children }: { children: string }): ReactElement {
+  return (
+    <span className="inline-flex max-w-full items-center gap-1.5 text-ink">
+      <span
+        aria-hidden
+        className="grid size-5 shrink-0 place-items-center rounded-full bg-thread-soft text-[10px] font-semibold text-thread"
+      >
+        {(children.trim()[0] ?? '?').toUpperCase()}
+      </span>
+      <span className="truncate">{children}</span>
+    </span>
+  );
+}

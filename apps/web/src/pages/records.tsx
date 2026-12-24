@@ -1,8 +1,8 @@
 import { Button, SimpleDialog, useToast } from '@ew/ui/components';
 import { useInfiniteQuery, useQueries } from '@tanstack/react-query';
-import { Plus, Table2 } from 'lucide-react';
+import { Maximize2, Plus, Table2, X } from 'lucide-react';
 import { useState, type ReactElement } from 'react';
-import { useNavigate, useParams, useSearchParams } from 'react-router';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { describeError } from '../api/client';
 import { useSession } from '../app/session';
 import { ErrorNote, PageHeader } from '../app/ui';
@@ -15,6 +15,7 @@ import { useViews } from '../views/use-views';
 import { ViewBar } from '../views/view-bar';
 import { prefillFromFilters, toApiFilter } from '../views/view-model';
 import { RecordFields, useRecordForm } from './record-form';
+import { RecordBody } from './record';
 
 interface Page {
   readonly records: RecordJson[];
@@ -69,6 +70,13 @@ function ObjectRecords({ object }: { object: string }): ReactElement {
   const views = useViews(object);
   const [search, setSearch] = useState('');
   const [prefill, setPrefill] = useState<Record<string, unknown>>();
+  const peek = params.get('peek') ?? undefined;
+  const setPeek = (id: string | undefined): void => {
+    const next = new URLSearchParams(params);
+    if (id === undefined) next.delete('peek');
+    else next.set('peek', id);
+    setParams(next, { replace: true });
+  };
   const o = meta.object(object);
   const s = views.state;
   const typeOf = (k: string) => meta.field(object, k)?.props.type;
@@ -115,7 +123,12 @@ function ObjectRecords({ object }: { object: string }): ReactElement {
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <PageHeader
-        title={o?.props.labelPlural}
+        title={
+          <>
+            {o?.props.labelPlural}
+            {count.data !== undefined ? <span className="ew-figures ml-2 font-normal text-ink-faint">{count.data.total}</span> : null}
+          </>
+        }
         icon={Table2}
         description={o?.props.description}
         actions={
@@ -142,39 +155,86 @@ function ObjectRecords({ object }: { object: string }): ReactElement {
           <ErrorNote error={list.error} />
         </div>
       ) : null}
-      {s.kind === 'kanban' ? (
-        <Kanban
-          object={object}
-          state={s}
-          filters={filters}
-          search={search}
-          relationTitle={titles}
-          onNew={canCreate ? openNew : undefined}
-        />
-      ) : (
-        <DataGrid
-          object={object}
-          state={s}
-          onStateChange={views.setState}
-          rows={rows}
-          total={count.data?.total}
-          loading={list.isLoading || list.isFetchingNextPage}
-          hasMore={list.hasNextPage}
-          onLoadMore={() => void list.fetchNextPage()}
-          onNew={
-            canCreate
-              ? () => {
-                  openNew();
-                }
-              : undefined
-          }
-          relationTitle={titles}
-        />
-      )}
+      <div className="flex min-h-0 flex-1">
+        <div className="flex min-w-0 flex-1 flex-col">
+          {s.kind === 'kanban' ? (
+            <Kanban
+              object={object}
+              state={s}
+              filters={filters}
+              search={search}
+              relationTitle={titles}
+              onNew={canCreate ? openNew : undefined}
+            />
+          ) : (
+            <DataGrid
+              object={object}
+              state={s}
+              onStateChange={views.setState}
+              rows={rows}
+              total={count.data?.total}
+              loading={list.isLoading || list.isFetchingNextPage}
+              hasMore={list.hasNextPage}
+              onLoadMore={() => void list.fetchNextPage()}
+              onNew={
+                canCreate
+                  ? () => {
+                      openNew();
+                    }
+                  : undefined
+              }
+              relationTitle={titles}
+              onOpen={setPeek}
+              openId={peek}
+            />
+          )}
+        </div>
+        {peek !== undefined ? (
+          <RecordPeek
+            key={peek}
+            object={object}
+            id={peek}
+            onClose={() => {
+              setPeek(undefined);
+            }}
+          />
+        ) : null}
+      </div>
       {canCreate && creating ? (
         <CreateRecord object={object} initial={prefill ?? prefillFromFilters(s.filters, (k) => meta.field(object, k))} onClose={closeNew} />
       ) : null}
     </div>
+  );
+}
+
+/** A record beside the list: change it without losing your place; open its page for more. */
+function RecordPeek({ object, id, onClose }: { object: string; id: string; onClose: () => void }): ReactElement {
+  const { id: ws } = useWorkspace();
+  const record = useRead<RecordJson>('records.get', { object, id });
+  return (
+    <aside
+      aria-label="Record"
+      className="flex w-[min(30rem,46%)] shrink-0 flex-col overflow-y-auto border-l border-rule bg-paper shadow-[-12px_0_32px_-24px_rgb(16_17_20/0.25)]"
+    >
+      <div className="sticky top-0 z-10 flex items-center justify-end gap-1 border-b border-rule bg-paper/95 px-3 py-2 backdrop-blur">
+        <Button asChild variant="ghost" size="sm">
+          <Link to={`/w/${ws}/o/${object}/${id}`}>
+            <Maximize2 aria-hidden />
+            Open page
+          </Link>
+        </Button>
+        <Button variant="ghost" size="icon-sm" aria-label="Close" onClick={onClose}>
+          <X aria-hidden />
+        </Button>
+      </div>
+      {record.error ? (
+        <div className="p-5">
+          <ErrorNote error={record.error} />
+        </div>
+      ) : record.data ? (
+        <RecordBody key={`${record.data.id}:${String(record.data.version)}`} record={record.data} compact />
+      ) : null}
+    </aside>
   );
 }
 

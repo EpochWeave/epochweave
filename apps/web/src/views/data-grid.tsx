@@ -31,7 +31,7 @@ import type { FieldInfo } from '../domain/metadata';
 import { displayValue, fromDraft, toDraft, type Draft, type RecordJson } from '../domain/values';
 import { FieldInput } from '../pages/field-input';
 import type { ViewColumn, ViewState } from './view-model';
-import { OptionMark } from './option-mark';
+import { LinkChip, OptionMark, OptionPill } from './option-mark';
 
 const DEFAULT_WIDTH = 180;
 const NUMERIC = new Set(['integer', 'decimal', 'money']);
@@ -364,6 +364,10 @@ export interface DataGridProps {
   readonly onLoadMore: () => void;
   readonly onNew?: (() => void) | undefined;
   readonly relationTitle: (id: string) => string | undefined;
+  /** Opening a record: the list's side panel. Without it the record's page opens. */
+  readonly onOpen?: ((id: string) => void) | undefined;
+  /** The record open in the side panel, marked in its row. */
+  readonly openId?: string | undefined;
 }
 
 /** Records as an editable grid: arrow keys move, Enter or typing edits, Escape cancels. */
@@ -378,6 +382,8 @@ export function DataGrid({
   onLoadMore,
   onNew,
   relationTitle,
+  onOpen,
+  openId,
 }: DataGridProps): ReactElement {
   const { id: ws, meta, settings, can } = useWorkspace();
   const navigate = useNavigate();
@@ -611,7 +617,10 @@ export function DataGrid({
                       <tr
                         key={r.id}
                         aria-selected={selected.has(r.id)}
-                        className={cn('h-10 transition-colors hover:bg-sunken/70', selected.has(r.id) && 'bg-thread-soft/60')}
+                        className={cn(
+                          'h-10 transition-colors hover:bg-sunken/70',
+                          (selected.has(r.id) || r.id === openId) && 'bg-thread-soft/60',
+                        )}
                       >
                         <td className="border-b pl-5">
                           <Checkbox
@@ -668,13 +677,29 @@ export function DataGrid({
                                   className="max-w-full truncate font-medium hover:underline"
                                   onClick={(e) => {
                                     e.stopPropagation();
-                                    void navigate(`/w/${ws}/o/${object}/${r.id}`);
+                                    if (onOpen) onOpen(r.id);
+                                    else void navigate(`/w/${ws}/o/${object}/${r.id}`);
                                   }}
                                 >
                                   {text || 'Untitled'}
                                 </button>
                               ) : f.props.type === 'status' ? (
                                 <StatusCell record={r} field={f} text={text} />
+                              ) : f.props.type === 'select' && text !== '' ? (
+                                <OptionPill color={f.props.options?.find((o) => o.id === r.values[f.props.key])?.color}>{text}</OptionPill>
+                              ) : f.props.type === 'multiSelect' && Array.isArray(r.values[f.props.key]) ? (
+                                <span className="flex gap-1 overflow-hidden">
+                                  {(r.values[f.props.key] as string[]).map((v) => {
+                                    const o = f.props.options?.find((x) => x.id === v);
+                                    return (
+                                      <OptionPill key={v} color={o?.color}>
+                                        {o?.label ?? v}
+                                      </OptionPill>
+                                    );
+                                  })}
+                                </span>
+                              ) : f.props.type === 'relation' && text !== '' ? (
+                                <LinkChip>{text}</LinkChip>
                               ) : (
                                 text
                               )}
