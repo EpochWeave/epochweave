@@ -43,6 +43,8 @@ research and its sources: [docs/specs/accounting.md](docs/specs/accounting.md).
 - **Reports and grouped totals** (ADR 0022): new queries over joins, with the reader's scope applied.
 - **Receivables and payables** (ADR 0023): posting workflows for invoices, bills and payments;
   `records.recalculate` on locked records; parts that stay open when their parent locks.
+- **Import and bank** (phase C): `records.import` writes many records in one transaction; the
+  bank matching and posting workflows; fields editable on a locked parent's lines.
 
 6. **Reports** (ADR 0022): a generic report component (sections, lines per account, signed totals,
    current and previous period columns) calculated live from grouped totals over a one-level join,
@@ -69,7 +71,21 @@ research and its sources: [docs/specs/accounting.md](docs/specs/accounting.md).
    only. Proved by 17 acceptance tests (exact entries, balances, aging buckets, receivables equal
    to the ledger) and the Chrome walkthrough (issue, pay, age).
 
-Still to come in Accounting: bank reconciliation with CSV import, year-end close.
+8. **Bank reconciliation and CSV import** (phase C): bank statements with opening and closing
+   balances and imported lines; Match by amount links each open statement line to the one unmatched
+   posted ledger line on that bank account with the same signed amount and a date within the
+   statement; a line with no match can be posted to an account chosen on it (bank charges,
+   interest), which writes and links its own entry; Mark reconciled is allowed only when every line
+   is matched and the opening balance plus the lines equals the closing balance, and then locks the
+   statement while its lines' matches stay editable. Platform blocks: `records.import` (rows of text
+   converted by the field types, every row checked first, then all saved in one transaction or
+   none), a `fail` workflow step with a readable message, model aggregates that test empty fields,
+   and an Import from CSV drawer on lists and on documents' lines (columns matched by heading, day-
+   or month-first dates, rows checked before import). Proved by 21 acceptance tests and the Chrome
+   walkthrough (statement imported from a CSV file, matched, charge posted, reconciled with a
+   difference of KES 0.00).
+
+Still to come in Accounting: year-end close, opening balances, revaluation, dimensions (phase D).
 
 ## Earlier session (2026-12-24, evening): restoring deleted records and keyset paging (WP-07)
 

@@ -158,7 +158,16 @@ due, 1–30, 31–60, 61–90, over 90, on balances as they are now.
 
 ## 5. Later phases
 
-- **C. Bank**: CSV import, statements and lines, match suggestions, reconciliation guard.
+- **C. Bank** (done): a statement (bank account, period, opening and closing balance) with lines
+  imported from CSV through `records.import` (every row converted and checked, then all saved or
+  none). Match by amount links each open line to the single unmatched posted ledger line on the
+  bank account with the same signed amount dated inside the statement; an ambiguous or missing
+  match is left for a person. An unmatched line can name an account and be posted, which writes a
+  balanced entry (bank against that account) and links it. Reconcile requires no open lines and
+  opening plus lines equal to closing; a reconciled statement locks, while each line's match stays
+  editable (`editableWhenLocked`). Acceptance: import refuses a file with one bad row and saves
+  nothing; matching links only exact single candidates; posting an unmatched line balances; the
+  reconcile guard names what is missing; a ledger line can be matched to one statement line only.
 - **D. Close**: year-end closing entry to retained earnings, opening balances, revaluation of
   foreign balances, dimensions.
 
