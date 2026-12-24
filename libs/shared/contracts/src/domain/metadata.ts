@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { hexColorSchema, PALETTE_PRESETS, settingNameSchema, settingsPropsSchema, type SettingsProps } from './settings';
 
 /**
  * The metadata model. Every customizable part of a workspace is a *component* with a stable id.
@@ -55,6 +56,8 @@ export const sequenceSchema = z.object({
     .refine((p) => (p.match(/\{#{1,10}\}/g) ?? []).length === 1, 'The pattern needs exactly one number, written {#} to {##########}'),
   on: z.string().regex(/^(create|[a-zA-Z][a-zA-Z0-9_]{0,59})$/),
   date: identSchema.optional(),
+  /** A pattern setting that replaces `pattern` when the workspace sets it ("accounting.invoiceNumbering"). */
+  patternSetting: settingNameSchema.optional(),
 });
 export type SequenceSpec = z.infer<typeof sequenceSchema>;
 
@@ -72,6 +75,12 @@ export const fieldPropsSchema = z.object({
   target: objectKeySchema.optional(),
   /** money: fixed currency, or omitted for per-record currency. */
   currency: z.string().length(3).optional(),
+  /**
+   * money: keep the amount in the workspace's base currency too (ADR 0026). The platform adds
+   * `<key>Rate` (editable) and `<key>Base` (calculated) and fills them at the rate of `date`
+   * (a date or date-time field of the object), or of the day the record was created.
+   */
+  convert: z.object({ date: identSchema.optional() }).strict().optional(),
   /** decimal: digits after the point. */
   scale: z.number().int().min(0).max(12).optional(),
   maxLength: z.number().int().min(1).max(100_000).optional(),
@@ -358,6 +367,31 @@ export const modelPropsSchema = z.object({
    * time zone, by input name: { startDay: "start" }. A date-time is then compared with dates by day.
    */
   days: z.record(z.string().regex(/^[a-z][a-zA-Z0-9]{0,62}$/), z.string().regex(/^[a-z][a-zA-Z0-9]{0,62}$/)).optional(),
+  /**
+   * Inputs holding a setting, by input name: { baseCurrency: "workspace.baseCurrency",
+   * pattern: "accounting.invoiceNumbering" }. The platform fills them when the model runs.
+   */
+  settings: z.record(z.string().regex(/^[a-z][a-zA-Z0-9]{0,62}$/), settingNameSchema).optional(),
+  /**
+   * Inputs holding the exchange rate from the currency of a money field to the base currency, on
+   * the day of a date field (or today): { marketRate: { amount: "debitAmount", date: "date" } }.
+   * 1 when the currencies match; empty when the amount is empty or no rate is known.
+   */
+  rates: z
+    .record(
+      z.string().regex(/^[a-z][a-zA-Z0-9]{0,62}$/),
+      z.object({
+        amount: z
+          .array(z.string().regex(/^[a-z][a-zA-Z0-9]{0,62}$/))
+          .min(1)
+          .max(4),
+        date: z
+          .string()
+          .regex(/^[a-z][a-zA-Z0-9]{0,62}(\.[a-z][a-zA-Z0-9]{0,62})?$/)
+          .optional(),
+      }),
+    )
+    .optional(),
   enabled: z.boolean().optional(),
 });
 export type ModelProps = z.infer<typeof modelPropsSchema>;
@@ -978,6 +1012,11 @@ export const reportBlockSchema = z.object({
   hidden: z.boolean().optional(),
   /** Measures or formulas of the dataset it shows (default: the first). */
   measures: z.array(identSchema).max(6).optional(),
+  /**
+   * Its own colours, replacing the report's: series in order, or the low and high (and middle) of a
+   * heatmap or calendar.
+   */
+  colors: z.array(hexColorSchema).min(1).max(8).optional(),
   options: z
     .object({
       /** kpi: a sparkline over the dataset's first date dimension. */
@@ -1039,6 +1078,14 @@ export const reportPropsSchema = z.object({
   description: z.string().max(2000).optional(),
   icon: z.string().max(40).optional(),
   period: z.enum(['range', 'asOf', 'none']),
+  /** The report's colours, replacing the workspace's palette (spec settings-and-currency section 6). */
+  palette: z
+    .object({
+      preset: z.enum(PALETTE_PRESETS).optional(),
+      series: z.array(hexColorSchema).min(1).max(8).optional(),
+      sequential: z.tuple([hexColorSchema, hexColorSchema]).optional(),
+    })
+    .optional(),
   defaultPeriod: z.enum([...REPORT_RANGE_PRESETS, ...REPORT_AS_OF_PRESETS]).optional(),
   /** What the page opens comparing with; people can change it. */
   compare: z.enum(['none', 'previous', 'lastYear']).optional(),
@@ -1058,6 +1105,7 @@ export const COMPONENT_TYPES = [
   'navigation',
   'screen',
   'report',
+  'settings',
 ] as const;
 export const componentTypeSchema = z.enum(COMPONENT_TYPES);
 export type ComponentType = z.infer<typeof componentTypeSchema>;
@@ -1073,6 +1121,7 @@ export const PROPS_SCHEMA_BY_TYPE = {
   navigation: navigationPropsSchema,
   screen: screenPropsSchema,
   report: reportPropsSchema,
+  settings: settingsPropsSchema,
 } as const;
 
 export interface PropsByType {
@@ -1086,12 +1135,13 @@ export interface PropsByType {
   navigation: NavigationProps;
   screen: ScreenProps;
   report: ReportProps;
+  settings: SettingsProps;
 }
 
 /** Component id conventions: "object:ledger.journalEntry", "field:ledger.journalEntry.memo", "view:...". */
 export const componentIdSchema = z
   .string()
-  .regex(/^(object|field|view|model|flow|workflow|layout|navigation|screen|report):[a-zA-Z0-9._-]{3,160}$/);
+  .regex(/^(object|field|view|model|flow|workflow|layout|navigation|screen|report|settings):[a-zA-Z0-9._-]{3,160}$/);
 
 /** A full definition, contributed by the layer that introduces the component. */
 export const componentDefinitionSchema = z.object({

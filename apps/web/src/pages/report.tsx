@@ -9,10 +9,12 @@ import {
   Input,
   OptionSelect,
   cn,
+  formatDate,
 } from '@ew/ui/components';
 import { ChevronDown, Download, Ellipsis, GripVertical, Link2, Pencil, Printer } from 'lucide-react';
 import { useMemo, useState, type ReactElement } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router';
+import { paletteCss, useStyle } from '../app/appearance';
 import { useEditMode } from '../app/edit-mode';
 import { ErrorNote, Loading } from '../app/ui';
 import { useRead, useWorkspace } from '../app/workspace';
@@ -20,6 +22,7 @@ import { AS_OF_PRESETS, RANGE_PRESETS, asOfFor, rangeFor, todayIn } from '../dom
 import { ReportBlockView } from '../reports/blocks';
 import { ReportEditPanel, blockEdits } from '../reports/editor';
 import { downloadCsv, downloadWorkbook } from '../reports/export';
+import { resolvePalette } from '../reports/palette';
 import { defaultWidth, type ReportResult } from '../reports/result';
 import { RenameText } from './record/edit';
 import { NotFound } from './not-found';
@@ -39,13 +42,25 @@ const COMPARE = [
 ] as const;
 type Compare = (typeof COMPARE)[number]['value'];
 
-const describe = (p: { from?: string; to: string }): string => (p.from !== undefined ? `${p.from} to ${p.to}` : `as of ${p.to}`);
+const describe = (p: { from?: string; to: string }): string =>
+  p.from !== undefined ? `${formatDate(p.from)} to ${formatDate(p.to)}` : `as of ${formatDate(p.to)}`;
 
 /**
  * A report, calculated when opened: its blocks for the period and comparison chosen (kept in the
  * address, so a report is shared as it is). Edit changes its blocks in place; Download and Print
  * take it away.
  */
+/** A report's own colours, replacing the workspace's inside its grid. */
+function ReportPalette({ palette }: { palette: NonNullable<ReportProps['palette']> }): null {
+  const { settings } = useWorkspace();
+  const { accent, palette: workspace } = settings.branding;
+  useStyle(
+    'ew-report-palette',
+    paletteCss('[data-report-palette="on"]', resolvePalette(palette, accent, resolvePalette(workspace, accent))),
+  );
+  return null;
+}
+
 export function ReportPage(): ReactElement {
   const { report = '' } = useParams();
   const { id: ws, meta, settings, access } = useWorkspace();
@@ -284,10 +299,14 @@ export function ReportPage(): ReactElement {
         <div className="min-h-0 flex-1 overflow-auto px-6 pt-5 pb-8 md:px-8 print:overflow-visible print:px-0">
           {!valid ? <ErrorNote error={new Error('The period must end on or after its first day')} /> : null}
           {result.error ? <ErrorNote error={result.error} /> : null}
+          {props?.palette ? <ReportPalette palette={props.palette} /> : null}
           {result.isLoading && !result.data ? (
             <Loading />
           ) : (
-            <div className={cn('grid grid-cols-12 gap-4', editing && 'gap-[22px]', result.isFetching && 'opacity-80')}>
+            <div
+              data-report-palette={props?.palette ? 'on' : undefined}
+              className={cn('grid grid-cols-12 gap-4', editing && 'gap-[22px]', result.isFetching && 'opacity-80')}
+            >
               {blocks.map((b) => (
                 <div
                   key={b.id}

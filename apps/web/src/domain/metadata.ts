@@ -140,8 +140,15 @@ export class WorkspaceMeta {
       }));
       return { ...c, props: { ...c.props, options } };
     });
-    this.byId = new Map(withStates.map((c) => [c.id, c]));
-    this.components = withStates;
+    // The base amount of a converted money field is the platform's to calculate (ADR 0026).
+    const converted = new Set(
+      withStates
+        .filter((c) => c.type === 'field' && c.props['type'] === 'money' && c.props['convert'] !== undefined)
+        .map((c) => `field:${String(c.props['object'])}.${String(c.props['key'])}Base`),
+    );
+    const final = withStates.map((c) => (converted.has(c.id) ? { ...c, props: { ...c.props, readOnly: true } } : c));
+    this.byId = new Map(final.map((c) => [c.id, c]));
+    this.components = final;
   }
 
   private readonly components: readonly Component[];

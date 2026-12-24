@@ -326,7 +326,7 @@ export const close: Entry[] = [
                           description: f('item.description'),
                           debitAmount: f('item.creditAmount'),
                           creditAmount: f('item.debitAmount'),
-                          rate: f('item.rate'),
+                          rate: f('item.appliedRate'),
                         },
                       },
                     ],

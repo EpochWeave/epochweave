@@ -1,9 +1,63 @@
 # Progress
 
-Last updated: 2026-12-24. Branch: `build/report-blocks` (on `build/accounting`).
+Last updated: 2026-12-24. Branch: `build/settings-currency` (on `build/report-blocks`).
 Status of every package, with notes: [work-packages.json](work-packages.json).
 
-## Latest session (2026-12-24, late night): reports built from blocks
+## Latest session (2026-12-24, night, later): settings, currencies and report colours
+
+Owner request: settings for every workspace and module (business details, currency, time zone,
+formats, numbering), themes, colours and the logo; and currencies (an invoice in USD in a KES
+workspace, rates refreshed daily from a public API, changeable, no N+1). Discussed first; the owner
+agreed: one workspace is one company, conversion opt-in per money field with reports always in the
+workspace currency, Frankfurter for rates, people may override display formats. Spec:
+[docs/specs/settings-and-currency.md](docs/specs/settings-and-currency.md); ADR 0025 and 0026.
+
+1. **Workspace settings**: business details, regional settings (country, time zone, base currency,
+   other currencies, date, time and number formats, week start, fiscal year start), branding
+   (accent, report palette, pinned colours) and a logo (PNG, JPEG or WebP, checked by its bytes).
+   The base currency is fixed once a converted amount exists.
+2. **Personal preferences**: theme (device, light, dark) and display formats, the same in every
+   workspace; unset formats follow the workspace.
+3. **Module settings**: a new `settings` component; values are tenant-layer patches through the
+   pipeline (checked, versioned, kept across upgrades). Models read settings as inputs, sequences
+   take patterns from them; the pipeline checks every name.
+4. **Currencies**: published rates fetched daily by the worker from Frankfurter (one request per
+   currency in use), rates typed by a workspace (they win on their day), one SQL function deciding
+   the rate on a day (inverse pairs included). Money fields marked `convert` get `<key>Rate`
+   (editable) and `<key>Base`, kept current on save and recalculation; a locked record keeps its
+   rate; a missing rate is refused with the pair and the day. Reports add up base amounts and
+   convert other money inside the query. Models can read the day's rate (`rates`).
+5. **Accounting 0.6.0**: company currency from the workspace; numbering patterns and default terms
+   in Settings > Modules > Accounting; journal lines at the entry date's rate unless one is typed
+   ("Rate used" shown); invoices, bills and payments in any currency (one per document) posted at
+   their rate; paying a foreign document at another rate posts the realised exchange gain or loss.
+6. **Web**: Settings > Workspace (business, regional, branding with presets, custom series colours,
+   pins and logo), My preferences, Currencies (rates with source and day, history, add a rate, fetch
+   now), module settings with a numbering preview. Dates and numbers everywhere follow the formats;
+   the accent colours buttons; charts follow the palette, a report's own palette, a block's own
+   colours, a choice's own colour and pins; contrast is checked on chosen colours.
+
+Proved by 12 settings and currency tests on Postgres (settings, logo refusals, preferences, module
+settings read by a model and a sequence, fetched and typed rates, conversion on save, reports in the
+base currency, the base currency lock), 36 accounting acceptance tests (3 new: a USD invoice
+numbered by the setting, the realised gain on payment, a line at the day's rate), 69 web tests (5
+new) and the Chrome walkthrough (all accounting steps plus settings, numbering, a typed rate, a USD
+invoice and the dark overview), with no page errors.
+
+Needs human approval (added): money conversion on save and in reports (ADR 0026); exchange-rate
+tables, `ew.fx_rate` and the fetcher (outbound calls to Frankfurter); settings and preference
+commands; the logo upload; the `settings` component and its checks; Accounting's foreign-currency
+posting and realised exchange differences.
+
+Follow-up the same night (owner review): settings redesigned with the taste skill (design canvas row "Settings for the workspace, and a profile for each person"): settings grouped as Workspace (General with a live invoice preview, Regional and currency, Branding, Exchange rates), Modules (one page per module), People and Connections, each setting a row of name, reason and control with a quiet "Saved"; personal preferences moved to Your profile (user menu) with theme previews and a format preview; KPI cards in a row share one height with the value on one line and the comparison and sparkline at the bottom; an empty money KPI shows its currency.
+
+Later still (owner review): settings and the profile use the record header (breadcrumb, then title); settings menu has icons and fewer words, nothing that assumes a module; exchange rates come for every currency against the base (no list of other currencies), with a searchable page and the document's own rate on invoices, bills and payments. Modules gained a look in their manifest (summary, icon, accent, optional logo and banner): the catalog shows a tile and a name, a module's page shows its banner, details, install, upgrade, remove and its settings. EpochWeave's modules share one style (their accent with a woven pattern and a white mark); others without a logo get a steady colour and their initial. The module generator writes an icon and an accent.
+
+Not yet: revaluation of open foreign balances (unrealised gains, Accounting D2); rounding of
+converted line amounts to currencies without cents inside Accounting's models (they round to two
+places); documents printed with the business details (when document templates come).
+
+## Earlier session (2026-12-24, late night): reports built from blocks
 
 Owner request: reports that are custom and visual, with blocks modules and the AI can use for any
 report logic, basic or complex; then rebuild Accounting's reports with them. Research, design and

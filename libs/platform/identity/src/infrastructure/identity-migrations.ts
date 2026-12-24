@@ -82,4 +82,16 @@ CREATE INDEX agents_tenant_user ON ew.agents (tenant_id, user_id);
 GRANT SELECT, INSERT, UPDATE ON ew.agents TO ew_app;
 `,
   },
+  {
+    id: '0003_identity_preferences',
+    sql: `
+-- A person's preferences (ADR 0025): how things look to them, in every workspace they belong to.
+CREATE TABLE ew.user_preferences (
+  user_id uuid PRIMARY KEY REFERENCES ew.users(id),
+  prefs jsonb NOT NULL DEFAULT '{}'::jsonb,
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+GRANT SELECT, INSERT, UPDATE ON ew.user_preferences TO ew_app;
+`,
+  },
 ];

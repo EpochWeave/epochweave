@@ -4,6 +4,7 @@ import { loadConfig } from './config';
 import { createApp } from './http/create-app';
 import { SecretBox } from '@ew/platform/secrets';
 import { createPlatform } from '@ew/runtime/server';
+import { FrankfurterProvider } from '@ew/platform/data';
 import { composerCommands } from '@ew/composer/interview';
 
 const config = loadConfig();
@@ -19,6 +20,7 @@ const platform = await createPlatform({
     ...(config.OPENFGA_TOKEN ? { apiToken: config.OPENFGA_TOKEN } : {}),
   },
   registryDir: fileURLToPath(new URL(config.MODULE_REGISTRY, `file://${process.cwd()}/`)),
+  rateProvider: config.FX_FETCH === 'on' ? new FrankfurterProvider(config.FX_PROVIDER_URL) : null,
   // The AI composer's commands (ADR 0016).
   commands: (services) => composerCommands(services),
 });

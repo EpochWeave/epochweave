@@ -25,3 +25,21 @@ describe('formatting', () => {
     expect(formatDateTime('2026-03-01T21:30:00Z', 'Africa/Nairobi', 'en-US')).toMatch(/Mar 2, 2026.*12:30/);
   });
 });
+
+describe('display formats', () => {
+  it('show days, clocks and numbers the way the workspace or the person chose', async () => {
+    const { setDisplayFormats } = await import('../../src/domain/format');
+    setDisplayFormats({ dateFormat: 'DD/MM/YYYY', timeFormat: '24h', numberFormat: '1,234.56' });
+    expect(formatDate('2026-03-01')).toBe('01/03/2026');
+    expect(formatDateTime('2026-03-01T21:30:00Z', 'Africa/Nairobi')).toBe('02/03/2026 00:30');
+    expect(formatNumber('1234.5')).toBe('1,234.5');
+    setDisplayFormats({ dateFormat: 'MM/DD/YYYY', timeFormat: '12h', numberFormat: '1.234,56' });
+    expect(formatDate('2026-03-01')).toBe('03/01/2026');
+    expect(formatDateTime('2026-03-01T21:30:00Z', 'Africa/Nairobi')).toBe('03/02/2026 12:30 AM');
+    expect(formatNumber('1234.5')).toBe('1.234,5');
+    setDisplayFormats({ dateFormat: 'D MMM YYYY', timeFormat: '24h', numberFormat: '1,234.56' });
+    expect(formatDate('2026-12-24')).toBe('24 Dec 2026');
+    // A locale given by the caller still wins.
+    expect(formatDate('2026-03-01', 'en-US')).toBe('Mar 1, 2026');
+  });
+});

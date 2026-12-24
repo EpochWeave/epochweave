@@ -128,7 +128,32 @@ export const moduleManifestSchema = z.object({
   version: semverSchema,
   tier: z.enum(MODULE_TIERS),
   description: z.string().max(2000),
+  /** One short line shown under the name in the module catalog. */
+  summary: z.string().max(120).optional(),
   publisher: z.string().min(1).max(120),
+  /**
+   * How the module looks in the catalog. `icon` names one of the platform's module icons and
+   * `accent` is its colour; `logo` (square) and `banner` (wide) are PNG, JPEG or WebP images as
+   * data URLs. Without them the catalog draws the module from its icon, accent and name.
+   */
+  icon: z
+    .string()
+    .regex(/^[a-z][a-z0-9-]{1,40}$/)
+    .optional(),
+  accent: z
+    .string()
+    .regex(/^#[0-9a-fA-F]{6}$/)
+    .optional(),
+  logo: z
+    .string()
+    .regex(/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/)
+    .max(140_000)
+    .optional(),
+  banner: z
+    .string()
+    .regex(/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/)
+    .max(400_000)
+    .optional(),
   /** Other modules this one needs, with semver ranges ("^1.0.0"). */
   requires: z.record(moduleKeySchema, z.string().min(1)).default({}),
   /** Contracts it provides to others (e.g. "ledger.posting@1"). */

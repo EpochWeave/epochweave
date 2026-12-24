@@ -1,4 +1,13 @@
-import { FIELD_ENGINE_TYPE, flowPropsSchema, PROPS_SCHEMA_BY_TYPE, type FieldType, type ModelAggregate } from '@ew/shared/contracts';
+import {
+  FIELD_ENGINE_TYPE,
+  flowPropsSchema,
+  PROPS_SCHEMA_BY_TYPE,
+  settingsPropsSchema,
+  settingValueIssue,
+  WORKSPACE_SETTING_NAMES,
+  type FieldType,
+  type ModelAggregate,
+} from '@ew/shared/contracts';
 import type { ResolvedComponent, ResolutionIssue } from '@ew/platform/layering';
 import { stableStringify } from '@ew/shared/utils';
 import type { ComponentChange, Issue } from './report';
@@ -123,7 +132,110 @@ export function referenceIssues(components: Components): Issue[] {
     ...screenIssues(components),
     ...sequenceIssues(components),
     ...reportIssues(components),
+    ...settingsIssues(components),
   );
+  return out;
+}
+
+/** The type of a named setting ("workspace.baseCurrency", "accounting.invoiceNumbering"), or undefined when there is none. */
+function settingType(components: Components, name: string): string | undefined {
+  const [scope = '', key = ''] = name.split('.');
+  if (scope === 'workspace') return (WORKSPACE_SETTING_NAMES as readonly string[]).includes(key) ? 'text' : undefined;
+  const p = settingsPropsSchema.safeParse(components.get(`settings:${scope}`)?.props);
+  return p.success ? p.data.elements.find((e) => e.id === key)?.type : undefined;
+}
+
+/**
+ * Settings (ADR 0025) and conversion (ADR 0026): settings components and their values; models that
+ * read settings and rates; sequences that take their pattern from a setting; money fields marked
+ * convert.
+ */
+function settingsIssues(components: Components): Issue[] {
+  const out: Issue[] = [];
+  const bad = (componentId: string, message: string, element?: string): void => {
+    out.push({
+      severity: 'error',
+      code: 'INVALID_PROPS',
+      componentId,
+      ...(element !== undefined ? { element } : {}),
+      message: `${componentId}: ${message}`,
+    });
+  };
+  for (const c of components.values()) {
+    if (c.type === 'settings') {
+      if (!/^settings:[a-z][a-z0-9]{0,19}$/.test(c.id))
+        bad(c.id, 'settings are named settings:<module namespace>, like settings:accounting');
+      const p = settingsPropsSchema.safeParse(c.props);
+      if (!p.success) continue;
+      const seen = new Set<string>();
+      for (const e of p.data.elements) {
+        if (seen.has(e.id)) bad(c.id, `two settings are called "${e.id}"`, e.id);
+        seen.add(e.id);
+        if (e.type === 'select' && (e.options ?? []).length === 0) bad(c.id, `${e.label} is a choice but has no options`, e.id);
+        if (e.type === 'record' && (e.target === undefined || !components.has(`object:${e.target}`)))
+          bad(c.id, `${e.label} picks records of "${e.target ?? ''}", which does not exist`, e.id);
+        for (const [what, v] of [
+          ['default', e.default],
+          ['value', e.value],
+        ] as const) {
+          if (v === undefined) continue;
+          const issue = settingValueIssue({ ...e, required: false }, v);
+          if (issue !== undefined) bad(c.id, `its ${what}: ${issue}`, e.id);
+        }
+      }
+      continue;
+    }
+    if (c.type === 'field') {
+      const object = str(c.props['object']) ?? '';
+      const convert = c.props['convert'];
+      if (typeof convert === 'object' && convert !== null) {
+        if (c.props['type'] !== 'money') bad(c.id, 'only a money field can be converted to the base currency');
+        if ((str(c.props['key']) ?? '').length > 36)
+          bad(c.id, 'a converted field’s key is at most 36 characters (its companions add "Rate" and "Base")');
+        const date = str((convert as Record<string, unknown>)['date']);
+        const t = date !== undefined ? str(components.get(`field:${object}.${date}`)?.props['type']) : undefined;
+        if (date !== undefined && t !== 'date' && t !== 'datetime')
+          bad(c.id, `it converts on "${date}", which is not a date field of ${object}`);
+      }
+      const seq = c.props['sequence'];
+      const ps = typeof seq === 'object' && seq !== null ? str((seq as Record<string, unknown>)['patternSetting']) : undefined;
+      if (ps !== undefined && settingType(components, ps) !== 'pattern')
+        bad(c.id, `its numbering comes from "${ps}", which is not a pattern setting`);
+      continue;
+    }
+    if (c.type !== 'model') continue;
+    const elements = elementsOf(c);
+    const inputOf = (name: string): El | undefined => elements.find((e) => e['kind'] === 'input' && e['name'] === name);
+    const object = str(c.props['object']);
+    for (const [name, setting] of Object.entries((c.props['settings'] ?? {}) as Record<string, string>)) {
+      const t = settingType(components, setting);
+      const input = inputOf(name);
+      if (t === undefined) bad(c.id, `input "${name}" reads setting "${setting}", which does not exist`, name);
+      else if (!input) bad(c.id, `reads setting "${setting}" into "${name}", but has no input of that name`, name);
+      else {
+        const want = t === 'boolean' ? 'bool' : t === 'number' ? 'number' : t === 'date' ? 'date' : 'text';
+        if (input['type'] !== want) bad(c.id, `input "${name}" reads a ${t} setting, so its type must be ${want}`, name);
+      }
+    }
+    for (const [name, spec] of Object.entries((c.props['rates'] ?? {}) as Record<string, { amount: string[]; date?: string }>)) {
+      const input = inputOf(name);
+      if (!input) bad(c.id, `has a rate "${name}" but no input of that name`, name);
+      else if (input['type'] !== 'number') bad(c.id, `input "${name}" holds a rate, so its type must be number`, name);
+      if (object === undefined) {
+        bad(c.id, 'reads rates, so it must belong to an object', name);
+        continue;
+      }
+      for (const a of spec.amount)
+        if (str(components.get(`field:${object}.${a}`)?.props['type']) !== 'money')
+          bad(c.id, `rate "${name}" follows "${a}", which is not a money field of ${object}`, name);
+      if (spec.date !== undefined) {
+        const [first = '', second] = spec.date.split('.');
+        const target = second !== undefined ? str(components.get(`field:${object}.${first}`)?.props['target']) : object;
+        const t = str(components.get(`field:${target ?? ''}.${second ?? first}`)?.props['type']);
+        if (t !== 'date' && t !== 'datetime') bad(c.id, `rate "${name}" is taken on "${spec.date}", which is not a date field`, name);
+      }
+    }
+  }
   return out;
 }
 
@@ -748,6 +860,11 @@ export function recordModelIssues(components: Components): Issue[] {
     for (const el of elements) {
       if (el['kind'] !== 'input' || typeof el['name'] !== 'string') continue;
       if (el['name'] in aggregates || el['name'] in days) continue;
+      const filled = {
+        ...(c.props['settings'] as Record<string, unknown> | undefined),
+        ...(c.props['rates'] as Record<string, unknown> | undefined),
+      };
+      if (el['name'] in filled) continue;
       const type = fields.get(el['name']);
       const need = type !== undefined ? FIELD_ENGINE_TYPE[type as FieldType] : undefined;
       if (type === undefined)

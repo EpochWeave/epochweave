@@ -1,6 +1,8 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient, type UseQueryResult } from '@tanstack/react-query';
 import { createContext, useContext, useMemo, type ReactElement, type ReactNode } from 'react';
+import { DEFAULT_WORKSPACE_SETTINGS, type UserPreferences, type WorkspaceSettingsDoc } from '@ew/shared/contracts';
 import { WorkspaceMeta, type ResolvedMetadata } from '../domain/metadata';
+import { Appearance } from './appearance';
 import { useSession } from './session';
 
 export interface MyAccess {
@@ -8,16 +10,16 @@ export interface MyAccess {
   readonly canCreate: readonly string[];
 }
 
-export interface WorkspaceSettings {
-  readonly name: string;
-  readonly timeZone: string;
-}
+/** The workspace's settings (ADR 0025), with its time zone also at the top. */
+export type WorkspaceSettings = WorkspaceSettingsDoc & { readonly timeZone: string };
 
 interface WorkspaceValue {
   readonly id: string;
   readonly meta: WorkspaceMeta;
   readonly access: MyAccess;
   readonly settings: WorkspaceSettings;
+  /** Your own preferences; formats you leave unset follow the workspace. */
+  readonly prefs: UserPreferences;
   readonly can: (capability: string) => boolean;
 }
 
@@ -102,14 +104,39 @@ function WorkspaceLoader({
   const meta = useRead<ResolvedMetadata>('metadata.resolved');
   const access = useRead<MyAccess>('workspace.myAccess');
   const settings = useRead<WorkspaceSettings>('workspace.settings');
+  // Preferences never hold the workspace up: without them the workspace's formats apply.
+  const prefs = useRead<UserPreferences>('me.preferences');
   const value = useMemo<WorkspaceValue | undefined>(() => {
     if (!meta.data || !access.data || !settings.data) return undefined;
     const caps = new Set(access.data.capabilities);
-    return { id, meta: new WorkspaceMeta(meta.data), access: access.data, settings: settings.data, can: (c) => caps.has(c) };
-  }, [id, meta.data, access.data, settings.data]);
+    return {
+      id,
+      meta: new WorkspaceMeta(meta.data),
+      access: access.data,
+      settings: withDefaults(settings.data),
+      prefs: prefs.data ?? { theme: 'system' },
+      can: (c) => caps.has(c),
+    };
+  }, [id, meta.data, access.data, settings.data, prefs.data]);
   const error = meta.error ?? access.error ?? settings.error;
   if (!value) return fallback(error ? { error } : {});
-  return <WorkspaceContext.Provider value={value}>{children}</WorkspaceContext.Provider>;
+  return (
+    <WorkspaceContext.Provider value={value}>
+      <Appearance settings={value.settings} prefs={value.prefs} />
+      {children}
+    </WorkspaceContext.Provider>
+  );
+}
+
+/** Settings as an older server may send them (name and time zone only) filled with defaults. */
+function withDefaults(s: WorkspaceSettings): WorkspaceSettings {
+  const d = DEFAULT_WORKSPACE_SETTINGS;
+  return {
+    ...s,
+    business: { ...d.business, ...s.business },
+    locale: { ...d.locale, ...s.locale, timeZone: s.locale?.timeZone ?? s.timeZone },
+    branding: { ...d.branding, ...s.branding },
+  };
 }
 
 export function useWorkspace(): WorkspaceValue {

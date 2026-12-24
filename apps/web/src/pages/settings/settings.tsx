@@ -1,58 +1,124 @@
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@ew/ui/components';
+import { OptionSelect, cn } from '@ew/ui/components';
+import { ArrowLeftRight, Blocks, Bot, Building2, Globe, KeyRound, Palette, Plug, ShieldCheck, Users, type LucideIcon } from 'lucide-react';
 import type { ReactElement } from 'react';
-import { useNavigate, useParams } from 'react-router';
-import { PageHeader } from '../../app/ui';
+import { Link, NavLink, useNavigate, useParams } from 'react-router';
 import { useWorkspace } from '../../app/workspace';
 import { AiSettingsPage } from './ai';
 import { Connections } from './connections';
-import { GeneralSettings } from './general';
-import { Modules } from './modules';
+import { Currencies } from './currencies';
+import { BrandingSettings, GeneralSettings, RegionalSettings } from './general';
+import { ModuleDetail, Modules, useListing } from './modules';
 import { Agents, Members } from './people';
 import { Roles } from './roles';
 
+interface Page {
+  readonly key: string;
+  readonly label: string;
+  readonly icon: LucideIcon;
+  readonly page: ReactElement;
+}
+
+/**
+ * Settings of the workspace, grouped the way people look for them: the workspace itself, its
+ * modules, its people and its connections. A person's own preferences live in their profile.
+ */
 export function Settings(): ReactElement {
   const { id, can } = useWorkspace();
   const { tab = 'general' } = useParams();
   const navigate = useNavigate();
-  const tabs = [
-    { key: 'general', label: 'General', page: <GeneralSettings /> },
-    { key: 'members', label: 'Members', page: <Members /> },
-    { key: 'roles', label: 'Roles', page: <Roles /> },
-    { key: 'agents', label: 'Agents', page: <Agents /> },
-    { key: 'modules', label: 'Modules', page: <Modules /> },
+  const groups: { title: string; pages: Page[] }[] = [
+    {
+      title: 'Workspace',
+      pages: [
+        { key: 'general', label: 'General', icon: Building2, page: <GeneralSettings /> },
+        { key: 'regional', label: 'Regional and currency', icon: Globe, page: <RegionalSettings /> },
+        { key: 'currencies', label: 'Exchange rates', icon: ArrowLeftRight, page: <Currencies /> },
+        { key: 'branding', label: 'Branding', icon: Palette, page: <BrandingSettings /> },
+        { key: 'modules', label: 'Modules', icon: Blocks, page: <Modules /> },
+      ],
+    },
+    {
+      title: 'People',
+      pages: [
+        { key: 'members', label: 'Members', icon: Users, page: <Members /> },
+        { key: 'roles', label: 'Roles', icon: ShieldCheck, page: <Roles /> },
+        { key: 'agents', label: 'Agents', icon: KeyRound, page: <Agents /> },
+      ],
+    },
     ...(can('manageConnections')
       ? [
-          { key: 'connections', label: 'Connections', page: <Connections /> },
-          { key: 'ai', label: 'AI', page: <AiSettingsPage /> },
+          {
+            title: 'Connections',
+            pages: [
+              { key: 'connections', label: 'Services', icon: Plug, page: <Connections /> },
+              { key: 'ai', label: 'AI', icon: Bot, page: <AiSettingsPage /> },
+            ],
+          },
         ]
       : []),
   ];
+  const all = groups.flatMap((g) => g.pages);
+  // A module's own page opens from Modules, which stays the one place modules are found.
+  const ns = tab.startsWith('module-') ? tab.slice('module-'.length) : undefined;
+  const listing = useListing(ns ?? '');
+  const page = all.find((p) => p.key === (ns !== undefined ? 'modules' : tab)) ?? all[0];
+  const crumbs = [
+    { label: 'Settings', to: `/w/${id}/settings` },
+    ...(ns !== undefined ? [{ label: 'Modules', to: `/w/${id}/settings/modules` }] : []),
+  ];
+  const title = ns !== undefined ? (listing?.name ?? 'Module') : (page?.label ?? 'Settings');
   return (
-    <>
-      <PageHeader title="Settings" description="The workspace, its people and how it connects to other services." />
-      <Tabs
-        value={tab}
-        orientation="vertical"
-        onValueChange={(t) => void navigate(`/w/${id}/settings/${t}`)}
-        className="flex flex-1 flex-col gap-6 px-6 py-6 md:flex-row md:gap-10 md:px-8"
-      >
-        <TabsList aria-label="Settings" className="h-fit w-full shrink-0 items-stretch gap-0.5 bg-transparent p-0 md:w-48">
-          {tabs.map((t) => (
-            <TabsTrigger
-              key={t.key}
-              value={t.key}
-              className="h-8 justify-start rounded-control px-2.5 font-normal text-ink-muted hover:bg-ink/[0.04] data-active:bg-ink/[0.06] data-active:font-medium data-active:text-ink data-active:shadow-none"
-            >
-              {t.label}
-            </TabsTrigger>
+    <div className="flex min-h-full flex-1 flex-col">
+      <header className="flex flex-col gap-1.5 border-b border-hairline px-6 pt-2.5 pb-3">
+        <nav aria-label="Breadcrumb" className="flex min-h-[26px] items-center gap-1.5 text-xs text-ink-muted">
+          {crumbs.map((c) => (
+            <span key={c.to} className="flex items-center gap-1.5">
+              <Link to={c.to} className="hover:text-ink hover:underline">
+                {c.label}
+              </Link>
+              <span aria-hidden>/</span>
+            </span>
           ))}
-        </TabsList>
-        {tabs.map((t) => (
-          <TabsContent key={t.key} value={t.key} className="min-w-0 max-w-3xl flex-1">
-            {t.page}
-          </TabsContent>
-        ))}
-      </Tabs>
-    </>
+          <span className="truncate text-ink">{title}</span>
+        </nav>
+        <h1 className="text-2xl font-semibold tracking-tight text-ink">{title}</h1>
+      </header>
+      <div className="flex min-h-0 flex-1 flex-col md:flex-row">
+        {/* On a phone the menu is one picker, so the page itself comes first. */}
+        <div className="border-b border-hairline px-6 py-3 md:hidden">
+          <OptionSelect
+            aria-label="Settings page"
+            value={page?.key ?? 'general'}
+            onValueChange={(k) => void navigate(`/w/${id}/settings/${k}`)}
+            options={groups.flatMap((g) => g.pages.map((p) => ({ value: p.key, label: `${g.title} · ${p.label}` })))}
+          />
+        </div>
+        <nav aria-label="Settings" className="hidden shrink-0 border-hairline px-3.5 py-4 md:block md:w-60 md:border-r">
+          {groups.map((g) => (
+            <div key={g.title} className="mt-4 first:mt-0">
+              <h2 className="mx-2.5 mb-1 text-[12.5px] font-medium text-ink-muted">{g.title}</h2>
+              <ul className="flex flex-col gap-px">
+                {g.pages.map((p) => (
+                  <li key={p.key}>
+                    <NavLink
+                      to={`/w/${id}/settings/${p.key}`}
+                      aria-current={p.key === page?.key ? 'page' : undefined}
+                      className={cn(
+                        'flex h-8 items-center rounded-control px-2.5 text-ink-muted hover:bg-ink/[0.04] hover:text-ink',
+                        p.key === page?.key && 'bg-ink/[0.06] font-medium text-ink',
+                      )}
+                    >
+                      <p.icon aria-hidden className="mr-2.5 size-4 shrink-0" strokeWidth={1.8} />
+                      {p.label}
+                    </NavLink>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
+        </nav>
+        <div className="min-w-0 flex-1 px-6 pt-6 pb-16 md:px-10">{ns !== undefined ? <ModuleDetail ns={ns} /> : page?.page}</div>
+      </div>
+    </div>
   );
 }

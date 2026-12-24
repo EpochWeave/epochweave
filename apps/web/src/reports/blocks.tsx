@@ -19,7 +19,10 @@ import {
   type ChartConfig,
 } from '@ew/ui/components';
 import { ChartLine, Table2 } from 'lucide-react';
-import { useState, type ReactElement, type ReactNode } from 'react';
+import { createContext, useContext, useState, type CSSProperties, type ReactElement, type ReactNode } from 'react';
+import { useColourMode } from '../app/appearance';
+import { useWorkspace } from '../app/workspace';
+import { heatSteps, namedColour } from './palette';
 import { Link, useNavigate } from 'react-router';
 import {
   Area,
@@ -75,6 +78,27 @@ const CHART_KINDS = new Set<ReportBlock['kind']>([
 ]);
 
 /** One block of a report: its frame (title, chart or table), and the visual its kind draws. */
+/**
+ * The colour of a series or a category: a pinned value's colour, a choice's own colour (so "Paid"
+ * looks the same everywhere), else the palette's colours in order.
+ */
+type ColourOf = (label: string, key: string | null, i: number) => string;
+const seriesColour = (i: number): string => SERIES[i % SERIES.length] ?? 'var(--ew-chart1)';
+const ColourContext = createContext<ColourOf>((_l, _k, i) => seriesColour(i));
+const useColour = (): ColourOf => useContext(ColourContext);
+
+/** Block colours as variables: series in order, or the low, (middle) and high of a heat scale. */
+function blockVars(block: ReportBlock): CSSProperties | undefined {
+  const c = block.colors;
+  if (!c || c.length === 0) return undefined;
+  if (block.kind === 'heatmap' || block.kind === 'calendar') {
+    const lo = c[0] ?? '#ffffff';
+    const hi = c[c.length - 1] ?? lo;
+    return Object.fromEntries(heatSteps([lo, hi]).map((x, i) => [`--ew-heat${String(i + 1)}`, x]));
+  }
+  return Object.fromEntries(c.map((x, i) => [`--ew-chart${String(i + 1)}`, x]));
+}
+
 export function ReportBlockView({
   block,
   data,
@@ -98,43 +122,56 @@ export function ReportBlockView({
       : KIND_LABEL[block.kind]);
   const canTable = CHART_KINDS.has(block.kind) && data?.kind === 'groups';
   const bare = block.kind === 'kpi' || block.kind === 'gauge' || block.kind === 'progress';
+  const { settings } = useWorkspace();
+  const mode = useColourMode();
+  const pins = settings.branding.pins;
+  // Categories are the first dimension's values; with two dimensions the series are the second's.
+  const dims = data?.kind === 'groups' ? data.dimensions : [];
+  const own = (data?.kind === 'groups' && dims.length === 2 ? dims[1] : dims[0])?.colors ?? {};
+  const colourOf: ColourOf = (label, key, i) =>
+    pins[label] ?? (block.colors === undefined ? namedColour(key !== null ? own[key] : undefined, mode) : undefined) ?? seriesColour(i);
   return (
-    <section
-      aria-label={title}
-      data-block={block.id}
-      className={cn(
-        'flex min-w-0 flex-col gap-2.5 rounded-xl border border-hairline bg-surface px-4 py-3.5 break-inside-avoid',
-        bare && 'gap-1.5',
-      )}
-    >
-      {!bare || block.title !== undefined ? (
-        <div className="flex items-center gap-2">
-          <h2 className={cn('flex-1 font-semibold', bare ? 'text-[13px] font-normal text-ink-muted' : 'text-[15px] text-ink')}>{title}</h2>
-          {canTable && !editing ? (
-            <ToggleGroup
-              type="single"
-              size="sm"
-              variant="outline"
-              value={asTable ? 'table' : 'chart'}
-              onValueChange={(v) => {
-                if (v) setAsTable(v === 'table');
-              }}
-              aria-label="Show as"
-              className="print:hidden"
-            >
-              <ToggleGroupItem value="chart" aria-label="Chart">
-                <ChartLine aria-hidden />
-              </ToggleGroupItem>
-              <ToggleGroupItem value="table" aria-label="Table">
-                <Table2 aria-hidden />
-              </ToggleGroupItem>
-            </ToggleGroup>
-          ) : null}
-        </div>
-      ) : null}
-      {block.description !== undefined ? <p className="-mt-1 text-[13px] text-ink-muted">{block.description}</p> : null}
-      <BlockBody block={block} data={data} ws={ws} compared={compared} asTable={asTable} title={title} />
-    </section>
+    <ColourContext.Provider value={colourOf}>
+      <section
+        aria-label={title}
+        data-block={block.id}
+        style={blockVars(block)}
+        className={cn(
+          'flex h-full min-w-0 flex-col gap-2.5 rounded-xl border border-hairline bg-surface px-4 py-3.5 break-inside-avoid',
+          bare && 'gap-1.5',
+        )}
+      >
+        {!bare || block.title !== undefined ? (
+          <div className="flex items-center gap-2">
+            <h2 className={cn('flex-1 font-semibold', bare ? 'text-[13px] font-normal text-ink-muted' : 'text-[15px] text-ink')}>
+              {title}
+            </h2>
+            {canTable && !editing ? (
+              <ToggleGroup
+                type="single"
+                size="sm"
+                variant="outline"
+                value={asTable ? 'table' : 'chart'}
+                onValueChange={(v) => {
+                  if (v) setAsTable(v === 'table');
+                }}
+                aria-label="Show as"
+                className="print:hidden"
+              >
+                <ToggleGroupItem value="chart" aria-label="Chart">
+                  <ChartLine aria-hidden />
+                </ToggleGroupItem>
+                <ToggleGroupItem value="table" aria-label="Table">
+                  <Table2 aria-hidden />
+                </ToggleGroupItem>
+              </ToggleGroup>
+            ) : null}
+          </div>
+        ) : null}
+        {block.description !== undefined ? <p className="-mt-1 text-[13px] text-ink-muted">{block.description}</p> : null}
+        <BlockBody block={block} data={data} ws={ws} compared={compared} asTable={asTable} title={title} />
+      </section>
+    </ColourContext.Provider>
   );
 }
 
@@ -257,30 +294,35 @@ function Kpi({ block, result, measure }: { block: ReportBlock; result: GroupsRes
   const before = result.total.previous?.[measure.id];
   const points = block.options?.trend === true ? result.rows.map((r) => num(r.values[measure.id])) : [];
   const target = targetOf(block, result);
+  const note =
+    block.options?.compare !== false && before !== undefined && (before === null || num(before) === 0) ? (
+      <span className="text-ink-muted">Nothing in the period compared</span>
+    ) : block.options?.compare !== false && before !== undefined ? (
+      <span>
+        <Delta
+          now={now}
+          before={before}
+          {...(block.options?.lowerIsBetter !== undefined ? { lowerIsBetter: block.options.lowerIsBetter } : {})}
+        />{' '}
+        <span className="text-ink-muted">vs {compactValue(before ?? '0', measure)}</span>
+      </span>
+    ) : target !== undefined ? (
+      <span className="text-ink-muted">
+        {Math.round((num(now) / (target || 1)) * 100)}% of {compactValue(String(target), measure)}
+      </span>
+    ) : null;
+  // Label, value, then a footer at the bottom: in a row of KPIs every value sits on the same line.
   return (
-    <div className="flex flex-col gap-1.5">
+    <div className="flex flex-1 flex-col gap-1">
       {block.title === undefined ? <span className="text-[13px] text-ink-muted">{measure.label}</span> : null}
-      <div className="flex items-end justify-between gap-3">
-        <span className="text-2xl font-semibold tracking-tight tabular-nums" title={formatValue(now, measure)}>
-          {compactValue(now ?? '0', measure)}
-        </span>
-        <Spark points={points} />
-      </div>
-      {block.options?.compare !== false && before !== undefined && (before === null || num(before) === 0) ? (
-        <span className="text-[12.5px] text-ink-muted">Nothing in the period compared</span>
-      ) : block.options?.compare !== false && before !== undefined ? (
-        <span className="text-[12.5px]">
-          <Delta
-            now={now}
-            before={before}
-            {...(block.options?.lowerIsBetter !== undefined ? { lowerIsBetter: block.options.lowerIsBetter } : {})}
-          />{' '}
-          <span className="text-ink-muted">vs {compactValue(before ?? '0', measure)}</span>
-        </span>
-      ) : target !== undefined ? (
-        <span className="text-[12.5px] text-ink-muted">
-          {Math.round((num(now) / (target || 1)) * 100)}% of {compactValue(String(target), measure)}
-        </span>
+      <span className="text-2xl leading-tight font-semibold tracking-tight tabular-nums" title={formatValue(now, measure)}>
+        {compactValue(now ?? '0', measure)}
+      </span>
+      {note !== null || points.length > 1 ? (
+        <div className="mt-auto flex min-h-6 items-end justify-between gap-3 pt-1 text-[12.5px]">
+          {note ?? <span />}
+          <Spark points={points} />
+        </div>
       ) : null}
     </div>
   );
@@ -359,8 +401,8 @@ function Target({ block, result, measure }: { block: ReportBlock; result: Groups
 
 // ------------------------------------------------------------------------------------ charts
 
-function configOf(series: readonly { key: string; label: string }[]): ChartConfig {
-  return Object.fromEntries(series.map((s, i) => [s.key, { label: s.label, color: SERIES[i % SERIES.length] ?? 'var(--ew-chart1)' }]));
+function configOf(series: readonly { key: string; label: string }[], colourOf: ColourOf): ChartConfig {
+  return Object.fromEntries(series.map((s, i) => [s.key, { label: s.label, color: colourOf(s.label, s.key.replace(/^s_/, ''), i) }]));
 }
 
 function Legend({ items }: { items: readonly { label: string; color: string }[] }): ReactElement | null {
@@ -391,8 +433,10 @@ function Cartesian({
   title: string;
 }): ReactElement {
   const navigate = useNavigate();
+  const colourOf = useColour();
   const { data, series } = chartRows(result, measures);
-  const config = configOf(series);
+  // Measures as series take the palette's colours; a second dimension's values may have their own.
+  const config = configOf(series, result.dimensions.length === 2 ? colourOf : (_l, _k, i) => seriesColour(i));
   const first = measures[0];
   const stacked = block.kind === 'stackedBar' || block.options?.stacked === true;
   const horizontal = block.options?.horizontal === true;
@@ -433,7 +477,7 @@ function Cartesian({
       tickFormatter={(v: number) => (block.options?.percent === true ? `${String(Math.round(v * 100))}%` : axisValue(String(v), first))}
     />
   );
-  const legend = <Legend items={series.map((s, i) => ({ label: s.label, color: SERIES[i % SERIES.length] ?? '' }))} />;
+  const legend = <Legend items={series.map((s) => ({ label: s.label, color: config[s.key]?.color ?? '' }))} />;
   const common = { data, accessibilityLayer: true, margin: { left: 4, right: 8, top: 8, bottom: 0 } };
   let chart: ReactElement;
   if (block.kind === 'line')
@@ -565,10 +609,15 @@ function Donut({
   ws: string;
   title: string;
 }): ReactElement {
+  const colourOf = useColour();
   if (!measure) return <p className="text-sm text-ink-muted">No measure.</p>;
   const rows = result.rows.filter((r) => num(r.values[measure.id]) > 0);
   const total = rows.reduce((s, r) => s + num(r.values[measure.id]), 0);
-  const data = rows.map((r, i) => ({ name: r.labels[0] ?? '', value: num(r.values[measure.id]), fill: SERIES[i % SERIES.length] ?? '' }));
+  const data = rows.map((r, i) => ({
+    name: r.labels[0] ?? '',
+    value: num(r.values[measure.id]),
+    fill: colourOf(r.labels[0] ?? '', r.keys[0] ?? null, i),
+  }));
   const config: ChartConfig = Object.fromEntries(data.map((d, i) => [`slice${String(i)}`, { label: d.name, color: d.fill }]));
   return (
     <div className="flex flex-wrap items-center gap-5">
@@ -593,7 +642,7 @@ function Donut({
       <ul className="flex min-w-[140px] flex-1 flex-col gap-2 text-[13px]">
         {rows.map((r, i) => (
           <li key={r.keys.join('|')} className="flex items-center gap-2">
-            <span aria-hidden className="size-2.5 shrink-0 rounded-[3px]" style={{ background: SERIES[i % SERIES.length] }} />
+            <span aria-hidden className="size-2.5 shrink-0 rounded-[3px]" style={{ background: data[i]?.fill }} />
             <span className="min-w-0 flex-1 truncate">
               {r.record ? (
                 <Link to={`/w/${ws}/o/${r.record.object}/${r.record.id}`} className="hover:underline">
@@ -620,13 +669,14 @@ function share(part: number, whole: number): string {
 }
 
 function TreemapBlock({ result, measure, title }: { result: GroupsResult; measure: Measure | undefined; title: string }): ReactElement {
+  const colourOf = useColour();
   if (!measure) return <p className="text-sm text-ink-muted">No measure.</p>;
   const data = result.rows
     .filter((r) => num(r.values[measure.id]) > 0)
     .map((r, i) => ({
       name: r.labels[0] ?? '',
       size: num(r.values[measure.id]),
-      fill: SERIES[i % SERIES.length] ?? '',
+      fill: colourOf(r.labels[0] ?? '', r.keys[0] ?? null, i),
       text: formatValue(r.values[measure.id], measure, true),
     }));
   return (

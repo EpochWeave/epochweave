@@ -25,6 +25,8 @@ import {
   roleCommands,
   workflowCommands,
   workspaceCommands,
+  settingsCommands,
+  ratesCommands,
   connectionCommands,
   viewCommands,
   layoutCommands,
@@ -43,22 +45,26 @@ import {
   type ObjectModel,
   type TxReader,
   type WriteGuards,
+  ExchangeRates,
+  FrankfurterProvider,
+  refreshRates,
+  type RateProvider,
 } from '@ew/platform/data';
 import { graphqlPlan, mcpTools, openApi, type GraphqlPlan, type McpTool } from '@ew/platform/api-gen';
-import { IDENTITY_MIGRATIONS, IdentityService } from '@ew/platform/identity';
+import { IDENTITY_MIGRATIONS, IdentityService, UserPreferencesStore } from '@ew/platform/identity';
 import { EVENTS_MIGRATIONS, EventBus, EventRegistry, PLATFORM_EVENTS, moduleEventContract } from '@ew/platform/events';
 import { resolveLayers } from '@ew/platform/layering';
 import { PLATFORM_MIGRATIONS, TenantDatabase, WorkspaceSettingsStore } from '@ew/platform/tenancy';
 import type { SecretBox } from '@ew/platform/secrets';
 import { CONNECTIONS_MIGRATIONS, Connections, type HttpCall } from '@ew/platform/connections';
-import { RecordRules, ScenarioRunner, dayIn, sameValue, sequenceFormat, type LinkedRecords } from '@ew/runtime/flows';
+import { settingReader, RecordRules, ScenarioRunner, dayIn, sameValue, sequenceFormat, type LinkedRecords } from '@ew/runtime/flows';
 import { AI_MIGRATIONS, AiGateway, AiStore, type DirectModel } from '@ew/platform/ai-gateway';
 import { WORKFLOW_MIGRATIONS, WorkflowEngine, WorkflowTriggers } from '@ew/runtime/workflows';
 import { DirectoryModuleSource, registryModuleLayers } from '@ew/runtime/module-host';
 import { CodeRunner, PluginHost } from '@ew/runtime/wasm-host';
 import { ExtensionRunner, extensionsOf, type ExtensionDeps, type InstalledExtension } from './extensions';
 import { createNodeEngine, type Engine, type ModelDefinition, type ValueJson } from '@ew/kernel';
-import { DomainError, systemClock, type Clock } from '@ew/shared/utils';
+import { currencyExponent, DomainError, isoDateInZone, multiplyRound, systemClock, type Clock } from '@ew/shared/utils';
 
 export interface WorkspaceView {
   readonly version: number;
@@ -80,6 +86,10 @@ export interface Platform {
   /** Schedules and webhooks of workflows. */
   readonly triggers: WorkflowTriggers;
   readonly settings: WorkspaceSettingsStore;
+  /** Exchange rates: lookups, workspace rates, and the shared rates the worker fetches. */
+  readonly rates: ExchangeRates;
+  /** Fetch published rates for every currency in use (the worker calls this daily). */
+  refreshRates(): Promise<{ stored: number; failed: string[] }>;
   readonly access: AccessControl;
   readonly identity: IdentityService;
   readonly bus: CommandBus;
@@ -109,6 +119,8 @@ export interface PlatformParams {
   readonly allowPrivateNetworks?: boolean;
   /** Tests and evals: answer every model call with this instead of the workspace's provider. */
   readonly aiModel?: DirectModel;
+  /** Where published exchange rates come from; null turns fetching off. Default: Frankfurter. */
+  readonly rateProvider?: RateProvider | null;
   /**
    * More commands, given the platform's services. The apps register the AI composer's commands
    * here, because platform and runtime code may not depend on the composer (ADR 0016).
@@ -164,6 +176,11 @@ export async function createPlatform(params: PlatformParams): Promise<Platform> 
   }
   const store = new PgMetadataStore(db);
   const settings = new WorkspaceSettingsStore(db);
+  const preferences = new UserPreferencesStore(db);
+  const rates = new ExchangeRates(db);
+  const rateProvider = params.rateProvider === undefined ? new FrankfurterProvider() : params.rateProvider;
+  // A workspace may ask for fresh rates at most once a minute.
+  const lastRefresh = new Map<string, number>();
   const connections = new Connections(db, params.secrets, {
     clock,
     ...(params.allowPrivateNetworks ? { allowPrivateNetworks: true } : {}),
@@ -236,6 +253,38 @@ export async function createPlatform(params: PlatformParams): Promise<Platform> 
   // Aggregates count across the whole workspace, whatever the caller may read: a rule such as "no
   // double booking" must see every booking to hold. Only the rule's own message reaches the caller
   // (ADR 0016).
+  // The rate a model input asks for: from the currency of the first amount given to the base
+  // currency, on the day of its date field (one relation away allowed), else today.
+  const rateInput = async (
+    ctx: CommandContext,
+    m: ObjectModel,
+    r: { amount: readonly string[]; date?: string },
+    values: Readonly<Record<string, unknown>>,
+    base: string,
+    timeZone: string,
+  ): Promise<string | null> => {
+    const money = r.amount.map((k) => values[k]).find((v) => typeof v === 'object' && v !== null && 'currency' in v) as
+      { currency: string } | undefined;
+    if (!money) return null;
+    if (money.currency === base) return '1';
+    let dated: unknown;
+    if (r.date !== undefined) {
+      const [first = '', sub] = r.date.split('.');
+      if (sub === undefined) dated = values[first];
+      else {
+        const target = m.fields.find((f) => f.key === first)?.target;
+        const tm = target !== undefined ? (await workspace(ctx.tenantId)).models.get(target) : undefined;
+        const id = values[first];
+        const rec = tm && typeof id === 'string' ? await repo.get({ tenantId: ctx.tenantId, actor: ctx.actor }, tm, id) : null;
+        dated = rec?.values[sub];
+      }
+    }
+    const day =
+      typeof dated === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(dated)
+        ? dated
+        : (dayIn(dated ?? clock.now().toISOString(), timeZone) ?? clock.now().toISOString().slice(0, 10));
+    return rates.rate(ctx.tenantId, money.currency, base, day);
+  };
   const linkedFor = async (
     ctx: CommandContext,
     m: ObjectModel,
@@ -246,6 +295,14 @@ export async function createPlatform(params: PlatformParams): Promise<Platform> 
   ): Promise<LinkedRecords> => {
     const view = await workspace(ctx.tenantId);
     const out: Record<string, unknown> = {};
+    const wanted = view.rules.settingsFor(m.object.key);
+    const rateInputs = view.rules.ratesFor(m.object.key);
+    if (wanted.length > 0 || rateInputs.length > 0) {
+      const ws = await settings.get(ctx.tenantId);
+      const read = settingReader(view.components, ws);
+      for (const st of wanted) out[st.name] = read(st.setting);
+      for (const r of rateInputs) out[r.name] = await rateInput(ctx, m, r, values, ws.locale.baseCurrency, ws.timeZone);
+    }
     const days = view.rules.daysFor(m.object.key);
     if (days.length > 0) {
       // A date-time's calendar day, as the workspace sees it.
@@ -342,8 +399,13 @@ export async function createPlatform(params: PlatformParams): Promise<Platform> 
     due: readonly FieldProps[],
     values: Readonly<Record<string, unknown>>,
   ): Promise<NonNullable<WriteGuards['sequences']>[number][]> => {
-    const timeZone = (await settings.get(ctx.tenantId)).timeZone;
-    return due.flatMap((f) => {
+    const ws = await settings.get(ctx.tenantId);
+    const timeZone = ws.timeZone;
+    const read = settingReader((await workspace(ctx.tenantId)).components, ws);
+    return due.flatMap((field) => {
+      // A pattern set in the module's settings replaces the field's own (ADR 0025).
+      const chosen = field.sequence?.patternSetting !== undefined ? read(field.sequence.patternSetting) : null;
+      const f = typeof chosen === 'string' && field.sequence ? { ...field, sequence: { ...field.sequence, pattern: chosen } } : field;
       if (!f.sequence) return [];
       const dated = f.sequence.date !== undefined ? values[f.sequence.date] : undefined;
       const day =
@@ -354,11 +416,70 @@ export async function createPlatform(params: PlatformParams): Promise<Platform> 
       return [{ field: f.key, counter: `field:${m.object.key}.${f.key}`, prefix, render }];
     });
   };
+  /**
+   * Companion values of money fields marked `convert` (ADR 0026): the rate to the base currency and
+   * the amount in it. The rate is looked up when it is empty, or when the currency or the date
+   * changed; a rate the person typed in this write stays; a locked record keeps its rate.
+   */
+  const conversions = async (
+    ctx: CommandContext,
+    m: ObjectModel,
+    values: Readonly<Record<string, unknown>>,
+    opts: { before?: Readonly<Record<string, unknown>>; typed?: ReadonlySet<string>; createdAt?: string; locked?: boolean } = {},
+  ): Promise<Record<string, unknown>> => {
+    const fields = m.fields.filter((f) => f.type === 'money' && f.convert !== undefined);
+    if (fields.length === 0) return {};
+    const ws = await settings.get(ctx.tenantId);
+    const base = ws.locale.baseCurrency;
+    const out: Record<string, unknown> = {};
+    for (const f of fields) {
+      const rk = `${f.key}Rate`;
+      const bk = `${f.key}Base`;
+      if (opts.typed?.has(bk) === true)
+        throw new DomainError('VALIDATION_FAILED', `${f.label} in base currency is calculated from the amount and its rate`, { field: bk });
+      const amount = values[f.key] as { amount: string; currency: string } | null | undefined;
+      if (amount === null || amount === undefined || typeof amount !== 'object') {
+        if (values[rk] != null) out[rk] = null;
+        if (values[bk] != null) out[bk] = null;
+        continue;
+      }
+      const dateKey = f.convert?.date;
+      const dated = dateKey !== undefined ? values[dateKey] : (opts.createdAt ?? clock.now().toISOString());
+      const day =
+        typeof dated === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(dated)
+          ? dated
+          : (dayIn(dated ?? clock.now().toISOString(), ws.timeZone) ?? clock.now().toISOString().slice(0, 10));
+      const prev = opts.before?.[f.key] as { currency?: string } | null | undefined;
+      const current = values[rk];
+      const typed = opts.typed?.has(rk) === true && typeof current === 'string' && current !== '';
+      const moved =
+        !opts.before ||
+        prev?.currency !== amount.currency ||
+        (dateKey !== undefined && JSON.stringify(opts.before[dateKey]) !== JSON.stringify(values[dateKey]));
+      let rate: string | null = typeof current === 'string' && current !== '' ? current : null;
+      if (amount.currency === base) rate = '1';
+      else if (!typed && (rate === null || (moved && !opts.locked))) {
+        rate = await rates.rate(ctx.tenantId, amount.currency, base, day);
+        if (rate === null)
+          throw new DomainError(
+            'VALIDATION_FAILED',
+            `No ${amount.currency} → ${base} rate on or before ${day}. Add one in Settings > Currencies, or type the rate for ${f.label}.`,
+            { field: rk },
+          );
+      }
+      if (rate === null) continue;
+      const baseAmount = { amount: multiplyRound(amount.amount, rate, currencyExponent(base)), currency: base };
+      if (!sameValue(values[rk], rate) || typeof values[rk] !== 'string') out[rk] = rate;
+      if (!sameValue(values[bk], baseAmount)) out[bk] = baseAmount;
+    }
+    return out;
+  };
   const rulesPort: RecordRulesPort = {
     // Order on save: extensions prepare values, flows and validation models check, extensions validate.
     prepareCreate: async (ctx, m, values) => {
       const prepared = await extensions.prepare(ctx, m.object.key, 'create', values);
-      const out = (await rulesOf(ctx.tenantId)).prepareCreate(m.object.key, m.fields, prepared, await linkedFor(ctx, m, prepared));
+      const ruled = (await rulesOf(ctx.tenantId)).prepareCreate(m.object.key, m.fields, prepared, await linkedFor(ctx, m, prepared));
+      const out = { ...ruled, ...(await conversions(ctx, m, ruled, { typed: new Set(Object.keys(values)) })) };
       await extensions.validate(ctx, m.object.key, 'create', out);
       return out;
     },
@@ -373,8 +494,17 @@ export async function createPlatform(params: PlatformParams): Promise<Platform> 
         next,
         await linkedFor(ctx, m, { ...current.values, ...next }, current.id),
       );
-      await extensions.validate(ctx, m.object.key, 'update', { ...current.values, ...saved }, current.values);
-      return saved;
+      const converted = {
+        ...saved,
+        ...(await conversions(
+          ctx,
+          m,
+          { ...current.values, ...saved },
+          { before: current.values, typed: new Set(Object.keys(changes)), createdAt: current.createdAt },
+        )),
+      };
+      await extensions.validate(ctx, m.object.key, 'update', { ...current.values, ...converted }, current.values);
+      return converted;
     },
     // A line of a document changed: recalculate the document it belongs to (ADR 0019). Runs after the
     // line is saved, so the document's aggregates see it; retried when someone saves the document meanwhile.
@@ -393,6 +523,19 @@ export async function createPlatform(params: PlatformParams): Promise<Platform> 
             const changes: Record<string, unknown> = {};
             for (const k of view.rules.calculatedFields(pm.object.key, pm.fields))
               if (!sameValue(next[k], r.values[k])) changes[k] = next[k];
+            Object.assign(
+              changes,
+              await conversions(
+                ctx,
+                pm,
+                { ...r.values, ...changes },
+                {
+                  before: r.values,
+                  createdAt: r.createdAt,
+                  locked: view.rules.lockedState(pm.object.key, r.values) !== undefined,
+                },
+              ),
+            );
             if (Object.keys(changes).length === 0) break;
             try {
               await repo.update({ tenantId: ctx.tenantId, actor: ctx.actor }, pm, r.id, r.version, changes);
@@ -445,6 +588,19 @@ export async function createPlatform(params: PlatformParams): Promise<Platform> 
       const next = view.rules.calculate(m.object.key, m.fields, r.values, await linkedFor(ctx, m, r.values, r.id));
       const changes: Record<string, unknown> = {};
       for (const k of calculated) if (!sameValue(next[k], r.values[k])) changes[k] = next[k];
+      Object.assign(
+        changes,
+        await conversions(
+          ctx,
+          m,
+          { ...r.values, ...changes },
+          {
+            before: r.values,
+            createdAt: r.createdAt,
+            locked: view.rules.lockedState(m.object.key, r.values) !== undefined,
+          },
+        ),
+      );
       if (Object.keys(changes).length === 0) return r;
       return repo.update({ tenantId: ctx.tenantId, actor: ctx.actor }, m, r.id, r.version, changes);
     },
@@ -535,7 +691,13 @@ export async function createPlatform(params: PlatformParams): Promise<Platform> 
     scenarios: async (tenantId, changeSet, scenarios) => {
       const preview = await pipeline.preview(tenantId, changeSet);
       if (!preview.components || !(preview.report as { ok: boolean }).ok) return { report: preview.report, results: [] };
-      const runner = new ScenarioRunner(preview.components, engine, clock, (await settings.get(tenantId)).timeZone);
+      const ws = await settings.get(tenantId);
+      const known = await rates.snapshot(tenantId);
+      const runner = new ScenarioRunner(preview.components, engine, clock, ws.timeZone, {
+        setting: settingReader(preview.components, ws),
+        baseCurrency: ws.locale.baseCurrency,
+        rate: (from, to, day) => known(from, to, day),
+      });
       return { report: preview.report, results: await runner.run(scenarios.map((x) => scenarioSchema.parse(x))) };
     },
   };
@@ -557,6 +719,7 @@ export async function createPlatform(params: PlatformParams): Promise<Platform> 
         return out;
       },
       timeZone: async (tenantId) => (await settings.get(tenantId)).timeZone,
+      baseCurrency: async (tenantId) => (await settings.get(tenantId)).locale.baseCurrency,
       evaluate: (formulas, types, values) => {
         const model = {
           elements: [
@@ -601,8 +764,46 @@ export async function createPlatform(params: PlatformParams): Promise<Platform> 
       },
     }),
     ...(params.commands ? params.commands(services) : []),
+    ...settingsCommands({ pipeline }),
+    ...ratesCommands({
+      settings,
+      today: async (tenantId) => isoDateInZone(clock.now(), (await settings.get(tenantId)).timeZone),
+      rates: {
+        latest: (t, base, currencies, day) => rates.latest(t, base, currencies, day),
+        currencies: (t, base, day) => rates.currencies(t, base, day),
+        history: (t, from, to, limit) => rates.history(t, from, to, limit),
+        set: (t, input, actor) => rates.set(t, input, actor),
+        remove: (t, from, to, day) => rates.remove(t, from, to, day),
+        ...(rateProvider
+          ? {
+              provider: rateProvider.name,
+              refresh: async (tenantId: string) => {
+                const last = lastRefresh.get(tenantId) ?? 0;
+                if (clock.now().getTime() - last < 60_000)
+                  throw new DomainError('CONFLICT', 'Rates were fetched less than a minute ago; try again shortly');
+                lastRefresh.set(tenantId, clock.now().getTime());
+                const s = await settings.get(tenantId);
+                return refreshRates(rates, rateProvider, { bases: [s.locale.baseCurrency] });
+              },
+            }
+          : {}),
+      },
+    }),
     ...workspaceCommands({
       settings,
+      preferences,
+      // The base currency is fixed once a converted amount exists: changing it would mean revaluing.
+      baseCurrencyLock: async (ctx, from) => {
+        for (const m of (await workspace(ctx.tenantId)).models.values())
+          for (const f of m.fields)
+            if (
+              f.type === 'money' &&
+              f.convert !== undefined &&
+              (await repo.anyValue({ tenantId: ctx.tenantId, actor: ctx.actor }, m, `${f.key}Base`))
+            )
+              return `${m.object.labelSingular} records already hold amounts converted to ${from}, so the base currency stays ${from}`;
+        return undefined;
+      },
       // A new time zone moves every schedule that uses the workspace's.
       onTimeZoneChanged: async (tenantId, actor) => {
         const meta = await store.load(tenantId);
@@ -618,6 +819,8 @@ export async function createPlatform(params: PlatformParams): Promise<Platform> 
     workflows,
     triggers,
     settings,
+    rates,
+    refreshRates: async () => (rateProvider ? refreshRates(rates, rateProvider) : { stored: 0, failed: [] }),
     access,
     identity,
     bus,

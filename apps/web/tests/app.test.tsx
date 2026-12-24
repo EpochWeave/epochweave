@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { displayFormats } from '@ew/ui/components';
 import { Providers } from '../src/app/providers';
 import { routes } from '../src/app/router';
 import type { Component, ResolvedMetadata } from '../src/domain/metadata';
@@ -289,17 +290,24 @@ describe('web app', () => {
   it('installs, upgrades and removes modules from Settings as checked changes', async () => {
     api.metadata = { ...api.metadata, modules: [{ key: 'crm', version: '1.0.0' }] };
     open(`/w/${WS}/settings/modules`);
-    const list = await screen.findByRole('list', { name: 'Modules' });
-    expect(within(list).getByText('Installed 1.0.0')).toBeTruthy();
-    fireEvent.click(within(list).getByRole('button', { name: 'Install Accounting' }));
+    // The catalog shows a tile and a name; the rest is on the module's page.
+    const installed = await screen.findByRole('list', { name: 'Installed modules' });
+    expect(within(installed).getByRole('link', { name: 'CRM' })).toBeTruthy();
+    const available = screen.getByRole('list', { name: 'Available modules' });
+    expect(within(available).getByText('Books, invoices, bills and bank')).toBeTruthy();
+    fireEvent.click(within(available).getByRole('link', { name: 'Accounting' }));
+    expect(await screen.findByRole('heading', { name: 'Accounting', level: 1 })).toBeTruthy();
+    expect(screen.getByRole('navigation', { name: 'Breadcrumb' }).textContent).toContain('Modules');
+    expect(screen.getByText('Double-entry bookkeeping.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Install' }));
     await waitFor(() => {
       expect(api.calls.find((c) => c.name === 'metadata.apply')?.input).toMatchObject({
         expectedVersion: 7,
         changeSet: { ops: [{ op: 'installModule', module: 'accounting', version: '0.2.0' }] },
       });
     });
-    expect(await within(list).findByText('Installed 0.2.0')).toBeTruthy();
-    fireEvent.click(within(list).getByRole('button', { name: 'Remove Accounting' }));
+    expect(await screen.findByText('Installed 0.2.0')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Remove' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Remove module' }));
     await waitFor(() => {
       expect(api.calls.filter((c) => c.name === 'metadata.apply').at(-1)?.input).toMatchObject({
@@ -307,7 +315,7 @@ describe('web app', () => {
         changeSet: { ops: [{ op: 'uninstallModule', module: 'accounting' }] },
       });
     });
-    expect(await within(list).findByRole('button', { name: 'Install Accounting' })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: 'Install' })).toBeTruthy();
   });
 
   const pnlReport = () =>
@@ -596,7 +604,7 @@ describe('web app', () => {
     const box = await screen.findByRole('combobox', { name: 'Find a page or an action' });
     fireEvent.change(box, { target: { value: 'settings' } });
     fireEvent.keyDown(box, { key: 'Enter' });
-    expect(await screen.findByRole('heading', { name: 'Settings' })).toBeTruthy();
+    expect(await screen.findByRole('navigation', { name: 'Settings' })).toBeTruthy();
   });
 
   it('builds with AI: questions, an editable blueprint, tests, then build', async () => {
@@ -635,6 +643,90 @@ describe('web app', () => {
         expectedVersion: 7,
         decisions: { Lease: { action: 'create' } },
       });
+    });
+  });
+
+  describe('settings', () => {
+    it('saves business details when you leave a field, and picks a colour preset', async () => {
+      open(`/w/${WS}/settings/general`);
+      const legal = await screen.findByLabelText('Legal name');
+      fireEvent.change(legal, { target: { value: 'Kilimo Traders Limited' } });
+      fireEvent.blur(legal);
+      await waitFor(() => {
+        expect(api.calls.find((c) => c.name === 'workspace.update')?.input).toEqual({ business: { legalName: 'Kilimo Traders Limited' } });
+      });
+      // Presets show their own colours, and choosing one saves it.
+      cleanup();
+      open(`/w/${WS}/settings/branding`);
+      const presets = await screen.findByRole('list', { name: 'Colour presets' });
+      fireEvent.click(within(presets).getByRole('button', { name: /Colour-blind safe/ }));
+      await waitFor(() => {
+        expect(api.calls.filter((c) => c.name === 'workspace.update').at(-1)?.input).toEqual({
+          branding: { palette: { preset: 'colourBlindSafe' } },
+        });
+      });
+    });
+
+    it('applies your own formats and theme, leaving the workspace’s for everyone else', async () => {
+      open(`/w/${WS}/profile`);
+      fireEvent.click(await screen.findByRole('radio', { name: 'Dark' }));
+      await waitFor(() => {
+        expect(document.documentElement.dataset['theme']).toBe('dark');
+      });
+      expect(displayFormats().dateFormat).toBe('DD/MM/YYYY');
+      api.prefs = { theme: 'dark', dateFormat: 'MM/DD/YYYY' };
+      fireEvent.click(screen.getByRole('radio', { name: 'Match my device' }));
+      await waitFor(() => {
+        expect(api.calls.filter((c) => c.name === 'me.setPreferences').map((c) => c.input)).toEqual([
+          { theme: 'dark' },
+          { theme: 'system' },
+        ]);
+      });
+      delete document.documentElement.dataset['theme'];
+    });
+
+    it('shows each currency’s rate and where it came from, and takes a typed rate', async () => {
+      open(`/w/${WS}/settings/currencies`);
+      const table = await screen.findByRole('table', { name: 'Rates' });
+      expect(within(table).getByText('US Dollar')).toBeTruthy();
+      expect(within(table).getByText('129.5')).toBeTruthy();
+      fireEvent.click(within(table).getByRole('button', { name: 'Set the USD rate' }));
+      const box = await screen.findByLabelText('1 USD in KES');
+      fireEvent.change(box, { target: { value: '130' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Save rate' }));
+      await waitFor(() => {
+        expect(api.calls.find((c) => c.name === 'rates.set')?.input).toMatchObject({ from: 'USD', to: 'KES', rate: '130' });
+      });
+    });
+
+    it('changes a module’s settings, previewing a numbering pattern', async () => {
+      api.metadata = { ...api.metadata, modules: [...api.metadata.modules, { key: 'accounting', version: '0.2.0' }] };
+      open(`/w/${WS}/settings/module-accounting`);
+      expect(await screen.findByText('Next looks like INV-2026-0001')).toBeTruthy();
+      const terms = screen.getByLabelText('Default payment terms (days)');
+      fireEvent.change(terms, { target: { value: '45' } });
+      fireEvent.blur(terms);
+      await waitFor(() => {
+        expect(api.calls.find((c) => c.name === 'settings.set')?.input).toEqual({
+          module: 'accounting',
+          setting: 'defaultTerms',
+          value: '45',
+        });
+      });
+    });
+
+    it('draws a block in its own colours, and pinned values in theirs', async () => {
+      const report = pnlReport();
+      const els = (report.props['elements'] as Record<string, unknown>[]).map((e) =>
+        e['id'] === 'trend' ? { ...e, colors: ['#d55e00'] } : e,
+      );
+      api.metadata = {
+        ...api.metadata,
+        components: [...api.metadata.components, { ...report, props: { ...report.props, elements: els } }],
+      };
+      open(`/w/${WS}/r/crm.pnl`);
+      const block = await screen.findByRole('region', { name: 'Net profit by month' }, { timeout: 4000 });
+      expect(block.style.getPropertyValue('--ew-chart1')).toBe('#d55e00');
     });
   });
 });
