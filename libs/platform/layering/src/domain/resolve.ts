@@ -13,6 +13,7 @@ export const STRUCTURAL_PROPS: Readonly<Record<ComponentType, readonly string[]>
   navigation: [],
   screen: [],
   report: [],
+  settings: [],
 };
 
 /** Element arrays merge element by element (Dataverse-style form/view merge). */
@@ -77,6 +78,7 @@ export function resolveLayers(layers: readonly Layer[]): Resolution {
     }
   }
 
+  deriveCompanions(components, issues);
   const out = new Map<string, ResolvedComponent>();
   for (const [id, w] of components) {
     out.set(
@@ -90,6 +92,59 @@ export function resolveLayers(layers: readonly Layer[]): Resolution {
     );
   }
   return { components: out, issues };
+}
+
+/** The layer id the platform's own derived components are attributed to. */
+export const PLATFORM_LAYER = 'platform';
+
+/**
+ * Companion fields of money fields marked `convert` (ADR 0026): `<key>Rate`, the rate to the base
+ * currency, and `<key>Base`, the amount in it. Added after every layer, so a workspace can turn
+ * conversion on for any money field; they cannot be patched, and a component already using their
+ * id is reported.
+ */
+function deriveCompanions(components: Map<string, Working>, issues: ResolutionIssue[]): void {
+  for (const w of [...components.values()]) {
+    const p = w.props;
+    if (w.type !== 'field' || p['type'] !== 'money' || !isRecord(p['convert'])) continue;
+    const object = p['object'];
+    const key = p['key'];
+    const label = typeof p['label'] === 'string' ? p['label'] : String(key);
+    if (typeof object !== 'string' || typeof key !== 'string') continue;
+    const companions: [string, Record<string, unknown>][] = [
+      [
+        `${key}Rate`,
+        {
+          object,
+          key: `${key}Rate`,
+          type: 'decimal',
+          scale: 6,
+          label: `${label} rate`,
+          description: `The rate from the currency of ${label} to the workspace currency. Filled from the day's rate; you can type your own.`,
+        },
+      ],
+      [
+        `${key}Base`,
+        {
+          object,
+          key: `${key}Base`,
+          type: 'money',
+          label: `${label} in base currency`,
+          description: `${label} at its rate, in the workspace currency.`,
+        },
+      ],
+    ];
+    for (const [k, props] of companions) {
+      const id = `field:${object}.${k}`;
+      if (components.has(id)) {
+        issues.push({ kind: 'duplicateDefinition', layerId: PLATFORM_LAYER, componentId: id });
+        continue;
+      }
+      const propSources: Record<string, string> = {};
+      for (const prop of Object.keys(props)) propSources[prop] = PLATFORM_LAYER;
+      components.set(id, { id, type: 'field', props, ownership: {}, definedBy: PLATFORM_LAYER, propSources });
+    }
+  }
 }
 
 function applyEntry(components: Map<string, Working>, issues: ResolutionIssue[], layerId: string, entry: LayerEntry): void {

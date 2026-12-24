@@ -116,6 +116,8 @@ beforeAll(async () => {
   tenant = s.tenantId;
   owner = s.session.user.id;
   await p.access.flush();
+  // A Kenyan company: amounts are kept in KES (ADR 0026).
+  await run('workspace.update', { locale: { baseCurrency: 'KES' } });
   await run('metadata.apply', {
     expectedVersion: 0,
     changeSet: { title: 'Install Accounting', source: 'user', ops: [{ op: 'installModule', module: 'accounting', version: '0.5.0' }] },
@@ -362,16 +364,16 @@ describe('accounting', () => {
     const labels = row(tb.rows, 'accounts')?.lines.map((l) => l.label) ?? [];
     expect(labels).toContain('6100 Rent');
     expect(labels).not.toContain('6400 Transport and fuel');
-    expect(row(tb.rows, 'accounts')?.lines.find((l) => l.label === '6100 Rent')?.cells).toEqual({ debit: '45000', credit: null });
+    expect(row(tb.rows, 'accounts')?.lines.find((l) => l.label === '6100 Rent')?.cells).toEqual({ debit: '45000.00', credit: null });
 
     const pnl = await report('profitAndLoss', '2026-12-31', '2026-12-01');
     expect(pnl.previous).toEqual({ from: '2026-10-31', to: '2026-11-30' });
     expect(row(pnl.rows, 'revenue')?.cells['current']).toBe('12935');
     expect(row(pnl.rows, 'operatingExpenses')?.lines.map((l) => [l.label, l.cells['current']])).toEqual([
-      ['6100 Rent', '45000'],
-      ['6200 Utilities', '3200'],
-      ['6300 Telephone and internet', '2500'],
-      ['6600 Office supplies', '700'],
+      ['6100 Rent', '45000.00'],
+      ['6200 Utilities', '3200.00'],
+      ['6300 Telephone and internet', '2500.00'],
+      ['6600 Office supplies', '700.00'],
     ]);
     expect(row(pnl.rows, 'netProfit')?.cells).toEqual({ current: '-38465', previous: null });
     // January's entry belongs to the next period.
@@ -583,10 +585,10 @@ describe('accounting', () => {
       const bucket = (id: string) => aged.rows.find((x) => x.id === id)?.cells['balance'] ?? null;
       // Due 2026-10-11: 81 days past due on 2026-12-31. Due 2027-01-03: not yet due.
       expect([bucket('current'), bucket('days30'), bucket('days60'), bucket('days90'), bucket('over90'), bucket('total')]).toEqual([
-        '1000',
+        '1000.00',
         null,
         null,
-        '7000',
+        '7000.00',
         null,
         '8000',
       ]);

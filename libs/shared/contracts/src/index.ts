@@ -6,3 +6,4 @@ export * from './domain/change-set';
 export * from './domain/module';
 export * from './domain/workflow-typing';
 export * from './domain/scenario';
+export * from './domain/settings';

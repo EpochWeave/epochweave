@@ -4,6 +4,7 @@ import type { ResolvedComponent } from '@ew/platform/layering';
 import type { Scenario, ScenarioResult, ScenarioStep, ScenarioStepResult } from '@ew/shared/contracts';
 import { DomainError, systemClock, uuidv7, type Clock } from '@ew/shared/utils';
 import { RecordRules, type LinkedRecords, dayIn } from './record-rules';
+import { settingReader } from '../domain/settings';
 
 type Values = Record<string, unknown>;
 type Action = Extract<ScenarioStep, { do: 'create' | 'update' | 'transition' }>;
@@ -44,14 +45,22 @@ const same = (a: unknown, b: unknown): boolean => {
 export class ScenarioRunner {
   private readonly rules: RecordRules;
   private readonly models: ReadonlyMap<string, ObjectModel>;
+  private readonly setting: (name: string) => string | boolean | null;
 
   constructor(
     components: ReadonlyMap<string, ResolvedComponent>,
     engine: Engine,
     clock: Clock = systemClock,
     private readonly timeZone = 'UTC',
+    /** Settings and rates as the workspace has them; without them settings take their defaults and rates are empty. */
+    private readonly env: {
+      readonly setting?: (name: string) => string | boolean | null;
+      readonly rate?: (from: string, to: string, day: string) => string | null;
+      readonly baseCurrency?: string;
+    } = {},
   ) {
     this.rules = new RecordRules(components, engine, clock);
+    this.setting = env.setting ?? settingReader(components);
     this.models = objectModels(components);
   }
 
@@ -124,6 +133,15 @@ export class ScenarioRunner {
   private linkedFor(records: Map<string, Rec>, object: string, values: Values, id: string | undefined): LinkedRecords {
     const out: Record<string, unknown> = {};
     for (const d of this.rules.daysFor(object)) out[d.name] = dayIn(values[d.field], this.timeZone);
+    for (const st of this.rules.settingsFor(object)) out[st.name] = this.setting(st.setting);
+    for (const r of this.rules.ratesFor(object)) {
+      const money = r.amount.map((k) => values[k]).find((v) => typeof v === 'object' && v !== null && 'currency' in v) as
+        { currency: string } | undefined;
+      const base = this.env.baseCurrency ?? (this.setting('workspace.baseCurrency') as string | null) ?? undefined;
+      const dated = r.date !== undefined && !r.date.includes('.') ? values[r.date] : undefined;
+      const day = typeof dated === 'string' ? dated.slice(0, 10) : new Date().toISOString().slice(0, 10);
+      out[r.name] = !money || !base ? null : money.currency === base ? '1' : (this.env.rate?.(money.currency, base, day) ?? null);
+    }
     for (const k of this.rules.linkedFields(object)) {
       const target = values[k];
       const hit = typeof target === 'string' ? [...records.values()].find((x) => x.id === target) : undefined;

@@ -12,6 +12,10 @@ const schema = z.object({
   OPENFGA_TOKEN: z.string().min(1).optional(),
   /** Keys that seal secrets at rest: "keyId:base64(32 bytes),..."; the first seals. Needed for webhooks. */
   SECRETS_KEYS: z.string().min(1).optional(),
+  /** Fetch published exchange rates daily (ADR 0026). "off": workspaces type their rates. */
+  FX_FETCH: z.enum(['on', 'off']).default('on'),
+  /** Where rates come from: the public Frankfurter API, or a self-hosted copy. */
+  FX_PROVIDER_URL: z.url().default('https://api.frankfurter.dev'),
   /** Development only: connections may reach private addresses and plain http. Refused in production. */
   ALLOW_PRIVATE_NETWORKS: z.enum(['true', 'false']).default('false'),
   NODE_ENV: z.string().default('development'),

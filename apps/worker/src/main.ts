@@ -2,6 +2,7 @@ import { fileURLToPath } from 'node:url';
 import pino from 'pino';
 import { SecretBox } from '@ew/platform/secrets';
 import { createPlatform } from '@ew/runtime/server';
+import { FrankfurterProvider } from '@ew/platform/data';
 import { loadConfig } from './config';
 import { PeriodicTask } from './periodic-task';
 import { RelayLoop } from './relay-loop';
@@ -19,6 +20,7 @@ const platform = await createPlatform({
     ...(config.OPENFGA_TOKEN ? { apiToken: config.OPENFGA_TOKEN } : {}),
   },
   registryDir: fileURLToPath(new URL(config.MODULE_REGISTRY, `file://${process.cwd()}/`)),
+  rateProvider: config.FX_FETCH === 'on' ? new FrankfurterProvider(config.FX_PROVIDER_URL) : null,
 });
 
 // Events: record changes reach their handlers, which start workflows.
@@ -81,7 +83,29 @@ const authzFlush = new PeriodicTask(
   },
 );
 
+// Exchange rates: once a day, checked hourly and at start-up (ADR 0026). Providers publish on
+// business days, so a fetch that brought yesterday's rates is not repeated for twelve hours. A
+// failure retries at the next check.
+let lastFetch = 0;
+const fx = new PeriodicTask(
+  async () => {
+    if (config.FX_FETCH === 'off') return;
+    const today = new Date().toISOString().slice(0, 10);
+    const newest = await platform.rates.newestFetchedDay();
+    if (newest !== null && (newest >= today || Date.now() - lastFetch < 12 * 3_600_000)) return;
+    const r = await platform.refreshRates();
+    if (r.failed.length === 0) lastFetch = Date.now();
+    if (r.failed.length > 0) log.warn(r, 'some exchange rates could not be fetched; will retry');
+    else log.info(r, 'exchange rates fetched');
+  },
+  config.FX_CHECK_EVERY_MS,
+  (e) => {
+    log.error({ err: e }, 'exchange rate fetch failed');
+  },
+);
+
 relay.start();
+fx.start();
 workflows.start();
 schedules.start();
 heal.start();
@@ -90,6 +114,8 @@ log.info('worker started');
 
 for (const signal of ['SIGTERM', 'SIGINT'] as const) {
   process.once(signal, () => {
-    void Promise.all([relay.stop(), workflows.stop(), schedules.stop(), heal.stop(), authzFlush.stop()]).then(() => platform.close());
+    void Promise.all([relay.stop(), workflows.stop(), schedules.stop(), heal.stop(), authzFlush.stop(), fx.stop()]).then(() =>
+      platform.close(),
+    );
   });
 }

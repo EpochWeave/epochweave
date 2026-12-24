@@ -1,5 +1,22 @@
 import { z } from 'zod';
-import { changeSetInputSchema, reportPropsSchema, type LayerEntry, type ModuleManifest, type ReportProps } from '@ew/shared/contracts';
+import {
+  changeSetInputSchema,
+  DATE_FORMATS,
+  NUMBER_FORMATS,
+  reportPropsSchema,
+  settingsPropsSchema,
+  settingValueIssue,
+  settingValueOf,
+  TIME_FORMATS,
+  WEEK_STARTS,
+  workspaceSettingsChangeSchema,
+  type LayerEntry,
+  type ModuleManifest,
+  type ReportProps,
+  type UserPreferences,
+  type WorkspaceSettingsChange,
+  type WorkspaceSettingsDoc,
+} from '@ew/shared/contracts';
 import { aiSettingsSchema, type AiSettings } from '@ew/platform/ai-gateway';
 import { CAPABILITIES, OWNER_ROLE, roleInputSchema, roleKeySchema, type AccessControl, type RecordRef } from '@ew/platform/authz';
 import type { ChangePipeline } from '@ew/platform/change-pipeline';
@@ -699,6 +716,8 @@ export function reportCommands(deps: {
   reports: (tenantId: string) => Promise<ReadonlyMap<string, ReportProps>>;
   /** The workspace's time zone, for date-time buckets. */
   timeZone?: (tenantId: string) => Promise<string>;
+  /** The workspace's base currency; reports show money in it. */
+  baseCurrency?: (tenantId: string) => Promise<string>;
   /** Evaluate report formulas with the engine. */
   evaluate?: ReportData['evaluate'];
 }): AnyCommand[] {
@@ -707,12 +726,18 @@ export function reportCommands(deps: {
     const scope = await ctx.access.readScope(object);
     return scope.all ? undefined : { ...(scope.ownedBy !== undefined ? { ownedBy: scope.ownedBy } : {}), ids: scope.ids };
   };
-  const dataFor = (ctx: CommandContext, models: ReadonlyMap<string, ObjectModel>, timeZone?: string): ReportData => ({
+  const dataFor = (
+    ctx: CommandContext,
+    models: ReadonlyMap<string, ObjectModel>,
+    timeZone?: string,
+    baseCurrency?: string,
+  ): ReportData => ({
     model: (object) => models.get(object),
     groups: (m, q) => deps.repo.groups(rc(ctx), m, q),
     list: (m, q) => deps.repo.list(rc(ctx), m, q),
     ...(deps.evaluate ? { evaluate: deps.evaluate } : {}),
     ...(timeZone !== undefined ? { timeZone } : {}),
+    ...(baseCurrency !== undefined ? { baseCurrency } : {}),
     restrict: (m) => restrictFor(ctx, m.object.key),
     relatedRestrict: async (m, relations) => {
       const out: Record<string, { ownedBy?: string; ids: readonly string[] }> = {};
@@ -796,7 +821,12 @@ export function reportCommands(deps: {
           i.report,
           r,
           { ...(i.from !== undefined ? { from: i.from } : {}), to: i.to },
-          dataFor(ctx, await deps.models(ctx.tenantId), deps.timeZone ? await deps.timeZone(ctx.tenantId) : undefined),
+          dataFor(
+            ctx,
+            await deps.models(ctx.tenantId),
+            deps.timeZone ? await deps.timeZone(ctx.tenantId) : undefined,
+            deps.baseCurrency ? await deps.baseCurrency(ctx.tenantId) : undefined,
+          ),
           i.compare ?? r.compare ?? 'none',
         );
       },
@@ -820,7 +850,12 @@ export function reportCommands(deps: {
           'report:draft',
           i.props,
           { ...(i.from !== undefined ? { from: i.from } : {}), to: i.to },
-          dataFor(ctx, await deps.models(ctx.tenantId), deps.timeZone ? await deps.timeZone(ctx.tenantId) : undefined),
+          dataFor(
+            ctx,
+            await deps.models(ctx.tenantId),
+            deps.timeZone ? await deps.timeZone(ctx.tenantId) : undefined,
+            deps.baseCurrency ? await deps.baseCurrency(ctx.tenantId) : undefined,
+          ),
           i.compare ?? i.props.compare ?? 'none',
         ),
     }),
@@ -1294,27 +1329,157 @@ export function workflowCommands(deps: { workflows: WorkflowsPort }): AnyCommand
   ];
 }
 
-/** What the workspace commands need (implemented by @ew/platform/tenancy). */
-export interface WorkspaceSettingsPort {
-  get(tenantId: string): Promise<{ name: string; timeZone: string }>;
-  setTimeZone(tenantId: string, timeZone: string): Promise<{ name: string; timeZone: string }>;
+/**
+ * Module settings (ADR 0025): each module's `settings` component with the workspace's values. A value
+ * is a tenant-layer patch of one element, so it goes through the change pipeline like any other
+ * customization (checked, versioned, can be rolled back, kept across upgrades).
+ */
+export function settingsCommands(deps: { pipeline: MetadataPipeline }): AnyCommand[] {
+  return [
+    defineCommand({
+      name: 'settings.list',
+      title: 'Module settings',
+      description:
+        'Every module’s settings (numbering patterns, default accounts, terms and so on) with their type, default and the workspace’s value. Logic reads them as <module>.<setting>.',
+      requires: 'member',
+      readOnly: true,
+      surfaces: { ui: 'Settings > Modules', ai: true },
+      input: z.object({}),
+      handler: async (ctx) => {
+        const r = await deps.pipeline.resolved(ctx.tenantId);
+        return {
+          version: r.version,
+          modules: r.components
+            .filter((c) => c.type === 'settings')
+            .flatMap((c) => {
+              const p = settingsPropsSchema.safeParse(c.props);
+              if (!p.success) return [];
+              const module = c.id.slice('settings:'.length);
+              return [
+                {
+                  module,
+                  label: p.data.label,
+                  ...(p.data.description !== undefined ? { description: p.data.description } : {}),
+                  settings: p.data.elements.map((e) => ({ ...e, name: `${module}.${e.id}`, effective: settingValueOf(e) })),
+                },
+              ];
+            }),
+        };
+      },
+    }),
+    defineCommand({
+      name: 'settings.set',
+      title: 'Change a module setting',
+      description:
+        'Set one module setting for this workspace (null goes back to the default). Checked like any metadata change; the new version can be rolled back.',
+      requires: 'manageMetadata',
+      readOnly: false,
+      surfaces: { ui: 'Settings > Modules', ai: true },
+      input: z.object({
+        module: z.string().regex(/^[a-z][a-z0-9]{0,19}$/),
+        setting: z.string().regex(/^[a-z][a-zA-Z0-9]{0,39}$/),
+        value: z.union([z.string().max(500), z.number(), z.boolean(), z.null()]),
+        expectedVersion: z.number().int().min(0).optional(),
+      }),
+      handler: async (ctx, i) => {
+        const r = await deps.pipeline.resolved(ctx.tenantId);
+        const id = `settings:${i.module}`;
+        const c = r.components.find((x) => x.id === id);
+        const p = c ? settingsPropsSchema.safeParse(c.props) : undefined;
+        const el = p?.success ? p.data.elements.find((e) => e.id === i.setting) : undefined;
+        if (!el) throw new DomainError('NOT_FOUND', `There is no setting "${i.module}.${i.setting}"`);
+        const issue = settingValueIssue(el, i.value);
+        if (issue !== undefined) throw new DomainError('VALIDATION_FAILED', issue, { field: i.setting });
+        // Keep the workspace's other values: the tenant layer holds one entry per component.
+        const mine = r.tenantEntries.find((e) => e.id === id && e.op === 'patch');
+        const elements = (mine?.op === 'patch' ? (mine.elements ?? []) : []).filter((e) => e['id'] !== i.setting);
+        const value = i.value === null || i.value === '' ? undefined : i.value;
+        const entry: LayerEntry = {
+          op: 'patch',
+          id,
+          ...(mine?.op === 'patch' && mine.props ? { props: mine.props } : {}),
+          elements: [...elements, value === undefined ? { id: i.setting, value: null } : { id: i.setting, value }],
+        };
+        const out = await deps.pipeline.apply(
+          ctx.tenantId,
+          {
+            title: `Set ${el.label}`,
+            source: ctx.actor.type === 'agent' ? 'ai' : 'user',
+            ops: [{ op: 'upsertEntry', entry }],
+          },
+          ctx.actor,
+          i.expectedVersion ?? r.version,
+        );
+        return { ...(out as object), name: `${i.module}.${i.setting}`, value: value ?? null };
+      },
+    }),
+  ];
 }
 
-/** Workspace settings: its time zone decides when schedules fire. */
+/** What the workspace commands need (implemented by @ew/platform/tenancy and identity). */
+export interface WorkspaceSettingsPort {
+  get(tenantId: string): Promise<WorkspaceSettingsDoc & { timeZone: string }>;
+  setTimeZone(tenantId: string, timeZone: string): Promise<WorkspaceSettingsDoc & { timeZone: string }>;
+  update(
+    tenantId: string,
+    change: WorkspaceSettingsChange,
+    canChangeBase?: (from: string, to: string) => Promise<string | undefined>,
+  ): Promise<WorkspaceSettingsDoc & { timeZone: string }>;
+  logo(tenantId: string): Promise<string | null>;
+  setLogo(tenantId: string, dataUrl: string | null): Promise<string | null>;
+}
+
+export interface UserPreferencesPort {
+  get(userId: string): Promise<UserPreferences>;
+  set(userId: string, change: Record<string, unknown>): Promise<UserPreferences>;
+}
+
+/** The person behind an actor: a user, or the user an agent acts for. */
+const personOf = (actor: CommandContext['actor']): string => {
+  if (actor.type === 'user') return actor.id;
+  if (actor.type === 'agent') return actor.onBehalfOf;
+  throw new DomainError('FORBIDDEN', 'Only people have preferences');
+};
+
+/**
+ * Workspace settings (ADR 0025): business details, regional formats, base currency, branding; the
+ * logo; and each person's own preferences.
+ */
 export function workspaceCommands(deps: {
   settings: WorkspaceSettingsPort;
+  preferences?: UserPreferencesPort;
   onTimeZoneChanged?: (tenantId: string, actor: CommandContext['actor']) => Promise<void>;
+  /** Why the base currency may not change now (a converted amount exists), or undefined. */
+  baseCurrencyLock?: (ctx: CommandContext, from: string, to: string) => Promise<string | undefined>;
 }): AnyCommand[] {
-  return [
+  const out: AnyCommand[] = [
     defineCommand({
       name: 'workspace.settings',
       title: 'Workspace settings',
-      description: 'The workspace name and time zone.',
+      description:
+        'The workspace name, business details (address, email, phone, tax number), regional settings (time zone, base currency, other currencies, date, time and number formats, week start, fiscal year start) and branding (accent colour, report palette, pinned colours).',
       requires: 'member',
       readOnly: true,
       surfaces: { ui: 'Settings > Workspace', ai: true },
       input: z.object({}),
       handler: (ctx) => deps.settings.get(ctx.tenantId),
+    }),
+    defineCommand({
+      name: 'workspace.update',
+      title: 'Change workspace settings',
+      description:
+        'Change some workspace settings; each section merges into what is there and the whole result must be valid. The base currency can change only while no record holds a converted amount.',
+      requires: 'manageMetadata',
+      readOnly: false,
+      surfaces: { ui: 'Settings > Workspace', ai: true },
+      input: workspaceSettingsChangeSchema,
+      handler: async (ctx, i) => {
+        const before = await deps.settings.get(ctx.tenantId);
+        const lock = deps.baseCurrencyLock;
+        const out = await deps.settings.update(ctx.tenantId, i, lock ? (from, to) => lock(ctx, from, to) : undefined);
+        if (out.timeZone !== before.timeZone) await deps.onTimeZoneChanged?.(ctx.tenantId, ctx.actor);
+        return out;
+      },
     }),
     defineCommand({
       name: 'workspace.setTimeZone',
@@ -1328,6 +1493,154 @@ export function workspaceCommands(deps: {
         const out = await deps.settings.setTimeZone(ctx.tenantId, i.timeZone);
         await deps.onTimeZoneChanged?.(ctx.tenantId, ctx.actor);
         return out;
+      },
+    }),
+    defineCommand({
+      name: 'workspace.logo',
+      title: 'Workspace logo',
+      description: 'The workspace logo as a data URL, or null.',
+      requires: 'member',
+      readOnly: true,
+      surfaces: { ui: 'Every page (the sidebar)', ai: true },
+      input: z.object({}),
+      handler: async (ctx) => ({ logo: await deps.settings.logo(ctx.tenantId) }),
+    }),
+    defineCommand({
+      name: 'workspace.setLogo',
+      title: 'Set the workspace logo',
+      description: 'A PNG, JPEG or WebP image as a data URL, up to 256 KB; null removes the logo.',
+      requires: 'manageMetadata',
+      readOnly: false,
+      surfaces: { ui: 'Settings > Workspace > Branding', ai: true },
+      input: z.object({ logo: z.string().max(400_000).nullable() }),
+      handler: async (ctx, i) => ({ logo: await deps.settings.setLogo(ctx.tenantId, i.logo) }),
+    }),
+  ];
+  const prefs = deps.preferences;
+  if (prefs)
+    out.push(
+      defineCommand({
+        name: 'me.preferences',
+        title: 'My preferences',
+        description: 'Your theme and how dates, times and numbers are shown to you. Unset formats follow the workspace.',
+        requires: 'member',
+        readOnly: true,
+        surfaces: { ui: 'Settings > My preferences', ai: true },
+        input: z.object({}),
+        handler: (ctx) => prefs.get(personOf(ctx.actor)),
+      }),
+      defineCommand({
+        name: 'me.setPreferences',
+        title: 'Change my preferences',
+        description: 'Change your theme or display formats; a format set to null follows the workspace again. Only changes what you see.',
+        requires: 'member',
+        readOnly: false,
+        surfaces: { ui: 'Settings > My preferences', ai: true },
+        input: z.object({
+          theme: z.enum(['system', 'light', 'dark']).optional(),
+          dateFormat: z.enum(DATE_FORMATS).nullable().optional(),
+          timeFormat: z.enum(TIME_FORMATS).nullable().optional(),
+          numberFormat: z.enum(NUMBER_FORMATS).nullable().optional(),
+          weekStart: z.enum(WEEK_STARTS).nullable().optional(),
+        }),
+        handler: (ctx, i) => prefs.set(personOf(ctx.actor), i),
+      }),
+    );
+  return out;
+}
+
+/** What the rate commands need (implemented by @ew/platform/data's ExchangeRates and the runtime). */
+export interface RatesPort {
+  latest(tenantId: string, base: string, currencies: readonly string[], day: string): Promise<unknown[]>;
+  history(tenantId: string, from: string, to: string, limit?: number): Promise<unknown[]>;
+  set(tenantId: string, input: { from: string; to: string; day: string; rate: string; note?: string }, actor: unknown): Promise<unknown>;
+  remove(tenantId: string, from: string, to: string, day: string): Promise<boolean>;
+  /** Fetch published rates for the workspace's currencies now; undefined when fetching is off. */
+  refresh?(tenantId: string): Promise<{ stored: number; failed: string[] }>;
+  /** The provider's name, or undefined when fetching is off. */
+  provider?: string;
+}
+
+const currency = z.string().regex(/^[A-Z]{3}$/, 'A three-letter currency code like KES');
+const isoDay = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'YYYY-MM-DD');
+
+/** Exchange rates (ADR 0026): what the workspace converts at, and the rates it types itself. */
+export function ratesCommands(deps: {
+  rates: RatesPort;
+  settings: Pick<WorkspaceSettingsPort, 'get'>;
+  today: (tenantId: string) => Promise<string>;
+}): AnyCommand[] {
+  return [
+    defineCommand({
+      name: 'rates.list',
+      title: 'Exchange rates',
+      description:
+        'The base currency, the other currencies in use, and the rate of each to the base currency on a day (default today): the newest on or before it, with its day and where it came from (a provider, or "workspace" for a rate typed here).',
+      requires: 'member',
+      readOnly: true,
+      surfaces: { ui: 'Settings > Currencies', ai: true },
+      input: z.object({ day: isoDay.optional() }),
+      handler: async (ctx, i) => {
+        const s = await deps.settings.get(ctx.tenantId);
+        const day = i.day ?? (await deps.today(ctx.tenantId));
+        return {
+          base: s.locale.baseCurrency,
+          currencies: s.locale.currencies,
+          day,
+          provider: deps.rates.provider ?? null,
+          rates: await deps.rates.latest(ctx.tenantId, s.locale.baseCurrency, s.locale.currencies, day),
+        };
+      },
+    }),
+    defineCommand({
+      name: 'rates.history',
+      title: 'Rate history',
+      description: 'Rates of one currency pair, newest first: typed and published.',
+      requires: 'member',
+      readOnly: true,
+      surfaces: { ui: 'Settings > Currencies > a currency', ai: true },
+      input: z.object({ from: currency, to: currency, limit: z.number().int().min(1).max(400).optional() }),
+      handler: (ctx, i) => deps.rates.history(ctx.tenantId, i.from, i.to, i.limit),
+    }),
+    defineCommand({
+      name: 'rates.set',
+      title: 'Set a rate',
+      description:
+        'Type the rate from one currency to another for a day (1 from = rate to). It wins over the published rate of that day and applies until a newer rate.',
+      requires: 'manageMetadata',
+      readOnly: false,
+      surfaces: { ui: 'Settings > Currencies > Add a rate', ai: true },
+      input: z.object({
+        from: currency,
+        to: currency,
+        day: isoDay,
+        rate: z.string().regex(/^\d{1,18}(\.\d{1,12})?$/, 'A number above zero with up to 12 decimals'),
+        note: z.string().max(300).optional(),
+      }),
+      handler: (ctx, i) => deps.rates.set(ctx.tenantId, i, ctx.actor),
+    }),
+    defineCommand({
+      name: 'rates.remove',
+      title: 'Remove a typed rate',
+      description: 'Remove a rate typed for a day; the published rate applies again.',
+      requires: 'manageMetadata',
+      readOnly: false,
+      surfaces: { ui: 'Settings > Currencies > a rate', ai: true },
+      input: z.object({ from: currency, to: currency, day: isoDay }),
+      handler: async (ctx, i) => ({ removed: await deps.rates.remove(ctx.tenantId, i.from, i.to, i.day) }),
+    }),
+    defineCommand({
+      name: 'rates.refresh',
+      title: 'Fetch rates now',
+      description: 'Fetch published rates for the workspace’s currencies now, at most once a minute.',
+      requires: 'manageMetadata',
+      readOnly: false,
+      surfaces: { ui: 'Settings > Currencies > Refresh', ai: true },
+      input: z.object({}),
+      handler: async (ctx) => {
+        if (!deps.rates.refresh)
+          throw new DomainError('CONFLICT', 'Fetching rates is turned off for this installation; type rates instead');
+        return deps.rates.refresh(ctx.tenantId);
       },
     }),
   ];

@@ -26,7 +26,8 @@ const ctxOf = (id: string): CommandContext => {
   const actor: Actor = { type: 'user', id };
   return { tenantId: tenant, actor, access: p.access.for(tenant, actor) };
 };
-const run = <T = unknown>(command: string, input: unknown, as = owner): Promise<T> => p.bus.execute(ctxOf(as), command, input) as Promise<T>;
+const run = <T = unknown>(command: string, input: unknown, as = owner): Promise<T> =>
+  p.bus.execute(ctxOf(as), command, input) as Promise<T>;
 async function failure(x: Promise<unknown>): Promise<{ code?: string; message?: string; details?: unknown }> {
   try {
     await x;
@@ -41,7 +42,10 @@ const field = (object: string, key: string, type: string, extra: Record<string, 
 const kes = (amount: string) => ({ amount, currency: 'KES' });
 let version = 0;
 async function apply(ops: unknown[]): Promise<void> {
-  const r = await run<{ version: number }>('metadata.apply', { expectedVersion: version, changeSet: { title: 'Reports', source: 'user', ops } });
+  const r = await run<{ version: number }>('metadata.apply', {
+    expectedVersion: version,
+    changeSet: { title: 'Reports', source: 'user', ops },
+  });
   version = r.version;
 }
 
@@ -85,11 +89,21 @@ beforeAll(async () => {
   tenant = s.tenantId;
   owner = s.session.user.id;
   await p.access.flush();
-  await run('workspace.setTimeZone', { timeZone: 'Africa/Nairobi' });
+  await run('workspace.update', { locale: { timeZone: 'Africa/Nairobi', baseCurrency: 'KES' } });
   await apply([
-    def('object:custom.customer', 'object', { key: 'custom.customer', labelSingular: 'Customer', labelPlural: 'Customers', titleField: 'name' }),
+    def('object:custom.customer', 'object', {
+      key: 'custom.customer',
+      labelSingular: 'Customer',
+      labelPlural: 'Customers',
+      titleField: 'name',
+    }),
     field('custom.customer', 'name', 'text'),
-    field('custom.customer', 'region', 'select', { options: [{ id: 'coast', label: 'Coast' }, { id: 'nairobi', label: 'Nairobi' }] }),
+    field('custom.customer', 'region', 'select', {
+      options: [
+        { id: 'coast', label: 'Coast' },
+        { id: 'nairobi', label: 'Nairobi' },
+      ],
+    }),
     def('object:custom.order', 'object', { key: 'custom.order', labelSingular: 'Order', labelPlural: 'Orders', titleField: 'ref' }),
     field('custom.order', 'ref', 'text'),
     field('custom.order', 'customer', 'relation', { target: 'custom.customer' }),
@@ -112,7 +126,10 @@ beforeAll(async () => {
   const school = await customer('Kilimani School', 'nairobi');
   const juja = await customer('Juja Hardware', 'nairobi');
   const order = (ref: string, c: string, date: string, placedAt: string, amount: string, cost: string, status: string) =>
-    run('records.create', { object: 'custom.order', values: { ref, customer: c, date, placedAt, amount: kes(amount), cost: kes(cost), status } });
+    run('records.create', {
+      object: 'custom.order',
+      values: { ref, customer: c, date, placedAt, amount: kes(amount), cost: kes(cost), status },
+    });
   // 2026: October, November (nothing), December. 2025: December, for the comparison.
   await order('A1', mama, '2026-10-05', '2026-10-05T06:00:00Z', '1000.00', '600.00', 'paid');
   await order('A2', river, '2026-10-20', '2026-10-20T13:00:00Z', '500.00', '200.00', 'open');
@@ -256,7 +273,11 @@ describe('report blocks', () => {
 
   it('counts only what the reader may read', async () => {
     await run('roles.define', {
-      role: { key: 'rep', label: 'Sales rep', grants: { objects: { 'custom.order': { read: 'own', create: true }, 'custom.customer': { read: 'all' } } } },
+      role: {
+        key: 'rep',
+        label: 'Sales rep',
+        grants: { objects: { 'custom.order': { read: 'own', create: true }, 'custom.customer': { read: 'all' } } },
+      },
     });
     const inv = await run<{ token: string }>('members.invite', { email: 'rep@reports.test', role: 'rep' });
     const u = await p.identity.signUp({ email: 'rep@reports.test', password: PASS, displayName: 'Rep', workspaceName: 'X' });
@@ -266,7 +287,17 @@ describe('report blocks', () => {
     const customers = await run<{ records: { id: string }[] }>('records.list', { object: 'custom.customer', limit: 1 });
     await run(
       'records.create',
-      { object: 'custom.order', values: { ref: 'R1', customer: customers.records[0]?.id, date: '2026-12-05', amount: kes('70.00'), cost: kes('10.00'), status: 'open' } },
+      {
+        object: 'custom.order',
+        values: {
+          ref: 'R1',
+          customer: customers.records[0]?.id,
+          date: '2026-12-05',
+          amount: kes('70.00'),
+          cost: kes('10.00'),
+          status: 'open',
+        },
+      },
       rep,
     );
     const r = await run<ReportResult>('reports.run', { report: 'report:custom.sales', from: '2026-12-01', to: '2026-12-31' }, rep);

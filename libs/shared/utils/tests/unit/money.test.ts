@@ -63,3 +63,23 @@ describe('ids and json', () => {
     expect(snakeCase('ledger.journalEntry')).toBe('ledger_journal_entry');
   });
 });
+
+describe('multiplyRound and currencies', () => {
+  it('multiplies exactly and rounds half away from zero', async () => {
+    const { multiplyRound } = await import('../../src');
+    expect(multiplyRound('10.03', '129.5', 2)).toBe('1298.89');
+    expect(multiplyRound('10', '129.5', 2)).toBe('1295.00');
+    expect(multiplyRound('0.005', '1', 2)).toBe('0.01');
+    expect(multiplyRound('-0.005', '1', 2)).toBe('-0.01');
+    expect(multiplyRound('-0.004', '1', 2)).toBe('0.00');
+    expect(multiplyRound('100', '0.0076916', 0)).toBe('1');
+    expect(multiplyRound('3', '33.333333', 2)).toBe('100.00');
+  });
+  it('knows every ISO currency and its minor unit', async () => {
+    const { currencyExponent, isCurrencyCode } = await import('../../src');
+    expect(currencyExponent('KWD')).toBe(3);
+    expect(currencyExponent('JPY')).toBe(0);
+    expect(isCurrencyCode('NGN')).toBe(true);
+    expect(isCurrencyCode('XYZ')).toBe(false);
+  });
+});

@@ -11,10 +11,24 @@ export const CURRENCY_EXPONENT: Readonly<Record<string, number>> = {
   RWF: 0,
 };
 
+const KNOWN: ReadonlySet<string> = new Set(Intl.supportedValuesOf('currency'));
+
+/** True for an ISO 4217 code the runtime knows (KES, USD, UGX, ...). */
+export function isCurrencyCode(code: string): boolean {
+  return /^[A-Z]{3}$/.test(code) && (CURRENCY_EXPONENT[code] !== undefined || KNOWN.has(code));
+}
+
+/** Digits after the point in the currency's minor unit: KES 2, UGX 0, KWD 3. */
 export function currencyExponent(currency: string): number {
   const e = CURRENCY_EXPONENT[currency];
-  if (e === undefined) throw new DomainError('VALIDATION_FAILED', `Unsupported currency ${currency}`, { currency });
-  return e;
+  if (e !== undefined) return e;
+  if (!isCurrencyCode(currency)) throw new DomainError('VALIDATION_FAILED', `Unsupported currency ${currency}`, { currency });
+  return new Intl.NumberFormat('en', { style: 'currency', currency }).resolvedOptions().maximumFractionDigits ?? 2;
+}
+
+/** Every currency code the platform accepts, sorted. */
+export function currencyCodes(): string[] {
+  return [...new Set([...KNOWN, ...Object.keys(CURRENCY_EXPONENT)])].sort();
 }
 
 /**
@@ -114,4 +128,36 @@ export class Money {
 /** Sum a list of Money values in one currency. */
 export function sumMoney(values: readonly Money[], currency: string): Money {
   return values.reduce((acc, v) => acc.add(v), Money.zero(currency));
+}
+
+/** A decimal string as an integer and its scale: "-12.50" -> [-1250n, 2]. */
+function parseDecimal(v: string): [bigint, number] {
+  const m = /^(-)?(\d+)(?:\.(\d+))?$/.exec(v.trim());
+  if (!m) throw new DomainError('VALIDATION_FAILED', `Invalid number "${v}"`);
+  const [, sign, whole = '0', frac = ''] = m;
+  const n = BigInt(whole + frac);
+  return [sign ? -n : n, frac.length];
+}
+
+/**
+ * a × b exactly, rounded half away from zero to `scale` digits after the point, as text:
+ * multiplyRound("10.03", "129.5", 2) = "1298.89".
+ */
+export function multiplyRound(a: string, b: string, scale: number): string {
+  const [x, sx] = parseDecimal(a);
+  const [y, sy] = parseDecimal(b);
+  let n = x * y;
+  const s = sx + sy;
+  if (s > scale) {
+    const d = 10n ** BigInt(s - scale);
+    const q = n / d;
+    const r = n % d;
+    const neg = n < 0n;
+    const twice = (neg ? -r : r) * 2n;
+    n = twice >= d ? q + (neg ? -1n : 1n) : q;
+  } else n *= 10n ** BigInt(scale - s);
+  const neg = n < 0n;
+  const digits = (neg ? -n : n).toString().padStart(scale + 1, '0');
+  const out = scale > 0 ? `${digits.slice(0, -scale)}.${digits.slice(-scale)}` : digits;
+  return neg && /[1-9]/.test(out) ? `-${out}` : out;
 }

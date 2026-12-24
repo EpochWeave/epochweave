@@ -1,7 +1,7 @@
 import pg, { type PoolClient } from 'pg';
 import type { Actor } from '@ew/shared/contracts';
 import { ident, tenantSchema, type TenantDatabase } from '@ew/platform/tenancy';
-import { DomainError, systemClock, uuidv7, type Clock } from '@ew/shared/utils';
+import { currencyExponent, DomainError, systemClock, uuidv7, type Clock } from '@ew/shared/utils';
 import type { ObjectModel } from '../domain/object-model';
 import type { ColumnSpec } from '../domain/storage';
 import { decodeValues, encodeValues, type FieldValue } from '../domain/values';
@@ -135,6 +135,12 @@ export interface GroupQuery {
   readonly limit?: number;
   /** Leave out one record (the one a rule checks). */
   readonly exclude?: string;
+  /**
+   * Money in the base currency (ADR 0026): converted fields add up their base amounts, other money
+   * is converted at the rate of `date` (or the day the record was created). A missing rate stops
+   * the query with the pair and the day.
+   */
+  readonly inBase?: { readonly currency: string; readonly date?: FieldPath };
 }
 
 export interface GroupRow {
@@ -671,6 +677,18 @@ export class RecordRepository {
     for (const g of q.filter) join(g);
     // Related records a conditional measure reads are joined too (left: the measure decides).
     for (const x of q.measures ?? []) for (const fl of x.filter ?? []) join(fl);
+    // The day each record's money is converted on.
+    // Every parameter must be used, so the time zone is added only when a measure needs the day.
+    const rateDate = q.inBase?.date ? column(q.inBase.date) : undefined;
+    let rateDayExpr: string | undefined;
+    const rateDay = (): string => {
+      if (rateDayExpr !== undefined) return rateDayExpr;
+      if (rateDate?.type === 'date') return (rateDayExpr = rateDate.sql);
+      params.push(q.timeZone ?? 'UTC');
+      const tz = `$${params.length}`;
+      return (rateDayExpr =
+        rateDate?.type === 'datetime' ? `(${rateDate.sql} AT TIME ZONE ${tz})::date` : `(b.created_at AT TIME ZONE ${tz})::date`);
+    };
     const where = this.conditions(
       m,
       { filter: q.filter.filter((x) => !x.via), ...(q.restrict ? { restrict: q.restrict } : {}) },
@@ -722,19 +740,39 @@ export class RecordRepository {
         ];
         if (conds.length > 0) only = ` FILTER (WHERE ${conds.join(' AND ')})`;
       }
-      if (x.op === 'count') return { name: x.name, label: x.name, sql: `count(*)${only}`, currency: undefined, only };
+      if (x.op === 'count') return { name: x.name, label: x.name, sql: `count(*)${only}`, currency: undefined, only, fixed: undefined };
       const f = m.fields.find((y) => y.key === x.field);
       const c = m.table.columns.find((y) => y.field === x.field);
       if (!f || !c) throw new DomainError('VALIDATION_FAILED', `${m.object.key} has no field "${x.field ?? ''}"`);
       const value = `b.${ident(c.column)}`;
       if (x.op === 'countDistinct')
-        return { name: x.name, label: f.label, sql: `count(DISTINCT ${value})${only}`, currency: undefined, only };
+        return { name: x.name, label: f.label, sql: `count(DISTINCT ${value})${only}`, currency: undefined, only, fixed: undefined };
       if (!['integer', 'decimal', 'money'].includes(f.type))
         throw new DomainError('VALIDATION_FAILED', `${f.label} is not a number or an amount, so it cannot be added up`);
       const currency = f.type === 'money' ? `b.${ident(`${c.column}_currency`)}` : undefined;
+      if (f.type === 'money' && q.inBase && currency !== undefined) {
+        // In the base currency: a converted field's base amount, else the amount at the day's rate.
+        const exp = currencyExponent(q.inBase.currency);
+        const baseCol = f.convert !== undefined ? m.table.columns.find((y) => y.field === `${f.key}Base`) : undefined;
+        let v: string;
+        if (baseCol) v = `b.${ident(baseCol.column)}`;
+        else {
+          params.push(q.inBase.currency);
+          const bp = `$${params.length}::text`;
+          v = `(${value} * ew.fx_rate(${currency}, ${bp}, ${rateDay()}))`;
+        }
+        return {
+          name: x.name,
+          label: f.label,
+          sql: `round(${x.op}(${v})${only}, ${String(exp)})`,
+          currency: undefined,
+          only,
+          fixed: q.inBase.currency,
+        };
+      }
       // An average keeps money to cents and other numbers to six places.
       const sql = x.op === 'avg' ? `round(avg(${value})${only}, ${f.type === 'money' ? 2 : 6})` : `${x.op}(${value})${only}`;
-      return { name: x.name, label: f.label, sql, currency, only };
+      return { name: x.name, label: f.label, sql, currency, only, fixed: undefined as string | undefined };
     });
     const select = [
       ...keys.map((k, i) => `${k} AS k${i}`),
@@ -757,7 +795,7 @@ export class RecordRepository {
       keys.length > 0 ? ` GROUP BY ${keys.join(', ')} ORDER BY ${order.join(', ')}` : ''
     } LIMIT ${String(top ?? limit + 1)}`;
     {
-      const rows = (await c.query<Record<string, unknown>>(sql, params)).rows;
+      const rows = (await c.query<Record<string, unknown>>(sql, params).catch(noRate)).rows;
       if (top === undefined && rows.length > limit)
         throw new DomainError('VALIDATION_FAILED', `More than ${String(limit)} groups; narrow the report`);
       return rows.map((r) => {
@@ -768,7 +806,14 @@ export class RecordRepository {
             throw new DomainError('VALIDATION_FAILED', `${x.label} is in several currencies, so it cannot be added up`);
           const v = r[`s${i}`];
           out[x.name] = typeof v === 'string' ? v : null;
-          currencies[x.name] = x.currency !== undefined ? ((r[`c${i}`] as string | null) ?? null) : null;
+          currencies[x.name] =
+            x.fixed !== undefined
+              ? out[x.name] === null
+                ? null
+                : x.fixed
+              : x.currency !== undefined
+                ? ((r[`c${i}`] as string | null) ?? null)
+                : null;
         });
         return {
           keys: keys.map((_, i) => {
@@ -813,6 +858,18 @@ export class RecordRepository {
     if (!row?.s || row.cur === null) return null;
     if (Number(row.n) > 1) throw new DomainError('VALIDATION_FAILED', `${f.label} is in several currencies, so it cannot be added up`);
     return { amount: row.s, currency: row.cur };
+  }
+
+  /** Whether any record, deleted ones included, holds a value in this field. */
+  async anyValue(ctx: RecordContext, m: ObjectModel, field: string): Promise<boolean> {
+    const col = m.table.columns.find((c) => c.field === field);
+    if (!col) return false;
+    return this.db.withTenant(ctx.tenantId, async (c) => {
+      const r = await c.query<{ e: boolean }>(
+        `SELECT EXISTS (SELECT 1 FROM ${this.table(ctx, m)} WHERE ${ident(col.column)} IS NOT NULL) AS e`,
+      );
+      return r.rows[0]?.e === true;
+    });
   }
 
   async count(
@@ -1035,4 +1092,11 @@ function afterKeys(keys: readonly SortKey[], values: readonly (string | null)[],
     [...keys.slice(0, i).map((e, j) => eq(e, values[j] ?? null)), later(k, values[i] ?? null)].join(' AND '),
   );
   return `(${branches.map((b) => `(${b})`).join(' OR ')})`;
+}
+
+/** A missing exchange rate (SQLSTATE EW001 from ew.fx_rate) as a validation error people can act on. */
+function noRate(e: unknown): never {
+  if (typeof e === 'object' && e !== null && (e as { code?: unknown }).code === 'EW001')
+    throw new DomainError('VALIDATION_FAILED', `${(e as Error).message}. Add one in Settings > Currencies.`);
+  throw e;
 }

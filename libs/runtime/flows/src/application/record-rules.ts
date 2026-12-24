@@ -141,6 +141,30 @@ export class RecordRules {
     return [...out].map(([name, field]) => ({ name, field }));
   }
 
+  /** Models of an object, and the models its transitions use as guards. */
+  private modelsFor(object: string): RecordModel[] {
+    const guards = new Set(
+      this.flowsOf(object).flatMap((f) =>
+        [...f.states.values()].flatMap((s) => s.transitions.flatMap((t) => (t.guard !== undefined ? [t.guard] : []))),
+      ),
+    );
+    return [...this.models.values()].filter((m) => m.props.object === object || guards.has(m.id));
+  }
+
+  /** Inputs holding a setting (ADR 0025); callers fill them by name ("workspace.baseCurrency"). */
+  settingsFor(object: string): { name: string; setting: string }[] {
+    const out = new Map<string, string>();
+    for (const m of this.modelsFor(object)) for (const [name, setting] of Object.entries(m.props.settings ?? {})) out.set(name, setting);
+    return [...out].map(([name, setting]) => ({ name, setting }));
+  }
+
+  /** Inputs holding an exchange rate to the base currency (ADR 0026); callers fill them. */
+  ratesFor(object: string): { name: string; amount: readonly string[]; date?: string }[] {
+    const out = new Map<string, { amount: readonly string[]; date?: string }>();
+    for (const m of this.modelsFor(object)) for (const [name, spec] of Object.entries(m.props.rates ?? {})) out.set(name, spec);
+    return [...out].map(([name, spec]) => ({ name, ...spec }));
+  }
+
   /** The link fields whose records the rules of an object read; callers load them (LinkedRecords). */
   linkedFields(object: string): string[] {
     const guards = new Set(
@@ -481,6 +505,12 @@ export class RecordRules {
       if (m.props.days?.[name] !== undefined) {
         const day = linked?.[name];
         input[name] = typeof day === 'string' ? day : null;
+        continue;
+      }
+      if (m.props.settings?.[name] !== undefined || m.props.rates?.[name] !== undefined) {
+        // A setting (text, a number as text, or on/off) or a rate (a decimal as text), filled by the caller.
+        const v = linked?.[name];
+        input[name] = typeof v === 'string' || typeof v === 'boolean' ? v : null;
         continue;
       }
       const types = m.linked.get(name);

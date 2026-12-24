@@ -14,6 +14,10 @@ const schema = z.object({
   /** Directory of the development module registry (packages in production). */
   MODULE_REGISTRY: z.string().min(1),
   SECRETS_KEYS: z.string().min(1).optional(),
+  /** Fetch published exchange rates daily (ADR 0026). "off": workspaces type their rates. */
+  FX_FETCH: z.enum(['on', 'off']).default('on'),
+  /** Where rates come from: the public Frankfurter API, or a self-hosted copy. */
+  FX_PROVIDER_URL: z.url().default('https://api.frankfurter.dev'),
   /** Development only: connections may reach private addresses and plain http. Refused in production. */
   ALLOW_PRIVATE_NETWORKS: z.enum(['true', 'false']).default('false'),
   NODE_ENV: z.string().default('development'),
@@ -24,6 +28,8 @@ const schema = z.object({
   /** How often due workflow runs are picked up. */
   WORKFLOW_TICK_MS: z.coerce.number().int().min(50).max(60_000).default(500),
   RELAY_BATCH: z.coerce.number().int().min(1).max(10_000).default(100),
+  /** How often the worker checks whether today's rates are in (it fetches once a day). */
+  FX_CHECK_EVERY_MS: z.coerce.number().int().min(60_000).max(86_400_000).default(3_600_000),
 });
 
 export type WorkerConfig = z.infer<typeof schema>;

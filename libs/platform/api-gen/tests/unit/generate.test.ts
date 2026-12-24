@@ -10,6 +10,8 @@ import {
   roleCommands,
   workflowCommands,
   workspaceCommands,
+  settingsCommands,
+  ratesCommands,
   connectionCommands,
   type MetadataPipeline,
   type RecordStore,
@@ -55,7 +57,12 @@ const registry = new CommandRegistry().register(
       rotateWebhookSecret: unused,
     },
   }),
-  ...workspaceCommands({ settings: { get: unused, setTimeZone: unused } }),
+  ...workspaceCommands({
+    settings: { get: unused, setTimeZone: unused, update: unused, logo: unused, setLogo: unused },
+    preferences: { get: unused, set: unused },
+  }),
+  ...settingsCommands({ pipeline }),
+  ...ratesCommands({ settings: { get: unused }, today: unused, rates: { latest: unused, history: unused, set: unused, remove: unused } }),
   ...connectionCommands({ connections: { list: unused, define: unused, remove: unused, test: unused } }),
 );
 

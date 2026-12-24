@@ -100,4 +100,79 @@ ${tenantPolicy('sequences')}
 GRANT SELECT, INSERT, UPDATE ON ew.sequences TO ew_app;
 `,
   },
+  {
+    id: '0003_settings_and_rates',
+    sql: `
+-- Workspace settings (ADR 0025): one checked document per workspace, plus its logo. The time zone
+-- stays in its own column because schedules read it.
+ALTER TABLE ew.tenants ADD COLUMN settings jsonb NOT NULL DEFAULT '{}'::jsonb;
+ALTER TABLE ew.tenants ADD COLUMN logo bytea CHECK (logo IS NULL OR length(logo) <= 262144);
+ALTER TABLE ew.tenants ADD COLUMN logo_type text CHECK (logo_type IS NULL OR logo_type IN ('image/png', 'image/jpeg', 'image/webp'));
+GRANT UPDATE (name, settings, logo, logo_type) ON ew.tenants TO ew_app;
+
+-- Exchange rates (ADR 0026). Published reference rates are the same for everyone: written by the
+-- platform's fetcher (owner role), read by every workspace.
+CREATE TABLE ew.exchange_rates (
+  from_currency text NOT NULL CHECK (from_currency ~ '^[A-Z]{3}$'),
+  to_currency text NOT NULL CHECK (to_currency ~ '^[A-Z]{3}$'),
+  day date NOT NULL,
+  source text NOT NULL CHECK (length(source) BETWEEN 1 AND 40),
+  rate numeric(30, 12) NOT NULL CHECK (rate > 0),
+  fetched_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (from_currency, to_currency, day, source)
+);
+GRANT SELECT ON ew.exchange_rates TO ew_app;
+
+-- Rates a workspace types itself; they win over published rates on the same day.
+CREATE TABLE ew.tenant_rates (
+  tenant_id uuid NOT NULL REFERENCES ew.tenants(id),
+  from_currency text NOT NULL CHECK (from_currency ~ '^[A-Z]{3}$'),
+  to_currency text NOT NULL CHECK (to_currency ~ '^[A-Z]{3}$' AND to_currency <> from_currency),
+  day date NOT NULL,
+  rate numeric(30, 12) NOT NULL CHECK (rate > 0),
+  note text CHECK (note IS NULL OR length(note) <= 300),
+  set_by jsonb NOT NULL,
+  set_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (tenant_id, from_currency, to_currency, day)
+);
+${tenantPolicy('tenant_rates')}
+GRANT SELECT, INSERT, UPDATE, DELETE ON ew.tenant_rates TO ew_app;
+
+-- The rate from one currency to another on a day: the newest on or before it, the workspace's own
+-- winning a tie, the inverse pair when the direct one is missing. Strict: no rate is an error
+-- (SQLSTATE EW001) naming the pair and the day; otherwise null. Row-level security limits the
+-- workspace rates to the current workspace.
+CREATE FUNCTION ew.fx_rate(p_from text, p_to text, p_day date, p_strict boolean DEFAULT true) RETURNS numeric
+LANGUAGE plpgsql STABLE AS $fx$
+DECLARE
+  r numeric;
+BEGIN
+  IF p_from IS NULL OR p_to IS NULL THEN
+    RETURN NULL;
+  END IF;
+  IF p_from = p_to THEN
+    RETURN 1;
+  END IF;
+  SELECT x.rate INTO r FROM (
+    (SELECT t.rate, t.day, 0 AS pri FROM ew.tenant_rates t
+      WHERE t.from_currency = p_from AND t.to_currency = p_to AND t.day <= p_day ORDER BY t.day DESC LIMIT 1)
+    UNION ALL
+    (SELECT e.rate, e.day, 1 FROM ew.exchange_rates e
+      WHERE e.from_currency = p_from AND e.to_currency = p_to AND e.day <= p_day ORDER BY e.day DESC, e.fetched_at DESC LIMIT 1)
+    UNION ALL
+    (SELECT round(1 / t.rate, 12), t.day, 2 FROM ew.tenant_rates t
+      WHERE t.from_currency = p_to AND t.to_currency = p_from AND t.day <= p_day ORDER BY t.day DESC LIMIT 1)
+    UNION ALL
+    (SELECT round(1 / e.rate, 12), e.day, 3 FROM ew.exchange_rates e
+      WHERE e.from_currency = p_to AND e.to_currency = p_from AND e.day <= p_day ORDER BY e.day DESC, e.fetched_at DESC LIMIT 1)
+  ) x ORDER BY x.day DESC, x.pri LIMIT 1;
+  IF r IS NULL AND p_strict THEN
+    RAISE EXCEPTION 'No % → % rate on or before %', p_from, p_to, p_day USING ERRCODE = 'EW001';
+  END IF;
+  RETURN r;
+END
+$fx$;
+GRANT EXECUTE ON FUNCTION ew.fx_rate(text, text, date, boolean) TO ew_app;
+`,
+  },
 ];

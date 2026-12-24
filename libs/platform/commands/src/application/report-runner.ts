@@ -163,6 +163,8 @@ export interface ReportData {
   ): Record<string, unknown>;
   /** The workspace's time zone, for date-time buckets. */
   readonly timeZone?: string;
+  /** The workspace's base currency: money is reported in it (ADR 0026). */
+  readonly baseCurrency?: string;
 }
 
 /** A grouping value as text: ids and choices as they are, other values as JSON; none as null. */
@@ -362,6 +364,10 @@ async function runStatement(ds: StatementDataset, ctx: Ctx): Promise<StatementRe
         ],
         ...(restrict ? { restrict } : {}),
         relatedRestrict,
+        ...(data.timeZone !== undefined ? { timeZone: data.timeZone } : {}),
+        ...(data.baseCurrency !== undefined
+          ? { inBase: { currency: data.baseCurrency, ...(ds.date !== undefined ? { date: path(ds.date) } : {}) } }
+          : {}),
       });
       for (const g of found) noteCurrency(g);
       results.set(when, new Map(found.map((g) => [keyText(g.keys[0]), g])));
@@ -456,6 +462,9 @@ async function runGroups(ds: GroupsDataset, ctx: Ctx): Promise<GroupsResult> {
     ...(restrict ? { restrict } : {}),
     relatedRestrict,
     ...(data.timeZone !== undefined ? { timeZone: data.timeZone } : {}),
+    ...(data.baseCurrency !== undefined
+      ? { inBase: { currency: data.baseCurrency, ...(ds.date !== undefined ? { date: path(ds.date) } : {}) } }
+      : {}),
   });
   // Sorting by a measure and keeping the top is the database's job when nothing else is needed.
   const sortMeasure = ds.sort && ds.measures.some((x) => x.id === ds.sort?.by) ? ds.sort : undefined;
@@ -509,7 +518,8 @@ async function runGroups(ds: GroupsDataset, ctx: Ctx): Promise<GroupsResult> {
         const money = r as { amount: string; currency: string };
         formulaCurrency.set(id, money.currency);
         out[id] = dec.fromExact(money.amount, 2);
-      } else out[id] = dec.fromExact(typeof r === 'string' || typeof r === 'number' ? String(r) : JSON.stringify(r), format === 'money' ? 2 : 6);
+      } else
+        out[id] = dec.fromExact(typeof r === 'string' || typeof r === 'number' ? String(r) : JSON.stringify(r), format === 'money' ? 2 : 6);
     };
     let ready = false;
     try {

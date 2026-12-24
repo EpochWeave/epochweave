@@ -1,11 +1,17 @@
-import { DomainError } from '@ew/shared/utils';
+import {
+  DEFAULT_WORKSPACE_SETTINGS,
+  workspaceSettingsSchema,
+  type WorkspaceSettingsChange,
+  type WorkspaceSettingsDoc,
+} from '@ew/shared/contracts';
+import { DomainError, isCurrencyCode, isRecord } from '@ew/shared/utils';
 import type { TenantDatabase } from './database';
 
-export interface WorkspaceSettings {
-  readonly name: string;
+/** A workspace's settings (ADR 0025), with the time zone also at the top for schedules. */
+export type WorkspaceSettings = WorkspaceSettingsDoc & {
   /** IANA time zone, e.g. "Africa/Nairobi". Schedules fire in it. */
   readonly timeZone: string;
-}
+};
 
 /** True for a time zone the runtime knows (IANA names, "UTC"). */
 export function isTimeZone(tz: string): boolean {
@@ -17,16 +23,98 @@ export function isTimeZone(tz: string): boolean {
   }
 }
 
+/** Locale values a country suggests when a workspace is set up for it. */
+export const COUNTRY_DEFAULTS: Readonly<Record<string, { baseCurrency: string; timeZone: string; weekStart?: 'monday' | 'sunday' }>> = {
+  KE: { baseCurrency: 'KES', timeZone: 'Africa/Nairobi' },
+  UG: { baseCurrency: 'UGX', timeZone: 'Africa/Kampala' },
+  TZ: { baseCurrency: 'TZS', timeZone: 'Africa/Dar_es_Salaam' },
+  RW: { baseCurrency: 'RWF', timeZone: 'Africa/Kigali' },
+  NG: { baseCurrency: 'NGN', timeZone: 'Africa/Lagos' },
+  GH: { baseCurrency: 'GHS', timeZone: 'Africa/Accra' },
+  ZA: { baseCurrency: 'ZAR', timeZone: 'Africa/Johannesburg', weekStart: 'sunday' },
+  GB: { baseCurrency: 'GBP', timeZone: 'Europe/London' },
+  US: { baseCurrency: 'USD', timeZone: 'America/New_York', weekStart: 'sunday' },
+  IN: { baseCurrency: 'INR', timeZone: 'Asia/Kolkata' },
+  AE: { baseCurrency: 'AED', timeZone: 'Asia/Dubai' },
+};
+
+const LOGO_TYPES = new Set(['image/png', 'image/jpeg', 'image/webp']);
+const LOGO_MAX = 262_144;
+
 /** Settings of one workspace, read and changed by the platform (who may is up to the caller). */
 export class WorkspaceSettingsStore {
   constructor(private readonly db: TenantDatabase) {}
 
   async get(tenantId: string): Promise<WorkspaceSettings> {
     const r = (
-      await this.db.app.query<{ name: string; time_zone: string }>('SELECT name, time_zone FROM ew.tenants WHERE id = $1', [tenantId])
+      await this.db.app.query<{ name: string; time_zone: string; settings: unknown }>(
+        'SELECT name, time_zone, settings FROM ew.tenants WHERE id = $1',
+        [tenantId],
+      )
     ).rows[0];
     if (!r) throw new DomainError('NOT_FOUND', 'No such workspace');
-    return { name: r.name, timeZone: r.time_zone };
+    const stored = isRecord(r.settings) ? r.settings : {};
+    const section = (k: string): Record<string, unknown> => (isRecord(stored[k]) ? stored[k] : {});
+    const doc = {
+      name: r.name,
+      business: { ...DEFAULT_WORKSPACE_SETTINGS.business, ...section('business') },
+      locale: { ...DEFAULT_WORKSPACE_SETTINGS.locale, ...section('locale'), timeZone: r.time_zone },
+      branding: { ...DEFAULT_WORKSPACE_SETTINGS.branding, ...section('branding') },
+    };
+    // Stored settings were checked when saved; a value that no longer fits falls back to the default.
+    const parsed = workspaceSettingsSchema.safeParse(doc);
+    const out = parsed.success
+      ? parsed.data
+      : { ...DEFAULT_WORKSPACE_SETTINGS, name: r.name, locale: { ...DEFAULT_WORKSPACE_SETTINGS.locale, timeZone: r.time_zone } };
+    return { ...out, timeZone: out.locale.timeZone };
+  }
+
+  /**
+   * Apply a partial change and save the result if all of it is valid. `canChangeBase` says whether
+   * the base currency may still change (no converted amount exists yet).
+   */
+  async update(
+    tenantId: string,
+    change: WorkspaceSettingsChange,
+    canChangeBase?: (from: string, to: string) => Promise<string | undefined>,
+  ): Promise<WorkspaceSettings> {
+    const current = await this.get(tenantId);
+    const next = {
+      name: change.name ?? current.name,
+      business: { ...current.business, ...(change.business ?? {}) },
+      locale: { ...current.locale, ...(change.locale ?? {}) },
+      branding: { ...current.branding, ...(change.branding ?? {}) },
+    };
+    // Empty text clears a value rather than storing "".
+    for (const section of [next.business, next.locale, next.branding] as Record<string, unknown>[])
+      for (const [k, v] of Object.entries(section)) if (v === '' || v === null) Reflect.deleteProperty(section, k);
+    const parsed = workspaceSettingsSchema.safeParse(next);
+    if (!parsed.success) {
+      const issue = parsed.error.issues[0];
+      throw new DomainError('VALIDATION_FAILED', issue ? `${issue.path.join('.')}: ${issue.message}` : 'Invalid settings', {
+        field: issue?.path.join('.'),
+      });
+    }
+    const s = parsed.data;
+    if (!isTimeZone(s.locale.timeZone))
+      throw new DomainError('VALIDATION_FAILED', `"${s.locale.timeZone}" is not a time zone (use a name like Africa/Nairobi)`, {
+        field: 'locale.timeZone',
+      });
+    for (const c of [s.locale.baseCurrency, ...s.locale.currencies])
+      if (!isCurrencyCode(c)) throw new DomainError('VALIDATION_FAILED', `${c} is not a currency`, { field: 'locale.currencies' });
+    s.locale.currencies = [...new Set(s.locale.currencies.filter((c) => c !== s.locale.baseCurrency))].sort();
+    if (s.locale.baseCurrency !== current.locale.baseCurrency && canChangeBase) {
+      const why = await canChangeBase(current.locale.baseCurrency, s.locale.baseCurrency);
+      if (why !== undefined) throw new DomainError('CONFLICT', why, { field: 'locale.baseCurrency' });
+    }
+    const { timeZone, ...locale } = s.locale;
+    await this.db.app.query('UPDATE ew.tenants SET name = $2, time_zone = $3, settings = $4 WHERE id = $1', [
+      tenantId,
+      s.name,
+      timeZone,
+      JSON.stringify({ business: s.business, locale, branding: s.branding }),
+    ]);
+    return this.get(tenantId);
   }
 
   async setTimeZone(tenantId: string, timeZone: string): Promise<WorkspaceSettings> {
@@ -37,4 +125,39 @@ export class WorkspaceSettingsStore {
     await this.db.app.query('UPDATE ew.tenants SET time_zone = $2 WHERE id = $1', [tenantId, timeZone]);
     return this.get(tenantId);
   }
+
+  /** The logo as a data URL, or null. */
+  async logo(tenantId: string): Promise<string | null> {
+    const r = (
+      await this.db.app.query<{ logo: Buffer | null; logo_type: string | null }>('SELECT logo, logo_type FROM ew.tenants WHERE id = $1', [
+        tenantId,
+      ])
+    ).rows[0];
+    return r?.logo && r.logo_type ? `data:${r.logo_type};base64,${r.logo.toString('base64')}` : null;
+  }
+
+  /** Save a logo given as a data URL: PNG, JPEG or WebP up to 256 KB, checked by its bytes. */
+  async setLogo(tenantId: string, dataUrl: string | null): Promise<string | null> {
+    if (dataUrl === null) {
+      await this.db.app.query('UPDATE ew.tenants SET logo = NULL, logo_type = NULL WHERE id = $1', [tenantId]);
+      return null;
+    }
+    const m = /^data:(image\/[a-z+]+);base64,([A-Za-z0-9+/=]+)$/.exec(dataUrl);
+    if (!m) throw new DomainError('VALIDATION_FAILED', 'The logo must be a PNG, JPEG or WebP image', { field: 'logo' });
+    const bytes = Buffer.from(m[2] ?? '', 'base64');
+    const type = sniffImage(bytes);
+    if (!type || !LOGO_TYPES.has(type))
+      throw new DomainError('VALIDATION_FAILED', 'The logo must be a PNG, JPEG or WebP image (SVG can carry script)', { field: 'logo' });
+    if (bytes.length > LOGO_MAX) throw new DomainError('VALIDATION_FAILED', 'The logo must be 256 KB or smaller', { field: 'logo' });
+    await this.db.app.query('UPDATE ew.tenants SET logo = $2, logo_type = $3 WHERE id = $1', [tenantId, bytes, type]);
+    return `data:${type};base64,${bytes.toString('base64')}`;
+  }
+}
+
+/** The image type from the file's first bytes, whatever the data URL claims. */
+function sniffImage(b: Buffer): string | undefined {
+  if (b.length >= 8 && b.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return 'image/png';
+  if (b.length >= 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return 'image/jpeg';
+  if (b.length >= 12 && b.toString('ascii', 0, 4) === 'RIFF' && b.toString('ascii', 8, 12) === 'WEBP') return 'image/webp';
+  return undefined;
 }

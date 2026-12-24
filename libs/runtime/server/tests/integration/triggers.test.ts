@@ -82,7 +82,11 @@ beforeAll(async () => {
   tenant = s.tenantId;
   owner = s.session.user.id;
   await p.access.flush();
-  expect(await run(owner, 'workspace.setTimeZone', { timeZone: 'Africa/Nairobi' })).toEqual({ name: 'Trig', timeZone: 'Africa/Nairobi' });
+  expect(await run(owner, 'workspace.setTimeZone', { timeZone: 'Africa/Nairobi' })).toMatchObject({
+    name: 'Trig',
+    timeZone: 'Africa/Nairobi',
+    locale: { timeZone: 'Africa/Nairobi' },
+  });
   expect(await code(run(owner, 'workspace.setTimeZone', { timeZone: 'Nairobi' }))).toBe('VALIDATION_FAILED');
   await apply(owner, [
     def('object:custom.note', 'object', { key: 'custom.note', labelSingular: 'Note', labelPlural: 'Notes' }),

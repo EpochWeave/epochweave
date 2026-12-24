@@ -7,3 +7,4 @@ export type { User, Session, Membership, IdentityHooks, Agent } from './infrastr
 export { OWNER_ROLE, normalizeEmail, checkPassword } from './domain/policy';
 export type { Role } from './domain/policy';
 export { IDENTITY_MIGRATIONS } from './infrastructure/identity-migrations';
+export { UserPreferencesStore } from './infrastructure/user-preferences';
