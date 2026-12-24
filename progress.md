@@ -1,9 +1,50 @@
 # Progress
 
-Last updated: 2026-12-24. Branch: `build/platform-completion`.
+Last updated: 2026-12-24. Branch: `build/accounting`.
 Status of every package, with notes: [work-packages.json](work-packages.json).
 
-## Latest session (2026-12-24, evening): restoring deleted records and keyset paging (WP-07)
+## Latest session (2026-12-24, night): the Accounting module, built as a real module
+
+Owner request: build one product module in depth, the way any module is created, installed and
+connected; accounting, researched first. Decision recorded in ADR 0020 and AGENTS.md. Spec with the
+research and its sources: [docs/specs/accounting.md](docs/specs/accounting.md).
+
+1. **Module tooling**: `pnpm nx g @ew/tools:module` (or `node tools/scripts/new-module.mjs`) makes a
+   module package with a manifest, a first object and install tests; Accounting was created with
+   it. `modules.available` lists the registry; Settings > Modules installs, upgrades and removes
+   modules as checked change sets.
+2. **Platform blocks** (ADR 0021): flow states that lock a record and its lines (fields marked
+   `editableWhenLocked` stay editable); gap-free sequence numbers given on create or on entering a
+   state; transition guards checked again under the record's row lock, so a line saved while an
+   entry is posted is either counted or refused. Record pages say why a record is locked.
+3. **Accounting, phase A**: chart of accounts (five types, report groups, roles, normal side
+   calculated), journals, fiscal periods (closed periods refuse postings), journal entries
+   (draft → posted → reversed; posting needs two lines, equal debits and credits above zero and an
+   open period; posted entries and their lines never change; numbers like GJ-2026-0001 without
+   gaps), lines in any currency converted to the company currency at their rate, a Reverse entry
+   workflow, and a setup workflow with a 42-account starter chart and five journals. All of it is
+   data: no code in the module.
+4. **Fixed on the way**: a lines block's columns were checked against the wrong object; a layout
+   that named one workflow hid the record's moves, and actions ignored their stages; yes/no view
+   filters ignored their operator ("not archived" showed archived ones); records without a title
+   said "Untitled" (now "Draft journal entry").
+5. **Proof**: data-layer tests on Postgres for locks, rechecks and numbering under concurrency (20
+   writers, no duplicates or gaps); 10 acceptance tests on the live server (setup, numbering,
+   every refusal, foreign currency, locks, reversal, roles, isolation); model examples in the
+   engine; generator tests; a Chrome walkthrough that installs Accounting from Settings, sets it
+   up, posts and reverses an entry; the main walkthrough still at 51 checks. All gates green.
+
+### Needs human approval
+
+- **Money path**: the accounting module's posting rules, line conversion and reversal (WP-33).
+- **Data layer and isolation**: write guards (parent share locks, rechecks, `ew.sequences` with
+  row-level security).
+- **Change pipeline**: new checks for sequences and lines-block columns.
+
+Still to come in Accounting: financial statements and reports (next), receivables and payables,
+bank reconciliation with CSV import, year-end close.
+
+## Earlier session (2026-12-24, evening): restoring deleted records and keyset paging (WP-07)
 
 Spec: [docs/specs/WP-07-restore-and-paging.md](docs/specs/WP-07-restore-and-paging.md).
 

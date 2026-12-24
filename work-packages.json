@@ -313,6 +313,15 @@
       "review": "approved",
       "test": "pnpm nx test platform-connections platform-secrets runtime-server",
       "notes": "Done 2026-12-23 (ADR 0014): workspace connections of kind http (base URL, auth none/bearer/basic/header/query) and smtp; secrets sealed with @ew/platform/secrets, write-only, merged on update; capability manageConnections; safeRequest: https only, private/loopback/link-local/CGNAT/reserved addresses refused after DNS (IPv4, IPv6, mapped, NAT64), vetted address pinned, redirects re-vetted with credentials dropped across hosts, paths kept under the base URL, owned headers protected, time and size caps; SMTP hosts vetted the same way; workflow steps httpRequest (outputs from JSON body, failOnError) and sendEmail with idempotency key and Message-ID from run and step; plugins call ew_http only when their extension point declares network. SMS/WhatsApp/payments are provider modules (WP-22) using connections."
+    },
+    {
+      "id": "WP-33",
+      "title": "Accounting module, built as a real module (with module tooling, locked states and sequences)",
+      "deps": ["WP-07", "WP-12", "WP-13", "WP-14", "WP-16"],
+      "status": "partial",
+      "review": "pending",
+      "test": "pnpm nx test module-accounting runtime-server platform-data",
+      "notes": "Owner's decision 2026-12-24 (ADR 0020): product modules may live in the repository, built exactly like any module. Spec docs/specs/accounting.md (research from Odoo, ERPNext, Xero, QuickBooks, Sage Intacct, Oracle, Dynamics, Beancount, Fowler). Done 2026-12-24: module generator (pnpm nx g @ew/tools:module), modules.available, Settings > Modules (install, upgrade, remove as checked changes); ADR 0021 locked states, gap-free sequences, guards rechecked under the row lock; accounting phase A: chart of accounts with report groups and roles, journals, fiscal periods (closed periods refuse postings), journal entries that lock when posted and are numbered {journal}-{YYYY}-{####}, lines in any currency converted at their rate, reversal workflow, setup workflow with a 42-account starter chart. Missing: reports and financial statements (phase A2), receivables and payables (B), bank reconciliation and CSV import (C), year-end close (D). Review pending: money path, data layer."
     }
   ]
 }
