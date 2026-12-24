@@ -17,8 +17,8 @@
 | 0013 | [Sandboxed code: Extism plugins at extension points, QuickJS for code steps](0013-sandboxed-code.md)     | Accepted, pending human review |
 | 0014 | [Connections: protocols in the platform, providers in modules, one guarded way out](0014-connections.md) | Accepted, pending human review |
 | 0015 | [Web app: a metadata-driven single-page app over the command API](0015-web-app.md)                       | Accepted, pending human review |
-| 0016 | [AI composer: a blueprint compiled into checked, tested change sets](0016-ai-composer.md)                | Accepted, pending human review |
-| 0017 | [Module event contracts: typed events declared as data](0017-module-events.md)                           | Accepted, pending human review |
+| 0016 | [AI composer: a blueprint compiled into checked, tested change sets](0016-ai-composer.md)                | Accepted, approved by the owner |
+| 0017 | [Module event contracts: typed events declared as data](0017-module-events.md)                           | Accepted, approved by the owner |
 
 Statuses: Proposed, Accepted, Superseded by NNNN. "Pending human review" means an agent made the
 decision under the owner's standing "proceed and flag" instruction (2026-12-20); a human confirms it.

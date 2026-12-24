@@ -295,13 +295,19 @@ export function RulesEditor({
   onChange: (o: BlueprintObject) => void;
 }): ReactElement {
   const rules = object.rules ?? [];
+  const targetOf = (f: BlueprintObject['fields'][number]): BlueprintObject | undefined =>
+    f.type === 'relation' ? objects.find((o) => o.name === f.linksTo || o.plural === f.linksTo) : undefined;
+  // Fields of linked records, and of the records those link to: rules follow two links at most.
+  const readable = (prefix: string, target: BlueprintObject, depth: number): string[] => [
+    ...target.fields.flatMap((x) => {
+      const next = targetOf(x);
+      return [`${prefix}.${x.name}`, ...(next && depth < 2 ? readable(`${prefix}.${x.name}`, next, depth + 1) : [])];
+    }),
+    ...(target.statusFlow ? [`${prefix}.Status`] : []),
+  ];
   const linked = object.fields.flatMap((f) => {
-    const target = f.type === 'relation' ? objects.find((o) => o.name === f.linksTo || o.plural === f.linksTo) : undefined;
-    if (!target) return [];
-    return [
-      ...target.fields.filter((x) => x.type !== 'relation').map((x) => `${f.name}.${x.name}`),
-      ...(target.statusFlow ? [`${f.name}.Status`] : []),
-    ];
+    const target = targetOf(f);
+    return target ? readable(f.name, target, 1) : [];
   });
   const fields = [...object.fields.map((f) => f.name), ...linked];
   const moves = object.statusFlow?.moves.map((m) => m.name) ?? [];

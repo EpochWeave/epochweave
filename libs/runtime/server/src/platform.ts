@@ -269,6 +269,28 @@ export async function createPlatform(params: PlatformParams): Promise<Platform> 
         // Not readable by this person: empty to the rule.
       }
     }
+    // Two links deep ("Loan.Member"): the second record is loaded the same way, with the caller's access.
+    for (const { link, sub } of view.rules.deepLinks(m.object.key)) {
+      const first = out[link] as Record<string, unknown> | null | undefined;
+      if (!first) continue;
+      const linkTargetKey = m.fields.find((f) => f.key === link)?.target;
+      const target = linkTargetKey !== undefined ? view.models.get(linkTargetKey)?.fields.find((f) => f.key === sub)?.target : undefined;
+      const tm = target !== undefined ? view.models.get(target) : undefined;
+      const id = first[sub];
+      let second: Record<string, unknown> | null = null;
+      if (tm && typeof id === 'string') {
+        const r = await repo.get({ tenantId: ctx.tenantId, actor: ctx.actor }, tm, id);
+        if (r) {
+          try {
+            await ctx.access.assertRecord(tm.object.key, r, 'read');
+            second = { ...r.values, id: r.id };
+          } catch {
+            // Not readable by this person: empty to the rule.
+          }
+        }
+      }
+      out[link] = { ...first, [sub]: second };
+    }
     return out;
   };
   const rulesPort: RecordRulesPort = {

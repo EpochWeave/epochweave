@@ -22,6 +22,10 @@ interface Ref {
   readonly own: string;
   /** For a linked field: its key on the linked record. */
   readonly sub?: string;
+  /** Two links deep: the key on the record the linked record links to ("Loan.Member.Name"). */
+  readonly subSub?: string;
+  /** The linked record's link is read as a record (some rule goes through it). */
+  readonly deep?: boolean;
 }
 
 /** A condition with keys, for tests that need to know what a rule asks. */
@@ -175,28 +179,46 @@ export function compileRules(
   // and the link itself is read as its id.
   const own = (name: string): RuleField | undefined => fields.find((x) => sameName(x.name, name) || x.key === name);
   const asRecord = new Set<string>();
-  const subTypes = new Map<string, Map<string, string>>();
+  const subTypes = new Map<string, Map<string, unknown>>();
+  // The stage answers to "Status", "Stage" or "Stages" as well.
+  const findSub = (list: readonly RuleField[], name: string): RuleField | undefined =>
+    list.find((x) => sameName(x.name, name) || x.key === name) ??
+    (['status', 'stage', 'stages'].some((n) => sameName(n, name)) ? list.find((x) => x.type === 'status') : undefined);
+  // Links of linked records that some rule follows further ("Loan.Member.Name").
+  const deep = new Set<string>();
   for (const r of rules)
     for (const c of [...r.conditions, ...(r.when ?? [])])
       for (const n of [c.field, c.otherField]) {
-        const dot = n?.indexOf('.') ?? -1;
-        const link = n !== undefined && dot > 0 ? own(n.slice(0, dot)) : undefined;
-        if (link?.type === 'relation') asRecord.add(link.key);
+        if (n === undefined || own(n)) continue;
+        const parts = n.split('.');
+        const link = parts.length > 1 ? own(parts[0] ?? '') : undefined;
+        if (link?.type !== 'relation') continue;
+        asRecord.add(link.key);
+        if (parts.length === 3 && link.target !== undefined) {
+          const sub = findSub(linkedFieldsOf(link.target) ?? [], parts[1] ?? '');
+          if (sub?.type === 'relation') deep.add(`${link.key}.${sub.key}`);
+        }
       }
   const resolve = (name: string): Ref | string => {
-    const dot = name.indexOf('.');
-    if (dot > 0 && !own(name)) {
-      const link = own(name.slice(0, dot));
-      if (link?.type !== 'relation' || link.target === undefined) return `${objectName} has no link field "${name.slice(0, dot)}"`;
-      const subName = name.slice(dot + 1);
-      const targetFields = linkedFieldsOf(link.target) ?? [];
-      // The stage answers to "Status", "Stage" or "Stages" as well.
-      const sub =
-        targetFields.find((x) => sameName(x.name, subName) || x.key === subName) ??
-        (['status', 'stage', 'stages'].some((n) => sameName(n, subName)) ? targetFields.find((x) => x.type === 'status') : undefined);
-      if (!sub) return `the record "${link.name}" links to has no field "${name.slice(dot + 1)}"`;
-      if (sub.type === 'relation') return `a rule cannot follow a link from "${name}" to another record`;
-      return { expr: `${link.key}.${sub.key}`, field: sub, own: link.key, sub: sub.key };
+    const parts = name.split('.');
+    if (parts.length > 1 && !own(name)) {
+      if (parts.length > 3) return `a rule can follow at most two links, not "${name}"`;
+      const [linkName = '', subName = '', subSubName] = parts;
+      const link = own(linkName);
+      if (link?.type !== 'relation' || link.target === undefined) return `${objectName} has no link field "${linkName}"`;
+      const sub = findSub(linkedFieldsOf(link.target) ?? [], subName);
+      if (!sub) return `the record "${link.name}" links to has no field "${subName}"`;
+      const through = `${link.key}.${sub.key}`;
+      if (subSubName === undefined) {
+        // A link of the linked record compares as its id, like any link.
+        const isDeep = sub.type === 'relation' && deep.has(through);
+        return { expr: isDeep ? `${through}.id` : through, field: sub, own: link.key, sub: sub.key, ...(isDeep ? { deep: true } : {}) };
+      }
+      if (sub.type !== 'relation' || sub.target === undefined)
+        return `"${link.name}.${sub.name}" is not a link, so "${name}" cannot follow it`;
+      const subSub = findSub(linkedFieldsOf(sub.target) ?? [], subSubName);
+      if (!subSub) return `the record "${link.name}.${sub.name}" links to has no field "${subSubName}"`;
+      return { expr: `${through}.${subSub.key}`, field: subSub, own: link.key, sub: sub.key, subSub: subSub.key };
     }
     const f = own(name);
     if (!f) return `${objectName} has no field "${name}"`;
@@ -368,7 +390,7 @@ function conditionsFormula(
   aggregate: (c: BlueprintCondition) => Ref | string,
   mode: 'save' | 'move',
   used: Set<string>,
-  subTypes: Map<string, Map<string, string>>,
+  subTypes: Map<string, Map<string, unknown>>,
   problems: string[],
 ): { formula: string; conditions: CompiledCondition[] } | undefined {
   const parts: string[] = [];
@@ -377,8 +399,16 @@ function conditionsFormula(
   const use = (r: Ref): void => {
     used.add(r.own);
     if (r.sub !== undefined) {
-      const m = subTypes.get(r.own) ?? new Map<string, string>();
-      m.set(r.sub, inputType(r.field.type) ?? 'text');
+      const m = subTypes.get(r.own) ?? new Map<string, unknown>();
+      if (r.deep === true || r.subSub !== undefined) {
+        const prev = m.get(r.sub);
+        const rec: Record<string, unknown> =
+          prev !== null && typeof prev === 'object' && 'record' in prev
+            ? (prev as { record: Record<string, unknown> }).record
+            : { id: 'text' };
+        if (r.subSub !== undefined) rec[r.subSub] = inputType(r.field.type) ?? 'text';
+        m.set(r.sub, { record: rec });
+      } else m.set(r.sub, inputType(r.field.type) ?? 'text');
       subTypes.set(r.own, m);
     }
   };

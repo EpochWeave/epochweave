@@ -123,6 +123,13 @@ export class ScenarioRunner {
       const hit = typeof target === 'string' ? [...records.values()].find((x) => x.id === target) : undefined;
       out[k] = hit ? { ...hit.values, id: hit.id } : null;
     }
+    for (const { link, sub } of this.rules.deepLinks(object)) {
+      const first = out[link] as Record<string, unknown> | null | undefined;
+      if (!first) continue;
+      const target = first[sub];
+      const hit = typeof target === 'string' ? [...records.values()].find((x) => x.id === target) : undefined;
+      out[link] = { ...first, [sub]: hit ? { ...hit.values, id: hit.id } : null };
+    }
     for (const { name, spec } of this.rules.aggregatesFor(object)) {
       const matching = [...records.values()].filter(
         (r) =>

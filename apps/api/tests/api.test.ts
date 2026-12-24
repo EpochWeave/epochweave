@@ -742,6 +742,11 @@ describe('API', () => {
               message: 'Say which unit a big deposit is for',
             },
             {
+              name: 'Guarantor in good standing',
+              conditions: [{ field: 'Tenant.Guarantor.Blacklisted', is: 'notEqual', value: true }],
+              message: "This renter's guarantor is blacklisted",
+            },
+            {
               name: 'One lease per unit',
               conditions: [{ count: { of: 'Rentals', where: [{ field: 'Unit', is: 'equal', thisField: 'Unit' }] }, is: 'equal', value: 0 }],
               message: 'This unit already has a lease',
@@ -755,6 +760,7 @@ describe('API', () => {
             { name: 'Full name', type: 'text', required: true },
             { name: 'Phone', type: 'phone' },
             { name: 'Blacklisted', type: 'boolean' },
+            { name: 'Guarantor', type: 'relation', linksTo: 'Renter' },
           ],
         },
       ],
@@ -777,6 +783,14 @@ describe('API', () => {
           steps: [
             { do: 'create', object: 'Renter', as: 'zed', values: { 'Full name': 'Zed', Blacklisted: true } },
             { do: 'cannotCreate', object: 'Rental', as: 'no', values: { Unit: '6D', 'Monthly rent': 50000, Tenant: 'zed' } },
+          ],
+        },
+        {
+          name: 'A blacklisted guarantor stops the lease',
+          steps: [
+            { do: 'create', object: 'Renter', as: 'shady', values: { 'Full name': 'Shady', Blacklisted: true } },
+            { do: 'create', object: 'Renter', as: 'kip', values: { 'Full name': 'Kip', Guarantor: 'shady' } },
+            { do: 'cannotCreate', object: 'Rental', as: 'no', values: { Unit: '8C', 'Monthly rent': 30000, Tenant: 'kip' } },
           ],
         },
         {
@@ -892,6 +906,15 @@ describe('API', () => {
       values: { unit: '4B', monthlyRent: { amount: '60000', currency: 'KES' }, tenant: renter.id },
     });
     expect(twice.json).toMatchObject({ code: 'VALIDATION_FAILED', message: 'This unit already has a lease' });
+    // Two links deep: the renter's guarantor, loaded with the caller's access.
+    const kip = (await run('records.create', { object: 'custom.renter', values: { fullName: 'Kip', guarantor: zed.id } })).json[
+      'result'
+    ] as { id: string };
+    const guaranteed = await run('records.create', {
+      object: 'custom.rental',
+      values: { unit: '8C', monthlyRent: { amount: '30000', currency: 'KES' }, tenant: kip.id },
+    });
+    expect(guaranteed.json).toMatchObject({ code: 'VALIDATION_FAILED', message: "This renter's guarantor is blacklisted" });
     await run('records.update', {
       object: 'custom.rental',
       id: flat.id,

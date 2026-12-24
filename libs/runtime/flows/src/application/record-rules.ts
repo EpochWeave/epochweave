@@ -139,6 +139,23 @@ export class RecordRules {
     return [...names];
   }
 
+  /** Links of linked records that the rules read as records too ("Loan.Member.Name"); callers load them. */
+  deepLinks(object: string): { link: string; sub: string }[] {
+    const guards = new Set(
+      this.flowsOf(object).flatMap((f) =>
+        [...f.states.values()].flatMap((s) => s.transitions.flatMap((t) => (t.guard !== undefined ? [t.guard] : []))),
+      ),
+    );
+    const out = new Map<string, { link: string; sub: string }>();
+    for (const m of this.models.values()) {
+      if (m.props.object !== object && !guards.has(m.id)) continue;
+      for (const [link, rec] of m.linked)
+        for (const [sub, t] of Object.entries(rec))
+          if (t !== null && typeof t === 'object' && 'record' in t) out.set(`${link}.${sub}`, { link, sub });
+    }
+    return [...out.values()];
+  }
+
   /** New records start in each flow's initial state; nobody picks another one. Then save rules run. */
   prepareCreate(object: string, fields: readonly FieldProps[], values: Values, linked?: LinkedRecords): Record<string, unknown> {
     const out: Record<string, unknown> = { ...values };
@@ -322,6 +339,12 @@ function toEngine(field: FieldProps | undefined, v: unknown): ValueJson {
 /** A value of a linked record in the engine's conventions, by the type the model declares. */
 function bySpec(t: unknown, v: unknown): ValueJson {
   if (v === undefined || v === null) return null;
+  if (t !== null && typeof t === 'object' && 'record' in t) {
+    // A record two links deep: only when loaded (an unloaded link is just its id).
+    if (typeof v !== 'object' || Array.isArray(v)) return null;
+    const rec = v as Record<string, unknown>;
+    return Object.fromEntries(Object.entries((t as { record: Record<string, unknown> }).record).map(([k, s]) => [k, bySpec(s, rec[k])]));
+  }
   if (t === 'number' && typeof v === 'number') return String(v);
   return v as ValueJson;
 }

@@ -95,6 +95,12 @@ CI runs a Postgres service for the integration tests.
   tests; 80 of 100 blueprints count or add up records. What still fails: rules two links deep
   ("Loan.Member", "Contact.Company": four cases), date against date-time, a status field named in
   Swahili ("Hali"), and the model's own scenario mistakes.
+  The scheduled eval now runs weekly, not nightly: a full run costs about US$16.
+- Rules follow two links (2026-12-24): "Loan.Member" compares as a link, "Loan.Member.Suspended"
+  reads the second record. The platform loads it with the caller's read access, like the first;
+  the scenario runner from its records; the pipeline checks the nested input. Prompt 2026-12-24.3;
+  the editor offers two-link fields. The API test refuses a lease whose renter's guarantor is
+  blacklisted.
   Full eval run with rules: 90% built, 97.6% concepts, 100% flows, 98.9% tests (the new baseline).
   Fixes it found: rule guards are on: manual (on: transition runs them on every move); the
   scenario runner gives rules the linked record's id, not the scenario's name for it; links compare
@@ -223,16 +229,18 @@ CI runs a Postgres service for the integration tests.
 
 ## Pending human review
 
-- ADRs 0001 to 0004, 0008, 0010 to 0017 (0009 approved by the owner).
+- ADRs 0001 to 0004, 0008, 0010 to 0015 (0009, 0016 and 0017 approved by the owner).
 - Security-sensitive packages (permissions, isolation, sandbox): WP-04, WP-07, WP-08, WP-09, WP-15,
-  WP-32, WP-26 are `review: pending`. WP-09 now includes `AccessControl.settle()` (2026-12-23).
-- Rules that count or add up other records compute across the whole workspace, not as the caller
-  sees it (ADR 0016, 2026-12-24).
+  WP-32, WP-26 are `review: pending`.
+
+Approved by the owner on 2026-12-24: rules that count or add up records see the whole workspace;
+linked records in rules are read with the caller's access (one or two links deep); module events
+(ADR 0017); the sign-up access fix and `AccessControl.settle()` in WP-09.
 - WP-03 stays deferred until a lawyer reviews the clean-room process.
 
 ## Next (in order)
 
-1. Composer follow-ups: rules two links deep, dates against date-times; scenario editing in the UI, workflows in
+1. Composer follow-ups: dates against date-times in rules; scenario editing in the UI, workflows in
    tests (needs sandbox workspaces, WP-06), AI chat and agents on the same gateway. Web app follow-ups: flow, workflow and model editors,
    calendar view, OR filter groups, favourites, record page layouts, http-only cookie sessions
    (ADR 0015).

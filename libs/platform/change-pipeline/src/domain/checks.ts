@@ -266,22 +266,30 @@ export function recordModelIssues(components: Components): Issue[] {
         });
       else if (type === 'relation' && isRecordType(el['type'])) {
         // A link read as the linked record: its id, and fields of the linked object by their types.
-        const target = linkTarget(components, object, el['name']);
-        const linked = target !== undefined ? fieldsOf(components, target) : new Map<string, string>();
-        for (const [k, t] of Object.entries(el['type'].record)) {
-          const want = k === 'id' ? 'text' : linked.has(k) ? FIELD_ENGINE_TYPE[linked.get(k) as FieldType] : undefined;
-          if (want === undefined || stableStringify(want) !== stableStringify(t))
-            out.push({
-              severity: 'error',
-              code: 'MODEL_INVALID',
-              componentId: c.id,
-              element: el['name'],
-              message:
-                want === undefined
-                  ? `${c.id}: input "${el['name']}" reads "${k}", which is not a field of ${target ?? 'the linked object'}`
-                  : `${c.id}: input "${el['name']}" reads "${k}" of the linked record, so its type must be ${stableStringify(want)}`,
-            });
-        }
+        // A link of the linked record may be read as a record too: two links deep, no further.
+        const elName = String(el['name']);
+        const checkLinked = (target: string | undefined, record: Record<string, unknown>, path: string, depth: number): void => {
+          const linked = target !== undefined ? fieldsOf(components, target) : new Map<string, string>();
+          for (const [k, t] of Object.entries(record)) {
+            if (isRecordType(t) && depth < 2 && linked.get(k) === 'relation') {
+              checkLinked(linkTarget(components, target ?? '', k), t.record, `${path}.${k}`, depth + 1);
+              continue;
+            }
+            const want = k === 'id' ? 'text' : linked.has(k) ? FIELD_ENGINE_TYPE[linked.get(k) as FieldType] : undefined;
+            if (want === undefined || stableStringify(want) !== stableStringify(t))
+              out.push({
+                severity: 'error',
+                code: 'MODEL_INVALID',
+                componentId: c.id,
+                element: elName,
+                message:
+                  want === undefined
+                    ? `${c.id}: input "${path}" reads "${k}", which is not a field of ${target ?? 'the linked object'}`
+                    : `${c.id}: input "${path}" reads "${k}" of the linked record, so its type must be ${stableStringify(want)}`,
+              });
+          }
+        };
+        checkLinked(linkTarget(components, object, el['name']), el['type'].record, el['name'], 1);
       } else if (need === undefined || stableStringify(need) !== stableStringify(el['type']))
         out.push({
           severity: 'error',

@@ -1,6 +1,6 @@
 # 0016. AI composer: a blueprint compiled into checked, tested change sets
 
-Status: Accepted, pending human review. Date: 2026-12-23. Touches credentials and spending on an
+Status: Accepted, approved by the owner on 2026-12-24. Date: 2026-12-23. Touches credentials and spending on an
 outside service: needs human approval before merge (AGENTS.md).
 
 ## Context
@@ -57,7 +57,7 @@ field of this record, or this record. Each becomes a named model input with an `
 the platform computes before the rule runs, leaving the record being saved out. **Counts and sums
 run across the whole workspace, not as the caller sees it**, because a uniqueness or capacity
 rule that only counted visible records would let people break it; the rule reveals one number at
-most, never the records. This choice needs human review before `main`. Overlapping time ranges
+most, never the records. The owner approved this choice on 2026-12-24. Overlapping time ranges
 and rules two links deep are not expressible yet; the composer names them as rules to add later.
 Generated tests choose sample values that pass simple rules and skip objects whose rules read
 other records.

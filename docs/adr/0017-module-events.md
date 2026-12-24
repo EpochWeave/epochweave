@@ -1,6 +1,6 @@
 # 0017. Module event contracts: typed events declared as data
 
-Status: Accepted, pending human review. Date: 2026-12-24.
+Status: Accepted, approved by the owner on 2026-12-24. Date: 2026-12-24.
 
 ## Context
 

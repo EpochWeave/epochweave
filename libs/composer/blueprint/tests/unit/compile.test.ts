@@ -385,20 +385,23 @@ describe('compileBlueprint', () => {
       ],
     });
     const c = compileBlueprint(firm, []);
-    expect(c.problems).toEqual([
-      'Time entry: rule "Not the lead": "Partner" and "Matter" are different kinds of value',
-      'Time entry: rule "Deep": a rule cannot follow a link from "Matter.Client" to another record',
-    ]);
+    expect(c.problems).toEqual(['Time entry: rule "Not the lead": "Partner" and "Matter" are different kinds of value']);
     const model = c.ops.find((o) => o.entry.id === 'model:custom.timeEntry.saveRules')?.entry as unknown as {
       props: { elements: { name: string; type?: unknown; formula?: string }[] };
     };
     expect(model.props.elements.filter((e) => e.type !== undefined)).toEqual([
-      { id: 'in.matter', kind: 'input', name: 'matter', type: { record: { id: 'text', status: 'text', hourBudget: 'number' } } },
+      {
+        id: 'in.matter',
+        kind: 'input',
+        name: 'matter',
+        type: { record: { id: 'text', status: 'text', hourBudget: 'number', client: 'text' } },
+      },
       { id: 'in.hours', kind: 'input', name: 'hours', type: 'number' },
     ]);
     expect(model.props.elements.filter((e) => e.formula).map((e) => e.formula)).toEqual([
       '(ISBLANK(matter.status) OR (matter.status <> "closed"))',
       '(ISBLANK(hours) OR ISBLANK(matter.hourBudget) OR (hours <= matter.hourBudget))',
+      'NOT ISBLANK(matter.client)',
     ]);
   });
 
@@ -627,6 +630,68 @@ describe('compileBlueprint', () => {
     expect(save.props.elements.filter((e) => e.formula).map((e) => e.formula)).toEqual([
       '(ISBLANK(creditLimit) OR (ISBLANK(agg1) OR (agg1 <= creditLimit)))',
       '(NOT ISBLANK(agg2) AND (agg2 > 0))',
+    ]);
+  });
+
+  it('follows two links: a link of the linked record, and fields of the record it links to', () => {
+    const chama = blueprintSchema.parse({
+      summary: 'Chama',
+      objects: [
+        {
+          name: 'Member',
+          plural: 'Members',
+          fields: [
+            { name: 'Name', type: 'text', required: true },
+            { name: 'Suspended', type: 'boolean' },
+          ],
+        },
+        {
+          name: 'Loan',
+          plural: 'Loans',
+          fields: [
+            { name: 'Amount', type: 'money', currency: 'KES', required: true },
+            { name: 'Member', type: 'relation', linksTo: 'Member', required: true },
+          ],
+        },
+        {
+          name: 'Loan approval',
+          plural: 'Loan approvals',
+          fields: [
+            { name: 'Loan', type: 'relation', linksTo: 'Loan', required: true },
+            { name: 'Approver', type: 'relation', linksTo: 'Member', required: true },
+          ],
+          rules: [
+            {
+              name: 'Not your own loan',
+              conditions: [{ field: 'Approver', is: 'notEqual', otherField: 'Loan.Member' }],
+              message: 'Someone else approves',
+            },
+            {
+              name: 'Borrower in good standing',
+              conditions: [{ field: 'Loan.Member.Suspended', is: 'notEqual', value: true }],
+              message: 'Suspended',
+            },
+            { name: 'Too deep', conditions: [{ field: 'Loan.Member.Name.X', is: 'filled' }], message: 'm' },
+            { name: 'Not a link', conditions: [{ field: 'Loan.Amount.X', is: 'filled' }], message: 'm' },
+          ],
+        },
+      ],
+    });
+    const c = compileBlueprint(chama, []);
+    expect(c.problems).toEqual([
+      'Loan approval: rule "Too deep": a rule can follow at most two links, not "Loan.Member.Name.X"',
+      'Loan approval: rule "Not a link": "Loan.Amount" is not a link, so "Loan.Amount.X" cannot follow it',
+    ]);
+    const model = c.ops.find((o) => o.entry.id === 'model:custom.loanApproval.saveRules')?.entry as unknown as {
+      props: { elements: { type?: unknown; formula?: string }[] };
+    };
+    expect(model.props.elements.filter((e) => e.type !== undefined).map((e) => e.type)).toEqual([
+      'text',
+      { record: { id: 'text', member: { record: { id: 'text', suspended: 'bool' } } } },
+    ]);
+    expect(model.props.elements.filter((e) => e.formula).map((e) => e.formula)).toEqual([
+      '(ISBLANK(approver) OR ISBLANK(loan.member.id) OR (approver <> loan.member.id))',
+      '(ISBLANK(loan.member.suspended) OR (loan.member.suspended <> TRUE))',
     ]);
   });
 });
