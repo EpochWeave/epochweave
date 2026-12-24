@@ -415,7 +415,12 @@ export async function createPlatform(params: PlatformParams): Promise<Platform> 
           });
       }
       const parents: NonNullable<WriteGuards['parents']>[number][] = [];
-      for (const pl of view.rules.parentLocks(m.fields)) {
+      // Changing only fields that stay editable when locked (a ledger line cleared by the bank)
+      // leaves the parent's lock alone; anything else of a locked parent's line is refused.
+      const changed = kind === 'update' && values && before ? Object.keys(values).filter((k) => !sameValue(values[k], before[k])) : [];
+      const exempt =
+        kind === 'update' && changed.length > 0 && changed.every((k) => m.fields.find((x) => x.key === k)?.editableWhenLocked === true);
+      for (const pl of exempt ? [] : view.rules.parentLocks(m.fields)) {
         const pm = view.models.get(pl.target);
         if (!pm) continue;
         const ids = new Set([values?.[pl.relation], before?.[pl.relation]].filter((x): x is string => typeof x === 'string'));

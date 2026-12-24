@@ -938,6 +938,10 @@ class Execution {
         if (entry?.status !== 'done') await this.done(path, { items: items.length });
         return scope;
       }
+      case 'fail': {
+        const message = await this.resolve(st['message'] as WorkflowValue, scope);
+        throw new DomainError('VALIDATION_FAILED', typeof message === 'string' && message.trim() !== '' ? message : 'The workflow stopped');
+      }
       case 'delay': {
         const now = this.w.now();
         let wake = entry?.wake_at ? new Date(entry.wake_at) : undefined;

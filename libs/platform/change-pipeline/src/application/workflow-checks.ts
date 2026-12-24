@@ -255,6 +255,9 @@ export function workflowIssues(
           walk(st['steps'] as WorkflowStep[], item !== undefined ? { ...local, item } : local);
           break;
         }
+        case 'fail':
+          values(st['message'] as WorkflowValue, local, `${at}.message`);
+          break;
         case 'delay':
           if (st['until'] !== undefined) expect((st['until'] as { $formula: string }).$formula, local, `${at}.until`, 'date', 'a date');
           break;

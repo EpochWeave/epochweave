@@ -14,6 +14,7 @@ export const STEP_LABEL: Readonly<Record<WorkflowStep['type'], string>> = {
   branch: 'Choose a path',
   iterator: 'Repeat for each item',
   delay: 'Wait',
+  fail: 'Stop with a message',
   approval: 'Ask for approval',
   form: 'Ask for information',
   sendEmail: 'Send an email',

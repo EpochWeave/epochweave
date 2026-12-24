@@ -301,8 +301,8 @@ export const modelAggregateSchema = z.object({
       z.object({
         /** A field of those records, or of a record one relation away ("payment.status"). */
         field: z.string().regex(/^[a-z][a-zA-Z0-9]{0,62}(\.[a-z][a-zA-Z0-9]{0,62})?$/),
-        /** in: the field is one of `value` (a list). */
-        op: z.enum(['eq', 'neq', 'gt', 'gte', 'lt', 'lte', 'in']),
+        /** in: the field is one of `value` (a list). isNull: the field is empty (value true) or not (false). */
+        op: z.enum(['eq', 'neq', 'gt', 'gte', 'lt', 'lte', 'in', 'isNull']),
         /** A field of the record being checked, or "id" for the record itself. */
         this: z
           .string()
@@ -465,6 +465,7 @@ export interface WorkflowStep {
     | 'branch'
     | 'iterator'
     | 'delay'
+    | 'fail'
     | 'approval'
     | 'form'
     | 'sendEmail'
@@ -560,6 +561,8 @@ export const workflowStepSchema: z.ZodType<WorkflowStep> = z.lazy(() =>
     z
       .object({ ...stepBase, type: z.literal('iterator'), over: formulaRefSchema, steps: z.array(workflowStepSchema).min(1).max(200) })
       .strict(),
+    /** Stop the run with a message saying why (a branch's "otherwise" when the record is not ready). */
+    z.object({ ...stepBase, type: z.literal('fail'), message: workflowValueSchema }).strict(),
     z
       .object({ ...stepBase, type: z.literal('delay'), for: durationSchema.optional(), until: formulaRefSchema.optional() })
       .strict()
