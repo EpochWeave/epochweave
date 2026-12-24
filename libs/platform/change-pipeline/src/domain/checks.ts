@@ -267,7 +267,7 @@ export function recordModelIssues(components: Components): Issue[] {
       else if (type === 'relation' && isRecordType(el['type'])) {
         // A link read as the linked record: its id, and fields of the linked object by their types.
         // A link of the linked record may be read as a record too: two links deep, no further.
-        const elName = String(el['name']);
+        const elName = el['name'];
         const checkLinked = (target: string | undefined, record: Record<string, unknown>, path: string, depth: number): void => {
           const linked = target !== undefined ? fieldsOf(components, target) : new Map<string, string>();
           for (const [k, t] of Object.entries(record)) {
