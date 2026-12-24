@@ -3,7 +3,7 @@ import { SortableContext, sortableKeyboardCoordinates, verticalListSortingStrate
 import { Button, Input, SimpleDialog, Tabs, TabsContent, TabsList, TabsTrigger, cn, useToast } from '@ew/ui/components';
 import type { LayoutElement } from '@ew/shared/contracts';
 import { ChevronLeft, ChevronRight, Maximize2 } from 'lucide-react';
-import { useState, type ReactElement } from 'react';
+import { useId, useState, type ReactElement } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { useEditMode } from '../../app/edit-mode';
 import { ErrorNote } from '../../app/ui';
@@ -240,6 +240,7 @@ function TitleHeading({
   const field = meta.titleField(record.object);
   const [draft, setDraft] = useState<string>();
   const [error, setError] = useState<string>();
+  const hintId = useId();
   const heading = cn('min-w-0 truncate font-semibold tracking-tight text-ink', size);
   if (!rights.update || field?.props.type !== 'text' || field.props.readOnly === true) return <h1 className={heading}>{title}</h1>;
   const label = field.props.label;
@@ -291,19 +292,25 @@ function TitleHeading({
         ) : null}
       </div>
     );
+  // The heading keeps the record's name; the button says how to change it as a description.
   return (
-    <h1 className={heading}>
-      <button
-        type="button"
-        aria-label={`${label}: ${title}. Change it`}
-        className="-mx-1.5 max-w-full truncate rounded-md px-1.5 text-left hover:bg-sunken"
-        onClick={() => {
-          setDraft(asText(record.values[field.props.key]));
-        }}
-      >
-        {title}
-      </button>
-    </h1>
+    <>
+      <h1 className={heading}>
+        <button
+          type="button"
+          aria-describedby={hintId}
+          className="-mx-1.5 max-w-full truncate rounded-md px-1.5 text-left hover:bg-sunken"
+          onClick={() => {
+            setDraft(asText(record.values[field.props.key]));
+          }}
+        >
+          {title}
+        </button>
+      </h1>
+      <span id={hintId} className="sr-only">
+        Change the {label.toLowerCase()}
+      </span>
+    </>
   );
 }
 

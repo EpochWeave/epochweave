@@ -187,16 +187,20 @@ describe('web app', () => {
 
   it('changes a field where it is shown, at the version you read, and twice in a row', async () => {
     open(`/w/${WS}/o/crm.deal/0190f5a2-0000-7000-8000-0000000000a1`);
-    fireEvent.click(await screen.findByRole('button', { name: /^Name: Acme mill/ }));
+    // The heading is the name, and its button changes it.
+    const heading = await screen.findByRole('heading', { name: 'Acme mill' });
+    await waitFor(() => {
+      expect(within(heading).queryByRole('button', { name: 'Acme mill' })).not.toBeNull();
+    });
+    fireEvent.click(within(heading).getByRole('button', { name: 'Acme mill' }));
     const input = await screen.findByRole('textbox', { name: 'Name' });
     fireEvent.change(input, { target: { value: 'Acme mills' } });
     fireEvent.keyDown(input, { key: 'Enter' });
-    await screen.findByRole('button', { name: /^Name: Acme mills/ });
-    fireEvent.click(screen.getByRole('button', { name: /^Name: Acme mills/ }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Acme mills' }));
     const again = await screen.findByRole('textbox', { name: 'Name' });
     fireEvent.change(again, { target: { value: 'Acme mills Ltd' } });
     fireEvent.keyDown(again, { key: 'Enter' });
-    await screen.findByRole('button', { name: /^Name: Acme mills Ltd/ });
+    await screen.findByRole('heading', { name: 'Acme mills Ltd' });
     const updates = api.calls.filter((c) => c.name === 'records.update').map((c) => c.input);
     expect(updates).toMatchObject([
       { object: 'crm.deal', version: 1, values: { name: 'Acme mills' } },
@@ -211,7 +215,8 @@ describe('web app', () => {
     await waitFor(() => {
       expect(api.calls.some((c) => c.name === 'records.access')).toBe(true);
     });
-    expect(screen.queryByRole('button', { name: /^Name: .*Change/ })).toBeNull();
+    expect(within(screen.getByRole('heading', { name: 'Acme mill' })).queryByRole('button')).toBeNull();
+    expect(screen.queryByRole('button', { name: /Change it$/ })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Qualify' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Share' })).toBeNull();
   });
