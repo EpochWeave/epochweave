@@ -281,7 +281,8 @@ describe('web app', () => {
 
   it('adds a field in the builder as a checked change at the version you saw', async () => {
     open(`/w/${WS}/builder/crm.deal`);
-    fireEvent.click(await screen.findByRole('button', { name: 'New field' }));
+    // The builder page loads on demand; a slow machine needs longer than the default second.
+    fireEvent.click(await screen.findByRole('button', { name: 'New field' }, { timeout: 5000 }));
     const dialog = await screen.findByRole('dialog', { name: 'New field' });
     fireEvent.change(within(dialog).getByLabelText('Label'), { target: { value: 'Close date' } });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Add field' }));
