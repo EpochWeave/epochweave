@@ -100,9 +100,34 @@ export interface FieldPath {
  * a related record the caller may not read takes its row out, so totals reveal nothing more than the
  * person could open.
  */
+/** How a date or date-time key is grouped: its start of day, week (Monday), month, quarter or year, or its weekday (1 Monday to 7 Sunday) or hour (0 to 23). */
+export type GroupBucket = 'day' | 'week' | 'month' | 'quarter' | 'year' | 'weekday' | 'hour';
+
+/** A grouping key: a field (or relation.field), optionally bucketed. */
+export interface GroupKey extends FieldPath {
+  readonly bucket?: GroupBucket;
+}
+
+/** One measure of a group: a count, or an aggregate of a field of the object, over the records that pass its filter. */
+export interface GroupMeasure {
+  readonly name: string;
+  readonly op: 'count' | 'sum' | 'avg' | 'min' | 'max' | 'countDistinct';
+  readonly field?: string;
+  readonly filter?: readonly (FieldPath & { readonly op: FilterOp; readonly value?: unknown })[];
+}
+
 export interface GroupQuery {
-  readonly groupBy: readonly FieldPath[];
+  readonly groupBy: readonly GroupKey[];
+  /** Sums of fields (a measure with op sum each). */
   readonly sums: readonly { readonly name: string; readonly field: string }[];
+  /** Any other measures, after the sums. */
+  readonly measures?: readonly GroupMeasure[];
+  /** The time zone date-time buckets are taken in (the workspace's). Default UTC. */
+  readonly timeZone?: string;
+  /** Order by a measure instead of by the keys. */
+  readonly orderBy?: { readonly measure: string; readonly direction: 'asc' | 'desc' };
+  /** Keep only the first rows (after ordering); more groups than this is not an error. */
+  readonly top?: number;
   readonly filter: readonly (FieldPath & { readonly op: FilterOp; readonly value?: unknown })[];
   readonly restrict?: ListQuery['restrict'];
   /** Read restrictions on related objects, by relation field. */
@@ -114,7 +139,7 @@ export interface GroupQuery {
 
 export interface GroupRow {
   readonly keys: readonly unknown[];
-  /** Exact sums as decimal text (null over nothing), with the currency of money sums. */
+  /** Exact values of the sums and measures as decimal text (null over nothing), with the currency of money ones. */
   readonly sums: Readonly<Record<string, string | null>>;
   readonly currencies: Readonly<Record<string, string | null>>;
   readonly count: number;
@@ -627,8 +652,25 @@ export class RecordRepository {
       if (f.type === 'multiSelect' || f.type === 'json') throw new DomainError('VALIDATION_FAILED', `${f.label} cannot be grouped`);
       return { sql: `${join(path)}.${ident(c.column)}`, type: f.type };
     };
-    const keys = q.groupBy.map((g) => column(g).sql);
+    const keys = q.groupBy.map((g) => {
+      const { sql, type } = column(g);
+      if (g.bucket === undefined) return sql;
+      if (type !== 'date' && type !== 'datetime') throw new DomainError('VALIDATION_FAILED', `Only dates can be grouped by ${g.bucket}`);
+      if (g.bucket === 'hour' && type !== 'datetime') throw new DomainError('VALIDATION_FAILED', 'Only date-times can be grouped by hour');
+      // A date-time is bucketed on the workspace's clock, not UTC.
+      let local = sql;
+      if (type === 'datetime') {
+        params.push(q.timeZone ?? 'UTC');
+        local = `(${sql} AT TIME ZONE $${params.length})`;
+      }
+      if (g.bucket === 'weekday') return `extract(isodow FROM ${local})::int`;
+      if (g.bucket === 'hour') return `extract(hour FROM ${local})::int`;
+      if (g.bucket === 'day') return `to_char(${local}, 'YYYY-MM-DD')`;
+      return `to_char(date_trunc('${g.bucket}', ${local}), 'YYYY-MM-DD')`;
+    });
     for (const g of q.filter) join(g);
+    // Related records a conditional measure reads are joined too (left: the measure decides).
+    for (const x of q.measures ?? []) for (const fl of x.filter ?? []) join(fl);
     const where = this.conditions(
       m,
       { filter: q.filter.filter((x) => !x.via), ...(q.restrict ? { restrict: q.restrict } : {}) },
@@ -658,34 +700,70 @@ export class RecordRepository {
         `${inner ? 'JOIN' : 'LEFT JOIN'} ${this.table(ctx, j.model)} ${j.alias} ON ${j.alias}.id = b.${ident(relCol.column)} AND ${conds.join(' AND ')}`,
       );
     }
-    const sums = q.sums.map((x) => {
+    const all: GroupMeasure[] = [...q.sums.map((x) => ({ name: x.name, op: 'sum' as const, field: x.field })), ...(q.measures ?? [])];
+    const measures = all.map((x) => {
+      let only = '';
+      if (x.filter && x.filter.length > 0) {
+        // A conditional measure: only the records that pass its filter count.
+        for (const fl of x.filter) join(fl);
+        const conds = [
+          ...this.conditions(m, { filter: x.filter.filter((fl) => !fl.via) }, params, false, 'b').slice(1),
+          ...x.filter
+            .filter((fl) => fl.via)
+            .flatMap((fl) =>
+              this.conditions(
+                fl.via?.model ?? m,
+                { filter: [{ field: fl.field, op: fl.op, value: fl.value }] },
+                params,
+                false,
+                join(fl),
+              ).slice(1),
+            ),
+        ];
+        if (conds.length > 0) only = ` FILTER (WHERE ${conds.join(' AND ')})`;
+      }
+      if (x.op === 'count') return { name: x.name, label: x.name, sql: `count(*)${only}`, currency: undefined, only };
       const f = m.fields.find((y) => y.key === x.field);
       const c = m.table.columns.find((y) => y.field === x.field);
-      if (!f || !c || !['integer', 'decimal', 'money'].includes(f.type))
-        throw new DomainError('VALIDATION_FAILED', `${m.object.key} has no number or money field "${x.field}" to add up`);
-      const amount = `b.${ident(c.column)}`;
+      if (!f || !c) throw new DomainError('VALIDATION_FAILED', `${m.object.key} has no field "${x.field ?? ''}"`);
+      const value = `b.${ident(c.column)}`;
+      if (x.op === 'countDistinct')
+        return { name: x.name, label: f.label, sql: `count(DISTINCT ${value})${only}`, currency: undefined, only };
+      if (!['integer', 'decimal', 'money'].includes(f.type))
+        throw new DomainError('VALIDATION_FAILED', `${f.label} is not a number or an amount, so it cannot be added up`);
       const currency = f.type === 'money' ? `b.${ident(`${c.column}_currency`)}` : undefined;
-      return { name: x.name, label: f.label, amount, currency };
+      // An average keeps money to cents and other numbers to six places.
+      const sql = x.op === 'avg' ? `round(avg(${value})${only}, ${f.type === 'money' ? 2 : 6})` : `${x.op}(${value})${only}`;
+      return { name: x.name, label: f.label, sql, currency, only };
     });
     const select = [
       ...keys.map((k, i) => `${k} AS k${i}`),
-      ...sums.flatMap((x, i) => [
-        `sum(${x.amount})::text AS s${i}`,
-        ...(x.currency !== undefined ? [`count(DISTINCT ${x.currency}) AS n${i}`, `min(${x.currency}) AS c${i}`] : []),
+      ...measures.flatMap((x, i) => [
+        `(${x.sql})::text AS s${i}`,
+        ...(x.currency !== undefined ? [`count(DISTINCT ${x.currency})${x.only} AS n${i}`, `min(${x.currency})${x.only} AS c${i}`] : []),
       ]),
       'count(*) AS n',
     ];
+    const order: string[] = [];
+    if (q.orderBy) {
+      const i = measures.findIndex((x) => x.name === q.orderBy?.measure);
+      if (i < 0) throw new DomainError('VALIDATION_FAILED', `There is no measure "${q.orderBy.measure}" to order by`);
+      order.push(`(${measures[i]?.sql ?? ''}) ${q.orderBy.direction === 'desc' ? 'DESC' : 'ASC'} NULLS LAST`);
+    }
+    order.push(...keys.map((k) => `${k} NULLS LAST`));
     const limit = Math.min(q.limit ?? 1000, 5000);
+    const top = q.top !== undefined ? Math.max(1, Math.min(q.top, 5000)) : undefined;
     const sql = `SELECT ${select.join(', ')} FROM ${this.table(ctx, m)} b ${on.join(' ')} WHERE ${where.join(' AND ')}${
-      keys.length > 0 ? ` GROUP BY ${keys.join(', ')} ORDER BY ${keys.map((k) => `${k} NULLS LAST`).join(', ')}` : ''
-    } LIMIT ${String(limit + 1)}`;
+      keys.length > 0 ? ` GROUP BY ${keys.join(', ')} ORDER BY ${order.join(', ')}` : ''
+    } LIMIT ${String(top ?? limit + 1)}`;
     {
       const rows = (await c.query<Record<string, unknown>>(sql, params)).rows;
-      if (rows.length > limit) throw new DomainError('VALIDATION_FAILED', `More than ${String(limit)} groups; narrow the report`);
+      if (top === undefined && rows.length > limit)
+        throw new DomainError('VALIDATION_FAILED', `More than ${String(limit)} groups; narrow the report`);
       return rows.map((r) => {
         const out: Record<string, string | null> = {};
         const currencies: Record<string, string | null> = {};
-        sums.forEach((x, i) => {
+        measures.forEach((x, i) => {
           if (x.currency !== undefined && Number(r[`n${i}`]) > 1)
             throw new DomainError('VALIDATION_FAILED', `${x.label} is in several currencies, so it cannot be added up`);
           const v = r[`s${i}`];

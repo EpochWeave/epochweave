@@ -25,6 +25,9 @@ export type {
   AggregateValue,
   FieldPath,
   GroupQuery,
+  GroupKey,
+  GroupBucket,
+  GroupMeasure,
   GroupRow,
 } from './infrastructure/record-repository';
 export { PersonalViews, PERSONAL_VIEWS_MIGRATIONS } from './infrastructure/personal-views';

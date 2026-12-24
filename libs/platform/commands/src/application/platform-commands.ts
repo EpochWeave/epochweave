@@ -697,6 +697,8 @@ export function reportCommands(deps: {
   repo: Pick<RecordRepository, 'groups' | 'list'>;
   models: (tenantId: string) => Promise<ReadonlyMap<string, ObjectModel>>;
   reports: (tenantId: string) => Promise<ReadonlyMap<string, ReportProps>>;
+  /** The workspace's time zone, for date-time buckets. */
+  timeZone?: (tenantId: string) => Promise<string>;
 }): AnyCommand[] {
   const rc = (ctx: CommandContext): { tenantId: string; actor: CommandContext['actor'] } => ({ tenantId: ctx.tenantId, actor: ctx.actor });
   const restrictFor = async (ctx: CommandContext, object: string) => {
@@ -742,6 +744,11 @@ export function reportCommands(deps: {
   });
   const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
   const pathSchema = z.string().regex(/^[a-z][a-zA-Z0-9]{0,62}(\.[a-z][a-zA-Z0-9]{0,62})?$/);
+  const groupFilter = z.object({
+    field: pathSchema,
+    op: z.enum(['eq', 'neq', 'gt', 'gte', 'lt', 'lte', 'in', 'notIn', 'isNull']),
+    value: z.unknown().optional(),
+  });
   return [
     defineCommand({
       name: 'reports.list',
@@ -784,24 +791,38 @@ export function reportCommands(deps: {
       name: 'records.groups',
       title: 'Totals by group',
       description:
-        'Count and add up records of an object, grouped by up to three fields; fields may be one relation away ("account.type"). Only records you may read count.',
+        'Count and add up records of an object, grouped by up to three fields; fields may be one relation away ("account.type"), and dates may be bucketed by day, week, month, quarter, year, weekday or hour. Measures count, sum, average, take the smallest or largest, or count distinct values, each optionally over only the records that pass its own filter. Order by a measure and keep the top rows. Only records you may read count.',
       requires: 'member',
       readOnly: true,
       surfaces: { ui: 'Reports and dashboards', ai: true },
       input: z.object({
         object: z.string().regex(/^[a-z][a-zA-Z0-9]*\.[a-z][a-zA-Z0-9]*$/),
-        groupBy: z.array(pathSchema).max(3),
+        groupBy: z
+          .array(
+            z.union([
+              pathSchema,
+              z.object({ field: pathSchema, bucket: z.enum(['day', 'week', 'month', 'quarter', 'year', 'weekday', 'hour']).optional() }),
+            ]),
+          )
+          .max(3),
         sums: z.array(z.string().regex(/^[a-z][a-zA-Z0-9]{0,62}$/)).max(6),
-        filter: z
+        measures: z
           .array(
             z.object({
-              field: pathSchema,
-              op: z.enum(['eq', 'neq', 'gt', 'gte', 'lt', 'lte', 'in', 'notIn', 'isNull']),
-              value: z.unknown().optional(),
+              name: z.string().regex(/^[a-z][a-zA-Z0-9]{0,62}$/),
+              op: z.enum(['count', 'sum', 'avg', 'min', 'max', 'countDistinct']),
+              field: z
+                .string()
+                .regex(/^[a-z][a-zA-Z0-9]{0,62}$/)
+                .optional(),
+              filter: z.array(groupFilter).max(10).optional(),
             }),
           )
-          .max(20)
+          .max(8)
           .optional(),
+        filter: z.array(groupFilter).max(20).optional(),
+        orderBy: z.object({ measure: z.string(), direction: z.enum(['asc', 'desc']) }).optional(),
+        top: z.number().int().min(1).max(500).optional(),
         limit: z.number().int().min(1).max(5000).optional(),
       }),
       handler: async (ctx, i) => {
@@ -817,19 +838,39 @@ export function reportCommands(deps: {
           return { field: second, via: { relation: first, model: tm } };
         };
         const data = dataFor(ctx, models);
+        const keys = i.groupBy.map((g) => (typeof g === 'string' ? { field: g } : g));
         const relations = [
           ...new Set(
-            [...i.groupBy, ...(i.filter ?? []).map((f) => f.field)].filter((p) => p.includes('.')).map((p) => p.split('.')[0] ?? ''),
+            [
+              ...keys.map((k) => k.field),
+              ...(i.filter ?? []).map((f) => f.field),
+              ...(i.measures ?? []).flatMap((x) => (x.filter ?? []).map((f) => f.field)),
+            ]
+              .filter((p) => p.includes('.'))
+              .map((p) => p.split('.')[0] ?? ''),
           ),
         ];
         const restrict = await data.restrict(m);
         const rows = await deps.repo.groups(rc(ctx), m, {
-          groupBy: i.groupBy.map(path),
+          groupBy: keys.map((k) => ({ ...path(k.field), ...(k.bucket !== undefined ? { bucket: k.bucket } : {}) })),
           sums: i.sums.map((s) => ({ name: s, field: s })),
+          ...(i.measures
+            ? {
+                measures: i.measures.map((x) => ({
+                  name: x.name,
+                  op: x.op,
+                  ...(x.field !== undefined ? { field: x.field } : {}),
+                  ...(x.filter ? { filter: x.filter.map((f) => ({ ...path(f.field), op: f.op, value: f.value })) } : {}),
+                })),
+              }
+            : {}),
           filter: (i.filter ?? []).map((f) => ({ ...path(f.field), op: f.op, value: f.value })),
           ...(restrict ? { restrict } : {}),
           relatedRestrict: await data.relatedRestrict(m, relations),
+          ...(i.orderBy ? { orderBy: i.orderBy } : {}),
+          ...(i.top !== undefined ? { top: i.top } : {}),
           ...(i.limit !== undefined ? { limit: i.limit } : {}),
+          ...(deps.timeZone ? { timeZone: await deps.timeZone(ctx.tenantId) } : {}),
         });
         return { rows };
       },

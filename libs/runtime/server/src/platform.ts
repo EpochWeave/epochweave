@@ -556,6 +556,7 @@ export async function createPlatform(params: PlatformParams): Promise<Platform> 
         }
         return out;
       },
+      timeZone: async (tenantId) => (await settings.get(tenantId)).timeZone,
     }),
     ...viewCommands({ pipeline, personal: new PersonalViews(db, clock) }),
     ...layoutCommands({ pipeline }),
