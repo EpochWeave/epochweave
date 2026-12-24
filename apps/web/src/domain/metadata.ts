@@ -9,6 +9,7 @@ import type {
   ObjectProps,
   Ownership,
   ScreenProps,
+  ReportProps,
   ViewProps,
   WorkflowProps,
 } from '@ew/shared/contracts';
@@ -16,7 +17,7 @@ import type {
 /** A component after layering, as metadata.resolved returns it. */
 export interface Component<P = Record<string, unknown>> {
   readonly id: string;
-  readonly type: 'object' | 'field' | 'view' | 'model' | 'flow' | 'workflow' | 'layout' | 'navigation' | 'screen';
+  readonly type: 'object' | 'field' | 'view' | 'model' | 'flow' | 'workflow' | 'layout' | 'navigation' | 'screen' | 'report';
   readonly props: P;
   readonly ownership: Readonly<Record<string, Ownership>>;
   /** "platform", "module:<key>" or "tenant". */
@@ -40,6 +41,7 @@ export type FlowInfo = Component<FlowProps>;
 export type WorkflowInfo = Component<WorkflowProps>;
 export type LayoutInfo = Component<LayoutProps>;
 export type ScreenInfo = Component<ScreenProps>;
+export type ReportInfo = Component<ReportProps>;
 export type NavigationInfo = Component<NavigationProps>;
 
 /** Where a value comes from, in words people use. */
@@ -218,6 +220,15 @@ export class WorkspaceMeta {
 
   screens(): ScreenInfo[] {
     return this.ofType<ScreenProps>('screen').sort((a, b) => a.props.name.localeCompare(b.props.name));
+  }
+
+  reports(): ReportInfo[] {
+    return this.ofType<ReportProps>('report').sort((a, b) => a.props.name.localeCompare(b.props.name));
+  }
+
+  report(id: string): ReportInfo | undefined {
+    const c = this.byId.get(id);
+    return c?.type === 'report' ? (c as unknown as ReportInfo) : undefined;
   }
 
   screen(id: string): ScreenInfo | undefined {

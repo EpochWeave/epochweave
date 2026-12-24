@@ -14,6 +14,7 @@ const workflow = async (): Promise<{ Component: () => ReactElement }> => ({
   Component: (await import('../pages/workflows/editor')).WorkflowEditor,
 });
 const compose = async (): Promise<{ Component: () => ReactElement }> => ({ Component: (await import('../pages/compose/compose')).Compose });
+const report = async (): Promise<{ Component: () => ReactElement }> => ({ Component: (await import('../pages/report')).ReportPage });
 const settings = async (): Promise<{ Component: () => ReactElement }> => ({
   Component: (await import('../pages/settings/settings')).Settings,
 });
@@ -38,6 +39,7 @@ export const routes: RouteObject[] = [
               { path: 'o/:object', element: <RecordList /> },
               { path: 'o/:object/:id', element: <RecordPage /> },
               { path: 's/:screen', element: <ScreenPage /> },
+              { path: 'r/:report', lazy: report },
               { path: 'inbox', element: <Inbox /> },
               { path: 'runs', element: <Runs /> },
               // Settings and the builder load on first use: most visits never open them.

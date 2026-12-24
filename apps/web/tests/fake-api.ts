@@ -237,6 +237,31 @@ export class FakeApi {
         this.metadata = { ...this.metadata, version: this.metadata.version + 1, modules };
         return { version: this.metadata.version, report: { ok: true, issues: [] } };
       }
+      case 'reports.run':
+        return {
+          report: i['report'],
+          name: 'Profit and loss',
+          period: 'range',
+          current: { from: i['from'], to: i['to'] },
+          previous: { from: '2026-10-31', to: '2026-11-30' },
+          currency: 'KES',
+          columns: [
+            { id: 'current', label: 'This period' },
+            { id: 'previous', label: 'Previous period' },
+          ],
+          rows: [
+            {
+              id: 'revenue',
+              kind: 'section',
+              label: 'Revenue',
+              cells: { current: '12935', previous: null },
+              lines: [
+                { key: 'a1', label: '4000 Sales', cells: { current: '12935', previous: null }, record: { object: 'crm.deal', id: 'a1' } },
+              ],
+            },
+            { id: 'net', kind: 'total', label: 'Net profit', cells: { current: '-38465', previous: null }, lines: [] },
+          ],
+        };
       case 'modules.available':
         return {
           modules: [
