@@ -14,7 +14,7 @@ Target architecture: docs/architecture.md. Decisions: docs/adr/.
   metadata (cached by metadata version), plus REST at /rest and MCP at /mcp. Stateless.
 - apps/worker: outbox relay, event handlers (inbox; they start workflows), the workflow
   loop and the permission flush, on the shared composition `@ew/runtime/server`. Stateless.
-- apps/web: React SPA (Vite). apps/admin: internal console. apps/mobile: Expo +
+- apps/web: React SPA (Vite). apps/admin and apps/admin-api: the operator console, staff only (ADR 0031). apps/mobile: Expo +
   PowerSync (writes go through api).
 - Infra (infra/compose.yml): PostgreSQL, Valkey (Redis protocol, BSD licence),
   OpenFGA, PowerSync, ClickHouse. Object storage is S3-compatible and configured per
@@ -28,7 +28,7 @@ Target architecture: docs/architecture.md. Decisions: docs/adr/.
 
 ## Repository structure
 
-apps/ api, worker, web, admin, mobile (thin: wiring and config only)
+apps/ api, worker, web, admin, admin-api, module-cli, mobile (thin: wiring and config only)
 libs/platform/ identity metadata layering change-pipeline tenancy data api-gen authz events commands ai-gateway
 libs/runtime/ flows workflows wasm-host module-host
 libs/kernel/ logic engine: kernel-rs (Rust -> one WebAssembly build), kernel-ts (import as @ew/kernel)
@@ -208,6 +208,10 @@ human review) -> Wasm at an extension point. Module code only maps inputs and ou
 - Every calculation (whatever the business: tax, price, cost, pay, commission, interest) is a
   calculation model evaluated by @ew/kernel. No methods, rates, bands or thresholds in code.
 - Every query is tenant-scoped. RLS stays on. New tables need isolation tests.
+- Staff work lives only in apps/admin-api, @ew/platform/staff and the console services (ADR 0031).
+  The customer API never gets staff routes. Every staff write takes a reason and appends to the
+  staff action log in the same transaction; sensitive ones need a fresh authenticator code
+  (`confirmCode`). Staff see inside a workspace only under a grant its owners approved.
 
 ## Never
 

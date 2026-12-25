@@ -17,6 +17,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Menu as MenuIcon, Search, Shapes, Sparkles, ArrowRight, FlaskConical, type LucideIcon } from 'lucide-react';
 import { useCallback, useMemo, useState, type ReactElement } from 'react';
 import { Link, NavLink, Navigate, Outlet, useLocation, useNavigate, useParams } from 'react-router';
+import { ApiError } from '../api/client';
 import { useSession } from '../app/session';
 import { ErrorNote, Loading } from '../app/ui';
 import { EditBar } from '../app/edit-bar';
@@ -104,7 +105,9 @@ export function WorkspaceShell(): ReactElement {
       key={workspaceId}
       id={workspaceId}
       fallback={({ error }) =>
-        error !== undefined ? (
+        error instanceof ApiError && error.code === 'WORKSPACE_SUSPENDED' ? (
+          <Suspended message={error.message} />
+        ) : error !== undefined ? (
           <div className="p-6">
             <ErrorNote error={error} />
           </div>
@@ -118,6 +121,21 @@ export function WorkspaceShell(): ReactElement {
   );
 }
 
+/** A workspace EpochWeave suspended (ADR 0031): what happened and who to ask, nothing else. */
+function Suspended({ message }: { message: string }): ReactElement {
+  return (
+    <div className="flex min-h-full items-center justify-center p-6">
+      <div role="alert" className="flex max-w-[52ch] flex-col gap-3 rounded-xl border border-hairline bg-surface p-6">
+        <h1 className="text-lg font-semibold text-ink">This workspace is suspended</h1>
+        <p className="text-sm text-ink">{message}</p>
+        <Link to="/" className="text-sm text-ink-muted underline hover:text-ink">
+          Go to your other workspaces
+        </Link>
+      </div>
+    </div>
+  );
+}
+
 /** Your tile, opening the menu: your profile, finding, the builder, settings, the sidebar, signing out. */
 function WorkspaceMenu({ name, onSignOut, onFind }: { name: string; onSignOut: () => void; onFind: () => void }): ReactElement {
   const { id, can, meta } = useWorkspace();
@@ -126,9 +144,9 @@ function WorkspaceMenu({ name, onSignOut, onFind }: { name: string; onSignOut: (
   const { api } = useSession();
   const me = useQuery({ queryKey: ['me'], queryFn: () => api.me() });
   const person = me.data?.user.displayName ?? name;
-  // Publishers and reviewers reach Publishing from here; nobody else sees it.
+  // Publishers reach Publishing from here; nobody else sees it. Review is in the operator console.
   const registry = useQuery({ queryKey: ['registry-me'], queryFn: () => api.registryMe(), retry: false });
-  const publishes = registry.data !== undefined && (registry.data.reviewer || registry.data.publishers.length > 0);
+  const publishes = registry.data !== undefined && registry.data.publishers.length > 0;
   return (
     <ActionMenu
       label="Workspace menu"

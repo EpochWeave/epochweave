@@ -1,3 +1,4 @@
+import type { PoolClient } from 'pg';
 import { ChangePipeline, MemoryMetadataStore, type ChangeReport } from '@ew/platform/change-pipeline';
 import type { TenantDatabase } from '@ew/platform/tenancy';
 import type { Engine } from '@ew/kernel';
@@ -18,7 +19,7 @@ import {
   type ModuleSource,
   type SignedPackage,
 } from '@ew/runtime/module-host';
-import { DomainError, randomToken, sha256, uuidv7, type Clock } from '@ew/shared/utils';
+import { DomainError, randomToken, sha256, stableStringify, uuidv7, type Clock } from '@ew/shared/utils';
 
 export type VersionStatus = 'waiting' | 'approved' | 'rejected' | 'pulled';
 
@@ -26,6 +27,9 @@ export interface PublisherInfo {
   readonly id: string;
   readonly name: string;
   readonly verified: boolean;
+  /** Staff who vouched for the publisher; two make it verified. */
+  readonly endorsements: number;
+  readonly suspended: { readonly at: string; readonly reason: string } | null;
   readonly keys: { readonly keyId: string; readonly addedAt: string; readonly revoked: boolean }[];
   readonly members: { readonly id: string; readonly email: string; readonly name: string }[];
 }
@@ -42,17 +46,92 @@ export interface VersionInfo {
   readonly reason: string | null;
   readonly report: ChangeReport;
   readonly permissions: ModulePermissions;
+  /** Reviewers' pick, shown first in the catalog. */
+  readonly featured: boolean;
+  readonly summary: string | null;
+  readonly description: string;
+  readonly categories: readonly string[];
 }
 
 /** A listing the marketplace shows beside a module's manifest. */
 export interface Listing {
   readonly label: 'official' | 'verified' | 'community';
+  /** Reviewers' picks, shown first. */
+  readonly featured: boolean;
   readonly permissions?: ModulePermissions;
   /** Versions withdrawn from the marketplace, with why. */
   readonly withdrawn: Readonly<Record<string, string>>;
 }
 
 const CHECK_TENANT = '00000000-0000-7000-8000-00000000c0de';
+
+/** Two different reviewers make a publisher verified (ADR 0031). */
+export const ENDORSEMENTS_TO_VERIFY = 2;
+
+/** One component in a diff: its id, type and the name people know it by. */
+export interface DiffEntry {
+  readonly id: string;
+  readonly type: string;
+  readonly label: string;
+}
+
+/** What changed between a version and the newest approved version before it. */
+export interface VersionDiff {
+  readonly against: string | null;
+  readonly added: DiffEntry[];
+  readonly removed: DiffEntry[];
+  readonly changed: DiffEntry[];
+  /** Components in the version that did not change. */
+  readonly unchanged: number;
+  /** Model examples the version carries (the checks ran them). */
+  readonly examples: number;
+  /** Permissions the new version asks for that the old one did not. */
+  readonly newPermissions: string[];
+}
+
+function permissionLines(p: ModulePermissions): string[] {
+  return [
+    ...p.objects.map((o) => `adds ${o}`),
+    ...p.changes.map((o) => `changes ${o}`),
+    ...p.extensions.map((e) => `runs code at ${e.point}${e.object ? ` on ${e.object}` : ''}${e.reads.length ? `, reading ${e.reads.join(', ')}` : ''}`),
+    ...p.requires.map((o) => `needs ${o}`),
+    ...p.listens.map((o) => `listens to ${o}`),
+    ...p.publishes.map((o) => `publishes ${o}`),
+  ];
+}
+
+/** Component-level comparison of two layers. */
+type LayerItem = { op: string; id: string; type?: string; props?: Record<string, unknown> };
+
+function entryOf(e: LayerItem): DiffEntry {
+  const p = e.props ?? {};
+  const name = [p['label'], p['labelPlural'], p['name'], p['title']].find((x): x is string => typeof x === 'string');
+  return { id: e.id, type: e.type ?? e.id.slice(0, e.id.indexOf(':')), label: name ?? e.id.slice(e.id.indexOf(':') + 1) };
+}
+
+/** Component-level comparison of two layers. */
+export function diffLayers(
+  before: readonly LayerItem[],
+  after: readonly LayerItem[],
+): Pick<VersionDiff, 'added' | 'removed' | 'changed' | 'unchanged'> {
+  const index = (l: readonly LayerItem[]) => new Map(l.map((e) => [`${e.op} ${e.id}`, { e, s: stableStringify(e) }]));
+  const a = index(before);
+  const b = index(after);
+  const added = [...b.entries()].filter(([k]) => !a.has(k)).map(([, v]) => entryOf(v.e));
+  const removed = [...a.entries()].filter(([k]) => !b.has(k)).map(([, v]) => entryOf(v.e));
+  const changed = [...b.entries()].filter(([k, v]) => a.has(k) && a.get(k)?.s !== v.s).map(([, v]) => entryOf(v.e));
+  return { added, removed, changed, unchanged: b.size - added.length - changed.length };
+}
+
+/** Model examples in a layer: what the checks run. */
+function examplesIn(layer: readonly LayerItem[]): number {
+  let n = 0;
+  for (const e of layer) {
+    const els = e.props?.['elements'];
+    if (Array.isArray(els)) n += els.filter((x) => typeof x === 'object' && x !== null && (x as { kind?: unknown }).kind === 'example').length;
+  }
+  return n;
+}
 
 /**
  * The module registry (ADR 0030): publishers and their keys and tokens, uploads checked by the
@@ -67,8 +146,10 @@ export class ModuleRegistry {
       readonly engine: Engine;
       /** The platform's own modules (this repository): trusted, and their keys are reserved. */
       readonly platform: ModuleSource;
-      /** Signs approved versions. Without it nothing can be approved. */
+      /** Signs approved versions (the console's process only). Without it nothing can be approved. */
       readonly signingKey?: string;
+      /** The registry's public key, for processes that install but never approve. */
+      readonly publicKey?: string;
     },
   ) {}
 
@@ -88,73 +169,136 @@ export class ModuleRegistry {
 
   /** The registry's public key, for platforms that install what it signs. */
   publicKey(): string | undefined {
-    return this.deps.signingKey === undefined ? undefined : publicKeyOf(this.deps.signingKey);
+    return this.deps.signingKey === undefined ? this.deps.publicKey : publicKeyOf(this.deps.signingKey);
   }
 
   // --- People ---------------------------------------------------------------------------------
-
-  async isReviewer(userId: string): Promise<boolean> {
-    return ((await this.q('SELECT 1 FROM ew.platform_roles WHERE user_id = $1 AND role = $2', [userId, 'reviewer'])).rowCount ?? 0) > 0;
-  }
-
-  private async mustReview(userId: string): Promise<void> {
-    if (!(await this.isReviewer(userId))) throw new DomainError('FORBIDDEN', 'Only module reviewers can do this');
-  }
 
   private async mustBelong(userId: string, publisherId: string): Promise<void> {
     const r = await this.q('SELECT 1 FROM ew.registry_publisher_members WHERE publisher_id = $1 AND user_id = $2', [publisherId, userId]);
     if ((r.rowCount ?? 0) === 0) throw new DomainError('NOT_FOUND', 'No such publisher of yours');
   }
 
-  // --- Publishers (invited: a reviewer makes one for its first member) -------------------------
+  // --- Publishers (invited: staff make one for its first member) -------------------------------
+  // Staff methods take the console's transaction, so its action log entry commits with the change.
+  // Who may call them is the console's decision (staff roles, ADR 0031). After the transaction
+  // commits, the console calls reviewCommitted() so installers see the change.
 
-  async createPublisher(reviewerId: string, input: { name: string; ownerEmail: string; verified?: boolean }): Promise<PublisherInfo> {
-    await this.mustReview(reviewerId);
+  async createPublisher(c: PoolClient, staffId: string, input: { name: string; ownerEmail: string }): Promise<PublisherInfo> {
     const name = input.name.trim();
     if (name.length < 2 || name.length > 120)
       throw new DomainError('VALIDATION_FAILED', 'A publisher name is 2 to 120 characters', { field: 'name' });
     if (name.toLowerCase() === 'epochweave')
       throw new DomainError('CONFLICT', 'That name is ours: modules by EpochWeave ship with the platform');
-    const owner = (await this.q<{ id: string }>('SELECT id FROM ew.users WHERE email = $1', [input.ownerEmail.trim().toLowerCase()]))
-      .rows[0];
+    const owner = (await c.query<{ id: string }>('SELECT id FROM ew.users WHERE email = $1', [input.ownerEmail.trim().toLowerCase()])).rows[0];
     if (!owner) throw new DomainError('NOT_FOUND', 'No account has that email; ask them to sign up first', { field: 'ownerEmail' });
     const id = uuidv7();
-    try {
-      await this.q('INSERT INTO ew.registry_publishers (id, name, verified, created_by) VALUES ($1, $2, $3, $4)', [
-        id,
-        name,
-        input.verified === true,
-        reviewerId,
-      ]);
-    } catch (e) {
-      if ((e as { code?: string }).code === '23505')
-        throw new DomainError('CONFLICT', 'A publisher has that name already', { field: 'name' });
-      throw e;
-    }
-    await this.q('INSERT INTO ew.registry_publisher_members (publisher_id, user_id) VALUES ($1, $2)', [id, owner.id]);
-    return this.publisher(id);
+    const taken = (await c.query('SELECT 1 FROM ew.registry_publishers WHERE lower(name) = lower($1)', [name])).rowCount ?? 0;
+    if (taken > 0) throw new DomainError('CONFLICT', 'A publisher has that name already', { field: 'name' });
+    await c.query('INSERT INTO ew.registry_publishers (id, name, verified, created_by) VALUES ($1, $2, false, $3)', [id, name, staffId]);
+    await c.query('INSERT INTO ew.registry_publisher_members (publisher_id, user_id) VALUES ($1, $2)', [id, owner.id]);
+    return this.publisher(id, c);
   }
 
-  async publisher(id: string): Promise<PublisherInfo> {
+  /** Every publisher, for the console. */
+  async publishers(): Promise<PublisherInfo[]> {
+    const ids = (await this.q<{ id: string }>('SELECT id FROM ew.registry_publishers ORDER BY name')).rows;
+    return Promise.all(ids.map((r) => this.publisher(r.id)));
+  }
+
+  /** A reviewer vouches for a publisher; the second different reviewer makes it verified. */
+  async endorse(c: PoolClient, staffId: string, publisherId: string): Promise<PublisherInfo> {
+    await this.publisher(publisherId, c);
+    const r = await c.query(
+      'INSERT INTO ew.registry_endorsements (publisher_id, staff_id, at) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING',
+      [publisherId, staffId, this.deps.clock.now().toISOString()],
+    );
+    if ((r.rowCount ?? 0) === 0) throw new DomainError('CONFLICT', 'You vouched for this publisher already; another reviewer has to as well');
+    await c.query(
+      `UPDATE ew.registry_publishers SET verified = (SELECT count(*) FROM ew.registry_endorsements WHERE publisher_id = $1) >= $2 WHERE id = $1`,
+      [publisherId, ENDORSEMENTS_TO_VERIFY],
+    );
+    return this.publisher(publisherId, c);
+  }
+
+  /** Take verification away (endorsements are cleared, so two reviewers have to vouch again). */
+  async unverify(c: PoolClient, publisherId: string): Promise<PublisherInfo> {
+    await this.publisher(publisherId, c);
+    await c.query('DELETE FROM ew.registry_endorsements WHERE publisher_id = $1', [publisherId]);
+    await c.query('UPDATE ew.registry_publishers SET verified = false WHERE id = $1', [publisherId]);
+    return this.publisher(publisherId, c);
+  }
+
+  /** A suspended publisher cannot upload; its approved versions stay until pulled. */
+  async suspendPublisher(c: PoolClient, publisherId: string, reason: string): Promise<PublisherInfo> {
+    const r = await c.query('UPDATE ew.registry_publishers SET suspended_at = $2, suspended_reason = $3 WHERE id = $1 AND suspended_at IS NULL', [
+      publisherId,
+      this.deps.clock.now().toISOString(),
+      reason,
+    ]);
+    if ((r.rowCount ?? 0) === 0) throw new DomainError('CONFLICT', 'No such publisher, or it is suspended already');
+    return this.publisher(publisherId, c);
+  }
+
+  async restorePublisher(c: PoolClient, publisherId: string): Promise<PublisherInfo> {
+    const r = await c.query('UPDATE ew.registry_publishers SET suspended_at = NULL, suspended_reason = NULL WHERE id = $1 AND suspended_at IS NOT NULL', [
+      publisherId,
+    ]);
+    if ((r.rowCount ?? 0) === 0) throw new DomainError('CONFLICT', 'No such publisher, or it is not suspended');
+    return this.publisher(publisherId, c);
+  }
+
+  /** Staff revoke a publisher's key (a leak reported to us). */
+  async revokePublisherKey(c: PoolClient, publisherId: string, keyId: string): Promise<void> {
+    const r = await c.query('UPDATE ew.registry_keys SET revoked_at = $3 WHERE key_id = $1 AND publisher_id = $2 AND revoked_at IS NULL', [
+      keyId,
+      publisherId,
+      this.deps.clock.now().toISOString(),
+    ]);
+    if ((r.rowCount ?? 0) === 0) throw new DomainError('NOT_FOUND', 'No such key, or it is revoked already');
+  }
+
+  async setFeatured(c: PoolClient, key: string, featured: boolean): Promise<void> {
+    const r = await c.query(
+      `UPDATE ew.registry_modules SET featured = $2 WHERE key = $1
+         AND ($2 = false OR EXISTS (SELECT 1 FROM ew.registry_versions WHERE key = $1 AND status = 'approved'))`,
+      [key, featured],
+    );
+    if ((r.rowCount ?? 0) === 0) throw new DomainError('CONFLICT', 'Only a module with an approved version can be featured');
+  }
+
+  async publisher(id: string, c?: PoolClient): Promise<PublisherInfo> {
+    const run = <R extends object>(sql: string, params: unknown[]) => (c ? c.query<R>(sql, params) : this.q<R>(sql, params));
     const p = (
-      await this.q<{ id: string; name: string; verified: boolean }>('SELECT id, name, verified FROM ew.registry_publishers WHERE id = $1', [
-        id,
-      ])
+      await run<{ id: string; name: string; verified: boolean; suspended_at: Date | null; suspended_reason: string | null; endorsements: string }>(
+        `SELECT id, name, verified, suspended_at, suspended_reason,
+           (SELECT count(*) FROM ew.registry_endorsements e WHERE e.publisher_id = p.id) AS endorsements
+         FROM ew.registry_publishers p WHERE id = $1`,
+        [id],
+      )
     ).rows[0];
     if (!p) throw new DomainError('NOT_FOUND', 'No such publisher');
     const keys = (
-      await this.q<{ key_id: string; added_at: Date; revoked_at: Date | null }>(
+      await run<{ key_id: string; added_at: Date; revoked_at: Date | null }>(
         'SELECT key_id, added_at, revoked_at FROM ew.registry_keys WHERE publisher_id = $1 ORDER BY added_at',
         [id],
       )
     ).rows.map((k) => ({ keyId: k.key_id, addedAt: new Date(k.added_at).toISOString(), revoked: k.revoked_at !== null }));
     const members = (
-      await this.q<{ id: string; email: string; display_name: string }>(
+      await run<{ id: string; email: string; display_name: string }>(
         'SELECT u.id, u.email, u.display_name FROM ew.registry_publisher_members m JOIN ew.users u ON u.id = m.user_id WHERE m.publisher_id = $1 ORDER BY u.email',
         [id],
       )
     ).rows.map((u) => ({ id: u.id, email: u.email, name: u.display_name }));
-    return { id: p.id, name: p.name, verified: p.verified, keys, members };
+    return {
+      id: p.id,
+      name: p.name,
+      verified: p.verified,
+      endorsements: Number(p.endorsements),
+      suspended: p.suspended_at ? { at: new Date(p.suspended_at).toISOString(), reason: p.suspended_reason ?? '' } : null,
+      keys,
+      members,
+    };
   }
 
   async myPublishers(userId: string): Promise<PublisherInfo[]> {
@@ -220,12 +364,13 @@ export class ModuleRegistry {
    */
   async publish(token: string, text: string): Promise<{ key: string; version: string; status: VersionStatus }> {
     const t = (
-      await this.q<{ publisher_id: string; user_id: string; name: string }>(
-        'SELECT t.publisher_id, t.user_id, p.name FROM ew.registry_tokens t JOIN ew.registry_publishers p ON p.id = t.publisher_id WHERE t.token_hash = $1 AND t.revoked_at IS NULL',
+      await this.q<{ publisher_id: string; user_id: string; name: string; suspended_at: Date | null }>(
+        'SELECT t.publisher_id, t.user_id, p.name, p.suspended_at FROM ew.registry_tokens t JOIN ew.registry_publishers p ON p.id = t.publisher_id WHERE t.token_hash = $1 AND t.revoked_at IS NULL',
         [sha256(token)],
       )
     ).rows[0];
     if (!t) throw new DomainError('UNAUTHENTICATED', 'That publishing token is not valid');
+    if (t.suspended_at !== null) throw new DomainError('FORBIDDEN', 'This publisher is suspended; contact EpochWeave');
     await this.q('UPDATE ew.registry_tokens SET last_used_at = $2 WHERE token_hash = $1', [
       sha256(token),
       this.deps.clock.now().toISOString(),
@@ -346,8 +491,9 @@ export class ModuleRegistry {
         reviewed_at: Date | null;
         reason: string | null;
         publisher: string;
+        featured: boolean;
       }>(
-        `SELECT v.*, p.name AS publisher FROM ew.registry_versions v JOIN ew.registry_modules r ON r.key = v.key JOIN ew.registry_publishers p ON p.id = r.publisher_id WHERE ${where} ORDER BY v.uploaded_at DESC`,
+        `SELECT v.*, p.name AS publisher, r.featured FROM ew.registry_versions v JOIN ew.registry_modules r ON r.key = v.key JOIN ew.registry_publishers p ON p.id = r.publisher_id WHERE ${where} ORDER BY v.uploaded_at DESC`,
         params,
       )
     ).rows;
@@ -363,17 +509,55 @@ export class ModuleRegistry {
       reason: r.reason,
       report: r.report,
       permissions: r.permissions,
+      featured: r.featured,
+      summary: r.package.package.manifest.summary ?? null,
+      description: r.package.package.manifest.description,
+      categories: r.package.package.manifest.categories ?? [],
     }));
   }
 
   // --- Review ---------------------------------------------------------------------------------
 
-  async queue(reviewerId: string, status: VersionStatus = 'waiting'): Promise<VersionInfo[]> {
-    await this.mustReview(reviewerId);
+  async queue(status: VersionStatus = 'waiting'): Promise<VersionInfo[]> {
     return this.versions('v.status = $1', [status]);
   }
 
+  /** Versions of one publisher's modules, newest first. */
+  async publisherVersions(publisherId: string): Promise<VersionInfo[]> {
+    return this.versions('r.publisher_id = $1', [publisherId]);
+  }
+
+  /** Compare a version with the newest approved (or pulled) version below it. */
+  async diff(key: string, version: string): Promise<VersionDiff> {
+    const rows = (
+      await this.q<{ version: string; status: VersionStatus; package: SignedPackage; permissions: ModulePermissions }>(
+        'SELECT version, status, package, permissions FROM ew.registry_versions WHERE key = $1',
+        [key],
+      )
+    ).rows;
+    const target = rows.find((r) => r.version === version);
+    if (!target) throw new DomainError('NOT_FOUND', `No ${key} ${version}`);
+    const prior = rows
+      .filter((r) => (r.status === 'approved' || r.status === 'pulled') && compareVersions(r.version, version) < 0)
+      .sort((a, b) => compareVersions(a.version, b.version))
+      .at(-1);
+    const after = target.package.package.layer as LayerItem[];
+    const before = (prior?.package.package.layer ?? []) as LayerItem[];
+    const had = new Set(prior ? permissionLines(prior.permissions) : []);
+    return {
+      against: prior?.version ?? null,
+      ...diffLayers(before, after),
+      examples: examplesIn(after),
+      newPermissions: permissionLines(target.permissions).filter((l) => !had.has(l)),
+    };
+  }
+
+  private changed(): void {
+    for (const fn of this.reviewed) fn();
+  }
+
   private async moveVersion(
+    c: PoolClient,
     reviewerId: string,
     key: string,
     version: string,
@@ -382,18 +566,22 @@ export class ModuleRegistry {
     reason: string | null,
     pkg?: SignedPackage,
   ): Promise<void> {
-    const r = await this.q(
+    const r = await c.query(
       `UPDATE ew.registry_versions SET status = $4, reason = $5, reviewed_by = $6, reviewed_at = $7${pkg ? ', package = $8' : ''}
         WHERE key = $1 AND version = $2 AND status = ANY($3)`,
       [key, version, from, to, reason, reviewerId, this.deps.clock.now().toISOString(), ...(pkg ? [JSON.stringify(pkg)] : [])],
     );
     if ((r.rowCount ?? 0) === 0) throw new DomainError('CONFLICT', `${key} ${version} is not ${from.join(' or ')}`);
-    for (const fn of this.reviewed) fn();
+    // Callers refresh after their transaction commits (see reviewCommitted).
+  }
+
+  /** Tell installers that a review committed. */
+  reviewCommitted(): void {
+    this.changed();
   }
 
   /** Approve a waiting version: the registry signs it, and it is listed. */
-  async approve(reviewerId: string, key: string, version: string): Promise<void> {
-    await this.mustReview(reviewerId);
+  async approve(c: PoolClient, reviewerId: string, key: string, version: string): Promise<void> {
     if (this.deps.signingKey === undefined)
       throw new DomainError('NOT_CONFIGURED', 'The registry has no signing key (REGISTRY_SIGNING_KEY); nothing can be approved');
     const row = (
@@ -410,6 +598,7 @@ export class ModuleRegistry {
         problems: report.issues.filter((i) => i.severity === 'error').map((i) => i.message),
       });
     await this.moveVersion(
+      c,
       reviewerId,
       key,
       version,
@@ -420,19 +609,17 @@ export class ModuleRegistry {
     );
   }
 
-  async reject(reviewerId: string, key: string, version: string, reason: string): Promise<void> {
-    await this.mustReview(reviewerId);
+  async reject(c: PoolClient, reviewerId: string, key: string, version: string, reason: string): Promise<void> {
     const why = reason.trim();
     if (why === '') throw new DomainError('VALIDATION_FAILED', 'Say why, so the publisher can fix it', { field: 'reason' });
-    await this.moveVersion(reviewerId, key, version, ['waiting'], 'rejected', why);
+    await this.moveVersion(c, reviewerId, key, version, ['waiting'], 'rejected', why);
   }
 
   /** Withdraw an approved version: no new installs or upgrades; workspaces that have it are told why. */
-  async pull(reviewerId: string, key: string, version: string, reason: string): Promise<void> {
-    await this.mustReview(reviewerId);
+  async pull(c: PoolClient, reviewerId: string, key: string, version: string, reason: string): Promise<void> {
     const why = reason.trim();
     if (why === '') throw new DomainError('VALIDATION_FAILED', 'Say why, so workspaces that have it know', { field: 'reason' });
-    await this.moveVersion(reviewerId, key, version, ['approved'], 'pulled', why);
+    await this.moveVersion(c, reviewerId, key, version, ['approved'], 'pulled', why);
   }
 
   // --- What workspaces install from -----------------------------------------------------------
@@ -465,8 +652,9 @@ export class ModuleRegistry {
         reason: string | null;
         permissions: ModulePermissions;
         verified: boolean;
+        featured: boolean;
       }>(
-        `SELECT v.key, v.version, v.status, v.reason, v.permissions, p.verified FROM ew.registry_versions v
+        `SELECT v.key, v.version, v.status, v.reason, v.permissions, p.verified, r.featured FROM ew.registry_versions v
            JOIN ew.registry_modules r ON r.key = v.key JOIN ew.registry_publishers p ON p.id = r.publisher_id
           WHERE v.status IN ('approved', 'pulled') ORDER BY v.uploaded_at`,
       )
@@ -476,6 +664,7 @@ export class ModuleRegistry {
       const prev = out.get(r.key);
       out.set(r.key, {
         label: r.verified ? 'verified' : 'community',
+        featured: r.featured,
         permissions: r.status === 'approved' ? r.permissions : (prev?.permissions ?? r.permissions),
         withdrawn: { ...(prev?.withdrawn ?? {}), ...(r.status === 'pulled' ? { [r.version]: r.reason ?? 'withdrawn' } : {}) },
       });

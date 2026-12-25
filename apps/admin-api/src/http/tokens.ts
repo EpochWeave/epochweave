@@ -1,0 +1,4 @@
+/** Injection tokens. Explicit tokens, so wiring never depends on emitted type metadata. */
+export const PLATFORM = Symbol('Platform');
+export const CONFIG = Symbol('AdminConfig');
+export const SIGN_IN_LIMITER = Symbol('SignInRateLimiter');

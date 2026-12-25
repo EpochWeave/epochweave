@@ -19,6 +19,8 @@ export const ERROR_CODES = {
   EXTENSION_FAILED: 500,
   UPSTREAM_FAILED: 502,
   NOT_CONFIGURED: 503,
+  /** The workspace was suspended by EpochWeave staff (ADR 0031). */
+  WORKSPACE_SUSPENDED: 423,
   INTERNAL: 500,
 } as const;
 

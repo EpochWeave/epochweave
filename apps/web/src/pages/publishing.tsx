@@ -1,10 +1,7 @@
 import {
   Button,
-  Checkbox,
   EmptyState,
   FormField,
-  Input,
-  Label,
   SimpleDialog,
   StatusBadge,
   Tabs,
@@ -34,14 +31,13 @@ const STATUS: Record<RegistryVersion['status'], { label: string; tone: 'neutral'
 };
 
 /**
- * Publishing (ADR 0030): for publishers, their keys, tokens and versions; for reviewers, the queue.
- * Account-level, opened from the menu; nothing here belongs to the workspace.
+ * Publishing (ADR 0030): a publisher's keys, tokens and versions. Account-level, opened from the menu;
+ * nothing here belongs to the workspace. Review happens in the operator console (ADR 0031).
  */
 export function Publishing(): ReactElement {
   const { id } = useWorkspace();
   const { api } = useSession();
   const me = useQuery({ queryKey: ['registry-me'], queryFn: () => api.registryMe() });
-  const reviewer = me.data?.reviewer === true;
   const publishers = me.data?.publishers ?? [];
   return (
     <div className="flex min-h-full flex-col">
@@ -59,24 +55,17 @@ export function Publishing(): ReactElement {
         {me.error ? <ErrorNote error={me.error} /> : null}
         {me.isLoading ? (
           <Loading />
-        ) : !reviewer && publishers.length === 0 ? (
+        ) : publishers.length === 0 ? (
           <EmptyState title="You don't publish modules yet">
             Publishing is by invitation for now. Ask us to make a publisher for your company; then you sign and upload modules with the
             ew-module command.
           </EmptyState>
         ) : (
-          <Tabs defaultValue={reviewer ? 'review' : 'modules'} className="gap-6">
+          <Tabs defaultValue="modules" className="gap-6">
             <TabsList variant="line" className="w-full justify-start gap-4 border-b border-hairline">
-              {reviewer ? <TabsTrigger value="review">Review</TabsTrigger> : null}
-              {publishers.length > 0 ? <TabsTrigger value="modules">Your modules</TabsTrigger> : null}
-              {publishers.length > 0 ? <TabsTrigger value="keys">Keys and tokens</TabsTrigger> : null}
-              {reviewer ? <TabsTrigger value="publishers">Publishers</TabsTrigger> : null}
+              <TabsTrigger value="modules">Your modules</TabsTrigger>
+              <TabsTrigger value="keys">Keys and tokens</TabsTrigger>
             </TabsList>
-            {reviewer ? (
-              <TabsContent value="review">
-                <ReviewQueue />
-              </TabsContent>
-            ) : null}
             <TabsContent value="modules">
               <MyVersions />
             </TabsContent>
@@ -85,11 +74,6 @@ export function Publishing(): ReactElement {
                 <PublisherKeys key={p.id} publisher={p} />
               ))}
             </TabsContent>
-            {reviewer ? (
-              <TabsContent value="publishers">
-                <NewPublisher />
-              </TabsContent>
-            ) : null}
           </Tabs>
         )}
       </div>
@@ -136,164 +120,6 @@ function VersionRow({ v, actions }: { v: RegistryVersion; actions?: ReactElement
         </div>
       ) : null}
     </div>
-  );
-}
-
-function ReviewQueue(): ReactElement {
-  const { api } = useSession();
-  const qc = useQueryClient();
-  const toast = useToast();
-  const [status, setStatus] = useState<RegistryVersion['status']>('waiting');
-  const queue = useQuery({ queryKey: ['review', status], queryFn: () => api.reviewQueue(status) });
-  const [asking, setAsking] = useState<{ v: RegistryVersion; action: 'reject' | 'pull' }>();
-  const act = useMutation({
-    mutationFn: (x: { v: RegistryVersion; action: 'approve' | 'reject' | 'pull'; reason?: string }) =>
-      api.review(x.v.key, x.v.version, x.action, x.reason),
-    onSuccess: async (_r, x) => {
-      toast({
-        tone: 'settled',
-        message: `${x.v.name} ${x.v.version}: ${x.action === 'approve' ? 'approved' : x.action === 'reject' ? 'rejected' : 'pulled'}`,
-      });
-      setAsking(undefined);
-      await qc.invalidateQueries({ queryKey: ['review'] });
-    },
-  });
-  const rows = queue.data ?? [];
-  return (
-    <div className="flex flex-col gap-4">
-      <div role="group" aria-label="Show" className="flex flex-wrap gap-2">
-        {(['waiting', 'approved', 'rejected', 'pulled'] as const).map((s) => (
-          <Button
-            key={s}
-            size="sm"
-            variant={status === s ? 'default' : 'outline'}
-            aria-pressed={status === s}
-            onClick={() => {
-              setStatus(s);
-            }}
-          >
-            {STATUS[s].label}
-          </Button>
-        ))}
-      </div>
-      {(queue.error ?? act.error) ? <ErrorNote error={queue.error ?? act.error} /> : null}
-      {queue.isLoading ? (
-        <Loading />
-      ) : rows.length === 0 ? (
-        <EmptyState title={status === 'waiting' ? 'Nothing waits for review' : `Nothing ${STATUS[status].label.toLowerCase()}`} />
-      ) : (
-        <SettingsGroup title="Versions">
-          {rows.map((v) => (
-            <VersionRow
-              key={`${v.key}@${v.version}`}
-              v={v}
-              actions={
-                v.status === 'waiting' ? (
-                  <div className="flex gap-2">
-                    <Button
-                      size="sm"
-                      disabled={act.isPending}
-                      onClick={() => {
-                        act.mutate({ v, action: 'approve' });
-                      }}
-                    >
-                      Approve
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onClick={() => {
-                        setAsking({ v, action: 'reject' });
-                      }}
-                    >
-                      Reject
-                    </Button>
-                  </div>
-                ) : v.status === 'approved' ? (
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={() => {
-                      setAsking({ v, action: 'pull' });
-                    }}
-                  >
-                    Pull
-                  </Button>
-                ) : undefined
-              }
-            />
-          ))}
-        </SettingsGroup>
-      )}
-      {asking ? (
-        <Reason
-          title={asking.action === 'reject' ? `Reject ${asking.v.name} ${asking.v.version}` : `Pull ${asking.v.name} ${asking.v.version}`}
-          description={
-            asking.action === 'reject'
-              ? 'The publisher sees this, so say what to fix.'
-              : 'New installs and upgrades to it stop. Workspaces that have it see this reason; nothing is removed from them.'
-          }
-          confirm={asking.action === 'reject' ? 'Reject' : 'Pull version'}
-          busy={act.isPending}
-          onClose={() => {
-            setAsking(undefined);
-          }}
-          onConfirm={(reason) => {
-            act.mutate({ v: asking.v, action: asking.action, reason });
-          }}
-        />
-      ) : null}
-    </div>
-  );
-}
-
-function Reason(p: {
-  title: string;
-  description: string;
-  confirm: string;
-  busy: boolean;
-  onClose: () => void;
-  onConfirm: (reason: string) => void;
-}): ReactElement {
-  const [reason, setReason] = useState('');
-  return (
-    <SimpleDialog
-      open
-      onOpenChange={(o) => {
-        if (!o) p.onClose();
-      }}
-      title={p.title}
-      description={p.description}
-      actions={
-        <>
-          <Button variant="outline" onClick={p.onClose}>
-            Cancel
-          </Button>
-          <Button
-            variant="destructive"
-            disabled={p.busy || reason.trim() === ''}
-            onClick={() => {
-              p.onConfirm(reason.trim());
-            }}
-          >
-            {p.confirm}
-          </Button>
-        </>
-      }
-    >
-      <FormField label="Reason">
-        {(f) => (
-          <Textarea
-            {...f}
-            rows={3}
-            value={reason}
-            onChange={(e) => {
-              setReason(e.target.value);
-            }}
-          />
-        )}
-      </FormField>
-    </SimpleDialog>
   );
 }
 
@@ -432,77 +258,6 @@ function PublisherKeys({ publisher }: { publisher: PublisherInfo }): ReactElemen
           <p className="font-mono text-[13px] break-all text-ink select-all">{token}</p>
         </SimpleDialog>
       ) : null}
-    </SettingsGroup>
-  );
-}
-
-function NewPublisher(): ReactElement {
-  const { api } = useSession();
-  const qc = useQueryClient();
-  const toast = useToast();
-  const [name, setName] = useState('');
-  const [email, setEmail] = useState('');
-  const [verified, setVerified] = useState(false);
-  const create = useMutation({
-    mutationFn: () => api.createPublisher(name.trim(), email.trim(), verified),
-    onSuccess: async (p) => {
-      toast({ tone: 'settled', message: `${p.name} can publish now` });
-      setName('');
-      setEmail('');
-      setVerified(false);
-      await qc.invalidateQueries({ queryKey: ['registry-me'] });
-    },
-  });
-  return (
-    <SettingsGroup title="Invite a publisher">
-      <div className="flex flex-col gap-4 px-[18px] py-4">
-        <FormField label="Publisher name" hint="Shown on its modules. It must match the publisher in their manifests.">
-          {(f) => (
-            <Input
-              {...f}
-              value={name}
-              onChange={(e) => {
-                setName(e.target.value);
-              }}
-            />
-          )}
-        </FormField>
-        <FormField label="First member's email" hint="They need an account already.">
-          {(f) => (
-            <Input
-              {...f}
-              type="email"
-              value={email}
-              onChange={(e) => {
-                setEmail(e.target.value);
-              }}
-            />
-          )}
-        </FormField>
-        <div className="flex items-center gap-2">
-          <Checkbox
-            id="verified-publisher"
-            checked={verified}
-            onCheckedChange={(v) => {
-              setVerified(v === true);
-            }}
-          />
-          <Label htmlFor="verified-publisher" className="font-normal">
-            Verified: we checked who they are (their modules show Verified)
-          </Label>
-        </div>
-        {create.error ? <ErrorNote error={create.error} /> : null}
-        <div className="flex justify-end">
-          <Button
-            disabled={create.isPending || name.trim() === '' || email.trim() === ''}
-            onClick={() => {
-              create.mutate();
-            }}
-          >
-            Invite publisher
-          </Button>
-        </div>
-      </div>
     </SettingsGroup>
   );
 }

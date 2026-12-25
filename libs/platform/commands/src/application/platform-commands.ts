@@ -962,6 +962,8 @@ export interface ModuleCatalog {
       string,
       {
         readonly label: 'official' | 'verified' | 'community';
+        /** Reviewers' picks (ADR 0031), shown first. */
+        readonly featured?: boolean;
         readonly permissions?: unknown;
         readonly withdrawn: Readonly<Record<string, string>>;
       }
@@ -979,14 +981,14 @@ export function moduleCommands(deps: { catalog: ModuleCatalog }): AnyCommand[] {
       name: 'modules.available',
       title: 'Modules you can install',
       description:
-        'Every module the registry offers, newest version first, with what each needs. What the workspace has installed is in its metadata (metadata.resolved).',
+        'Every module the registry offers (featured ones first), newest version first, with what each needs. What the workspace has installed is in its metadata (metadata.resolved).',
       requires: 'member',
       readOnly: true,
       surfaces: { ui: 'Settings > Modules', ai: true },
       input: z.object({}),
       handler: async () => {
         const byKey = new Map<string, ModuleManifest[]>();
-        const listings: ReadonlyMap<string, { label: string; permissions?: unknown; withdrawn: Readonly<Record<string, string>> }> =
+        const listings: ReadonlyMap<string, { label: string; featured?: boolean; permissions?: unknown; withdrawn: Readonly<Record<string, string>> }> =
           (await deps.catalog.listings?.()) ?? new Map();
         for (const m of await deps.catalog.available()) byKey.set(m.key, [...(byKey.get(m.key) ?? []), m]);
         return {
@@ -1004,6 +1006,7 @@ export function moduleCommands(deps: { catalog: ModuleCatalog }): AnyCommand[] {
                 name: latest.name,
                 description: latest.description,
                 label: listing?.label ?? 'official',
+                featured: listing?.featured === true,
                 ...(latest.categories !== undefined ? { categories: latest.categories } : {}),
                 ...(listing?.permissions !== undefined ? { permissions: listing.permissions } : {}),
                 withdrawn,
@@ -1019,7 +1022,7 @@ export function moduleCommands(deps: { catalog: ModuleCatalog }): AnyCommand[] {
                 requires: latest.requires,
               };
             })
-            .sort((a, b) => a.name.localeCompare(b.name)),
+            .sort((a, b) => Number(b.featured) - Number(a.featured) || a.name.localeCompare(b.name)),
         };
       },
     }),

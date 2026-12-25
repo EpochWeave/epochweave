@@ -27,8 +27,8 @@ const platform = await createPlatform({
         // Development only (production refuses to start without SMTP_URL): the link is in the log.
         log.warn({ to: mail.to, body: mail.text }, line);
       }),
-  ...(config.REGISTRY_SIGNING_KEY !== undefined && config.REGISTRY_SIGNING_KEY.trim() !== ''
-    ? { registrySigningKey: config.REGISTRY_SIGNING_KEY.replace(/\\n/g, '\n') }
+  ...(config.REGISTRY_PUBLIC_KEY !== undefined && config.REGISTRY_PUBLIC_KEY.trim() !== ''
+    ? { registryPublicKey: config.REGISTRY_PUBLIC_KEY.replace(/\\n/g, '\n') }
     : {}),
   rateProvider: config.FX_FETCH === 'on' ? new FrankfurterProvider(config.FX_PROVIDER_URL) : null,
   // The AI composer's commands (ADR 0016).

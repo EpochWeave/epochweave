@@ -1,17 +1,21 @@
 /**
  * The module marketplace end to end (ADR 0030) on real Postgres, OpenFGA and the engine: an invited
- * publisher signs and uploads a module, the registry checks it, a reviewer approves it, a workspace
- * installs it; refusals for every broken upload; a pulled version and a rejected one.
+ * publisher signs and uploads a module, the registry checks it, a staff reviewer approves it in the
+ * operator console (ADR 0031), a workspace installs it; refusals for every broken upload; a pulled
+ * version and a rejected one; what changed between versions; verified publishers; suspension.
  */
 import { randomBytes } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { CommandContext } from '@ew/platform/commands';
+import { SecretBox } from '@ew/platform/secrets';
+import type { StaffActor } from '@ew/platform/staff';
 import { generateSigningKey, packModule, signPackage, type ModulePackage } from '@ew/runtime/module-host';
 import { createTestDatabase, type TestDatabase } from '@ew/platform/tenancy';
 import type { Actor } from '@ew/shared/contracts';
 import { FixedClock } from '@ew/shared/utils';
 import { createPlatform, type Platform } from '../../src';
+import { TestStaff } from './staff-helpers';
 
 const PASS = 'a long and memorable passphrase';
 const clock = new FixedClock(new Date('2026-12-25T08:00:00Z'));
@@ -19,7 +23,11 @@ const registryKey = generateSigningKey();
 const devKey = generateSigningKey();
 let t: TestDatabase;
 let p: Platform;
-let reviewer: string;
+let staff: TestStaff;
+let owner: StaffActor;
+let reviewer: StaffActor;
+let second: StaffActor;
+let support: StaffActor;
 let dev: string;
 let shop: { tenant: string; owner: string };
 let token: string;
@@ -127,11 +135,13 @@ beforeAll(async () => {
     },
     clock,
     registrySigningKey: registryKey.privateKey,
+    secrets: new SecretBox({ k1: randomBytes(32).toString('base64') }, 'k1'),
   });
-  const r = await p.identity.signUp({ email: 'reviewer@ew.test', password: PASS, displayName: 'Reviewer', workspaceName: 'Staff' });
-  reviewer = r.session.user.id;
-  // The operator names reviewers; no workspace can.
-  await t.db.owner.query("INSERT INTO ew.platform_roles (user_id, role) VALUES ($1, 'reviewer')", [reviewer]);
+  staff = new TestStaff(p, clock);
+  owner = await staff.owner();
+  reviewer = await staff.invite(owner, 'reviewer@epochweave.test', ['reviewer']);
+  second = await staff.invite(owner, 'second@epochweave.test', ['reviewer']);
+  support = await staff.invite(owner, 'support@epochweave.test', ['support']);
   const d = await p.identity.signUp({ email: 'dev@acme.test', password: PASS, displayName: 'Dev', workspaceName: 'Acme' });
   dev = d.session.user.id;
   const s = await p.identity.signUp({ email: 'owner@shop.test', password: PASS, displayName: 'Shop owner', workspaceName: 'Shop' });
@@ -145,15 +155,15 @@ afterAll(async () => {
 
 describe('the module marketplace', () => {
   it('a reviewer invites a publisher; its member registers a key and gets a publishing token', async () => {
-    expect((await refusal(p.marketplace.createPublisher(dev, { name: 'Acme Tools', ownerEmail: 'dev@acme.test' }))).code).toBe('FORBIDDEN');
-    expect((await refusal(p.marketplace.createPublisher(reviewer, { name: 'EpochWeave', ownerEmail: 'dev@acme.test' }))).code).toBe(
-      'CONFLICT',
-    );
-    const pub = await p.marketplace.createPublisher(reviewer, { name: 'Acme Tools', ownerEmail: 'dev@acme.test' });
+    const invite = (as: StaffActor, name: string) => p.console.invitePublisher(as, { name, ownerEmail: 'dev@acme.test', reason: 'Asked to publish' });
+    expect((await refusal(invite(support, 'Acme Tools'))).code).toBe('FORBIDDEN');
+    expect((await refusal(invite(reviewer, 'EpochWeave'))).code).toBe('CONFLICT');
+    const pub = await invite(reviewer, 'Acme Tools');
     expect(pub).toMatchObject({ name: 'Acme Tools', verified: false, members: [{ email: 'dev@acme.test' }] });
     expect((await refusal(p.marketplace.addKey(dev, pub.id, devKey.privateKey))).message).toMatch(/public key/);
     expect(await p.marketplace.addKey(dev, pub.id, devKey.publicKey)).toEqual({ keyId: devKey.keyId });
-    expect((await refusal(p.marketplace.addKey(reviewer, pub.id, devKey.publicKey))).code).toBe('NOT_FOUND');
+    expect((await refusal(p.marketplace.addKey(shop.owner, pub.id, devKey.publicKey))).code).toBe('NOT_FOUND');
+    expect((await p.console.log(owner, { action: 'publisher.invite' }))[0]).toMatchObject({ staffName: 'reviewer', reason: 'Asked to publish' });
     token = (await p.marketplace.createToken(dev, pub.id, 'Laptop')).token;
     expect(token).toMatch(/^ewp_/);
   });
@@ -223,15 +233,22 @@ describe('the module marketplace', () => {
     const offer = await run<{ modules: { key: string }[] }>(shop.tenant, shop.owner, 'modules.available');
     expect(offer.modules.map((m) => m.key)).not.toContain('acme-notes');
     // The reviewer sees what it may do.
-    const [waiting] = await p.marketplace.queue(reviewer);
+    const [waiting] = await p.console.queue(reviewer);
+    expect(waiting).toMatchObject({ verified: false, change: { against: null, added: 5, changed: 0, removed: 0 } });
     expect(waiting?.permissions).toMatchObject({ objects: ['acmenotes.note'], changes: [], extensions: [] });
     expect(waiting?.report.ok).toBe(true);
-    expect((await refusal(p.marketplace.queue(dev))).code).toBe('FORBIDDEN');
+    expect((await refusal(p.console.queue(support))).code).toBe('FORBIDDEN');
+    const detail = await p.console.version(reviewer, 'acme-notes', '1.0.0');
+    expect(detail.diff).toMatchObject({ against: null, removed: [], changed: [], newPermissions: ['adds acmenotes.note'] });
+    expect(detail.diff.added.map((e) => e.id)).toContain('model:acmenotes.sheets');
+    expect(detail.diff.added.find((e) => e.id === 'model:acmenotes.sheets')).toEqual({ id: 'model:acmenotes.sheets', type: 'model', label: 'Sheets' });
+    expect(detail.diff.examples).toBe(1);
   });
 
   it('once approved and signed, a workspace installs it and its rules run', async () => {
-    expect((await refusal(p.marketplace.approve(dev, 'acme-notes', '1.0.0'))).code).toBe('FORBIDDEN');
-    await p.marketplace.approve(reviewer, 'acme-notes', '1.0.0');
+    expect((await refusal(p.console.approve(support, 'acme-notes', '1.0.0', 'Looks fine to me'))).code).toBe('FORBIDDEN');
+    expect((await refusal(p.console.approve(reviewer, 'acme-notes', '1.0.0', 'ok'))).code).toBe('VALIDATION_FAILED');
+    await p.console.approve(reviewer, 'acme-notes', '1.0.0', 'Checked the model and the fields');
     const offer = await run<{ modules: { key: string; label: string; categories: string[]; latest: string; permissions: unknown }[] }>(
       shop.tenant,
       shop.owner,
@@ -258,10 +275,26 @@ describe('the module marketplace', () => {
   });
 
   it('a pulled version cannot be installed again; the workspace that has it keeps working and is told why', async () => {
-    await p.marketplace.publish(token, upload(notes('1.1.0')));
-    await p.marketplace.approve(reviewer, 'acme-notes', '1.1.0');
-    expect((await refusal(p.marketplace.pull(reviewer, 'acme-notes', '1.0.0', ''))).code).toBe('VALIDATION_FAILED');
-    await p.marketplace.pull(reviewer, 'acme-notes', '1.0.0', 'Loses notes when the title is long');
+    const extra = {
+      op: 'define',
+      id: 'field:acmenotes.note.tags',
+      type: 'field',
+      props: { object: 'acmenotes.note', key: 'tags', type: 'text', label: 'Tags' },
+    };
+    await p.marketplace.publish(token, upload(notes('1.1.0', {}, [extra])));
+    // What changed since 1.0.0 is shown to the reviewer.
+    expect((await p.console.version(reviewer, 'acme-notes', '1.1.0')).diff).toMatchObject({
+      against: '1.0.0',
+      added: [{ id: 'field:acmenotes.note.tags', type: 'field', label: 'Tags' }],
+      removed: [],
+      changed: [],
+      unchanged: 5,
+      newPermissions: [],
+    });
+    await p.console.approve(reviewer, 'acme-notes', '1.1.0', 'One more text field');
+    // Pulling needs a fresh code from the reviewer's authenticator.
+    expect((await refusal(p.console.pull(reviewer, 'acme-notes', '1.0.0', 'Loses notes when the title is long', '000000'))).code).toBe('VALIDATION_FAILED');
+    await p.console.pull(reviewer, 'acme-notes', '1.0.0', 'Loses notes when the title is long', staff.code(reviewer));
     const offer = await run<{ modules: { key: string; latest: string; withdrawn: Record<string, string> }[] }>(
       shop.tenant,
       shop.owner,
@@ -289,8 +322,8 @@ describe('the module marketplace', () => {
 
   it('a rejected version tells the publisher why, and is never offered', async () => {
     await p.marketplace.publish(token, upload(notes('1.2.0')));
-    expect((await refusal(p.marketplace.reject(reviewer, 'acme-notes', '1.2.0', ' '))).code).toBe('VALIDATION_FAILED');
-    await p.marketplace.reject(reviewer, 'acme-notes', '1.2.0', 'The summary promises sync it does not do');
+    expect((await refusal(p.console.reject(reviewer, 'acme-notes', '1.2.0', ' '))).code).toBe('VALIDATION_FAILED');
+    await p.console.reject(reviewer, 'acme-notes', '1.2.0', 'The summary promises sync it does not do');
     const mine = await p.marketplace.myVersions(dev);
     expect(mine.find((v) => v.version === '1.2.0')).toMatchObject({
       status: 'rejected',
@@ -298,7 +331,33 @@ describe('the module marketplace', () => {
     });
     const offer = await run<{ modules: { key: string; versions: string[] }[] }>(shop.tenant, shop.owner, 'modules.available');
     expect(offer.modules.find((m) => m.key === 'acme-notes')?.versions).toEqual(['1.1.0', '1.0.0']);
-    expect((await refusal(p.marketplace.approve(reviewer, 'acme-notes', '1.2.0'))).code).toBe('CONFLICT');
+    expect((await refusal(p.console.approve(reviewer, 'acme-notes', '1.2.0', 'Changed my mind'))).code).toBe('CONFLICT');
+  });
+
+  it('two different reviewers make a publisher verified; featured modules are marked', async () => {
+    const [pub] = await p.console.publishers(reviewer);
+    if (!pub) throw new Error('no publisher');
+    await p.console.endorse(reviewer, pub.id, 'Known company, checked them');
+    expect((await refusal(p.console.endorse(reviewer, pub.id, 'Once more from me'))).code).toBe('CONFLICT');
+    expect((await p.console.publisher(reviewer, pub.id)).publisher).toMatchObject({ verified: false, endorsements: 1 });
+    await p.console.endorse(second, pub.id, 'Agree, checked their site');
+    expect((await p.console.publisher(reviewer, pub.id)).publisher).toMatchObject({ verified: true, endorsements: 2 });
+    await p.console.feature(reviewer, 'acme-notes', true, 'Good example for new users');
+    const offer = await run<{ modules: { key: string; label: string; featured: boolean }[] }>(shop.tenant, shop.owner, 'modules.available');
+    expect(offer.modules.find((m) => m.key === 'acme-notes')).toMatchObject({ label: 'verified', featured: true });
+  });
+
+  it('a suspended publisher cannot upload; a revoked key stops signing', async () => {
+    const [pub] = await p.console.publishers(reviewer);
+    if (!pub) throw new Error('no publisher');
+    await p.console.suspendPublisher(reviewer, pub.id, 'Reported for spam modules', staff.code(reviewer));
+    expect((await refusal(p.marketplace.publish(token, upload(notes('1.3.0'))))).code).toBe('FORBIDDEN');
+    await p.console.restorePublisher(reviewer, pub.id, 'Report was wrong');
+    await p.console.revokeKey(reviewer, pub.id, devKey.keyId, 'The key leaked in a public repo', staff.code(reviewer));
+    expect((await refusal(p.marketplace.publish(token, upload(notes('1.3.0'))))).problems.join()).toMatch(/not trusted/);
+    const actions = (await p.console.log(owner, { targetId: pub.id })).map((e) => e.action);
+    expect(actions).toEqual(expect.arrayContaining(['publisher.suspend', 'publisher.restore', 'publisher.revokeKey', 'publisher.endorse']));
+    expect(await p.console.verifyLog(owner)).toMatchObject({ ok: true });
   });
 
   it('nothing the registry did not sign is ever installed', async () => {

@@ -7,6 +7,7 @@ import {
   FlaskConical,
   Globe,
   KeyRound,
+  LifeBuoy,
   Palette,
   Plug,
   ShieldCheck,
@@ -24,6 +25,7 @@ import { ModuleDetail, Modules, useListing } from './modules';
 import { Agents, Members } from './people';
 import { Roles } from './roles';
 import { Sandboxes } from './sandboxes';
+import { SupportAccess } from './support-access';
 
 interface Page {
   readonly key: string;
@@ -61,6 +63,8 @@ export function Settings(): ReactElement {
         { key: 'members', label: 'Members', icon: Users, page: <Members /> },
         { key: 'roles', label: 'Roles', icon: ShieldCheck, page: <Roles /> },
         { key: 'agents', label: 'Agents', icon: KeyRound, page: <Agents /> },
+        // Owners decide who from EpochWeave may look inside (ADR 0031); the page says so to others.
+        ...(can('manageMembers') ? [{ key: 'support', label: 'Support access', icon: LifeBuoy, page: <SupportAccess /> }] : []),
       ],
     },
     ...(can('manageConnections')

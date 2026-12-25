@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Headers, HttpCode, Inject, Ip, Param, Post, Query, Req } from '@nestjs/common';
+import { Body, Controller, Get, Headers, HttpCode, Inject, Ip, Param, Post, Req } from '@nestjs/common';
 import type { FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { DomainError } from '@ew/shared/utils';
@@ -14,15 +14,12 @@ function parse<T>(schema: z.ZodType<T>, body: unknown): T {
   return r.data;
 }
 
-const moduleKey = z.string().regex(/^[a-z][a-z0-9-]{1,39}$/);
-const version = z.string().regex(/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/);
-const status = z.enum(['waiting', 'approved', 'rejected', 'pulled']);
-
 /**
  * The module marketplace's registry (ADR 0030). Publishing uses a publishing token (made by a
- * publisher's member), never a session; everything else is a signed-in person: publishers manage
- * their keys, tokens and versions, reviewers (named by the operator) review. Not workspace
- * commands: no workspace, agent or the AI can publish or review.
+ * publisher's member), never a session; everything else is a signed-in person managing their
+ * publishers' keys, tokens and versions. Review and inviting publishers are staff work in the
+ * operator console (ADR 0031), never here. Not workspace commands: no workspace, agent or the AI
+ * can publish.
  */
 @Controller('v1/registry')
 export class RegistryController {
@@ -45,7 +42,7 @@ export class RegistryController {
   @Get('me')
   async me(@Headers('authorization') auth: string | undefined): Promise<unknown> {
     const id = await this.user(auth);
-    return { reviewer: await this.p.marketplace.isReviewer(id), publishers: await this.p.marketplace.myPublishers(id) };
+    return { publishers: await this.p.marketplace.myPublishers(id) };
   }
 
   /** Upload a signed package (`ew-module publish`), with a publishing token. */
@@ -59,13 +56,6 @@ export class RegistryController {
   @Get('versions/mine')
   async myVersions(@Headers('authorization') auth: string | undefined): Promise<unknown> {
     return { versions: await this.p.marketplace.myVersions(await this.user(auth)) };
-  }
-
-  @Post('publishers')
-  @HttpCode(201)
-  async createPublisher(@Headers('authorization') auth: string | undefined, @Body() body: unknown): Promise<unknown> {
-    const b = parse(z.object({ name: z.string().max(200), ownerEmail: z.string().max(320), verified: z.boolean().optional() }), body);
-    return this.p.marketplace.createPublisher(await this.user(auth), b);
   }
 
   @Post('publishers/:id/keys')
@@ -88,29 +78,5 @@ export class RegistryController {
   @HttpCode(201)
   async createToken(@Headers('authorization') auth: string | undefined, @Param('id') id: string, @Body() body: unknown): Promise<unknown> {
     return this.p.marketplace.createToken(await this.user(auth), id, parse(z.object({ name: z.string().max(80) }), body).name);
-  }
-
-  @Get('review')
-  async queue(@Headers('authorization') auth: string | undefined, @Query('status') s: string | undefined): Promise<unknown> {
-    return { versions: await this.p.marketplace.queue(await this.user(auth), parse(status.optional(), s) ?? 'waiting') };
-  }
-
-  @Post('review/:key/:version/:action')
-  @HttpCode(204)
-  async review(
-    @Headers('authorization') auth: string | undefined,
-    @Param('key') key: string,
-    @Param('version') v: string,
-    @Param('action') action: string,
-    @Body() body: unknown,
-  ): Promise<void> {
-    const reviewer = await this.user(auth);
-    parse(moduleKey, key);
-    parse(version, v);
-    const reason = parse(z.object({ reason: z.string().max(1000).optional() }).optional(), body)?.reason ?? '';
-    if (action === 'approve') await this.p.marketplace.approve(reviewer, key, v);
-    else if (action === 'reject') await this.p.marketplace.reject(reviewer, key, v, reason);
-    else if (action === 'pull') await this.p.marketplace.pull(reviewer, key, v, reason);
-    else throw new DomainError('NOT_FOUND', 'Approve, reject or pull');
   }
 }

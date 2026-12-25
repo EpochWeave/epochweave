@@ -6,4 +6,6 @@ export type { Platform, PlatformParams, PlatformServices, WorkspaceView } from '
 export { smtpMailer, logMailer } from './mailer';
 export type { Mailer, AccountMail } from './mailer';
 export { ModuleRegistry } from './registry/registry';
-export type { Listing, PublisherInfo, VersionInfo, VersionStatus } from './registry/registry';
+export type { Listing, PublisherInfo, VersionInfo, VersionStatus, VersionDiff, DiffEntry } from './registry/registry';
+export { OperatorConsole } from './console/console';
+export type { ClientSummary, ClientNote, WorkspaceSetup, NamedLogEntry, QueueItem } from './console/console';

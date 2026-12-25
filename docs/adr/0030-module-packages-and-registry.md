@@ -21,4 +21,5 @@ refactor, packages and marketplace). Security: needs human review before merge.
 ## Consequences
 
 - One trust root to protect: the registry signing key (`REGISTRY_SIGNING_KEY`), kept out of code.
+  Since ADR 0031 only the operator console's API holds it; the API and worker take the public key.
 - A pulled version stays in the workspaces that have it until they upgrade or remove it.

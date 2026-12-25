@@ -1,0 +1,176 @@
+/**
+ * The operator console's API over HTTP (ADR 0031): invite, enrol and sign in with cookies; the
+ * header and origin every change needs; the address allowlist; roles; fresh codes; the log.
+ */
+import { randomBytes } from 'node:crypto';
+import { fileURLToPath } from 'node:url';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import type { NestFastifyApplication } from '@nestjs/platform-fastify';
+import { base32Decode, hotp, totpStep } from '@ew/platform/identity';
+import { SecretBox } from '@ew/platform/secrets';
+import { createTestDatabase, type TestDatabase } from '@ew/platform/tenancy';
+import { FixedClock } from '@ew/shared/utils';
+import { createPlatform, type Platform } from '@ew/runtime/server';
+import { createApp } from '../src/http/create-app';
+
+const WEB = 'http://console.test';
+const PASS = 'a long staff passphrase';
+const clock = new FixedClock(new Date('2026-12-25T08:00:00Z'));
+let t: TestDatabase;
+let platform: Platform;
+let app: NestFastifyApplication;
+let locked: NestFastifyApplication;
+
+interface Res {
+  status: number;
+  json: Record<string, unknown>;
+  cookie?: string;
+  headers: Record<string, unknown>;
+}
+async function call(
+  method: 'GET' | 'POST',
+  url: string,
+  opts: { body?: unknown; cookie?: string; staffHeader?: boolean; origin?: string; on?: NestFastifyApplication; ip?: string } = {},
+): Promise<Res> {
+  const res = await (opts.on ?? app)
+    .getHttpAdapter()
+    .getInstance()
+    .inject({
+      method,
+      url,
+      ...(opts.ip ? { remoteAddress: opts.ip } : {}),
+      ...(opts.body !== undefined ? { payload: opts.body as Record<string, unknown> } : {}),
+      headers: {
+        ...(opts.cookie ? { cookie: opts.cookie } : {}),
+        ...(opts.staffHeader === false || method === 'GET' ? {} : { 'x-ew-staff': '1' }),
+        ...(opts.origin ? { origin: opts.origin } : {}),
+      },
+    });
+  const set = res.headers['set-cookie'];
+  const cookie = typeof set === 'string' ? set : Array.isArray(set) ? set[0] : undefined;
+  let json: Record<string, unknown>;
+  try {
+    json = res.body === '' ? {} : (JSON.parse(res.body) as Record<string, unknown>);
+  } catch {
+    json = { text: res.body };
+  }
+  return { status: res.statusCode, json, ...(cookie ? { cookie } : {}), headers: res.headers };
+}
+const secrets = new Map<string, string>();
+const codeFor = (email: string): string => {
+  clock.advance(30_000);
+  return hotp(base32Decode(secrets.get(email) ?? ''), totpStep(clock.now()));
+};
+async function enrol(link: string): Promise<string> {
+  const token = link.slice(link.indexOf('#') + 1);
+  const d = await call('POST', '/v1/invites/details', { body: { token } });
+  secrets.set(String(d.json['email']), String(d.json['secret']));
+  const r = await call('POST', '/v1/invites/accept', { body: { token, password: PASS, code: codeFor(String(d.json['email'])) } });
+  expect(r.status).toBe(200);
+  return (r.cookie ?? '').split(';')[0] ?? '';
+}
+
+beforeAll(async () => {
+  t = await createTestDatabase();
+  const owner = t.db.owner.options as { connectionString: string };
+  const appDb = t.db.app.options as { connectionString: string };
+  platform = await createPlatform({
+    ownerUrl: owner.connectionString,
+    appUrl: appDb.connectionString,
+    registryDir: fileURLToPath(new URL('../../../modules/', import.meta.url)),
+    clock,
+    secrets: new SecretBox({ k1: randomBytes(32).toString('base64') }, 'k1'),
+    openFga: {
+      apiUrl: process.env['EW_TEST_OPENFGA_URL'] ?? 'http://localhost:58080',
+      storeName: `ew-console-api-${randomBytes(6).toString('hex')}`,
+    },
+  });
+  app = await createApp(platform, { ADMIN_WEB_URL: WEB, COOKIE_SECURE: 'true', SIGN_IN_RATE_LIMIT: 100 }, () => undefined);
+  locked = await createApp(platform, { ADMIN_WEB_URL: WEB, COOKIE_SECURE: 'true', SIGN_IN_RATE_LIMIT: 100, ADMIN_ALLOWED_IPS: '10.1.0.0/16' }, () => undefined);
+}, 120_000);
+afterAll(async () => {
+  await app.close();
+  await locked.close();
+  await platform.close();
+  await t.drop();
+});
+
+describe('the console API', () => {
+  let owner = '';
+
+  it('the first owner enrols from the link and gets a strict, http-only cookie', async () => {
+    const first = await platform.staff.createFirstOwner({ email: 'owner@epochweave.test', name: 'Owner' });
+    const token = first.inviteToken;
+    const d = await call('POST', '/v1/invites/details', { body: { token } });
+    secrets.set('owner@epochweave.test', String(d.json['secret']));
+    expect(d.json).toMatchObject({ email: 'owner@epochweave.test' });
+    const r = await call('POST', '/v1/invites/accept', { body: { token, password: PASS, code: codeFor('owner@epochweave.test') } });
+    expect(r.cookie).toMatch(/^ew_staff=ews_/);
+    expect(r.cookie).toMatch(/HttpOnly/);
+    expect(r.cookie).toMatch(/SameSite=Strict/);
+    expect(r.cookie).toMatch(/Secure/);
+    expect(r.cookie).toMatch(/Path=\/v1/);
+    owner = (r.cookie ?? '').split(';')[0] ?? '';
+    const me = await call('GET', '/v1/me', { cookie: owner });
+    expect(me.json).toMatchObject({ staff: { email: 'owner@epochweave.test', roles: ['owner'] } });
+    expect(me.json['capabilities']).toContain('staff.manage');
+    expect(me.headers['cache-control']).toBe('no-store');
+    expect(me.headers['x-frame-options']).toBe('DENY');
+  });
+
+  it('refuses changes without the console header or from another origin, and calls without a session', async () => {
+    expect((await call('POST', '/v1/auth/sign-in', { body: { email: 'a@b.test', password: 'x' }, staffHeader: false })).status).toBe(403);
+    expect((await call('POST', '/v1/clients/00000000-0000-7000-8000-000000000001/notes', { body: { body: 'x' }, cookie: owner, origin: 'https://evil.test' })).status).toBe(403);
+    expect((await call('GET', '/v1/clients')).status).toBe(401);
+    // A customer's bearer token is not a session here.
+    expect((await call('GET', '/v1/clients', { cookie: 'ew_staff=customer-token' })).status).toBe(401);
+  });
+
+  it('the allowlist keeps other addresses out, even before sign-in', async () => {
+    expect((await call('GET', '/health', { on: locked, ip: '203.0.113.9' })).status).toBe(403);
+    expect((await call('GET', '/health', { on: locked, ip: '10.1.2.3' })).status).toBe(200);
+  });
+
+  it('owners invite staff with a fresh code; the link goes in the fragment', async () => {
+    expect((await call('POST', '/v1/staff', { cookie: owner, body: { email: 'rev@epochweave.test', name: 'Rev', roles: ['reviewer'], reason: 'Module reviewer', code: '000000' } })).status).toBe(422);
+    const r = await call('POST', '/v1/staff', {
+      cookie: owner,
+      body: { email: 'rev@epochweave.test', name: 'Rev', roles: ['reviewer'], reason: 'Module reviewer', code: codeFor('owner@epochweave.test') },
+    });
+    expect(r.status).toBe(201);
+    expect(String(r.json['inviteLink'])).toMatch(/^http:\/\/console\.test\/invite#/);
+    const rev = await enrol(String(r.json['inviteLink']));
+    expect((await call('GET', '/v1/staff', { cookie: rev })).status).toBe(403);
+    expect((await call('GET', '/v1/clients', { cookie: rev })).status).toBe(403);
+    expect((await call('GET', '/v1/modules/review', { cookie: rev })).json).toEqual({ versions: [] });
+  });
+
+  it('signs in in two steps; signing out ends the session', async () => {
+    const one = await call('POST', '/v1/auth/sign-in', { body: { email: 'rev@epochweave.test', password: PASS } });
+    expect(one.status).toBe(200);
+    const two = await call('POST', '/v1/auth/verify', { body: { challenge: one.json['challenge'], code: codeFor('rev@epochweave.test') } });
+    const cookie = (two.cookie ?? '').split(';')[0] ?? '';
+    expect((await call('GET', '/v1/me', { cookie })).status).toBe(200);
+    const out = await call('POST', '/v1/auth/sign-out', { cookie });
+    expect(out.cookie).toMatch(/Max-Age=0/);
+    expect((await call('GET', '/v1/me', { cookie })).status).toBe(401);
+  });
+
+  it('clients, a suspension with a code, and the log with its export and check', async () => {
+    const shop = await platform.identity.signUp({ email: 'boss@shop.test', password: 'a long shop passphrase', displayName: 'Boss', workspaceName: 'Shop' });
+    const list = await call('GET', '/v1/clients?search=shop', { cookie: owner });
+    expect((list.json['clients'] as { id: string }[]).map((c) => c.id)).toEqual([shop.tenantId]);
+    const s = await call('POST', `/v1/clients/${shop.tenantId}/suspend`, {
+      cookie: owner,
+      body: { reason: 'Testing the console', code: codeFor('owner@epochweave.test') },
+    });
+    expect(s.json).toMatchObject({ client: { suspended: { reason: 'Testing the console' } } });
+    await call('POST', `/v1/clients/${shop.tenantId}/restore`, { cookie: owner, body: { reason: 'Done testing' } });
+    const log = await call('GET', `/v1/log?workspace=${shop.tenantId}`, { cookie: owner });
+    expect((log.json['entries'] as { action: string }[]).map((e) => e.action)).toEqual(['client.restore', 'client.suspend']);
+    expect((log.json['entries'] as { targetName: string }[])[0]?.targetName).toBe('Shop');
+    const csv = await call('GET', '/v1/log/export', { cookie: owner });
+    expect(String(csv.json['text'])).toMatch(/^seq,at,staff,action/);
+    expect((await call('GET', '/v1/log/verify', { cookie: owner })).json).toMatchObject({ ok: true });
+  });
+});

@@ -194,28 +194,12 @@ export class ApiClient {
     return this.request('POST', `/v1/auth/oidc/${encodeURIComponent(provider)}/callback`, { code, state });
   }
 
-  registryMe(): Promise<{ reviewer: boolean; publishers: PublisherInfo[] }> {
+  registryMe(): Promise<{ publishers: PublisherInfo[] }> {
     return this.request('GET', '/v1/registry/me');
   }
 
   async myVersions(): Promise<RegistryVersion[]> {
     return (await this.request<{ versions: RegistryVersion[] }>('GET', '/v1/registry/versions/mine')).versions;
-  }
-
-  async reviewQueue(status: RegistryVersion['status'] = 'waiting'): Promise<RegistryVersion[]> {
-    return (await this.request<{ versions: RegistryVersion[] }>('GET', `/v1/registry/review?status=${status}`)).versions;
-  }
-
-  review(key: string, version: string, action: 'approve' | 'reject' | 'pull', reason?: string): Promise<void> {
-    return this.request(
-      'POST',
-      `/v1/registry/review/${encodeURIComponent(key)}/${encodeURIComponent(version)}/${action}`,
-      reason !== undefined ? { reason } : {},
-    );
-  }
-
-  createPublisher(name: string, ownerEmail: string, verified: boolean): Promise<PublisherInfo> {
-    return this.request('POST', '/v1/registry/publishers', { name, ownerEmail, verified });
   }
 
   addPublisherKey(publisherId: string, publicKey: string): Promise<{ keyId: string }> {

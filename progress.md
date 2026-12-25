@@ -1,9 +1,46 @@
 # Progress
 
-Last updated: 2026-12-25. Branch: `build/marketplace` (on `build/revaluation`, same tree as `main`).
+Last updated: 2026-12-25. Branch: `build/operator-console` (on `build/marketplace`, PR #12).
 Status of every package, with notes: [work-packages.json](work-packages.json).
 
-## Latest session (2026-12-25): signed packages and the marketplace (WP-16, WP-27)
+## Latest session (2026-12-25): the operator console (WP-35, part A)
+
+The owner asked for an admin for us, the creators: module review, clients, settings and more, with
+heavy review. Agreed design (ADR 0031, spec [docs/specs/operator-console.md](docs/specs/operator-console.md)):
+a separate staff-only app and API on the same platform; staff never build modules or customise
+workspaces there; support sees inside a workspace only after its owners approve.
+
+- `@ew/platform/staff`: staff accounts (own table), invites, required authenticator two-factor,
+  two-step sign-in with lockout, short sessions, fresh codes for sensitive actions, roles, an
+  append-only hash-chained action log (updates, deletes and truncation refused by trigger), and
+  support grants (1, 24 or 72 hours) that the workspace's owners approve, decline or end.
+- Console services: clients (facts only), staff notes, suspension (commands answer 423
+  `WORKSPACE_SUSPENDED`, runs wait), setup and failed runs read under a grant (each read logged and
+  shown to the owners), review moved to staff (what changed since the last approved version, new
+  permissions flagged), two different reviewers to verify a publisher, featured modules first in
+  the catalog, publisher suspension and key revocation. `ew.platform_roles` removed.
+- `apps/admin-api`: cookie sessions (`HttpOnly; SameSite=Strict; Secure`), the `X-EW-Staff` header and
+  origin on every change, `ADMIN_ALLOWED_IPS`, no-store and no-frame headers, a create-owner
+  command. The registry signing key lives only here; the API and worker take the public key.
+- `apps/admin`: the console's web app (sign-in with a code, invite enrolment with QR, clients,
+  support access, module review, publishers, staff, the action log with export and an intact check).
+  Redesigned to the owner's approved boards ("Staff console" row on the design canvas): the
+  product's own rail, list pages and record pages, built from the same shadcn parts and classes.
+- Customer app: Settings > Support access for owners, a suspended-workspace page, Publishing keeps
+  only the publisher's own tabs.
+- Tests: staff 16, console and marketplace 15, admin API 6, customer API 1, console web 5, web 4
+  new or changed. Browser walkthrough: owner enrols from the server link, asks a client for access,
+  the client's owner gives it in their app, staff read the setup (the owner sees each look),
+  suspend with a fresh code (the client sees it), restore, and the log checks out intact.
+
+Part B later: customer accounts, platform settings and feature switches, announcements, health,
+workspace deletion with a waiting period, data export, ownership changes, a narrower database login
+for the console. Then the rest of WP-31 hardening, WP-28 dashboards, WP-25 mobile offline.
+
+Needs human approval: staff authentication, the action log, support access, workspace suspension,
+migrations `0001_staff`, `0002_registry_staff`, `0001_console`, `0006_tenant_suspension`.
+
+## Earlier session (2026-12-25): signed packages and the marketplace (WP-16, WP-27)
 
 The owner merged PRs #8 to #11 (WP-04, WP-08, WP-06, WP-33 approved) and decided modules are free:
 no prices, billing or payouts. Spec [docs/specs/marketplace.md](docs/specs/marketplace.md), ADR 0030,

@@ -52,7 +52,7 @@ import {
   type RateProvider,
 } from '@ew/platform/data';
 import { graphqlPlan, mcpTools, openApi, type GraphqlPlan, type McpTool } from '@ew/platform/api-gen';
-import { IDENTITY_MIGRATIONS, IdentityService, OidcSignOn, UserPreferencesStore, type OidcProvider } from '@ew/platform/identity';
+import { IDENTITY_MIGRATIONS, IdentityService, OidcSignOn, OWNER_ROLE, UserPreferencesStore, type OidcProvider } from '@ew/platform/identity';
 import { logMailer, type Mailer } from './mailer';
 import { Sandboxes } from './sandboxes';
 import { EVENTS_MIGRATIONS, EventBus, EventRegistry, PLATFORM_EVENTS, moduleEventContract } from '@ew/platform/events';
@@ -72,6 +72,9 @@ import {
   type SignedPackage,
 } from '@ew/runtime/module-host';
 import { REGISTRY_MIGRATIONS } from './registry/migrations';
+import { STAFF_MIGRATIONS, StaffService, SupportGrants } from '@ew/platform/staff';
+import { CONSOLE_MIGRATIONS, OperatorConsole } from './console/console';
+import { supportCommands } from '@ew/platform/commands';
 import { ModuleRegistry } from './registry/registry';
 import { CodeRunner, PluginHost } from '@ew/runtime/wasm-host';
 import { ExtensionRunner, extensionsOf, type ExtensionDeps, type InstalledExtension } from './extensions';
@@ -106,6 +109,15 @@ export interface Platform {
   /** The module marketplace's registry: publishers, uploads, review (ADR 0030). */
   readonly marketplace: ModuleRegistry;
   readonly identity: IdentityService;
+  /** Staff accounts of the operator console (ADR 0031). Used by the console's API only. */
+  readonly staff: StaffService;
+  /** The operator console's services (ADR 0031). */
+  readonly console: OperatorConsole;
+  /**
+   * Why the workspace is suspended, or null. Cached for ten seconds per workspace, so a suspension
+   * reaches every process within that time (at once in the process that made it).
+   */
+  workspaceSuspended(tenantId: string): Promise<{ readonly at: string; readonly reason: string } | null>;
   /** Single sign-on, when the operator configured providers (ADR 0027). */
   readonly oidc: OidcSignOn | null;
   /** The platform's mail for account messages (password resets). */
@@ -124,9 +136,9 @@ export interface PlatformParams {
   readonly ownerUrl: string;
   readonly appUrl: string;
   readonly registryDir: string;
-  /** Signs approved marketplace versions (the API). Processes that only install give the public key. */
+  /** Signs approved marketplace versions (the operator console's API only). Processes that only install give the public key. */
   readonly registrySigningKey?: string;
-  /** The registry's public key, for processes that install marketplace packages but never approve (the worker). */
+  /** The registry's public key, for processes that install marketplace packages but never approve (the API and the worker). */
   readonly registryPublicKey?: string;
   /** OpenFGA to connect to, or a ready relationship store. */
   readonly openFga:
@@ -185,7 +197,9 @@ export async function createPlatform(params: PlatformParams): Promise<Platform> 
     ...CONNECTIONS_MIGRATIONS,
     ...PERSONAL_VIEWS_MIGRATIONS,
     ...AI_MIGRATIONS,
+    ...STAFF_MIGRATIONS,
     ...REGISTRY_MIGRATIONS,
+    ...CONSOLE_MIGRATIONS,
   ]);
   const relationships = 'store' in params.openFga ? params.openFga.store : await OpenFgaStore.connect(params.openFga);
   const access = new AccessControl(db, relationships);
@@ -200,6 +214,7 @@ export async function createPlatform(params: PlatformParams): Promise<Platform> 
     engine,
     platform: platformModules,
     ...(params.registrySigningKey !== undefined ? { signingKey: params.registrySigningKey } : {}),
+    ...(params.registryPublicKey !== undefined ? { publicKey: params.registryPublicKey } : {}),
   });
   const registryKey = marketplace.publicKey() ?? params.registryPublicKey;
   // Signed packages, read and verified at most every few seconds, and at once after a review.
@@ -238,6 +253,23 @@ export async function createPlatform(params: PlatformParams): Promise<Platform> 
   }
   const store = new PgMetadataStore(db);
   const settings = new WorkspaceSettingsStore(db);
+  const staff = new StaffService(db.owner, params.secrets, clock);
+  const grants = new SupportGrants(db.owner, staff, clock);
+  const suspension = new Map<string, { at: number; value: { at: string; reason: string } | null }>();
+  const workspaceSuspended = async (tenantId: string): Promise<{ at: string; reason: string } | null> => {
+    const hit = suspension.get(tenantId);
+    if (hit && Date.now() - hit.at < 10_000) return hit.value;
+    const r = (
+      await db.app.query<{ suspended_at: Date | null; suspended_reason: string | null }>(
+        'SELECT suspended_at, suspended_reason FROM ew.tenants WHERE id = $1',
+        [tenantId],
+      )
+    ).rows[0];
+    const value = r?.suspended_at ? { at: new Date(r.suspended_at).toISOString(), reason: r.suspended_reason ?? '' } : null;
+    if (suspension.size > 10_000) suspension.clear();
+    suspension.set(tenantId, { at: Date.now(), value });
+    return value;
+  };
   const preferences = new UserPreferencesStore(db);
   const rates = new ExchangeRates(db);
   const rateProvider = params.rateProvider === undefined ? new FrankfurterProvider() : params.rateProvider;
@@ -768,6 +800,15 @@ export async function createPlatform(params: PlatformParams): Promise<Platform> 
     ...recordCommands({ repo, models: async (tenantId) => (await workspace(tenantId)).models, rules: rulesPort }),
     ...metadataCommands({ pipeline }),
     ...moduleCommands({ catalog: { available: () => source.available(), listings: () => marketplace.listings() } }),
+    ...supportCommands({
+      support: {
+        list: (tenantId) => db.withTenant(tenantId, (c) => grants.list(c)),
+        decide: (tenantId, id, userId, approve) => db.withTenant(tenantId, (c) => grants.decide(c, id, userId, approve)),
+        end: (tenantId, id) => db.withTenant(tenantId, (c) => grants.end(c, id)),
+        activity: (tenantId) => db.withTenant(tenantId, (c) => grants.workspaceLog(c)),
+        isOwner: async (tenantId, userId) => (await identity.roleIn(tenantId, userId).catch(() => null)) === OWNER_ROLE,
+      },
+    }),
     ...reportCommands({
       repo,
       models: async (tenantId) => (await workspace(tenantId)).models,
@@ -887,6 +928,18 @@ export async function createPlatform(params: PlatformParams): Promise<Platform> 
     access,
     marketplace,
     identity,
+    staff,
+    console: new OperatorConsole({
+      db,
+      clock,
+      staff,
+      grants,
+      registry: marketplace,
+      workflows,
+      components: (tenantId) => workspace(tenantId),
+      suspensionChanged: (tenantId) => suspension.delete(tenantId),
+    }),
+    workspaceSuspended,
     oidc:
       params.oidc && params.oidc.providers.length > 0
         ? new OidcSignOn(db, clock, params.oidc.providers, params.oidc.redirectBase, params.oidc.fetch)

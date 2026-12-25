@@ -177,17 +177,18 @@ and approves or rejects it. Publishing > Your modules shows each version's statu
 rejected, the reason. Fix it and publish a new version.
 
 An approved version is signed by the registry and appears in every workspace's Settings > Modules:
-labelled Verified if we checked who your company is, Community otherwise. If an approved version
+labelled Verified once two of our reviewers have checked who your company is, Community otherwise. If an approved version
 turns out to be harmful, we can pull it: no new installs or upgrades to it, and workspaces that have
 it see the reason. Nothing is removed from a workspace.
 
 ## For the operator
 
-- `REGISTRY_SIGNING_KEY` (API): the registry's private key, made with `pnpm ew-module keygen`.
-  Keep it in your secret store; newlines may be written as `\n`. `GET /v1/registry/key` shows the
-  public key.
-- `REGISTRY_PUBLIC_KEY` (worker): the matching public key, so the worker runs marketplace modules
-  without holding the signing key.
-- Reviewers are named in the database, not by any workspace:
-  `INSERT INTO ew.platform_roles (user_id, role) SELECT id, 'reviewer' FROM ew.users WHERE email = '...';`
-- Reviewers invite publishers in Publishing > Publishers.
+- `REGISTRY_SIGNING_KEY` (the operator console's API, `apps/admin-api`, only): the registry's
+  private key, made with `pnpm ew-module keygen`. Keep it in your secret store; newlines may be
+  written as `\n`. Approvals sign with it.
+- `REGISTRY_PUBLIC_KEY` (the API and the worker): the matching public key, so they install
+  marketplace modules without holding the signing key. `GET /v1/registry/key` shows it.
+- Review happens in the operator console (ADR 0031): staff with the reviewer role invite publishers,
+  review versions (with what changed since the last approved one), and two different reviewers
+  make a publisher verified. Make the first console owner on the server with
+  `pnpm nx run admin-api:create-owner --args="--email=you@company.com"`.

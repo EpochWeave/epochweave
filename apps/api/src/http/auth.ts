@@ -27,5 +27,11 @@ export async function workspaceContext(p: Platform, authorization: string | unde
     await p.identity.roleIn(tenantId, session.user.id); // members only
     actor = { type: 'user', id: session.user.id };
   }
+  // A workspace EpochWeave suspended answers nothing until it is restored (ADR 0031).
+  const suspended = await p.workspaceSuspended(tenantId);
+  if (suspended)
+    throw new DomainError('WORKSPACE_SUSPENDED', 'EpochWeave suspended this workspace. Its data is safe; contact support@epochweave.com to restore it.', {
+      suspendedAt: suspended.at,
+    });
   return { ctx: { tenantId, actor, access: p.access.for(tenantId, actor) } };
 }
