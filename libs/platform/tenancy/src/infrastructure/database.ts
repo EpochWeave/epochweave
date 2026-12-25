@@ -100,7 +100,7 @@ export class TenantDatabase {
     try {
       await c.query('BEGIN');
       if (options.records) {
-        const tables = (
+        let tables = (
           await c.query<{ table_name: string }>(
             `SELECT s.table_name FROM information_schema.tables s
                JOIN information_schema.tables d ON d.table_name = s.table_name AND d.table_schema = $2
@@ -108,6 +108,18 @@ export class TenantDatabase {
             [src, dst],
           )
         ).rows.map((r) => r.table_name);
+        // Referenced tables first (a line after its document); a table referring to itself is fine in one statement.
+        const refs = (
+          await c.query<{ child: string; parent: string }>(
+            `SELECT DISTINCT cl.relname AS child, pl.relname AS parent
+               FROM pg_constraint k
+               JOIN pg_class cl ON cl.oid = k.conrelid JOIN pg_namespace cn ON cn.oid = cl.relnamespace
+               JOIN pg_class pl ON pl.oid = k.confrelid
+              WHERE k.contype = 'f' AND cn.nspname = $1 AND cl.oid <> pl.oid`,
+            [dst],
+          )
+        ).rows;
+        tables = dependencyOrder(tables, refs);
         // Record tables carry tenant_id under row-level security: read as the source, write as the target.
         await c.query("SELECT set_config('app.tenant_id', $1, true)", [from]);
         let total = 0;
@@ -237,4 +249,25 @@ export class TenantDatabase {
       c.release();
     }
   }
+}
+
+/** Tables in an order where every table comes after the ones it refers to; any cycle keeps its given order at the end. */
+export function dependencyOrder(tables: readonly string[], refs: readonly { child: string; parent: string }[]): string[] {
+  const set = new Set(tables);
+  const needs = new Map(tables.map((t) => [t, new Set(refs.filter((r) => r.child === t && set.has(r.parent)).map((r) => r.parent))]));
+  const out: string[] = [];
+  const done = new Set<string>();
+  let progress = true;
+  while (progress) {
+    progress = false;
+    for (const t of tables) {
+      if (done.has(t)) continue;
+      if ([...(needs.get(t) ?? [])].every((p) => done.has(p))) {
+        out.push(t);
+        done.add(t);
+        progress = true;
+      }
+    }
+  }
+  return [...out, ...tables.filter((t) => !done.has(t))];
 }

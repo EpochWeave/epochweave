@@ -814,4 +814,63 @@ describe('web app', () => {
       expect(api.calls.find((c) => c.name === 'auth:mfa/enable')?.input).toEqual({ code: '123456' });
     });
   });
+
+  describe('sandboxes', () => {
+    it('makes a sandbox, previews its changes and promotes them', async () => {
+      open(`/w/${WS}/settings/sandboxes`);
+      fireEvent.click(await screen.findByRole('button', { name: 'New sandbox' }));
+      const dialog = await screen.findByRole('dialog');
+      fireEvent.change(within(dialog).getByLabelText('Name'), { target: { value: 'Price list trial' } });
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Create sandbox' }));
+      await waitFor(() => {
+        expect(api.calls.find((c) => c.name === 'sandboxes.create')?.input).toEqual({ name: 'Price list trial', copyRecords: true });
+      });
+      expect(await screen.findByText('Price list trial')).toBeTruthy();
+      expect(screen.getByRole('link', { name: 'Open' }).getAttribute('href')).toBe('/w/sbx-1');
+
+      api.sandboxPreview = {
+        ops: [{ op: 'upsertEntry', entry: { op: 'define', id: 'field:custom.item.price', type: 'field', props: { label: 'Price' } } }],
+        conflicts: [],
+        report: { ok: true, destructive: [], issues: [] },
+      };
+      fireEvent.click(screen.getByRole('button', { name: 'Promote' }));
+      const changes = await screen.findByRole('list', { name: 'Changes' });
+      expect(changes.textContent).toBe('Add or change Field custom.item.price (Price)');
+      fireEvent.click(screen.getByRole('button', { name: 'Promote 1 change' }));
+      await waitFor(() => {
+        expect(api.calls.find((c) => c.name === 'sandboxes.promote')?.input).toEqual({ sandbox: 'sbx-1', approveDestructive: false });
+      });
+    });
+
+    it('shows conflicts instead of promoting', async () => {
+      api.sandboxes = [
+        {
+          id: 'sbx-2',
+          name: 'Old trial',
+          createdAt: '2026-12-20T08:00:00Z',
+          createdBy: { id: 'u1', name: 'Amina' },
+          copiedRecords: false,
+          promotedAt: null,
+        },
+      ];
+      api.sandboxPreview = {
+        ops: [],
+        conflicts: ['field:custom.item.qty also changed in the workspace since the sandbox was made'],
+        report: null,
+      };
+      open(`/w/${WS}/settings/sandboxes`);
+      fireEvent.click(await screen.findByRole('button', { name: 'Promote' }));
+      expect(await screen.findByText('field:custom.item.qty also changed in the workspace since the sandbox was made')).toBeTruthy();
+      expect(within(screen.getByRole('dialog')).getByRole('button', { name: 'Promote' }).hasAttribute('disabled')).toBe(true);
+    });
+
+    it('in a sandbox, every page says so and links back', async () => {
+      api.sandboxOf = { sourceId: 'real-ws', sourceName: 'Duka' };
+      open(`/w/${WS}/settings`);
+      const note = await screen.findByRole('note');
+      expect(note.textContent).toContain('Sandbox of Duka');
+      expect(within(note).getByRole('link', { name: 'Back to Duka' }).getAttribute('href')).toBe('/w/real-ws');
+      expect(screen.queryByRole('link', { name: /Sandboxes/ })).toBeNull();
+    });
+  });
 });

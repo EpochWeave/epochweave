@@ -24,6 +24,15 @@ beforeAll(async () => {
     await t.db.owner.query(`GRANT SELECT, INSERT, UPDATE, DELETE ON ${s}.things TO ew_app`);
   }
   await t.db.owner.query(`ALTER TABLE "${tenantSchema(B)}".things DROP COLUMN extra`);
+  // Lines refer to their heads and sort before them: copying must follow the references.
+  for (const id of [A, B]) {
+    const s = `"${tenantSchema(id)}"`;
+    await t.db.owner.query(`CREATE TABLE ${s}.zz_heads (id uuid PRIMARY KEY, tenant_id uuid NOT NULL)`);
+    await t.db.owner.query(
+      `CREATE TABLE ${s}.aa_lines (id uuid PRIMARY KEY, tenant_id uuid NOT NULL, head uuid NOT NULL REFERENCES ${s}.zz_heads(id))`,
+    );
+    await t.db.owner.query(`GRANT SELECT, INSERT ON ${s}.zz_heads, ${s}.aa_lines TO ew_app`);
+  }
   await t.db.withTenant(A, async (c) => {
     await c.query(`INSERT INTO "${tenantSchema(A)}".things VALUES ($1, $3, 'one', 'x'), ($2, $3, 'two', 'y')`, [
       randomUUID(),
@@ -31,6 +40,9 @@ beforeAll(async () => {
       A,
     ]);
     await c.query("INSERT INTO ew.sequences (tenant_id, field, prefix, last) VALUES ($1, 'inv', 'INV-', 41)", [A]);
+    const head = randomUUID();
+    await c.query(`INSERT INTO "${tenantSchema(A)}".zz_heads VALUES ($1, $2)`, [head, A]);
+    await c.query(`INSERT INTO "${tenantSchema(A)}".aa_lines VALUES ($1, $2, $3)`, [randomUUID(), A, head]);
   });
 });
 afterAll(async () => {
@@ -40,7 +52,7 @@ afterAll(async () => {
 describe('copying and dropping a workspace', () => {
   it('copies the records the target can hold, and re-keys platform rows', async () => {
     const n = await t.db.copyTenantRows(A, B, { records: true, ewTables: ['sequences'], maxRecords: 10 });
-    expect(n).toEqual({ things: 2, 'ew.sequences': 1 });
+    expect(n).toEqual({ things: 2, zz_heads: 1, aa_lines: 1, 'ew.sequences': 1 });
     const rows = await t.db.withTenant(
       B,
       async (c) =>

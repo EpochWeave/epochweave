@@ -1,6 +1,6 @@
 # Progress
 
-Last updated: 2026-12-25. Branch: `build/rate-limits` (on `build/identity`).
+Last updated: 2026-12-25. Branch: `build/sandboxes` (on `build/rate-limits`).
 Status of every package, with notes: [work-packages.json](work-packages.json).
 
 ## Latest session (2026-12-25): identity security (WP-04)
@@ -42,6 +42,24 @@ WP-08 finished, ADR 0028 (branch `build/rate-limits`):
   from two instances never exceed 25, and four API tests over two API instances sharing one database.
 
 Needs human approval: isolation (limits between workspaces and agents, ADR 0028).
+
+WP-06 finished, ADR 0029, spec [docs/specs/sandboxes.md](docs/specs/sandboxes.md) (branch `build/sandboxes`):
+
+- `ew.sandboxes` (visible from the sandbox and its source; written only from the source),
+  `TenantDatabase.copyTenantRows` (runtime role, each side under its own tenant through a temporary
+  table, tables in reference order, capped) and `dropTenant` (every row, the schema, the tenant).
+- `promotionPlan`: base, sandbox and workspace now compared by module and by entry; what both sides
+  changed is a conflict. Promotion makes the promoted state the new base.
+- Commands `sandboxes.list/current/create/preview/promote/delete` (manageMetadata in the source).
+  Connections refuse HTTP, email and tests in a sandbox.
+- Web: Settings > Sandboxes (new, open, promote with the change list, conflicts and destructive
+  approval, delete) and a banner on every sandbox page with a way back.
+- Tests: copy and drop (with references between tables), promotion plan, 8 end-to-end server
+  tests, 3 web tests. Browser walkthrough on the demo workspace: made with records in 0.9 s, banner,
+  promoted as a version, deleted. It caught two bugs, now fixed: tables copied in the wrong order for
+  their references, and the owner's permissions read before they had settled.
+
+Needs human approval: sandbox and isolation (ADR 0029), migration `0005_sandboxes`.
 
 ## Latest session (2026-12-24, night, later): settings, currencies and report colours
 

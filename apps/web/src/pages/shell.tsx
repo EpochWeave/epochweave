@@ -14,7 +14,7 @@ import {
   useCommandShortcut,
 } from '@ew/ui/components';
 import { useQuery } from '@tanstack/react-query';
-import { Menu as MenuIcon, Search, Shapes, Sparkles, ArrowRight, type LucideIcon } from 'lucide-react';
+import { Menu as MenuIcon, Search, Shapes, Sparkles, ArrowRight, FlaskConical, type LucideIcon } from 'lucide-react';
 import { useCallback, useMemo, useState, type ReactElement } from 'react';
 import { Link, NavLink, Navigate, Outlet, useLocation, useNavigate, useParams } from 'react-router';
 import { useSession } from '../app/session';
@@ -299,6 +299,7 @@ function FrameInside(): ReactElement {
             className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto bg-paper md:rounded-sheet md:shadow-sheet print:block print:overflow-visible print:shadow-none"
             data-metadata-version={meta.version}
           >
+            <SandboxBanner />
             <Outlet />
           </main>
         </div>
@@ -551,5 +552,24 @@ function StartPath({
         <span className="mt-1 block text-sm text-ink-muted">{text}</span>
       </span>
     </NavLink>
+  );
+}
+
+/** In a sandbox, every page says so, and how to get back (ADR 0029). */
+function SandboxBanner(): ReactElement | null {
+  const current = useRead<{ sandbox: { sourceId: string; sourceName: string } | null }>('sandboxes.current');
+  const s = current.data?.sandbox;
+  if (!s) return null;
+  return (
+    <div
+      role="note"
+      className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-attention/30 bg-attention-soft px-5 py-2 text-[13px] text-ink"
+    >
+      <FlaskConical aria-hidden className="size-4 shrink-0 text-attention" />
+      <span className="flex-1">Sandbox of {s.sourceName}. Changes stay here until promoted, and outside services are not called.</span>
+      <Link className="font-medium text-ink underline" to={`/w/${s.sourceId}`}>
+        Back to {s.sourceName}
+      </Link>
+    </div>
   );
 }

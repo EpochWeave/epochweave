@@ -51,10 +51,10 @@
       "id": "WP-06",
       "title": "Change pipeline: change sets, static checks, Atlas plan and lint, sandbox copy, versioning, rollback",
       "deps": ["WP-02", "WP-05"],
-      "status": "partial",
-      "review": "approved",
+      "status": "done",
+      "review": "pending",
       "test": "pnpm nx test platform-change-pipeline runtime-module-host",
-      "notes": "Done 2026-12-20: change sets checked against the whole workspace (schemas, layering, references, every affected calculation model type-checked and its examples run by the engine), module install/upgrade (three-way merge with resolutions)/uninstall, destructive-change approval, versions with actor and source, optimistic concurrency, rollback as a new checked version. Memory store and registry adapter. Postgres store done (row-level security, optimistic concurrency). Missing: run the storage plan as part of apply, sandbox copies."
+      "notes": "Done 2026-12-20: change sets checked against the whole workspace (schemas, layering, references, every affected calculation model type-checked and its examples run by the engine), module install/upgrade (three-way merge with resolutions)/uninstall, destructive-change approval, versions with actor and source, optimistic concurrency, rollback as a new checked version. Memory store and registry adapter. Postgres store done (row-level security, optimistic concurrency). The storage plan runs inside apply (checked with the change set, applied before the version is stored). Done 2026-12-25 (ADR 0029, spec docs/specs/sandboxes.md): sandboxes are workspaces copied from another (metadata as version 1, settings, the workspace rates, optionally records up to 200,000 in reference order, never members, agents, connections, secrets or history); the maker owns it; outside calls (connection HTTP, email, tests) are refused there; no sandboxes of sandboxes; promotion is a three-way comparison (base, sandbox, workspace now) giving one change set through the pipeline, with conflicts listed and nothing applied; deletion removes every row and the schema. Settings > Sandboxes and a banner on every sandbox page. Review pending: sandbox and isolation."
     },
     {
       "id": "WP-07",

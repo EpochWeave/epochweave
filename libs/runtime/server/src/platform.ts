@@ -780,7 +780,7 @@ export async function createPlatform(params: PlatformParams): Promise<Platform> 
     }),
     ...(params.commands ? params.commands(services) : []),
     ...settingsCommands({ pipeline }),
-    ...sandboxCommands({ sandboxes: new Sandboxes({ db, identity, pipeline, store, modules }) }),
+    ...sandboxCommands({ sandboxes: new Sandboxes({ db, identity, pipeline, store, modules, settle: () => access.settle() }) }),
     ...ratesCommands({
       settings,
       today: async (tenantId) => isoDateInZone(clock.now(), (await settings.get(tenantId)).timeZone),

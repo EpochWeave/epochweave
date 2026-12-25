@@ -32,6 +32,8 @@ export class Sandboxes implements SandboxPort {
       readonly pipeline: ChangePipeline;
       readonly store: MetadataStore;
       readonly modules: ModuleLayers;
+      /** Waits until permission changes (the new owner) are readable. */
+      readonly settle: () => Promise<void>;
     },
   ) {}
 
@@ -109,6 +111,7 @@ export class Sandboxes implements SandboxPort {
     const id = uuidv7();
     const m = await this.deps.identity.createWorkspace({ id: owner }, nameInput, id);
     try {
+      await this.deps.settle();
       await this.deps.db.withTenant(sourceId, (c) =>
         c.query(
           'INSERT INTO ew.sandboxes (tenant_id, source_id, base_version, base, copied_records, created_by) VALUES ($1, $2, $3, $4, $5, $6)',
