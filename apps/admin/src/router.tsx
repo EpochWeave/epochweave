@@ -1,0 +1,37 @@
+import { createBrowserRouter, type RouteObject } from 'react-router';
+import { Invite, SignIn } from './pages/auth';
+import { ClientPage, Clients, MyAccess } from './pages/clients';
+import { Log } from './pages/log';
+import { Review, VersionPage } from './pages/modules';
+import { PublisherPage, Publishers } from './pages/publishers';
+import { Home, Shell } from './pages/shell';
+import { Staff } from './pages/staff';
+import { RequireStaff } from './session';
+
+export const routes: RouteObject[] = [
+  { path: '/sign-in', element: <SignIn /> },
+  { path: '/invite', element: <Invite /> },
+  {
+    element: <RequireStaff />,
+    children: [
+      {
+        element: <Shell />,
+        children: [
+          { path: '/', element: <Home /> },
+          { path: '/clients', element: <Clients /> },
+          { path: '/clients/:id', element: <ClientPage /> },
+          { path: '/access', element: <MyAccess /> },
+          { path: '/modules', element: <Review /> },
+          { path: '/modules/:key/:version', element: <VersionPage /> },
+          { path: '/publishers', element: <Publishers /> },
+          { path: '/publishers/:id', element: <PublisherPage /> },
+          { path: '/staff', element: <Staff /> },
+          { path: '/log', element: <Log /> },
+          { path: '*', element: <p className="p-6 text-sm text-ink-muted">No such page.</p> },
+        ],
+      },
+    ],
+  },
+];
+
+export const createRouter = () => createBrowserRouter(routes);
