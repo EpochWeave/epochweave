@@ -22,7 +22,7 @@ export {
   viewCommands,
   layoutCommands,
   aiCommands,
-} from './application/platform-commands';
+} from './application/commands';
 export type {
   RecordStore,
   RecordRulesPort,
@@ -39,7 +39,7 @@ export type {
   ConnectionsPort,
   PersonalViewsPort,
   AiSettingsPort,
-} from './application/platform-commands';
+} from './application/commands';
 export { runReport, previousPeriod, comparisonPeriod, bucketLabel, dec } from './application/report-runner';
 export { importRow, importDate, importNumber } from './application/import-values';
 export type { DateFormat, ImportOptions } from './application/import-values';

@@ -1,0 +1,15 @@
+/**
+ * The platform's built-in commands, one file per family under ./commands.
+ */
+export * from './records';
+export * from './metadata';
+export * from './reports';
+export * from './modules';
+export * from './people';
+export * from './workflows';
+export * from './settings';
+export * from './rates';
+export * from './connections';
+export * from './views';
+export * from './ai';
+export type { AgentDirectory, MemberDirectory, MetadataPipeline, RoleStore } from './ports';
