@@ -1,4 +1,4 @@
-import { define, NS, type Entry, type Props } from './build';
+import { NS, type Props } from '../shared/build';
 
 /**
  * The figures and charts around Accounting's statements (ADR 0024): datasets over posted ledger
@@ -6,13 +6,13 @@ import { define, NS, type Entry, type Props } from './build';
  * report runner and blocks do the rest.
  */
 
-const LINE = `${NS}.line`;
-const POSTED = { field: 'entry.status', op: 'in', value: ['posted', 'reversed'] };
+export const LINE = `${NS}.line`;
+export const POSTED = { field: 'entry.status', op: 'in', value: ['posted', 'reversed'] };
 /** Closing entries move a year's result to retained earnings; the year's own figures leave them out. */
-const NOT_CLOSING = { field: 'entry.yearEnd', op: 'isNull' };
-const on = (field: string, value: string) => ({ field, op: 'eq', value });
-const sum = (id: string, label: string, field: string, filter: Props[]): Props => ({ id, label, op: 'sum', field, filter });
-const formula = (id: string, label: string, f: string, format?: 'money' | 'percent' | 'number'): Props => ({
+export const NOT_CLOSING = { field: 'entry.yearEnd', op: 'isNull' };
+export const on = (field: string, value: string) => ({ field, op: 'eq', value });
+export const sum = (id: string, label: string, field: string, filter: Props[]): Props => ({ id, label, op: 'sum', field, filter });
+export const formula = (id: string, label: string, f: string, format?: 'money' | 'percent' | 'number'): Props => ({
   id,
   label,
   formula: f,
@@ -186,144 +186,3 @@ export const balanceSheetExtras = {
 };
 
 /** Aging around an invoice or bill: open and overdue figures, the largest balances, the overdue list. */
-export function agingExtras(
-  doc: 'invoice' | 'bill',
-  party: 'customer' | 'supplier',
-  open: string,
-): {
-  datasets: Props;
-  blocks: Props[];
-} {
-  const object = `${NS}.${doc}`;
-  const openOnly = { field: 'status', op: 'eq', value: open };
-  const overdue = { field: 'dueDate', op: 'lt', value: { days: 0 } };
-  const who = party === 'customer' ? 'Customer' : 'Supplier';
-  return {
-    datasets: {
-      totals: {
-        kind: 'groups',
-        object,
-        date: 'date',
-        filter: [openOnly],
-        measures: [
-          { id: 'open', label: doc === 'invoice' ? 'Still to receive' : 'Still to pay', op: 'sum', field: 'balance' },
-          { id: 'overdue', label: 'Past due', op: 'sum', field: 'balance', filter: [overdue] },
-          { id: 'count', label: doc === 'invoice' ? 'Open invoices' : 'Open bills', op: 'count' },
-          { id: 'parties', label: `${who}s`, op: 'countDistinct', field: party },
-        ],
-        formulas: [formula('overdueShare', 'Share past due', 'IF(AMOUNT(open) = 0, 0, AMOUNT(overdue) / AMOUNT(open) * 100)', 'percent')],
-      },
-      largest: {
-        kind: 'groups',
-        object,
-        date: 'date',
-        filter: [openOnly],
-        dimensions: [{ id: party, label: who, field: party, labelFields: ['name'] }],
-        measures: [{ id: 'balance', label: 'Balance', op: 'sum', field: 'balance' }],
-        sort: { by: 'balance', direction: 'desc' },
-        top: 5,
-        other: true,
-      },
-      overdueList: {
-        kind: 'records',
-        object,
-        date: 'date',
-        filter: [openOnly, overdue],
-        fields: ['number', party, 'dueDate', 'balance'],
-        sort: { field: 'dueDate', direction: 'asc' },
-        limit: 10,
-      },
-    },
-    blocks: [
-      { id: 'open', kind: 'kpi', dataset: 'totals', measures: ['open'], width: 3 },
-      { id: 'overdue', kind: 'kpi', dataset: 'totals', measures: ['overdue'], width: 3 },
-      {
-        id: 'overdueShare',
-        kind: 'progress',
-        title: 'Share past due',
-        dataset: 'totals',
-        measures: ['overdueShare'],
-        width: 3,
-        options: { target: 100 },
-      },
-      { id: 'count', kind: 'kpi', dataset: 'totals', measures: ['count'], width: 3 },
-      { id: 'largest', kind: 'bar', title: 'Largest balances', dataset: 'largest', width: 6, options: { horizontal: true } },
-      { id: 'overdueList', kind: 'table', title: 'Past due, oldest first', dataset: 'overdueList', width: 6 },
-    ],
-  };
-}
-
-/** A finance overview: the period's result, cash, what is owed both ways, and how money moved. */
-export const overview: Entry = define(`report:${NS}.overview`, 'report', {
-  name: 'Finance overview',
-  description: 'The period at a glance: income, expenses and profit by month, cash, and what is owed to and by the business.',
-  icon: 'layout-dashboard',
-  period: 'range',
-  defaultPeriod: 'thisYear',
-  compare: 'previous',
-  datasets: {
-    monthly: monthlyResult,
-    expenses: expensesByAccount,
-    customers: salesByCustomer,
-    // Cash and what is owed are as they stand now, whatever the period.
-    cash: {
-      kind: 'groups',
-      object: LINE,
-      filter: [POSTED, on('account.group', 'bankAndCash')],
-      measures: [
-        { id: 'debit', label: 'Debits', op: 'sum', field: 'debit' },
-        { id: 'credit', label: 'Credits', op: 'sum', field: 'credit' },
-      ],
-      formulas: [formula('cash', 'Bank and cash now', 'debit - credit')],
-    },
-    owed: {
-      kind: 'groups',
-      object: `${NS}.invoice`,
-      filter: [{ field: 'status', op: 'eq', value: 'issued' }],
-      measures: [{ id: 'receivable', label: 'Customers owe', op: 'sum', field: 'balance' }],
-    },
-    owing: {
-      kind: 'groups',
-      object: `${NS}.bill`,
-      filter: [{ field: 'status', op: 'eq', value: 'approved' }],
-      measures: [{ id: 'payable', label: 'Owed to suppliers', op: 'sum', field: 'balance' }],
-    },
-    payments: {
-      kind: 'records',
-      object: `${NS}.payment`,
-      date: 'date',
-      filter: [{ field: 'status', op: 'eq', value: 'posted' }],
-      fields: ['number', 'contact', 'date', 'amount'],
-      sort: { field: 'date', direction: 'desc' },
-      limit: 8,
-    },
-  },
-  elements: [
-    { id: 'netProfit', kind: 'kpi', dataset: 'monthly', measures: ['netProfit'], width: 3, position: 1, options: { trend: true } },
-    { id: 'cash', kind: 'kpi', dataset: 'cash', measures: ['cash'], width: 3, position: 2 },
-    { id: 'receivable', kind: 'kpi', dataset: 'owed', measures: ['receivable'], width: 3, position: 3 },
-    { id: 'payable', kind: 'kpi', dataset: 'owing', measures: ['payable'], width: 3, position: 4, options: { lowerIsBetter: true } },
-    {
-      id: 'byMonth',
-      kind: 'combo',
-      title: 'Income, expenses and profit by month',
-      dataset: 'monthly',
-      measures: ['income', 'expenses', 'netProfit'],
-      width: 8,
-      position: 5,
-      options: { lines: ['netProfit'] },
-    },
-    { id: 'whereMoneyWent', kind: 'donut', title: 'Where the money went', dataset: 'expenses', measures: ['spent'], width: 4, position: 6 },
-    {
-      id: 'topCustomers',
-      kind: 'bar',
-      title: 'Top customers',
-      dataset: 'customers',
-      measures: ['sales'],
-      width: 6,
-      position: 7,
-      options: { horizontal: true },
-    },
-    { id: 'payments', kind: 'table', title: 'Latest payments', dataset: 'payments', width: 6, position: 8 },
-  ],
-});

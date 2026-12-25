@@ -1,4 +1,4 @@
-import { ACCOUNTANTS, define, f, field, NS, object, onlyWhen, options, type Entry, type Props } from './build';
+import { ACCOUNTANTS, define, f, field, NS, object, onlyWhen, options, type Entry, type Props } from '../shared/build';
 
 /**
  * Bank reconciliation (spec section 5, phase C): statements imported from the bank's CSV, each line

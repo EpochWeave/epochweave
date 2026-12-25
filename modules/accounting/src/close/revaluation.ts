@@ -12,7 +12,7 @@ import {
   options,
   type Entry,
   type Props,
-} from './build';
+} from '../shared/build';
 
 /**
  * Revaluation of open foreign balances (spec section 3, phase D). On a date, every invoice and bill

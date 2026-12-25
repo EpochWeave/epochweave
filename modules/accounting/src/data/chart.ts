@@ -1,0 +1,60 @@
+/**
+ * The starter chart of accounts and journals that setup creates once: generic, no country rules.
+ * Rows: code, name, type, report group, role (empty for none). Journals: code, name, kind.
+ */
+/** A starter chart: generic, no country rules. Created once by setup as the workspace's records. */
+export const BALANCE_SHEET: [string, string, string, string, string][] = [
+  ['1000', 'Cash on hand', 'asset', 'bankAndCash', ''],
+  ['1010', 'Bank account', 'asset', 'bankAndCash', 'bank'],
+  ['1020', 'Mobile money', 'asset', 'bankAndCash', 'bank'],
+  ['1100', 'Accounts receivable', 'asset', 'receivable', 'receivable'],
+  ['1150', 'Other receivables', 'asset', 'currentAsset', ''],
+  ['1200', 'Inventory', 'asset', 'inventory', ''],
+  ['1300', 'Prepaid expenses', 'asset', 'currentAsset', ''],
+  ['1400', 'Tax receivable', 'asset', 'currentAsset', 'taxPaid'],
+  ['1500', 'Equipment', 'asset', 'fixedAsset', ''],
+  ['1510', 'Furniture and fittings', 'asset', 'fixedAsset', ''],
+  ['1520', 'Vehicles', 'asset', 'fixedAsset', ''],
+  ['1590', 'Accumulated depreciation', 'asset', 'fixedAsset', ''],
+  ['2000', 'Accounts payable', 'liability', 'payable', 'payable'],
+  ['2100', 'Accrued expenses', 'liability', 'currentLiability', ''],
+  ['2200', 'Tax payable', 'liability', 'tax', 'taxCollected'],
+  ['2300', 'Payroll liabilities', 'liability', 'currentLiability', ''],
+  ['2400', 'Customer deposits', 'liability', 'currentLiability', ''],
+  ['2500', 'Short-term loans', 'liability', 'currentLiability', ''],
+  ['2700', 'Long-term loans', 'liability', 'nonCurrentLiability', ''],
+  ['3000', "Owner's capital", 'equity', 'equity', ''],
+  ['3100', "Owner's drawings", 'equity', 'equity', ''],
+  ['3200', 'Retained earnings', 'equity', 'retainedEarnings', 'retainedEarnings'],
+  ['3900', 'Opening balance equity', 'equity', 'equity', 'openingBalance'],
+];
+export const PROFIT_AND_LOSS: [string, string, string, string, string][] = [
+  ['4000', 'Sales', 'income', 'revenue', ''],
+  ['4100', 'Service income', 'income', 'revenue', ''],
+  ['4900', 'Other income', 'income', 'otherIncome', ''],
+  ['4910', 'Interest income', 'income', 'otherIncome', ''],
+  ['4920', 'Exchange gains', 'income', 'otherIncome', 'exchangeGain'],
+  ['4930', 'Unrealised exchange gains and losses', 'income', 'otherIncome', 'unrealisedExchange'],
+  ['5000', 'Cost of goods sold', 'expense', 'costOfSales', ''],
+  ['6000', 'Salaries and wages', 'expense', 'operatingExpense', ''],
+  ['6100', 'Rent', 'expense', 'operatingExpense', ''],
+  ['6200', 'Utilities', 'expense', 'operatingExpense', ''],
+  ['6300', 'Telephone and internet', 'expense', 'operatingExpense', ''],
+  ['6400', 'Transport and fuel', 'expense', 'operatingExpense', ''],
+  ['6500', 'Marketing', 'expense', 'operatingExpense', ''],
+  ['6600', 'Office supplies', 'expense', 'operatingExpense', ''],
+  ['6700', 'Repairs and maintenance', 'expense', 'operatingExpense', ''],
+  ['6800', 'Professional fees', 'expense', 'operatingExpense', ''],
+  ['6900', 'Bank charges', 'expense', 'operatingExpense', ''],
+  ['6950', 'Depreciation', 'expense', 'operatingExpense', ''],
+  ['7000', 'Interest expense', 'expense', 'otherExpense', ''],
+  ['7100', 'Exchange losses', 'expense', 'otherExpense', 'exchangeLoss'],
+  ['7900', 'Rounding differences', 'expense', 'otherExpense', 'rounding'],
+];
+export const JOURNALS: [string, string, string][] = [
+  ['GJ', 'General journal', 'general'],
+  ['SJ', 'Sales journal', 'sales'],
+  ['PJ', 'Purchases journal', 'purchases'],
+  ['BNK', 'Bank journal', 'bank'],
+  ['CSH', 'Cash journal', 'cash'],
+];

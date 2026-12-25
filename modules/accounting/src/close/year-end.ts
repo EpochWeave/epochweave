@@ -1,4 +1,4 @@
-import { ACCOUNTANTS, define, f, field, NS, object, onlyWhen, options, clearDrafts, type Entry, type Props } from './build';
+import { ACCOUNTANTS, define, f, field, NS, object, onlyWhen, options, clearDrafts, type Entry, type Props } from '../shared/build';
 
 /**
  * Year-end close (spec section 5, phase D). One closing entry on the year's last day brings every
