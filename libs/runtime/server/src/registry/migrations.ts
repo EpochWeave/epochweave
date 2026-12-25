@@ -77,4 +77,29 @@ GRANT SELECT, INSERT ON ew.registry_versions TO ew_app;
 GRANT UPDATE (status, package, reviewed_by, reviewed_at, reason) ON ew.registry_versions TO ew_app;
 `,
   },
+  {
+    id: '0002_registry_staff',
+    sql: `
+-- Reviewers are staff of the operator console now (ADR 0031), not customer accounts.
+DROP TABLE ew.platform_roles;
+ALTER TABLE ew.registry_publishers DROP CONSTRAINT registry_publishers_created_by_fkey;
+ALTER TABLE ew.registry_publishers
+  ADD CONSTRAINT registry_publishers_created_by_staff FOREIGN KEY (created_by) REFERENCES ew.staff(id) NOT VALID;
+ALTER TABLE ew.registry_versions DROP CONSTRAINT registry_versions_reviewed_by_fkey;
+ALTER TABLE ew.registry_versions
+  ADD CONSTRAINT registry_versions_reviewed_by_staff FOREIGN KEY (reviewed_by) REFERENCES ew.staff(id) NOT VALID;
+
+ALTER TABLE ew.registry_publishers ADD COLUMN suspended_at timestamptz, ADD COLUMN suspended_reason text;
+ALTER TABLE ew.registry_modules ADD COLUMN featured boolean NOT NULL DEFAULT false;
+
+-- Reviewers who vouched for a publisher; two different ones make it verified.
+CREATE TABLE ew.registry_endorsements (
+  publisher_id uuid NOT NULL REFERENCES ew.registry_publishers(id),
+  staff_id uuid NOT NULL REFERENCES ew.staff(id),
+  at timestamptz NOT NULL,
+  PRIMARY KEY (publisher_id, staff_id)
+);
+GRANT SELECT ON ew.registry_endorsements TO ew_app;
+`,
+  },
 ];

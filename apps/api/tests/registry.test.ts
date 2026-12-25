@@ -1,7 +1,8 @@
 /**
- * The registry over HTTP (ADR 0030): a reviewer invites a publisher, its member registers a key and
- * a token, `ew-module publish` uploads a signed package, the reviewer approves it, and the
- * workspace catalog lists it.
+ * The registry over HTTP (ADR 0030): staff invite a publisher in the operator console (ADR 0031),
+ * its member registers a key and a token, `ew-module publish` uploads a signed package, staff
+ * approve it, and the workspace catalog lists it. The customer API has no review routes, and a
+ * suspended workspace answers nothing.
  */
 import { randomBytes } from 'node:crypto';
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
@@ -10,6 +11,10 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { NestFastifyApplication } from '@nestjs/platform-fastify';
+import { base32Decode, hotp, totpStep } from '@ew/platform/identity';
+import { SecretBox } from '@ew/platform/secrets';
+import type { StaffActor } from '@ew/platform/staff';
+import { FixedClock } from '@ew/shared/utils';
 import { generateSigningKey, packModule, signPackage, type ModulePackage } from '@ew/runtime/module-host';
 import { createTestDatabase, type TestDatabase } from '@ew/platform/tenancy';
 import { createPlatform, type Platform } from '@ew/runtime/server';
@@ -20,6 +25,19 @@ let t: TestDatabase;
 let platform: Platform;
 let app: NestFastifyApplication;
 const registryKey = generateSigningKey();
+const clock = new FixedClock(new Date('2026-12-25T08:00:00Z'));
+let secret = '';
+const totp = (): string => {
+  clock.advance(30_000);
+  return hotp(base32Decode(secret), totpStep(clock.now()));
+};
+/** The first owner of the console, enrolled with an authenticator. */
+async function staffOwner(): Promise<StaffActor> {
+  const first = await platform.staff.createFirstOwner({ email: 'owner@epochweave.test', name: 'Owner' });
+  secret = (await platform.staff.inviteDetails(first.inviteToken)).secret;
+  const r = await platform.staff.acceptInvite(first.inviteToken, { password: 'a long staff passphrase', code: totp() });
+  return { staff: r.session.staff };
+}
 
 async function call(method: 'GET' | 'POST', url: string, body?: unknown, token?: string) {
   const res = await app
@@ -82,6 +100,8 @@ beforeAll(async () => {
     appUrl: appDb.connectionString,
     registryDir: fileURLToPath(new URL('../../../modules/', import.meta.url)),
     registrySigningKey: registryKey.privateKey,
+    clock,
+    secrets: new SecretBox({ k1: randomBytes(32).toString('base64') }, 'k1'),
     openFga: {
       apiUrl: process.env['EW_TEST_OPENFGA_URL'] ?? 'http://localhost:58080',
       storeName: `ew-registry-api-${randomBytes(6).toString('hex')}`,
@@ -103,18 +123,14 @@ async function signUp(email: string): Promise<{ token: string; ws: string }> {
 
 describe('the registry over HTTP', () => {
   it('from invitation to a listed module', async () => {
-    const reviewer = await signUp('reviewer@ew.test');
+    const staff = await staffOwner();
     const dev = await signUp('dev@acme.test');
-    await t.db.owner.query(
-      "INSERT INTO ew.platform_roles (user_id, role) SELECT id, 'reviewer' FROM ew.users WHERE email = 'reviewer@ew.test'",
-    );
     expect((await call('GET', '/v1/registry/key')).json['publicKey']).toBe(registryKey.publicKey);
-    expect((await call('GET', '/v1/registry/me', undefined, reviewer.token)).json).toMatchObject({ reviewer: true, publishers: [] });
+    expect((await call('GET', '/v1/registry/me', undefined, dev.token)).json).toEqual({ publishers: [] });
 
-    expect((await call('POST', '/v1/registry/publishers', { name: 'Acme', ownerEmail: 'dev@acme.test' }, dev.token)).status).toBe(403);
-    const pub = await call('POST', '/v1/registry/publishers', { name: 'Acme', ownerEmail: 'dev@acme.test' }, reviewer.token);
-    expect(pub.status).toBe(201);
-    const id = String(pub.json['id']);
+    // Inviting publishers and review are not on the customer API.
+    expect((await call('POST', '/v1/registry/publishers', { name: 'Acme', ownerEmail: 'dev@acme.test' }, dev.token)).status).toBe(404);
+    const id = (await platform.console.invitePublisher(staff, { name: 'Acme', ownerEmail: 'dev@acme.test', reason: 'Asked to publish' })).id;
     const key = generateSigningKey();
     expect((await call('POST', `/v1/registry/publishers/${id}/keys`, { publicKey: key.publicKey }, dev.token)).json).toEqual({
       keyId: key.keyId,
@@ -143,10 +159,10 @@ describe('the registry over HTTP', () => {
     expect(again.status).toBe(422);
     expect(again.json.details?.problems?.join()).toMatch(/exists already/);
 
-    const queue = await call('GET', '/v1/registry/review', undefined, reviewer.token);
-    expect((queue.json['versions'] as { key: string }[]).map((v) => v.key)).toEqual(['acme-visits']);
-    expect((await call('GET', '/v1/registry/review', undefined, dev.token)).status).toBe(403);
-    expect((await call('POST', '/v1/registry/review/acme-visits/1.0.0/approve', {}, reviewer.token)).status).toBe(204);
+    expect((await call('GET', '/v1/registry/review', undefined, dev.token)).status).toBe(404);
+    expect((await call('POST', '/v1/registry/review/acme-visits/1.0.0/approve', {}, dev.token)).status).toBe(404);
+    expect((await platform.console.queue(staff)).map((v) => v.key)).toEqual(['acme-visits']);
+    await platform.console.approve(staff, 'acme-visits', '1.0.0', 'Two plain fields, fine');
     const mine = await call('GET', '/v1/registry/versions/mine', undefined, dev.token);
     expect((mine.json['versions'] as { status: string }[])[0]?.status).toBe('approved');
 
@@ -155,5 +171,12 @@ describe('the registry over HTTP', () => {
       (m) => m.key === 'acme-visits',
     );
     expect(listed).toMatchObject({ label: 'community', categories: ['operations'] });
+
+    // A suspended workspace refuses every command, with a code the web app shows.
+    await platform.console.suspend(staff, dev.ws, 'Testing suspension', totp());
+    const refused = await call('POST', `/v1/workspaces/${dev.ws}/commands/modules.available`, {}, dev.token);
+    expect(refused).toMatchObject({ status: 423, json: { code: 'WORKSPACE_SUSPENDED' } });
+    await platform.console.restore(staff, dev.ws, 'Done testing');
+    expect((await call('POST', `/v1/workspaces/${dev.ws}/commands/modules.available`, {}, dev.token)).status).toBe(200);
   });
 });

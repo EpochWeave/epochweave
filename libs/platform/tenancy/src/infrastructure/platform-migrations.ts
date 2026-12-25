@@ -247,4 +247,12 @@ GRANT SELECT, INSERT ON ew.sandboxes TO ew_app;
 GRANT UPDATE (base, base_version, promoted_at, promoted_version) ON ew.sandboxes TO ew_app;
 `,
   },
+  {
+    id: '0006_tenant_suspension',
+    sql: `
+-- Staff suspend a workspace from the operator console (ADR 0031): every command and its
+-- workflows stop; nothing is deleted.
+ALTER TABLE ew.tenants ADD COLUMN suspended_at timestamptz, ADD COLUMN suspended_reason text;
+`,
+  },
 ];

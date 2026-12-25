@@ -379,6 +379,8 @@ export class WorkflowEngine {
            SELECT id FROM ew.workflow_runs
            WHERE ((status = 'running' AND (wake_at IS NULL OR wake_at <= $1)) OR (status = 'waiting' AND wake_at <= $1))
              AND (lease_until IS NULL OR lease_until < $1)
+             -- A suspended workspace's runs wait until it is restored (ADR 0031).
+             AND tenant_id NOT IN (SELECT id FROM ew.tenants WHERE suspended_at IS NOT NULL)
            ORDER BY updated_at LIMIT $3 FOR UPDATE SKIP LOCKED)
          RETURNING *`,
         [now.toISOString(), new Date(now.getTime() + LEASE_MS).toISOString(), limit],

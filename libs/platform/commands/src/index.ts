@@ -58,3 +58,5 @@ export type {
 } from './application/report-runner';
 export { sandboxCommands } from './application/sandbox-commands';
 export type { SandboxPort, SandboxSummary } from './application/sandbox-commands';
+export { supportCommands } from './application/support-commands';
+export type { SupportPort, SupportRequestInfo, SupportActivity } from './application/support-commands';
