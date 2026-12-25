@@ -21,6 +21,9 @@ before merge.
 
 ## Consequences
 
-- One more process to deploy and protect; it can sit behind a VPN or allowlist.
+- One more process to deploy and protect; it can sit behind a VPN or allowlist (`ADMIN_ALLOWED_IPS`).
+- Like the worker, the console's API reads across workspaces through the owner connection for now;
+  a narrower database login of its own is part B of WP-35.
+- The registry signing key lives only with the console's API.
 - Support cannot help inside a workspace until its owners approve; that is the point.
 - The log grows forever; archiving it is an operations task for later.

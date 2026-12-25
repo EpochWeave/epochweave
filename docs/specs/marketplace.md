@@ -10,7 +10,7 @@ record: ADR 0030. Owner's decision: modules are free for now; no prices, billing
   `createScenario`), then packs, signs and publishes it with the `ew-module` command.
 - The **registry** (part of the platform) checks each upload, keeps every version, and lists
   approved ones.
-- A **reviewer** (platform staff) approves, rejects or pulls versions.
+- A **reviewer** (staff of the operator console, ADR 0031) approves, rejects or pulls versions.
 - A **workspace** installs from Settings > Modules, through the change pipeline as always.
 
 ## Packages
@@ -45,7 +45,8 @@ signature }] }`, Ed25519 over the digest. `publisher` is the developer's key; `r
 - **Approve**: the registry signs it; it is listed. **Reject**: with a reason the publisher sees.
   **Pull** an approved version: new installs and upgrades to it are refused, and workspaces that
   have it see the reason in Settings > Modules. Nothing is removed from a workspace.
-- Reviewers are named by the operator (`ew.platform_roles`), not by any workspace.
+- Reviewers are staff of the operator console (ADR 0031), never anyone in a workspace. Review, inviting
+  publishers, verification and featuring moved there; see `docs/specs/operator-console.md`.
 
 ## The marketplace (Settings > Modules)
 

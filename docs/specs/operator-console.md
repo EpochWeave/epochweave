@@ -1,6 +1,6 @@
 # Operator console
 
-Status: building (2026-12-25). Work package: WP-35. Decision record: ADR 0031. Owner's direction
+Status: built (2026-12-25). Work package: WP-35. Decision record: ADR 0031. Owner's direction
 (2026-12-25): a separate staff-only console on the same platform; staff never build modules or
 customise workspaces there; support sees inside a workspace only after the customer approves.
 
@@ -29,8 +29,9 @@ customise workspaces there; support sees inside a workspace only after the custo
   changes something must also carry the `X-EW-Staff: 1` header (a cross-site form cannot send it).
 - Sensitive actions ask for a fresh authenticator code: suspending a workspace or publisher,
   pulling a version, revoking a publisher's key, and every change to staff.
-- Owners can suspend staff, change roles and reset a staff member's two-factor (they enrol again
-  at next sign-in). An owner cannot suspend or demote themselves, and the last owner stays.
+- Owners can suspend staff, change roles and reset a staff member's two-factor. A reset, like
+  restoring a suspended person, ends their sessions and makes a new one-time link: they set a
+  password and enrol again. An owner cannot suspend or demote themselves, and the last owner stays.
 
 ## Roles
 
@@ -57,9 +58,10 @@ Everyone can read the staff action log entries about their own work; owners read
 
 - Workspaces: name, created, owner, members, installed modules, metadata version, status, open
   support access, and failed workflow runs in the last seven days. Search by name or owner email.
-- Suspend and restore (operations, owner): a suspended workspace refuses every command and sign-in
-  into it with `WORKSPACE_SUSPENDED`; the customer app shows that the workspace is suspended and
-  who to contact. Data is untouched.
+- Suspend and restore (operations, owner): a suspended workspace refuses every command with
+  `WORKSPACE_SUSPENDED` (HTTP 423) and its workflow runs wait; the customer app shows that the
+  workspace is suspended and who to contact. Data is untouched. Other processes see a suspension
+  within ten seconds (cached per workspace), the one that made it at once.
 - Notes on a workspace (support): free text with author and time. Notes are staff-only.
 
 ## Support access
@@ -84,10 +86,12 @@ Everyone can read the staff action log entries about their own work; owners read
 - Publishers: invite (as before), suspend and restore (a suspended publisher cannot upload; its
   approved versions stay installed and listed until pulled), revoke a key.
 - The customer app's Publishing page keeps only the publisher's own tabs (your modules, keys and
-  tokens). `ew.platform_roles` is removed.
+  tokens). `ew.platform_roles` is removed. The registry signing key moves to the console's API;
+  the customer API and the worker take only the public key.
 
 ## Later (WP-35 part B)
 
-Customer accounts (find, end sessions, lock, reset two-factor), platform settings and feature
+A database login of its own for the console's API, narrower than the owner connection it shares
+with the worker today. Customer accounts (find, end sessions, lock, reset two-factor), platform settings and feature
 switches, announcements, platform health, workspace deletion with a waiting period, data export,
 and ownership changes.

@@ -333,6 +333,15 @@
       "review": "approved",
       "test": "pnpm nx test runtime-server module-accounting web ui-components",
       "notes": "Owner's decisions 2026-12-24 (ADR 0025, 0026, spec docs/specs/settings-and-currency.md): one workspace per company; workspace settings (business, regional, branding, logo), personal preferences (theme, formats), module settings as a `settings` component read by models and sequences; base currency, daily Frankfurter rates and typed rates through ew.fx_rate (no per-record lookups), opt-in conversion of money fields with Rate and Base companions, reports in the base currency; report colours from presets, report and block palettes, choice colours and pins. Accounting 0.6.0 uses all of it, with foreign documents and realised exchange differences. Approved by the owner 2026-12-25 (PRs #4 to #7 merged)."
+    },
+    {
+      "id": "WP-35",
+      "title": "Operator console: staff accounts, clients, support access, module review, action log",
+      "deps": ["WP-04", "WP-27"],
+      "status": "partial",
+      "review": "none",
+      "test": "pnpm nx run-many -t test -p platform-staff runtime-server api admin-api admin web",
+      "notes": "Owner's direction 2026-12-25 (ADR 0031, spec docs/specs/operator-console.md): a separate staff-only console on the same platform. Done (part A, branch build/operator-console): @ew/platform/staff (staff accounts in their own table, invites, required authenticator two-factor, two-step sign-in with lockout, 30-minute idle and 8-hour sessions, fresh codes for sensitive actions, roles owner/reviewer/support/operations, an append-only hash-chained action log the database refuses to edit, support grants the workspace's owners approve); console services (clients with facts, staff notes, suspension that refuses commands and pauses runs, setup and runs read under a grant and logged, review moved to staff with what changed and new permissions, two-reviewer verification, featured modules, publisher suspension and key revocation); apps/admin-api (cookie sessions, console header and origin check, address allowlist, create-owner command; holds the registry signing key); apps/admin (the console's web app); customer app: Settings > Support access, a suspended-workspace page, Publishing without review. Checked end to end in the browser. Part B (later): customer accounts, platform settings and feature switches, announcements, health, workspace deletion with a waiting period, data export, ownership changes, a narrower database login for the console. Needs human approval: staff authentication, the action log, support access and workspace suspension."
     }
   ]
 }
