@@ -5,8 +5,8 @@ const PAGES: Readonly<Record<string, string>> = { approvals: '/approvals', repor
 
 /**
  * Where a start page target opens (spec workspace-start section 4), or undefined when what it
- * names is gone. Targets are metadata ids (object:, view:, screen:, report:), a personal dashboard
- * (mine:<uuid>) or a platform page (page:<name>).
+ * names is gone. Targets are metadata ids (object:, view:, screen:, report:) or a platform page
+ * (page:<name>).
  */
 export function startPath(target: string, meta: WorkspaceMeta): string | undefined {
   const at = target.indexOf(':');
@@ -25,8 +25,6 @@ export function startPath(target: string, meta: WorkspaceMeta): string | undefin
       const r = meta.report(target);
       return r ? reportPath(r) : undefined;
     }
-    case 'mine':
-      return `/d/mine:${rest}`;
     case 'page':
       return PAGES[rest];
     default:
@@ -56,21 +54,14 @@ export function entryTarget(e: NavEntry, meta: WorkspaceMeta): string | undefine
 }
 
 /**
- * The start page for a person: their own choice for this workspace, else the workspace's, else the
- * first sidebar entry that opens a page. A choice whose page is gone or hidden falls through.
+ * Where the workspace opens: its start page, else the first sidebar entry that opens a page. A
+ * start page that is gone, or hidden from this person's sidebar, falls through to that entry.
  */
-export function resolveStart(
-  meta: WorkspaceMeta,
-  entries: readonly NavEntry[],
-  choices: readonly (string | undefined)[],
-): string | undefined {
+export function resolveStart(meta: WorkspaceMeta, entries: readonly NavEntry[], target: string | undefined): string | undefined {
   const visible = entries.flatMap((e) => (e.kind === 'folder' ? e.children : [e])).filter((e) => !e.hidden);
   const shown = new Set(visible.map((e) => (e.to ?? '').split('?')[0]));
-  for (const c of choices) {
-    if (c === undefined || c === '') continue;
-    const path = startPath(c, meta);
-    // Personal dashboards and platform pages need no sidebar entry; the rest must be shown.
-    if (path !== undefined && (c.startsWith('mine:') || c.startsWith('page:') || shown.has(path.split('?')[0]))) return path;
-  }
+  const path = target !== undefined && target !== '' ? startPath(target, meta) : undefined;
+  // Platform pages need no sidebar entry; the rest must be shown there.
+  if (path !== undefined && (target?.startsWith('page:') === true || shown.has(path.split('?')[0]))) return path;
   return visible.find((e) => e.to !== undefined && e.to !== '' && e.external !== true)?.to;
 }

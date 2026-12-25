@@ -588,7 +588,7 @@ function Item({
     <li
       className={cn(
         'grid grid-cols-[16px_1fr_auto] items-center gap-2.5 rounded-[9px] px-2.5 py-2',
-        selected && 'bg-ground shadow-[inset_2px_0_0_var(--color-ink)]',
+        selected && 'bg-ground',
       )}
     >
       <Checkbox

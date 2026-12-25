@@ -68,7 +68,7 @@ export function CatalogBrowser({ chosen, onChange }: { chosen: readonly string[]
                   key={m.key}
                   className={cn(
                     'grid grid-cols-[18px_1fr] items-start gap-2.5 rounded-[9px] px-2.5 py-2.5',
-                    shown === m.key && 'bg-ground shadow-[inset_2px_0_0_var(--color-ink)]',
+                    shown === m.key && 'bg-ground',
                   )}
                 >
                   <Checkbox

@@ -184,7 +184,7 @@ function ApprovalTable({
                 key={t.id}
                 className={cn(
                   'cursor-pointer border-t border-rule hover:bg-sunken/50',
-                  on && 'bg-brand-soft/60 shadow-[inset_3px_0_0_var(--color-brand)]',
+                  on && 'bg-brand-soft/60',
                 )}
                 onClick={() => {
                   onPick(t.id);

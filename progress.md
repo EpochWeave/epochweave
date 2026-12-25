@@ -11,8 +11,8 @@ ADR 0036; spec in [docs/specs/workspace-start.md](docs/specs/workspace-start.md)
 
 - No Home page. The default sidebar is objects, screens, reports and shared dashboards, then
   Approvals, Reports and Workflow runs; saved sidebars gain them at the end, old `home` entries are
-  not drawn and `inbox` entries open Approvals. Opening a workspace goes to its start page: a
-  person's choice, else the workspace's (Settings > Start page), else the first sidebar entry.
+  not drawn and `inbox` entries open Approvals. Opening a workspace goes to its start page
+  (Settings > Start page, one for everyone), else the first sidebar entry.
   `/` opens the workspace used last on the device.
 - Onboarding at `/w/<id>/setup`, owners only, every step skippable: name and logo, country
   (suggests time zone, week start and formats), money (base currency with the lock warning, other

@@ -117,14 +117,10 @@ describe('workspace start (spec workspace-start)', () => {
     expect(await screen.findByRole('heading', { name: 'Deals', level: 1 })).toBeTruthy();
   });
 
-  it('opens on the start page people chose, theirs over the workspace’s', async () => {
+  it('opens on the workspace’s start page', async () => {
     api.settings = { ...api.settings, start: { page: 'report:crm.pnl' } };
     open(`/w/${WS}`);
     expect(await screen.findByRole('heading', { name: 'Profit and loss', level: 1 })).toBeTruthy();
-    cleanup();
-    api.prefs = { ...api.prefs, startPages: { [WS]: 'page:approvals' } };
-    open(`/w/${WS}`);
-    expect(await screen.findByRole('heading', { name: 'Approvals', level: 1 })).toBeTruthy();
   });
 
   it('saves the workspace start page in Settings', async () => {

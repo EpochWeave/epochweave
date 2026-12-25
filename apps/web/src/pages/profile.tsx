@@ -8,7 +8,6 @@ import { useWorkspace, useWrite } from '../app/workspace';
 import { SettingRow, SettingsGroup } from './settings/rows';
 import { dateOptions, numberOptions, timeOptions } from './settings/general';
 import { AccountSecurity } from './profile-security';
-import { StartChooser, useStartChoices } from './settings/start';
 
 const WORKSPACE = 'workspace';
 type Theme = UserPreferences['theme'];
@@ -45,9 +44,7 @@ function ThemePicture({ theme }: { theme: Theme }): ReactElement {
  * else's view changes.
  */
 export function Profile(): ReactElement {
-  const { id, prefs, settings } = useWorkspace();
-  const startChoices = useStartChoices(true);
-  const workspaceStart = startChoices.find((c) => c.value === settings.start.page)?.label ?? 'First in the sidebar';
+  const { prefs, settings } = useWorkspace();
   const { api } = useSession();
   const me = useQuery({ queryKey: ['me'], queryFn: () => api.me() });
   const write = useWrite<Record<string, unknown>, UserPreferences>('me.setPreferences');
@@ -176,25 +173,6 @@ export function Profile(): ReactElement {
           </SettingsGroup>
         </div>
 
-        <section aria-labelledby="start-page" id="start" className="flex flex-col gap-3">
-          <div className="flex flex-col gap-1">
-            <h2 id="start-page" className="text-[15px] font-semibold text-ink">
-              Start page in {settings.name}
-            </h2>
-            <p className="text-[13px] text-ink-muted">Where this workspace opens for you. It wins over the workspace’s choice.</p>
-          </div>
-          <StartChooser
-            value={prefs.startPages?.[id] ?? ''}
-            choices={startChoices}
-            fallback={{ label: 'The workspace’s start page', note: workspaceStart }}
-            saving={write.isPending}
-            error={undefined}
-            compact
-            onSave={(page) => {
-              save('startPage', { startPage: page === '' ? null : page });
-            }}
-          />
-        </section>
         {write.error ? <ErrorNote error={write.error} /> : null}
       </div>
     </div>

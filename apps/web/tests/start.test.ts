@@ -30,7 +30,6 @@ describe('start pages', () => {
     expect(startPath('object:shop.order', meta)).toBe('/o/shop.order');
     expect(startPath('report:shop.sales', meta)).toBe('/r/shop.sales');
     expect(startPath('report:dashboard.team', meta)).toBe('/d/dashboard.team');
-    expect(startPath('mine:0190f5a2-0000-7000-8000-0000000000d9', meta)).toBe('/d/mine:0190f5a2-0000-7000-8000-0000000000d9');
     expect(startPath('page:approvals', meta)).toBe('/approvals');
     expect(startPath('object:shop.gone', meta)).toBeUndefined();
   });
@@ -47,13 +46,14 @@ describe('start pages', () => {
     ]);
   });
 
-  it('take the person’s choice, then the workspace’s, then the first entry; a gone or hidden one falls through', () => {
-    expect(resolveStart(meta, entries, ['report:shop.sales', 'object:shop.order'])).toBe('/r/shop.sales');
-    expect(resolveStart(meta, entries, [undefined, 'object:shop.order'])).toBe('/o/shop.order');
-    expect(resolveStart(meta, entries, ['object:shop.gone', ''])).toBe('/o/shop.item');
+  it('open the workspace’s choice, else the first entry; a gone or hidden one falls through', () => {
+    expect(resolveStart(meta, entries, 'report:shop.sales')).toBe('/r/shop.sales');
+    expect(resolveStart(meta, entries, undefined)).toBe('/o/shop.item');
+    expect(resolveStart(meta, entries, 'object:shop.gone')).toBe('/o/shop.item');
     const hidden = entries.map((e) => (e.object === 'shop.order' ? { ...e, hidden: true } : e));
-    expect(resolveStart(meta, hidden, ['object:shop.order'])).toBe('/o/shop.item');
-    expect(resolveStart(meta, [], [undefined])).toBeUndefined();
+    expect(resolveStart(meta, hidden, 'object:shop.order')).toBe('/o/shop.item');
+    expect(resolveStart(meta, hidden, 'page:approvals')).toBe('/approvals');
+    expect(resolveStart(meta, [], undefined)).toBeUndefined();
   });
 });
 
@@ -76,7 +76,9 @@ describe('approvals in words', () => {
   it('say who a task waits on', () => {
     const names = new Map([['u1', 'Amina']]);
     expect(waitingOn(t({ roles: ['stock-manager'] }), names)).toBe('Stock manager');
-    expect(waitingOn(t({ roles: ['finance'], users: ['u1'] }), names, new Map([['finance', 'Finance team']]))).toBe('Finance team or Amina');
+    expect(waitingOn(t({ roles: ['finance'], users: ['u1'] }), names, new Map([['finance', 'Finance team']]))).toBe(
+      'Finance team or Amina',
+    );
     expect(waitingOn(t({}), names)).toBe('Nobody yet');
   });
   it('say how it ended and how long ago', () => {

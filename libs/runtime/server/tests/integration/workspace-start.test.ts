@@ -207,15 +207,14 @@ describe('setup checklist', () => {
 });
 
 describe('start page', () => {
-  it('is a workspace setting a person can override, and clearing it falls back', async () => {
+  it('is one workspace setting, changed by those who manage it, and clearing it falls back', async () => {
     const s = await run<{ start: { page?: string } }>('workspace.update', { start: { page: 'report:custom.spend' } });
     expect(s.start).toEqual({ page: 'report:custom.spend' });
     expect(await code(run('workspace.update', { start: { page: 'not an id' } }))).toBe('VALIDATION_FAILED');
 
-    const mine = await run<{ startPages?: Record<string, string> }>('me.setPreferences', { startPage: 'object:custom.request' }, approver);
-    expect(mine.startPages).toEqual({ [tenant]: 'object:custom.request' });
-    const cleared = await run<{ startPages?: Record<string, string> }>('me.setPreferences', { startPage: null }, approver);
-    expect(cleared.startPages).toBeUndefined();
+    expect(await code(run('workspace.update', { start: { page: 'object:custom.request' } }, approver))).toBe('FORBIDDEN');
+    // A personal dashboard belongs to one person, so it cannot be everyone's start page.
+    expect(await code(run('workspace.update', { start: { page: 'mine:0190f5a2-0000-7000-8000-0000000000d9' } }))).toBe('VALIDATION_FAILED');
 
     expect((await run<{ start: { page?: string } }>('workspace.update', { start: { page: '' } })).start).toEqual({});
   });

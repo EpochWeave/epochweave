@@ -84,12 +84,12 @@ export const brandingSettingsSchema = z.object({
 /**
  * What a start page opens, by what it is rather than where it sits in the sidebar, so it survives
  * rearranging: `object:<key>`, `view:<id>`, `screen:<id>`, `report:<id>` (dashboards too),
- * `mine:<uuid>` (a personal dashboard) or `page:<name>` (approvals, reports, workflows).
+ * or `page:<name>` (approvals, reports, workflows).
  */
 export const startTargetSchema = z
   .string()
   .max(240)
-  .regex(/^(object|view|screen|report|mine|page):[A-Za-z0-9._:-]{1,230}$/, 'Choose a record list, screen, report, dashboard or page');
+  .regex(/^(object|view|screen|report|page):[A-Za-z0-9._:-]{1,230}$/, 'Choose a record list, screen, report, dashboard or page');
 
 /** Where the workspace opens (spec workspace-start section 4). Unset: the first sidebar entry. */
 export const startSettingsSchema = z.object({ page: startTargetSchema.optional() });
@@ -145,8 +145,6 @@ export const userPreferencesSchema = z.object({
   timeFormat: z.enum(TIME_FORMATS).optional(),
   numberFormat: z.enum(NUMBER_FORMATS).optional(),
   weekStart: z.enum(WEEK_STARTS).optional(),
-  /** Their own start page per workspace (workspace id → start target); wins over the workspace's. */
-  startPages: z.record(z.uuid(), startTargetSchema).optional(),
   /** Email them their notifications as well as showing them in the app. */
   notifyByEmail: z.boolean().default(true),
 });

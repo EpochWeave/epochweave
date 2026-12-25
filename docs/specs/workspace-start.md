@@ -92,10 +92,11 @@ Opening a workspace goes to its start page.
 
 - **Workspace setting** `start.page`: what it opens, by what it is rather than its place in the
   sidebar, so rearranging the sidebar keeps it: a metadata id (`object:…`, `view:…`, `screen:…`,
-  `report:…`, shared dashboards included), `mine:<uuid>` (a personal dashboard, in the personal
-  choice only) or `page:approvals|reports|workflows`. Owners and admins choose it in Settings >
-  Start page from the sidebar's entries. Unset: the first sidebar entry.
-- **Personal choice** in Profile, per workspace (`startPages`), wins over the workspace's.
+  `report:…`, shared dashboards included) or `page:approvals|reports|workflows`. Owners and
+  admins choose it in Settings > Start page from the sidebar's entries. Unset: the first sidebar
+  entry.
+- One start page per workspace, for everyone. The profile holds only a person's own settings
+  (theme, formats, notification emails); a personal start page may come later if asked for.
 - If the chosen entry is gone, hidden or can't be opened, the next sidebar entry the person can open
   is used. With none: a page saying there is nothing to open yet and to ask an owner.
 - The setup checklist card shows at the top of the start page for owners until setup is done.

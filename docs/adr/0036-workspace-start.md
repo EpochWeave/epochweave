@@ -30,9 +30,11 @@ as a second reporting system fed from ClickHouse.
    calls `taskAssigned` and `taskDecided`. The platform writes one row per recipient (the step's
    people and the members holding its roles; agents never) and emails it unless the person turned
    email off. Email failures never fail the workflow.
-6. **The start page is a sidebar entry id.** It is stored in workspace settings (`start.page`) and
-   per person (`startPages`). The web app resolves it against the sidebar the person sees, so a
-   removed or forbidden entry falls back to the next one.
+6. **The start page names what it opens, once per workspace.** It is stored in workspace settings
+   (`start.page`) as a metadata id or a platform page, so rearranging the sidebar keeps it. The web
+   app resolves it against the sidebar the person sees, so a removed or hidden entry falls back to
+   the first one. There is no personal start page: the profile is about the person, and one can be
+   added later if asked for.
 7. **A dashboard is a report.** A shared dashboard is a `report` component with
    `kind: "dashboard"`. A personal one is a row in `ew.personal_dashboards` holding the same props.
    Pinning copies the block and its dataset, with `source` naming the report and block it came from.

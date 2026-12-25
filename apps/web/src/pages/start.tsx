@@ -57,9 +57,9 @@ export function useOnboardingSeen(id: string): void {
 
 /** Where this person's start page is, inside the workspace (undefined: nothing to open). */
 export function useStartPath(): string | undefined {
-  const { id, meta, settings, prefs } = useWorkspace();
+  const { meta, settings } = useWorkspace();
   const entries = useNavEntries();
-  return resolveStart(meta, entries, [prefs.startPages?.[id], settings.start.page]);
+  return resolveStart(meta, entries, settings.start.page);
 }
 
 /**

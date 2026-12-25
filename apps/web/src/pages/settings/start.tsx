@@ -1,11 +1,10 @@
-import { Button, OptionSelect, RadioGroup, RadioGroupItem, cn, useToast } from '@ew/ui/components';
+import { Button, RadioGroup, RadioGroupItem, cn, useToast } from '@ew/ui/components';
 import { Eye } from 'lucide-react';
 import { useState, type ReactElement } from 'react';
 import { IconByName } from '../../app/icons';
 import { ErrorNote } from '../../app/ui';
-import { useRead, useWorkspace, useWrite } from '../../app/workspace';
+import { useWorkspace, useWrite } from '../../app/workspace';
 import { entryTarget, startPath } from '../../domain/start';
-import type { DashboardSummary } from '../../reports/pin';
 import { useNavEntries } from '../nav';
 
 interface Choice {
@@ -15,9 +14,6 @@ interface Choice {
   readonly icon: string;
 }
 
-/** The drop-down's value for the fallback, which is stored as "". */
-const FALLBACK = '__fallback';
-
 const KIND_NOTE: Record<string, string> = {
   object: 'List',
   view: 'Saved view',
@@ -26,11 +22,10 @@ const KIND_NOTE: Record<string, string> = {
   page: 'Page',
 };
 
-/** The places a start page can be: the sidebar's entries, in its order (and, for you, your dashboards). */
-export function useStartChoices(personal: boolean): Choice[] {
+/** The places a start page can be: the sidebar's entries, in its order. */
+function useStartChoices(): Choice[] {
   const { meta } = useWorkspace();
   const entries = useNavEntries();
-  const mine = useRead<DashboardSummary[]>('dashboards.list', {}, { enabled: personal });
   const flat = entries.flatMap((e) => (e.kind === 'folder' ? e.children : [e])).filter((e) => !e.hidden);
   const fromNav = flat.flatMap((e): Choice[] => {
     const value = entryTarget(e, meta);
@@ -43,10 +38,7 @@ export function useStartChoices(personal: boolean): Choice[] {
         : (KIND_NOTE[e.kind] ?? '');
     return [{ value, label: e.label, note, icon: e.icon }];
   });
-  const own = (mine.data ?? [])
-    .filter((d) => !d.shared)
-    .map((d) => ({ value: d.id, label: d.name, note: 'Your dashboard', icon: 'dashboard' }));
-  return [...fromNav, ...own];
+  return fromNav;
 }
 
 /** One radio row with an icon, as in the start page design. */
@@ -71,7 +63,7 @@ function Option({ choice, chosen }: { choice: Choice; chosen: boolean }): ReactE
 }
 
 /** Choose a start page from a list, then save it. */
-export function StartChooser({
+function StartChooser({
   value,
   choices,
   fallback,
@@ -79,18 +71,15 @@ export function StartChooser({
   saving,
   error,
   disabled,
-  compact,
 }: {
   value: string;
   choices: readonly Choice[];
-  /** The first choice: "" (first in the sidebar, or the workspace's choice). */
+  /** The first choice, stored as "": the first entry in the sidebar. */
   fallback: { label: string; note: string };
   onSave: (value: string) => void;
   saving: boolean;
   error: unknown;
   disabled?: boolean;
-  /** One drop-down instead of the list (in the profile, where it is one setting of many). */
-  compact?: boolean;
 }): ReactElement {
   const { meta } = useWorkspace();
   const [draft, setDraft] = useState<string>();
@@ -100,33 +89,12 @@ export function StartChooser({
   const label = choices.find((c) => c.value === shown)?.label;
   return (
     <div className="flex flex-col gap-4">
-      {compact === true ? (
-        <OptionSelect
-          aria-label="Open on"
-          className="max-w-md"
-          value={shown === '' ? FALLBACK : shown}
-          onValueChange={(v) => {
-            setDraft(v === FALLBACK ? '' : v);
-          }}
-          options={[
-            { value: FALLBACK, label: `${fallback.label} (${fallback.note})` },
-            ...choices.map((c) => ({ value: c.value, label: c.label })),
-          ]}
-        />
-      ) : (
-        <RadioGroup
-          aria-label="Open on"
-          value={shown}
-          onValueChange={setDraft}
-          disabled={disabled === true}
-          className="flex flex-col gap-2"
-        >
-          <Option choice={{ value: '', label: fallback.label, note: fallback.note, icon: 'home' }} chosen={shown === ''} />
-          {choices.map((c) => (
-            <Option key={c.value} choice={c} chosen={shown === c.value} />
-          ))}
-        </RadioGroup>
-      )}
+      <RadioGroup aria-label="Open on" value={shown} onValueChange={setDraft} disabled={disabled === true} className="flex flex-col gap-2">
+        <Option choice={{ value: '', label: fallback.label, note: fallback.note, icon: 'home' }} chosen={shown === ''} />
+        {choices.map((c) => (
+          <Option key={c.value} choice={c} chosen={shown === c.value} />
+        ))}
+      </RadioGroup>
       {shown !== '' && label !== undefined && startPath(shown, meta) !== undefined ? (
         <div
           role="note"
@@ -162,15 +130,15 @@ export function StartChooser({
   );
 }
 
-/** Settings > Start page: where the workspace opens for everyone who has not chosen their own. */
+/** Settings > Start page: where the workspace opens for everyone. */
 export function StartSettings(): ReactElement {
   const { settings, can } = useWorkspace();
-  const choices = useStartChoices(false);
+  const choices = useStartChoices();
   const save = useWrite<{ start: { page: string } }>('workspace.update');
   const toast = useToast();
   return (
     <div className="flex max-w-[720px] flex-col gap-5">
-      <p className="text-ink-muted">Where the workspace opens. People can choose their own in their profile; theirs wins.</p>
+      <p className="text-ink-muted">Where the workspace opens for everyone.</p>
       <StartChooser
         value={settings.start.page ?? ''}
         choices={choices}
