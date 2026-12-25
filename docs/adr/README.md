@@ -29,6 +29,7 @@
 | 0025 | [Settings in three scopes: workspace, person and module](0025-settings.md)                                           | Accepted, decided by the owner  |
 | 0026 | [Currencies: a base currency, daily rates and opt-in conversion](0026-currencies-and-rates.md)                       | Accepted, decided by the owner  |
 | 0027 | [Account security: password reset, TOTP two-factor sign-in, OpenID Connect](0027-identity-security.md)               | Accepted, pending human review  |
+| 0028 | [Rate limits shared through Postgres, on every command](0028-shared-rate-limits.md)                                  | Accepted, pending human review  |
 
 Statuses: Proposed, Accepted, Superseded by NNNN. "Pending human review" means an agent made the
 decision under the owner's standing "proceed and flag" instruction (2026-12-20); a human confirms it.

@@ -17,4 +17,8 @@ Workspace routes take a member's session token or an agent token (`ewa_…`, mad
 `agents.create` command). Every command checks access through `@ew/platform/authz`.
 
 Configuration (environment): `DATABASE_OWNER_URL`, `DATABASE_APP_URL`, `OPENFGA_URL`,
-`OPENFGA_STORE`, `OPENFGA_TOKEN`, `MODULE_REGISTRY`, `PORT`, `HOST`, `LOG_LEVEL`, `AUTH_RATE_LIMIT`. Run: `pnpm nx serve api`. Bundle: `pnpm nx build api`.
+`OPENFGA_STORE`, `OPENFGA_TOKEN`, `MODULE_REGISTRY`, `PORT`, `HOST`, `LOG_LEVEL`, `SECRETS_KEYS`,
+`FX_FETCH`, `FX_PROVIDER_URL`. Accounts (ADR 0027): `WEB_URL`, `SMTP_URL` (required in production),
+`MAIL_FROM`, `OIDC_PROVIDERS`. Limits (ADR 0028, per minute): `AUTH_RATE_LIMIT`,
+`COMMAND_READ_RATE_LIMIT` (600), `COMMAND_WRITE_RATE_LIMIT` (120), `WORKSPACE_RATE_LIMIT` (3000),
+`RATE_LIMIT_STORE` (`postgres`, shared by every instance, or `memory`). Run: `pnpm nx serve api`. Bundle: `pnpm nx build api`.

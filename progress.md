@@ -1,6 +1,6 @@
 # Progress
 
-Last updated: 2026-12-25. Branch: `build/identity` (on main).
+Last updated: 2026-12-25. Branch: `build/rate-limits` (on `build/identity`).
 Status of every package, with notes: [work-packages.json](work-packages.json).
 
 ## Latest session (2026-12-25): identity security (WP-04)
@@ -29,6 +29,19 @@ WP-04, spec [docs/specs/identity-security.md](docs/specs/identity-security.md), 
   two-factor, phone sign-in with a recovery code, phone signed out from the profile. All gates green.
 
 Needs human approval: authentication, password reset, two-factor and sign-on (ADR 0027).
+
+WP-08 finished, ADR 0028 (branch `build/rate-limits`):
+
+- `ew.rate_limits` (UNLOGGED) and `ew.rate_hit`: one atomic hit per request against a sliding
+  estimate; a refused hit is not counted, so a client that slows down gets through.
+  `PostgresRateLimits` (shared by every instance, prunes keys idle for a day) and `MemoryRateLimits`.
+- API: commands limited on REST, GraphQL and MCP per person or agent per workspace (reads and writes
+  apart) and per workspace in total; system and module work is not limited. `RateLimit-*` headers
+  on REST answers; 429 `RATE_LIMITED` with `Retry-After`. Sign-in and account limits use the same store.
+- Tests: both stores on the same cases (limit, slide, refused hits, carry-over), 40 concurrent hits
+  from two instances never exceed 25, and four API tests over two API instances sharing one database.
+
+Needs human approval: isolation (limits between workspaces and agents, ADR 0028).
 
 ## Latest session (2026-12-24, night, later): settings, currencies and report colours
 

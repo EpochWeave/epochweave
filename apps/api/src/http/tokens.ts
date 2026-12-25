@@ -2,3 +2,4 @@
 export const PLATFORM = Symbol('Platform');
 export const CONFIG = Symbol('ApiConfig');
 export const AUTH_LIMITER = Symbol('AuthRateLimiter');
+export const COMMAND_LIMITS = Symbol('CommandLimits');
