@@ -5,7 +5,7 @@ import { systemClock } from '@ew/shared/utils';
 import type { Platform } from '@ew/runtime/server';
 import { AccountController } from './account';
 import { RegistryController } from './registry';
-import { AuthController, HealthController, HookController, WorkspaceController } from './controllers';
+import { AnnouncementsController, AuthController, HealthController, HookController, WorkspaceController } from './controllers';
 import { CommandLimits, RateLimiter } from './rate-limit';
 import { AUTH_LIMITER, COMMAND_LIMITS, CONFIG, ERROR_LOG, PLATFORM } from './tokens';
 
@@ -18,7 +18,15 @@ export class AppModule {
       config.RATE_LIMIT_STORE === 'memory' ? new MemoryRateLimits(systemClock) : new PostgresRateLimits(platform.db, systemClock);
     return {
       module: AppModule,
-      controllers: [AuthController, AccountController, RegistryController, WorkspaceController, HookController, HealthController],
+      controllers: [
+        AuthController,
+        AnnouncementsController,
+        AccountController,
+        RegistryController,
+        WorkspaceController,
+        HookController,
+        HealthController,
+      ],
       providers: [
         { provide: PLATFORM, useValue: platform },
         { provide: CONFIG, useValue: config },

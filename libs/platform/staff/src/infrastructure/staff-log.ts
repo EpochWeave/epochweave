@@ -126,8 +126,10 @@ export class StaffLog {
       if (rows.length === 0) return { ok: true, entries: n };
       for (const r of rows) {
         n++;
-        if (r.prev_hash !== prev) return { ok: false, entries: n, brokenAt: Number(r.seq), problem: 'an entry before it is missing or changed' };
-        if (chainHash(prev, content(r)) !== r.hash) return { ok: false, entries: n, brokenAt: Number(r.seq), problem: 'its content was changed' };
+        if (r.prev_hash !== prev)
+          return { ok: false, entries: n, brokenAt: Number(r.seq), problem: 'an entry before it is missing or changed' };
+        if (chainHash(prev, content(r)) !== r.hash)
+          return { ok: false, entries: n, brokenAt: Number(r.seq), problem: 'its content was changed' };
         prev = r.hash;
         after = Number(r.seq);
       }

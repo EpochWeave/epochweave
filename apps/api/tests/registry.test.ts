@@ -130,7 +130,8 @@ describe('the registry over HTTP', () => {
 
     // Inviting publishers and review are not on the customer API.
     expect((await call('POST', '/v1/registry/publishers', { name: 'Acme', ownerEmail: 'dev@acme.test' }, dev.token)).status).toBe(404);
-    const id = (await platform.console.invitePublisher(staff, { name: 'Acme', ownerEmail: 'dev@acme.test', reason: 'Asked to publish' })).id;
+    const id = (await platform.console.invitePublisher(staff, { name: 'Acme', ownerEmail: 'dev@acme.test', reason: 'Asked to publish' }))
+      .id;
     const key = generateSigningKey();
     expect((await call('POST', `/v1/registry/publishers/${id}/keys`, { publicKey: key.publicKey }, dev.token)).json).toEqual({
       keyId: key.keyId,

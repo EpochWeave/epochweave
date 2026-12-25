@@ -36,6 +36,8 @@ const schema = z.object({
   HEALTH_HOST: z.string().default('0.0.0.0'),
   /** Bearer secret for /metrics (Prometheus). Unset: no metrics endpoint. */
   METRICS_TOKEN: z.string().min(24).optional(),
+  /** How often workspaces past their deletion date are deleted. */
+  PURGE_EVERY_MS: z.coerce.number().int().min(60_000).max(86_400_000).default(3_600_000),
   /** How often the outbox backlog is measured for metrics. */
   BACKLOG_EVERY_MS: z.coerce.number().int().min(1000).max(3_600_000).default(15_000),
   FX_CHECK_EVERY_MS: z.coerce.number().int().min(60_000).max(86_400_000).default(3_600_000),

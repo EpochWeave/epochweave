@@ -62,11 +62,16 @@ import { AiGateway, AiStore, type DirectModel } from '@ew/platform/ai-gateway';
 import { WorkflowEngine, WorkflowTriggers } from '@ew/runtime/workflows';
 import { StaffService, SupportGrants } from '@ew/platform/staff';
 import { OperatorConsole } from './console/console';
-import { supportCommands } from '@ew/platform/commands';
+import { lifecycleCommands, supportCommands } from '@ew/platform/commands';
 import { ModuleRegistry } from './registry/registry';
 import { CodeRunner, PluginHost } from '@ew/runtime/wasm-host';
 import { ExtensionRunner, extensionsOf, type ExtensionDeps, type InstalledExtension } from './extensions';
 import { httpCall, workflowsPort } from './composition/adapters';
+import { ConsoleAccounts } from './console/accounts';
+import { PlatformOperations } from './console/platform-ops';
+import { Announcements } from './operations/announcements';
+import { WorkspaceLifecycle } from './operations/lifecycle';
+import { PlatformSwitches } from './operations/switches';
 import { ALL_MIGRATIONS } from './composition/migrations';
 import { moduleSources } from './composition/module-sources';
 import { suspensionCheck } from './composition/suspension';
@@ -105,6 +110,16 @@ export interface Platform {
   readonly staff: StaffService;
   /** The operator console's services (ADR 0031). */
   readonly console: OperatorConsole;
+  /** Customer accounts in the console: find, end sessions, reset two-factor, lock (ADR 0034). */
+  readonly accounts: ConsoleAccounts;
+  /** Switches, announcements and health in the console (ADR 0034). */
+  readonly operations: PlatformOperations;
+  /** Features staff can turn off for the platform or one workspace (ADR 0034). */
+  readonly switches: PlatformSwitches;
+  /** Notices for every signed-in customer (ADR 0034). */
+  readonly announcements: Announcements;
+  /** Workspace deletion with a waiting period, and full exports (ADR 0034). */
+  readonly lifecycle: WorkspaceLifecycle;
   /**
    * Why the workspace is suspended, or null. Cached for ten seconds per workspace, so a suspension
    * reaches every process within that time (at once in the process that made it).
@@ -147,6 +162,8 @@ export interface PlatformParams {
     readonly redirectBase: string;
     readonly fetch?: ConstructorParameters<typeof OidcSignOn>[4];
   };
+  /** Where the customer web app is served, for links in account emails sent by staff. */
+  readonly webUrl?: string;
   /** Account mail; without it messages are only logged. */
   readonly mailer?: Mailer;
   /** Development and tests only: let connections reach private addresses and plain http. */
@@ -197,6 +214,9 @@ export async function createPlatform(params: PlatformParams): Promise<Platform> 
   const settings = new WorkspaceSettingsStore(db);
   const staff = new StaffService(db.owner, params.secrets, clock);
   const grants = new SupportGrants(db.owner, staff, clock);
+  const switches = new PlatformSwitches(db);
+  const announcements = new Announcements(db);
+  const mailer = params.mailer ?? logMailer(() => undefined);
   const suspension = suspensionCheck(db);
   const workspaceSuspended = suspension.suspended;
   const preferences = new UserPreferencesStore(db);
@@ -725,10 +745,28 @@ export async function createPlatform(params: PlatformParams): Promise<Platform> 
     },
   };
 
+  const lifecycle = new WorkspaceLifecycle({
+    db,
+    clock,
+    mailer,
+    identity,
+    staff,
+    execute,
+    models: async (tenantId) => (await workspace(tenantId)).models,
+    metadata: (tenantId) => store.load(tenantId),
+  });
   const registry = new CommandRegistry().register(
     ...recordCommands({ repo, models: async (tenantId) => (await workspace(tenantId)).models, rules: rulesPort }),
     ...metadataCommands({ pipeline }),
     ...moduleCommands({ catalog: { available: () => source.available(), listings: () => marketplace.listings() } }),
+    ...lifecycleCommands({
+      lifecycle: {
+        deletion: (tenantId) => lifecycle.deletion(tenantId),
+        requestDeletion: (tenantId, userId, confirmName) => lifecycle.requestDeletion(tenantId, userId, confirmName),
+        cancelDeletion: (tenantId) => lifecycle.cancelDeletion(tenantId),
+        isOwner: async (tenantId, userId) => (await identity.roleIn(tenantId, userId).catch(() => null)) === OWNER_ROLE,
+      },
+    }),
     ...supportCommands({
       support: {
         list: (tenantId) => db.withTenant(tenantId, (c) => grants.list(c)),
@@ -844,7 +882,7 @@ export async function createPlatform(params: PlatformParams): Promise<Platform> 
       },
     }),
   );
-  const bus = new CommandBus(registry);
+  const bus = new CommandBus(registry, undefined, (ctx, name) => switches.gateCommand(ctx.tenantId, name));
   late.bus = bus;
   return {
     db,
@@ -870,12 +908,25 @@ export async function createPlatform(params: PlatformParams): Promise<Platform> 
         suspension.forget(tenantId);
       },
     }),
+    accounts: new ConsoleAccounts({
+      db,
+      clock,
+      staff,
+      identity,
+      hooks: access.identityHooks(),
+      mailer,
+      webUrl: params.webUrl ?? 'http://localhost:5173',
+    }),
+    operations: new PlatformOperations({ db, clock, staff, switches, announcements }),
+    switches,
+    announcements,
+    lifecycle,
     workspaceSuspended,
     oidc:
       params.oidc && params.oidc.providers.length > 0
         ? new OidcSignOn(db, clock, params.oidc.providers, params.oidc.redirectBase, params.oidc.fetch)
         : null,
-    mailer: params.mailer ?? logMailer(() => undefined),
+    mailer,
     bus,
     registry,
     ai,

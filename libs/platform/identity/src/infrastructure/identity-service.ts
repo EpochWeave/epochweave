@@ -217,12 +217,17 @@ export class IdentityService {
       throw fail;
     }
     if (row.sign_in_locked_until !== null && new Date(row.sign_in_locked_until) > this.clock.now())
-      throw new DomainError('RATE_LIMITED', `Too many wrong passwords; try again in ${String(SIGN_IN_LOCK_MINUTES)} minutes or reset your password`);
+      throw new DomainError(
+        'RATE_LIMITED',
+        `Too many wrong passwords; try again in ${String(SIGN_IN_LOCK_MINUTES)} minutes or reset your password`,
+      );
     if (!(await verify(row.password_hash, password))) {
       await this.noteFailedSignIn(row.id);
       throw fail;
     }
-    await this.global((c) => c.query('UPDATE ew.users SET failed_sign_ins = 0, sign_in_locked_until = NULL WHERE id = $1 AND failed_sign_ins > 0', [row.id]));
+    await this.global((c) =>
+      c.query('UPDATE ew.users SET failed_sign_ins = 0, sign_in_locked_until = NULL WHERE id = $1 AND failed_sign_ins > 0', [row.id]),
+    );
     const user: User = { id: row.id, email: row.email, displayName: row.display_name };
     return this.global(async (c) => {
       const mfa = (await c.query<{ enabled_at: Date | null }>('SELECT enabled_at FROM ew.user_mfa WHERE user_id = $1', [user.id])).rows[0];
@@ -672,7 +677,10 @@ export class IdentityService {
         this.clock.now().toISOString(),
       ]);
       if ((used.rowCount ?? 0) === 0) throw fail;
-      await c.query('UPDATE ew.users SET password_hash = $2, failed_sign_ins = 0, sign_in_locked_until = NULL WHERE id = $1', [row.user_id, passwordHash]);
+      await c.query('UPDATE ew.users SET password_hash = $2, failed_sign_ins = 0, sign_in_locked_until = NULL WHERE id = $1', [
+        row.user_id,
+        passwordHash,
+      ]);
       await this.endSessions(c, row.user_id);
     });
   }
@@ -801,13 +809,16 @@ export class IdentityService {
    * verified email (linking that account), else a new account without a password. Two-factor is
    * the provider's job here.
    */
-  async signInExternal(input: {
-    provider: string;
-    subject: string;
-    email: string | undefined;
-    emailVerified: boolean;
-    name: string | undefined;
-  }): Promise<{ session: Session; token: string; created: boolean }> {
+  async signInExternal(
+    input: {
+      provider: string;
+      subject: string;
+      email: string | undefined;
+      emailVerified: boolean;
+      name: string | undefined;
+    },
+    options: { allowNewAccounts?: boolean } = {},
+  ): Promise<{ session: Session; token: string; created: boolean }> {
     return this.global(async (c) => {
       const linked = (
         await c.query<{ id: string; email: string; display_name: string; disabled_at: Date | null }>(
@@ -834,6 +845,8 @@ export class IdentityService {
         if (existing.disabled_at !== null) throw new DomainError('UNAUTHENTICATED', 'This account is turned off');
         user = { id: existing.id, email: existing.email, displayName: existing.display_name };
       } else {
+        if (options.allowNewAccounts === false)
+          throw new DomainError('FEATURE_OFF', 'Sign-up is closed for now; only existing accounts can sign in');
         const displayName = (input.name?.trim() || email.split('@')[0] || email).slice(0, 120);
         user = { id: uuidv7(), email, displayName };
         await c.query('INSERT INTO ew.users (id, email, display_name, password_hash) VALUES ($1, $2, $3, NULL)', [

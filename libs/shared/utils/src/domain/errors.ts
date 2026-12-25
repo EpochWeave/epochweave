@@ -21,6 +21,7 @@ export const ERROR_CODES = {
   NOT_CONFIGURED: 503,
   /** The workspace was suspended by EpochWeave staff (ADR 0031). */
   WORKSPACE_SUSPENDED: 423,
+  FEATURE_OFF: 403,
   INTERNAL: 500,
 } as const;
 

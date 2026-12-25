@@ -77,7 +77,11 @@ export class ChangePipeline {
   private async refuseWithdrawn(key: string, version: string, issues: Issue[]): Promise<void> {
     const reason = await this.deps.modules.withdrawn?.(key, version);
     if (reason !== undefined)
-      issues.push({ severity: 'error', code: 'INVALID_CHANGE', message: `${key} ${version} was withdrawn from the marketplace: ${reason}` });
+      issues.push({
+        severity: 'error',
+        code: 'INVALID_CHANGE',
+        message: `${key} ${version} was withdrawn from the marketplace: ${reason}`,
+      });
   }
 
   /** Check a change set without storing anything. */

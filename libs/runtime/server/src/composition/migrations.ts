@@ -8,6 +8,8 @@ import { STAFF_MIGRATIONS } from '@ew/platform/staff';
 import { PLATFORM_MIGRATIONS } from '@ew/platform/tenancy';
 import { WORKFLOW_MIGRATIONS } from '@ew/runtime/workflows';
 import { CONSOLE_MIGRATIONS } from '../console/console';
+import { ANNOUNCEMENT_MIGRATIONS } from '../operations/announcements';
+import { SWITCH_MIGRATIONS } from '../operations/switches';
 import { REGISTRY_MIGRATIONS } from '../registry/migrations';
 
 /** Every migration the platform owns, in the order they must apply (later lists reference earlier tables). */
@@ -23,4 +25,6 @@ export const ALL_MIGRATIONS = [
   ...STAFF_MIGRATIONS,
   ...REGISTRY_MIGRATIONS,
   ...CONSOLE_MIGRATIONS,
+  ...SWITCH_MIGRATIONS,
+  ...ANNOUNCEMENT_MIGRATIONS,
 ];

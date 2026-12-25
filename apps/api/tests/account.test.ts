@@ -237,7 +237,11 @@ describe('web sessions and response headers (ADR 0032)', () => {
     });
     expect(foreign.statusCode).toBe(403);
 
-    const out = await inject({ method: 'POST', url: '/v1/auth/sign-out', headers: { cookie, 'x-ew-session': 'cookie', origin: 'http://web.test' } });
+    const out = await inject({
+      method: 'POST',
+      url: '/v1/auth/sign-out',
+      headers: { cookie, 'x-ew-session': 'cookie', origin: 'http://web.test' },
+    });
     expect(out.statusCode).toBe(204);
     expect(String(out.headers['set-cookie'])).toContain('Max-Age=0');
     expect((await inject({ method: 'GET', url: '/v1/auth/me', headers: { cookie, 'x-ew-session': 'cookie' } })).statusCode).toBe(401);
@@ -276,5 +280,42 @@ describe('web sessions and response headers (ADR 0032)', () => {
     } finally {
       await metered.close();
     }
+  });
+});
+
+describe('platform switches, announcements and exports over the API (ADR 0034)', () => {
+  it('closes sign-up while staff have it off, and serves notices to signed-in people', async () => {
+    await platform.staff.tx((c) => platform.switches.set(c, 'signups', false, null, new Date()));
+    const closed = await call('POST', '/v1/auth/sign-up', {
+      email: 'late@api.test',
+      password: PASS,
+      displayName: 'Late',
+      workspaceName: 'Late',
+    });
+    expect(closed).toMatchObject({ status: 403, json: { code: 'FEATURE_OFF' } });
+    await platform.staff.tx((c) => platform.switches.set(c, 'signups', true, null, new Date()));
+    const token = await signUp('notices@api.test');
+    expect(await call('GET', '/v1/announcements', undefined, token)).toEqual({ status: 200, json: { announcements: [] } });
+    expect((await call('GET', '/v1/announcements')).status).toBe(401);
+  });
+
+  it('exports the workspace as a JSON file to its owner only', async () => {
+    const token = await signUp('export@api.test');
+    const me = (await call('GET', '/v1/auth/me', undefined, token)).json as { workspaces: { tenantId: string }[] };
+    const ws = me.workspaces[0]?.tenantId ?? '';
+    const res = await app
+      .getHttpAdapter()
+      .getInstance()
+      .inject({ method: 'GET', url: `/v1/workspaces/${ws}/export`, headers: { authorization: `Bearer ${token}` } });
+    expect(res.statusCode).toBe(200);
+    expect(res.headers['content-disposition']).toMatch(/^attachment; filename="epochweave-export-\d{4}-\d{2}-\d{2}\.json"$/);
+    const doc = JSON.parse(res.body) as { format: string; workspace: { id: string }; records: Record<string, unknown> };
+    expect(doc).toMatchObject({ format: 'epochweave.export/1', workspace: { id: ws }, records: {} });
+    const other = await signUp('stranger@api.test');
+    const refused = await app
+      .getHttpAdapter()
+      .getInstance()
+      .inject({ method: 'GET', url: `/v1/workspaces/${ws}/export`, headers: { authorization: `Bearer ${other}` } });
+    expect(refused.statusCode).toBe(403);
   });
 });

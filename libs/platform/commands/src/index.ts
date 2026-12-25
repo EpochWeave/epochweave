@@ -60,3 +60,5 @@ export { sandboxCommands } from './application/sandbox-commands';
 export type { SandboxPort, SandboxSummary } from './application/sandbox-commands';
 export { supportCommands } from './application/support-commands';
 export type { SupportPort, SupportRequestInfo, SupportActivity } from './application/support-commands';
+export { lifecycleCommands } from './application/lifecycle-commands';
+export type { LifecyclePort, DeletionInfo } from './application/lifecycle-commands';

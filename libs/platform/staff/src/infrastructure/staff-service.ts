@@ -93,7 +93,8 @@ export class StaffService {
   }
 
   private sealer(): Sealer {
-    if (!this.secrets) throw new DomainError('NOT_CONFIGURED', 'Staff two-factor needs the platform’s secret keys (SECRETS_KEYS) to be set');
+    if (!this.secrets)
+      throw new DomainError('NOT_CONFIGURED', 'Staff two-factor needs the platform’s secret keys (SECRETS_KEYS) to be set');
     return this.secrets;
   }
 
@@ -164,12 +165,22 @@ export class StaffService {
       ).rows[0];
       if (!r) throw new Error('insert returned nothing');
       const inviteToken = await this.newInvite(c, id);
-      await this.record(c, { staffId: null, action: 'staff.createFirstOwner', targetType: 'staff', targetId: id, reason: 'Server setup', detail: { email } });
+      await this.record(c, {
+        staffId: null,
+        action: 'staff.createFirstOwner',
+        targetType: 'staff',
+        targetId: id,
+        reason: 'Server setup',
+        detail: { email },
+      });
       return { staff: toMember(r), inviteToken };
     });
   }
 
-  async invite(actor: StaffActor, input: { email: string; name: string; roles: readonly string[]; reason: string }): Promise<{ staff: StaffMember; inviteToken: string }> {
+  async invite(
+    actor: StaffActor,
+    input: { email: string; name: string; roles: readonly string[]; reason: string },
+  ): Promise<{ staff: StaffMember; inviteToken: string }> {
     requireCapability(actor.staff.roles, 'staff.manage');
     const email = normalizeEmail(input.email);
     const roles = parseRoles(input.roles);
@@ -188,12 +199,21 @@ export class StaffService {
           ])
         ).rows[0];
       } catch (e) {
-        if ((e as { code?: string }).code === '23505') throw new DomainError('CONFLICT', 'Someone on the staff already has this email', { field: 'email' });
+        if ((e as { code?: string }).code === '23505')
+          throw new DomainError('CONFLICT', 'Someone on the staff already has this email', { field: 'email' });
         throw e;
       }
       if (!r) throw new Error('insert returned nothing');
       const inviteToken = await this.newInvite(c, id);
-      await this.record(c, { staffId: actor.staff.id, action: 'staff.invite', targetType: 'staff', targetId: id, reason, detail: { email, roles }, ip: actor.ip ?? null });
+      await this.record(c, {
+        staffId: actor.staff.id,
+        action: 'staff.invite',
+        targetType: 'staff',
+        targetId: id,
+        reason,
+        detail: { email, roles },
+        ip: actor.ip ?? null,
+      });
       return { staff: toMember(r), inviteToken };
     });
   }
@@ -205,11 +225,11 @@ export class StaffService {
 
   /** Owners keep at least one other active owner before they can be demoted or suspended. */
   private async keepAnOwner(c: PoolClient, target: StaffRow, nextRoles: readonly string[], nextStatus: string): Promise<void> {
-    const losesOwner = target.roles.includes('owner') && target.status === 'active' && (!nextRoles.includes('owner') || nextStatus !== 'active');
+    const losesOwner =
+      target.roles.includes('owner') && target.status === 'active' && (!nextRoles.includes('owner') || nextStatus !== 'active');
     if (!losesOwner) return;
-    const others = (
-      await c.query("SELECT 1 FROM ew.staff WHERE id <> $1 AND 'owner' = ANY(roles) AND status = 'active'", [target.id])
-    ).rowCount ?? 0;
+    const others =
+      (await c.query("SELECT 1 FROM ew.staff WHERE id <> $1 AND 'owner' = ANY(roles) AND status = 'active'", [target.id])).rowCount ?? 0;
     if (others === 0) throw new DomainError('CONFLICT', 'The console needs at least one active owner');
   }
 
@@ -223,7 +243,15 @@ export class StaffService {
       await this.keepAnOwner(c, t, roles, t.status);
       const r = (await c.query<StaffRow>('UPDATE ew.staff SET roles = $2 WHERE id = $1 RETURNING *', [staffId, roles])).rows[0];
       if (!r) throw new Error('update returned nothing');
-      await this.record(c, { staffId: actor.staff.id, action: 'staff.setRoles', targetType: 'staff', targetId: staffId, reason, detail: { from: t.roles, to: roles }, ip: actor.ip ?? null });
+      await this.record(c, {
+        staffId: actor.staff.id,
+        action: 'staff.setRoles',
+        targetType: 'staff',
+        targetId: staffId,
+        reason,
+        detail: { from: t.roles, to: roles },
+        ip: actor.ip ?? null,
+      });
       return toMember(r);
     });
   }
@@ -238,7 +266,14 @@ export class StaffService {
       const r = (await c.query<StaffRow>("UPDATE ew.staff SET status = 'suspended' WHERE id = $1 RETURNING *", [staffId])).rows[0];
       if (!r) throw new Error('update returned nothing');
       await this.endSessions(c, staffId);
-      await this.record(c, { staffId: actor.staff.id, action: 'staff.suspend', targetType: 'staff', targetId: staffId, reason, ip: actor.ip ?? null });
+      await this.record(c, {
+        staffId: actor.staff.id,
+        action: 'staff.suspend',
+        targetType: 'staff',
+        targetId: staffId,
+        reason,
+        ip: actor.ip ?? null,
+      });
       return toMember(r);
     });
   }
@@ -253,7 +288,12 @@ export class StaffService {
     return this.resetAccess(actor, staffId, reasonInput, 'staff.resetTwoFactor');
   }
 
-  private async resetAccess(actor: StaffActor, staffId: string, reasonInput: string, action: string): Promise<{ staff: StaffMember; inviteToken: string }> {
+  private async resetAccess(
+    actor: StaffActor,
+    staffId: string,
+    reasonInput: string,
+    action: string,
+  ): Promise<{ staff: StaffMember; inviteToken: string }> {
     requireCapability(actor.staff.roles, 'staff.manage');
     const reason = checkReason(reasonInput);
     if (staffId === actor.staff.id) throw new DomainError('FORBIDDEN', 'Ask another owner to do this for you');
@@ -306,14 +346,19 @@ export class StaffService {
   }
 
   /** Set the password and confirm the authenticator with a code; the person is signed in. */
-  async acceptInvite(token: string, input: { password: string; code: string }, meta: { ip?: string; userAgent?: string } = {}): Promise<{ token: string; session: StaffSession }> {
+  async acceptInvite(
+    token: string,
+    input: { password: string; code: string },
+    meta: { ip?: string; userAgent?: string } = {},
+  ): Promise<{ token: string; session: StaffSession }> {
     const box = this.sealer();
     const prepared = await this.tx(async (c) => {
       const s = await this.openInvite(c, token);
       checkPassword(input.password, s.email);
       if (!s.totp_sealed) throw new DomainError('CONFLICT', 'Open the link again to get your authenticator key');
       const step = verifyTotp(box.open(s.totp_sealed, `staff/${s.id}/totp`), input.code, this.now());
-      if (step === undefined) throw new DomainError('VALIDATION_FAILED', 'That code is not right; check the time on your phone and try again', { field: 'code' });
+      if (step === undefined)
+        throw new DomainError('VALIDATION_FAILED', 'That code is not right; check the time on your phone and try again', { field: 'code' });
       return { id: s.id, step };
     });
     const passwordHash = await hash(input.password, ARGON);
@@ -325,7 +370,14 @@ export class StaffService {
          WHERE id = $1`,
         [s.id, passwordHash, this.now().toISOString(), prepared.step],
       );
-      await this.record(c, { staffId: s.id, action: 'staff.acceptInvite', targetType: 'staff', targetId: s.id, reason: 'Set a password and two-factor', ip: meta.ip ?? null });
+      await this.record(c, {
+        staffId: s.id,
+        action: 'staff.acceptInvite',
+        targetType: 'staff',
+        targetId: s.id,
+        reason: 'Set a password and two-factor',
+        ip: meta.ip ?? null,
+      });
       return this.startSession(c, s.id, meta);
     });
   }
@@ -374,7 +426,11 @@ export class StaffService {
   }
 
   /** Step two: the authenticator code. */
-  async verifySignIn(challenge: string, code: string, meta: { ip?: string; userAgent?: string } = {}): Promise<{ token: string; session: StaffSession }> {
+  async verifySignIn(
+    challenge: string,
+    code: string,
+    meta: { ip?: string; userAgent?: string } = {},
+  ): Promise<{ token: string; session: StaffSession }> {
     const box = this.sealer();
     const outcome = await this.tx(async (c) => {
       const ch = (
@@ -393,12 +449,18 @@ export class StaffService {
         return { ok: false as const, staffId: s.id };
       }
       await c.query('UPDATE ew.staff_challenges SET used_at = $2 WHERE token_hash = $1', [sha256(challenge), this.now().toISOString()]);
-      await c.query('UPDATE ew.staff SET totp_last_step = $2, failed_attempts = 0, locked_until = NULL, last_sign_in_at = $3 WHERE id = $1', [
-        s.id,
-        step,
-        this.now().toISOString(),
-      ]);
-      await this.record(c, { staffId: s.id, action: 'staff.signIn', targetType: 'staff', targetId: s.id, reason: 'Signed in', ip: meta.ip ?? null });
+      await c.query(
+        'UPDATE ew.staff SET totp_last_step = $2, failed_attempts = 0, locked_until = NULL, last_sign_in_at = $3 WHERE id = $1',
+        [s.id, step, this.now().toISOString()],
+      );
+      await this.record(c, {
+        staffId: s.id,
+        action: 'staff.signIn',
+        targetType: 'staff',
+        targetId: s.id,
+        reason: 'Signed in',
+        ip: meta.ip ?? null,
+      });
       return { ok: true as const, session: await this.startSession(c, s.id, meta) };
     });
     if (!outcome.ok) {
@@ -408,7 +470,11 @@ export class StaffService {
     return outcome.session;
   }
 
-  private async startSession(c: PoolClient, staffId: string, meta: { ip?: string; userAgent?: string }): Promise<{ token: string; session: StaffSession }> {
+  private async startSession(
+    c: PoolClient,
+    staffId: string,
+    meta: { ip?: string; userAgent?: string },
+  ): Promise<{ token: string; session: StaffSession }> {
     const token = STAFF_TOKEN_PREFIX + randomToken();
     const now = this.now();
     const id = uuidv7();
@@ -442,11 +508,17 @@ export class StaffService {
   }
 
   async signOut(token: string): Promise<void> {
-    await this.owner.query('UPDATE ew.staff_sessions SET ended_at = $2 WHERE token_hash = $1 AND ended_at IS NULL', [sha256(token), this.now().toISOString()]);
+    await this.owner.query('UPDATE ew.staff_sessions SET ended_at = $2 WHERE token_hash = $1 AND ended_at IS NULL', [
+      sha256(token),
+      this.now().toISOString(),
+    ]);
   }
 
   private async endSessions(c: PoolClient, staffId: string): Promise<void> {
-    await c.query('UPDATE ew.staff_sessions SET ended_at = $2 WHERE staff_id = $1 AND ended_at IS NULL', [staffId, this.now().toISOString()]);
+    await c.query('UPDATE ew.staff_sessions SET ended_at = $2 WHERE staff_id = $1 AND ended_at IS NULL', [
+      staffId,
+      this.now().toISOString(),
+    ]);
   }
 
   /**

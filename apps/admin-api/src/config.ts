@@ -23,6 +23,11 @@ const schema = z.object({
   ADMIN_ALLOWED_IPS: z.string().optional(),
   /** Session cookies need https; "false" only for local http development. */
   COOKIE_SECURE: z.enum(['true', 'false']).default('true'),
+  /** Where the customer web app is served: password reset links staff send point here. */
+  CUSTOMER_WEB_URL: z.url().default('http://localhost:5173'),
+  /** Mail for customers (reset links, ownership and deletion notices). Unset: logged; refused in production. */
+  SMTP_URL: z.url().optional(),
+  MAIL_FROM: z.string().min(3).max(320).default('EpochWeave <no-reply@localhost>'),
   /** Sign-in attempts per minute per address. */
   SIGN_IN_RATE_LIMIT: z.coerce.number().int().min(1).max(1000).default(10),
 });
@@ -35,6 +40,10 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
   if (r.data.NODE_ENV === 'production' && r.data.COOKIE_SECURE !== 'true') throw new Error('COOKIE_SECURE must be true in production');
   if (r.data.NODE_ENV === 'production' && !r.data.ADMIN_WEB_URL.startsWith('https://'))
     throw new Error('ADMIN_WEB_URL must be https in production');
+  if (r.data.NODE_ENV === 'production' && r.data.SMTP_URL === undefined)
+    throw new Error('SMTP_URL is needed in production: staff send customers reset links and notices by email');
+  if (r.data.NODE_ENV === 'production' && !r.data.CUSTOMER_WEB_URL.startsWith('https://'))
+    throw new Error('CUSTOMER_WEB_URL must be https in production');
   return r.data;
 }
 

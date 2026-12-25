@@ -120,4 +120,15 @@ REVOKE ALL ON FUNCTION ew.staff_log_for_workspace(integer) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION ew.staff_log_for_workspace(integer) TO ew_app;
 `,
   },
+  {
+    id: '0002_staff_log_error_code',
+    sql: `
+-- The same refusal as the record history's, so deleting a workspace keeps these rows as evidence
+-- (ADR 0034) instead of failing.
+CREATE OR REPLACE FUNCTION ew.staff_log_append_only() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  RAISE EXCEPTION 'the staff action log is append-only' USING ERRCODE = 'insufficient_privilege';
+END $$;
+`,
+  },
 ];

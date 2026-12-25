@@ -50,6 +50,8 @@ export interface ClientSummary {
   /** The workspace this one is a sandbox of. */
   readonly sandboxOf: string | null;
   readonly suspended: { readonly at: string; readonly reason: string } | null;
+  /** The owners asked to delete the workspace; it is deleted on this day unless they cancel (ADR 0034). */
+  readonly closing: { readonly requestedAt: string; readonly dueAt: string } | null;
 }
 
 export interface ClientNote {
@@ -92,6 +94,8 @@ interface ClientRow {
   failed_runs: string;
   open_access: string;
   sandbox_of: string | null;
+  deletion_requested_at: Date | null;
+  deletion_due_at: Date | null;
 }
 
 const toClient = (r: ClientRow): ClientSummary => ({
@@ -111,10 +115,14 @@ const toClient = (r: ClientRow): ClientSummary => ({
   openAccess: Number(r.open_access),
   sandboxOf: r.sandbox_of,
   suspended: r.suspended_at ? { at: new Date(r.suspended_at).toISOString(), reason: r.suspended_reason ?? '' } : null,
+  closing:
+    r.deletion_due_at && r.deletion_requested_at
+      ? { requestedAt: new Date(r.deletion_requested_at).toISOString(), dueAt: new Date(r.deletion_due_at).toISOString() }
+      : null,
 });
 
 const CLIENT_SQL = `
-SELECT t.id, t.name, t.created_at, t.suspended_at, t.suspended_reason, t.time_zone,
+SELECT t.id, t.name, t.created_at, t.suspended_at, t.suspended_reason, t.time_zone, t.deletion_requested_at, t.deletion_due_at,
   t.settings->'locale'->>'baseCurrency' AS currency,
   (SELECT u.email FROM ew.memberships m JOIN ew.users u ON u.id = m.user_id
      WHERE m.tenant_id = t.id AND m.role = 'owner' ORDER BY m.created_at LIMIT 1) AS owner_email,
@@ -182,13 +190,16 @@ export class OperatorConsole {
       list.length === 0
         ? new Map<string, string>()
         : new Map((await this.deps.db.owner.query<{ id: string; name: string }>(sql, [list])).rows.map((r) => [r.id, r.name]));
-    const [ws, staff, pubs] = await Promise.all([
+    const [ws, staff, pubs, accounts, notices] = await Promise.all([
       lookup('SELECT id::text, name FROM ew.tenants WHERE id = ANY($1::uuid[])', ids('workspace')),
       lookup('SELECT id::text, name FROM ew.staff WHERE id = ANY($1::uuid[])', ids('staff')),
       lookup('SELECT id::text, name FROM ew.registry_publishers WHERE id = ANY($1::uuid[])', ids('publisher')),
+      lookup('SELECT id::text, display_name AS name FROM ew.users WHERE id = ANY($1::uuid[])', ids('account')),
+      lookup('SELECT id::text, title AS name FROM ew.announcements WHERE id = ANY($1::uuid[])', ids('announcement')),
     ]);
-    const by: Record<string, Map<string, string>> = { workspace: ws, staff, publisher: pubs };
-    return entries.map((e) => ({ ...e, targetName: by[e.targetType]?.get(e.targetId) ?? (e.targetType === 'module' ? e.targetId : null) }));
+    const by: Record<string, Map<string, string>> = { workspace: ws, staff, publisher: pubs, account: accounts, announcement: notices };
+    const plain = (e: LogEntry) => (e.targetType === 'module' || e.targetType === 'switch' ? e.targetId : null);
+    return entries.map((e) => ({ ...e, targetName: by[e.targetType]?.get(e.targetId) ?? plain(e) }));
   }
 
   // --- Clients ---------------------------------------------------------------------------------
@@ -200,8 +211,8 @@ export class OperatorConsole {
     const rows = (
       await this.deps.db.owner.query<ClientRow>(
         `${CLIENT_SQL}
-         WHERE $3 = '' OR t.name ILIKE '%' || $3 || '%' OR t.id::text = $3
-            OR EXISTS (SELECT 1 FROM ew.memberships m JOIN ew.users u ON u.id = m.user_id WHERE m.tenant_id = t.id AND u.email ILIKE '%' || $3 || '%')
+         WHERE t.purged_at IS NULL AND ($3 = '' OR t.name ILIKE '%' || $3 || '%' OR t.id::text = $3
+            OR EXISTS (SELECT 1 FROM ew.memberships m JOIN ew.users u ON u.id = m.user_id WHERE m.tenant_id = t.id AND u.email ILIKE '%' || $3 || '%'))
          ORDER BY t.created_at DESC LIMIT 200`,
         [new Date(now.getTime() - 7 * 86_400_000).toISOString(), now.toISOString(), q.slice(0, 120)],
       )
@@ -213,7 +224,7 @@ export class OperatorConsole {
     if (!isUuid(tenantId)) throw new DomainError('NOT_FOUND', 'No such workspace');
     const now = this.now();
     const r = (
-      await this.deps.db.owner.query<ClientRow>(`${CLIENT_SQL} WHERE t.id = $3`, [
+      await this.deps.db.owner.query<ClientRow>(`${CLIENT_SQL} WHERE t.id = $3 AND t.purged_at IS NULL`, [
         new Date(now.getTime() - 7 * 86_400_000).toISOString(),
         now.toISOString(),
         tenantId,

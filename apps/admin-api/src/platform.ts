@@ -1,11 +1,13 @@
 import { fileURLToPath } from 'node:url';
 import { SecretBox } from '@ew/platform/secrets';
-import { createPlatform, type Platform } from '@ew/runtime/server';
+import { createPlatform, type Mailer, type Platform } from '@ew/runtime/server';
 import type { AdminConfig } from './config';
 
 /** The same platform the API and worker run, with the registry's signing key (approvals happen here). */
-export function adminPlatform(config: AdminConfig): Promise<Platform> {
+export function adminPlatform(config: AdminConfig, mailer?: Mailer): Promise<Platform> {
   return createPlatform({
+    webUrl: config.CUSTOMER_WEB_URL,
+    ...(mailer ? { mailer } : {}),
     ownerUrl: config.DATABASE_OWNER_URL,
     appUrl: config.DATABASE_APP_URL,
     secrets: SecretBox.fromEnv(config.SECRETS_KEYS),
