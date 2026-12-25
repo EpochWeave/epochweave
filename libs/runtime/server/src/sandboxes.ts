@@ -33,7 +33,7 @@ export class Sandboxes implements SandboxPort {
       readonly store: MetadataStore;
       readonly modules: ModuleLayers;
       /** Waits until permission changes (the new owner) are readable. */
-      readonly settle: () => Promise<void>;
+      readonly settle: () => Promise<unknown>;
     },
   ) {}
 
