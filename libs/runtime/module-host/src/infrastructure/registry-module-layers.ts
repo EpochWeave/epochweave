@@ -4,10 +4,17 @@ import { planInstall } from '../domain/install-plan';
 import { validateModule } from '../domain/validate-module';
 import type { ModuleSource } from '../application/module-source';
 
-/** The change pipeline's view of the module registry: plans, validated layers, dependents. */
-export function registryModuleLayers(source: ModuleSource): ModuleLayers {
+/**
+ * The change pipeline's view of the module registry: plans, validated layers, dependents, and which
+ * versions were withdrawn from the marketplace (refused for new installs and upgrades).
+ */
+export function registryModuleLayers(
+  source: ModuleSource,
+  withdrawn?: (key: string, version: string) => Promise<string | undefined>,
+): ModuleLayers {
   const cache = new Map<string, Layer>();
   return {
+    ...(withdrawn !== undefined ? { withdrawn } : {}),
     async plan(requested): Promise<PlannedModule[]> {
       return planInstall(requested, await source.available()).modules.map((m) => ({ key: m.key, version: m.version }));
     },

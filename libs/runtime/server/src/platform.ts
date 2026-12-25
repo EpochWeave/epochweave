@@ -63,7 +63,16 @@ import { CONNECTIONS_MIGRATIONS, Connections, type HttpCall } from '@ew/platform
 import { settingReader, RecordRules, ScenarioRunner, dayIn, sameValue, sequenceFormat, type LinkedRecords } from '@ew/runtime/flows';
 import { AI_MIGRATIONS, AiGateway, AiStore, type DirectModel } from '@ew/platform/ai-gateway';
 import { WORKFLOW_MIGRATIONS, WorkflowEngine, WorkflowTriggers } from '@ew/runtime/workflows';
-import { DirectoryModuleSource, registryModuleLayers } from '@ew/runtime/module-host';
+import {
+  CombinedModuleSource,
+  DirectoryModuleSource,
+  registryModuleLayers,
+  SignedPackageSource,
+  verifyPackage,
+  type SignedPackage,
+} from '@ew/runtime/module-host';
+import { REGISTRY_MIGRATIONS } from './registry/migrations';
+import { ModuleRegistry } from './registry/registry';
 import { CodeRunner, PluginHost } from '@ew/runtime/wasm-host';
 import { ExtensionRunner, extensionsOf, type ExtensionDeps, type InstalledExtension } from './extensions';
 import { createNodeEngine, type Engine, type ModelDefinition, type ValueJson } from '@ew/kernel';
@@ -94,6 +103,8 @@ export interface Platform {
   /** Fetch published rates for every currency in use (the worker calls this daily). */
   refreshRates(): Promise<{ stored: number; failed: string[] }>;
   readonly access: AccessControl;
+  /** The module marketplace's registry: publishers, uploads, review (ADR 0030). */
+  readonly marketplace: ModuleRegistry;
   readonly identity: IdentityService;
   /** Single sign-on, when the operator configured providers (ADR 0027). */
   readonly oidc: OidcSignOn | null;
@@ -113,6 +124,10 @@ export interface PlatformParams {
   readonly ownerUrl: string;
   readonly appUrl: string;
   readonly registryDir: string;
+  /** Signs approved marketplace versions (the API). Processes that only install give the public key. */
+  readonly registrySigningKey?: string;
+  /** The registry's public key, for processes that install marketplace packages but never approve (the worker). */
+  readonly registryPublicKey?: string;
   /** OpenFGA to connect to, or a ready relationship store. */
   readonly openFga:
     { readonly apiUrl: string; readonly storeName: string; readonly apiToken?: string } | { readonly store: RelationshipStore };
@@ -170,13 +185,45 @@ export async function createPlatform(params: PlatformParams): Promise<Platform> 
     ...CONNECTIONS_MIGRATIONS,
     ...PERSONAL_VIEWS_MIGRATIONS,
     ...AI_MIGRATIONS,
+    ...REGISTRY_MIGRATIONS,
   ]);
   const relationships = 'store' in params.openFga ? params.openFga.store : await OpenFgaStore.connect(params.openFga);
   const access = new AccessControl(db, relationships);
   const identity = new IdentityService(db, clock, access.identityHooks(), params.secrets);
   const engine = params.engine ?? (await createNodeEngine());
-  const source = new DirectoryModuleSource(params.registryDir);
-  const modules: ModuleLayers = registryModuleLayers(source);
+  // The platform's own modules first (this repository, built with the platform), then the
+  // marketplace: packages the registry signed (ADR 0030).
+  const platformModules = new DirectoryModuleSource(params.registryDir);
+  const marketplace = new ModuleRegistry({
+    db,
+    clock,
+    engine,
+    platform: platformModules,
+    ...(params.registrySigningKey !== undefined ? { signingKey: params.registrySigningKey } : {}),
+  });
+  const registryKey = marketplace.publicKey() ?? params.registryPublicKey;
+  // Signed packages, read and verified at most every few seconds, and at once after a review.
+  let signedCache: { at: number; packages: SignedPackage[] } | undefined;
+  const verified = new Map<string, boolean>();
+  const signedPackages = async (): Promise<SignedPackage[]> => {
+    if (signedCache && Date.now() - signedCache.at < 5000) return signedCache.packages;
+    const all = registryKey === undefined ? [] : await marketplace.signedPackages();
+    const packages = all.filter((p) => {
+      let ok = verified.get(p.digest);
+      if (ok === undefined) verified.set(p.digest, (ok = verifyPackage(p, { registry: [registryKey ?? ''] }, ['registry']).ok));
+      return ok;
+    });
+    signedCache = { at: Date.now(), packages };
+    return packages;
+  };
+  marketplace.onReviewed(() => {
+    signedCache = undefined;
+  });
+  const source = new CombinedModuleSource([
+    platformModules,
+    new SignedPackageSource(signedPackages, () => (registryKey === undefined ? [] : [registryKey])),
+  ]);
+  const modules: ModuleLayers = registryModuleLayers(source, (key, version) => marketplace.withdrawn(key, version));
   // Every event any registry module declares. A type and version means one thing: two modules
   // (or two versions of one) declaring it differently is a broken registry.
   const moduleEvents: ModuleEventContract[] = [];
@@ -720,7 +767,7 @@ export async function createPlatform(params: PlatformParams): Promise<Platform> 
   const registry = new CommandRegistry().register(
     ...recordCommands({ repo, models: async (tenantId) => (await workspace(tenantId)).models, rules: rulesPort }),
     ...metadataCommands({ pipeline }),
-    ...moduleCommands({ catalog: source }),
+    ...moduleCommands({ catalog: { available: () => source.available(), listings: () => marketplace.listings() } }),
     ...reportCommands({
       repo,
       models: async (tenantId) => (await workspace(tenantId)).models,
@@ -838,6 +885,7 @@ export async function createPlatform(params: PlatformParams): Promise<Platform> 
     rates,
     refreshRates: async () => (rateProvider ? refreshRates(rates, rateProvider) : { stored: 0, failed: [] }),
     access,
+    marketplace,
     identity,
     oidc:
       params.oidc && params.oidc.providers.length > 0

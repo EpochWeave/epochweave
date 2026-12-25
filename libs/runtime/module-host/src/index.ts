@@ -32,3 +32,5 @@ export {
   CombinedModuleSource,
 } from './infrastructure/packages';
 export type { PackageContents, PackageSignature, SignedPackage, SignerRole, Verification } from './infrastructure/packages';
+export { modulePermissions } from './domain/permissions';
+export type { ModulePermissions } from './domain/permissions';

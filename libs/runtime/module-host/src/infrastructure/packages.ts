@@ -38,8 +38,8 @@ export interface SignedPackage {
 
 const filePath = /^[a-zA-Z0-9_-]+(\/[a-zA-Z0-9_-]+)*\.wasm$/;
 const base64 = /^[A-Za-z0-9+/]*={0,2}$/;
-/** A package larger than this is refused: a module is data and small WebAssembly, not a bundle. */
-export const MAX_PACKAGE_BYTES = 8 * 1024 * 1024;
+/** A package larger than this is refused (the API's request limit): a module is data and small WebAssembly. */
+export const MAX_PACKAGE_BYTES = 2 * 1024 * 1024;
 
 const signedPackageSchema = z
   .object({

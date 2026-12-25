@@ -1,7 +1,9 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import { moduleManifestSchema } from '@ew/shared/contracts';
 import {
+  modulePermissions,
   CombinedModuleSource,
   MemoryModuleSource,
   generateSigningKey,
@@ -128,5 +130,44 @@ describe('module packages', () => {
     const both = new CombinedModuleSource([platform, signed]);
     expect((await both.available()).map((m) => `${m.key}@${m.version}`)).toEqual(['books@0.1.0', 'notes@1.0.0']);
     expect((await both.load('notes', '1.0.0')).manifest).toMatchObject({ key: 'notes' });
+  });
+});
+
+describe('module permissions', () => {
+  it('names what a module adds, changes elsewhere, runs and listens to', () => {
+    const manifest = moduleManifestSchema.parse({
+      key: 'notes',
+      name: 'Notes',
+      version: '1.0.0',
+      tier: 'partner',
+      description: 'Notes',
+      publisher: 'Acme',
+      requires: { crm: '^1.0.0' },
+      events: { subscribes: ['crm.dealWon@1'] },
+    });
+    const p = modulePermissions(manifest, [
+      { op: 'define', id: 'object:notes.note', type: 'object', props: { key: 'notes.note', labelSingular: 'Note', labelPlural: 'Notes' } },
+      {
+        op: 'define',
+        id: 'field:notes.note.title',
+        type: 'field',
+        props: { object: 'notes.note', key: 'title', type: 'text', label: 'Title' },
+      },
+      {
+        op: 'define',
+        id: 'field:crm.deal.notesCount',
+        type: 'field',
+        props: { object: 'crm.deal', key: 'notesCount', type: 'integer', label: 'Notes' },
+      },
+      { op: 'patch', id: 'layout:crm.deal', props: {} },
+    ] as never);
+    expect(p).toEqual({
+      objects: ['notes.note'],
+      changes: ['field:crm.deal.notesCount', 'layout:crm.deal'],
+      extensions: [],
+      requires: ['crm'],
+      listens: ['crm.dealWon@1'],
+      publishes: [],
+    });
   });
 });

@@ -122,6 +122,10 @@ export function eventEngineType(payload: Readonly<Record<string, EventFieldType>
   return { record: Object.fromEntries(Object.entries(payload).map(([k, t]) => [k, t === 'datetime' ? 'text' : t])) };
 }
 
+/** Where a module sits in the catalog (Settings > Modules); a module names one or two. */
+export const MODULE_CATEGORIES = ['finance', 'sales', 'operations', 'people', 'property', 'industry', 'reporting', 'integrations', 'tools'] as const;
+export type ModuleCategory = (typeof MODULE_CATEGORIES)[number];
+
 export const moduleManifestSchema = z.object({
   key: moduleKeySchema,
   name: z.string().min(1).max(120),
@@ -131,6 +135,8 @@ export const moduleManifestSchema = z.object({
   /** One short line shown under the name in the module catalog. */
   summary: z.string().max(120).optional(),
   publisher: z.string().min(1).max(120),
+  /** Catalog sections it belongs to. */
+  categories: z.array(z.enum(MODULE_CATEGORIES)).min(1).max(2).optional(),
   /**
    * How the module looks in the catalog. `icon` names one of the platform's module icons and
    * `accent` is its colour; `logo` (square) and `banner` (wide) are PNG, JPEG or WebP images as

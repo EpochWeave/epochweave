@@ -74,6 +74,12 @@ export class ChangePipeline {
     },
   ) {}
 
+  private async refuseWithdrawn(key: string, version: string, issues: Issue[]): Promise<void> {
+    const reason = await this.deps.modules.withdrawn?.(key, version);
+    if (reason !== undefined)
+      issues.push({ severity: 'error', code: 'INVALID_CHANGE', message: `${key} ${version} was withdrawn from the marketplace: ${reason}` });
+  }
+
   /** Check a change set without storing anything. */
   async check(tenantId: string, input: unknown): Promise<ChangeReport> {
     const current = await this.deps.store.load(tenantId);
@@ -215,6 +221,7 @@ export class ChangePipeline {
           changedIds.add(op.id);
           break;
         case 'installModule':
+          await this.refuseWithdrawn(op.module, op.version, pre);
           requested = [...requested.filter((r) => keyOf(r) !== op.module), `${op.module}@${op.version}`];
           break;
         case 'uninstallModule':
@@ -227,6 +234,7 @@ export class ChangePipeline {
           if (!requested.some((r) => keyOf(r) === op.module)) {
             pre.push({ severity: 'error', code: 'INVALID_CHANGE', message: `${op.module} is not installed in this workspace` });
           }
+          await this.refuseWithdrawn(op.module, op.version, pre);
           requested = [...requested.filter((r) => keyOf(r) !== op.module), `${op.module}@${op.version}`];
           upgrade = { key: op.module, version: op.version, resolutions: op.resolutions ?? {} };
           break;
