@@ -59,6 +59,74 @@ export interface Client {
   readonly openAccess: number;
   readonly sandboxOf: string | null;
   readonly suspended: { readonly at: string; readonly reason: string } | null;
+  readonly closing: { readonly requestedAt: string; readonly dueAt: string } | null;
+}
+
+export interface Account {
+  readonly id: string;
+  readonly email: string;
+  readonly name: string;
+  readonly createdAt: string;
+  readonly locked: boolean;
+  readonly mfa: boolean;
+  readonly hasPassword: boolean;
+  readonly workspaces: number;
+  readonly lastSeenAt: string | null;
+  readonly pausedUntil: string | null;
+}
+
+export interface AccountDetail {
+  readonly account: Account;
+  readonly memberships: readonly { readonly tenantId: string; readonly name: string; readonly role: string }[];
+  readonly activeSessions: number;
+  readonly providers: readonly string[];
+  readonly activity: readonly LogEntry[];
+}
+
+export interface Member {
+  readonly userId: string;
+  readonly name: string;
+  readonly email: string;
+  readonly role: string;
+}
+
+export interface Switch {
+  readonly key: string;
+  readonly label: string;
+  readonly description: string;
+  readonly perWorkspace: boolean;
+  readonly enabled: boolean;
+  readonly updatedAt: string | null;
+  readonly updatedBy: string | null;
+  readonly offIn: readonly { readonly tenantId: string; readonly name: string }[];
+}
+
+export interface Announcement {
+  readonly id: string;
+  readonly title: string;
+  readonly body: string;
+  readonly tone: 'info' | 'attention';
+  readonly startsAt: string;
+  readonly endsAt: string | null;
+  readonly createdBy: string;
+  readonly createdAt: string;
+  readonly endedAt: string | null;
+  readonly state: 'scheduled' | 'showing' | 'over';
+}
+
+export interface Health {
+  readonly checkedAt: string;
+  readonly database: {
+    readonly ok: boolean;
+    readonly latestMigration: string | null;
+    readonly sizeBytes: number;
+    readonly latencyMs: number;
+  };
+  readonly events: { readonly waiting: number; readonly oldestSeconds: number; readonly retrying: number; readonly dead: number };
+  readonly workflows: { readonly failed24h: number; readonly running: number; readonly waiting: number };
+  readonly permissions: { readonly queued: number };
+  readonly workspaces: { readonly total: number; readonly suspended: number; readonly closing: number; readonly deleted: number };
+  readonly rates: { readonly newestDay: string | null };
 }
 
 export interface Grant {
@@ -165,7 +233,6 @@ export interface DiffEntry {
   readonly id: string;
   readonly type: string;
   readonly label: string;
-
 }
 
 export interface Diff {
@@ -244,7 +311,54 @@ export class ConsoleApi {
   setup = async (id: string): Promise<Setup> => (await this.request<{ setup: Setup }>('GET', `/v1/clients/${enc(id)}/setup`)).setup;
   runs = async (id: string, status?: string): Promise<Run[]> =>
     (await this.request<{ runs: Run[] }>('GET', `/v1/clients/${enc(id)}/runs${status ? `?status=${enc(status)}` : ''}`)).runs;
+  members = async (id: string): Promise<Member[]> =>
+    (await this.request<{ members: Member[] }>('GET', `/v1/clients/${enc(id)}/ownership`)).members;
+  transferOwnership = (id: string, input: { userId: string; demoteOthers: boolean; reason: string; code: string }): Promise<void> =>
+    this.request('POST', `/v1/clients/${enc(id)}/ownership`, input);
   myAccess = async (): Promise<Grant[]> => (await this.request<{ access: Grant[] }>('GET', '/v1/access/mine')).access;
+
+  // Customer accounts
+  accounts = async (search: string): Promise<Account[]> =>
+    (await this.request<{ accounts: Account[] }>('GET', `/v1/accounts${search ? `?search=${enc(search)}` : ''}`)).accounts;
+  account = (id: string): Promise<AccountDetail> => this.request('GET', `/v1/accounts/${enc(id)}`);
+  accountAction = (
+    id: string,
+    action: 'end-sessions' | 'send-reset' | 'reset-two-factor' | 'lock' | 'unlock',
+    reason: string,
+    code?: string,
+  ): Promise<AccountDetail> =>
+    this.request('POST', `/v1/accounts/${enc(id)}/${action}`, { reason, ...(code !== undefined ? { code } : {}) });
+
+  // Platform
+  switches = async (): Promise<Switch[]> => (await this.request<{ switches: Switch[] }>('GET', '/v1/platform/switches')).switches;
+  setSwitch = async (key: string, enabled: boolean, reason: string, code?: string): Promise<Switch[]> =>
+    (
+      await this.request<{ switches: Switch[] }>('POST', `/v1/platform/switches/${enc(key)}`, {
+        enabled,
+        reason,
+        ...(code ? { code } : {}),
+      })
+    ).switches;
+  setWorkspaceSwitch = async (key: string, tenantId: string, enabled: boolean | null, reason: string): Promise<Switch[]> =>
+    (
+      await this.request<{ switches: Switch[] }>('POST', `/v1/platform/switches/${enc(key)}/workspaces/${enc(tenantId)}`, {
+        enabled,
+        reason,
+      })
+    ).switches;
+  announcements = async (): Promise<Announcement[]> =>
+    (await this.request<{ announcements: Announcement[] }>('GET', '/v1/platform/announcements')).announcements;
+  announce = (input: {
+    title: string;
+    body: string;
+    tone: 'info' | 'attention';
+    startsAt?: string;
+    endsAt?: string | null;
+    reason: string;
+  }): Promise<unknown> => this.request('POST', '/v1/platform/announcements', input);
+  endAnnouncement = (id: string, reason: string): Promise<unknown> =>
+    this.request('POST', `/v1/platform/announcements/${enc(id)}/end`, { reason });
+  health = (): Promise<Health> => this.request('GET', '/v1/platform/health');
 
   // Modules
   queue = async (status: VersionStatus | 'featured'): Promise<QueueItem[]> =>

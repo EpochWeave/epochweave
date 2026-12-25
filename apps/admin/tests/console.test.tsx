@@ -37,6 +37,13 @@ class FakeConsole {
       'clients.suspend',
       'clients.notes',
       'support.access',
+      'clients.ownership',
+      'accounts.read',
+      'accounts.manage',
+      'accounts.lock',
+      'platform.switches',
+      'announcements.manage',
+      'health.read',
     ],
     roles: ['owner', 'reviewer', 'support', 'operations'],
     grantHours: [1, 24, 72],
@@ -58,6 +65,7 @@ class FakeConsole {
     openAccess: 0,
     sandboxOf: null,
     suspended: null,
+    closing: null,
   };
   version: Version = {
     key: 'acme-notes',
@@ -76,6 +84,50 @@ class FakeConsole {
     description: 'Notes with a word count',
     categories: ['tools'],
   };
+
+  account = {
+    id: 'u1',
+    email: 'joyce@shop.test',
+    name: 'Joyce Mwangi',
+    createdAt: '2026-11-01T08:00:00Z',
+    locked: false,
+    mfa: true,
+    hasPassword: true,
+    workspaces: 1,
+    lastSeenAt: '2026-12-25T07:00:00Z',
+    pausedUntil: null,
+  };
+  accountDetail() {
+    return {
+      account: this.account,
+      memberships: [{ tenantId: WS, name: 'Corner Shop', role: 'owner' }],
+      activeSessions: 2,
+      providers: [],
+      activity: [],
+    };
+  }
+  switches = [
+    {
+      key: 'signups',
+      label: 'Sign-up',
+      description: 'New people can create an account and a workspace.',
+      perWorkspace: false,
+      enabled: true,
+      updatedAt: null,
+      updatedBy: null,
+      offIn: [],
+    },
+    {
+      key: 'ai',
+      label: 'AI composer',
+      description: 'Workspaces can design with the AI composer.',
+      perWorkspace: true,
+      enabled: true,
+      updatedAt: null,
+      updatedBy: null,
+      offIn: [],
+    },
+  ];
 
   private routes(method: string, path: string, body: Record<string, unknown>): [number, unknown] {
     const p = path.split('?')[0] ?? '';
@@ -104,7 +156,17 @@ class FakeConsole {
           200,
           {
             versions: [
-              { ...this.version, verified: true, change: { against: '1.0.0', added: 1, changed: 0, removed: 0, newPermissions: ['Runs code at record.save on acmenotes.note, reading tenants'] } },
+              {
+                ...this.version,
+                verified: true,
+                change: {
+                  against: '1.0.0',
+                  added: 1,
+                  changed: 0,
+                  removed: 0,
+                  newPermissions: ['Runs code at record.save on acmenotes.note, reading tenants'],
+                },
+              },
             ],
           },
         ];
@@ -146,6 +208,31 @@ class FakeConsole {
               createdAt: '2026-12-25T00:00:00Z',
             },
             inviteLink: 'http://console.test/invite#one-time-token',
+          },
+        ];
+      case 'GET /v1/accounts':
+        return [200, { accounts: [this.account] }];
+      case 'GET /v1/accounts/u1':
+        return [200, this.accountDetail()];
+      case 'POST /v1/accounts/u1/reset-two-factor':
+        this.account = { ...this.account, mfa: false };
+        return [200, this.accountDetail()];
+      case 'GET /v1/platform/switches':
+        return [200, { switches: this.switches }];
+      case 'POST /v1/platform/switches/signups':
+        this.switches = this.switches.map((x) => (x.key === 'signups' ? { ...x, enabled: body['enabled'] === true } : x));
+        return [200, { switches: this.switches }];
+      case 'GET /v1/platform/health':
+        return [
+          200,
+          {
+            checkedAt: '2026-12-25T10:00:00Z',
+            database: { ok: true, latestMigration: '0008_workspace_deletion', sizeBytes: 52_428_800, latencyMs: 3 },
+            events: { waiting: 4, oldestSeconds: 180, retrying: 1, dead: 0 },
+            workflows: { failed24h: 2, running: 1, waiting: 3 },
+            permissions: { queued: 0 },
+            workspaces: { total: 12, suspended: 1, closing: 1, deleted: 2 },
+            rates: { newestDay: '2026-12-24' },
           },
         ];
       case 'GET /v1/log':
@@ -260,6 +347,45 @@ describe('the operator console', () => {
       email: 'wanjiru@epochweave.test',
       roles: ['support'],
       code: '111222',
+    });
+  });
+
+  it('finds a customer account and resets two-factor only with a reason and a fresh code', async () => {
+    open('/accounts');
+    fireEvent.click(await screen.findByText('Joyce Mwangi'));
+    expect(await screen.findByRole('heading', { name: 'Joyce Mwangi' })).toBeTruthy();
+    expect(screen.getByText('2 open')).toBeTruthy();
+    fireEvent.keyDown(screen.getByRole('button', { name: 'More actions' }), { key: 'Enter' });
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Reset two-factor' }));
+    const dialog = await screen.findByRole('dialog');
+    const confirm = within(dialog).getByRole('button', { name: 'Reset two-factor' });
+    fireEvent.change(within(dialog).getByLabelText(/Reason/), { target: { value: 'Lost phone; ID checked on a call' } });
+    expect((confirm as HTMLButtonElement).disabled).toBe(true);
+    typeCode(dialog, '123456');
+    fireEvent.click(confirm);
+    await waitFor(() => {
+      expect(api.calls.find((c) => c.path === '/v1/accounts/u1/reset-two-factor')?.body).toEqual({
+        reason: 'Lost phone; ID checked on a call',
+        code: '123456',
+      });
+    });
+  });
+
+  it('shows platform health and turns a feature off for everyone with a fresh code', async () => {
+    open('/platform');
+    expect(await screen.findByText('Events are waiting longer than a minute. Check that the worker is running and ready.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Switches' }));
+    const row = (await screen.findByText('Sign-up')).closest('div.flex.flex-col') as HTMLElement;
+    fireEvent.click(within(row).getByRole('button', { name: 'Turn off' }));
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.change(within(dialog).getByLabelText(/Reason/), { target: { value: 'Bot sign-ups this morning' } });
+    typeCode(dialog, '654321');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Turn off' }));
+    expect(await screen.findByText('Off for everyone')).toBeTruthy();
+    expect(api.calls.find((c) => c.path === '/v1/platform/switches/signups')?.body).toEqual({
+      enabled: false,
+      reason: 'Bot sign-ups this morning',
+      code: '654321',
     });
   });
 });

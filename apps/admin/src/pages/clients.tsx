@@ -1,5 +1,6 @@
 import {
   Button,
+  Checkbox,
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
@@ -11,7 +12,7 @@ import {
   formatDateTime,
 } from '@ew/ui/components';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Copy, Download, Eye, LifeBuoy, Lock, Pause, Play, StickyNote } from 'lucide-react';
+import { BotOff, Copy, Crown, Download, Eye, LifeBuoy, Lock, Pause, Play, Sparkles, StickyNote } from 'lucide-react';
 import { useDeferredValue, useMemo, useRef, useState, type ReactElement, type RefObject } from 'react';
 import { Link, useParams } from 'react-router';
 import { csvLine } from '@ew/shared/contracts';
@@ -52,6 +53,7 @@ import { useApi, useCan, useMe } from '../session';
 
 export function clientStatus(c: Client): { label: string; tone: Tone } {
   if (c.suspended) return { label: 'Suspended', tone: 'refused' };
+  if (c.closing) return { label: 'Being deleted', tone: 'refused' };
   if (c.openAccess > 0) return { label: 'Support has access', tone: 'attention' };
   if (c.sandboxOf !== null) return { label: 'Sandbox', tone: 'neutral' };
   return { label: 'Active', tone: 'settled' };
@@ -277,8 +279,12 @@ export function ClientPage(): ReactElement {
   const qc = useQueryClient();
   const data = useQuery({ queryKey: ['client', id], queryFn: () => api.client(id) });
   const [tab, setTab] = useState<Tab>('overview');
-  const [dialog, setDialog] = useState<'suspend' | 'restore' | 'access' | undefined>(undefined);
+  const [dialog, setDialog] = useState<'suspend' | 'restore' | 'access' | 'owners' | 'ai' | undefined>(undefined);
   const [opened, setOpened] = useState(false);
+  const [newOwner, setNewOwner] = useState('');
+  const [demote, setDemote] = useState(false);
+  const members = useQuery({ queryKey: ['members', id], queryFn: () => api.members(id), enabled: dialog === 'owners' });
+  const switches = useQuery({ queryKey: ['switches'], queryFn: () => api.switches(), enabled: can('platform.switches') });
   const [hoursAsked, setHoursAsked] = useState('24');
   const noteRef = useRef<HTMLInputElement | null>(null);
   const refresh = () => qc.invalidateQueries({ queryKey: ['client', id] });
@@ -341,6 +347,34 @@ export function ClientPage(): ReactElement {
             },
           },
     );
+  const aiOff = switches.data?.find((x) => x.key === 'ai')?.offIn.some((w) => w.tenantId === c.id) === true;
+  const more: Action[] = [
+    {
+      label: 'Copy workspace id',
+      icon: Copy,
+      onSelect: () => {
+        void navigator.clipboard.writeText(c.id);
+      },
+    },
+  ];
+  if (can('clients.ownership'))
+    more.push({
+      label: 'Change owners',
+      icon: Crown,
+      onSelect: () => {
+        setNewOwner('');
+        setDemote(false);
+        setDialog('owners');
+      },
+    });
+  if (can('platform.switches'))
+    more.push({
+      label: aiOff ? 'Turn the AI composer back on here' : 'Turn the AI composer off here',
+      icon: aiOff ? Sparkles : BotOff,
+      onSelect: () => {
+        setDialog('ai');
+      },
+    });
   const owner = c.ownerName ?? c.ownerEmail ?? 'The owner';
   const first = owner.split(' ')[0] ?? owner;
   const steps: StepItem[] = !current
@@ -421,20 +455,7 @@ export function ClientPage(): ReactElement {
         crumbs={[{ label: 'Clients', to: '/clients' }, { label: c.name }]}
         title={c.name}
         status={<Pill tone={status.tone}>{status.label}</Pill>}
-        actions={
-          <ActionBar
-            actions={actions}
-            more={[
-              {
-                label: 'Copy workspace id',
-                icon: Copy,
-                onSelect: () => {
-                  void navigator.clipboard.writeText(c.id);
-                },
-              },
-            ]}
-          />
-        }
+        actions={<ActionBar actions={actions} more={more} />}
       />
       <RecordBody
         aside={
@@ -442,6 +463,17 @@ export function ClientPage(): ReactElement {
             {c.suspended ? (
               <p role="status" className="mx-2.5 rounded-lg bg-refused-soft px-2.5 py-2 text-xs text-refused">
                 <span className="font-semibold">Suspended {when(c.suspended.at)}.</span> {c.suspended.reason}
+              </p>
+            ) : null}
+            {c.closing ? (
+              <p role="status" className="mx-2.5 rounded-lg bg-refused-soft px-2.5 py-2 text-xs text-refused">
+                <span className="font-semibold">Being deleted on {formatDate(c.closing.dueAt.slice(0, 10))}.</span> Its owners asked{' '}
+                {when(c.closing.requestedAt)}; only they can keep it.
+              </p>
+            ) : null}
+            {aiOff ? (
+              <p role="status" className="mx-2.5 rounded-lg bg-sunken px-2.5 py-2 text-xs text-ink">
+                The AI composer is off for this workspace.
               </p>
             ) : null}
             <DetailSection title="Support access">
@@ -562,6 +594,62 @@ export function ClientPage(): ReactElement {
         code
         destructive
         onConfirm={({ reason, code }) => api.suspend(c.id, reason, code).then(refresh)}
+      />
+      <ConfirmDialog
+        open={dialog === 'owners'}
+        onOpenChange={(o) => {
+          setDialog(o ? 'owners' : undefined);
+        }}
+        title={`Change the owners of ${c.name}?`}
+        description="Only when no owner can do it themselves, and after you have confirmed the request with the business in writing. Every owner, old and new, is emailed."
+        confirm="Change owners"
+        confirmIcon={Crown}
+        code
+        destructive
+        onConfirm={({ reason, code }) =>
+          api.transferOwnership(c.id, { userId: newOwner, demoteOthers: demote, reason, code }).then(() => {
+            void members.refetch();
+            return refresh();
+          })
+        }
+      >
+        <FormField label="New owner">
+          {(p) => (
+            <OptionSelect
+              {...p}
+              value={newOwner}
+              placeholder={members.isLoading ? 'Loading members…' : 'Choose a member'}
+              onValueChange={setNewOwner}
+              options={(members.data ?? [])
+                .filter((m) => m.role !== 'owner')
+                .map((m) => ({ value: m.userId, label: `${m.name} (${m.email}, ${m.role})` }))}
+            />
+          )}
+        </FormField>
+        <label className="flex items-center gap-2 text-sm text-ink">
+          <Checkbox
+            checked={demote}
+            onCheckedChange={(v) => {
+              setDemote(v === true);
+            }}
+          />
+          Make the current owners admins
+        </label>
+      </ConfirmDialog>
+      <ConfirmDialog
+        open={dialog === 'ai'}
+        onOpenChange={(o) => {
+          setDialog(o ? 'ai' : undefined);
+        }}
+        title={aiOff ? `Turn the AI composer back on for ${c.name}?` : `Turn the AI composer off for ${c.name}?`}
+        description={
+          aiOff
+            ? 'It follows the platform again.'
+            : 'People in this workspace see that it is turned off for now. Everything else keeps working.'
+        }
+        confirm={aiOff ? 'Turn back on' : 'Turn off'}
+        confirmIcon={aiOff ? Sparkles : BotOff}
+        onConfirm={({ reason }) => api.setWorkspaceSwitch('ai', c.id, aiOff ? null : false, reason).then(() => switches.refetch())}
       />
       <ConfirmDialog
         open={dialog === 'restore'}
