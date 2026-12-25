@@ -143,7 +143,7 @@ describe('ownership changes', () => {
     await p.accounts.transferOwnership(
       owner,
       shop.tenant,
-      { userId: shop.clerk, demoteOthers: true, reason: 'Founder left; board letter on file', code: '' },
+      { userId: shop.clerk, demoteOthers: true, reason: 'Founder left; board letter on file' },
       staff.code(owner),
     );
     expect((await p.accounts.members(owner, shop.tenant)).map((m) => [m.name, m.role])).toEqual([
