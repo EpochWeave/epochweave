@@ -769,7 +769,7 @@ describe('web app', () => {
       fireEvent.change(within(dialog).getByLabelText(`Type ${name} to confirm`), { target: { value: name } });
       fireEvent.click(confirm);
       expect(await screen.findByRole('button', { name: 'Keep this workspace' })).toBeTruthy();
-      expect(screen.getByRole('alert').textContent).toContain('This workspace will be deleted on');
+      expect(await screen.findByText(/^This workspace will be deleted on .*, with everything in it\.$/)).toBeTruthy();
       fireEvent.click(screen.getByRole('button', { name: 'Keep this workspace' }));
       await waitFor(() => {
         expect(screen.queryByRole('button', { name: 'Keep this workspace' })).toBeNull();
