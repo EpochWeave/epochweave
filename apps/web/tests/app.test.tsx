@@ -735,7 +735,6 @@ describe('web app', () => {
       window.localStorage.clear();
       api.auth['sign-in'] = () => ({ mfaRequired: true, challenge: 'challenge-token-0123456789' });
       api.auth['sign-in/mfa'] = () => ({
-        token: 'tok2',
         expiresAt: '2999-01-01T00:00:00Z',
         user: { id: 'u1', email: 'amina@shop.test', displayName: 'Amina' },
       });
@@ -754,7 +753,7 @@ describe('web app', () => {
         });
       });
       await waitFor(() => {
-        expect(JSON.parse(window.localStorage.getItem('ew.session') ?? '{}')).toMatchObject({ token: 'tok2' });
+        expect(JSON.parse(window.localStorage.getItem('ew.session') ?? '{}')).toEqual({ expiresAt: '2999-01-01T00:00:00Z' });
       });
     });
 

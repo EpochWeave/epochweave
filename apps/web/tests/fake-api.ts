@@ -144,6 +144,9 @@ export class FakeApi {
   registry: Record<string, (input: Record<string, unknown>) => unknown> = {};
 
   readonly fetch = async (url: string, init: RequestInit): Promise<Response> => {
+    const headers = (init.headers ?? {}) as Record<string, string>;
+    if (headers['x-ew-session'] !== 'cookie' || 'authorization' in headers)
+      return json(401, { code: 'UNAUTHENTICATED', message: 'The web app signs in with its session cookie only' });
     const g = /\/v1\/registry\/([^?]+)/.exec(url);
     if (g) {
       const path = g[1] ?? '';

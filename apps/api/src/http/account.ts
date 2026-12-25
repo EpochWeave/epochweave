@@ -1,10 +1,12 @@
-import { Body, Controller, Get, Headers, HttpCode, Inject, Ip, Param, Post } from '@nestjs/common';
+import { Body, Controller, Get, Headers, HttpCode, Inject, Ip, Param, Post, Req, Res } from '@nestjs/common';
+import type { FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { DomainError, isUuid } from '@ew/shared/utils';
 import type { Platform } from '@ew/runtime/server';
 import type { Session } from '@ew/platform/identity';
 import type { ApiConfig } from '../config';
 import { bearer } from './auth';
+import { deliverSession } from './session-cookie';
 import type { RateLimiter } from './rate-limit';
 import { AUTH_LIMITER, CONFIG, PLATFORM } from './tokens';
 
@@ -18,11 +20,6 @@ function parse<T>(schema: z.ZodType<T>, body: unknown): T {
 const code = z.string().min(6).max(20);
 const tokenText = z.string().min(20).max(200);
 
-/** What a client gets when a sign-in finishes. */
-function issued(r: { session: Session; token: string }): Record<string, unknown> {
-  return { token: r.token, expiresAt: r.session.expiresAt, user: r.session.user };
-}
-
 /**
  * A person's own account security (ADR 0027): two-step sign-in, password reset, profile, sessions,
  * two-factor and single sign-on. These are not workspace commands, so agents and the AI cannot
@@ -33,8 +30,12 @@ export class AccountController {
   constructor(
     @Inject(PLATFORM) private readonly p: Platform,
     @Inject(AUTH_LIMITER) private readonly limiter: RateLimiter,
-    @Inject(CONFIG) private readonly config: Pick<ApiConfig, 'WEB_URL'>,
+    @Inject(CONFIG) private readonly config: Pick<ApiConfig, 'WEB_URL'> & Partial<Pick<ApiConfig, 'COOKIE_SECURE'>>,
   ) {}
+
+  private get secure(): boolean {
+    return this.config.COOKIE_SECURE !== 'false';
+  }
 
   private async session(auth: string | undefined, ua?: string): Promise<Session> {
     const s = await this.p.identity.authenticate(bearer(auth));
@@ -44,12 +45,18 @@ export class AccountController {
 
   @Post('sign-in/mfa')
   @HttpCode(200)
-  async signInMfa(@Body() body: unknown, @Ip() ip: string, @Headers('user-agent') ua: string | undefined): Promise<unknown> {
+  async signInMfa(
+    @Body() body: unknown,
+    @Ip() ip: string,
+    @Headers('user-agent') ua: string | undefined,
+    @Req() req: FastifyRequest,
+    @Res({ passthrough: true }) reply: FastifyReply,
+  ): Promise<unknown> {
     const b = parse(z.object({ challenge: tokenText, code }), body);
     await this.limiter.hit(`mfa:${ip}`);
     const r = await this.p.identity.completeMfa(b.challenge, b.code);
     await this.p.identity.noteSession(r.session.sessionId, ua);
-    return issued(r);
+    return deliverSession(req, reply, this.secure, r);
   }
 
   /** Always the same answer, so it does not reveal who has an account. */
@@ -168,6 +175,8 @@ export class AccountController {
     @Body() body: unknown,
     @Ip() ip: string,
     @Headers('user-agent') ua: string | undefined,
+    @Req() req: FastifyRequest,
+    @Res({ passthrough: true }) reply: FastifyReply,
   ): Promise<unknown> {
     await this.limiter.hit(`sso:${ip}`);
     if (!this.p.oidc) throw new DomainError('NOT_FOUND', 'No such sign-on provider');
@@ -175,7 +184,10 @@ export class AccountController {
     const done = await this.p.oidc.complete(provider, b.code, b.state);
     const r = await this.p.identity.signInExternal(done.identity);
     await this.p.identity.noteSession(r.session.sessionId, ua);
-    return { ...issued(r), created: r.created, ...(done.returnTo !== undefined ? { returnTo: done.returnTo } : {}) };
+    return deliverSession(req, reply, this.secure, r, {
+      created: r.created,
+      ...(done.returnTo !== undefined ? { returnTo: done.returnTo } : {}),
+    });
   }
 
   /** A signed-in person creates another workspace (e.g. after signing on for the first time). */

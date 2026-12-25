@@ -1,13 +1,15 @@
 import { Body, Controller, Get, Headers, HttpCode, Inject, Ip, Param, Post, Req, Res } from '@nestjs/common';
 import type { FastifyReply, FastifyRequest } from 'fastify';
-import { graphql } from 'graphql';
 import { z } from 'zod';
 import type { CommandContext } from '@ew/platform/commands';
 import { DomainError, isUuid } from '@ew/shared/utils';
 import type { Platform } from '@ew/runtime/server';
 import { bearer, workspaceContext } from './auth';
+import { publicErrors, runGraphql } from './graphql-limits';
 import type { CommandLimits, RateLimiter } from './rate-limit';
-import { AUTH_LIMITER, COMMAND_LIMITS, PLATFORM } from './tokens';
+import { deliverSession, forgetSession } from './session-cookie';
+import { AUTH_LIMITER, COMMAND_LIMITS, CONFIG, ERROR_LOG, PLATFORM } from './tokens';
+import type { AppConfig } from '../config';
 
 function parse<T>(schema: z.ZodType<T>, body: unknown): T {
   const r = schema.safeParse(body);
@@ -29,27 +31,44 @@ export class AuthController {
   constructor(
     @Inject(PLATFORM) private readonly p: Platform,
     @Inject(AUTH_LIMITER) private readonly limiter: RateLimiter,
+    @Inject(CONFIG) private readonly config: AppConfig,
   ) {}
 
+  private get secure(): boolean {
+    return this.config.COOKIE_SECURE !== 'false';
+  }
+
   @Post('sign-up')
-  async signUp(@Body() body: unknown, @Ip() ip: string, @Headers('user-agent') ua: string | undefined): Promise<unknown> {
+  async signUp(
+    @Body() body: unknown,
+    @Ip() ip: string,
+    @Headers('user-agent') ua: string | undefined,
+    @Req() req: FastifyRequest,
+    @Res({ passthrough: true }) reply: FastifyReply,
+  ): Promise<unknown> {
     await this.limiter.hit(`sign-up:${ip}`);
     const r = await this.p.identity.signUp(parse(signUpBody, body));
     await this.p.identity.noteSession(r.session.sessionId, ua);
     await this.p.access.settle();
-    return { token: r.token, expiresAt: r.session.expiresAt, user: r.session.user, workspaceId: r.tenantId };
+    return deliverSession(req, reply, this.secure, r, { workspaceId: r.tenantId });
   }
 
   @Post('sign-in')
   @HttpCode(200)
-  async signIn(@Body() body: unknown, @Ip() ip: string, @Headers('user-agent') ua: string | undefined): Promise<unknown> {
+  async signIn(
+    @Body() body: unknown,
+    @Ip() ip: string,
+    @Headers('user-agent') ua: string | undefined,
+    @Req() req: FastifyRequest,
+    @Res({ passthrough: true }) reply: FastifyReply,
+  ): Promise<unknown> {
     const b = parse(signInBody, body);
     await this.limiter.hit(`sign-in:${ip}:${b.email.trim().toLowerCase()}`);
     const r = await this.p.identity.signIn(b.email, b.password);
     // With two-factor sign-in on, the password only opens a challenge (POST sign-in/mfa).
     if ('challenge' in r) return { mfaRequired: true, challenge: r.challenge };
     await this.p.identity.noteSession(r.session.sessionId, ua);
-    return { token: r.token, expiresAt: r.session.expiresAt, user: r.session.user };
+    return deliverSession(req, reply, this.secure, r);
   }
 
   /** Accept an invitation as the signed-in user. */
@@ -64,7 +83,8 @@ export class AuthController {
 
   @Post('sign-out')
   @HttpCode(204)
-  async signOut(@Headers('authorization') auth: string | undefined): Promise<void> {
+  async signOut(@Headers('authorization') auth: string | undefined, @Res({ passthrough: true }) reply: FastifyReply): Promise<void> {
+    forgetSession(reply, this.secure);
     await this.p.identity.signOut(bearer(auth));
   }
 
@@ -80,6 +100,7 @@ export class WorkspaceController {
   constructor(
     @Inject(PLATFORM) private readonly p: Platform,
     @Inject(COMMAND_LIMITS) private readonly limits: CommandLimits,
+    @Inject(ERROR_LOG) private readonly log: (e: unknown) => void,
   ) {}
 
   /** Every command from outside goes through the limits first (ADR 0028). */
@@ -158,7 +179,7 @@ export class WorkspaceController {
               return { records: page.records.map(flatten), pageInfo: { next: page.next ?? null } };
             };
     }
-    const out = await graphql({
+    const out = await runGraphql({
       schema: ws.graphql.schema,
       source: req.query,
       rootValue,
@@ -167,15 +188,7 @@ export class WorkspaceController {
     });
     return {
       ...(out.data !== undefined ? { data: out.data } : {}),
-      ...(out.errors
-        ? {
-            errors: out.errors.map((e) => ({
-              message: e.message,
-              path: e.path,
-              extensions: e.cause instanceof DomainError ? { code: e.cause.code } : {},
-            })),
-          }
-        : {}),
+      ...(out.errors ? { errors: publicErrors(out.errors, this.log) } : {}),
     };
   }
 
