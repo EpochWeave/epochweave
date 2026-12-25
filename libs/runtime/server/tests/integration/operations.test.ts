@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import { defineCommand, type CommandContext } from '@ew/platform/commands';
+import { base32Decode, hotp, totpStep } from '@ew/platform/identity';
 import { SecretBox } from '@ew/platform/secrets';
 import type { StaffActor } from '@ew/platform/staff';
 import { createTestDatabase, type TestDatabase } from '@ew/platform/tenancy';
@@ -116,7 +117,6 @@ describe('customer accounts', () => {
 
   it('resets two-factor and locks only with a fresh code; operations lock, support cannot', async () => {
     const { secret } = await p.identity.beginMfa(shop.clerk);
-    const { base32Decode, hotp, totpStep } = await import('@ew/platform/identity');
     await p.identity.enableMfa(shop.clerk, hotp(base32Decode(secret), totpStep(clock.now())));
     expect((await p.accounts.account(support, shop.clerk)).account.mfa).toBe(true);
     expect(await code(p.accounts.resetTwoFactor(support, shop.clerk, 'Lost phone and recovery codes; ID checked', '000000'))).toBe(
