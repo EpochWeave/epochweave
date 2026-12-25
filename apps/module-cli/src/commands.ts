@@ -39,7 +39,7 @@ async function loadModule(dir: string): Promise<ModulePackage> {
   const entry = join(resolve(dir), 'src', 'module.ts');
   if (!existsSync(entry)) throw new Error(`No module here: ${entry} is missing`);
   const mod: unknown = await import(pathToFileURL(entry).href);
-  const pkg = typeof mod === 'object' && mod !== null && 'default' in mod ? (mod).default : undefined;
+  const pkg = typeof mod === 'object' && mod !== null && 'default' in mod ? mod.default : undefined;
   if (typeof pkg !== 'object' || pkg === null || !('manifest' in pkg) || !('layer' in pkg))
     throw new Error(`${entry} must default-export a module made with defineModule`);
   return pkg as ModulePackage;
@@ -91,7 +91,7 @@ export function verifyFile(file: string, keys: { publisher?: string; registry?: 
     ok: v.ok,
     lines: v.ok
       ? [
-          `${m.key} ${m.version}: the digest matches and ${roles.map((r) => `the ${r} signature (${v.signedBy[r] ?? '?'})`).join(' and ')} verify`,
+          `${m.key} ${m.version}: the digest matches, and ${roles.map((r) => `the ${r} signature (${v.signedBy[r] ?? '?'})`).join(' and ')} ${roles.length > 1 ? 'verify' : 'verifies'}`,
         ]
       : [`${m.key} ${m.version} does not verify:`, ...v.problems.map((p) => `  - ${p}`)],
   };

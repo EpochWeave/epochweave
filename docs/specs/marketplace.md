@@ -1,6 +1,6 @@
 # Module packages and the marketplace
 
-Status: building (2026-12-25). Work packages: WP-16 (packaging), WP-27 (marketplace). Decision
+Status: built (2026-12-25). Work packages: WP-16 (packaging), WP-27 (marketplace). Decision
 record: ADR 0030. Owner's decision: modules are free for now; no prices, billing or payouts.
 
 ## Who does what

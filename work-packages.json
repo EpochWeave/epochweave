@@ -1,6 +1,6 @@
 {
   "$comment": "status: todo | partial | done | deferred. review: none | pending (agent decided under proceed-and-flag, human to confirm) | approved | blocked. Status \"marketplace\": a product module, built as a marketplace package outside this repository (owner decision 2026-12-20); listed for planning only.",
-  "updated": "2026-12-24",
+  "updated": "2026-12-25",
   "packages": [
     {
       "id": "WP-01",
@@ -150,10 +150,10 @@
       "id": "WP-16",
       "title": "Module system and SDK: manifests, dependencies, contracts, install planner, upgrade merge, uninstall",
       "deps": ["WP-06", "WP-10", "WP-15"],
-      "status": "partial",
-      "review": "approved",
-      "test": "pnpm nx test runtime-module-host sdk runtime-server module-fixture-events",
-      "notes": "Done: manifests, semver install planner, install-time validation, tier rules, dev registry, @ew/sdk/testing, ctx.models; install, upgrade (mergeUpgrade) and uninstall through the change pipeline; module event contracts (ADR 0017: events declared as data, publishEvent steps in a module's own workflows, moduleEvent triggers). The registry holds test fixtures only (fixture-calc, fixture-calc-extension, fixture-wasm, fixture-events). Uninstall archives the module's tables with their data and reinstall restores them. Missing: packaging and signing (WP-27)."
+      "status": "done",
+      "review": "none",
+      "test": "pnpm nx run-many -t test -p runtime-module-host sdk runtime-server module-fixture-events module-accounting module-cli",
+      "notes": "Done: manifests, semver install planner, install-time validation, tier rules, dev registry, @ew/sdk/testing, ctx.models; install, upgrade (mergeUpgrade) and uninstall through the change pipeline; module event contracts (ADR 0017: events declared as data, publishEvent steps in a module's own workflows, moduleEvent triggers). The registry holds test fixtures only (fixture-calc, fixture-calc-extension, fixture-wasm, fixture-events). Uninstall archives the module's tables with their data and reinstall restores them. Done 2026-12-25 (ADR 0030, branch build/marketplace): signed packages (ewpkg/1, Ed25519 publisher and registry signatures over a SHA-256 digest), the ew-module CLI (keygen, test, pack, sign, verify, publish), createScenario in @ew/sdk/testing (modules test on a real database), the generator's domain layout, accounting split into domains and moved its tests into the module. Needs human approval: package signing and verification."
     },
     {
       "id": "WP-17",
@@ -264,11 +264,12 @@
     },
     {
       "id": "WP-27",
-      "title": "Marketplace: publishing, review, billing, payouts",
+      "title": "Marketplace: publishing, review (free modules; no billing or payouts)",
       "deps": ["WP-16"],
-      "status": "todo",
+      "status": "done",
       "review": "none",
-      "test": ""
+      "test": "pnpm nx run-many -t test -p runtime-server api web",
+      "notes": "Owner's decision 2026-12-25: modules are free; no prices, billing or payouts. Done (ADR 0030, spec docs/specs/marketplace.md): registry in Postgres (invite-only publishers created by reviewers, publisher keys, hashed publishing tokens, versions waiting, approved, rejected or pulled); uploads checked (signature, validation, partner tier, publisher name, reserved keys, newer version, a trial install that runs the model examples; publisher code never runs); approval countersigns with REGISTRY_SIGNING_KEY; the platform loads approved packages after verifying both signatures; pulled versions stay in workspaces that have them but are not offered. API /v1/registry; web Publishing page and the marketplace in Settings > Modules (search, categories, Official, Verified and Community labels, What it may do). Developer guide docs/modules.md. Checked end to end: invite, key, token, CLI publish, review, install, a rule running. Needs human approval: registry, publishing and review endpoints, migration 0001_registry."
     },
     {
       "id": "WP-28",
