@@ -1,5 +1,6 @@
 import { OptionSelect, cn } from '@ew/ui/components';
 import {
+  Archive,
   ArrowLeftRight,
   Blocks,
   Bot,
@@ -26,6 +27,7 @@ import { Agents, Members } from './people';
 import { Roles } from './roles';
 import { Sandboxes } from './sandboxes';
 import { SupportAccess } from './support-access';
+import { DataSettings } from './data';
 
 interface Page {
   readonly key: string;
@@ -55,6 +57,7 @@ export function Settings(): ReactElement {
         { key: 'branding', label: 'Branding', icon: Palette, page: <BrandingSettings /> },
         { key: 'modules', label: 'Modules', icon: Blocks, page: <Modules /> },
         ...(sandboxes ? [{ key: 'sandboxes', label: 'Sandboxes', icon: FlaskConical, page: <Sandboxes /> }] : []),
+        ...(can('manageMembers') ? [{ key: 'data', label: 'Data and deletion', icon: Archive, page: <DataSettings /> }] : []),
       ],
     },
     {

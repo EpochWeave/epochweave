@@ -31,7 +31,9 @@ describe('GraphQL request limits', () => {
   it('counts fields through aliases and fragments', async () => {
     const aliases = Array.from({ length: 160 }, (_, i) => `a${String(i)}: node(id: "n") { id }`).join(' ');
     expect((await run(`{ ${aliases} }`)).errors?.[0]?.message).toMatch(/asks for 320 fields/);
-    const viaFragment = await run(`fragment Deep on Node { parent { parent { parent { parent { parent { parent { parent { id } } } } } } } } { node(id: "n") { ...Deep } }`);
+    const viaFragment = await run(
+      `fragment Deep on Node { parent { parent { parent { parent { parent { parent { parent { id } } } } } } } } { node(id: "n") { ...Deep } }`,
+    );
     expect(viaFragment.errors?.[0]?.message).toMatch(/nested 9 levels deep/);
   });
 

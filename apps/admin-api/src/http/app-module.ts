@@ -13,6 +13,7 @@ import {
   PublishersController,
   StaffController,
 } from './controllers';
+import { AccountsController, OwnershipController, PlatformController } from './operations';
 import { CONFIG, PLATFORM, SIGN_IN_LIMITER } from './tokens';
 
 /** The console's Nest shell: routes and wiring only. Behaviour lives in the platform libraries. */
@@ -30,6 +31,9 @@ export class AppModule {
         StaffController,
         LogController,
         HealthController,
+        AccountsController,
+        OwnershipController,
+        PlatformController,
       ],
       providers: [
         { provide: PLATFORM, useValue: platform },

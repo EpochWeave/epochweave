@@ -86,7 +86,11 @@ beforeAll(async () => {
     },
   });
   app = await createApp(platform, { ADMIN_WEB_URL: WEB, COOKIE_SECURE: 'true', SIGN_IN_RATE_LIMIT: 100 }, () => undefined);
-  locked = await createApp(platform, { ADMIN_WEB_URL: WEB, COOKIE_SECURE: 'true', SIGN_IN_RATE_LIMIT: 100, ADMIN_ALLOWED_IPS: '10.1.0.0/16' }, () => undefined);
+  locked = await createApp(
+    platform,
+    { ADMIN_WEB_URL: WEB, COOKIE_SECURE: 'true', SIGN_IN_RATE_LIMIT: 100, ADMIN_ALLOWED_IPS: '10.1.0.0/16' },
+    () => undefined,
+  );
 }, 120_000);
 afterAll(async () => {
   await app.close();
@@ -120,7 +124,15 @@ describe('the console API', () => {
 
   it('refuses changes without the console header or from another origin, and calls without a session', async () => {
     expect((await call('POST', '/v1/auth/sign-in', { body: { email: 'a@b.test', password: 'x' }, staffHeader: false })).status).toBe(403);
-    expect((await call('POST', '/v1/clients/00000000-0000-7000-8000-000000000001/notes', { body: { body: 'x' }, cookie: owner, origin: 'https://evil.test' })).status).toBe(403);
+    expect(
+      (
+        await call('POST', '/v1/clients/00000000-0000-7000-8000-000000000001/notes', {
+          body: { body: 'x' },
+          cookie: owner,
+          origin: 'https://evil.test',
+        })
+      ).status,
+    ).toBe(403);
     expect((await call('GET', '/v1/clients')).status).toBe(401);
     // A customer's bearer token is not a session here.
     expect((await call('GET', '/v1/clients', { cookie: 'ew_staff=customer-token' })).status).toBe(401);
@@ -132,10 +144,23 @@ describe('the console API', () => {
   });
 
   it('owners invite staff with a fresh code; the link goes in the fragment', async () => {
-    expect((await call('POST', '/v1/staff', { cookie: owner, body: { email: 'rev@epochweave.test', name: 'Rev', roles: ['reviewer'], reason: 'Module reviewer', code: '000000' } })).status).toBe(422);
+    expect(
+      (
+        await call('POST', '/v1/staff', {
+          cookie: owner,
+          body: { email: 'rev@epochweave.test', name: 'Rev', roles: ['reviewer'], reason: 'Module reviewer', code: '000000' },
+        })
+      ).status,
+    ).toBe(422);
     const r = await call('POST', '/v1/staff', {
       cookie: owner,
-      body: { email: 'rev@epochweave.test', name: 'Rev', roles: ['reviewer'], reason: 'Module reviewer', code: codeFor('owner@epochweave.test') },
+      body: {
+        email: 'rev@epochweave.test',
+        name: 'Rev',
+        roles: ['reviewer'],
+        reason: 'Module reviewer',
+        code: codeFor('owner@epochweave.test'),
+      },
     });
     expect(r.status).toBe(201);
     expect(String(r.json['inviteLink'])).toMatch(/^http:\/\/console\.test\/invite#/);
@@ -157,7 +182,12 @@ describe('the console API', () => {
   });
 
   it('clients, a suspension with a code, and the log with its export and check', async () => {
-    const shop = await platform.identity.signUp({ email: 'boss@shop.test', password: 'a long shop passphrase', displayName: 'Boss', workspaceName: 'Shop' });
+    const shop = await platform.identity.signUp({
+      email: 'boss@shop.test',
+      password: 'a long shop passphrase',
+      displayName: 'Boss',
+      workspaceName: 'Shop',
+    });
     const list = await call('GET', '/v1/clients?search=shop', { cookie: owner });
     expect((list.json['clients'] as { id: string }[]).map((c) => c.id)).toEqual([shop.tenantId]);
     const s = await call('POST', `/v1/clients/${shop.tenantId}/suspend`, {
@@ -172,5 +202,29 @@ describe('the console API', () => {
     const csv = await call('GET', '/v1/log/export', { cookie: owner });
     expect(String(csv.json['text'])).toMatch(/^seq,at,staff,action/);
     expect((await call('GET', '/v1/log/verify', { cookie: owner })).json).toMatchObject({ ok: true });
+  });
+
+  it('accounts, switches, announcements and health over the console API (ADR 0034)', async () => {
+    const found = await call('GET', '/v1/accounts?search=boss@shop', { cookie: owner });
+    const id = (found.json['accounts'] as { id: string; email: string }[])[0]?.id ?? '';
+    expect((found.json['accounts'] as { email: string }[]).map((a) => a.email)).toEqual(['boss@shop.test']);
+    const ended = await call('POST', `/v1/accounts/${id}/end-sessions`, {
+      cookie: owner,
+      body: { reason: 'Customer asked to sign out everywhere' },
+    });
+    expect(ended.json).toMatchObject({ activeSessions: 0 });
+    const off = await call('POST', '/v1/platform/switches/publishing', {
+      cookie: owner,
+      body: { enabled: false, reason: 'Registry maintenance', code: codeFor('owner@epochweave.test') },
+    });
+    expect((off.json['switches'] as { key: string; enabled: boolean }[]).find((x) => x.key === 'publishing')?.enabled).toBe(false);
+    await call('POST', '/v1/platform/switches/publishing', { cookie: owner, body: { enabled: true, reason: 'Maintenance done' } });
+    const made = await call('POST', '/v1/platform/announcements', {
+      cookie: owner,
+      body: { title: 'New reports', body: 'Charts now export to Excel.', tone: 'info', reason: 'Release notes' },
+    });
+    expect((made.json['announcements'] as { state: string }[])[0]?.state).toBe('showing');
+    const health = await call('GET', '/v1/platform/health', { cookie: owner });
+    expect(health.json).toMatchObject({ database: { ok: true } });
   });
 });

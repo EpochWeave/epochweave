@@ -33,6 +33,15 @@ export interface SessionInfo {
   readonly workspaceId?: string;
 }
 
+export interface Announcement {
+  readonly id: string;
+  readonly title: string;
+  readonly body: string;
+  readonly tone: 'info' | 'attention';
+  readonly startsAt: string;
+  readonly endsAt: string | null;
+}
+
 /** Signing in with two-factor on: the password opened a challenge a code answers. */
 export interface MfaChallenge {
   readonly mfaRequired: true;
@@ -228,6 +237,25 @@ export class ApiClient {
 
   me(): Promise<{ user: User; workspaces: Membership[] }> {
     return this.request('GET', '/v1/auth/me');
+  }
+
+  /** Notices from EpochWeave, such as planned maintenance. */
+  announcements(): Promise<{ announcements: Announcement[] }> {
+    return this.request('GET', '/v1/announcements');
+  }
+
+  /** Everything in the workspace as one JSON file (owners only). */
+  async exportWorkspace(workspaceId: string): Promise<Blob> {
+    const res = await this.fetchImpl(`${this.base}/v1/workspaces/${encodeURIComponent(workspaceId)}/export`, {
+      method: 'GET',
+      credentials: 'same-origin',
+      headers: { 'x-ew-session': 'cookie' },
+    });
+    if (!res.ok) {
+      const e = (await res.json().catch(() => ({}))) as { code?: string; message?: string };
+      throw new ApiError(e.code ?? 'INTERNAL', e.message ?? `The server answered ${String(res.status)}`, res.status, {});
+    }
+    return res.blob();
   }
 
   acceptInvitation(token: string): Promise<unknown> {

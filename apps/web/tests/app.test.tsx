@@ -730,6 +730,53 @@ describe('web app', () => {
     });
   });
 
+  describe('notices and the end of a workspace (ADR 0034)', () => {
+    it('shows a notice from EpochWeave until it is closed, and remembers that', async () => {
+      api.announcements = [
+        {
+          id: 'n1',
+          title: 'Planned maintenance',
+          body: 'Saturday 02:00 to 03:00.',
+          tone: 'attention',
+          startsAt: '2026-12-20T00:00:00Z',
+          endsAt: null,
+        },
+      ];
+      open(`/w/${WS}/o/crm.deal`);
+      expect(await screen.findByText('Planned maintenance')).toBeTruthy();
+      fireEvent.click(screen.getByRole('button', { name: 'Close the notice: Planned maintenance' }));
+      await waitFor(() => {
+        expect(screen.queryByText('Planned maintenance')).toBeNull();
+      });
+      expect(JSON.parse(window.localStorage.getItem('ew.dismissed-announcements') ?? '[]')).toEqual(['n1']);
+    });
+
+    it('lets an owner export, delete after typing the name, see the date everywhere, and keep the workspace', async () => {
+      api.auth['me'] = () => ({
+        user: { id: 'u1', email: 'amina@shop.test', displayName: 'Amina Otieno' },
+        workspaces: [{ tenantId: WS, workspaceName: 'Acme', role: 'owner' }],
+      });
+      open(`/w/${WS}/settings/data`);
+      fireEvent.click(await screen.findByRole('button', { name: 'Export data' }));
+      await waitFor(() => {
+        expect(api.calls.some((c) => c.name === 'export')).toBe(true);
+      });
+      fireEvent.click(screen.getByRole('button', { name: 'Delete workspace…' }));
+      const dialog = await screen.findByRole('dialog');
+      const confirm = within(dialog).getByRole('button', { name: 'Delete in 30 days' });
+      expect((confirm as HTMLButtonElement).disabled).toBe(true);
+      const name = (await screen.findByRole('dialog')).querySelector('h2')?.textContent?.replace(/^Delete (.*)\?$/, '$1') ?? '';
+      fireEvent.change(within(dialog).getByLabelText(`Type ${name} to confirm`), { target: { value: name } });
+      fireEvent.click(confirm);
+      expect(await screen.findByRole('button', { name: 'Keep this workspace' })).toBeTruthy();
+      expect(await screen.findByText(/^This workspace will be deleted on .*, with everything in it\.$/)).toBeTruthy();
+      fireEvent.click(screen.getByRole('button', { name: 'Keep this workspace' }));
+      await waitFor(() => {
+        expect(screen.queryByRole('button', { name: 'Keep this workspace' })).toBeNull();
+      });
+    });
+  });
+
   describe('account security', () => {
     it('asks for a code after the password when two-factor sign-in is on', async () => {
       window.localStorage.clear();
@@ -920,9 +967,18 @@ describe('web app', () => {
   describe('support access', () => {
     it('the owner gives EpochWeave support access after confirming, and sees what staff did', async () => {
       api.supportRequests = [
-        { id: 'g1', staffName: 'Wanjiru', reason: 'Invoices do not post', hours: 24, status: 'requested', requestedAt: '2026-12-23T09:00:00Z' },
+        {
+          id: 'g1',
+          staffName: 'Wanjiru',
+          reason: 'Invoices do not post',
+          hours: 24,
+          status: 'requested',
+          requestedAt: '2026-12-23T09:00:00Z',
+        },
       ];
-      api.supportActivity = [{ at: '2026-12-23T09:00:00Z', staffName: 'Wanjiru', action: 'support.request', reason: 'Invoices do not post' }];
+      api.supportActivity = [
+        { at: '2026-12-23T09:00:00Z', staffName: 'Wanjiru', action: 'support.request', reason: 'Invoices do not post' },
+      ];
       open(`/w/${WS}/settings/support`);
       expect(await screen.findByText('Wanjiru asks for 24 hours')).toBeTruthy();
       expect(screen.getByText('Wanjiru: Asked to look at the setup')).toBeTruthy();

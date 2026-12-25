@@ -3,7 +3,7 @@ import type { FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { DomainError, isUuid } from '@ew/shared/utils';
 import { parseBody } from '@ew/runtime/http';
-import type { Platform } from '@ew/runtime/server';
+import { passwordResetMail, type Platform } from '@ew/runtime/server';
 import type { Session } from '@ew/platform/identity';
 import type { ApiConfig } from '../config';
 import { bearer } from './auth';
@@ -61,14 +61,7 @@ export class AccountController {
     await this.limiter.hit(`reset:${ip}`);
     await this.limiter.hit(`reset:${b.email.trim().toLowerCase()}`);
     const r = await this.p.identity.requestPasswordReset(b.email);
-    if (r) {
-      const link = `${this.config.WEB_URL.replace(/\/$/, '')}/reset-password#token=${encodeURIComponent(r.token)}`;
-      await this.p.mailer.send({
-        to: r.user.email,
-        subject: 'Reset your EpochWeave password',
-        text: `Hello ${r.user.displayName},\n\nUse this link within an hour to choose a new password:\n${link}\n\nIf you did not ask for this, ignore this email; your password stays the same.\n`,
-      });
-    }
+    if (r) await this.p.mailer.send(passwordResetMail(r.user, r.token, this.config.WEB_URL));
     return { sent: true };
   }
 
@@ -176,7 +169,7 @@ export class AccountController {
     if (!this.p.oidc) throw new DomainError('NOT_FOUND', 'No such sign-on provider');
     const b = parseBody(z.object({ code: z.string().min(1).max(2000), state: z.string().min(20).max(200) }), body);
     const done = await this.p.oidc.complete(provider, b.code, b.state);
-    const r = await this.p.identity.signInExternal(done.identity);
+    const r = await this.p.identity.signInExternal(done.identity, { allowNewAccounts: await this.p.switches.enabled('signups') });
     await this.p.identity.noteSession(r.session.sessionId, ua);
     return deliverSession(req, reply, this.secure, r, {
       created: r.created,

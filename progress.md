@@ -1,9 +1,36 @@
 # Progress
 
-Last updated: 2026-12-25. Branch: `build/hardening-ops` (on `build/hardening`, PR #14).
+Last updated: 2026-12-25. Branch: `build/console-b` (on `build/hardening-ops`, PR #15).
 Status of every package, with notes: [work-packages.json](work-packages.json).
 
-## Latest session (2026-12-25): operations (WP-31, part B)
+## Latest session (2026-12-25): operator console part B (WP-35)
+
+Decisions in ADR 0034; spec updated in [docs/specs/operator-console.md](docs/specs/operator-console.md).
+
+- Customer accounts in the console: find by email, name or id. Support and owners sign a person out
+  everywhere, email them a reset link they never see, and reset two-factor with a fresh code.
+  Operations and owners lock and unlock accounts (locking takes a fresh code).
+- Ownership changes: a staff owner makes a member owner when no owner can (fresh code, optional
+  demotion of the other owners, every owner emailed, permissions follow in the same transaction).
+- Platform switches: sign-up (password and first-time single sign-on), the AI composer (also per
+  workspace) and module publishing. Turning one off for everyone takes a fresh code. A command
+  gate refuses commands whose switch is off with `FEATURE_OFF`.
+- Notices: staff publish them with a start and end; every signed-in customer sees them and can close them.
+- Health: events, dead deliveries, failed runs, permission queue, workspaces suspended, being
+  deleted and deleted, database, rates.
+- Workspace end of life: owners export everything as JSON (streamed, owners only, not agents), or
+  delete the workspace by typing its name. That starts a 30-day wait: every owner is emailed,
+  everyone sees a banner, and any owner can keep it. The worker then deletes it with its sandboxes.
+  The staff log keeps its entries and a name-only tombstone.
+- Tests: part B services 10 on real Postgres and OpenFGA, console API 1, customer API 2, web 2,
+  console web 2. In the browser: notice published and shown, AI turned off for a workspace, owner
+  change dialog, an account page, deletion asked and kept, and an export of 12 objects and 34
+  records downloaded.
+- Least-privilege database logins became WP-36.
+
+Needs human approval: account actions, ownership changes, switches, deletion and export.
+
+## Earlier session (2026-12-25): operations (WP-31, part B)
 
 Decisions in ADR 0033; how to run it in [docs/operations/runbook.md](docs/operations/runbook.md).
 

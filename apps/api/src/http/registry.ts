@@ -43,6 +43,7 @@ export class RegistryController {
   @HttpCode(201)
   async publish(@Headers('authorization') auth: string | undefined, @Req() req: FastifyRequest, @Ip() ip: string): Promise<unknown> {
     await this.limiter.hit(`publish:${ip}`);
+    await this.p.switches.require('publishing');
     return this.p.marketplace.publish(bearer(auth), (req as { rawBody?: string }).rawBody ?? '');
   }
 

@@ -91,7 +91,12 @@ describe('staff accounts', () => {
   });
 
   it('locks sign-in after five failures', async () => {
-    const inv = await staff.invite(owner, { email: 'lock@epochweave.test', name: 'Lock', roles: ['support'], reason: 'New support person' });
+    const inv = await staff.invite(owner, {
+      email: 'lock@epochweave.test',
+      name: 'Lock',
+      roles: ['support'],
+      reason: 'New support person',
+    });
     await enrol(inv.inviteToken);
     for (let i = 0; i < 5; i++) expect(await code(staff.signIn('lock@epochweave.test', 'wrong passphrase!!'))).toBe('UNAUTHENTICATED');
     expect(await code(staff.signIn('lock@epochweave.test', PASS))).toBe('RATE_LIMITED');
@@ -116,10 +121,16 @@ describe('staff accounts', () => {
   it('only owners manage staff; owners cannot change themselves; the last owner stays', async () => {
     const inv = await staff.invite(owner, { email: 'rev@epochweave.test', name: 'Rev', roles: ['reviewer'], reason: 'Module reviewer' });
     const rev = await enrol(inv.inviteToken);
-    expect(await code(staff.invite(rev.actor, { email: 'x@epochweave.test', name: 'X', roles: ['owner'], reason: 'Trying it' }))).toBe('FORBIDDEN');
+    expect(await code(staff.invite(rev.actor, { email: 'x@epochweave.test', name: 'X', roles: ['owner'], reason: 'Trying it' }))).toBe(
+      'FORBIDDEN',
+    );
     expect(await code(staff.setRoles(owner, owner.staff.id, ['reviewer'], 'Demote myself'))).toBe('FORBIDDEN');
-    expect(await code(staff.invite(owner, { email: 'y@epochweave.test', name: 'Y', roles: ['king'], reason: 'Bad role' }))).toBe('VALIDATION_FAILED');
-    expect(await code(staff.invite(owner, { email: 'z@epochweave.test', name: 'Z', roles: ['support'], reason: 'no' }))).toBe('VALIDATION_FAILED');
+    expect(await code(staff.invite(owner, { email: 'y@epochweave.test', name: 'Y', roles: ['king'], reason: 'Bad role' }))).toBe(
+      'VALIDATION_FAILED',
+    );
+    expect(await code(staff.invite(owner, { email: 'z@epochweave.test', name: 'Z', roles: ['support'], reason: 'no' }))).toBe(
+      'VALIDATION_FAILED',
+    );
     const changed = await staff.setRoles(owner, rev.actor.staff.id, ['reviewer', 'support'], 'Also does support');
     expect(changed.roles).toEqual(['reviewer', 'support']);
   });
@@ -183,8 +194,18 @@ describe('the action log', () => {
 
 describe('support access', () => {
   it('support asks; only that workspace sees it; the owner approves; reads are logged and shown', async () => {
-    const shop = await ids.signUp({ email: 'boss@shop.test', password: 'a long shop passphrase', displayName: 'Boss', workspaceName: 'Shop' });
-    const other = await ids.signUp({ email: 'boss@other.test', password: 'a long shop passphrase', displayName: 'O', workspaceName: 'Other' });
+    const shop = await ids.signUp({
+      email: 'boss@shop.test',
+      password: 'a long shop passphrase',
+      displayName: 'Boss',
+      workspaceName: 'Shop',
+    });
+    const other = await ids.signUp({
+      email: 'boss@other.test',
+      password: 'a long shop passphrase',
+      displayName: 'O',
+      workspaceName: 'Other',
+    });
     const inv = await staff.invite(owner, { email: 'help@epochweave.test', name: 'Helper', roles: ['support'], reason: 'Support hire' });
     const help = (await enrol(inv.inviteToken)).actor;
 
@@ -244,4 +265,3 @@ describe('support access', () => {
     expect(await code(grants.request(ops, shop.tenantId, { reason: 'Just looking', hours: 1 }))).toBe('FORBIDDEN');
   });
 });
-

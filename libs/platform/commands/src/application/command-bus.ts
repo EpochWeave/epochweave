@@ -43,12 +43,15 @@ export class CommandBus {
   constructor(
     private readonly registry: CommandRegistry,
     private readonly audit?: CommandAudit,
+    /** Platform rules that can refuse a command before it runs, such as a feature staff turned off. */
+    private readonly gate?: (ctx: CommandContext, name: string) => Promise<void>,
   ) {}
 
   async execute(ctx: CommandContext, name: string, rawInput: unknown): Promise<unknown> {
     const cmd = this.registry.get(name);
     if (!cmd) throw new DomainError('NOT_FOUND', `There is no command "${name}"`);
     try {
+      await this.gate?.(ctx, name);
       if (cmd.requires !== 'member' && !(await ctx.access.can(cmd.requires))) {
         throw new DomainError('FORBIDDEN', `${cmd.title} needs the "${cmd.requires}" capability`, {
           command: name,

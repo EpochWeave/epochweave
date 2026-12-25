@@ -28,6 +28,7 @@ import { navigationElements, type NavEntry } from '../domain/navigation';
 import { IconByName } from '../app/icons';
 import { Mark } from '../app/mark';
 import { NavEditor, NavList, RailEntries, useNavEntries } from './nav';
+import { AnnouncementBanners, ClosingBanner } from './banners';
 
 /** "/" goes to your first workspace. */
 export function Home(): ReactElement {
@@ -321,6 +322,8 @@ function FrameInside(): ReactElement {
             className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto bg-paper md:rounded-sheet md:shadow-sheet print:block print:overflow-visible print:shadow-none"
             data-metadata-version={meta.version}
           >
+            <AnnouncementBanners />
+            <ClosingBanner />
             <SandboxBanner />
             <Outlet />
           </main>

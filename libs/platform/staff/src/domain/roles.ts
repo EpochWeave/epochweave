@@ -14,6 +14,13 @@ export const CAPABILITIES = {
   'clients.suspend': ['owner', 'operations'],
   'clients.notes': ['owner', 'support'],
   'support.access': ['owner', 'support'],
+  'clients.ownership': ['owner'],
+  'accounts.read': ['owner', 'support', 'operations'],
+  'accounts.manage': ['owner', 'support'],
+  'accounts.lock': ['owner', 'operations'],
+  'platform.switches': ['owner'],
+  'announcements.manage': ['owner', 'operations'],
+  'health.read': ['owner', 'reviewer', 'support', 'operations'],
 } as const satisfies Record<string, readonly StaffRole[]>;
 export type Capability = keyof typeof CAPABILITIES;
 

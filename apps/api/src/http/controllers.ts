@@ -1,3 +1,4 @@
+import { Readable } from 'node:stream';
 import { Body, Controller, Get, Headers, HttpCode, Inject, Ip, Param, Post, Req, Res } from '@nestjs/common';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
@@ -41,6 +42,7 @@ export class AuthController {
     @Res({ passthrough: true }) reply: FastifyReply,
   ): Promise<unknown> {
     await this.limiter.hit(`sign-up:${ip}`);
+    await this.p.switches.require('signups');
     const r = await this.p.identity.signUp(parseBody(signUpBody, body));
     await this.p.identity.noteSession(r.session.sessionId, ua);
     await this.p.access.settle();
@@ -89,11 +91,24 @@ export class AuthController {
   }
 }
 
+/** Notices from EpochWeave for every signed-in person, such as planned maintenance (ADR 0034). */
+@Controller('v1/announcements')
+export class AnnouncementsController {
+  constructor(@Inject(PLATFORM) private readonly p: Platform) {}
+
+  @Get()
+  async live(@Headers('authorization') auth: string | undefined): Promise<unknown> {
+    await this.p.identity.authenticate(bearer(auth));
+    return { announcements: await this.p.announcements.live(new Date()) };
+  }
+}
+
 @Controller('v1/workspaces/:workspaceId')
 export class WorkspaceController {
   constructor(
     @Inject(PLATFORM) private readonly p: Platform,
     @Inject(COMMAND_LIMITS) private readonly limits: CommandLimits,
+    @Inject(AUTH_LIMITER) private readonly heavy: RateLimiter,
     @Inject(ERROR_LOG) private readonly log: (e: unknown) => void,
   ) {}
 
@@ -126,6 +141,27 @@ export class WorkspaceController {
   @Get('openapi.json')
   openApi(): Record<string, unknown> {
     return this.p.openApi;
+  }
+
+  /**
+   * Everything in the workspace as one JSON file (ADR 0034). Owners only, signed in as themselves
+   * (not agents); at most a few a minute per person.
+   */
+  @Get('export')
+  async export(
+    @Param('workspaceId') id: string,
+    @Headers('authorization') auth: string | undefined,
+    @Res() reply: FastifyReply,
+  ): Promise<void> {
+    const { ctx } = await workspaceContext(this.p, auth, id);
+    if (ctx.actor.type !== 'user' || (await this.p.identity.roleIn(id, ctx.actor.id)) !== 'owner')
+      throw new DomainError('FORBIDDEN', 'Only the workspace’s owners can export all of its data');
+    await this.heavy.hit(`export:${ctx.actor.id}`);
+    const day = new Date().toISOString().slice(0, 10);
+    await reply
+      .header('content-type', 'application/json; charset=utf-8')
+      .header('content-disposition', `attachment; filename="epochweave-export-${day}.json"`)
+      .send(Readable.from(this.p.lifecycle.export(ctx)));
   }
 
   /** GraphQL over the workspace's generated schema. Reads and writes go through the command bus. */

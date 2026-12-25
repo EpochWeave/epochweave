@@ -81,6 +81,7 @@ export function ConfirmDialog({
   code,
   destructive,
   reasonHint = 'kept in the action log',
+  ready: extraReady = true,
   children,
   onConfirm,
 }: {
@@ -93,6 +94,8 @@ export function ConfirmDialog({
   code?: boolean;
   destructive?: boolean;
   reasonHint?: string;
+  /** Whatever else the dialog asks for is filled in (a choice in its own fields). */
+  ready?: boolean;
   children?: ReactNode;
   onConfirm: (input: { reason: string; code: string }) => Promise<unknown>;
 }): ReactElement {
@@ -101,7 +104,7 @@ export function ConfirmDialog({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(undefined);
   const reasonId = useId();
-  const ready = reason.trim().length >= 5 && (code !== true || /^\d{6}$/.test(value));
+  const ready = extraReady && reason.trim().length >= 5 && (code !== true || /^\d{6}$/.test(value));
   const close = (o: boolean) => {
     if (!o) {
       setReason('');

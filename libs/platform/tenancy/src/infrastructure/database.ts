@@ -208,9 +208,12 @@ export class TenantDatabase {
   }
 
   /**
-   * Remove a workspace entirely: every `ew.*` row it owns, its schema and its tenant row. Used for
-   * sandboxes (ADR 0029). Like provisioning, this is schema work, so it runs as the owner; rows are
-   * deleted in passes so foreign keys between tables do not matter.
+   * Remove a workspace: every `ew.*` row it owns, its schema and its tenant row. Used for sandboxes
+   * (ADR 0029) and deleted workspaces (ADR 0034). Like provisioning, this is schema work, so it runs
+   * as the owner; rows are deleted in passes so foreign keys between tables do not matter.
+   *
+   * Append-only evidence about the workspace (the staff action log) is kept. Its rows still point at
+   * the tenant row, which then stays as a tombstone: its name and `purged_at`, nothing else.
    */
   async dropTenant(tenantId: string): Promise<void> {
     const schema = tenantSchema(tenantId);
@@ -235,16 +238,30 @@ export class TenantDatabase {
             await c.query(`DELETE FROM ew.${ident(t)} WHERE tenant_id = $1`, [tenantId]);
             await c.query('RELEASE SAVEPOINT drop_rows');
           } catch (e) {
-            if ((e as { code?: string }).code !== '23503') throw e;
+            const code = (e as { code?: string }).code;
+            if (code !== '23503' && code !== '42501') throw e;
             await c.query('ROLLBACK TO SAVEPOINT drop_rows');
-            left.push(t);
+            // 42501: an append-only table refused; its rows are evidence and stay.
+            if (code === '23503') left.push(t);
           }
         }
         pending = left;
       }
       await c.query('DELETE FROM ew.sandboxes WHERE tenant_id = $1', [tenantId]);
       await c.query(`DROP SCHEMA IF EXISTS ${ident(schema)} CASCADE`);
-      await c.query('DELETE FROM ew.tenants WHERE id = $1', [tenantId]);
+      await c.query('SAVEPOINT drop_tenant');
+      try {
+        await c.query('DELETE FROM ew.tenants WHERE id = $1', [tenantId]);
+      } catch (e) {
+        if ((e as { code?: string }).code !== '23503') throw e;
+        await c.query('ROLLBACK TO SAVEPOINT drop_tenant');
+        await c.query(
+          `UPDATE ew.tenants SET purged_at = now(), settings = '{}'::jsonb, logo = NULL, logo_type = NULL, deletion_requested_at = NULL,
+             deletion_due_at = NULL, deletion_requested_by = NULL, suspended_at = NULL, suspended_reason = NULL
+           WHERE id = $1`,
+          [tenantId],
+        );
+      }
       await c.query('COMMIT');
     } catch (e) {
       await c.query('ROLLBACK');

@@ -119,6 +119,16 @@ const fx = new PeriodicTask(
   failed('fx', 'exchange rate fetch failed'),
 );
 
+// Workspaces whose owners asked for deletion and whose waiting period ended (ADR 0034).
+const purge = new PeriodicTask(
+  watched('purge', async () => {
+    const deleted = await platform.lifecycle.purgeDue();
+    if (deleted.length > 0) log.info({ deleted }, 'workspaces deleted');
+  }),
+  config.PURGE_EVERY_MS,
+  failed('purge', 'workspace deletion failed'),
+);
+
 const measureBacklog = new PeriodicTask(
   watched('backlog', async () => {
     const r = (
@@ -147,6 +157,7 @@ const server =
 
 relay.start();
 measureBacklog.start();
+purge.start();
 fx.start();
 workflows.start();
 schedules.start();

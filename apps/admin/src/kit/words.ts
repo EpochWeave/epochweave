@@ -36,12 +36,36 @@ export const VERBS: Record<string, string> = {
   'publisher.suspend': 'suspended',
   'publisher.restore': 'restored',
   'publisher.revokeKey': 'revoked a key of',
+  'client.transferOwnership': 'changed the owners of',
+  'workspace.delete': 'deleted, as its owners asked,',
+  'account.endSessions': 'signed out everywhere',
+  'account.sendPasswordReset': 'sent a password reset link to',
+  'account.resetTwoFactor': 'reset two-factor for',
+  'account.lock': 'locked the account of',
+  'account.unlock': 'unlocked the account of',
+  'switch.on': 'turned on',
+  'switch.off': 'turned off',
+  'switch.workspaceOff': 'turned a feature off for',
+  'switch.workspaceOn': 'turned a feature on for',
+  'switch.workspaceDefault': 'set a feature back to the platform default for',
+  'announcement.create': 'announced',
+  'announcement.end': 'ended the notice',
 };
 
 /** What a log entry is about, in a word. */
 export function about(targetType: string, action: string): string {
   if (action === 'support.read') return 'under access';
-  return { workspace: 'workspace', module: 'module', publisher: 'publisher', staff: 'staff' }[targetType] ?? targetType;
+  return (
+    {
+      workspace: 'workspace',
+      module: 'module',
+      publisher: 'publisher',
+      staff: 'staff',
+      account: 'customer',
+      switch: 'platform',
+      announcement: 'notice',
+    }[targetType] ?? targetType
+  );
 }
 
 /** A module key as people read it: "acme-notes" becomes "Acme notes". */

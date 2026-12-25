@@ -35,3 +35,13 @@ export function logMailer(log: (line: string, mail: AccountMail) => void): Maile
     },
   };
 }
+
+/** The email with a password reset link; the link's token is in the fragment, so servers never log it. */
+export function passwordResetMail(user: { email: string; displayName: string }, token: string, webUrl: string): AccountMail {
+  const link = `${webUrl.replace(/\/$/, '')}/reset-password#token=${encodeURIComponent(token)}`;
+  return {
+    to: user.email,
+    subject: 'Reset your EpochWeave password',
+    text: `Hello ${user.displayName},\n\nUse this link within an hour to choose a new password:\n${link}\n\nIf you did not ask for this, ignore this email; your password stays the same.\n`,
+  };
+}

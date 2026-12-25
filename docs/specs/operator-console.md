@@ -1,6 +1,6 @@
 # Operator console
 
-Status: built (2026-12-25). Work package: WP-35. Decision record: ADR 0031. Owner's direction
+Status: built (2026-12-25), parts A and B. Work package: WP-35. Decision records: ADR 0031, ADR 0034. Owner's direction
 (2026-12-25): a separate staff-only console on the same platform; staff never build modules or
 customise workspaces there; support sees inside a workspace only after the customer approves.
 
@@ -18,7 +18,7 @@ customise workspaces there; support sees inside a workspace only after the custo
 - A table of their own (`ew.staff`), never a flag on `ew.users`. A customer account cannot become
   staff, and a customer token means nothing to the console.
 - No sign-up. The first owner is created on the server: `pnpm nx run admin-api:create-owner
-  --email=<address>` prints a one-time invite link (24 hours). Owners invite other staff the same
+--email=<address>` prints a one-time invite link (24 hours). Owners invite other staff the same
   way from the console.
 - Accepting an invite sets a password (the platform's password policy) and enrols an authenticator
   app. Two-factor is required: there is no session without it.
@@ -35,12 +35,12 @@ customise workspaces there; support sees inside a workspace only after the custo
 
 ## Roles
 
-| Role       | Can                                                                          |
-| ---------- | ---------------------------------------------------------------------------- |
-| owner      | Everything, including staff                                                  |
-| reviewer   | Module review, publishers, the catalog's featured list                       |
-| support    | Clients, notes, support access, a workspace's setup under a grant            |
-| operations | Clients (read), suspend and restore workspaces                               |
+| Role       | Can                                                               |
+| ---------- | ----------------------------------------------------------------- |
+| owner      | Everything, including staff                                       |
+| reviewer   | Module review, publishers, the catalog's featured list            |
+| support    | Clients, notes, support access, a workspace's setup under a grant |
+| operations | Clients (read), suspend and restore workspaces                    |
 
 Everyone can read the staff action log entries about their own work; owners read all of it.
 
@@ -89,9 +89,28 @@ Everyone can read the staff action log entries about their own work; owners read
   tokens). `ew.platform_roles` is removed. The registry signing key moves to the console's API;
   the customer API and the worker take only the public key.
 
-## Later (WP-35 part B)
+## Part B (built 2026-12-25, ADR 0034)
 
-A database login of its own for the console's API, narrower than the owner connection it shares
-with the worker today. Customer accounts (find, end sessions, lock, reset two-factor), platform settings and feature
-switches, announcements, platform health, workspace deletion with a waiting period, data export,
-and ownership changes.
+| Area              | Who                        | What                                                                                          |
+| ----------------- | -------------------------- | --------------------------------------------------------------------------------------------- |
+| Customer accounts | support, operations, owner | Find by email, name or id; how the account is secured; its workspaces; the staff log about it |
+|                   | support, owner             | Sign out everywhere; email a reset link (never shown); reset two-factor (fresh code)          |
+|                   | operations, owner          | Lock (fresh code) and unlock                                                                  |
+| Ownership         | owner                      | Make a member owner, optionally demote the other owners (fresh code); owners emailed          |
+| Switches          | everyone reads; owner sets | Sign-up, AI composer (also per workspace), module publishing; off for all needs a code        |
+| Notices           | operations, owner          | Publish a notice with a start and optional end; end it early                                  |
+| Health            | every staff role           | Counts: events, deliveries, runs, permission queue, workspaces, database, rates               |
+
+Customers, in the app:
+
+- **Notices** show at the top for everyone signed in; each person can close them.
+- **Settings > Data and deletion** (owners): export everything as one JSON file, or delete the
+  workspace. Deleting takes the typed name and a 30-day wait. Every owner is emailed, and any owner
+  can keep the workspace until the wait ends. Everyone sees a banner with the date.
+- When the wait ends, the worker deletes the workspace and its sandboxes. The staff log keeps its
+  entries, and the workspace's row stays as a name-only tombstone.
+
+## Later (WP-36)
+
+Least-privilege database logins: a small service owns DDL (migrations, workspace schemas, metadata
+changes), so the console's API and the worker connect without the owner login.

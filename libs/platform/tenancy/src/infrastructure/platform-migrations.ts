@@ -276,4 +276,17 @@ CREATE TRIGGER audit_log_no_truncate BEFORE TRUNCATE ON ew.audit_log
   FOR EACH STATEMENT EXECUTE FUNCTION ew.audit_log_append_only();
 `,
   },
+  {
+    id: '0008_workspace_deletion',
+    sql: `
+-- An owner asks to delete a workspace; it is deleted when the waiting period ends unless an owner
+-- cancels (ADR 0034). A deleted workspace whose staff log entries must stay keeps a tombstone row.
+ALTER TABLE ew.tenants
+  ADD COLUMN deletion_requested_at timestamptz,
+  ADD COLUMN deletion_due_at timestamptz,
+  ADD COLUMN deletion_requested_by uuid,
+  ADD COLUMN purged_at timestamptz;
+CREATE INDEX tenants_deletion_due ON ew.tenants (deletion_due_at) WHERE deletion_due_at IS NOT NULL;
+`,
+  },
 ];

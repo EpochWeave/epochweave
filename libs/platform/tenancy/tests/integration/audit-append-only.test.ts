@@ -21,7 +21,9 @@ describe('the record history', () => {
        VALUES ($1, $2, now(), '{"type":"user","id":"u1"}', 'crm.deal', $3, 'create', '{}')`,
       [randomUUID(), tenantId, randomUUID()],
     );
-    await expect(t.db.owner.query('UPDATE ew.audit_log SET action = $1 WHERE tenant_id = $2', ['delete', tenantId])).rejects.toThrow(/append-only/);
+    await expect(t.db.owner.query('UPDATE ew.audit_log SET action = $1 WHERE tenant_id = $2', ['delete', tenantId])).rejects.toThrow(
+      /append-only/,
+    );
     await expect(t.db.owner.query('DELETE FROM ew.audit_log WHERE tenant_id = $1', [tenantId])).rejects.toThrow(/append-only/);
     await expect(t.db.owner.query('TRUNCATE ew.audit_log')).rejects.toThrow(/append-only/);
 

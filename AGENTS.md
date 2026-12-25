@@ -212,6 +212,10 @@ human review) -> Wasm at an extension point. Module code only maps inputs and ou
   The customer API never gets staff routes. Every staff write takes a reason and appends to the
   staff action log in the same transaction; sensitive ones need a fresh authenticator code
   (`confirmCode`). Staff see inside a workspace only under a grant its owners approved.
+- A workspace is deleted only by its own owners (typed name, 30-day wait, every owner emailed);
+  staff never delete one. Staff help customers through the console's account actions, which log a
+  reason and never reveal a password, token or reset link (ADR 0034). Platform features that staff
+  can turn off go in the switch catalogue (`PLATFORM_SWITCHES`), never as ad hoc flags.
 - HTTP hardening comes from @ew/runtime/http (ADR 0032): security headers, session cookies,
   origin checks, body parsing, log redaction. The web app never stores a session token where
   scripts can read it. `ew.audit_log` and the staff log stay append-only. Exports go through

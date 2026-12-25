@@ -168,6 +168,14 @@ export class FakeApi {
       const out = route(input);
       return out instanceof Response ? out : json(200, out);
     }
+    if (/\/v1\/announcements$/.test(url)) return json(200, { announcements: this.announcements });
+    if (/\/v1\/workspaces\/[^/]+\/export$/.test(url)) {
+      this.calls.push({ name: 'export', input: {} });
+      return new Response(JSON.stringify({ format: 'epochweave.export/1' }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      });
+    }
     const m = /\/v1\/workspaces\/[^/]+\/commands\/([\w.]+)$/.exec(url);
     if (!m) return json(404, { code: 'NOT_FOUND', message: 'No route' });
     const name = m[1] ?? '';
@@ -192,9 +200,21 @@ export class FakeApi {
   /** Set: every command answers WORKSPACE_SUSPENDED with this message (ADR 0031). */
   suspended: string | null = null;
   /** Support access requests and what staff did (ADR 0031). */
-  supportRequests: { id: string; staffName: string; reason: string; hours: number; status: string; requestedAt: string; expiresAt?: string }[] = [];
+  supportRequests: {
+    id: string;
+    staffName: string;
+    reason: string;
+    hours: number;
+    status: string;
+    requestedAt: string;
+    expiresAt?: string;
+  }[] = [];
   supportActivity: { at: string; staffName: string; action: string; reason: string }[] = [];
   sandboxPreview: unknown = { ops: [], conflicts: [], report: null };
+  /** Notices from EpochWeave (ADR 0034). */
+  announcements: { id: string; title: string; body: string; tone: 'info' | 'attention'; startsAt: string; endsAt: string | null }[] = [];
+  /** Set when an owner asked to delete the workspace (ADR 0034). */
+  deletion: { requestedAt: string; dueAt: string; requestedBy: string } | null = null;
 
   private handle(name: string, i: Record<string, unknown>): unknown {
     const now = '2026-12-23T10:00:00.000Z';
@@ -202,11 +222,20 @@ export class FakeApi {
     switch (name) {
       case 'support.requests':
         return { requests: this.supportRequests };
+      case 'workspace.deletion':
+        return { deletion: this.deletion };
+      case 'workspace.requestDeletion':
+        this.deletion = { requestedAt: now, dueAt: '2027-01-22T10:00:00.000Z', requestedBy: 'Amina Otieno' };
+        return { deletion: this.deletion };
+      case 'workspace.cancelDeletion':
+        this.deletion = null;
+        return { deletion: null };
       case 'support.activity':
         return { activity: this.supportActivity };
       case 'support.decide': {
         const r = this.supportRequests.find((x) => x.id === i['request']);
-        if (r) Object.assign(r, i['approve'] === true ? { status: 'approved', expiresAt: '2026-12-24T10:00:00.000Z' } : { status: 'declined' });
+        if (r)
+          Object.assign(r, i['approve'] === true ? { status: 'approved', expiresAt: '2026-12-24T10:00:00.000Z' } : { status: 'declined' });
         return { request: r };
       }
       case 'support.end': {

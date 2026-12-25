@@ -30,6 +30,8 @@ describe('production configuration', () => {
   });
 
   it('allows development settings outside production', () => {
-    expect(() => loadConfig({ ...production, NODE_ENV: 'development', COOKIE_SECURE: 'false', WEB_URL: 'http://localhost:5173' })).not.toThrow();
+    expect(() =>
+      loadConfig({ ...production, NODE_ENV: 'development', COOKIE_SECURE: 'false', WEB_URL: 'http://localhost:5173' }),
+    ).not.toThrow();
   });
 });

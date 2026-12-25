@@ -88,10 +88,10 @@ export class SupportGrants {
       const ws = (await c.query('SELECT 1 FROM ew.tenants WHERE id = $1', [tenantId])).rowCount ?? 0;
       if (ws === 0) throw new DomainError('NOT_FOUND', 'No such workspace');
       const open = (
-        await c.query<Row>("SELECT * FROM ew.support_grants WHERE tenant_id = $1 AND staff_id = $2 AND status IN ('requested', 'approved')", [
-          tenantId,
-          actor.staff.id,
-        ])
+        await c.query<Row>(
+          "SELECT * FROM ew.support_grants WHERE tenant_id = $1 AND staff_id = $2 AND status IN ('requested', 'approved')",
+          [tenantId, actor.staff.id],
+        )
       ).rows.filter((r) => ['requested', 'approved'].includes(effective(r, now)));
       if (open.length > 0) throw new DomainError('CONFLICT', 'You already have an open request or access for this workspace');
       const r = (
@@ -120,17 +120,19 @@ export class SupportGrants {
   async forWorkspace(actor: StaffActor, tenantId: string): Promise<SupportGrant[]> {
     requireCapability(actor.staff.roles, 'clients.read');
     const now = this.clock.now();
-    return (await this.owner.query<Row>('SELECT * FROM ew.support_grants WHERE tenant_id = $1 ORDER BY requested_at DESC LIMIT 100', [tenantId])).rows.map(
-      (r) => toGrant(r, now),
-    );
+    return (
+      await this.owner.query<Row>('SELECT * FROM ew.support_grants WHERE tenant_id = $1 ORDER BY requested_at DESC LIMIT 100', [tenantId])
+    ).rows.map((r) => toGrant(r, now));
   }
 
   /** The acting staff member's own requests and grants. */
   async mine(actor: StaffActor): Promise<SupportGrant[]> {
     const now = this.clock.now();
-    return (await this.owner.query<Row>('SELECT * FROM ew.support_grants WHERE staff_id = $1 ORDER BY requested_at DESC LIMIT 200', [actor.staff.id])).rows.map(
-      (r) => toGrant(r, now),
-    );
+    return (
+      await this.owner.query<Row>('SELECT * FROM ew.support_grants WHERE staff_id = $1 ORDER BY requested_at DESC LIMIT 200', [
+        actor.staff.id,
+      ])
+    ).rows.map((r) => toGrant(r, now));
   }
 
   /** The staff member's approved, unexpired grant on the workspace, or FORBIDDEN. */
@@ -138,7 +140,10 @@ export class SupportGrants {
     requireCapability(actor.staff.roles, 'support.access');
     const now = this.clock.now();
     const rows = (
-      await this.owner.query<Row>("SELECT * FROM ew.support_grants WHERE tenant_id = $1 AND staff_id = $2 AND status = 'approved'", [tenantId, actor.staff.id])
+      await this.owner.query<Row>("SELECT * FROM ew.support_grants WHERE tenant_id = $1 AND staff_id = $2 AND status = 'approved'", [
+        tenantId,
+        actor.staff.id,
+      ])
     ).rows;
     const live = rows.find((r) => effective(r, now) === 'approved');
     if (!live) throw new DomainError('FORBIDDEN', 'The workspace’s owners have not given you access, or it has ended');
@@ -183,7 +188,13 @@ export class SupportGrants {
     const updated = (
       await c.query<Row>(
         'UPDATE ew.support_grants SET status = $2, decided_by = $3, decided_at = $4, expires_at = $5 WHERE id = $1 RETURNING *',
-        [grantId, approve ? 'approved' : 'declined', userId, now.toISOString(), approve ? new Date(now.getTime() + r.hours * 3_600_000).toISOString() : null],
+        [
+          grantId,
+          approve ? 'approved' : 'declined',
+          userId,
+          now.toISOString(),
+          approve ? new Date(now.getTime() + r.hours * 3_600_000).toISOString() : null,
+        ],
       )
     ).rows[0];
     if (!updated) throw new Error('update returned nothing');
@@ -196,8 +207,12 @@ export class SupportGrants {
     const r = (await c.query<Row>('SELECT * FROM ew.support_grants WHERE id = $1 FOR UPDATE', [grantId])).rows[0];
     if (!r) throw new DomainError('NOT_FOUND', 'No such access');
     if (effective(r, now) !== 'approved') throw new DomainError('CONFLICT', 'This access is not open');
-    const updated = (await c.query<Row>("UPDATE ew.support_grants SET status = 'ended', ended_at = $2 WHERE id = $1 RETURNING *", [grantId, now.toISOString()]))
-      .rows[0];
+    const updated = (
+      await c.query<Row>("UPDATE ew.support_grants SET status = 'ended', ended_at = $2 WHERE id = $1 RETURNING *", [
+        grantId,
+        now.toISOString(),
+      ])
+    ).rows[0];
     if (!updated) throw new Error('update returned nothing');
     return toGrant(updated, now);
   }
