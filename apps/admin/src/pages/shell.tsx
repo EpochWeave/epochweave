@@ -1,8 +1,33 @@
-import { Button, cn } from '@ew/ui/components';
-import { useQueryClient } from '@tanstack/react-query';
-import { Building2, KeyRound, LifeBuoy, LogOut, PackageCheck, ScrollText, Store, Users, type LucideIcon } from 'lucide-react';
-import type { ReactElement } from 'react';
-import { NavLink, Navigate, Outlet, useNavigate } from 'react-router';
+import {
+  Button,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+  Hint,
+  Sheet,
+  SheetContent,
+  SheetTitle,
+  cn,
+} from '@ew/ui/components';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  Building2,
+  LifeBuoy,
+  LogOut,
+  Menu as MenuIcon,
+  PackageCheck,
+  ScrollText,
+  ShieldCheck,
+  Store,
+  Users,
+  type LucideIcon,
+} from 'lucide-react';
+import { useState, type ReactElement } from 'react';
+import { Link, Navigate, Outlet, useLocation, useNavigate } from 'react-router';
+import { Mark, initials } from '../kit';
 import { useApi, useCan, useMe } from '../session';
 
 interface Item {
@@ -28,9 +53,11 @@ export function Home(): ReactElement {
   return <Navigate to={first?.to ?? '/log'} replace />;
 }
 
+const ROLE: Record<string, string> = { owner: 'Owner', reviewer: 'Reviewer', support: 'Support', operations: 'Operations' };
+
 /**
- * The console's frame. A dark rail like the product's, marked "Staff console" so nobody mistakes
- * it for a customer's workspace.
+ * The console's frame: the product's own rail and sheet, with a small amber shield under the mark
+ * so nobody mistakes it for a customer's workspace.
  */
 export function Shell(): ReactElement {
   const me = useMe();
@@ -38,59 +65,135 @@ export function Shell(): ReactElement {
   const api = useApi();
   const qc = useQueryClient();
   const navigate = useNavigate();
+  const loc = useLocation();
+  const [menu, setMenu] = useState(false);
+  const waiting = useQuery({
+    queryKey: ['queue', 'waiting'],
+    queryFn: () => api.queue('waiting'),
+    enabled: can('modules.review'),
+    staleTime: 30_000,
+  });
+  const items = ITEMS.filter((i) => i.needs === undefined || can(i.needs));
   const staff = me.data?.staff;
+  const signOut = () => {
+    void api.signOut().finally(() => {
+      qc.clear();
+      void navigate('/sign-in', { replace: true });
+    });
+  };
+  const here = (to: string) => loc.pathname === to || loc.pathname.startsWith(`${to}/`);
+  const count = waiting.data?.length ?? 0;
   return (
-    <div className="flex min-h-svh flex-col bg-ground md:flex-row">
-      <nav aria-label="Console" className="flex shrink-0 flex-col gap-4 bg-night px-3 py-4 text-night-ink md:min-h-svh md:w-60">
-        <div className="flex flex-col gap-1 px-2">
-          <p className="text-[15px] font-semibold">EpochWeave</p>
-          <p className="w-fit rounded-sm bg-tint-amber px-1.5 py-0.5 text-[11.5px] font-medium text-tint-amber-ink">Staff console</p>
-        </div>
-        <ul className="flex flex-row flex-wrap gap-1 md:flex-col md:gap-px">
-          {ITEMS.filter((i) => i.needs === undefined || can(i.needs)).map((i) => (
-            <li key={i.to}>
-              <NavLink
-                to={i.to}
-                className={({ isActive }) =>
-                  cn(
-                    'flex items-center gap-2.5 rounded-control px-2.5 py-1.5 text-sm text-night-muted hover:bg-night-raised hover:text-night-ink',
-                    isActive && 'bg-night-raised text-night-ink',
-                  )
-                }
-              >
-                <i.icon className="size-4" aria-hidden />
-                {i.label}
-              </NavLink>
-            </li>
-          ))}
-        </ul>
-        <div className="mt-auto flex flex-col gap-2 border-t border-night-raised px-2 pt-3 text-[13px]">
+    <div className="flex h-dvh flex-col bg-ground text-ink">
+      <div className="flex min-h-0 flex-1">
+        <aside className="hidden w-16 shrink-0 flex-col items-center gap-1.5 overflow-y-auto bg-night py-3.5 md:flex">
+          <Link to="/" aria-label="Console home" className="grid size-10 place-items-center">
+            <Mark className="size-[30px]" />
+          </Link>
+          <Hint content="Staff console" side="right">
+            <span
+              role="img"
+              aria-label="Staff console"
+              className="mb-3 grid size-[22px] place-items-center rounded-[7px] bg-brand/15 text-brand"
+            >
+              <ShieldCheck aria-hidden className="size-[13px]" strokeWidth={2.2} />
+            </span>
+          </Hint>
+          <nav aria-label="Console" className="flex flex-col items-center gap-1">
+            {items.map((i) => (
+              <Hint key={i.to} content={i.to === '/modules' && count > 0 ? `${i.label}, ${String(count)} waiting` : i.label} side="right">
+                <Link
+                  to={i.to}
+                  aria-label={i.label}
+                  aria-current={here(i.to) ? 'page' : undefined}
+                  className={cn(
+                    'relative grid size-10 place-items-center rounded-[11px] transition-colors',
+                    here(i.to) ? 'bg-brand text-brand-ink' : 'text-night-muted hover:bg-night-raised hover:text-white',
+                  )}
+                >
+                  <i.icon aria-hidden className="size-[1.15rem]" strokeWidth={1.8} />
+                  {i.to === '/modules' && count > 0 && !here(i.to) ? (
+                    <span
+                      aria-hidden
+                      className="absolute right-[7px] top-[7px] size-2 rounded-full bg-brand shadow-[0_0_0_2px_var(--color-night)]"
+                    />
+                  ) : null}
+                </Link>
+              </Hint>
+            ))}
+          </nav>
+          <span className="flex-1" />
           {staff ? (
-            <div className="flex flex-col">
-              <span className="text-night-ink">{staff.name}</span>
-              <span className="flex items-center gap-1 text-night-muted">
-                <KeyRound className="size-3" aria-hidden /> {staff.roles.join(', ')}
-              </span>
-            </div>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <button
+                  type="button"
+                  aria-label={`${staff.name}, your account`}
+                  className="mt-1.5 grid size-8 place-items-center rounded-full bg-night-raised text-xs font-semibold text-night-ink outline-none focus-visible:ring-2 focus-visible:ring-brand"
+                >
+                  {initials(staff.name)}
+                </button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent side="right" align="end" className="w-60">
+                <DropdownMenuLabel className="flex flex-col gap-0.5">
+                  <span className="font-semibold text-ink">{staff.name}</span>
+                  <span className="text-xs font-normal text-ink-muted">{staff.email}</span>
+                  <span className="text-xs font-normal text-ink-muted">{staff.roles.map((r) => ROLE[r] ?? r).join(', ')}</span>
+                </DropdownMenuLabel>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem onSelect={signOut}>
+                  <LogOut aria-hidden />
+                  Sign out
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
           ) : null}
-          <Button
-            variant="ghost"
-            size="sm"
-            className="justify-start px-0 text-night-muted hover:bg-transparent hover:text-night-ink"
-            onClick={() => {
-              void api.signOut().finally(() => {
-                qc.clear();
-                void navigate('/sign-in', { replace: true });
-              });
-            }}
-          >
-            <LogOut className="size-4" aria-hidden /> Sign out
-          </Button>
+        </aside>
+        <div className="flex min-w-0 flex-1 flex-col overflow-hidden md:p-3">
+          <div className="flex h-12 shrink-0 items-center gap-2 border-b border-rule bg-paper px-3 md:hidden">
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label="Open navigation"
+              onClick={() => {
+                setMenu(true);
+              }}
+            >
+              <MenuIcon aria-hidden />
+            </Button>
+            <Mark className="size-6" />
+            <p className="flex-1 truncate font-semibold">Staff console</p>
+          </div>
+          <main className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto bg-paper md:rounded-sheet md:shadow-sheet">
+            <Outlet />
+          </main>
         </div>
-      </nav>
-      <main className="flex min-w-0 flex-1 flex-col">
-        <Outlet />
-      </main>
+      </div>
+      <Sheet open={menu} onOpenChange={setMenu}>
+        <SheetContent side="left" className="w-72 p-3">
+          <SheetTitle className="px-2.5 pb-2 pt-1 text-sm font-semibold">Staff console</SheetTitle>
+          <nav aria-label="Console" className="flex flex-col gap-0.5">
+            {items.map((i) => (
+              <Link
+                key={i.to}
+                to={i.to}
+                aria-current={here(i.to) ? 'page' : undefined}
+                onClick={() => {
+                  setMenu(false);
+                }}
+                className="flex h-10 items-center gap-2.5 rounded-lg px-2.5 text-ink hover:bg-sunken aria-[current=page]:bg-sunken aria-[current=page]:font-semibold"
+              >
+                <i.icon aria-hidden className="size-4" />
+                {i.label}
+              </Link>
+            ))}
+            <button type="button" onClick={signOut} className="flex h-10 items-center gap-2.5 rounded-lg px-2.5 text-ink hover:bg-sunken">
+              <LogOut aria-hidden className="size-4" />
+              Sign out
+            </button>
+          </nav>
+        </SheetContent>
+      </Sheet>
     </div>
   );
 }

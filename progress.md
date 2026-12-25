@@ -24,6 +24,8 @@ workspaces there; support sees inside a workspace only after its owners approve.
   command. The registry signing key lives only here; the API and worker take the public key.
 - `apps/admin`: the console's web app (sign-in with a code, invite enrolment with QR, clients,
   support access, module review, publishers, staff, the action log with export and an intact check).
+  Redesigned to the owner's approved boards ("Staff console" row on the design canvas): the
+  product's own rail, list pages and record pages, built from the same shadcn parts and classes.
 - Customer app: Settings > Support access for owners, a suspended-workspace page, Publishing keeps
   only the publisher's own tabs.
 - Tests: staff 16, console and marketplace 15, admin API 6, customer API 1, console web 5, web 4

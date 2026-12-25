@@ -7,6 +7,13 @@ import { routes } from '../src/router';
 
 const WS = '0190f5a2-0000-7000-8000-000000000001';
 
+/** Types a code into the six boxes, one digit each. */
+function typeCode(scope: HTMLElement, code: string): void {
+  code.split('').forEach((d, i) => {
+    fireEvent.change(within(scope).getByLabelText(`Digit ${String(i + 1)}`), { target: { value: d } });
+  });
+}
+
 /** The console's API in memory: answers by method and path; every call is kept with its headers. */
 class FakeConsole {
   calls: { method: string; path: string; body: Record<string, unknown>; headers: Record<string, string> }[] = [];
@@ -39,7 +46,12 @@ class FakeConsole {
     name: 'Corner Shop',
     createdAt: '2026-12-10T08:00:00Z',
     ownerEmail: 'boss@shop.test',
+    ownerName: 'Joyce Mwangi',
     members: 3,
+    currency: 'KES',
+    timeZone: 'Africa/Nairobi',
+    sandboxes: 1,
+    customizations: 4,
     modules: [{ key: 'accounting', version: '0.7.0' }],
     metadataVersion: 12,
     failedRuns7d: 2,
@@ -59,6 +71,10 @@ class FakeConsole {
     reason: null,
     report: { ok: true, issues: [] },
     permissions: { objects: ['acmenotes.note'], changes: [], extensions: [], requires: [], listens: [], publishes: [] },
+    featured: false,
+    summary: 'Notes for the team',
+    description: 'Notes with a word count',
+    categories: ['tools'],
   };
 
   private routes(method: string, path: string, body: Record<string, unknown>): [number, unknown] {
@@ -84,7 +100,14 @@ class FakeConsole {
         this.client = { ...this.client, suspended: { at: '2026-12-25T09:00:00Z', reason: String(body['reason']) } };
         return [200, { client: this.client }];
       case 'GET /v1/modules/review':
-        return [200, { versions: [this.version] }];
+        return [
+          200,
+          {
+            versions: [
+              { ...this.version, verified: true, change: { against: '1.0.0', added: 1, changed: 0, removed: 0, newPermissions: ['Runs code at record.save on acmenotes.note, reading tenants'] } },
+            ],
+          },
+        ];
       case 'GET /v1/modules/acme-notes/1.1.0':
         return [
           200,
@@ -92,12 +115,16 @@ class FakeConsole {
             version: this.version,
             diff: {
               against: '1.0.0',
-              added: ['field:acmenotes.note.tags'],
+              added: [{ id: 'field:acmenotes.note.tags', type: 'field', label: 'Tags' }],
               removed: [],
               changed: [],
-              newPermissions: ['adds acmenotes.tag'],
+              unchanged: 5,
+              examples: 1,
+              newPermissions: ['Runs code at record.save on acmenotes.note, reading tenants'],
             },
             history: [],
+            installs: 37,
+            publisher: { id: 'p1', name: 'Acme Tools', verified: true, endorsements: 2, suspended: null, keys: [], members: [] },
           },
         ];
       case 'POST /v1/modules/acme-notes/1.1.0/approve':
@@ -163,7 +190,8 @@ describe('the operator console', () => {
     fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'amina@epochweave.test' } });
     fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'right passphrase!' } });
     fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
-    fireEvent.change(await screen.findByLabelText('Code from your authenticator app'), { target: { value: '123456' } });
+    expect(await screen.findByRole('heading', { name: 'Enter your code' })).toBeTruthy();
+    typeCode(document.body, '123456');
     fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
     expect(await screen.findByRole('heading', { name: 'Clients' })).toBeTruthy();
     // Every change carries the console header.
@@ -183,13 +211,14 @@ describe('the operator console', () => {
   it('suspends a workspace only with a reason and a fresh code', async () => {
     open('/clients');
     fireEvent.click(await screen.findByRole('link', { name: 'Corner Shop' }));
-    fireEvent.click(await screen.findByRole('button', { name: 'Suspend workspace' }));
+    expect(await screen.findByText('Africa/Nairobi')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Suspend' }));
     const dialog = await screen.findByRole('dialog');
     const confirm = within(dialog).getByRole('button', { name: 'Suspend workspace' });
     expect(confirm.hasAttribute('disabled')).toBe(true);
-    fireEvent.change(within(dialog).getByLabelText('Reason'), { target: { value: 'Sending spam through workflows' } });
+    fireEvent.change(within(dialog).getByLabelText(/Reason/), { target: { value: 'Sending spam through workflows' } });
     expect(confirm.hasAttribute('disabled')).toBe(true);
-    fireEvent.change(within(dialog).getByLabelText('Code from your authenticator app'), { target: { value: '654321' } });
+    typeCode(dialog, '654321');
     fireEvent.click(confirm);
     await waitFor(() => {
       expect(api.calls.find((c) => c.path.endsWith('/suspend'))?.body).toEqual({
@@ -197,19 +226,19 @@ describe('the operator console', () => {
         code: '654321',
       });
     });
-    expect(await screen.findByText(/Suspended .*: Sending spam through workflows/)).toBeTruthy();
+    expect(await screen.findByText('Sending spam through workflows')).toBeTruthy();
   });
 
   it('a reviewer sees what changed and what new permissions a version asks for, and approves it', async () => {
     open('/modules');
     fireEvent.click(await screen.findByRole('link', { name: /Acme Notes/ }));
-    expect(await screen.findByRole('heading', { name: 'What changed since 1.0.0' })).toBeTruthy();
-    expect(screen.getByText('Asks for more than before')).toBeTruthy();
-    expect(screen.getByText('field:acmenotes.note.tags')).toBeTruthy();
-    expect(screen.getByRole('list', { name: 'What it may do' }).textContent).toBe('Adds acmenotes.note');
+    expect(await screen.findByRole('heading', { name: 'Since 1.0.0' })).toBeTruthy();
+    expect(screen.getByText('Asks for more than 1.0.0 did')).toBeTruthy();
+    expect(screen.getByText('Tags')).toBeTruthy();
+    expect(screen.getByText('37 workspaces')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Approve' }));
     const dialog = await screen.findByRole('dialog');
-    fireEvent.change(within(dialog).getByLabelText('Reason'), { target: { value: 'One more text field' } });
+    fireEvent.change(within(dialog).getByLabelText(/Reason/), { target: { value: 'One more text field' } });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Approve' }));
     await waitFor(() => {
       expect(api.calls.find((c) => c.path.endsWith('/approve'))?.body).toEqual({ reason: 'One more text field' });
@@ -223,8 +252,8 @@ describe('the operator console', () => {
     fireEvent.change(within(dialog).getByLabelText('Name'), { target: { value: 'Wanjiru' } });
     fireEvent.change(within(dialog).getByLabelText('Email'), { target: { value: 'wanjiru@epochweave.test' } });
     fireEvent.click(within(dialog).getByLabelText(/Support/));
-    fireEvent.change(within(dialog).getByLabelText('Reason'), { target: { value: 'Joins the support team' } });
-    fireEvent.change(within(dialog).getByLabelText('Code from your authenticator app'), { target: { value: '111222' } });
+    fireEvent.change(within(dialog).getByLabelText(/Reason/), { target: { value: 'Joins the support team' } });
+    typeCode(dialog, '111222');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Invite' }));
     expect(await screen.findByText('http://console.test/invite#one-time-token')).toBeTruthy();
     expect(api.calls.find((c) => c.method === 'POST' && c.path === '/v1/staff')?.body).toMatchObject({

@@ -1,40 +1,54 @@
 import { Button, FormField, Input } from '@ew/ui/components';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import QRCode from 'qrcode';
-import { useEffect, useState, type SyntheticEvent, type ReactElement, type ReactNode } from 'react';
+import { useEffect, useState, type ReactElement, type ReactNode } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
+import { CodeBoxes, ErrorNote, Loading, Mark } from '../kit';
 import { useApi } from '../session';
-import { ErrorNote, Loading } from '../ui';
 
-function Frame({ title, children }: { title: string; children: ReactNode }): ReactElement {
+/** The console's door: what it is on the left, the form on the right. */
+function Frame({ children }: { children: ReactNode }): ReactElement {
   return (
-    <main className="flex min-h-svh items-center justify-center bg-ground p-6">
-      <div className="flex w-full max-w-[380px] flex-col gap-5">
-        <div className="flex flex-col gap-1">
-          <p className="text-sm font-medium text-ink-muted">EpochWeave console</p>
-          <h1 className="text-2xl font-semibold tracking-tight text-ink">{title}</h1>
+    <main className="flex min-h-dvh flex-wrap bg-ground text-ink">
+      <div className="flex min-h-[320px] flex-[1_1_420px] flex-col justify-between bg-night px-12 py-10 text-night-ink">
+        <div className="flex items-center gap-3">
+          <Mark className="size-[34px]" />
+          <span className="text-[17px] font-semibold">EpochWeave</span>
+          <span className="rounded-md bg-brand/15 px-2 py-0.5 text-[12.5px] font-semibold text-brand">Staff console</span>
         </div>
-        {children}
-        <p className="text-xs text-ink-muted">For EpochWeave staff. Every action here is recorded.</p>
+        <div className="flex max-w-[420px] flex-col gap-3.5">
+          <p className="text-[30px] font-semibold leading-tight tracking-tight text-white">
+            Where we look after the workspaces people run their business in.
+          </p>
+          <p className="leading-relaxed text-night-muted">
+            We see facts, never records. A look inside a workspace needs its owner's yes, and everything we do here is written to a log
+            nobody can change.
+          </p>
+        </div>
+        <span className="text-[12.5px] text-night-muted">Not staff? Sign in to the EpochWeave app instead.</span>
+      </div>
+      <div className="flex flex-[1_1_480px] items-center justify-center px-6 py-10">
+        <div className="flex w-[380px] max-w-full flex-col gap-4 rounded-sheet bg-paper p-7 shadow-sheet">{children}</div>
       </div>
     </main>
   );
 }
 
-/** A 6-digit code from an authenticator app. */
-function CodeField({ value, onValue, ...p }: { value: string; onValue: (v: string) => void } & Record<string, unknown>): ReactElement {
+function Heading({ title, sub }: { title: string; sub?: ReactNode }): ReactElement {
   return (
-    <Input
-      {...p}
-      inputMode="numeric"
-      autoComplete="one-time-code"
-      maxLength={6}
-      className="w-36 tabular-nums tracking-widest"
-      value={value}
-      onChange={(e) => {
-        onValue(e.target.value.replace(/\D/g, ''));
-      }}
-    />
+    <div className="flex flex-col gap-1">
+      <h1 className="text-[22px] font-semibold tracking-tight text-ink">{title}</h1>
+      {sub !== undefined ? <p className="text-ink-muted">{sub}</p> : null}
+    </div>
+  );
+}
+
+function Steps({ at }: { at: 1 | 2 }): ReactElement {
+  return (
+    <ol aria-label={`Step ${String(at)} of 2`} className="flex gap-1.5">
+      <li className={at === 1 ? 'h-1 flex-1 rounded-sm bg-brand' : 'h-1 flex-1 rounded-sm bg-ink'} />
+      <li className={at === 2 ? 'h-1 flex-1 rounded-sm bg-brand' : 'h-1 flex-1 rounded-sm bg-rule'} />
+    </ol>
   );
 }
 
@@ -52,9 +66,7 @@ export function SignIn(): ReactElement {
   const [error, setError] = useState<unknown>(undefined);
   const next = params.get('next') ?? '/';
   const safeNext = next.startsWith('/') && !next.startsWith('//') ? next : '/';
-
-  const submit = (e: SyntheticEvent) => {
-    e.preventDefault();
+  const submit = () => {
     setBusy(true);
     setError(undefined);
     const step =
@@ -75,18 +87,26 @@ export function SignIn(): ReactElement {
         setBusy(false);
       });
   };
-
   return (
-    <Frame title={challenge === undefined ? 'Sign in' : 'Enter your code'}>
-      <form className="flex flex-col gap-4" onSubmit={submit}>
+    <Frame>
+      <form
+        className="flex flex-col gap-4"
+        onSubmit={(e) => {
+          e.preventDefault();
+          submit();
+        }}
+      >
         {challenge === undefined ? (
           <>
+            <Heading title="Sign in" sub="With your EpochWeave staff account." />
+            <Steps at={1} />
             <FormField label="Email">
               {(p) => (
                 <Input
                   {...p}
                   type="email"
                   autoComplete="username"
+                  className="h-10 rounded-[9px]"
                   value={email}
                   onChange={(e) => {
                     setEmail(e.target.value);
@@ -100,6 +120,7 @@ export function SignIn(): ReactElement {
                   {...p}
                   type="password"
                   autoComplete="current-password"
+                  className="h-10 rounded-[9px]"
                   value={password}
                   onChange={(e) => {
                     setPassword(e.target.value);
@@ -109,12 +130,40 @@ export function SignIn(): ReactElement {
             </FormField>
           </>
         ) : (
-          <FormField label="Code from your authenticator app">{(p) => <CodeField {...p} value={code} onValue={setCode} />}</FormField>
+          <>
+            <Heading
+              title="Enter your code"
+              sub={
+                <>
+                  Signing in as {email}.{' '}
+                  <button
+                    type="button"
+                    className="font-medium text-thread-ink hover:underline"
+                    onClick={() => {
+                      setChallenge(undefined);
+                      setCode('');
+                    }}
+                  >
+                    Not you?
+                  </button>
+                </>
+              }
+            />
+            <Steps at={2} />
+            <CodeBoxes value={code} onChange={setCode} large />
+          </>
         )}
         {error !== undefined ? <ErrorNote error={error} /> : null}
-        <Button type="submit" disabled={busy || (challenge === undefined ? email === '' || password === '' : code.length !== 6)}>
+        <Button
+          type="submit"
+          className="h-10 rounded-[9px] font-semibold"
+          disabled={busy || (challenge === undefined ? email === '' || password === '' : code.length !== 6)}
+        >
           {challenge === undefined ? 'Continue' : 'Sign in'}
         </Button>
+        <p className="text-[12.5px] leading-relaxed text-ink-muted">
+          Lost your phone? Ask an owner to reset your two-factor; you get a new link to set it up again.
+        </p>
       </form>
     </Frame>
   );
@@ -145,20 +194,29 @@ export function Invite(): ReactElement {
     if (uri === undefined) return;
     void QRCode.toDataURL(uri, { margin: 1, width: 192, errorCorrectionLevel: 'M' }).then(setQr);
   }, [uri]);
-
-  if (token === '') return <Frame title="This link is incomplete">Open the whole link you were sent, or ask an owner for a new one.</Frame>;
-  if (details.isLoading) return <Loading label="Opening the invite" />;
-  if (details.error)
+  if (token === '')
     return (
-      <Frame title="This link cannot be used">
+      <Frame>
+        <Heading title="This link is incomplete" sub="Open the whole link you were sent, or ask an owner for a new one." />
+      </Frame>
+    );
+  if (details.isLoading)
+    return (
+      <Frame>
+        <Loading label="Opening the invite" />
+      </Frame>
+    );
+  if (details.error || !details.data)
+    return (
+      <Frame>
+        <Heading title="This link cannot be used" />
         <ErrorNote error={details.error} />
       </Frame>
     );
   const d = details.data;
-  if (!d) return <Loading />;
   const mismatch = again !== '' && again !== password;
   return (
-    <Frame title={`Welcome, ${d.name}`}>
+    <Frame>
       <form
         className="flex flex-col gap-4"
         onSubmit={(e) => {
@@ -179,15 +237,14 @@ export function Invite(): ReactElement {
             });
         }}
       >
-        <p className="text-sm text-ink-muted">
-          Signing in as <span className="text-ink">{d.email}</span>.
-        </p>
+        <Heading title={`Welcome, ${d.name}`} sub={<>Signing in as {d.email}.</>} />
         <FormField label="Password" hint="At least 12 characters. A phrase of a few words works well.">
           {(p) => (
             <Input
               {...p}
               type="password"
               autoComplete="new-password"
+              className="h-10 rounded-[9px]"
               value={password}
               onChange={(e) => {
                 setPassword(e.target.value);
@@ -201,6 +258,7 @@ export function Invite(): ReactElement {
               {...p}
               type="password"
               autoComplete="new-password"
+              className="h-10 rounded-[9px]"
               value={again}
               onChange={(e) => {
                 setAgain(e.target.value);
@@ -208,15 +266,21 @@ export function Invite(): ReactElement {
             />
           )}
         </FormField>
-        <div className="flex flex-col gap-2 rounded-xl border border-hairline bg-surface p-4">
-          <p className="text-sm font-medium text-ink">Add the console to your authenticator app</p>
+        <div className="flex flex-col gap-2 rounded-[10px] bg-sunken p-3.5">
+          <p className="font-semibold text-ink">Add the console to your authenticator app</p>
           <p className="text-[13px] text-ink-muted">Scan the code, or type the key, then enter the 6-digit code it shows.</p>
-          {qr !== undefined ? <img src={qr} alt="QR code for your authenticator app" className="size-[184px] self-start" /> : null}
+          {qr !== undefined ? (
+            <img src={qr} alt="QR code for your authenticator app" className="size-[160px] self-start rounded-lg bg-white p-1" />
+          ) : null}
           <code className="break-all text-[13px] text-ink">{d.secret}</code>
         </div>
-        <FormField label="Code from your authenticator app">{(p) => <CodeField {...p} value={code} onValue={setCode} />}</FormField>
+        <CodeBoxes value={code} onChange={setCode} />
         {error !== undefined ? <ErrorNote error={error} /> : null}
-        <Button type="submit" disabled={busy || password.length < 12 || password !== again || code.length !== 6}>
+        <Button
+          type="submit"
+          className="h-10 rounded-[9px] font-semibold"
+          disabled={busy || password.length < 12 || password !== again || code.length !== 6}
+        >
           Set password and sign in
         </Button>
       </form>

@@ -47,7 +47,12 @@ export interface Client {
   readonly name: string;
   readonly createdAt: string;
   readonly ownerEmail: string | null;
+  readonly ownerName: string | null;
   readonly members: number;
+  readonly currency: string;
+  readonly timeZone: string;
+  readonly sandboxes: number;
+  readonly customizations: number;
   readonly modules: readonly { readonly key: string; readonly version: string }[];
   readonly metadataVersion: number;
   readonly failedRuns7d: number;
@@ -99,6 +104,7 @@ export interface Setup {
   readonly objects: readonly {
     readonly key: string;
     readonly label: string;
+    readonly module: string | null;
     readonly fields: readonly { readonly key: string; readonly type: string }[];
   }[];
   readonly components: readonly { readonly type: string; readonly count: number }[];
@@ -138,13 +144,37 @@ export interface Version {
   readonly reason: string | null;
   readonly report: { readonly ok: boolean; readonly issues: readonly { readonly severity: string; readonly message: string }[] };
   readonly permissions: Permissions;
+  readonly featured: boolean;
+  readonly summary: string | null;
+  readonly description: string;
+  readonly categories: readonly string[];
+}
+
+export interface QueueItem extends Version {
+  readonly verified: boolean;
+  readonly change: {
+    readonly against: string | null;
+    readonly added: number;
+    readonly changed: number;
+    readonly removed: number;
+    readonly newPermissions: readonly string[];
+  };
+}
+
+export interface DiffEntry {
+  readonly id: string;
+  readonly type: string;
+  readonly label: string;
+
 }
 
 export interface Diff {
   readonly against: string | null;
-  readonly added: string[];
-  readonly removed: string[];
-  readonly changed: string[];
+  readonly added: DiffEntry[];
+  readonly removed: DiffEntry[];
+  readonly changed: DiffEntry[];
+  readonly unchanged: number;
+  readonly examples: number;
   readonly newPermissions: string[];
 }
 
@@ -217,9 +247,12 @@ export class ConsoleApi {
   myAccess = async (): Promise<Grant[]> => (await this.request<{ access: Grant[] }>('GET', '/v1/access/mine')).access;
 
   // Modules
-  queue = async (status: VersionStatus): Promise<Version[]> =>
-    (await this.request<{ versions: Version[] }>('GET', `/v1/modules/review?status=${status}`)).versions;
-  version = (key: string, version: string): Promise<{ version: Version; diff: Diff; history: Version[] }> =>
+  queue = async (status: VersionStatus | 'featured'): Promise<QueueItem[]> =>
+    (await this.request<{ versions: QueueItem[] }>('GET', `/v1/modules/review?status=${status}`)).versions;
+  version = (
+    key: string,
+    version: string,
+  ): Promise<{ version: Version; diff: Diff; history: Version[]; installs: number; publisher: Publisher | null }> =>
     this.request('GET', `/v1/modules/${enc(key)}/${enc(version)}`);
   review = (key: string, version: string, action: 'approve' | 'reject' | 'pull', reason: string, code?: string): Promise<void> =>
     this.request('POST', `/v1/modules/${enc(key)}/${enc(version)}/${action}`, { reason, ...(code !== undefined ? { code } : {}) });

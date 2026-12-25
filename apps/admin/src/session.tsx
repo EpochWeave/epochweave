@@ -2,7 +2,7 @@ import { useQuery, type UseQueryResult } from '@tanstack/react-query';
 import { createContext, useContext, type ReactElement, type ReactNode } from 'react';
 import { Navigate, Outlet, useLocation } from 'react-router';
 import { ApiError, ConsoleApi, type Me } from './api';
-import { ErrorNote, Loading } from './ui';
+import { ErrorNote, Loading } from './kit';
 
 const ApiContext = createContext<ConsoleApi>(new ConsoleApi());
 
