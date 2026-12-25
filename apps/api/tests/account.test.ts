@@ -253,4 +253,28 @@ describe('web sessions and response headers (ADR 0032)', () => {
     const odd = await inject({ method: 'GET', url: '/health/live', headers: { 'x-request-id': 'no spaces allowed' } });
     expect(odd.headers['x-request-id']).not.toBe('no spaces allowed');
   });
+
+  it('counts requests by route template and serves metrics only with their secret', async () => {
+    expect((await inject({ method: 'GET', url: '/metrics' })).statusCode).toBe(404);
+    const seen: { route: string; status: number }[] = [];
+    const metered = await createApp(
+      platform,
+      { AUTH_RATE_LIMIT: 100, WEB_URL: 'http://web.test', METRICS_TOKEN: 'metrics-secret-0123456789abcdef' },
+      () => undefined,
+      { access: (e) => seen.push(e) },
+    );
+    try {
+      const f = metered.getHttpAdapter().getInstance();
+      await f.inject({ method: 'POST', url: '/v1/workspaces/0190f5a2-0000-7000-8000-0000000000a1/commands/records.list', payload: {} });
+      expect((await f.inject({ method: 'GET', url: '/metrics', headers: { authorization: 'Bearer wrong' } })).statusCode).toBe(401);
+      const res = await f.inject({ method: 'GET', url: '/metrics', headers: { authorization: 'Bearer metrics-secret-0123456789abcdef' } });
+      expect(res.statusCode).toBe(200);
+      expect(res.body).toContain('ew_http_requests_total{method="POST",route="/v1/workspaces/:workspaceId/commands/:name",status="401"} 1');
+      expect(res.body).toContain('ew_db_connections{pool="app"}');
+      expect(res.body).not.toContain('0190f5a2');
+      expect(seen[0]).toMatchObject({ route: '/v1/workspaces/:workspaceId/commands/:name' });
+    } finally {
+      await metered.close();
+    }
+  });
 });

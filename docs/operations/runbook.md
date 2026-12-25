@@ -1,0 +1,153 @@
+# Operations runbook
+
+How to run EpochWeave in production. Decisions: ADR 0032 (hardening) and ADR 0033 (operations).
+
+## Processes
+
+| Process                  | Serves                               | Health                                         | Scale                               |
+| ------------------------ | ------------------------------------ | ---------------------------------------------- | ----------------------------------- |
+| `apps/api`               | Customer API and the web app's `/v1` | `GET /health/live`, `GET /health/ready`        | Horizontally, behind a proxy        |
+| `apps/worker`            | Events, workflows, schedules, rates  | `HEALTH_PORT`: `/health/live`, `/health/ready` | 1 or more (relay is SKIP LOCKED)    |
+| `apps/admin-api`         | The staff console's API              | `GET /health`                                  | 1, behind `ADMIN_ALLOWED_IPS`       |
+| `apps/web`, `apps/admin` | Static files                         | –                                              | CDN or the proxy                    |
+| PostgreSQL 17            | Everything                           | –                                              | One primary, a replica for failover |
+| OpenFGA                  | Permission checks                    | `/healthz`                                     | 2 or more, Postgres-backed          |
+
+Serve the web app from the API's origin: the proxy sends `/v1/*` to the API and everything else to
+the static files. The session cookie is same-site strict and HTTP-only, so another origin will not
+work without a deliberate CORS decision.
+
+The worker is ready only while its event relay keeps finishing rounds. If readiness drops, events
+stop reaching handlers. Workflows then don't start, and the outbox backlog metric grows.
+
+## Settings that production requires
+
+Both the API and the worker refuse to start in production without these:
+
+- `NODE_ENV=production`.
+- `SECRETS_KEYS`: keys that seal connection secrets and two-factor keys. Keep the old keys listed
+  after rotating, because the first key seals and every listed key opens.
+- `SMTP_URL` (API): password reset mail.
+- `WEB_URL=https://…` and `COOKIE_SECURE=true` (API).
+- `RATE_LIMIT_STORE=postgres` (API): limits are shared across instances.
+- Database URLs with passwords. Turn TLS on at the database (`sslmode=require` in the URL).
+- `ALLOW_PRIVATE_NETWORKS` unset.
+
+Recommended:
+
+- `METRICS_TOKEN`: at least 24 random characters, on both the API and the worker. Prometheus sends
+  it as a bearer token.
+- `HEALTH_PORT` on the worker.
+- `REGISTRY_PUBLIC_KEY` on the API and the worker. The signing key lives only on `apps/admin-api`.
+
+## Database logins
+
+- **Owner** (`DATABASE_OWNER_URL`): owns the schema, runs migrations at start-up and creates
+  workspace schemas. The API, worker and console API use it.
+- **`ew_app`** (`DATABASE_APP_URL`): the runtime login. It has no `BYPASSRLS`, so every query runs
+  under row-level security for one workspace.
+
+The owner login stays in the worker because workflow steps can apply metadata changes, which are
+DDL. Narrowing it means moving DDL into its own service, which is not done yet (see ADR 0033).
+
+Built-in time limits:
+
+- Runtime statements stop after 60 s, and an idle open transaction is ended after 60 s.
+- Connecting gives up after 10 s.
+- The owner pool has no statement limit but ends idle transactions after 5 minutes.
+
+## Metrics
+
+`GET /metrics` on the API and the worker's health port, with `Authorization: Bearer $METRICS_TOKEN`:
+
+| Metric                                                | Where  | Watch for                                                    |
+| ----------------------------------------------------- | ------ | ------------------------------------------------------------ |
+| `ew_http_requests_total{route,status}`                | API    | Rising 5xx; 429 spikes (limits being hit)                    |
+| `ew_http_request_duration_seconds`                    | API    | p95 above the launch criteria below                          |
+| `ew_db_connections`, `_idle`, `ew_db_clients_waiting` | both   | Waiting clients mean the pool is too small                   |
+| `ew_outbox_backlog`, `ew_outbox_oldest_seconds`       | worker | Oldest event older than a minute                             |
+| `ew_relay_events_total{outcome}`                      | worker | `failed` rising: handler errors (dead letters after 8 tries) |
+| `ew_worker_task_errors_total{task}`                   | worker | Any steady increase                                          |
+| `ew_worker_task_last_ok_seconds{task}`                | worker | A task that stopped finishing                                |
+
+Routes are labelled by their template (`/v1/workspaces/:workspaceId/commands/:name`), never the
+raw path, so no ids reach the metrics.
+
+Suggested alerts:
+
+- API 5xx above 1 % for 5 minutes.
+- API p95 above 500 ms for 10 minutes.
+- Outbox oldest event over 120 s.
+- Worker not ready for 2 minutes.
+- Waiting database clients above 0 for 5 minutes.
+
+## Logs
+
+The services write JSON lines to stdout (pino). The API writes one `request` line per answer, with
+`reqId`, method, route template, status and milliseconds; turn it off with `ACCESS_LOG=off`.
+Request ids come from the proxy's `X-Request-Id` when it looks like an id, otherwise a new UUID,
+and are returned in the response header. Authorization and cookie headers, passwords, tokens,
+secrets, challenges and confirm codes are redacted.
+
+## Backups
+
+1. **Continuous**: run the database with WAL archiving and point-in-time recovery (a managed
+   Postgres, or pgBackRest/WAL-G). Target: lose at most 5 minutes of data (RPO 5 min).
+2. **Logical, daily**: run `tools/ops/backup.sh "$DATABASE_OWNER_URL" ew-$(date +%F).dump`. It
+   writes a custom-format dump and a `.sha256` file. Copy both off site, encrypted. Keep 30 days.
+3. **Before every upgrade**, take a logical backup.
+
+Use a `pg_dump` at least as new as the server. The dump includes every workspace schema, grants,
+row-level security policies and triggers, including the append-only record history and staff log.
+
+## Restore
+
+1. Create the roles in the new cluster first: the owner login and `ew_app`, with new passwords.
+2. Create an empty database owned by the owner login, then `GRANT CONNECT ON DATABASE … TO ew_app`.
+3. Run `tools/ops/restore.sh ew-YYYY-MM-DD.dump "$NEW_OWNER_URL"`. It checks the checksum and
+   restores in one transaction: all or nothing.
+4. Point the services at the new database and start them. Migrations already applied are skipped.
+5. Check:
+   - `/health/ready` on the API and the worker.
+   - The staff console's log page shows "Intact".
+   - A known workspace opens.
+
+Target: service back within 1 hour (RTO 1 h).
+
+**Restore drill.** CI runs `libs/runtime/server/tests/integration/backup-restore.test.ts` on every
+change. The test backs up a database, restores it into an empty one, then checks:
+
+- every table's row count and the migrations;
+- the staff log's hash chain;
+- that the history still refuses edits;
+- that row-level security is still on, and that the runtime login still works.
+
+Also run a drill against a copy of production every quarter, and time it.
+
+## Load
+
+Run `pnpm load -- --base <url> --workspaces 4 --users 40 --seconds 60 --out report.json` against a
+disposable stack with the rate limits raised. The mix is 50 % list, 25 % get, 10 % count, 10 %
+create and 5 % update.
+
+Baseline, 2026-12-25. One API process run from source, with Postgres 16 and an in-memory OpenFGA,
+all on one 2-core machine (so these are floors, not capacity). Latencies are in milliseconds.
+
+| Users | Requests/s | List p50 / p95 / p99 | Create p50 / p95 / p99 | Errors                       |
+| ----- | ---------- | -------------------- | ---------------------- | ---------------------------- |
+| 10    | 246        | 35 / 59 / 72         | 59 / 88 / 104          | none                         |
+| 40    | 236        | 143 / 213 / 251      | 276 / 374 / 444        | 4 expected version conflicts |
+
+Throughput stays flat from 10 to 40 users because the machine's CPU is saturated: latency grows
+while requests per second stay the same. Reports are in `docs/operations/load-baseline-*.json`.
+Repeat on production-sized hardware before launch (see launch criteria).
+
+## Incidents
+
+- **A workspace misbehaves**: suspend it from the staff console (needs a fresh code). Commands answer
+  423 and its workflows wait. Nothing is deleted.
+- **A module version is bad**: pull it in the console. Installs stop, and installed copies keep the
+  version they have until the owner upgrades.
+- **A leaked metrics token**: rotate `METRICS_TOKEN`. Metrics carry no customer data.
+- **A leaked secrets key**: add a new key first in `SECRETS_KEYS`, then re-save each connection and
+  two-factor setup. Remove the old key afterwards.

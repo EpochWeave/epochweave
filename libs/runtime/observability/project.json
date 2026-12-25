@@ -1,0 +1,12 @@
+{
+  "name": "runtime-observability",
+  "$schema": "../../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "libs/runtime/observability/src",
+  "projectType": "library",
+  "tags": ["scope:runtime", "type:lib"],
+  "targets": {
+    "typecheck": {},
+    "lint": {},
+    "test": {}
+  }
+}

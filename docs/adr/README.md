@@ -34,6 +34,7 @@
 | 0030 | [Signed JSON module packages and a reviewed registry; modules free for now](0030-module-packages-and-registry.md)     | Accepted, pending human review  |
 | 0031 | [A separate staff console with its own accounts and customer-approved support access](0031-operator-console.md)       | Accepted, pending human review  |
 | 0032 | [Launch hardening: cookie sessions, bounded requests, locked accounts, append-only history](0032-launch-hardening.md) | Accepted, pending human review  |
+| 0033 | [Operations: metrics without a client library, a restore drill in CI, a repeatable load test](0033-operations.md)     | Accepted, pending human review  |
 
 Statuses: Proposed, Accepted, Superseded by NNNN. "Pending human review" means an agent made the
 decision under the owner's standing "proceed and flag" instruction (2026-12-20); a human confirms it.

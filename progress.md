@@ -1,9 +1,34 @@
 # Progress
 
-Last updated: 2026-12-25. Branch: `build/hardening` (on main after PR #13).
+Last updated: 2026-12-25. Branch: `build/hardening-ops` (on `build/hardening`, PR #14).
 Status of every package, with notes: [work-packages.json](work-packages.json).
 
-## Latest session (2026-12-25): launch hardening and code clean-up (WP-31, part A)
+## Latest session (2026-12-25): operations (WP-31, part B)
+
+Decisions in ADR 0033; how to run it in [docs/operations/runbook.md](docs/operations/runbook.md).
+
+- Metrics: `@ew/runtime/observability` (Prometheus text, no client library). The API counts requests
+  and latency by route template and reports pool gauges at `/metrics` behind `METRICS_TOKEN`, and
+  writes one access log line per request. The worker serves `/health/live`, `/health/ready` (relay
+  keeps finishing rounds) and `/metrics` on `HEALTH_PORT`, with relay counts, outbox backlog and
+  age, task errors and last successes.
+- Backups: `tools/ops/backup.sh` and `restore.sh` (checksummed, all-or-nothing restore). A restore
+  drill runs in CI: rows, migrations, staff log chain, append-only triggers, RLS and the runtime
+  login all survive. CI installs PostgreSQL 17 client tools.
+- Load: `pnpm load` (sign-up, seed, read-heavy mix, percentiles). Baseline on 2 cores: about 245
+  requests a second; at 10 users reads p95 59 ms, writes 88 ms; at 40 users reads 213 ms, writes
+  374 ms (CPU-bound).
+- [Launch criteria](docs/operations/launch-criteria.md) and the [security review pack](docs/security/review-pack.md)
+  for the outside reviewers.
+- Finding: a relay-only database role would not narrow anything while the worker needs the owner
+  login for workflow metadata changes; moving DDL into its own service is the real fix (planned with
+  WP-35 part B).
+- Tests: metrics 2, bearer secrets 1, API metrics and access log 1, worker health 2, restore drill 1.
+
+Still open in WP-31: production-hardware load run, point-in-time recovery and alert wiring at
+deployment, a timed restore drill, the outside review.
+
+## Earlier session (2026-12-25): launch hardening and code clean-up (WP-31, part A)
 
 The owner asked to harden the platform and clean the code: keep comments that explain why, drop
 the ones that restate the code, one PR. Decisions in ADR 0032.
@@ -25,9 +50,6 @@ the ones that restate the code, one PR. Decisions in ADR 0032.
   and the report blocks split into focused files; restating comments removed.
 - Tests: HTTP helpers 4, cookie sessions and headers 2, GraphQL limits 4, production config 9, sign-in
   pause 1, append-only history 1, database limits 1, CSV 2.
-
-Still open in WP-31: load tests, backups and restore drills, metrics and tracing, a narrower
-database login for the worker and console, the outside security review.
 
 Needs human approval: cookie sessions and their CSRF defence, the sign-in pause, the append-only
 history trigger, database time limits, production refusals.

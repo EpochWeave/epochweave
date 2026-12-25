@@ -304,8 +304,8 @@
       "deps": [],
       "status": "partial",
       "review": "pending",
-      "test": "pnpm nx test runtime-http api platform-identity platform-tenancy shared-contracts",
-      "notes": "Part A done 2026-12-25 (ADR 0032): web sessions in an HTTP-only cookie with header and origin checks, security headers and request ids, request and GraphQL limits, database statement and idle-transaction limits, password sign-in pause after 10 failures, append-only record history, production config refusals, log redaction, formula-safe CSV, axios patched and advisories checked in CI. Missing: load tests, backups and restore drills, metrics and tracing, a production relay role and a narrower console login, the outside security review."
+      "test": "pnpm nx test runtime-http runtime-observability api worker runtime-server platform-identity platform-tenancy shared-contracts",
+      "notes": "Part A done 2026-12-25 (ADR 0032): web sessions in an HTTP-only cookie with header and origin checks, security headers and request ids, request and GraphQL limits, database statement and idle-transaction limits, password sign-in pause after 10 failures, append-only record history, production config refusals, log redaction, formula-safe CSV, axios patched and advisories checked in CI. Part B done 2026-12-25 (ADR 0033): Prometheus metrics and access logs on the API, worker health and metrics, backup and restore scripts with a restore drill in CI, a load test tool with a baseline, the operations runbook, launch criteria and the security review pack. Missing: a production-hardware load run, point-in-time recovery and alerts at deployment, a timed restore drill, moving DDL out of the worker, the outside security review."
     },
     {
       "id": "WP-32",
