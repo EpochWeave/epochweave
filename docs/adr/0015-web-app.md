@@ -40,7 +40,7 @@ possible for the AI and API clients, through the same commands and checks.
 ## Consequences
 
 - New field types or view kinds need a renderer in the app; until then they show as text.
-- Sessions are bearer tokens kept in `localStorage`, readable by any script on the page. Moving to
-  an http-only, same-site session cookie with CSRF protection is a follow-up before production.
+- Sessions were bearer tokens kept in `localStorage`; since ADR 0032 the web app keeps them in an
+  HTTP-only, same-site cookie with a custom-header and origin check.
 - The flow and workflow editors, calendar views, OR filter groups, relative dates, favourites,
   field-level permissions and translations are follow-ups.
