@@ -33,9 +33,11 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
   const r = schema.safeParse(env);
   if (!r.success) throw new Error(`Invalid configuration: ${r.error.issues.map((i) => `${i.path.join('.')} ${i.message}`).join('; ')}`);
   if (r.data.NODE_ENV === 'production' && r.data.COOKIE_SECURE !== 'true') throw new Error('COOKIE_SECURE must be true in production');
-  if (r.data.NODE_ENV === 'production' && !r.data.ADMIN_WEB_URL.startsWith('https://')) throw new Error('ADMIN_WEB_URL must be https in production');
+  if (r.data.NODE_ENV === 'production' && !r.data.ADMIN_WEB_URL.startsWith('https://'))
+    throw new Error('ADMIN_WEB_URL must be https in production');
   return r.data;
 }
 
 /** What the HTTP app needs. */
-export type AppConfig = Pick<AdminConfig, 'ADMIN_WEB_URL' | 'COOKIE_SECURE' | 'SIGN_IN_RATE_LIMIT'> & Partial<Pick<AdminConfig, 'ADMIN_ALLOWED_IPS'>>;
+export type AppConfig = Pick<AdminConfig, 'ADMIN_WEB_URL' | 'COOKIE_SECURE' | 'SIGN_IN_RATE_LIMIT'> &
+  Partial<Pick<AdminConfig, 'ADMIN_ALLOWED_IPS'>>;

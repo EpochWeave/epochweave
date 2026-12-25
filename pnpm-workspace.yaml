@@ -6,3 +6,6 @@ onlyBuiltDependencies:
   - "@nx/*"
   - "@node-rs/argon2"
   - "@swc/core"
+overrides:
+  # @openfga/sdk pins axios 1.21.1 (GHSA-26pv-57r2-4g6r); the fix is a patch release, same API.
+  axios: 1.23.0

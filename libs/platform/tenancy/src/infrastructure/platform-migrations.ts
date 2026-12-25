@@ -255,4 +255,25 @@ GRANT UPDATE (base, base_version, promoted_at, promoted_version) ON ew.sandboxes
 ALTER TABLE ew.tenants ADD COLUMN suspended_at timestamptz, ADD COLUMN suspended_reason text;
 `,
   },
+  {
+    id: '0007_audit_log_append_only',
+    sql: `
+-- The record history is evidence: no role may change or remove an entry (ADR 0032). The one
+-- exception is deleting a whole workspace, which marks its transaction with ew.dropping_tenant.
+CREATE FUNCTION ew.audit_log_append_only() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  IF TG_OP = 'DELETE' THEN
+    IF current_setting('ew.dropping_tenant', true) = OLD.tenant_id::text THEN
+      RETURN OLD;
+    END IF;
+  END IF;
+  RAISE EXCEPTION 'ew.audit_log is append-only' USING ERRCODE = 'insufficient_privilege';
+END
+$$;
+CREATE TRIGGER audit_log_append_only BEFORE UPDATE OR DELETE ON ew.audit_log
+  FOR EACH ROW EXECUTE FUNCTION ew.audit_log_append_only();
+CREATE TRIGGER audit_log_no_truncate BEFORE TRUNCATE ON ew.audit_log
+  FOR EACH STATEMENT EXECUTE FUNCTION ew.audit_log_append_only();
+`,
+  },
 ];

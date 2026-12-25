@@ -1,0 +1,1 @@
+export { ReportBlockView } from './view';

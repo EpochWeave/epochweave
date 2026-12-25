@@ -4,6 +4,16 @@ import { ident, tenantSchema } from '../domain/identifiers';
 import { PLATFORM_MIGRATIONS, type Migration } from './platform-migrations';
 
 /**
+ * Limits that keep one stuck request from holding a connection or a lock for good. A statement
+ * runs at most a minute; a transaction left open and idle is ended by the server. The owner pool
+ * has no statement limit because migrations wait on an advisory lock and can rewrite large tables.
+ */
+const CONNECT_TIMEOUT_MS = 10_000;
+const APP_STATEMENT_TIMEOUT_MS = 60_000;
+const IDLE_IN_TRANSACTION_MS = 60_000;
+const OWNER_IDLE_IN_TRANSACTION_MS = 5 * 60_000;
+
+/**
  * Two connection pools with different powers:
  * - owner: runs migrations and metadata-driven DDL; never used for tenant data access;
  * - app: the runtime role (no BYPASSRLS); every query runs inside `withTenant`, so row-level
@@ -27,7 +37,21 @@ export class TenantDatabase {
   }
 
   static fromUrls(ownerUrl: string, appUrl: string): TenantDatabase {
-    return new TenantDatabase(new Pool({ connectionString: ownerUrl, max: 4 }), new Pool({ connectionString: appUrl, max: 20 }));
+    return new TenantDatabase(
+      new Pool({
+        connectionString: ownerUrl,
+        max: 4,
+        connectionTimeoutMillis: CONNECT_TIMEOUT_MS,
+        idle_in_transaction_session_timeout: OWNER_IDLE_IN_TRANSACTION_MS,
+      }),
+      new Pool({
+        connectionString: appUrl,
+        max: 20,
+        connectionTimeoutMillis: CONNECT_TIMEOUT_MS,
+        statement_timeout: APP_STATEMENT_TIMEOUT_MS,
+        idle_in_transaction_session_timeout: IDLE_IN_TRANSACTION_MS,
+      }),
+    );
   }
 
   async close(): Promise<void> {
@@ -201,6 +225,7 @@ export class TenantDatabase {
             WHERE c.table_schema = 'ew' AND c.column_name = 'tenant_id' AND c.table_name <> 'sandboxes'`,
         )
       ).rows.map((r) => r.table_name);
+      await c.query("SELECT set_config('ew.dropping_tenant', $1, true)", [tenantId]);
       for (let pass = 0; pending.length > 0; pass++) {
         if (pass > pending.length + 2) throw new Error(`Could not delete the rows of ${pending.join(', ')}`);
         const left: string[] = [];

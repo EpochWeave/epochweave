@@ -1,18 +1,11 @@
 import { Body, Controller, Get, Headers, HttpCode, Inject, Ip, Param, Post, Req } from '@nestjs/common';
 import type { FastifyRequest } from 'fastify';
 import { z } from 'zod';
-import { DomainError } from '@ew/shared/utils';
+import { parseBody } from '@ew/runtime/http';
 import type { Platform } from '@ew/runtime/server';
 import { bearer } from './auth';
 import type { RateLimiter } from './rate-limit';
 import { AUTH_LIMITER, PLATFORM } from './tokens';
-
-function parse<T>(schema: z.ZodType<T>, body: unknown): T {
-  const r = schema.safeParse(body);
-  if (!r.success)
-    throw new DomainError('VALIDATION_FAILED', r.error.issues.map((i) => `${i.path.join('.') || '(body)'} ${i.message}`).join('; '));
-  return r.data;
-}
 
 /**
  * The module marketplace's registry (ADR 0030). Publishing uses a publishing token (made by a
@@ -61,7 +54,7 @@ export class RegistryController {
   @Post('publishers/:id/keys')
   @HttpCode(201)
   async addKey(@Headers('authorization') auth: string | undefined, @Param('id') id: string, @Body() body: unknown): Promise<unknown> {
-    return this.p.marketplace.addKey(await this.user(auth), id, parse(z.object({ publicKey: z.string().max(2000) }), body).publicKey);
+    return this.p.marketplace.addKey(await this.user(auth), id, parseBody(z.object({ publicKey: z.string().max(2000) }), body).publicKey);
   }
 
   @Post('publishers/:id/keys/:keyId/revoke')
@@ -77,6 +70,6 @@ export class RegistryController {
   @Post('publishers/:id/tokens')
   @HttpCode(201)
   async createToken(@Headers('authorization') auth: string | undefined, @Param('id') id: string, @Body() body: unknown): Promise<unknown> {
-    return this.p.marketplace.createToken(await this.user(auth), id, parse(z.object({ name: z.string().max(80) }), body).name);
+    return this.p.marketplace.createToken(await this.user(auth), id, parseBody(z.object({ name: z.string().max(80) }), body).name);
   }
 }

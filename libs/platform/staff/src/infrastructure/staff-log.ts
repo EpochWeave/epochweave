@@ -1,4 +1,5 @@
 import type { Pool, PoolClient } from 'pg';
+import { csvLine } from '@ew/shared/contracts';
 import { chainHash, GENESIS, type LogContent } from '../domain/roles';
 
 export interface LogEntry extends LogContent {
@@ -136,15 +137,9 @@ export class StaffLog {
   /** CSV of entries matching the filter, newest first. */
   async csv(filter: LogFilter = {}): Promise<string> {
     const rows = await this.list({ ...filter, limit: filter.limit ?? 1000 });
-    const cell = (v: unknown): string => {
-      const s = v === null || v === undefined ? '' : typeof v === 'string' ? v : JSON.stringify(v);
-      // Quote everything; a leading formula character is neutralised for spreadsheet apps.
-      const safe = /^[=+\-@\t\r]/.test(s) ? `'${s}` : s;
-      return `"${safe.replace(/"/g, '""')}"`;
-    };
     const head = ['seq', 'at', 'staff', 'action', 'target_type', 'target_id', 'workspace', 'reason', 'detail', 'ip', 'hash'];
     const lines = rows.map((r) =>
-      [r.seq, r.at, r.staffName ?? 'server', r.action, r.targetType, r.targetId, r.tenantId, r.reason, r.detail, r.ip, r.hash].map(cell).join(','),
+      csvLine([r.seq, r.at, r.staffName ?? 'server', r.action, r.targetType, r.targetId, r.tenantId, r.reason, r.detail, r.ip, r.hash]),
     );
     return [head.join(','), ...lines].join('\n') + '\n';
   }

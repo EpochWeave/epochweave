@@ -1,0 +1,577 @@
+import { z } from 'zod';
+import { roleKeySchema, type RecordRef } from '@ew/platform/authz';
+import type { ObjectModel, RecordJson, RecordRepository, WriteGuards } from '@ew/platform/data';
+import { DomainError, isUuid } from '@ew/shared/utils';
+import { defineCommand, type AnyCommand, type CommandContext } from '../../domain/command';
+import { importRow } from '../import-values';
+import { objectKey, values, version, filter } from './schemas';
+
+/** Record commands work on any metadata-defined object of the workspace. */
+export type RecordStore = Pick<
+  RecordRepository,
+  | 'create'
+  | 'update'
+  | 'delete'
+  | 'restore'
+  | 'deleted'
+  | 'get'
+  | 'list'
+  | 'count'
+  | 'countEach'
+  | 'titles'
+  | 'history'
+  | 'transition'
+  | 'createMany'
+>;
+
+/** A status move the rules decided on. */
+export interface StatusMove {
+  readonly field: string;
+  readonly event: string;
+  readonly from: string;
+  readonly to: string;
+}
+
+/**
+ * Record rules of the workspace: status flows and validation models (implemented by
+ * @ew/runtime/flows and wired by the app). Without it, records have no rules beyond field types.
+ */
+export interface RecordRulesPort {
+  prepareCreate(ctx: CommandContext, m: ObjectModel, values: Record<string, unknown>): Promise<Record<string, unknown>>;
+  /** Checks an update and returns the changes to save (extensions may add values). */
+  checkUpdate(ctx: CommandContext, m: ObjectModel, current: RecordJson, changes: Record<string, unknown>): Promise<Record<string, unknown>>;
+  options(ctx: CommandContext, m: ObjectModel, record: RecordJson): Promise<unknown[]>;
+  transition(ctx: CommandContext, m: ObjectModel, record: RecordJson, event: string, field?: string): Promise<StatusMove>;
+  /**
+   * What a write must check inside its own transaction (ADR 0021): the records it is part of must
+   * not be locked, and numbers are due. Throws when the record itself is locked (delete).
+   */
+  guards?(
+    ctx: CommandContext,
+    m: ObjectModel,
+    kind: 'create' | 'update' | 'delete',
+    values: Readonly<Record<string, unknown>> | null,
+    before?: Readonly<Record<string, unknown>>,
+  ): Promise<WriteGuards | undefined>;
+  /** Recompute the record's calculated fields from its rules now (even when it is locked). */
+  recalculate?(ctx: CommandContext, m: ObjectModel, record: RecordJson): Promise<RecordJson>;
+  /** Why the record cannot change now (its state, or its parent's), and the fields that still may. */
+  lockOf?(ctx: CommandContext, m: ObjectModel, record: RecordJson): Promise<{ reason: string; editable: string[] } | undefined>;
+  /** What a transition must check under its row lock: its guard again, and numbers for the state it enters. */
+  transitionGuards?(ctx: CommandContext, m: ObjectModel, record: RecordJson, move: StatusMove): Promise<WriteGuards | undefined>;
+  /** After a record was saved or deleted: recalculate the records it is part of (ADR 0019). */
+  afterChange?(
+    ctx: CommandContext,
+    m: ObjectModel,
+    values: Readonly<Record<string, unknown>> | null,
+    before?: Readonly<Record<string, unknown>>,
+  ): Promise<void>;
+}
+
+export function recordCommands(deps: {
+  repo: RecordStore;
+  models: (tenantId: string) => Promise<ReadonlyMap<string, ObjectModel>>;
+  rules?: RecordRulesPort;
+}): AnyCommand[] {
+  const model = async (ctx: CommandContext, object: string): Promise<ObjectModel> => {
+    const m = (await deps.models(ctx.tenantId)).get(object);
+    if (!m) throw new DomainError('NOT_FOUND', `This workspace has no object "${object}"`);
+    return m;
+  };
+  const rc = (ctx: CommandContext): { tenantId: string; actor: CommandContext['actor'] } => ({ tenantId: ctx.tenantId, actor: ctx.actor });
+  /**
+   * Relation columns of imported rows may name their record instead of giving its id: by the
+   * target's title or any unique text field ("4000" or "Sales" for an account). Only records the
+   * person may read are found. Per relation field: each name and the ids it matches.
+   */
+  const namedRecords = async (
+    ctx: CommandContext,
+    m: ObjectModel,
+    rows: readonly Record<string, unknown>[],
+  ): Promise<Map<string, { label: string; noun: string; ids: Map<string, string[]> }>> => {
+    const out = new Map<string, { label: string; noun: string; ids: Map<string, string[]> }>();
+    for (const f of m.fields) {
+      if (f.type !== 'relation' || f.target === undefined) continue;
+      const texts = [
+        ...new Set(
+          rows
+            .map((r) => r[f.key])
+            .filter((v): v is string => typeof v === 'string')
+            .map((v) => v.trim())
+            .filter((v) => v !== '' && !isUuid(v.toLowerCase())),
+        ),
+      ];
+      if (texts.length === 0) continue;
+      const tm = await model(ctx, f.target);
+      const keys = [
+        ...new Set([tm.object.titleField, ...tm.fields.filter((x) => x.unique === true && x.type === 'text').map((x) => x.key)]),
+      ].filter((k): k is string => k !== undefined && tm.fields.some((x) => x.key === k));
+      const scope = await ctx.access.readScope(f.target);
+      const restrict = scope.all
+        ? {}
+        : { restrict: { ...(scope.ownedBy !== undefined ? { ownedBy: scope.ownedBy } : {}), ids: scope.ids } };
+      const ids = new Map<string, string[]>(texts.map((t) => [t, []]));
+      for (const k of keys)
+        for (let at = 0; at < texts.length; at += 200) {
+          const page = await deps.repo.list(rc(ctx), tm, {
+            filter: [{ field: k, op: 'in', value: texts.slice(at, at + 200) }],
+            limit: 500,
+            ...restrict,
+          });
+          for (const r of page.records) {
+            const v = r.values[k];
+            const hit = typeof v === 'string' ? ids.get(v) : undefined;
+            if (hit && !hit.includes(r.id)) hit.push(r.id);
+          }
+        }
+      out.set(f.key, { label: f.label, noun: tm.object.labelSingular.toLowerCase(), ids });
+    }
+    return out;
+  };
+  /** Load a record and check the action on it; unreadable records look missing. */
+  const load = async (ctx: CommandContext, m: ObjectModel, id: string, action: 'read' | 'update' | 'delete'): Promise<RecordJson> => {
+    const r = await deps.repo.get(rc(ctx), m, id);
+    if (!r) throw new DomainError('NOT_FOUND', `No ${m.object.key} record ${id}`);
+    await ctx.access.assertRecord(m.object.key, r, action);
+    return r;
+  };
+  const ref = (r: RecordJson): RecordRef => ({ id: r.id, createdBy: r.createdBy });
+  const target = z.discriminatedUnion('type', [
+    z.object({ type: z.literal('user'), id: z.uuid() }),
+    z.object({ type: z.literal('role'), key: roleKeySchema }),
+  ]);
+  return [
+    defineCommand({
+      name: 'records.create',
+      title: 'Create a record',
+      description: 'Create a record of an object with field values.',
+      requires: 'member',
+      readOnly: false,
+      surfaces: { ui: 'Object list > New', ai: true },
+      // An id chosen by the caller makes retries safe: the same id never creates twice.
+      input: z.object({ object: objectKey, values, id: z.uuid().optional() }),
+      handler: async (ctx, i) => {
+        const m = await model(ctx, i.object);
+        await ctx.access.assertCanCreate(i.object);
+        const values = deps.rules ? await deps.rules.prepareCreate(ctx, m, i.values) : i.values;
+        const guards = await deps.rules?.guards?.(ctx, m, 'create', values);
+        const created = await deps.repo.create(rc(ctx), m, values, {
+          ...(i.id !== undefined ? { id: i.id } : {}),
+          ...(guards !== undefined ? { guards } : {}),
+        });
+        await deps.rules?.afterChange?.(ctx, m, created.values);
+        return created;
+      },
+    }),
+    defineCommand({
+      name: 'records.update',
+      title: 'Update a record',
+      description: 'Change field values of a record; give the version you read.',
+      requires: 'member',
+      readOnly: false,
+      surfaces: { ui: 'Record > Edit', ai: true },
+      input: z.object({ object: objectKey, id: z.uuid(), version, values }),
+      handler: async (ctx, i) => {
+        const m = await model(ctx, i.object);
+        const current = await load(ctx, m, i.id, 'update');
+        const changes = deps.rules ? await deps.rules.checkUpdate(ctx, m, current, i.values) : i.values;
+        const guards = await deps.rules?.guards?.(ctx, m, 'update', { ...current.values, ...changes }, current.values);
+        const updated = await deps.repo.update(rc(ctx), m, i.id, i.version, changes, guards);
+        await deps.rules?.afterChange?.(ctx, m, updated.values, current.values);
+        return updated;
+      },
+    }),
+    defineCommand({
+      name: 'records.delete',
+      title: 'Delete a record',
+      description: 'Delete a record (kept in history); give the version you read.',
+      requires: 'member',
+      readOnly: false,
+      surfaces: { ui: 'Record > Delete', ai: true },
+      input: z.object({ object: objectKey, id: z.uuid(), version }),
+      handler: async (ctx, i) => {
+        const m = await model(ctx, i.object);
+        const gone = await load(ctx, m, i.id, 'delete');
+        const guards = await deps.rules?.guards?.(ctx, m, 'delete', null, gone.values);
+        await deps.repo.delete(rc(ctx), m, i.id, i.version, guards);
+        await deps.rules?.afterChange?.(ctx, m, null, gone.values);
+        return { deleted: true };
+      },
+    }),
+    defineCommand({
+      name: 'records.import',
+      title: 'Import records',
+      description:
+        'Create many records from rows of text (a spreadsheet or bank statement): each value is read as its field’s type and every row is checked by the object’s rules. With check, nothing is saved; otherwise all rows are saved or none.',
+      requires: 'member',
+      readOnly: false,
+      surfaces: { ui: 'Object list > Import from CSV; lines > Import', ai: true },
+      input: z.object({
+        object: objectKey,
+        rows: z
+          .array(z.record(z.string().max(64), z.unknown()))
+          .min(1)
+          .max(5000),
+        /** Values every row gets (the statement the lines belong to). */
+        values: z.record(z.string().max(64), z.unknown()).optional(),
+        dateFormat: z.enum(['YYYY-MM-DD', 'DD/MM/YYYY', 'MM/DD/YYYY']).optional(),
+        currency: z
+          .string()
+          .regex(/^[A-Z]{3}$/)
+          .optional(),
+        check: z.boolean().optional(),
+      }),
+      handler: async (ctx, i) => {
+        const m = await model(ctx, i.object);
+        await ctx.access.assertCanCreate(i.object);
+        const errors: { row: number; message: string }[] = [];
+        const prepared: Record<string, unknown>[] = [];
+        const named = await namedRecords(ctx, m, i.rows);
+        for (const [n, given] of i.rows.entries()) {
+          const raw: Record<string, unknown> = { ...given };
+          const missing: string[] = [];
+          for (const [key, { label, noun, ids }] of named) {
+            const text = typeof raw[key] === 'string' ? raw[key].trim() : '';
+            const found = ids.get(text);
+            if (found === undefined) continue;
+            if (found.length === 1) raw[key] = found[0];
+            else
+              missing.push(
+                found.length === 0 ? `${label}: no ${noun} called "${text}"` : `${label}: "${text}" names ${found.length} records`,
+              );
+          }
+          if (missing.length > 0) {
+            errors.push({ row: n + 1, message: missing.join('; ') });
+            continue;
+          }
+          const read = importRow(m.fields, raw, {
+            ...(i.dateFormat !== undefined ? { dateFormat: i.dateFormat } : {}),
+            ...(i.currency !== undefined ? { currency: i.currency } : {}),
+          });
+          if (read.errors.length > 0) {
+            errors.push({ row: n + 1, message: read.errors.join('; ') });
+            continue;
+          }
+          try {
+            const merged = { ...read.values, ...(i.values ?? {}) };
+            prepared.push(deps.rules ? await deps.rules.prepareCreate(ctx, m, merged) : merged);
+          } catch (e) {
+            errors.push({ row: n + 1, message: e instanceof Error ? e.message : String(e) });
+          }
+          if (errors.length >= 100) break;
+        }
+        if (errors.length > 0 || i.check === true) return { ok: errors.length === 0, rows: i.rows.length, errors };
+        const rows = [];
+        for (const values of prepared) {
+          const guards = await deps.rules?.guards?.(ctx, m, 'create', values);
+          rows.push({ values, ...(guards !== undefined ? { guards } : {}) });
+        }
+        const created = await deps.repo.createMany(rc(ctx), m, rows);
+        // Each document the rows belong to is recalculated once, not once per row.
+        const seen = new Set<string>();
+        for (const r of created) {
+          const parents = m.fields.filter((f) => f.type === 'relation' && f.parent === true).map((f) => r.values[f.key] ?? null);
+          const key = JSON.stringify(parents);
+          if (seen.has(key)) continue;
+          seen.add(key);
+          await deps.rules?.afterChange?.(ctx, m, r.values);
+        }
+        return { ok: true, rows: i.rows.length, created: created.length, errors: [] };
+      },
+    }),
+    defineCommand({
+      name: 'records.recalculate',
+      title: 'Recalculate a record',
+      description:
+        'Work out a record’s calculated fields again from its rules (totals from lines, amounts paid), also when it is locked: nothing but calculated values changes.',
+      requires: 'member',
+      readOnly: false,
+      surfaces: { ui: 'Workflows (after a payment is posted)', ai: true },
+      input: z.object({ object: objectKey, id: z.uuid() }),
+      handler: async (ctx, i) => {
+        const m = await model(ctx, i.object);
+        const r = await load(ctx, m, i.id, 'update');
+        if (!deps.rules?.recalculate) return r;
+        try {
+          return await deps.rules.recalculate(ctx, m, r);
+        } catch (e) {
+          // Someone saved it meanwhile: once more on the fresh record.
+          if (!(e instanceof DomainError && e.code === 'VERSION_CONFLICT')) throw e;
+          return deps.rules.recalculate(ctx, m, await load(ctx, m, i.id, 'update'));
+        }
+      },
+    }),
+    defineCommand({
+      name: 'records.deleted',
+      title: 'Recently deleted records',
+      description: 'Deleted records of an object, most recently deleted first, with who deleted them; only those you may read.',
+      requires: 'member',
+      readOnly: true,
+      surfaces: { ui: 'Object list > More actions > Recently deleted', ai: true },
+      input: z.object({ object: objectKey, limit: z.number().int().min(1).max(500).optional(), after: z.string().max(2000).optional() }),
+      handler: async (ctx, i) => {
+        const m = await model(ctx, i.object);
+        const scope = await ctx.access.readScope(i.object);
+        return deps.repo.deleted(rc(ctx), m, {
+          ...(i.limit !== undefined ? { limit: i.limit } : {}),
+          ...(i.after !== undefined ? { after: i.after } : {}),
+          ...(scope.all ? {} : { restrict: { ...(scope.ownedBy !== undefined ? { ownedBy: scope.ownedBy } : {}), ids: scope.ids } }),
+        });
+      },
+    }),
+    defineCommand({
+      name: 'records.restore',
+      title: 'Restore a deleted record',
+      description: 'Bring a deleted record back, where you could delete it; give the version shown in Recently deleted.',
+      requires: 'member',
+      readOnly: false,
+      surfaces: { ui: 'Recently deleted > Restore, and Undo after deleting', ai: true },
+      input: z.object({ object: objectKey, id: z.uuid(), version }),
+      handler: async (ctx, i) => {
+        const m = await model(ctx, i.object);
+        const found = (await deps.repo.deleted(rc(ctx), m, { restrict: { ids: [i.id] }, limit: 1 })).records[0];
+        if (!found) throw new DomainError('NOT_FOUND', `No deleted ${m.object.key} record ${i.id}`);
+        // Who could delete it may bring it back; the same check as deleting.
+        await ctx.access.assertRecord(m.object.key, found.record, 'delete');
+        // A line comes back only into a document that is still open.
+        const guards = await deps.rules?.guards?.(ctx, m, 'create', found.record.values);
+        const back = await deps.repo.restore(rc(ctx), m, i.id, i.version, guards?.parents ? { parents: guards.parents } : undefined);
+        await deps.rules?.afterChange?.(ctx, m, back.values);
+        return back;
+      },
+    }),
+    defineCommand({
+      name: 'records.get',
+      title: 'Open a record',
+      description: 'Read one record by id.',
+      requires: 'member',
+      readOnly: true,
+      surfaces: { ui: 'Record page', ai: true },
+      input: z.object({ object: objectKey, id: z.uuid() }),
+      handler: async (ctx, i) => load(ctx, await model(ctx, i.object), i.id, 'read'),
+    }),
+    defineCommand({
+      name: 'records.list',
+      title: 'List records',
+      description: 'List records of an object with filters, sorting and pages.',
+      requires: 'member',
+      readOnly: true,
+      surfaces: { ui: 'Object list', ai: true },
+      input: z.object({
+        object: objectKey,
+        filter: z.array(filter).max(20).optional(),
+        search: z.string().max(200).optional(),
+        sort: z
+          .array(z.object({ field: z.string(), direction: z.enum(['asc', 'desc']) }))
+          .max(5)
+          .optional(),
+        limit: z.number().int().min(1).max(500).optional(),
+        after: z.string().max(100).optional(),
+      }),
+      handler: async (ctx, i) => {
+        const { object, ...q } = i;
+        const m = await model(ctx, object);
+        const scope = await ctx.access.readScope(object);
+        return deps.repo.list(
+          rc(ctx),
+          m,
+          scope.all ? q : { ...q, restrict: { ...(scope.ownedBy !== undefined ? { ownedBy: scope.ownedBy } : {}), ids: scope.ids } },
+        );
+      },
+    }),
+    defineCommand({
+      name: 'records.count',
+      title: 'Count records',
+      description: 'How many records of an object match filters and search, in total and per value of a field.',
+      requires: 'member',
+      readOnly: true,
+      surfaces: { ui: 'Object list > Kanban column counts', ai: true },
+      input: z.object({
+        object: objectKey,
+        filter: z.array(filter).max(20).optional(),
+        search: z.string().max(200).optional(),
+        groupBy: z.string().max(64).optional(),
+      }),
+      handler: async (ctx, i) => {
+        const { object, ...q } = i;
+        const m = await model(ctx, object);
+        const scope = await ctx.access.readScope(object);
+        return deps.repo.count(
+          rc(ctx),
+          m,
+          scope.all ? q : { ...q, restrict: { ...(scope.ownedBy !== undefined ? { ownedBy: scope.ownedBy } : {}), ids: scope.ids } },
+        );
+      },
+    }),
+    defineCommand({
+      name: 'records.countEach',
+      title: 'Count records for several views',
+      description: 'How many records match each of several sets of filters, answered together in one query (a count per view tab).',
+      requires: 'member',
+      readOnly: true,
+      surfaces: { ui: 'Object list > view tab counts', ai: true },
+      input: z.object({
+        object: objectKey,
+        queries: z.array(z.object({ filter: z.array(filter).max(20).optional(), search: z.string().max(200).optional() })).max(20),
+      }),
+      handler: async (ctx, i) => {
+        const m = await model(ctx, i.object);
+        const scope = await ctx.access.readScope(i.object);
+        const queries = i.queries.map((q) => ({
+          ...(q.filter !== undefined ? { filter: q.filter } : {}),
+          ...(q.search !== undefined ? { search: q.search } : {}),
+        }));
+        const counts = await deps.repo.countEach(
+          rc(ctx),
+          m,
+          queries,
+          scope.all ? undefined : { ...(scope.ownedBy !== undefined ? { ownedBy: scope.ownedBy } : {}), ids: scope.ids },
+        );
+        return { counts };
+      },
+    }),
+    defineCommand({
+      name: 'records.titles',
+      title: 'Names of records',
+      description: 'The names (titles) of the given records of one object, in one query; records you may not read are left out.',
+      requires: 'member',
+      readOnly: true,
+      surfaces: { ui: 'Lists and record pages > linked record names', ai: true },
+      input: z.object({ object: objectKey, ids: z.array(z.uuid()).max(500) }),
+      handler: async (ctx, i) => {
+        const m = await model(ctx, i.object);
+        const scope = await ctx.access.readScope(i.object);
+        const titles = await deps.repo.titles(
+          rc(ctx),
+          m,
+          i.ids,
+          scope.all ? undefined : { ...(scope.ownedBy !== undefined ? { ownedBy: scope.ownedBy } : {}), ids: scope.ids },
+        );
+        return { titles };
+      },
+    }),
+    defineCommand({
+      name: 'records.history',
+      title: 'Record history',
+      description: 'Who changed a record, when, and what changed.',
+      requires: 'member',
+      readOnly: true,
+      surfaces: { ui: 'Record > History', ai: true },
+      input: z.object({ object: objectKey, id: z.uuid() }),
+      handler: async (ctx, i) => {
+        const m = await model(ctx, i.object);
+        await load(ctx, m, i.id, 'read');
+        return deps.repo.history(rc(ctx), m, i.id);
+      },
+    }),
+    defineCommand({
+      name: 'records.transitions',
+      title: 'Possible status changes',
+      description: 'The transitions out of a record’s current status, and whether you may make each (with reasons).',
+      requires: 'member',
+      readOnly: true,
+      surfaces: { ui: 'Record > Status menu', ai: true },
+      input: z.object({ object: objectKey, id: z.uuid() }),
+      handler: async (ctx, i) => {
+        const m = await model(ctx, i.object);
+        const r = await load(ctx, m, i.id, 'read');
+        if (!deps.rules) return [];
+        // Without edit rights nothing is possible, whatever the flow says.
+        const editable = await ctx.access.canRecord(i.object, ref(r), 'update');
+        const options = (await deps.rules.options(ctx, m, r)) as { allowed: boolean; reasons: string[] }[];
+        return editable ? options : options.map((o) => ({ ...o, allowed: false, reasons: ['You may not edit this record'] }));
+      },
+    }),
+    defineCommand({
+      name: 'records.transition',
+      title: 'Change status',
+      description: 'Move a record along its status flow with an event (e.g. "submit"); give the version you read.',
+      requires: 'member',
+      readOnly: false,
+      surfaces: { ui: 'Record > Status menu', ai: true },
+      input: z.object({
+        object: objectKey,
+        id: z.uuid(),
+        version,
+        event: z.string().min(1).max(60),
+        field: z.string().max(64).optional(),
+      }),
+      handler: async (ctx, i) => {
+        if (!deps.rules) throw new DomainError('NOT_FOUND', `${i.object} has no status flow`);
+        const m = await model(ctx, i.object);
+        const r = await load(ctx, m, i.id, 'update');
+        if (r.version !== i.version)
+          throw new DomainError(
+            'VERSION_CONFLICT',
+            `${m.object.labelSingular} was changed by someone else (now version ${r.version}); reload and try again`,
+            { current: r.version },
+          );
+        const move = await deps.rules.transition(ctx, m, r, i.event, i.field);
+        const guards = await deps.rules.transitionGuards?.(ctx, m, r, move);
+        return deps.repo.transition(rc(ctx), m, i.id, i.version, move, guards);
+      },
+    }),
+    defineCommand({
+      name: 'records.share',
+      title: 'Share a record',
+      description: 'Let a person or everyone with a role view or edit one record. Needs edit rights on it.',
+      requires: 'member',
+      readOnly: false,
+      surfaces: { ui: 'Record > Share', ai: true },
+      input: z.object({ object: objectKey, id: z.uuid(), with: target, level: z.enum(['viewer', 'editor']) }),
+      handler: async (ctx, i) => {
+        const r = await load(ctx, await model(ctx, i.object), i.id, 'update');
+        await ctx.access.share(i.object, ref(r), i.with, i.level);
+        return { shared: true };
+      },
+    }),
+    defineCommand({
+      name: 'records.unshare',
+      title: 'Stop sharing a record',
+      description: 'Remove a person or role from a record they were shared with.',
+      requires: 'member',
+      readOnly: false,
+      surfaces: { ui: 'Record > Share', ai: true },
+      input: z.object({ object: objectKey, id: z.uuid(), with: target }),
+      handler: async (ctx, i) => {
+        const r = await load(ctx, await model(ctx, i.object), i.id, 'update');
+        await ctx.access.unshare(i.object, ref(r), i.with);
+        return { shared: false };
+      },
+    }),
+    defineCommand({
+      name: 'records.access',
+      title: 'What you may do with a record',
+      description: 'Whether you may change (and so share) or delete one record, so screens offer only what you may do.',
+      requires: 'member',
+      readOnly: true,
+      surfaces: { ui: 'Record page', ai: true },
+      input: z.object({ object: objectKey, id: z.uuid() }),
+      handler: async (ctx, i) => {
+        // Only reads the existing checks; the change and delete commands still check for themselves.
+        const m = await model(ctx, i.object);
+        const r = await load(ctx, m, i.id, 'read');
+        const update = await ctx.access.canRecord(i.object, ref(r), 'update');
+        const remove = await ctx.access.canRecord(i.object, ref(r), 'delete');
+        const locked = await deps.rules?.lockOf?.(ctx, m, r);
+        // move: transitions, workflows and sharing, which a lock does not stop.
+        if (!locked) return { update, delete: remove, move: update };
+        // A locked record (ADR 0021): only its exempt fields may change, and it cannot be deleted.
+        return { update: false, delete: false, move: update, locked: { reason: locked.reason, editable: update ? locked.editable : [] } };
+      },
+    }),
+    defineCommand({
+      name: 'records.shares',
+      title: 'Who a record is shared with',
+      description: 'People and roles a record is shared with directly, and at which level.',
+      requires: 'member',
+      readOnly: true,
+      surfaces: { ui: 'Record > Share', ai: true },
+      input: z.object({ object: objectKey, id: z.uuid() }),
+      handler: async (ctx, i) => {
+        const r = await load(ctx, await model(ctx, i.object), i.id, 'read');
+        return ctx.access.shares(i.object, ref(r));
+      },
+    }),
+  ];
+}

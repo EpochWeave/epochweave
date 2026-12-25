@@ -1,9 +1,38 @@
 # Progress
 
-Last updated: 2026-12-25. Branch: `build/operator-console` (on `build/marketplace`, PR #12).
+Last updated: 2026-12-25. Branch: `build/hardening` (on main after PR #13).
 Status of every package, with notes: [work-packages.json](work-packages.json).
 
-## Latest session (2026-12-25): the operator console (WP-35, part A)
+## Latest session (2026-12-25): launch hardening and code clean-up (WP-31, part A)
+
+The owner asked to harden the platform and clean the code: keep comments that explain why, drop
+the ones that restate the code, one PR. Decisions in ADR 0032.
+
+- Web sessions moved to an HTTP-only, strict same-site cookie (`ew_session`), honoured only with the
+  web app's `X-EW-Session` header and from its own origin; tokens left in browser storage by
+  earlier versions are removed. API clients and agents keep bearer tokens.
+- Security headers and request ids on every API answer; 30 s to send a request; GraphQL limited to
+  5,000 tokens, 8 levels and 300 fields before anything runs; unexpected GraphQL errors no longer
+  show internal messages.
+- Database: 60 s statement and idle-transaction limits for runtime queries, 10 s to connect.
+- Password sign-in pauses for 15 minutes after 10 wrong passwords in a row; a reset lifts it.
+- `ew.audit_log` is append-only for every role (trigger), except when a whole workspace is deleted.
+- Production refuses unsafe settings (API and worker); logs redact credentials in all three
+  services; CSV exports defuse spreadsheet formulas; axios patched; CI fails on high advisories.
+- Clean-up: `@ew/runtime/http` shared by both APIs (cookies, headers, origins, allowlists, body
+  parsing); platform commands split into one file per family; the platform's composition loses its
+  module sources, suspension check, migration list and adapters to `composition/`; the console kit
+  and the report blocks split into focused files; restating comments removed.
+- Tests: HTTP helpers 4, cookie sessions and headers 2, GraphQL limits 4, production config 9, sign-in
+  pause 1, append-only history 1, database limits 1, CSV 2.
+
+Still open in WP-31: load tests, backups and restore drills, metrics and tracing, a narrower
+database login for the worker and console, the outside security review.
+
+Needs human approval: cookie sessions and their CSRF defence, the sign-in pause, the append-only
+history trigger, database time limits, production refusals.
+
+## Earlier session (2026-12-25): the operator console (WP-35, part A)
 
 The owner asked for an admin for us, the creators: module review, clients, settings and more, with
 heavy review. Agreed design (ADR 0031, spec [docs/specs/operator-console.md](docs/specs/operator-console.md)):

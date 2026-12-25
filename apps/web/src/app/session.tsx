@@ -1,10 +1,13 @@
 import { createContext, useCallback, useContext, useMemo, useState, type ReactElement, type ReactNode } from 'react';
 import { ApiClient, type Fetch } from '../api/client';
 
+/**
+ * Only when the session ends is kept here, so the app knows whether to show sign-in before asking
+ * the server. The session token lives in an HTTP-only cookie (ADR 0032).
+ */
 const KEY = 'ew.session';
 
 interface Stored {
-  readonly token: string;
   readonly expiresAt: string;
 }
 
@@ -12,8 +15,10 @@ function load(): Stored | undefined {
   try {
     const raw = window.localStorage.getItem(KEY);
     if (raw === null) return undefined;
-    const s = JSON.parse(raw) as Stored;
-    return new Date(s.expiresAt).getTime() > Date.now() ? s : undefined;
+    const s = JSON.parse(raw) as Stored & { token?: unknown };
+    // Earlier versions stored the token itself; never leave one readable by page scripts.
+    if (s.token !== undefined) save({ expiresAt: s.expiresAt });
+    return new Date(s.expiresAt).getTime() > Date.now() ? { expiresAt: s.expiresAt } : undefined;
   } catch {
     return undefined;
   }
@@ -21,7 +26,7 @@ function load(): Stored | undefined {
 
 function save(s: Stored | undefined): void {
   try {
-    if (s) window.localStorage.setItem(KEY, JSON.stringify(s));
+    if (s) window.localStorage.setItem(KEY, JSON.stringify({ expiresAt: s.expiresAt }));
     else window.localStorage.removeItem(KEY);
   } catch {
     // Storage can be unavailable (private mode); the session then lasts as long as the tab.
@@ -44,7 +49,7 @@ export function SessionProvider({ children, fetchImpl }: { children: ReactNode; 
     save(undefined);
     setSession(undefined);
   }, []);
-  const api = useMemo(() => new ApiClient(() => session?.token, forget, fetchImpl), [session, forget, fetchImpl]);
+  const api = useMemo(() => new ApiClient(() => session !== undefined, forget, fetchImpl), [session, forget, fetchImpl]);
   const value = useMemo<SessionValue>(
     () => ({
       api,

@@ -1,0 +1,35 @@
+import { describe, expect, it } from 'vitest';
+import { loadConfig } from '../src/config';
+
+const production = {
+  NODE_ENV: 'production',
+  DATABASE_OWNER_URL: 'postgres://owner:pw@db/ew',
+  DATABASE_APP_URL: 'postgres://app:pw@db/ew',
+  OPENFGA_URL: 'http://fga:8080',
+  MODULE_REGISTRY: './modules',
+  SMTP_URL: 'smtps://mail.example:465',
+  SECRETS_KEYS: 'k1:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=',
+  WEB_URL: 'https://app.example',
+};
+
+describe('production configuration', () => {
+  it('starts with safe settings', () => {
+    expect(loadConfig(production).COOKIE_SECURE).toBe('true');
+  });
+
+  it.each([
+    [{ COOKIE_SECURE: 'false' }, /COOKIE_SECURE/],
+    [{ SECRETS_KEYS: undefined }, /SECRETS_KEYS/],
+    [{ SMTP_URL: undefined }, /SMTP_URL/],
+    [{ WEB_URL: 'http://app.example' }, /WEB_URL must be https/],
+    [{ RATE_LIMIT_STORE: 'memory' }, /RATE_LIMIT_STORE/],
+    [{ DATABASE_APP_URL: 'postgres://app@db/ew' }, /need a password/],
+    [{ ALLOW_PRIVATE_NETWORKS: 'true' }, /ALLOW_PRIVATE_NETWORKS/],
+  ])('refuses to start with %o', (change, message) => {
+    expect(() => loadConfig({ ...production, ...change })).toThrow(message);
+  });
+
+  it('allows development settings outside production', () => {
+    expect(() => loadConfig({ ...production, NODE_ENV: 'development', COOKIE_SECURE: 'false', WEB_URL: 'http://localhost:5173' })).not.toThrow();
+  });
+});

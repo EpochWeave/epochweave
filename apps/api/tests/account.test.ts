@@ -204,3 +204,53 @@ describe('account security over the API', () => {
     );
   });
 });
+
+describe('web sessions and response headers (ADR 0032)', () => {
+  const inject = (o: { method: 'GET' | 'POST'; url: string; payload?: Record<string, unknown>; headers?: Record<string, string> }) =>
+    app.getHttpAdapter().getInstance().inject(o);
+
+  it('puts the web app session in an HTTP-only cookie and keeps the token out of the body', async () => {
+    await signUp('cookie@api.test');
+    const signIn = await inject({
+      method: 'POST',
+      url: '/v1/auth/sign-in',
+      payload: { email: 'cookie@api.test', password: PASS },
+      headers: { 'x-ew-session': 'cookie' },
+    });
+    expect(signIn.statusCode).toBe(200);
+    const body = JSON.parse(signIn.body) as Record<string, unknown>;
+    expect(body['token']).toBeUndefined();
+    expect(body['expiresAt']).toBeTruthy();
+    const setCookie = String(signIn.headers['set-cookie']);
+    expect(setCookie).toMatch(/^ew_session=[^;]+; Path=\/v1; HttpOnly; SameSite=Strict; Expires=.+; Secure$/);
+    const cookie = setCookie.split(';')[0] ?? '';
+
+    const me = await inject({ method: 'GET', url: '/v1/auth/me', headers: { cookie, 'x-ew-session': 'cookie' } });
+    expect(me.statusCode).toBe(200);
+    // Without the opt-in header (a plain cross-site navigation or form), the cookie is not a session.
+    expect((await inject({ method: 'GET', url: '/v1/auth/me', headers: { cookie } })).statusCode).toBe(401);
+    const foreign = await inject({
+      method: 'POST',
+      url: '/v1/auth/account',
+      payload: { displayName: 'Mallory' },
+      headers: { cookie, 'x-ew-session': 'cookie', origin: 'https://evil.example' },
+    });
+    expect(foreign.statusCode).toBe(403);
+
+    const out = await inject({ method: 'POST', url: '/v1/auth/sign-out', headers: { cookie, 'x-ew-session': 'cookie', origin: 'http://web.test' } });
+    expect(out.statusCode).toBe(204);
+    expect(String(out.headers['set-cookie'])).toContain('Max-Age=0');
+    expect((await inject({ method: 'GET', url: '/v1/auth/me', headers: { cookie, 'x-ew-session': 'cookie' } })).statusCode).toBe(401);
+  });
+
+  it('answers with security headers and a request id, keeping a well-formed one from the proxy', async () => {
+    const res = await inject({ method: 'GET', url: '/health/live', headers: { 'x-request-id': 'edge-req-0001' } });
+    expect(res.headers['x-request-id']).toBe('edge-req-0001');
+    expect(res.headers['x-content-type-options']).toBe('nosniff');
+    expect(res.headers['x-frame-options']).toBe('DENY');
+    expect(res.headers['cache-control']).toBe('no-store');
+    expect(res.headers['strict-transport-security']).toContain('max-age=');
+    const odd = await inject({ method: 'GET', url: '/health/live', headers: { 'x-request-id': 'no spaces allowed' } });
+    expect(odd.headers['x-request-id']).not.toBe('no spaces allowed');
+  });
+});

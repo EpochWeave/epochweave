@@ -26,8 +26,8 @@ export interface User {
   readonly displayName: string;
 }
 
+/** A finished sign-in. The token itself stays in an HTTP-only cookie the page cannot read. */
 export interface SessionInfo {
-  readonly token: string;
   readonly expiresAt: string;
   readonly user: User;
   readonly workspaceId?: string;
@@ -90,19 +90,19 @@ export type Fetch = (input: string, init: RequestInit) => Promise<Response>;
 
 export class ApiClient {
   constructor(
-    private readonly getToken: () => string | undefined,
+    private readonly signedIn: () => boolean,
     private readonly onUnauthenticated: () => void,
     private readonly fetchImpl: Fetch = (i, init) => fetch(i, init),
     private readonly base = '',
   ) {}
 
   async request<T>(method: 'GET' | 'POST', path: string, body?: unknown): Promise<T> {
-    const token = this.getToken();
     const res = await this.fetchImpl(`${this.base}${path}`, {
       method,
+      credentials: 'same-origin',
       headers: {
+        'x-ew-session': 'cookie',
         ...(body !== undefined ? { 'content-type': 'application/json' } : {}),
-        ...(token !== undefined ? { authorization: `Bearer ${token}` } : {}),
       },
       ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
     });
@@ -118,7 +118,7 @@ export class ApiClient {
     if (!res.ok) {
       const e = (json ?? {}) as { code?: string; message?: string; details?: Record<string, unknown> };
       const err = new ApiError(e.code ?? 'INTERNAL', e.message ?? `The server answered ${String(res.status)}`, res.status, e.details ?? {});
-      if (err.code === 'UNAUTHENTICATED' && token !== undefined) this.onUnauthenticated();
+      if (err.code === 'UNAUTHENTICATED' && this.signedIn()) this.onUnauthenticated();
       throw err;
     }
     return json as T;

@@ -208,7 +208,6 @@ export class WorkspaceMeta {
     return this.resolved.events ?? [];
   }
 
-  /** A layout component by id. */
   layout(id: string): LayoutInfo | undefined {
     const c = this.byId.get(id);
     return c?.type === 'layout' ? (c as unknown as LayoutInfo) : undefined;

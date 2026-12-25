@@ -390,7 +390,9 @@ export class OperatorConsole {
   async queue(actor: StaffActor, status: VersionStatus | 'featured' = 'waiting'): Promise<QueueItem[]> {
     requireCapability(actor.staff.roles, 'modules.review');
     const versions =
-      status === 'featured' ? (await this.deps.registry.queue('approved')).filter((v) => v.featured) : await this.deps.registry.queue(status);
+      status === 'featured'
+        ? (await this.deps.registry.queue('approved')).filter((v) => v.featured)
+        : await this.deps.registry.queue(status);
     const verified = new Map((await this.deps.registry.publishers()).map((p) => [p.name, p.verified]));
     return Promise.all(
       versions.map(async (v) => {
@@ -398,7 +400,13 @@ export class OperatorConsole {
         return {
           ...v,
           verified: verified.get(v.publisher) === true,
-          change: { against: d.against, added: d.added.length, changed: d.changed.length, removed: d.removed.length, newPermissions: d.newPermissions },
+          change: {
+            against: d.against,
+            added: d.added.length,
+            changed: d.changed.length,
+            removed: d.removed.length,
+            newPermissions: d.newPermissions,
+          },
         };
       }),
     );

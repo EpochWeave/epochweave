@@ -1,3 +1,4 @@
+import { csvCell, csvLine } from '@ew/shared/contracts';
 import { KIND_LABEL, blockMeasures, type DatasetResult, type Measure, type ReportResult } from './result';
 import { workbook, type XlsxCell, type XlsxSheet } from './xlsx';
 
@@ -85,8 +86,6 @@ export function downloadWorkbook(r: ReportResult): void {
   );
 }
 
-const quote = (v: string): string => (/[",\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
-
 /** The report's tables as one CSV file, a blank line between blocks. */
 export function downloadCsv(r: ReportResult): void {
   const parts: string[] = [];
@@ -95,8 +94,8 @@ export function downloadCsv(r: ReportResult): void {
     if (!t) continue;
     parts.push(
       [
-        quote(t.name),
-        ...t.rows.map((row) => row.map((c) => (c === null ? '' : typeof c === 'object' ? String(c.value) : quote(String(c)))).join(',')),
+        csvCell(t.name),
+        ...t.rows.map((row) => csvLine(row.map((c) => (c !== null && typeof c === 'object' ? c.value : c)))),
       ].join('\n'),
     );
   }
