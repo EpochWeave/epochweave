@@ -81,14 +81,39 @@ describe('report queries', () => {
     expect(rows.map((r) => [r.keys[0], r.sums])).toEqual([
       [
         '2026-10-01',
-        { sales: '100.00', orders: '2', average: '50.00', smallest: '40.00', largest: '60.00', customers: '2', items: '4', averageItems: '2.000000' },
+        {
+          sales: '100.00',
+          orders: '2',
+          average: '50.00',
+          smallest: '40.00',
+          largest: '60.00',
+          customers: '2',
+          items: '4',
+          averageItems: '2.000000',
+        },
       ],
       [
         '2026-12-01',
-        { sales: '1350.50', orders: '3', average: '450.17', smallest: '100.00', largest: '1000.00', customers: '2', items: '17', averageItems: '5.666667' },
+        {
+          sales: '1350.50',
+          orders: '3',
+          average: '450.17',
+          smallest: '100.00',
+          largest: '1000.00',
+          customers: '2',
+          items: '17',
+          averageItems: '5.666667',
+        },
       ],
     ]);
-    expect(rows[1]?.currencies).toMatchObject({ sales: 'KES', average: 'KES', smallest: 'KES', largest: 'KES', orders: null, customers: null });
+    expect(rows[1]?.currencies).toMatchObject({
+      sales: 'KES',
+      average: 'KES',
+      smallest: 'KES',
+      largest: 'KES',
+      orders: null,
+      customers: null,
+    });
   });
 
   it('takes weekday and hour buckets of date-times on the workspace’s clock', async () => {
@@ -161,10 +186,20 @@ describe('report queries', () => {
 
   it('refuses buckets that do not fit the field', async () => {
     await expect(
-      repo.groups(ctx, order, { groupBy: [{ field: 'status', bucket: 'month' }], sums: [], measures: [{ name: 'n', op: 'count' }], filter: [] }),
+      repo.groups(ctx, order, {
+        groupBy: [{ field: 'status', bucket: 'month' }],
+        sums: [],
+        measures: [{ name: 'n', op: 'count' }],
+        filter: [],
+      }),
     ).rejects.toThrow(/Only dates/);
     await expect(
-      repo.groups(ctx, order, { groupBy: [{ field: 'date', bucket: 'hour' }], sums: [], measures: [{ name: 'n', op: 'count' }], filter: [] }),
+      repo.groups(ctx, order, {
+        groupBy: [{ field: 'date', bucket: 'hour' }],
+        sums: [],
+        measures: [{ name: 'n', op: 'count' }],
+        filter: [],
+      }),
     ).rejects.toThrow(/Only date-times/);
     await expect(
       repo.groups(ctx, order, { groupBy: [], sums: [], measures: [{ name: 'n', op: 'avg', field: 'status' }], filter: [] }),

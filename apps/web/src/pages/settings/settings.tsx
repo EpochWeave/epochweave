@@ -1,8 +1,21 @@
 import { OptionSelect, cn } from '@ew/ui/components';
-import { ArrowLeftRight, Blocks, Bot, Building2, Globe, KeyRound, Palette, Plug, ShieldCheck, Users, type LucideIcon } from 'lucide-react';
+import {
+  ArrowLeftRight,
+  Blocks,
+  Bot,
+  Building2,
+  FlaskConical,
+  Globe,
+  KeyRound,
+  Palette,
+  Plug,
+  ShieldCheck,
+  Users,
+  type LucideIcon,
+} from 'lucide-react';
 import type { ReactElement } from 'react';
 import { Link, NavLink, useNavigate, useParams } from 'react-router';
-import { useWorkspace } from '../../app/workspace';
+import { useRead, useWorkspace } from '../../app/workspace';
 import { AiSettingsPage } from './ai';
 import { Connections } from './connections';
 import { Currencies } from './currencies';
@@ -10,6 +23,7 @@ import { BrandingSettings, GeneralSettings, RegionalSettings } from './general';
 import { ModuleDetail, Modules, useListing } from './modules';
 import { Agents, Members } from './people';
 import { Roles } from './roles';
+import { Sandboxes } from './sandboxes';
 
 interface Page {
   readonly key: string;
@@ -26,6 +40,9 @@ export function Settings(): ReactElement {
   const { id, can } = useWorkspace();
   const { tab = 'general' } = useParams();
   const navigate = useNavigate();
+  // Sandboxes are made from a real workspace, by people who change its metadata.
+  const current = useRead<{ sandbox: unknown }>('sandboxes.current');
+  const sandboxes = can('manageMetadata') && current.data?.sandbox === null;
   const groups: { title: string; pages: Page[] }[] = [
     {
       title: 'Workspace',
@@ -35,6 +52,7 @@ export function Settings(): ReactElement {
         { key: 'currencies', label: 'Exchange rates', icon: ArrowLeftRight, page: <Currencies /> },
         { key: 'branding', label: 'Branding', icon: Palette, page: <BrandingSettings /> },
         { key: 'modules', label: 'Modules', icon: Blocks, page: <Modules /> },
+        ...(sandboxes ? [{ key: 'sandboxes', label: 'Sandboxes', icon: FlaskConical, page: <Sandboxes /> }] : []),
       ],
     },
     {

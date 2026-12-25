@@ -11,11 +11,7 @@
       }
     }
   },
-  "outputs": [
-    "issueCosts",
-    "remaining",
-    "remainingValue"
-  ],
+  "outputs": ["issueCosts", "remaining", "remainingValue"],
   "elements": [
     {
       "kind": "value",

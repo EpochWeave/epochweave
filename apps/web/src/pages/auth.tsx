@@ -173,7 +173,7 @@ export function SignIn(): ReactElement {
     >
       <div className="flex flex-col gap-4">
         {params.get('reset') === '1' ? (
-          <p role="status" className="rounded-lg bg-settled/10 px-3 py-2 text-[13.5px] text-ink">
+          <p role="status" className="rounded-lg bg-settled-soft px-3 py-2 text-[13.5px] text-ink">
             Your new password is saved. Sign in with it.
           </p>
         ) : null}

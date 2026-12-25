@@ -16,12 +16,7 @@
     },
     "documentDiscount": "money"
   },
-  "outputs": [
-    "lines",
-    "subtotal",
-    "componentTotal",
-    "total"
-  ],
+  "outputs": ["lines", "subtotal", "componentTotal", "total"],
   "elements": [
     {
       "kind": "table",
@@ -33,60 +28,45 @@
         }
       ],
       "hitPolicy": "first",
-      "outputs": [
-        "rate",
-        "onEarlier"
-      ],
+      "outputs": ["rate", "onEarlier"],
       "rows": [
         {
-          "when": [
-            "\"S\""
-          ],
+          "when": ["\"S\""],
           "then": {
             "rate": "17%",
             "onEarlier": "FALSE"
           }
         },
         {
-          "when": [
-            "\"L\""
-          ],
+          "when": ["\"L\""],
           "then": {
             "rate": "1.5%",
             "onEarlier": "FALSE"
           }
         },
         {
-          "when": [
-            "\"E\""
-          ],
+          "when": ["\"E\""],
           "then": {
             "rate": "10%",
             "onEarlier": "FALSE"
           }
         },
         {
-          "when": [
-            "\"C\""
-          ],
+          "when": ["\"C\""],
           "then": {
             "rate": "17%",
             "onEarlier": "TRUE"
           }
         },
         {
-          "when": [
-            "\"T\""
-          ],
+          "when": ["\"T\""],
           "then": {
             "rate": "13%",
             "onEarlier": "FALSE"
           }
         },
         {
-          "when": [
-            "\"Z\""
-          ],
+          "when": ["\"Z\""],
           "then": {
             "rate": "0",
             "onEarlier": "FALSE"
@@ -202,10 +182,7 @@
               "amount": "100.00",
               "currency": "XTS"
             },
-            "codes": [
-              "S",
-              "L"
-            ]
+            "codes": ["S", "L"]
           }
         ]
       },
@@ -260,10 +237,7 @@
               "amount": "100.00",
               "currency": "XTS"
             },
-            "codes": [
-              "E",
-              "C"
-            ]
+            "codes": ["E", "C"]
           }
         ]
       },
@@ -314,9 +288,7 @@
               "amount": "3.33",
               "currency": "XTS"
             },
-            "codes": [
-              "S"
-            ]
+            "codes": ["S"]
           },
           {
             "id": "L2",
@@ -325,9 +297,7 @@
               "amount": "3.33",
               "currency": "XTS"
             },
-            "codes": [
-              "S"
-            ]
+            "codes": ["S"]
           },
           {
             "id": "L3",
@@ -336,9 +306,7 @@
               "amount": "3.33",
               "currency": "XTS"
             },
-            "codes": [
-              "S"
-            ]
+            "codes": ["S"]
           }
         ]
       },
@@ -373,9 +341,7 @@
               "amount": "10.00",
               "currency": "XTS"
             },
-            "codes": [
-              "S"
-            ]
+            "codes": ["S"]
           },
           {
             "id": "B",
@@ -384,9 +350,7 @@
               "amount": "20.00",
               "currency": "XTS"
             },
-            "codes": [
-              "S"
-            ]
+            "codes": ["S"]
           }
         ]
       },
@@ -439,9 +403,7 @@
               "amount": "3.33",
               "currency": "XTS"
             },
-            "codes": [
-              "Z"
-            ]
+            "codes": ["Z"]
           }
         ]
       },
@@ -476,10 +438,7 @@
               "amount": "100.00",
               "currency": "XTS"
             },
-            "codes": [
-              "C",
-              "E"
-            ]
+            "codes": ["C", "E"]
           }
         ]
       },
@@ -557,9 +516,7 @@
               "amount": "-1.00",
               "currency": "XTS"
             },
-            "codes": [
-              "S"
-            ]
+            "codes": ["S"]
           }
         ]
       },
@@ -577,9 +534,7 @@
               "amount": "10.00",
               "currency": "XTS"
             },
-            "codes": [
-              "Q"
-            ]
+            "codes": ["Q"]
           }
         ]
       },
@@ -597,10 +552,7 @@
               "amount": "10.00",
               "currency": "XTS"
             },
-            "codes": [
-              "S",
-              "S"
-            ]
+            "codes": ["S", "S"]
           }
         ]
       },

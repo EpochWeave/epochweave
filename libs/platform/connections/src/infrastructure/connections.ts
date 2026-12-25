@@ -167,7 +167,18 @@ export class Connections {
   }
 
   /** Call a web API connection. Only paths under its base URL can be reached. */
+  /** Sandboxes try things; they never call outside services (ADR 0029). */
+  private async refuseInSandbox(tenantId: string): Promise<void> {
+    const sandbox = await this.db.withTenant(
+      tenantId,
+      async (c) => (await c.query('SELECT 1 FROM ew.sandboxes WHERE tenant_id = $1', [tenantId])).rowCount,
+    );
+    if ((sandbox ?? 0) > 0)
+      throw new DomainError('FORBIDDEN', 'Sandboxes do not call outside services; promote the change to the workspace to use it for real');
+  }
+
   async http(tenantId: string, key: string, call: HttpCall): Promise<HttpResult> {
+    await this.refuseInSandbox(tenantId);
     const { row, secrets } = await this.load(tenantId, key, 'http');
     const cfg = httpConfigSchema.parse(row.config);
     const base = new URL(cfg.baseUrl.endsWith('/') ? cfg.baseUrl : `${cfg.baseUrl}/`);
@@ -220,6 +231,7 @@ export class Connections {
 
   /** Send an email through an SMTP connection. The server address is checked like any request. */
   async email(tenantId: string, key: string, msg: EmailMessage): Promise<{ messageId: string; accepted: string[] }> {
+    await this.refuseInSandbox(tenantId);
     const { row, secrets } = await this.load(tenantId, key, 'smtp');
     const cfg = smtpConfigSchema.parse(row.config);
     const to = [...msg.to];
@@ -262,6 +274,7 @@ export class Connections {
 
   /** Check a connection works: a GET of its base URL, or an SMTP handshake. */
   async test(tenantId: string, key: string): Promise<{ ok: boolean; detail: string }> {
+    await this.refuseInSandbox(tenantId);
     const conn = (await this.list(tenantId)).find((c) => c.key === key);
     if (!conn) throw new DomainError('NOT_FOUND', `No connection ${key}`);
     try {

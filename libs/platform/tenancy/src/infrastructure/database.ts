@@ -1,4 +1,5 @@
 import { Pool, type PoolClient } from 'pg';
+import { DomainError } from '@ew/shared/utils';
 import { ident, tenantSchema } from '../domain/identifiers';
 import { PLATFORM_MIGRATIONS, type Migration } from './platform-migrations';
 
@@ -82,6 +83,153 @@ export class TenantDatabase {
   }
 
   /**
+   * Copy a workspace's rows into another (ADR 0029): every table of the source schema that the target
+   * schema also has, by the columns both have, plus the given `ew.*` tables re-keyed to the target.
+   * Runs as the runtime role in one transaction, under row-level security for `ew.*` rows. Returns
+   * the number of rows copied per table.
+   */
+  async copyTenantRows(
+    from: string,
+    to: string,
+    options: { readonly records: boolean; readonly ewTables: readonly string[]; readonly maxRecords: number },
+  ): Promise<Record<string, number>> {
+    const src = tenantSchema(from);
+    const dst = tenantSchema(to);
+    const c = await this.app.connect();
+    const out: Record<string, number> = {};
+    try {
+      await c.query('BEGIN');
+      if (options.records) {
+        let tables = (
+          await c.query<{ table_name: string }>(
+            `SELECT s.table_name FROM information_schema.tables s
+               JOIN information_schema.tables d ON d.table_name = s.table_name AND d.table_schema = $2
+              WHERE s.table_schema = $1 AND s.table_type = 'BASE TABLE' ORDER BY s.table_name`,
+            [src, dst],
+          )
+        ).rows.map((r) => r.table_name);
+        // Referenced tables first (a line after its document); a table referring to itself is fine in one statement.
+        const refs = (
+          await c.query<{ child: string; parent: string }>(
+            `SELECT DISTINCT cl.relname AS child, pl.relname AS parent
+               FROM pg_constraint k
+               JOIN pg_class cl ON cl.oid = k.conrelid JOIN pg_namespace cn ON cn.oid = cl.relnamespace
+               JOIN pg_class pl ON pl.oid = k.confrelid
+              WHERE k.contype = 'f' AND cn.nspname = $1 AND cl.oid <> pl.oid`,
+            [dst],
+          )
+        ).rows;
+        tables = dependencyOrder(tables, refs);
+        // Record tables carry tenant_id under row-level security: read as the source, write as the target.
+        await c.query("SELECT set_config('app.tenant_id', $1, true)", [from]);
+        let total = 0;
+        for (const t of tables) {
+          const n = Number((await c.query<{ n: string }>(`SELECT count(*) AS n FROM ${ident(src)}.${ident(t)}`)).rows[0]?.n ?? 0);
+          total += n;
+        }
+        if (total > options.maxRecords) {
+          throw new DomainError(
+            'CONFLICT',
+            `This workspace has ${total} records, more than ${options.maxRecords} can be copied; make an empty sandbox`,
+            {
+              records: total,
+            },
+          );
+        }
+        for (const t of tables) {
+          const cols = (
+            await c.query<{ column_name: string }>(
+              `SELECT s.column_name FROM information_schema.columns s
+                 JOIN information_schema.columns d ON d.column_name = s.column_name AND d.table_schema = $2 AND d.table_name = $3
+                WHERE s.table_schema = $1 AND s.table_name = $3 AND s.is_generated = 'NEVER' AND d.is_generated = 'NEVER'
+                ORDER BY s.ordinal_position`,
+              [src, dst, t],
+            )
+          ).rows.map((r) => ident(r.column_name));
+          if (cols.length === 0) continue;
+          const list = cols.join(', ');
+          // Through a temporary table, so each side is read and written under its own tenant.
+          await c.query("SELECT set_config('app.tenant_id', $1, true)", [from]);
+          await c.query(`CREATE TEMP TABLE ew_copy ON COMMIT DROP AS SELECT ${list} FROM ${ident(src)}.${ident(t)}`);
+          if (cols.includes(ident('tenant_id'))) await c.query('UPDATE ew_copy SET tenant_id = $1', [to]);
+          await c.query("SELECT set_config('app.tenant_id', $1, true)", [to]);
+          const r = await c.query(`INSERT INTO ${ident(dst)}.${ident(t)} (${list}) SELECT ${list} FROM ew_copy`);
+          await c.query('DROP TABLE ew_copy');
+          out[t] = r.rowCount ?? 0;
+        }
+      }
+      // ew.* rows are tenant-keyed under forced row-level security: read as the source, write as the target.
+      for (const t of options.ewTables) {
+        await c.query("SELECT set_config('app.tenant_id', $1, true)", [from]);
+        const rows = (await c.query<Record<string, unknown>>(`SELECT * FROM ew.${ident(t)} WHERE tenant_id = $1`, [from])).rows;
+        await c.query("SELECT set_config('app.tenant_id', $1, true)", [to]);
+        for (const row of rows) {
+          const keys = Object.keys(row);
+          const values = keys.map((k) => (k === 'tenant_id' ? to : row[k]));
+          await c.query(
+            `INSERT INTO ew.${ident(t)} (${keys.map(ident).join(', ')}) VALUES (${keys.map((_, i) => `$${i + 1}`).join(', ')})`,
+            values,
+          );
+        }
+        out[`ew.${t}`] = rows.length;
+      }
+      await c.query('COMMIT');
+      return out;
+    } catch (e) {
+      await c.query('ROLLBACK');
+      throw e;
+    } finally {
+      c.release();
+    }
+  }
+
+  /**
+   * Remove a workspace entirely: every `ew.*` row it owns, its schema and its tenant row. Used for
+   * sandboxes (ADR 0029). Like provisioning, this is schema work, so it runs as the owner; rows are
+   * deleted in passes so foreign keys between tables do not matter.
+   */
+  async dropTenant(tenantId: string): Promise<void> {
+    const schema = tenantSchema(tenantId);
+    const c = await this.owner.connect();
+    try {
+      await c.query('BEGIN');
+      await c.query("SELECT set_config('app.tenant_id', $1, true)", [tenantId]);
+      let pending = (
+        await c.query<{ table_name: string }>(
+          `SELECT c.table_name FROM information_schema.columns c
+             JOIN information_schema.tables t ON t.table_schema = c.table_schema AND t.table_name = c.table_name AND t.table_type = 'BASE TABLE'
+            WHERE c.table_schema = 'ew' AND c.column_name = 'tenant_id' AND c.table_name <> 'sandboxes'`,
+        )
+      ).rows.map((r) => r.table_name);
+      for (let pass = 0; pending.length > 0; pass++) {
+        if (pass > pending.length + 2) throw new Error(`Could not delete the rows of ${pending.join(', ')}`);
+        const left: string[] = [];
+        for (const t of pending) {
+          await c.query('SAVEPOINT drop_rows');
+          try {
+            await c.query(`DELETE FROM ew.${ident(t)} WHERE tenant_id = $1`, [tenantId]);
+            await c.query('RELEASE SAVEPOINT drop_rows');
+          } catch (e) {
+            if ((e as { code?: string }).code !== '23503') throw e;
+            await c.query('ROLLBACK TO SAVEPOINT drop_rows');
+            left.push(t);
+          }
+        }
+        pending = left;
+      }
+      await c.query('DELETE FROM ew.sandboxes WHERE tenant_id = $1', [tenantId]);
+      await c.query(`DROP SCHEMA IF EXISTS ${ident(schema)} CASCADE`);
+      await c.query('DELETE FROM ew.tenants WHERE id = $1', [tenantId]);
+      await c.query('COMMIT');
+    } catch (e) {
+      await c.query('ROLLBACK');
+      throw e;
+    } finally {
+      c.release();
+    }
+  }
+
+  /**
    * Run `fn` in one transaction as the runtime role with the tenant set, so row-level security
    * limits every statement to this tenant. Commits when `fn` resolves, rolls back when it throws.
    */
@@ -101,4 +249,25 @@ export class TenantDatabase {
       c.release();
     }
   }
+}
+
+/** Tables in an order where every table comes after the ones it refers to; any cycle keeps its given order at the end. */
+export function dependencyOrder(tables: readonly string[], refs: readonly { child: string; parent: string }[]): string[] {
+  const set = new Set(tables);
+  const needs = new Map(tables.map((t) => [t, new Set(refs.filter((r) => r.child === t && set.has(r.parent)).map((r) => r.parent))]));
+  const out: string[] = [];
+  const done = new Set<string>();
+  let progress = true;
+  while (progress) {
+    progress = false;
+    for (const t of tables) {
+      if (done.has(t)) continue;
+      if ([...(needs.get(t) ?? [])].every((p) => done.has(p))) {
+        out.push(t);
+        done.add(t);
+        progress = true;
+      }
+    }
+  }
+  return [...out, ...tables.filter((t) => !done.has(t))];
 }

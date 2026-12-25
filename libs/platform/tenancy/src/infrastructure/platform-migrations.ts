@@ -219,4 +219,32 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON ew.rate_limits TO ew_app;
 GRANT EXECUTE ON FUNCTION ew.rate_hit(text, integer, integer, timestamptz) TO ew_app;
 `,
   },
+  {
+    id: '0005_sandboxes',
+    sql: `
+-- Sandboxes (ADR 0029): a workspace that is a copy of another, with the source's metadata at copy
+-- time (its base) for promotion. Visible from the sandbox and from its source.
+CREATE TABLE ew.sandboxes (
+  tenant_id uuid PRIMARY KEY REFERENCES ew.tenants(id),
+  source_id uuid NOT NULL REFERENCES ew.tenants(id),
+  base_version integer NOT NULL,
+  base jsonb NOT NULL,
+  copied_records boolean NOT NULL,
+  created_by uuid NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  promoted_at timestamptz,
+  promoted_version integer
+);
+CREATE INDEX sandboxes_source ON ew.sandboxes (source_id);
+ALTER TABLE ew.sandboxes ENABLE ROW LEVEL SECURITY;
+ALTER TABLE ew.sandboxes FORCE ROW LEVEL SECURITY;
+CREATE POLICY sandbox_visibility ON ew.sandboxes
+  USING (tenant_id = nullif(current_setting('app.tenant_id', true), '')::uuid
+      OR source_id = nullif(current_setting('app.tenant_id', true), '')::uuid)
+  -- Made, promoted and updated only from the source.
+  WITH CHECK (source_id = nullif(current_setting('app.tenant_id', true), '')::uuid);
+GRANT SELECT, INSERT ON ew.sandboxes TO ew_app;
+GRANT UPDATE (base, base_version, promoted_at, promoted_version) ON ew.sandboxes TO ew_app;
+`,
+  },
 ];

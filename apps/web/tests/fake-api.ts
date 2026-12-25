@@ -159,10 +159,45 @@ export class FakeApi {
     return result instanceof Response ? result : json(200, { result });
   };
 
+  /** Sandboxes of the workspace, and the one this workspace is a copy of (null: a real workspace). */
+  sandboxes: {
+    id: string;
+    name: string;
+    createdAt: string;
+    createdBy: { id: string; name: string };
+    copiedRecords: boolean;
+    promotedAt: string | null;
+  }[] = [];
+  sandboxOf: { sourceId: string; sourceName: string } | null = null;
+  sandboxPreview: unknown = { ops: [], conflicts: [], report: null };
+
   private handle(name: string, i: Record<string, unknown>): unknown {
     const now = '2026-12-23T10:00:00.000Z';
     const actor = { type: 'user', id: 'u1' };
     switch (name) {
+      case 'sandboxes.current':
+        return { sandbox: this.sandboxOf };
+      case 'sandboxes.list':
+        return { sandboxes: this.sandboxes };
+      case 'sandboxes.create': {
+        const s = {
+          id: 'sbx-1',
+          name: String(i['name']),
+          createdAt: now,
+          createdBy: { id: 'u1', name: 'Amina Otieno' },
+          copiedRecords: i['copyRecords'] === true,
+          promotedAt: null,
+        };
+        this.sandboxes.push(s);
+        return { id: s.id, name: s.name };
+      }
+      case 'sandboxes.preview':
+        return this.sandboxPreview;
+      case 'sandboxes.promote':
+        return { version: 8, ops: 1 };
+      case 'sandboxes.delete':
+        this.sandboxes = this.sandboxes.filter((s) => s.id !== i['sandbox']);
+        return { deleted: i['sandbox'] };
       case 'metadata.resolved':
         return this.metadata;
       case 'workspace.myAccess':
