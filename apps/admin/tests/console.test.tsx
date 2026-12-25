@@ -227,7 +227,7 @@ class FakeConsole {
           200,
           {
             checkedAt: '2026-12-25T10:00:00Z',
-            database: { ok: true, latestMigration: '0008_workspace_deletion', sizeBytes: 52_428_800, latencyMs: 3 },
+            database: { ok: true, migrations: 42, latestMigration: '0008_workspace_deletion', sizeBytes: 52_428_800, latencyMs: 3 },
             events: { waiting: 4, oldestSeconds: 180, retrying: 1, dead: 0 },
             workflows: { failed24h: 2, running: 1, waiting: 3 },
             permissions: { queued: 0 },

@@ -5,6 +5,7 @@ export interface PlatformHealth {
   readonly checkedAt: string;
   readonly database: {
     readonly ok: boolean;
+    readonly migrations: number;
     readonly latestMigration: string | null;
     readonly sizeBytes: number;
     readonly latencyMs: number;
@@ -19,8 +20,10 @@ export interface PlatformHealth {
 export async function platformHealth(db: TenantDatabase, now: Date): Promise<PlatformHealth> {
   const started = Date.now();
   const one = async <T>(sql: string, params: unknown[] = []): Promise<T> => (await db.owner.query<T & object>(sql, params)).rows[0] as T;
-  const ping = await one<{ size: string; latest: string | null }>(
-    `SELECT pg_database_size(current_database())::text AS size, (SELECT max(id) FROM public.ew_schema_migrations) AS latest`,
+  const ping = await one<{ size: string; latest: string | null; applied: string }>(
+    `SELECT pg_database_size(current_database())::text AS size,
+            (SELECT id FROM public.ew_schema_migrations ORDER BY applied_at DESC, id DESC LIMIT 1) AS latest,
+            (SELECT count(*) FROM public.ew_schema_migrations) AS applied`,
   );
   const latencyMs = Date.now() - started;
   const day = new Date(now.getTime() - 86_400_000).toISOString();
@@ -51,7 +54,7 @@ export async function platformHealth(db: TenantDatabase, now: Date): Promise<Pla
   ]);
   return {
     checkedAt: now.toISOString(),
-    database: { ok: true, latestMigration: ping.latest, sizeBytes: Number(ping.size), latencyMs },
+    database: { ok: true, migrations: Number(ping.applied), latestMigration: ping.latest, sizeBytes: Number(ping.size), latencyMs },
     events: {
       waiting: Number(events.waiting),
       oldestSeconds: Math.round(events.oldest ?? 0),

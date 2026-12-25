@@ -606,6 +606,7 @@ export function ClientPage(): ReactElement {
         confirmIcon={Crown}
         code
         destructive
+        ready={newOwner !== ''}
         onConfirm={({ reason, code }) =>
           api.transferOwnership(c.id, { userId: newOwner, demoteOthers: demote, reason, code }).then(() => {
             void members.refetch();

@@ -118,6 +118,7 @@ export interface Health {
   readonly checkedAt: string;
   readonly database: {
     readonly ok: boolean;
+    readonly migrations: number;
     readonly latestMigration: string | null;
     readonly sizeBytes: number;
     readonly latencyMs: number;

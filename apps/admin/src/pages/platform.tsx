@@ -91,7 +91,11 @@ function HealthView(): ReactElement {
               value: d.database.ok ? 'Answering' : 'Down',
               note: `${String(d.database.latencyMs)} ms, ${megabytes(d.database.sizeBytes)}`,
             },
-            { label: 'Latest migration', value: <span className="text-sm">{d.database.latestMigration ?? 'none'}</span> },
+            {
+              label: 'Migrations applied',
+              value: d.database.migrations,
+              note: d.database.latestMigration !== null ? `latest ${d.database.latestMigration}` : undefined,
+            },
             { label: 'Permission changes queued', value: d.permissions.queued, note: 'applied by the worker' },
             { label: 'Newest exchange rates', value: <span className="text-sm">{d.rates.newestDay ?? 'none yet'}</span> },
           ]}
