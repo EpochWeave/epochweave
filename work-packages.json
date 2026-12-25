@@ -251,7 +251,8 @@
       "deps": ["WP-11", "WP-12", "WP-19", "WP-20", "WP-23"],
       "status": "todo",
       "review": "none",
-      "test": ""
+      "test": "",
+      "notes": "Parked 2026-12-25 (owner): offline comes back when clients ask for it; no native app. If it returns, it is offline screens in the web app (ADR 0036 context)."
     },
     {
       "id": "WP-26",
@@ -278,7 +279,7 @@
       "status": "partial",
       "review": "approved",
       "test": "pnpm nx test platform-data platform-commands platform-change-pipeline runtime-server web",
-      "notes": "Done 2026-12-24 (ADR 0024, docs/specs/report-blocks.md): reports as datasets and 19 block kinds, grouped queries with buckets, every aggregate, conditional measures, top N; engine-typed formulas; comparison periods; report edit mode with live preview; Excel and CSV download; print. Missing: outbox-fed analytics store (ClickHouse) for very large data, dashboards on the home page from the same blocks, scheduled report emails."
+      "notes": "Done 2026-12-24 (ADR 0024, docs/specs/report-blocks.md): reports as datasets and 19 block kinds, grouped queries with buckets, every aggregate, conditional measures, top N; engine-typed formulas; comparison periods; report edit mode with live preview; Excel and CSV download; print. Missing: outbox-fed analytics store (ClickHouse) for very large data, dashboards on the home page from the same blocks, scheduled report emails. 2026-12-25: dashboards are reports with pinned blocks (WP-38, ADR 0036); ClickHouse deferred behind the report runner."
     },
     {
       "id": "WP-29",
@@ -360,6 +361,15 @@
       "review": "none",
       "test": "",
       "notes": "Found in WP-31 part B and WP-35 part B (ADR 0033, ADR 0034): the worker needs the owner login because workflow steps can change metadata (DDL), and the console reads across workspaces with it. A small service owns migrations, workspace schemas and metadata DDL; the API, worker and console then use logins limited to the tables they touch, with tests that each login is refused elsewhere."
+    },
+    {
+      "id": "WP-38",
+      "title": "Workspace start: onboarding with the assistant or the catalog, approvals with notifications, the start page, pinned dashboards",
+      "deps": ["WP-37"],
+      "status": "in_progress",
+      "review": "none",
+      "test": "pnpm nx run-many -t test",
+      "notes": "Owner's direction 2026-12-25 (plan doc 'Workspace start, approvals and dashboards plan'; spec docs/specs/workspace-start.md; ADR 0036)."
     }
   ]
 }
