@@ -75,7 +75,13 @@ Dependency rules are enforced by @nx/enforce-module-boundaries (eslint.config.mj
   platform -> modules -> tenant and starts server services. Dev registry: modules/. Production:
   the signed marketplace registry.
 - Test modules through the real install path: `createTestWorkspace({ install: ['fixture-calc-extension'] })`
-  from @ew/sdk/testing. Never import another module's source.
+  from @ew/sdk/testing for models; `createScenario({ install: ['accounting'], people: {...} })` for
+  records, flows and workflows on a real database. A module's tests live in its own `tests/`.
+  Never import another module's source.
+- Module layout (the generator scaffolds it; accounting follows it): `src/module.ts` holds the
+  manifest and lists the layer in order; one folder per business area; one file per object with
+  everything about it (fields, flow, models, workflows, layout); builders in `src/shared/`;
+  starter data as plain data in `src/data/`.
 - Product modules may live in this repository (owner's decision, 2026-12-24, ADR 0020), built
   exactly like any module: create with `pnpm nx g @ew/tools:module`, imports only from sdk,
   contracts and shared, installed per workspace through the change pipeline, tested through the

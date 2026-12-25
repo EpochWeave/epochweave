@@ -46,3 +46,5 @@ export async function createTestWorkspace(options: TestWorkspaceOptions): Promis
 }
 
 export type { WorkspaceRuntime } from '@ew/runtime/module-host';
+export { createScenario } from './scenario';
+export type { Scenario, ScenarioOptions, ScenarioRecord, ScenarioRole, Refusal } from './scenario';
