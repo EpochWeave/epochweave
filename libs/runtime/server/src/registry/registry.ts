@@ -112,8 +112,10 @@ export class ModuleRegistry {
       readonly engine: Engine;
       /** The platform's own modules (this repository): trusted, and their keys are reserved. */
       readonly platform: ModuleSource;
-      /** Signs approved versions. Without it nothing can be approved. */
+      /** Signs approved versions (the console's process only). Without it nothing can be approved. */
       readonly signingKey?: string;
+      /** The registry's public key, for processes that install but never approve. */
+      readonly publicKey?: string;
     },
   ) {}
 
@@ -133,7 +135,7 @@ export class ModuleRegistry {
 
   /** The registry's public key, for platforms that install what it signs. */
   publicKey(): string | undefined {
-    return this.deps.signingKey === undefined ? undefined : publicKeyOf(this.deps.signingKey);
+    return this.deps.signingKey === undefined ? this.deps.publicKey : publicKeyOf(this.deps.signingKey);
   }
 
   // --- People ---------------------------------------------------------------------------------

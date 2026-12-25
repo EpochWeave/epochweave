@@ -136,9 +136,9 @@ export interface PlatformParams {
   readonly ownerUrl: string;
   readonly appUrl: string;
   readonly registryDir: string;
-  /** Signs approved marketplace versions (the API). Processes that only install give the public key. */
+  /** Signs approved marketplace versions (the operator console's API only). Processes that only install give the public key. */
   readonly registrySigningKey?: string;
-  /** The registry's public key, for processes that install marketplace packages but never approve (the worker). */
+  /** The registry's public key, for processes that install marketplace packages but never approve (the API and the worker). */
   readonly registryPublicKey?: string;
   /** OpenFGA to connect to, or a ready relationship store. */
   readonly openFga:
@@ -214,6 +214,7 @@ export async function createPlatform(params: PlatformParams): Promise<Platform> 
     engine,
     platform: platformModules,
     ...(params.registrySigningKey !== undefined ? { signingKey: params.registrySigningKey } : {}),
+    ...(params.registryPublicKey !== undefined ? { publicKey: params.registryPublicKey } : {}),
   });
   const registryKey = marketplace.publicKey() ?? params.registryPublicKey;
   // Signed packages, read and verified at most every few seconds, and at once after a review.

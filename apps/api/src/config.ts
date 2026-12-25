@@ -31,10 +31,10 @@ const schema = z.object({
   /** Sign-on providers as JSON: [{ id, name, issuer, clientId, clientSecret? }] (ADR 0027). */
   OIDC_PROVIDERS: z.string().optional(),
   /**
-   * The registry's Ed25519 private key (PEM; newlines may be written as \n). It signs approved
-   * marketplace versions; without it nothing can be approved or installed from the marketplace.
+   * The registry's Ed25519 public key (PEM; newlines may be written as \n), to install marketplace
+   * versions. The private key lives only with the operator console's API (ADR 0031).
    */
-  REGISTRY_SIGNING_KEY: z.string().optional(),
+  REGISTRY_PUBLIC_KEY: z.string().optional(),
   /** Where rate-limit counts live: postgres (shared by every instance) or memory (one process). */
   RATE_LIMIT_STORE: z.enum(['postgres', 'memory']).default('postgres'),
   /** Commands per minute per person or agent in a workspace: reads and writes (ADR 0028). */

@@ -289,6 +289,17 @@ export class OperatorConsole {
     return this.deps.grants.request(actor, tenantId, input);
   }
 
+  /** The staff member's own requests and grants, with each workspace's name. */
+  async myAccess(actor: StaffActor): Promise<(SupportGrant & { readonly workspaceName: string })[]> {
+    const mine = await this.deps.grants.mine(actor);
+    if (mine.length === 0) return [];
+    const names = new Map(
+      (await this.deps.db.owner.query<{ id: string; name: string }>('SELECT id, name FROM ew.tenants WHERE id = ANY($1)', [[...new Set(mine.map((g) => g.tenantId))]]))
+        .rows.map((r) => [r.id, r.name]),
+    );
+    return mine.map((g) => ({ ...g, workspaceName: names.get(g.tenantId) ?? '' }));
+  }
+
   // --- Modules -----------------------------------------------------------------------------
 
   async queue(actor: StaffActor, status: VersionStatus = 'waiting'): Promise<VersionInfo[]> {
