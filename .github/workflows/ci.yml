@@ -71,6 +71,9 @@ jobs:
           pnpm check:boundaries
           node tools/provenance/check.mjs --self-test
 
+      - name: Known advisories in runtime dependencies (high and critical fail the build)
+        run: pnpm audit --prod --audit-level high
+
       - name: Build the logic engine (WebAssembly)
         run: pnpm kernel:build
 
