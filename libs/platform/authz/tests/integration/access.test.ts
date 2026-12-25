@@ -202,7 +202,7 @@ describe('access control', () => {
       read: () => Promise.resolve([]),
       write: () => Promise.reject(new Error('openfga down')),
     });
-    await t.db.withTenant(tenant, (c) => broken.enqueue(c, tenant, [assignmentTuple(tenant, 'viewer', authzIds.user(uuidv7()))], []));
+    await t.db.tx(tenant, (q) => broken.enqueue(q, tenant, [assignmentTuple(tenant, 'viewer', authzIds.user(uuidv7()))], []));
     const r = await broken.flush();
     expect(r).toMatchObject({ applied: 0, pending: 1, error: 'openfga down' });
     expect((await ac.flush()).pending).toBe(0);
@@ -223,7 +223,7 @@ describe('access control', () => {
     it('flush returns at once, settle waits its turn and applies', async () => {
       const x = uuidv7();
       const release = await hold();
-      await t.db.withTenant(tenant, (c) => ac.enqueue(c, tenant, [assignmentTuple(tenant, 'admin', authzIds.user(x))], []));
+      await t.db.tx(tenant, (q) => ac.enqueue(q, tenant, [assignmentTuple(tenant, 'admin', authzIds.user(x))], []));
       expect(await ac.flush()).toMatchObject({ applied: 0 });
       const settling = ac.settle();
       setTimeout(() => void release(), 150);
@@ -234,7 +234,7 @@ describe('access control', () => {
     it('settle gives up after its time, keeps the changes queued, and never throws', async () => {
       const x = uuidv7();
       const release = await hold();
-      await t.db.withTenant(tenant, (c) => ac.enqueue(c, tenant, [assignmentTuple(tenant, 'viewer', authzIds.user(x))], []));
+      await t.db.tx(tenant, (q) => ac.enqueue(q, tenant, [assignmentTuple(tenant, 'viewer', authzIds.user(x))], []));
       const r = await ac.settle(200);
       expect(r.pending).toBe(1);
       expect(r.error).toMatch(/more than|within/);
@@ -246,7 +246,7 @@ describe('access control', () => {
       // More callers than the owner pool has connections (4), each with a change of its own.
       const people = Array.from({ length: 8 }, () => uuidv7());
       for (const x of people)
-        await t.db.withTenant(tenant, (c) => ac.enqueue(c, tenant, [assignmentTuple(tenant, 'viewer', authzIds.user(x))], []));
+        await t.db.tx(tenant, (q) => ac.enqueue(q, tenant, [assignmentTuple(tenant, 'viewer', authzIds.user(x))], []));
       const results = await Promise.all([...people.map(() => ac.settle()), ...people.map(() => ac.flush())]);
       expect(results.every((r) => r.error === undefined)).toBe(true);
       expect((await ac.settle()).pending).toBe(0);

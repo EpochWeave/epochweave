@@ -289,8 +289,20 @@ export class TenantDatabase {
   }
 
   /** One transaction on the owner pool, for system work that spans workspaces. */
-  async ownerTx<T>(fn: (q: Query, client: PoolClient) => Promise<T>): Promise<T> {
-    const c = await this.owner.connect();
+  ownerTx<T>(fn: (q: Query, client: PoolClient) => Promise<T>): Promise<T> {
+    return this.transaction(this.owner, fn);
+  }
+
+  /**
+   * One transaction as the runtime role outside any workspace: for the platform-wide tables it may
+   * touch (accounts, sessions), never for workspace data.
+   */
+  appTx<T>(fn: (q: Query, client: PoolClient) => Promise<T>): Promise<T> {
+    return this.transaction(this.app, fn);
+  }
+
+  private async transaction<T>(pool: Pool, fn: (q: Query, client: PoolClient) => Promise<T>): Promise<T> {
+    const c = await pool.connect();
     try {
       await c.query('BEGIN');
       const out = await fn(kyselyOn(c), c);

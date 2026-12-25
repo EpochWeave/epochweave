@@ -1,7 +1,7 @@
-import type { PoolClient } from 'pg';
+import { sql } from 'kysely';
 import type { Actor } from '@ew/shared/contracts';
 import type { IdentityHooks } from '@ew/platform/identity';
-import type { TenantDatabase } from '@ew/platform/tenancy';
+import { jsonb, type Query, type TableRow, type TenantDatabase } from '@ew/platform/tenancy';
 import { DomainError } from '@ew/shared/utils';
 import type { CheckRequest, RelationshipStore } from '../application/ports';
 import {
@@ -10,7 +10,6 @@ import {
   roleInputSchema,
   STARTER_ROLES,
   type Capability,
-  type Grants,
   type RecordAction,
   type Role,
   type RoleInput,
@@ -45,16 +44,9 @@ export interface FlushResult {
   readonly error?: string;
 }
 
-interface RoleRow {
-  key: string;
-  label: string;
-  description: string;
-  grants: Grants;
-  system: boolean;
-  version: number;
-}
+const ROLE_COLUMNS = ['key', 'label', 'description', 'grants', 'system', 'version'] as const;
 
-const toRole = (r: RoleRow): Role => ({
+const toRole = (r: Pick<TableRow<'ew.roles'>, (typeof ROLE_COLUMNS)[number]>): Role => ({
   key: r.key,
   label: r.label,
   description: r.description,
@@ -77,50 +69,44 @@ export class AccessControl {
 
   /** Hooks for IdentityService: a new workspace gets its starter roles; memberships become role assignments. */
   identityHooks(): IdentityHooks {
+    const assignments = (q: Query, tenantId: string, who: string, from: string | undefined, to: string | undefined): Promise<void> =>
+      enqueue(
+        q,
+        tenantId,
+        to !== undefined ? [assignmentTuple(tenantId, to, who)] : [],
+        from !== undefined ? [assignmentTuple(tenantId, from, who)] : [],
+      );
     return {
-      workspaceCreated: async (c, tenantId) => {
-        await c.query("SELECT set_config('app.tenant_id', $1, true)", [tenantId]);
-        for (const r of STARTER_ROLES) {
-          await c.query('INSERT INTO ew.roles (tenant_id, key, label, description, grants, system) VALUES ($1,$2,$3,$4,$5,$6)', [
-            tenantId,
-            r.key,
-            r.label,
-            r.description,
-            JSON.stringify(r.grants),
-            r.system,
-          ]);
-        }
+      workspaceCreated: async (q, tenantId) => {
+        await sql`SELECT set_config('app.tenant_id', ${tenantId}, true)`.execute(q);
+        await q
+          .insertInto('ew.roles')
+          .values(
+            STARTER_ROLES.map((r) => ({
+              tenant_id: tenantId,
+              key: r.key,
+              label: r.label,
+              description: r.description,
+              grants: jsonb(r.grants),
+              system: r.system,
+            })),
+          )
+          .execute();
         await enqueue(
-          c,
+          q,
           tenantId,
           STARTER_ROLES.flatMap((r) => grantTuples(tenantId, r.key, r.grants)),
           [],
         );
       },
-      agentChanged: async (c, ch) => {
-        const who = ids.agent(ch.agentId);
-        await enqueue(
-          c,
-          ch.tenantId,
-          ch.to !== undefined ? [assignmentTuple(ch.tenantId, ch.to, who)] : [],
-          ch.from !== undefined ? [assignmentTuple(ch.tenantId, ch.from, who)] : [],
-        );
-      },
-      membershipChanged: async (c, ch) => {
-        const who = ids.user(ch.userId);
-        await enqueue(
-          c,
-          ch.tenantId,
-          ch.to !== undefined ? [assignmentTuple(ch.tenantId, ch.to, who)] : [],
-          ch.from !== undefined ? [assignmentTuple(ch.tenantId, ch.from, who)] : [],
-        );
-      },
+      agentChanged: (q, ch) => assignments(q, ch.tenantId, ids.agent(ch.agentId), ch.from, ch.to),
+      membershipChanged: (q, ch) => assignments(q, ch.tenantId, ids.user(ch.userId), ch.from, ch.to),
     };
   }
 
   /** Queue relationship changes in the caller's transaction (for other platform services). */
-  enqueue(c: PoolClient, tenantId: string, writes: readonly Tuple[], deletes: readonly Tuple[]): Promise<void> {
-    return enqueue(c, tenantId, writes, deletes);
+  enqueue(q: Query, tenantId: string, writes: readonly Tuple[], deletes: readonly Tuple[]): Promise<void> {
+    return enqueue(q, tenantId, writes, deletes);
   }
 
   /**
@@ -142,25 +128,34 @@ export class AccessControl {
    */
   async settle(waitMs = 5_000): Promise<FlushResult> {
     const until = Date.now() + waitMs;
-    const mark = (await this.db.owner.query<{ id: string | null }>('SELECT max(id)::text AS id FROM ew.authz_changes')).rows[0]?.id ?? null;
+    const mark =
+      (
+        await this.db.ownerDb
+          .selectFrom('ew.authz_changes')
+          .select((eb) => eb.fn.max('id').as('id'))
+          .executeTakeFirst()
+      )?.id ?? null;
     if (mark === null) return { applied: 0, pending: 0 };
     let applied = 0;
     for (;;) {
-      const waiting = await this.pendingThrough(mark);
+      const waiting = await this.pending(mark);
       if (waiting === 0) return { applied, pending: 0 };
       const left = until - Date.now();
       if (left <= 0) return { applied, pending: waiting, error: `Not all changes applied within ${String(waitMs)} ms` };
       const r = await this.applyQueued(200, left);
       applied += r.applied;
-      if (r.error !== undefined) return { applied, pending: await this.pendingThrough(mark), error: r.error };
+      if (r.error !== undefined) return { applied, pending: await this.pending(mark), error: r.error };
     }
   }
 
-  private async pendingThrough(mark: string): Promise<number> {
-    return Number(
-      (await this.db.owner.query<{ n: string }>('SELECT count(*) AS n FROM ew.authz_changes WHERE applied_at IS NULL AND id <= $1', [mark]))
-        .rows[0]?.n ?? 0,
-    );
+  /** Changes not applied yet; only those up to `through` when it is given. */
+  private async pending(through?: string): Promise<number> {
+    let query = this.db.ownerDb
+      .selectFrom('ew.authz_changes')
+      .select((eb) => eb.fn.countAll<string>().as('n'))
+      .where('applied_at', 'is', null);
+    if (through !== undefined) query = query.where('id', '<=', through);
+    return Number((await query.executeTakeFirst())?.n ?? 0);
   }
 
   /**
@@ -178,65 +173,47 @@ export class AccessControl {
   }
 
   private async oneTurn(batch: number, waitMs: number | undefined): Promise<{ applied: number; error?: string; failed?: true }> {
-    const c = await this.db.owner.connect();
     let applied = 0;
     try {
-      await c.query('BEGIN');
-      if (waitMs === undefined) {
-        const locked = (await c.query<{ ok: boolean }>('SELECT pg_try_advisory_xact_lock(7465747) AS ok')).rows[0]?.ok;
-        if (!locked) {
-          await c.query('ROLLBACK');
-          return { applied: 0 };
+      return await this.db.ownerTx(async (q) => {
+        if (!(await takeQueueTurn(q, waitMs))) return { applied: 0 };
+        const rows = await q
+          .selectFrom('ew.authz_changes')
+          .select(['id', 'writes', 'deletes'])
+          .where('applied_at', 'is', null)
+          .orderBy('id')
+          .limit(batch)
+          .execute();
+        for (const r of rows) {
+          try {
+            await this.store.write(r.writes as unknown as Tuple[], r.deletes as unknown as Tuple[]);
+            await q
+              .updateTable('ew.authz_changes')
+              .set((eb) => ({ applied_at: sql<Date>`now()`, attempts: eb('attempts', '+', 1), last_error: null }))
+              .where('id', '=', r.id)
+              .execute();
+            applied++;
+          } catch (e) {
+            const error = e instanceof Error ? e.message : String(e);
+            await q
+              .updateTable('ew.authz_changes')
+              .set((eb) => ({ attempts: eb('attempts', '+', 1), last_error: error.slice(0, 2000) }))
+              .where('id', '=', r.id)
+              .execute();
+            return { applied, error };
+          }
         }
-      } else {
-        await c.query(`SET LOCAL lock_timeout = ${String(Math.max(1, Math.ceil(waitMs)))}`);
-        try {
-          await c.query('SELECT pg_advisory_xact_lock(7465747)');
-        } catch (e) {
-          if ((e as { code?: string }).code !== '55P03') throw e;
-          await c.query('ROLLBACK');
-          return { applied: 0, error: `Another process kept the queue for more than ${String(waitMs)} ms` };
-        }
-      }
-      const rows = (
-        await c.query<{ id: string; writes: Tuple[]; deletes: Tuple[] }>(
-          'SELECT id, writes, deletes FROM ew.authz_changes WHERE applied_at IS NULL ORDER BY id LIMIT $1',
-          [batch],
-        )
-      ).rows;
-      let error: string | undefined;
-      for (const r of rows) {
-        try {
-          await this.store.write(r.writes, r.deletes);
-          await c.query('UPDATE ew.authz_changes SET applied_at = now(), attempts = attempts + 1, last_error = NULL WHERE id = $1', [r.id]);
-          applied++;
-        } catch (e) {
-          error = e instanceof Error ? e.message : String(e);
-          await c.query('UPDATE ew.authz_changes SET attempts = attempts + 1, last_error = $2 WHERE id = $1', [r.id, error.slice(0, 2000)]);
-          break;
-        }
-      }
-      await c.query('COMMIT');
-      return { applied, ...(error !== undefined ? { error } : {}) };
+        return { applied };
+      });
     } catch (e) {
-      await c.query('ROLLBACK').catch(() => undefined);
+      if (e instanceof QueueBusy) return { applied: 0, error: `Another process kept the queue for more than ${String(waitMs)} ms` };
       return { applied, error: e instanceof Error ? e.message : String(e), failed: true };
-    } finally {
-      c.release();
     }
   }
 
-  private async pending(): Promise<number> {
-    return Number(
-      (await this.db.owner.query<{ n: string }>('SELECT count(*) AS n FROM ew.authz_changes WHERE applied_at IS NULL')).rows[0]?.n ?? 0,
-    );
-  }
-
   async roles(tenantId: string): Promise<Role[]> {
-    return this.db.withTenant(tenantId, async (c) =>
-      (await c.query<RoleRow>('SELECT key, label, description, grants, system, version FROM ew.roles ORDER BY system DESC, key')).rows.map(
-        toRole,
-      ),
+    return this.db.tx(tenantId, async (q) =>
+      (await q.selectFrom('ew.roles').select(ROLE_COLUMNS).orderBy('system', 'desc').orderBy('key').execute()).map(toRole),
     );
   }
 
@@ -246,33 +223,29 @@ export class AccessControl {
    */
   async defineRole(tenantId: string, input: RoleInput, expectedVersion?: number): Promise<Role> {
     const r = roleInputSchema.parse(input);
-    const role = await this.db.withTenant(tenantId, async (c) => {
-      const cur = (
-        await c.query<RoleRow>('SELECT key, label, description, grants, system, version FROM ew.roles WHERE key = $1 FOR UPDATE', [r.key])
-      ).rows[0];
+    const role = await this.db.tx(tenantId, async (q) => {
+      const cur = await q.selectFrom('ew.roles').select(ROLE_COLUMNS).where('key', '=', r.key).forUpdate().executeTakeFirst();
       if (cur?.system) throw new DomainError('FORBIDDEN', `The ${cur.label} role is built in and cannot be changed`);
       if (cur && expectedVersion !== cur.version)
-        throw new DomainError('CONFLICT', `Role "${r.key}" changed since you read it (now version ${cur.version})`, {
+        throw new DomainError('CONFLICT', `Role "${r.key}" changed since you read it (now version ${String(cur.version)})`, {
           version: cur.version,
         });
       if (!cur && expectedVersion !== undefined) throw new DomainError('NOT_FOUND', `This workspace has no role "${r.key}"`);
       const before = cur ? grantTuples(tenantId, r.key, grantsSchema.parse(cur.grants)) : [];
       const { writes, deletes } = diffTuples(before, grantTuples(tenantId, r.key, r.grants));
       const row = cur
-        ? (
-            await c.query<RoleRow>(
-              'UPDATE ew.roles SET label = $2, description = $3, grants = $4, version = version + 1 WHERE key = $1 RETURNING key, label, description, grants, system, version',
-              [r.key, r.label, r.description, JSON.stringify(r.grants)],
-            )
-          ).rows[0]
-        : (
-            await c.query<RoleRow>(
-              'INSERT INTO ew.roles (tenant_id, key, label, description, grants) VALUES ($1,$2,$3,$4,$5) RETURNING key, label, description, grants, system, version',
-              [tenantId, r.key, r.label, r.description, JSON.stringify(r.grants)],
-            )
-          ).rows[0];
-      await enqueue(c, tenantId, writes, deletes);
-      if (!row) throw new Error('role write returned nothing');
+        ? await q
+            .updateTable('ew.roles')
+            .set((eb) => ({ label: r.label, description: r.description, grants: jsonb(r.grants), version: eb('version', '+', 1) }))
+            .where('key', '=', r.key)
+            .returning(ROLE_COLUMNS)
+            .executeTakeFirstOrThrow()
+        : await q
+            .insertInto('ew.roles')
+            .values({ tenant_id: tenantId, key: r.key, label: r.label, description: r.description, grants: jsonb(r.grants) })
+            .returning(ROLE_COLUMNS)
+            .executeTakeFirstOrThrow();
+      await enqueue(q, tenantId, writes, deletes);
       return toRole(row);
     });
     await this.settle();
@@ -281,29 +254,36 @@ export class AccessControl {
 
   /** Remove a role nobody holds. System roles stay. */
   async removeRole(tenantId: string, key: string): Promise<void> {
-    await this.db.withTenant(tenantId, async (c) => {
-      const cur = (
-        await c.query<RoleRow>('SELECT key, label, description, grants, system, version FROM ew.roles WHERE key = $1 FOR UPDATE', [key])
-      ).rows[0];
+    await this.db.tx(tenantId, async (q) => {
+      const cur = await q.selectFrom('ew.roles').select(ROLE_COLUMNS).where('key', '=', key).forUpdate().executeTakeFirst();
       if (!cur) throw new DomainError('NOT_FOUND', `This workspace has no role "${key}"`);
       if (cur.system) throw new DomainError('FORBIDDEN', `The ${cur.label} role is built in and cannot be removed`);
-      const held = await c.query('SELECT 1 FROM ew.memberships WHERE tenant_id = $1 AND role = $2 LIMIT 1', [tenantId, key]);
-      if (held.rowCount) throw new DomainError('CONFLICT', `People still hold the ${cur.label} role; give them another role first`);
-      const agents = await c.query('SELECT 1 FROM ew.agents WHERE tenant_id = $1 AND role = $2 AND revoked_at IS NULL LIMIT 1', [
-        tenantId,
-        key,
-      ]);
-      if (agents.rowCount)
-        throw new DomainError('CONFLICT', `Agents still hold the ${cur.label} role; revoke them or give them another role first`);
-      await c.query('DELETE FROM ew.roles WHERE key = $1', [key]);
-      await enqueue(c, tenantId, [], grantTuples(tenantId, key, grantsSchema.parse(cur.grants)));
+      const held = await q
+        .selectFrom('ew.memberships')
+        .select('user_id')
+        .where('tenant_id', '=', tenantId)
+        .where('role', '=', key)
+        .limit(1)
+        .executeTakeFirst();
+      if (held) throw new DomainError('CONFLICT', `People still hold the ${cur.label} role; give them another role first`);
+      const agent = await q
+        .selectFrom('ew.agents')
+        .select('id')
+        .where('tenant_id', '=', tenantId)
+        .where('role', '=', key)
+        .where('revoked_at', 'is', null)
+        .limit(1)
+        .executeTakeFirst();
+      if (agent) throw new DomainError('CONFLICT', `Agents still hold the ${cur.label} role; revoke them or give them another role first`);
+      await q.deleteFrom('ew.roles').where('key', '=', key).execute();
+      await enqueue(q, tenantId, [], grantTuples(tenantId, key, grantsSchema.parse(cur.grants)));
     });
     await this.settle();
   }
 
   /** Queue relationship changes in their own transaction and apply them. */
   async enqueueFor(tenantId: string, writes: readonly Tuple[], deletes: readonly Tuple[]): Promise<void> {
-    await this.db.withTenant(tenantId, (c) => enqueue(c, tenantId, writes, deletes));
+    await this.db.tx(tenantId, (q) => enqueue(q, tenantId, writes, deletes));
     await this.settle();
   }
 
@@ -313,13 +293,34 @@ export class AccessControl {
   }
 }
 
-async function enqueue(c: PoolClient, tenantId: string, writes: readonly Tuple[], deletes: readonly Tuple[]): Promise<void> {
+/** One process at a time applies the queue, holding this transaction-scoped advisory lock. */
+const QUEUE_LOCK = 7465747;
+
+class QueueBusy extends Error {}
+
+/** Take the queue's turn: at once or not at all, or waiting up to waitMs (else QueueBusy). */
+async function takeQueueTurn(q: Query, waitMs: number | undefined): Promise<boolean> {
+  if (waitMs === undefined) {
+    const r = await sql<{ ok: boolean }>`SELECT pg_try_advisory_xact_lock(${QUEUE_LOCK}) AS ok`.execute(q);
+    return r.rows[0]?.ok === true;
+  }
+  // SET takes no parameters; the value is a whole number computed here.
+  await sql`SET LOCAL lock_timeout = ${sql.raw(String(Math.max(1, Math.ceil(waitMs))))}`.execute(q);
+  try {
+    await sql`SELECT pg_advisory_xact_lock(${QUEUE_LOCK})`.execute(q);
+    return true;
+  } catch (e) {
+    if ((e as { code?: string }).code === '55P03') throw new QueueBusy();
+    throw e;
+  }
+}
+
+async function enqueue(q: Query, tenantId: string, writes: readonly Tuple[], deletes: readonly Tuple[]): Promise<void> {
   if (writes.length + deletes.length === 0) return;
-  await c.query('INSERT INTO ew.authz_changes (tenant_id, writes, deletes) VALUES ($1, $2, $3)', [
-    tenantId,
-    JSON.stringify(writes),
-    JSON.stringify(deletes),
-  ]);
+  await q
+    .insertInto('ew.authz_changes')
+    .values({ tenant_id: tenantId, writes: jsonb(writes), deletes: jsonb(deletes) })
+    .execute();
 }
 
 /** The user who owns a record: its creator, or the user an agent created it for. */

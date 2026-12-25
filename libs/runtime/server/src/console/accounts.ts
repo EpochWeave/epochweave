@@ -266,7 +266,7 @@ export class ConsoleAccounts {
       if (changes.length === 0) throw new DomainError('CONFLICT', 'That person is the only owner already');
       for (const ch of changes) {
         await c.query('UPDATE ew.memberships SET role = $3 WHERE tenant_id = $1 AND user_id = $2', [tenantId, ch.userId, ch.to]);
-        await this.deps.hooks.membershipChanged?.(c, { tenantId, userId: ch.userId, from: ch.from, to: ch.to });
+        await this.deps.hooks.membershipChanged?.(q, { tenantId, userId: ch.userId, from: ch.from, to: ch.to });
       }
       await this.deps.staff.record(q, {
         staffId: actor.staff.id,
