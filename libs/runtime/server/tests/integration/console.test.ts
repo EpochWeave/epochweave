@@ -74,7 +74,16 @@ describe('clients', () => {
   it('support and operations find a workspace by name or owner email; reviewers cannot', async () => {
     const byName = await p.console.clients(support, 'corner');
     expect(byName).toMatchObject([
-      { id: shop.tenant, name: 'Corner Shop', ownerEmail: 'boss@shop.test', ownerName: 'Boss', members: 2, timeZone: 'UTC', sandboxes: 0, suspended: null },
+      {
+        id: shop.tenant,
+        name: 'Corner Shop',
+        ownerEmail: 'boss@shop.test',
+        ownerName: 'Boss',
+        members: 2,
+        timeZone: 'UTC',
+        sandboxes: 0,
+        suspended: null,
+      },
     ]);
     expect((await p.console.clients(ops, 'boss@shop')).map((c) => c.id)).toEqual([shop.tenant]);
     expect(await code(p.console.clients(reviewer))).toBe('FORBIDDEN');
@@ -115,7 +124,12 @@ describe('support access', () => {
     const agent = await p.identity.createAgent({ tenantId: shop.tenant, userId: shop.owner, name: 'Helper bot', role: 'owner' });
     await p.access.flush();
     expect(
-      await code(p.bus.execute(ctx(shop.tenant, { type: 'agent', id: agent.agent.id, onBehalfOf: shop.owner }), 'support.decide', { request: g.id, approve: true })),
+      await code(
+        p.bus.execute(ctx(shop.tenant, { type: 'agent', id: agent.agent.id, onBehalfOf: shop.owner }), 'support.decide', {
+          request: g.id,
+          approve: true,
+        }),
+      ),
     ).toBe('FORBIDDEN');
     await run(shop.tenant, shop.owner, 'support.decide', { request: g.id, approve: true });
 

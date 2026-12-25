@@ -45,6 +45,13 @@ jobs:
           for i in $(seq 1 60); do curl -fsS http://localhost:58080/healthz && exit 0; sleep 1; done
           docker logs openfga; exit 1
 
+      # The restore drill runs pg_dump and pg_restore, which must be at least the server's version.
+      - name: PostgreSQL 17 client tools
+        run: |
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -y --no-install-recommends postgresql-client-17
+          echo /usr/lib/postgresql/17/bin >> "$GITHUB_PATH"
+
       - uses: pnpm/action-setup@v4
 
       - uses: actions/setup-node@v4

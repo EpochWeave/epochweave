@@ -22,7 +22,10 @@ export class TestStaff {
   async enrol(inviteToken: string): Promise<StaffActor> {
     const d = await this.p.staff.inviteDetails(inviteToken);
     this.clock.advance(30_000);
-    const r = await this.p.staff.acceptInvite(inviteToken, { password: PASS, code: hotp(base32Decode(d.secret), totpStep(this.clock.now())) });
+    const r = await this.p.staff.acceptInvite(inviteToken, {
+      password: PASS,
+      code: hotp(base32Decode(d.secret), totpStep(this.clock.now())),
+    });
     this.secrets.set(r.session.staff.id, d.secret);
     return { staff: r.session.staff, ip: '10.0.0.9' };
   }

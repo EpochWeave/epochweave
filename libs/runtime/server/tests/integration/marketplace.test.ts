@@ -155,7 +155,8 @@ afterAll(async () => {
 
 describe('the module marketplace', () => {
   it('a reviewer invites a publisher; its member registers a key and gets a publishing token', async () => {
-    const invite = (as: StaffActor, name: string) => p.console.invitePublisher(as, { name, ownerEmail: 'dev@acme.test', reason: 'Asked to publish' });
+    const invite = (as: StaffActor, name: string) =>
+      p.console.invitePublisher(as, { name, ownerEmail: 'dev@acme.test', reason: 'Asked to publish' });
     expect((await refusal(invite(support, 'Acme Tools'))).code).toBe('FORBIDDEN');
     expect((await refusal(invite(reviewer, 'EpochWeave'))).code).toBe('CONFLICT');
     const pub = await invite(reviewer, 'Acme Tools');
@@ -163,7 +164,10 @@ describe('the module marketplace', () => {
     expect((await refusal(p.marketplace.addKey(dev, pub.id, devKey.privateKey))).message).toMatch(/public key/);
     expect(await p.marketplace.addKey(dev, pub.id, devKey.publicKey)).toEqual({ keyId: devKey.keyId });
     expect((await refusal(p.marketplace.addKey(shop.owner, pub.id, devKey.publicKey))).code).toBe('NOT_FOUND');
-    expect((await p.console.log(owner, { action: 'publisher.invite' }))[0]).toMatchObject({ staffName: 'reviewer', reason: 'Asked to publish' });
+    expect((await p.console.log(owner, { action: 'publisher.invite' }))[0]).toMatchObject({
+      staffName: 'reviewer',
+      reason: 'Asked to publish',
+    });
     token = (await p.marketplace.createToken(dev, pub.id, 'Laptop')).token;
     expect(token).toMatch(/^ewp_/);
   });
@@ -241,7 +245,11 @@ describe('the module marketplace', () => {
     const detail = await p.console.version(reviewer, 'acme-notes', '1.0.0');
     expect(detail.diff).toMatchObject({ against: null, removed: [], changed: [], newPermissions: ['adds acmenotes.note'] });
     expect(detail.diff.added.map((e) => e.id)).toContain('model:acmenotes.sheets');
-    expect(detail.diff.added.find((e) => e.id === 'model:acmenotes.sheets')).toEqual({ id: 'model:acmenotes.sheets', type: 'model', label: 'Sheets' });
+    expect(detail.diff.added.find((e) => e.id === 'model:acmenotes.sheets')).toEqual({
+      id: 'model:acmenotes.sheets',
+      type: 'model',
+      label: 'Sheets',
+    });
     expect(detail.diff.examples).toBe(1);
   });
 
@@ -293,7 +301,9 @@ describe('the module marketplace', () => {
     });
     await p.console.approve(reviewer, 'acme-notes', '1.1.0', 'One more text field');
     // Pulling needs a fresh code from the reviewer's authenticator.
-    expect((await refusal(p.console.pull(reviewer, 'acme-notes', '1.0.0', 'Loses notes when the title is long', '000000'))).code).toBe('VALIDATION_FAILED');
+    expect((await refusal(p.console.pull(reviewer, 'acme-notes', '1.0.0', 'Loses notes when the title is long', '000000'))).code).toBe(
+      'VALIDATION_FAILED',
+    );
     await p.console.pull(reviewer, 'acme-notes', '1.0.0', 'Loses notes when the title is long', staff.code(reviewer));
     const offer = await run<{ modules: { key: string; latest: string; withdrawn: Record<string, string> }[] }>(
       shop.tenant,
