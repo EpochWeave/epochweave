@@ -190,7 +190,7 @@ export function DashboardPage(): ReactElement {
                 <div
                   key={b.id}
                   className={cn(
-                    'relative col-span-12 min-w-0',
+                    'relative col-span-12 flex min-w-0 flex-col',
                     SPAN[width],
                     editing && 'rounded-xl outline-offset-[6px] outline-[1.5px] outline-dashed outline-rule-strong',
                     dragging === b.id && 'opacity-50',
@@ -218,64 +218,64 @@ export function DashboardPage(): ReactElement {
                   {editing ? (
                     <GripVertical aria-hidden className="absolute -left-3.5 -top-3.5 z-10 size-4 cursor-grab text-ink-faint" />
                   ) : null}
-                  <ReportBlockView
-                    block={b}
-                    data={b.dataset !== undefined ? result.data?.datasets[b.dataset] : undefined}
-                    ws={ws}
-                    compared={compare !== 'none'}
-                    editing={editing !== undefined}
-                    {...(editing
-                      ? {
-                          actions: (
-                            <span className="flex items-center gap-1">
-                              {b.source ? (
-                                <Link
-                                  to={`/w/${ws}/r/${b.source.report.slice('report:'.length)}`}
-                                  className="text-xs text-ink-muted underline underline-offset-2 hover:text-ink"
-                                >
-                                  From {reportName(b.source.report)}
-                                </Link>
-                              ) : null}
-                              <DropdownMenu>
-                                <DropdownMenuTrigger asChild>
-                                  <Button
-                                    variant="ghost"
-                                    size="sm"
-                                    className="h-7 text-xs text-ink-muted"
-                                    aria-label={`Width of ${b.title ?? 'this block'}`}
-                                  >
-                                    {WIDTH_LABEL[width]}
-                                  </Button>
-                                </DropdownMenuTrigger>
-                                <DropdownMenuContent align="end">
-                                  {WIDTHS.map((w) => (
-                                    <DropdownMenuItem
-                                      key={w}
-                                      onSelect={() => {
-                                        setBlock(b.id, { width: w });
-                                      }}
-                                    >
-                                      {WIDTH_LABEL[w]}
-                                    </DropdownMenuItem>
-                                  ))}
-                                </DropdownMenuContent>
-                              </DropdownMenu>
-                              <Button
-                                variant="ghost"
-                                size="icon"
-                                className="size-7 text-ink-muted"
-                                aria-label={`Remove ${b.title ?? 'this block'}`}
-                                onClick={() => {
-                                  change({ ...editing, elements: editing.elements.filter((x) => x.id !== b.id) });
-                                }}
-                              >
-                                <X aria-hidden />
-                              </Button>
-                            </span>
-                          ),
-                        }
-                      : {})}
-                  />
+                  {editing ? (
+                    <div className="mb-1.5 flex flex-wrap items-center gap-1 pl-3">
+                      {b.source ? (
+                        <Link
+                          to={`/w/${ws}/r/${b.source.report.slice('report:'.length)}`}
+                          className="mr-auto truncate text-xs text-ink-muted underline underline-offset-2 hover:text-ink"
+                        >
+                          From {reportName(b.source.report)}
+                        </Link>
+                      ) : (
+                        <span className="mr-auto" />
+                      )}
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            className="h-7 text-xs text-ink-muted"
+                            aria-label={`Width of ${b.title ?? 'this block'}`}
+                          >
+                            {WIDTH_LABEL[width]}
+                          </Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end">
+                          {WIDTHS.map((w) => (
+                            <DropdownMenuItem
+                              key={w}
+                              onSelect={() => {
+                                setBlock(b.id, { width: w });
+                              }}
+                            >
+                              {WIDTH_LABEL[w]}
+                            </DropdownMenuItem>
+                          ))}
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="size-7 text-ink-muted"
+                        aria-label={`Remove ${b.title ?? 'this block'}`}
+                        onClick={() => {
+                          change({ ...editing, elements: editing.elements.filter((x) => x.id !== b.id) });
+                        }}
+                      >
+                        <X aria-hidden />
+                      </Button>
+                    </div>
+                  ) : null}
+                  <div className="min-h-0 flex-1">
+                    <ReportBlockView
+                      block={b}
+                      data={b.dataset !== undefined ? result.data?.datasets[b.dataset] : undefined}
+                      ws={ws}
+                      compared={compare !== 'none'}
+                      editing={editing !== undefined}
+                    />
+                  </div>
                 </div>
               );
             })}

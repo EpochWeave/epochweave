@@ -249,8 +249,8 @@ function FrameInside(): ReactElement {
   const at = (path: string): boolean => loc.pathname.startsWith(`${base}${path}`);
   const railButton =
     'grid size-10 place-items-center rounded-[11px] text-night-muted transition-colors hover:bg-night-raised hover:text-white';
-  // A custom screen (a till) fills the window with its own bar; the app's frame steps aside.
-  if (loc.pathname.startsWith(`${base}/s/`))
+  // A custom screen (a till) and onboarding fill the window with their own bar; the frame steps aside.
+  if (loc.pathname.startsWith(`${base}/s/`) || loc.pathname.startsWith(`${base}/setup`))
     return (
       <div className="flex h-dvh flex-col bg-ground text-ink">
         <Outlet />

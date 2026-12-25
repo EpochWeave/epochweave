@@ -1,9 +1,46 @@
 # Progress
 
-Last updated: 2026-12-25. Branch: `build/data-layer` (on main after PRs #14 to #16).
+Last updated: 2026-12-25. Branch: `build/workspace-start` (on main after PR #17).
 Status of every package, with notes: [work-packages.json](work-packages.json).
 
-## Latest session (2026-12-25): data access and worker clean-up (WP-37)
+## Latest session (2026-12-25): workspace start (WP-38)
+
+The owner asked for the "Workspace start, approvals and dashboards plan" end to end. Decisions in
+ADR 0036; spec in [docs/specs/workspace-start.md](docs/specs/workspace-start.md). Mobile offline
+(WP-25) is parked; dashboards replace the ClickHouse plan of WP-28.
+
+- No Home page. The default sidebar is objects, screens, reports and shared dashboards, then
+  Approvals, Reports and Workflow runs; saved sidebars gain them at the end, old `home` entries are
+  not drawn and `inbox` entries open Approvals. Opening a workspace goes to its start page: a
+  person's choice, else the workspace's (Settings > Start page), else the first sidebar entry.
+  `/` opens the workspace used last on the device.
+- Onboarding at `/w/<id>/setup`, owners only, every step skippable: name and logo, country
+  (suggests time zone, week start and formats), money (base currency with the lock warning, other
+  currencies), then one path. The assistant studio has a tall chat, the suggested setup (records,
+  rules and the catalog modules that cover them, from `composer.suggestModules`, no AI) and the
+  selected record or module in full; applying installs the modules and builds the blueprint in one
+  change set. The catalog path shows what each module adds (`modules.contents`). A checklist card
+  stays on the start page for owners until done or hidden.
+- Approvals: a page with Waiting on me, Forms, Asked by me and Decided, and a decide panel; each
+  approval says what record it is about and who asked. Records show the approvals on them: decide
+  there, or see who it waits on. A badge counts what waits on you. Notifications under a bell for
+  approvals given to you and decisions on what you asked for, emailed unless turned off in the
+  profile.
+- Dashboards: pin any report block to a personal or shared dashboard; a dashboard runs like a
+  report for one period. Where each block came from shows only in edit mode, where blocks move,
+  resize and go. A Reports page lists reports and dashboards.
+- Fixed on the way: generated tests now fill the required fields of an object a blueprint builds
+  on (a reused contact needs its name).
+- Tests: integration 8 (setup, start pages, approvals and notifications, module contents,
+  dashboards), API 1 (composer with modules), web 19, scenario generation 1. A browser walk from
+  sign-up through onboarding with a stand-in model, an approval from a second person, the bell,
+  deciding on the record, pinning and editing a dashboard and the start page passes with no errors.
+
+Needs human approval: who is notified and who may answer approvals, the owner checks on setup,
+shared dashboard permissions, and the three new tables (`ew.workspace_setup`, `ew.notifications`,
+`ew.personal_dashboards`) with row-level security.
+
+## Earlier session (2026-12-25): data access and worker clean-up (WP-37)
 
 The owner asked for the "Data access and worker clean-up plan" end to end. Decisions in ADR 0035.
 

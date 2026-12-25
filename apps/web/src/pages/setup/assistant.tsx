@@ -172,9 +172,11 @@ export function Assistant({ onBack }: { onBack: () => void }): ReactElement {
       { blueprint: bp },
       {
         onSuccess: (r) => {
+          // Only modules that newly fit are worth saying again.
+          const fresh = r.modules.filter((m) => !from.suggestions.some((x) => x.key === m.key));
           const fits =
-            r.modules.length > 0
-              ? ` ${r.modules.map((m) => m.name).join(' and ')} cover${r.modules.length === 1 ? 's' : ''} part of it, so I added ${r.modules.length === 1 ? 'it' : 'them'}.`
+            fresh.length > 0
+              ? ` ${fresh.map((m) => m.name).join(' and ')} cover${fresh.length === 1 ? 's' : ''} part of it, so I added ${fresh.length === 1 ? 'it' : 'them'}.`
               : '';
           set({
             ...from,
@@ -188,7 +190,7 @@ export function Assistant({ onBack }: { onBack: () => void }): ReactElement {
               ...from.messages,
               {
                 from: 'assistant',
-                text: `${said}${fits} Select anything in the setup to see it in full, or tell me what to change.`,
+                text: `${said}${fits}${from.drafts === 0 ? ' Select anything in the setup to see it in full, or tell me what to change.' : ''}`,
                 refs: bp.objects.map((o) => o.name).slice(0, 4),
               },
             ],
@@ -303,7 +305,7 @@ export function Assistant({ onBack }: { onBack: () => void }): ReactElement {
     : undefined;
 
   return (
-    <div className="flex h-dvh flex-col bg-ground">
+    <div className="flex min-h-0 flex-1 flex-col bg-ground">
       <SetupBar subtitle="Step 4 of 4, what you do" />
       <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-auto px-3 lg:flex-row lg:overflow-hidden">
         <Chat

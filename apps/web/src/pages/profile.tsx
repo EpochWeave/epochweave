@@ -189,6 +189,7 @@ export function Profile(): ReactElement {
             fallback={{ label: 'The workspace’s start page', note: workspaceStart }}
             saving={write.isPending}
             error={undefined}
+            compact
             onSave={(page) => {
               save('startPage', { startPage: page === '' ? null : page });
             }}

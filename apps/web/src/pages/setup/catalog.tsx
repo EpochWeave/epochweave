@@ -144,7 +144,7 @@ export function Catalog({ onBack }: { onBack: () => void }): ReactElement {
     );
   };
   return (
-    <div className="flex h-dvh flex-col bg-ground">
+    <div className="flex min-h-0 flex-1 flex-col bg-ground">
       <SetupBar subtitle="Step 4 of 4, what you do" />
       <div className="flex min-h-0 flex-1 flex-col px-3">
         <CatalogBrowser chosen={chosen} onChange={setChosen} />

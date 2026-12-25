@@ -1,4 +1,4 @@
-import { Button, RadioGroup, RadioGroupItem, cn, useToast } from '@ew/ui/components';
+import { Button, OptionSelect, RadioGroup, RadioGroupItem, cn, useToast } from '@ew/ui/components';
 import { Eye } from 'lucide-react';
 import { useState, type ReactElement } from 'react';
 import { IconByName } from '../../app/icons';
@@ -14,6 +14,9 @@ interface Choice {
   readonly note: string;
   readonly icon: string;
 }
+
+/** The drop-down's value for the fallback, which is stored as "". */
+const FALLBACK = '__fallback';
 
 const KIND_NOTE: Record<string, string> = {
   object: 'List',
@@ -76,6 +79,7 @@ export function StartChooser({
   saving,
   error,
   disabled,
+  compact,
 }: {
   value: string;
   choices: readonly Choice[];
@@ -85,6 +89,8 @@ export function StartChooser({
   saving: boolean;
   error: unknown;
   disabled?: boolean;
+  /** One drop-down instead of the list (in the profile, where it is one setting of many). */
+  compact?: boolean;
 }): ReactElement {
   const { meta } = useWorkspace();
   const [draft, setDraft] = useState<string>();
@@ -94,12 +100,33 @@ export function StartChooser({
   const label = choices.find((c) => c.value === shown)?.label;
   return (
     <div className="flex flex-col gap-4">
-      <RadioGroup aria-label="Open on" value={shown} onValueChange={setDraft} disabled={disabled === true} className="flex flex-col gap-2">
-        <Option choice={{ value: '', label: fallback.label, note: fallback.note, icon: 'home' }} chosen={shown === ''} />
-        {choices.map((c) => (
-          <Option key={c.value} choice={c} chosen={shown === c.value} />
-        ))}
-      </RadioGroup>
+      {compact === true ? (
+        <OptionSelect
+          aria-label="Open on"
+          className="max-w-md"
+          value={shown === '' ? FALLBACK : shown}
+          onValueChange={(v) => {
+            setDraft(v === FALLBACK ? '' : v);
+          }}
+          options={[
+            { value: FALLBACK, label: `${fallback.label} (${fallback.note})` },
+            ...choices.map((c) => ({ value: c.value, label: c.label })),
+          ]}
+        />
+      ) : (
+        <RadioGroup
+          aria-label="Open on"
+          value={shown}
+          onValueChange={setDraft}
+          disabled={disabled === true}
+          className="flex flex-col gap-2"
+        >
+          <Option choice={{ value: '', label: fallback.label, note: fallback.note, icon: 'home' }} chosen={shown === ''} />
+          {choices.map((c) => (
+            <Option key={c.value} choice={c} chosen={shown === c.value} />
+          ))}
+        </RadioGroup>
+      )}
       {shown !== '' && label !== undefined && startPath(shown, meta) !== undefined ? (
         <div
           role="note"

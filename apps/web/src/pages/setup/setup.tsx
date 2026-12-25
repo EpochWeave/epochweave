@@ -8,7 +8,7 @@ import { ErrorNote, Loading } from '../../app/ui';
 import { useRead, useWorkspace, useWrite } from '../../app/workspace';
 import { COUNTRIES, COUNTRY_DEFAULTS, countryName, currencyCodes, currencyName, timeZones } from '../../domain/countries';
 import { dateOptions, numberOptions, timeOptions, weekOptions, Logo } from '../settings/general';
-import type { SetupStatus } from '../start';
+import { useOnboardingSeen, type SetupStatus } from '../start';
 import { Assistant } from './assistant';
 import { Catalog } from './catalog';
 
@@ -23,6 +23,7 @@ const isStep = (v: string | null): v is Step => v !== null && ([...STEPS, 'assis
  */
 export function Setup(): ReactElement {
   const { id } = useWorkspace();
+  useOnboardingSeen(id);
   const status = useRead<SetupStatus>('setup.status');
   const [params, setParams] = useSearchParams();
   const asked = params.get('step');
@@ -135,7 +136,7 @@ function SetupFrame({ step, status, children }: { step: (typeof STEPS)[number]; 
     work: 'What you do',
   };
   return (
-    <div className="flex min-h-full flex-1 flex-col bg-ground">
+    <div className="flex min-h-0 flex-1 flex-col overflow-y-auto bg-ground">
       <SetupBar />
       <div className="mx-auto flex w-full max-w-[1240px] flex-1 flex-wrap items-start gap-10 px-5 pb-7 pt-3 md:px-7">
         <aside aria-label="Setup steps" className="flex flex-[0_1_15rem] flex-col gap-4 pt-2">
@@ -320,9 +321,11 @@ function SuggestionRow({
   onChange: (v: string) => void;
 }): ReactElement {
   return (
-    <div className="grid items-center gap-x-3.5 gap-y-1.5 border-t border-rule py-3.5 sm:grid-cols-[8.75rem_1fr_13rem]">
-      <span className="text-ink-muted">{label}</span>
-      <span className="min-w-0 text-[12.5px] text-ink-muted">{note}</span>
+    <div className="grid items-center gap-x-6 gap-y-2 border-t border-rule py-3.5 sm:grid-cols-[minmax(0,1fr)_14rem]">
+      <span className="min-w-0">
+        <span className="block font-medium text-ink">{label}</span>
+        <span className="block text-[12.5px] text-ink-muted">{note}</span>
+      </span>
       <OptionSelect aria-label={label} value={value} onValueChange={onChange} options={[...options]} />
     </div>
   );

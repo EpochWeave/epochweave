@@ -48,6 +48,13 @@ export function useRememberWorkspace(id: string): void {
   }, [id]);
 }
 
+/** Onboarding was shown on this device: opening the workspace goes to the start page from now on. */
+export function useOnboardingSeen(id: string): void {
+  useEffect(() => {
+    store(onboarded(id), '1');
+  }, [id]);
+}
+
 /** Where this person's start page is, inside the workspace (undefined: nothing to open). */
 export function useStartPath(): string | undefined {
   const { id, meta, settings, prefs } = useWorkspace();
@@ -66,10 +73,9 @@ export function StartPage(): ReactElement {
   const base = `/w/${id}`;
   if (status.isLoading) return <Loading label="Opening the workspace" />;
   const s = status.data;
-  if (s?.owner === true && s.confirmed.length === 0 && !s.dismissed && stored(onboarded(id)) === null) {
-    store(onboarded(id), '1');
+  // Onboarding remembers it was shown (useOnboardingSeen), so this sends owners there once.
+  if (s?.owner === true && s.confirmed.length === 0 && !s.dismissed && stored(onboarded(id)) === null)
     return <Navigate to={`${base}/setup`} replace />;
-  }
   if (path !== undefined) return <Navigate to={`${base}${path}`} replace />;
   return (
     <div className="flex flex-1 flex-col">
