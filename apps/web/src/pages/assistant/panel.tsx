@@ -108,7 +108,7 @@ export function AssistantPanel({ open, onOpenChange }: { open: boolean; onOpenCh
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent side="right" className="flex w-full flex-col gap-0 p-0 sm:max-w-[30rem]">
-        <SheetHeader className="flex-row items-center gap-2 space-y-0 border-b border-rule px-4 py-3">
+        <SheetHeader className="flex-row items-center gap-2 space-y-0 border-b border-rule py-3 pl-4 pr-12">
           {browsing ? (
             <Button
               variant="ghost"
@@ -127,7 +127,8 @@ export function AssistantPanel({ open, onOpenChange }: { open: boolean; onOpenCh
             </span>
           )}
           <div className="min-w-0 flex-1">
-            <SheetTitle className="text-base">{browsing ? 'Your conversations' : 'Assistant'}</SheetTitle>
+            <SheetTitle className="text-base">Assistant</SheetTitle>
+            {browsing ? <p className="text-xs text-ink-muted">Your conversations</p> : null}
             <SheetDescription className="sr-only">Ask about this workspace, or ask for a change to how it is set up.</SheetDescription>
           </div>
           {browsing ? null : (

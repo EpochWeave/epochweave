@@ -375,10 +375,10 @@
       "id": "WP-39",
       "title": "The assistant: questions and setup changes from any page",
       "deps": ["WP-38"],
-      "status": "in_progress",
-      "review": "none",
+      "status": "done",
+      "review": "pending",
       "test": "pnpm nx run-many -t test",
-      "notes": "Owner's direction 2026-12-25 (spec docs/specs/assistant.md; ADR 0037)."
+      "notes": "Owner's direction 2026-12-25 (spec docs/specs/assistant.md; ADR 0037). One assistant panel on every page for every member: questions answered by reading the workspace as the person (read-only commands offered to AI only, enforced on the server; links kept only to records it read; 8 steps at most; the page on screen goes with each question), setup changes drafted by composer.draft as proposals reviewed and applied in Build with AI, which is now the onboarding studio (the old step-by-step page is removed). Private conversations per person (ew.assistant_threads) with history. Browser walk with a stand-in model passes. Review pending: the read-only catalog and its denylist, conversation privacy (row-level security plus person scoping), and the new table."
     }
   ]
 }
