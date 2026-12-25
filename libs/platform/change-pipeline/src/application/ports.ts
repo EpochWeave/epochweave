@@ -40,6 +40,11 @@ export interface ModuleLayers {
   plan(requested: readonly string[]): Promise<PlannedModule[]>;
   /** The validated metadata layer of one module version. */
   layer(module: PlannedModule): Promise<Layer>;
+  /**
+   * Why a version was withdrawn from the marketplace (ADR 0030), or undefined. A withdrawn version
+   * stays loadable for workspaces that have it, but is refused for new installs and upgrades.
+   */
+  withdrawn?(key: string, version: string): Promise<string | undefined>;
   /** Keys of modules that require `key` among the planned set. */
   requiredBy(key: string, planned: readonly PlannedModule[]): Promise<string[]>;
   /** Events the planned modules publish, and the ones each listens to ("<module>.<name>@<version>"). */

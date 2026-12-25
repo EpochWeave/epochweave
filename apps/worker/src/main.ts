@@ -20,6 +20,9 @@ const platform = await createPlatform({
     ...(config.OPENFGA_TOKEN ? { apiToken: config.OPENFGA_TOKEN } : {}),
   },
   registryDir: fileURLToPath(new URL(config.MODULE_REGISTRY, `file://${process.cwd()}/`)),
+  ...(config.REGISTRY_PUBLIC_KEY !== undefined && config.REGISTRY_PUBLIC_KEY.trim() !== ''
+    ? { registryPublicKey: config.REGISTRY_PUBLIC_KEY.replace(/\\n/g, '\n') }
+    : {}),
   rateProvider: config.FX_FETCH === 'on' ? new FrankfurterProvider(config.FX_PROVIDER_URL) : null,
 });
 

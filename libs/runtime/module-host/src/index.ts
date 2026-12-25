@@ -15,3 +15,22 @@ export { parseVersion, compareVersions, satisfies } from './domain/semver';
 export { DirectoryModuleSource, MemoryModuleSource } from './infrastructure/directory-source';
 export { createNodeModuleContext, installNodeWorkspace } from './infrastructure/node-context';
 export { registryModuleLayers } from './infrastructure/registry-module-layers';
+export {
+  PACKAGE_FORMAT,
+  SIGNER_ROLES,
+  MAX_PACKAGE_BYTES,
+  digestOf,
+  keyIdOf,
+  generateSigningKey,
+  publicKeyOf,
+  packModule,
+  signPackage,
+  parsePackage,
+  verifyPackage,
+  packageModule,
+  SignedPackageSource,
+  CombinedModuleSource,
+} from './infrastructure/packages';
+export type { PackageContents, PackageSignature, SignedPackage, SignerRole, Verification } from './infrastructure/packages';
+export { modulePermissions } from './domain/permissions';
+export type { ModulePermissions } from './domain/permissions';

@@ -126,6 +126,9 @@ function WorkspaceMenu({ name, onSignOut, onFind }: { name: string; onSignOut: (
   const { api } = useSession();
   const me = useQuery({ queryKey: ['me'], queryFn: () => api.me() });
   const person = me.data?.user.displayName ?? name;
+  // Publishers and reviewers reach Publishing from here; nobody else sees it.
+  const registry = useQuery({ queryKey: ['registry-me'], queryFn: () => api.registryMe(), retry: false });
+  const publishes = registry.data !== undefined && (registry.data.reviewer || registry.data.publishers.length > 0);
   return (
     <ActionMenu
       label="Workspace menu"
@@ -142,6 +145,7 @@ function WorkspaceMenu({ name, onSignOut, onFind }: { name: string; onSignOut: (
       items={[
         { label: `${person}, ${name}`, disabled: true, onSelect: () => undefined },
         { label: 'Your profile', separated: true, onSelect: () => void navigate(`/w/${id}/profile`) },
+        ...(publishes ? [{ label: 'Publishing', onSelect: () => void navigate(`/w/${id}/publishing`) }] : []),
         { label: 'Find (Ctrl K)', onSelect: onFind },
         ...(can('manageMetadata') ? [{ label: 'Builder', onSelect: () => void navigate(`/w/${id}/builder`) }] : []),
         { label: 'Settings', onSelect: () => void navigate(`/w/${id}/settings`) },

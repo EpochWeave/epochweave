@@ -1,9 +1,42 @@
 # Progress
 
-Last updated: 2026-12-25. Branch: `build/revaluation` (on `build/sandboxes`).
+Last updated: 2026-12-25. Branch: `build/marketplace` (on `build/revaluation`, same tree as `main`).
 Status of every package, with notes: [work-packages.json](work-packages.json).
 
-## Latest session (2026-12-25): identity security (WP-04)
+## Latest session (2026-12-25): signed packages and the marketplace (WP-16, WP-27)
+
+The owner merged PRs #8 to #11 (WP-04, WP-08, WP-06, WP-33 approved) and decided modules are free:
+no prices, billing or payouts. Spec [docs/specs/marketplace.md](docs/specs/marketplace.md), ADR 0030,
+developer guide [docs/modules.md](docs/modules.md). One pull request, as the owner asked.
+
+- Accounting refactor: domain folders (ledger, sales-purchases, bank, close, reports), one file per
+  object, data files for the starter chart and tax codes. The installed metadata is byte-identical
+  before and after (254 components compared).
+- `createScenario` in `@ew/sdk/testing`: a module's tests run commands, workflows and refusals as
+  named people on a real database. Accounting's tests moved into the module; the generator
+  scaffolds the same layout.
+- Packages (`ewpkg/1`): one JSON envelope with the manifest, the ordered layer and files; SHA-256
+  digest; Ed25519 publisher and registry signatures; 2 MB; no server code. CLI `pnpm ew-module`:
+  keygen, public-key, test, pack, sign, verify, publish.
+- Registry in Postgres (migration `0001_registry`): reviewers in `ew.platform_roles` (set by the
+  operator), invite-only publishers, keys, hashed publishing tokens, versions. Uploads are checked
+  (signature, validation, partner tier, publisher name, reserved keys, newer version, a trial
+  install that runs model examples); publisher code never runs. Approval countersigns. The
+  platform loads approved and pulled packages only after verifying both signatures; pulled
+  versions stay where installed but are not offered or upgraded to.
+- API `/v1/registry`; web Publishing page (review, your modules, keys and tokens, publishers);
+  marketplace in Settings > Modules with search, categories, labels and "What it may do".
+- Checked end to end against the local stack: a reviewer invites a publisher, the developer adds a
+  key and token in the browser, packs, signs, verifies and publishes with the CLI, the reviewer
+  approves, the workspace installs it from the catalog and its model runs.
+
+Not yet: the SDK and CLI are not on npm (they run from a checkout); packages cannot publish their
+own events; the registry does not run publisher tests (it runs model examples in a trial install).
+
+Needs human approval: signing and verification, registry, publishing and review endpoints,
+migration `0001_registry`.
+
+## Earlier session (2026-12-25): identity security (WP-04)
 
 The owner approved and merged PRs #1 to #7 (WP-07, WP-28, WP-33 and WP-34 reviews approved). Order
 agreed for what is left: WP-04 identity; WP-08 rate limits with WP-06 sandboxes; accounting
@@ -614,7 +647,7 @@ CI runs a Postgres service for the integration tests.
 | WP-11 models in the platform (partial) | `model` components, element-level layering, `ctx.models`                                                                                                                   | `runtime-module-host`, `module-fixture-calc-extension`       |
 | WP-12 logic engine                     | Typed formula language, calculation models, exact numbers, trace, limits, WebAssembly                                                                                      | `kernel-rs`, `kernel-ts`, `pnpm check:kernel-purity`         |
 | WP-30 composer evals                   | 100 cases on the real platform, scores, reports, baseline comparison, nightly workflow (needs a model key)                                                                 | `composer-evals`                                             |
-| WP-16 module system (partial)          | Install planner, validation, tiers, dev registry, `@ew/sdk/testing`, registry adapter for the pipeline                                                                     | `runtime-module-host`, `sdk`                                 |
+| WP-16 module system                    | Install planner, validation, tiers, signed packages, CLI, scenarios, registry adapter for the pipeline                                                                     | `runtime-module-host`, `sdk`                                 |
 
 ## Owner decisions (2026-12-24)
 
@@ -635,7 +668,7 @@ CI runs a Postgres service for the integration tests.
    calendar view, OR filter groups, favourites, a phone layout of list rows as cards, layout
    editing of the create drawer, http-only cookie sessions
    (ADR 0015).
-2. Signed registry packages and marketplace publishing (WP-27); reporting (WP-28).
+2. Hardening (WP-31), then dashboards (WP-28); mobile offline (WP-25) last.
 3. Access follow-ups: teams commands, field-level permissions, share cleanup when a person leaves,
    refresh starter-role grants when capabilities are added.
 4. Rate limits backed by Valkey when the API runs in more than one process.
@@ -650,8 +683,8 @@ CI runs a Postgres service for the integration tests.
   decide before WP-25 whether to keep it, license it, or replace it (Restate was replaced, ADR 0012).
 
 - Quantities have no units yet (money has currencies).
-- The dev registry loads module TypeScript through Vite or a TS loader; production needs a
-  bundle-sign-publish step (WP-16/WP-27).
+- Modules in the repository still load from TypeScript; outside modules arrive as signed packages
+  (ADR 0030). Publishing the SDK and CLI to npm is still to do.
 - PowerSync sync rules (`infra/powersync/sync-rules.yaml`) reference tables that WP-07 will create.
 - Existing Rust code was never formatted with one rustfmt config, so `cargo fmt --check` is not a
   gate yet; format once in a commit without logic changes, then add it to CI.

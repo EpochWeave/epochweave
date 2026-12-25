@@ -31,6 +31,7 @@
 | 0027 | [Account security: password reset, TOTP two-factor sign-in, OpenID Connect](0027-identity-security.md)               | Accepted, pending human review  |
 | 0028 | [Rate limits shared through Postgres, on every command](0028-shared-rate-limits.md)                                  | Accepted, pending human review  |
 | 0029 | [Sandboxes are workspaces; changes are promoted, records never are](0029-sandboxes.md)                               | Accepted, pending human review  |
+| 0030 | [Signed JSON module packages and a reviewed registry; modules free for now](0030-module-packages-and-registry.md)    | Accepted, pending human review  |
 
 Statuses: Proposed, Accepted, Superseded by NNNN. "Pending human review" means an agent made the
 decision under the owner's standing "proceed and flag" instruction (2026-12-20); a human confirms it.

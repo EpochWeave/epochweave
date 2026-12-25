@@ -1,56 +1,29 @@
 /**
- * The accounting module end to end (docs/specs/accounting.md, acceptance tests of phase A), installed
- * from the registry like any module. Real Postgres, OpenFGA and logic engine.
+ * The accounting module end to end (docs/specs/accounting.md, the acceptance tests of every phase):
+ * one company's books through a year, installed from the registry like any module, on a real
+ * database with permissions and the logic engine (createScenario from @ew/sdk/testing). The
+ * sections build on each other in order: the ledger, sales and purchases, bank reconciliation,
+ * year-end close, reports, foreign currency and revaluation.
  */
-import { randomBytes } from 'node:crypto';
-import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import type { CommandContext } from '@ew/platform/commands';
-import { createTestDatabase, type TestDatabase } from '@ew/platform/tenancy';
-import type { Actor } from '@ew/shared/contracts';
-import { FixedClock } from '@ew/shared/utils';
-import { createPlatform, type Platform } from '../../src';
+import { createScenario, type Scenario, type ScenarioRecord as Rec } from '@ew/sdk/testing';
 
 const PASS = 'a long and memorable passphrase';
 const NS = 'accounting';
-const clock = new FixedClock(new Date('2026-12-24T08:00:00Z'));
-let t: TestDatabase;
-let p: Platform;
-let tenant: string;
-let owner: string;
-let member: string;
-let viewer: string;
+let s: Scenario;
+// People are named in the scenario; commands run as a name.
+const owner = 'owner';
+const member = 'member';
+const viewer = 'viewer';
 
-interface Rec {
-  id: string;
-  version: number;
-  values: Record<string, unknown>;
-}
 const kes = (amount: string) => ({ amount, currency: 'KES' });
-const ctxOf = (id: string): CommandContext => {
-  const actor: Actor = { type: 'user', id };
-  return { tenantId: tenant, actor, access: p.access.for(tenant, actor) };
-};
-const run = <T = unknown>(command: string, input: unknown, as = owner): Promise<T> =>
-  p.bus.execute(ctxOf(as), command, input) as Promise<T>;
-const create = (object: string, values: Record<string, unknown>, as = owner) =>
-  run<Rec>('records.create', { object: `${NS}.${object}`, values }, as);
-const get = (object: string, id: string) => run<Rec>('records.get', { object: `${NS}.${object}`, id });
-const list = async (object: string, filter: unknown[] = []) =>
-  (await run<{ records: Rec[] }>('records.list', { object: `${NS}.${object}`, filter, limit: 500 })).records;
-async function failure(x: Promise<unknown>): Promise<{ code?: string; message?: string; details?: unknown }> {
-  try {
-    await x;
-    return {};
-  } catch (e) {
-    return e as { code?: string; message?: string; details?: unknown };
-  }
-}
-async function startAndFinish(workflow: string, recordId?: string, as = owner): Promise<{ status: string; error?: unknown }> {
-  const { runId } = await run<{ runId: string }>('workflows.start', { workflow, ...(recordId !== undefined ? { recordId } : {}) }, as);
-  await p.workflows.tick();
-  return run('workflows.run', { runId }, as);
-}
+const run = <T = unknown>(command: string, input: unknown, as = owner): Promise<T> => s.run<T>(command, input, as);
+const create = (object: string, values: Record<string, unknown>, as = owner) => s.create(`${NS}.${object}`, values, as);
+const get = (object: string, id: string) => s.get(`${NS}.${object}`, id);
+const list = (object: string, filter: unknown[] = []) => s.list(`${NS}.${object}`, filter);
+const failure = (x: Promise<unknown>): Promise<{ code?: string; message?: string; details?: unknown }> => s.refusal(x);
+const startAndFinish = (workflow: string, recordId?: string, as = owner): Promise<{ status: string; error?: unknown }> =>
+  s.workflow(workflow, recordId, as);
 
 /** A statement report's result: its statement dataset, with the comparison period. */
 interface StatementRun {
@@ -99,48 +72,12 @@ const post = (e: Rec, as = owner) =>
   run<Rec>('records.transition', { object: `${NS}.entry`, id: e.id, version: e.version, event: 'post' }, as);
 
 beforeAll(async () => {
-  t = await createTestDatabase();
-  const o = t.db.owner.options as { connectionString: string };
-  const a = t.db.app.options as { connectionString: string };
-  p = await createPlatform({
-    ownerUrl: o.connectionString,
-    appUrl: a.connectionString,
-    registryDir: fileURLToPath(new URL('../../../../../modules/', import.meta.url)),
-    openFga: {
-      apiUrl: process.env['EW_TEST_OPENFGA_URL'] ?? 'http://localhost:58080',
-      storeName: `ew-acct-test-${randomBytes(6).toString('hex')}`,
-    },
-    clock,
-  });
-  const s = await p.identity.signUp({ email: 'owner@books.test', password: PASS, displayName: 'Owner', workspaceName: 'Books' });
-  tenant = s.tenantId;
-  owner = s.session.user.id;
-  await p.access.flush();
   // A Kenyan company: amounts are kept in KES (ADR 0026).
-  await run('workspace.update', { locale: { baseCurrency: 'KES' } });
-  await run('metadata.apply', {
-    expectedVersion: 0,
-    changeSet: { title: 'Install Accounting', source: 'user', ops: [{ op: 'installModule', module: 'accounting', version: '0.7.0' }] },
-  }).catch((e: unknown) => {
-    const issues = (e as { details?: { report?: { issues?: { severity: string }[] } } }).details?.report?.issues ?? [];
-    throw new Error(JSON.stringify(issues.filter((x) => x.severity === 'error')), { cause: e });
-  });
-  for (const [email, role] of [
-    ['member@books.test', 'member'],
-    ['viewer@books.test', 'viewer'],
-  ] as const) {
-    const inv = await run<{ token: string }>('members.invite', { email, role });
-    const u = await p.identity.signUp({ email, password: PASS, displayName: role, workspaceName: 'X' });
-    await p.identity.acceptInvitation(inv.token, u.session.user);
-    if (role === 'member') member = u.session.user.id;
-    else viewer = u.session.user.id;
-  }
-  await p.access.flush();
+  s = await createScenario({ install: ['accounting'], baseCurrency: 'KES', people: { member: 'member', viewer: 'viewer' } });
 }, 180_000);
 
 afterAll(async () => {
-  await p.close();
-  await t.drop();
+  await s.close();
 });
 
 describe('accounting', () => {
@@ -343,8 +280,8 @@ describe('accounting', () => {
         grants: { capabilities: [], objects: { '*': { read: 'all', create: true, update: 'all', delete: 'own' } } },
       },
     });
-    await run('members.setRole', { userId: member, role: 'accountant' });
-    await p.access.flush();
+    await run('members.setRole', { userId: s.people['member'], role: 'accountant' });
+    await s.platform.access.flush();
     expect((await post(e, member)).values['status']).toBe('posted');
   });
 
@@ -1214,13 +1151,10 @@ describe('accounting', () => {
   });
 
   it('shows another workspace nothing', async () => {
-    const s = await p.identity.signUp({ email: 'other@books.test', password: PASS, displayName: 'Other', workspaceName: 'Other' });
-    await p.access.flush();
-    const other: CommandContext = {
-      tenantId: s.tenantId,
-      actor: { type: 'user', id: s.session.user.id },
-      access: p.access.for(s.tenantId, { type: 'user', id: s.session.user.id }),
-    };
-    expect((await failure(p.bus.execute(other, 'records.list', { object: `${NS}.entry` }))).code).toBe('NOT_FOUND');
+    const o = await s.platform.identity.signUp({ email: 'other@books.test', password: PASS, displayName: 'Other', workspaceName: 'Other' });
+    await s.platform.access.flush();
+    const actor = { type: 'user' as const, id: o.session.user.id };
+    const other = { tenantId: o.tenantId, actor, access: s.platform.access.for(o.tenantId, actor) };
+    expect((await failure(s.platform.bus.execute(other, 'records.list', { object: `${NS}.entry` }))).code).toBe('NOT_FOUND');
   });
 });

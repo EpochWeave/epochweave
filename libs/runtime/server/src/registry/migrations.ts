@@ -1,0 +1,80 @@
+import type { Migration } from '@ew/platform/tenancy';
+
+/**
+ * The module registry (ADR 0030): platform-wide, not owned by any workspace, so no row-level
+ * security; only the registry's own code reads and writes these tables.
+ */
+export const REGISTRY_MIGRATIONS: readonly Migration[] = [
+  {
+    id: '0001_registry',
+    sql: `
+-- People the operator names to review modules. Not a workspace role.
+CREATE TABLE ew.platform_roles (
+  user_id uuid PRIMARY KEY REFERENCES ew.users(id),
+  role text NOT NULL CHECK (role IN ('reviewer')),
+  granted_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE ew.registry_publishers (
+  id uuid PRIMARY KEY,
+  name text NOT NULL UNIQUE,
+  verified boolean NOT NULL DEFAULT false,
+  created_by uuid NOT NULL REFERENCES ew.users(id),
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE TABLE ew.registry_publisher_members (
+  publisher_id uuid NOT NULL REFERENCES ew.registry_publishers(id),
+  user_id uuid NOT NULL REFERENCES ew.users(id),
+  PRIMARY KEY (publisher_id, user_id)
+);
+-- Public keys a publisher signs packages with.
+CREATE TABLE ew.registry_keys (
+  key_id text PRIMARY KEY,
+  publisher_id uuid NOT NULL REFERENCES ew.registry_publishers(id),
+  public_key text NOT NULL,
+  added_by uuid NOT NULL REFERENCES ew.users(id),
+  added_at timestamptz NOT NULL DEFAULT now(),
+  revoked_at timestamptz
+);
+-- Publishing tokens, stored as hashes; shown once when made.
+CREATE TABLE ew.registry_tokens (
+  token_hash text PRIMARY KEY,
+  publisher_id uuid NOT NULL REFERENCES ew.registry_publishers(id),
+  user_id uuid NOT NULL REFERENCES ew.users(id),
+  name text NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  last_used_at timestamptz,
+  revoked_at timestamptz
+);
+-- A module key belongs to the first publisher that publishes it.
+CREATE TABLE ew.registry_modules (
+  key text PRIMARY KEY,
+  publisher_id uuid NOT NULL REFERENCES ew.registry_publishers(id),
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+-- Every uploaded version, never changed after upload except its review.
+CREATE TABLE ew.registry_versions (
+  key text NOT NULL REFERENCES ew.registry_modules(key),
+  version text NOT NULL,
+  digest text NOT NULL,
+  package jsonb NOT NULL,
+  status text NOT NULL CHECK (status IN ('waiting', 'approved', 'rejected', 'pulled')),
+  report jsonb NOT NULL,
+  permissions jsonb NOT NULL,
+  uploaded_by uuid NOT NULL REFERENCES ew.users(id),
+  uploaded_at timestamptz NOT NULL DEFAULT now(),
+  reviewed_by uuid REFERENCES ew.users(id),
+  reviewed_at timestamptz,
+  reason text,
+  PRIMARY KEY (key, version)
+);
+CREATE INDEX registry_versions_status ON ew.registry_versions (status);
+
+GRANT SELECT ON ew.platform_roles TO ew_app;
+GRANT SELECT, INSERT, UPDATE ON ew.registry_publishers, ew.registry_keys, ew.registry_tokens, ew.registry_modules TO ew_app;
+GRANT SELECT, INSERT, DELETE ON ew.registry_publisher_members TO ew_app;
+GRANT SELECT, INSERT ON ew.registry_versions TO ew_app;
+GRANT UPDATE (status, package, reviewed_by, reviewed_at, reason) ON ew.registry_versions TO ew_app;
+`,
+  },
+];

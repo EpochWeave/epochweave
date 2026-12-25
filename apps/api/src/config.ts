@@ -30,6 +30,11 @@ const schema = z.object({
   MAIL_FROM: z.string().min(3).max(320).default('EpochWeave <no-reply@localhost>'),
   /** Sign-on providers as JSON: [{ id, name, issuer, clientId, clientSecret? }] (ADR 0027). */
   OIDC_PROVIDERS: z.string().optional(),
+  /**
+   * The registry's Ed25519 private key (PEM; newlines may be written as \n). It signs approved
+   * marketplace versions; without it nothing can be approved or installed from the marketplace.
+   */
+  REGISTRY_SIGNING_KEY: z.string().optional(),
   /** Where rate-limit counts live: postgres (shared by every instance) or memory (one process). */
   RATE_LIMIT_STORE: z.enum(['postgres', 'memory']).default('postgres'),
   /** Commands per minute per person or agent in a workspace: reads and writes (ADR 0028). */
