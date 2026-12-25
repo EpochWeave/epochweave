@@ -16,6 +16,7 @@
     "infra:up": "docker compose -f infra/compose.yml up -d --wait",
     "infra:down": "docker compose -f infra/compose.yml down",
     "kernel:build": "node libs/kernel/kernel-rs/build.mjs",
+    "load": "node tools/load/run.mjs",
     "format": "prettier --write .",
     "check:kernel-purity": "node tools/scripts/check-kernel-purity.mjs",
     "check:boundaries": "node tools/scripts/check-boundaries.mjs",

@@ -1,0 +1,50 @@
+{
+  "at": "2026-12-25T14:00:23.128Z",
+  "base": "http://localhost:3000",
+  "workspaces": 2,
+  "users": 10,
+  "seconds": 30.043,
+  "commands": {
+    "records.list": {
+      "requests": 3728,
+      "perSecond": 124.1,
+      "p50": 35.3,
+      "p95": 58.5,
+      "p99": 71.9,
+      "errors": {}
+    },
+    "records.get": {
+      "requests": 1865,
+      "perSecond": 62.1,
+      "p50": 35.2,
+      "p95": 58.4,
+      "p99": 73.1,
+      "errors": {}
+    },
+    "records.count": {
+      "requests": 703,
+      "perSecond": 23.4,
+      "p50": 34.3,
+      "p95": 53.4,
+      "p99": 71.7,
+      "errors": {}
+    },
+    "records.create": {
+      "requests": 741,
+      "perSecond": 24.7,
+      "p50": 59.3,
+      "p95": 88.1,
+      "p99": 103.5,
+      "errors": {}
+    },
+    "records.update": {
+      "requests": 349,
+      "perSecond": 11.6,
+      "p50": 69.5,
+      "p95": 103.1,
+      "p99": 118.8,
+      "errors": {}
+    }
+  },
+  "perSecond": 245.8
+}
