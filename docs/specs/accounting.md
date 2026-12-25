@@ -33,7 +33,7 @@ Dynamics, Beancount, and Fowler's accounting patterns (links at the end).
    ledger by account, each for a date or a period, with drill-down to the postings.
 8. **Multi-currency.** Each posting keeps its amount in the transaction currency and its value in
    the company currency at a rate. Balances and reports are in the company currency. Revaluing
-   open foreign balances books unrealised gains or losses (later phase).
+   open foreign balances books unrealised gains or losses, reversed the next day (section D2).
 9. **Receivables and payables** come from invoices and bills that post their own entries (posting
    rules): receivable or payable against income or expense, with tax to its own account. Payments
    are allocated to invoices; what is left open is aged (current, 1-30, 31-60, 61-90, over 90 days
@@ -168,8 +168,39 @@ due, 1–30, 31–60, 61–90, over 90, on balances as they are now.
   editable (`editableWhenLocked`). Acceptance: import refuses a file with one bad row and saves
   nothing; matching links only exact single candidates; posting an unmatched line balances; the
   reconcile guard names what is missing; a ledger line can be matched to one statement line only.
-- **D. Close** (done): year-end close and opening balances. Revaluation of foreign balances and
-  dimensions follow as D2.
+- **D. Close** (done): year-end close and opening balances.
+- **D2. Revaluation** (done in 0.7.0): open foreign balances valued again on a date. Dimensions are
+  still to come.
+
+### D2. Revaluation of open foreign balances
+
+What established systems do: ERPNext's exchange rate revaluation and Sage Intacct's foreign
+currency revaluation value open receivables, payables and foreign bank balances at the closing rate
+and book the difference as an unrealised gain or loss, reversed on the first day of the next period
+so the realised difference is booked in full when the money moves.
+
+Ours, as data:
+
+- A **revaluation** names a date. Revalue (a workflow) finds what is open on that date in another
+  currency: issued invoices and approved bills dated on or before it (and those settled only after
+  it, by their new `paidOn`), less what was paid by that date; and every ledger account **held in**
+  another currency (a new `currency` on accounts, for bank and cash accounts in dollars, say).
+  Lines on such an account must be in its currency, except revaluation entries, which adjust only
+  its company-currency value.
+- Each balance becomes a **revaluation line** whose model reads the rate on the date (the same
+  rates input as journal lines) and works out what it is worth and the adjustment: worth less
+  carried for invoices and accounts; carried less worth for bills (owed). Carried means at the
+  document's own rate, or the rates the account's lines were posted at.
+- One entry on the date debits or credits each adjusted account, with the difference to the
+  account with the new **unrealised exchange gains and losses** role (4930 in the starter chart).
+  Its mirror is posted on the next day and the original marked reversed. The revaluation then locks.
+- Nothing acts on a partial list: more than 100 open foreign invoices or bills (or groups) on the
+  day stops the run with a message. Without the role or a general journal, or with nothing moved,
+  it says so and posts nothing.
+- Acceptance: a $200 invoice carried at 129.5 and worth 131 gains 300; a €50 bill carried at 140
+  and worth 145 loses 250 (credit payables); a $100 dollar account gains 150; the entry and its
+  next-day mirror net to zero; a payment after the date does not reduce what was open on it; a date
+  with nothing moved posts nothing.
 
 ### D. Year-end close and opening balances
 
