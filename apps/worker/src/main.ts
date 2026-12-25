@@ -1,5 +1,6 @@
 import { fileURLToPath } from 'node:url';
 import pino from 'pino';
+import { sql } from 'kysely';
 import { REDACTED_LOG_PATHS } from '@ew/runtime/http';
 import { SecretBox } from '@ew/platform/secrets';
 import { createPlatform } from '@ew/runtime/server';
@@ -131,11 +132,14 @@ const purge = new PeriodicTask(
 
 const measureBacklog = new PeriodicTask(
   watched('backlog', async () => {
-    const r = (
-      await platform.db.owner.query<{ waiting: string; oldest: number | null }>(
-        'SELECT count(*) AS waiting, extract(epoch FROM now() - min(occurred_at))::float8 AS oldest FROM ew.outbox WHERE published_at IS NULL',
-      )
-    ).rows[0];
+    const r = await platform.db.ownerDb
+      .selectFrom('ew.outbox')
+      .select((eb) => [
+        eb.fn.countAll<string>().as('waiting'),
+        sql<number | null>`extract(epoch FROM now() - min(occurred_at))::float8`.as('oldest'),
+      ])
+      .where('published_at', 'is', null)
+      .executeTakeFirst();
     backlog.set(Number(r?.waiting ?? 0));
     backlogAge.set(r?.oldest ?? 0);
   }),

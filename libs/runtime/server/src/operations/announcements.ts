@@ -1,5 +1,4 @@
-import type { PoolClient } from 'pg';
-import type { Migration, TenantDatabase } from '@ew/platform/tenancy';
+import type { Migration, Query, TenantDatabase } from '@ew/platform/tenancy';
 import { DomainError, isUuid, uuidv7 } from '@ew/shared/utils';
 
 /** Notices staff show to every signed-in customer, such as planned maintenance (ADR 0034). */
@@ -50,55 +49,48 @@ export interface AnnouncementInput {
   readonly endsAt?: string | null;
 }
 
-interface Row {
-  id: string;
-  title: string;
-  body: string;
-  tone: AnnouncementTone;
-  starts_at: Date;
-  ends_at: Date | null;
-  created_at: Date;
-  ended_at: Date | null;
-  name: string;
-}
-
-const iso = (d: Date | null): string | null => (d === null ? null : new Date(d).toISOString());
+const iso = (d: Date | string | null): string | null => (d === null ? null : new Date(d).toISOString());
 
 export class Announcements {
   constructor(private readonly db: TenantDatabase) {}
 
   /** What customers see now, newest first. */
   async live(now: Date): Promise<Announcement[]> {
-    const rows = (
-      await this.db.owner.query<Row>(
-        `SELECT id, title, body, tone, starts_at, ends_at FROM ew.announcements
-         WHERE ended_at IS NULL AND starts_at <= $1 AND (ends_at IS NULL OR ends_at > $1) ORDER BY starts_at DESC LIMIT 5`,
-        [now.toISOString()],
-      )
-    ).rows;
+    const rows = await this.db.ownerDb
+      .selectFrom('ew.announcements')
+      .select(['id', 'title', 'body', 'tone', 'starts_at', 'ends_at'])
+      .where('ended_at', 'is', null)
+      .where('starts_at', '<=', now)
+      .where((eb) => eb.or([eb('ends_at', 'is', null), eb('ends_at', '>', now)]))
+      .orderBy('starts_at', 'desc')
+      .limit(5)
+      .execute();
     return rows.map((r) => ({
       id: r.id,
       title: r.title,
       body: r.body,
-      tone: r.tone,
+      tone: r.tone as AnnouncementTone,
       startsAt: new Date(r.starts_at).toISOString(),
       endsAt: iso(r.ends_at),
     }));
   }
 
   async all(now: Date): Promise<AnnouncementRecord[]> {
-    const rows = (
-      await this.db.owner.query<Row>(
-        'SELECT a.*, s.name FROM ew.announcements a JOIN ew.staff s ON s.id = a.created_by ORDER BY a.starts_at DESC LIMIT 200',
-      )
-    ).rows;
+    const rows = await this.db.ownerDb
+      .selectFrom('ew.announcements as a')
+      .innerJoin('ew.staff as s', 's.id', 'a.created_by')
+      .selectAll('a')
+      .select('s.name')
+      .orderBy('a.starts_at', 'desc')
+      .limit(200)
+      .execute();
     return rows.map((r) => {
       const over = r.ended_at !== null || (r.ends_at !== null && new Date(r.ends_at) <= now);
       return {
         id: r.id,
         title: r.title,
         body: r.body,
-        tone: r.tone,
+        tone: r.tone as AnnouncementTone,
         startsAt: new Date(r.starts_at).toISOString(),
         endsAt: iso(r.ends_at),
         createdBy: r.name,
@@ -109,7 +101,7 @@ export class Announcements {
     });
   }
 
-  async create(c: PoolClient, input: AnnouncementInput, staffId: string, now: Date): Promise<string> {
+  async create(q: Query, input: AnnouncementInput, staffId: string, now: Date): Promise<string> {
     const title = input.title.trim();
     const body = input.body.trim();
     if (title.length < 3 || title.length > 120)
@@ -122,16 +114,21 @@ export class Announcements {
     if (endsAt !== null && endsAt <= startsAt)
       throw new DomainError('VALIDATION_FAILED', 'The end must come after the start', { field: 'endsAt' });
     const id = uuidv7();
-    await c.query(
-      'INSERT INTO ew.announcements (id, title, body, tone, starts_at, ends_at, created_by, created_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)',
-      [id, title, body, input.tone, startsAt.toISOString(), endsAt?.toISOString() ?? null, staffId, now.toISOString()],
-    );
+    await q
+      .insertInto('ew.announcements')
+      .values({ id, title, body, tone: input.tone, starts_at: startsAt, ends_at: endsAt, created_by: staffId, created_at: now })
+      .execute();
     return id;
   }
 
-  async end(c: PoolClient, id: string, now: Date): Promise<void> {
+  async end(q: Query, id: string, now: Date): Promise<void> {
     if (!isUuid(id)) throw new DomainError('NOT_FOUND', 'No such announcement');
-    const r = await c.query('UPDATE ew.announcements SET ended_at = $2 WHERE id = $1 AND ended_at IS NULL', [id, now.toISOString()]);
-    if ((r.rowCount ?? 0) === 0) throw new DomainError('NOT_FOUND', 'No such announcement, or it has ended already');
+    const r = await q
+      .updateTable('ew.announcements')
+      .set({ ended_at: now })
+      .where('id', '=', id)
+      .where('ended_at', 'is', null)
+      .executeTakeFirst();
+    if (r.numUpdatedRows === 0n) throw new DomainError('NOT_FOUND', 'No such announcement, or it has ended already');
   }
 }

@@ -32,8 +32,8 @@ export class PlatformOperations {
     const reason = checkReason(reasonInput);
     if (!isSwitchKey(key)) throw new DomainError('NOT_FOUND', 'No such switch');
     if (!enabled) await this.deps.staff.confirmCode(actor.staff.id, code ?? '');
-    await this.deps.staff.tx(async (q, c) => {
-      await this.deps.switches.set(c, key, enabled, actor.staff.id, this.now());
+    await this.deps.staff.tx(async (q) => {
+      await this.deps.switches.set(q, key, enabled, actor.staff.id, this.now());
       await this.deps.staff.record(q, {
         staffId: actor.staff.id,
         action: enabled ? 'switch.on' : 'switch.off',
@@ -57,8 +57,8 @@ export class PlatformOperations {
     const reason = checkReason(reasonInput);
     if (!isSwitchKey(key)) throw new DomainError('NOT_FOUND', 'No such switch');
     if (!isUuid(tenantId)) throw new DomainError('NOT_FOUND', 'No such workspace');
-    await this.deps.staff.tx(async (q, c) => {
-      await this.deps.switches.setForWorkspace(c, tenantId, key, enabled, actor.staff.id, this.now());
+    await this.deps.staff.tx(async (q) => {
+      await this.deps.switches.setForWorkspace(q, tenantId, key, enabled, actor.staff.id, this.now());
       await this.deps.staff.record(q, {
         staffId: actor.staff.id,
         action: enabled === null ? 'switch.workspaceDefault' : enabled ? 'switch.workspaceOn' : 'switch.workspaceOff',
@@ -81,8 +81,8 @@ export class PlatformOperations {
   async announce(actor: StaffActor, input: AnnouncementInput & { reason: string }): Promise<AnnouncementRecord[]> {
     requireCapability(actor.staff.roles, 'announcements.manage');
     const reason = checkReason(input.reason);
-    await this.deps.staff.tx(async (q, c) => {
-      const id = await this.deps.announcements.create(c, input, actor.staff.id, this.now());
+    await this.deps.staff.tx(async (q) => {
+      const id = await this.deps.announcements.create(q, input, actor.staff.id, this.now());
       await this.deps.staff.record(q, {
         staffId: actor.staff.id,
         action: 'announcement.create',
@@ -99,8 +99,8 @@ export class PlatformOperations {
   async endAnnouncement(actor: StaffActor, id: string, reasonInput: string): Promise<AnnouncementRecord[]> {
     requireCapability(actor.staff.roles, 'announcements.manage');
     const reason = checkReason(reasonInput);
-    await this.deps.staff.tx(async (q, c) => {
-      await this.deps.announcements.end(c, id, this.now());
+    await this.deps.staff.tx(async (q) => {
+      await this.deps.announcements.end(q, id, this.now());
       await this.deps.staff.record(q, {
         staffId: actor.staff.id,
         action: 'announcement.end',

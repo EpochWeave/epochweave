@@ -1,5 +1,4 @@
-import type { PoolClient } from 'pg';
-import type { Migration, TenantDatabase } from '@ew/platform/tenancy';
+import type { Migration, Query, TenantDatabase } from '@ew/platform/tenancy';
 import { DomainError } from '@ew/shared/utils';
 
 /**
@@ -72,15 +71,13 @@ export class PlatformSwitches {
   private async load(): Promise<NonNullable<typeof this.cache>> {
     if (this.cache && Date.now() - this.cache.at < CACHE_MS) return this.cache;
     const [p, w] = await Promise.all([
-      this.db.owner.query<{ key: string; enabled: boolean }>('SELECT key, enabled FROM ew.platform_switches'),
-      this.db.owner.query<{ tenant_id: string; key: string; enabled: boolean }>(
-        'SELECT tenant_id, key, enabled FROM ew.workspace_switches',
-      ),
+      this.db.ownerDb.selectFrom('ew.platform_switches').select(['key', 'enabled']).execute(),
+      this.db.ownerDb.selectFrom('ew.workspace_switches').select(['tenant_id', 'key', 'enabled']).execute(),
     ]);
     this.cache = {
       at: Date.now(),
-      platform: new Map(p.rows.map((r) => [r.key, r.enabled])),
-      workspaces: new Map(w.rows.map((r) => [`${r.tenant_id}:${r.key}`, r.enabled])),
+      platform: new Map(p.map((r) => [r.key, r.enabled])),
+      workspaces: new Map(w.map((r) => [`${r.tenant_id}:${r.key}`, r.enabled])),
     };
     return this.cache;
   }
@@ -109,16 +106,18 @@ export class PlatformSwitches {
   }
 
   async list(): Promise<SwitchState[]> {
-    const rows = (
-      await this.db.owner.query<{ key: string; enabled: boolean; updated_at: Date; name: string | null }>(
-        'SELECT p.key, p.enabled, p.updated_at, s.name FROM ew.platform_switches p LEFT JOIN ew.staff s ON s.id = p.updated_by',
-      )
-    ).rows;
-    const off = (
-      await this.db.owner.query<{ key: string; tenant_id: string; name: string }>(
-        'SELECT w.key, w.tenant_id, t.name FROM ew.workspace_switches w JOIN ew.tenants t ON t.id = w.tenant_id WHERE NOT w.enabled ORDER BY t.name',
-      )
-    ).rows;
+    const rows = await this.db.ownerDb
+      .selectFrom('ew.platform_switches as p')
+      .leftJoin('ew.staff as s', 's.id', 'p.updated_by')
+      .select(['p.key', 'p.enabled', 'p.updated_at', 's.name'])
+      .execute();
+    const off = await this.db.ownerDb
+      .selectFrom('ew.workspace_switches as w')
+      .innerJoin('ew.tenants as t', 't.id', 'w.tenant_id')
+      .select(['w.key', 'w.tenant_id', 't.name'])
+      .where('w.enabled', '=', false)
+      .orderBy('t.name')
+      .execute();
     return (Object.keys(PLATFORM_SWITCHES) as SwitchKey[]).map((key) => {
       const r = rows.find((x) => x.key === key);
       const { label, description, perWorkspace } = PLATFORM_SWITCHES[key];
@@ -135,33 +134,29 @@ export class PlatformSwitches {
     });
   }
 
-  async set(c: PoolClient, key: SwitchKey, enabled: boolean, staffId: string | null, at: Date): Promise<void> {
-    await c.query(
-      `INSERT INTO ew.platform_switches (key, enabled, updated_at, updated_by) VALUES ($1, $2, $3, $4)
-       ON CONFLICT (key) DO UPDATE SET enabled = EXCLUDED.enabled, updated_at = EXCLUDED.updated_at, updated_by = EXCLUDED.updated_by`,
-      [key, enabled, at.toISOString(), staffId],
-    );
+  async set(q: Query, key: SwitchKey, enabled: boolean, staffId: string | null, at: Date): Promise<void> {
+    const change = { enabled, updated_at: at, updated_by: staffId };
+    await q
+      .insertInto('ew.platform_switches')
+      .values({ key, ...change })
+      .onConflict((oc) => oc.column('key').doUpdateSet(change))
+      .execute();
     this.cache = undefined;
   }
 
   /** `enabled: null` removes the workspace's own setting, so it follows the platform again. */
-  async setForWorkspace(
-    c: PoolClient,
-    tenantId: string,
-    key: SwitchKey,
-    enabled: boolean | null,
-    staffId: string,
-    at: Date,
-  ): Promise<void> {
+  async setForWorkspace(q: Query, tenantId: string, key: SwitchKey, enabled: boolean | null, staffId: string, at: Date): Promise<void> {
     if (!PLATFORM_SWITCHES[key].perWorkspace)
       throw new DomainError('VALIDATION_FAILED', `${PLATFORM_SWITCHES[key].label} applies to the whole platform only`);
-    if (enabled === null) await c.query('DELETE FROM ew.workspace_switches WHERE tenant_id = $1 AND key = $2', [tenantId, key]);
-    else
-      await c.query(
-        `INSERT INTO ew.workspace_switches (tenant_id, key, enabled, updated_at, updated_by) VALUES ($1, $2, $3, $4, $5)
-         ON CONFLICT (tenant_id, key) DO UPDATE SET enabled = EXCLUDED.enabled, updated_at = EXCLUDED.updated_at, updated_by = EXCLUDED.updated_by`,
-        [tenantId, key, enabled, at.toISOString(), staffId],
-      );
+    if (enabled === null) await q.deleteFrom('ew.workspace_switches').where('tenant_id', '=', tenantId).where('key', '=', key).execute();
+    else {
+      const change = { enabled, updated_at: at, updated_by: staffId };
+      await q
+        .insertInto('ew.workspace_switches')
+        .values({ tenant_id: tenantId, key, ...change })
+        .onConflict((oc) => oc.columns(['tenant_id', 'key']).doUpdateSet(change))
+        .execute();
+    }
     this.cache = undefined;
   }
 }

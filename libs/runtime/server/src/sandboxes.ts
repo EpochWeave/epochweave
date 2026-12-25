@@ -1,24 +1,20 @@
+import { sql } from 'kysely';
 import type { SandboxPort, SandboxSummary } from '@ew/platform/commands';
 import { promotionPlan, type ChangePipeline, type MetadataSide, type MetadataStore, type ModuleLayers } from '@ew/platform/change-pipeline';
 import type { IdentityService } from '@ew/platform/identity';
-import type { TenantDatabase } from '@ew/platform/tenancy';
+import { jsonb, type TableRow, type TenantDatabase } from '@ew/platform/tenancy';
 import type { Actor, ChangeOp } from '@ew/shared/contracts';
 import { DomainError, uuidv7 } from '@ew/shared/utils';
 
 /** Records over this many in total are not copied into a sandbox (ADR 0029). */
 export const SANDBOX_MAX_RECORDS = 200_000;
 
-interface Row {
-  tenant_id: string;
-  source_id: string;
-  base_version: number;
-  base: MetadataSide;
-  copied_records: boolean;
-  created_by: string;
-  created_at: Date;
-  promoted_at: Date | null;
-  promoted_version: number | null;
-}
+type Row = Omit<TableRow<'ew.sandboxes'>, 'base'> & { readonly base: MetadataSide };
+
+const toRow = <T extends TableRow<'ew.sandboxes'>>(r: T): Omit<T, 'base'> & { base: MetadataSide } => ({
+  ...r,
+  base: r.base as unknown as MetadataSide,
+});
 
 /**
  * Sandboxes (ADR 0029): a sandbox is a workspace made from another's metadata, settings and,
@@ -45,37 +41,35 @@ export class Sandboxes implements SandboxPort {
   }
 
   private async row(sourceId: string, sandboxId: string): Promise<Row> {
-    const r = await this.deps.db.withTenant(
-      sourceId,
-      async (c) =>
-        (await c.query<Row>('SELECT * FROM ew.sandboxes WHERE tenant_id = $1 AND source_id = $2', [sandboxId, sourceId])).rows[0],
+    const r = await this.deps.db.tx(sourceId, (q) =>
+      q.selectFrom('ew.sandboxes').selectAll().where('tenant_id', '=', sandboxId).where('source_id', '=', sourceId).executeTakeFirst(),
     );
     if (!r) throw new DomainError('NOT_FOUND', 'No such sandbox of this workspace');
-    return r;
+    return toRow(r);
   }
 
   private async name(tenantId: string): Promise<string> {
-    return (await this.deps.db.app.query<{ name: string }>('SELECT name FROM ew.tenants WHERE id = $1', [tenantId])).rows[0]?.name ?? '';
+    return (await this.deps.db.appDb.selectFrom('ew.tenants').select('name').where('id', '=', tenantId).executeTakeFirst())?.name ?? '';
   }
 
   async list(sourceId: string): Promise<SandboxSummary[]> {
-    const rows = await this.deps.db.withTenant(
-      sourceId,
-      async (c) =>
-        (
-          await c.query<Row & { name: string }>(
-            'SELECT s.*, t.name FROM ew.sandboxes s JOIN ew.tenants t ON t.id = s.tenant_id WHERE s.source_id = $1 ORDER BY s.created_at DESC',
-            [sourceId],
-          )
-        ).rows,
+    const rows = await this.deps.db.tx(sourceId, (q) =>
+      q
+        .selectFrom('ew.sandboxes as s')
+        .innerJoin('ew.tenants as t', 't.id', 's.tenant_id')
+        .selectAll('s')
+        .select('t.name')
+        .where('s.source_id', '=', sourceId)
+        .orderBy('s.created_at', 'desc')
+        .execute(),
     );
+    const creators = [...new Set(rows.map((r) => r.created_by))];
     const people = new Map(
-      (
-        await this.deps.db.app.query<{ id: string; display_name: string }>(
-          'SELECT id, display_name FROM ew.users WHERE id = ANY($1::uuid[])',
-          [[...new Set(rows.map((r) => r.created_by))]],
-        )
-      ).rows.map((u) => [u.id, u.display_name]),
+      creators.length === 0
+        ? []
+        : (await this.deps.db.appDb.selectFrom('ew.users').select(['id', 'display_name']).where('id', 'in', creators).execute()).map(
+            (u) => [u.id, u.display_name],
+          ),
     );
     return rows.map((r) => ({
       id: r.tenant_id,
@@ -90,9 +84,8 @@ export class Sandboxes implements SandboxPort {
   }
 
   async current(tenantId: string): Promise<{ sourceId: string; sourceName: string; baseVersion: number; createdAt: string } | null> {
-    const r = await this.deps.db.withTenant(
-      tenantId,
-      async (c) => (await c.query<Row>('SELECT * FROM ew.sandboxes WHERE tenant_id = $1', [tenantId])).rows[0],
+    const r = await this.deps.db.tx(tenantId, (q) =>
+      q.selectFrom('ew.sandboxes').selectAll().where('tenant_id', '=', tenantId).executeTakeFirst(),
     );
     if (!r) return null;
     return {
@@ -112,18 +105,18 @@ export class Sandboxes implements SandboxPort {
     const m = await this.deps.identity.createWorkspace({ id: owner }, nameInput, id);
     try {
       await this.deps.settle();
-      await this.deps.db.withTenant(sourceId, (c) =>
-        c.query(
-          'INSERT INTO ew.sandboxes (tenant_id, source_id, base_version, base, copied_records, created_by) VALUES ($1, $2, $3, $4, $5, $6)',
-          [
-            id,
-            sourceId,
-            base.version,
-            JSON.stringify({ requested: base.requested, modules: base.modules, tenantEntries: base.tenantEntries }),
-            copyRecords,
-            owner,
-          ],
-        ),
+      await this.deps.db.tx(sourceId, (q) =>
+        q
+          .insertInto('ew.sandboxes')
+          .values({
+            tenant_id: id,
+            source_id: sourceId,
+            base_version: base.version,
+            base: jsonb({ requested: base.requested, modules: base.modules, tenantEntries: base.tenantEntries }),
+            copied_records: copyRecords,
+            created_by: owner,
+          })
+          .execute(),
       );
       // The same modules, pinned to the versions the workspace runs, and its own layer, as version 1.
       const planned = new Map(base.modules.map((p) => [p.key, p.version]));
@@ -141,10 +134,16 @@ export class Sandboxes implements SandboxPort {
           actor,
           0,
         );
-      await this.deps.db.app.query(
-        'UPDATE ew.tenants t SET settings = s.settings, logo = s.logo, logo_type = s.logo_type, time_zone = s.time_zone FROM ew.tenants s WHERE t.id = $1 AND s.id = $2',
-        [id, sourceId],
-      );
+      const from = await this.deps.db.appDb
+        .selectFrom('ew.tenants')
+        .select(['settings', 'logo', 'logo_type', 'time_zone'])
+        .where('id', '=', sourceId)
+        .executeTakeFirstOrThrow();
+      await this.deps.db.appDb
+        .updateTable('ew.tenants')
+        .set({ ...from, settings: jsonb(from.settings) })
+        .where('id', '=', id)
+        .execute();
       await this.deps.db.copyTenantRows(sourceId, id, {
         records: copyRecords,
         ewTables: copyRecords ? ['tenant_rates', 'sequences'] : ['tenant_rates'],
@@ -194,16 +193,18 @@ export class Sandboxes implements SandboxPort {
       source.version,
     );
     // What was promoted becomes the new base, so later changes in the sandbox promote on their own.
-    await this.deps.db.withTenant(sourceId, (c) =>
-      c.query(
-        'UPDATE ew.sandboxes SET base = $3, base_version = $4, promoted_at = now(), promoted_version = $4 WHERE tenant_id = $1 AND source_id = $2',
-        [
-          row.tenant_id,
-          sourceId,
-          JSON.stringify({ requested: sandbox.requested, modules: sandbox.modules, tenantEntries: sandbox.tenantEntries }),
-          out.version,
-        ],
-      ),
+    await this.deps.db.tx(sourceId, (q) =>
+      q
+        .updateTable('ew.sandboxes')
+        .set({
+          base: jsonb({ requested: sandbox.requested, modules: sandbox.modules, tenantEntries: sandbox.tenantEntries }),
+          base_version: out.version,
+          promoted_at: sql<Date>`now()`,
+          promoted_version: out.version,
+        })
+        .where('tenant_id', '=', row.tenant_id)
+        .where('source_id', '=', sourceId)
+        .execute(),
     );
     return { version: out.version, ops: ops.length };
   }
