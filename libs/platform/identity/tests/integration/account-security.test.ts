@@ -113,6 +113,23 @@ describe('password reset', () => {
   });
 });
 
+describe('repeated wrong passwords', () => {
+  it('pause password sign-in to the account for 15 minutes, and a reset lifts the pause', async () => {
+    const p = await person();
+    for (let i = 0; i < 9; i++) expect(await code(ids.signIn(p.email, 'not the passphrase'))).toBe('UNAUTHENTICATED');
+    expect(await code(ids.signIn(p.email, PASS))).toBe('OK');
+    for (let i = 0; i < 10; i++) expect(await code(ids.signIn(p.email, 'not the passphrase'))).toBe('UNAUTHENTICATED');
+    expect(await code(ids.signIn(p.email, PASS))).toBe('RATE_LIMITED');
+    clock.advance(16 * 60_000);
+    expect(await code(ids.signIn(p.email, PASS))).toBe('OK');
+
+    for (let i = 0; i < 10; i++) await code(ids.signIn(p.email, 'not the passphrase'));
+    const r = must(await ids.requestPasswordReset(p.email));
+    await ids.resetPassword(r.token, 'a fresh long passphrase');
+    expect(await code(ids.signIn(p.email, 'a fresh long passphrase'))).toBe('OK');
+  });
+});
+
 describe('two-factor sign-in', () => {
   it('needs a code after the password, once set up', async () => {
     const p = await person();

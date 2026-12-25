@@ -146,4 +146,14 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON ew.password_resets, ew.user_mfa, ew.mfa_
 GRANT UPDATE (display_name, password_hash) ON ew.users TO ew_app;
 `,
   },
+  {
+    id: '0005_identity_sign_in_lockout',
+    sql: `
+-- Repeated wrong passwords lock password sign-in to an account for a while, whichever addresses
+-- the guesses come from (ADR 0032). Single sign-on and password reset are not affected.
+ALTER TABLE ew.users ADD COLUMN failed_sign_ins integer NOT NULL DEFAULT 0 CHECK (failed_sign_ins >= 0);
+ALTER TABLE ew.users ADD COLUMN sign_in_locked_until timestamptz;
+GRANT UPDATE (failed_sign_ins, sign_in_locked_until) ON ew.users TO ew_app;
+`,
+  },
 ];

@@ -84,6 +84,9 @@ const ARGON = { memoryCost: 19456, timeCost: 2, parallelism: 1 };
 const RESET_MINUTES = 60;
 const MFA_CHALLENGE_MINUTES = 10;
 const MFA_ATTEMPTS = 5;
+/** Wrong passwords in a row before password sign-in to the account pauses, and for how long. */
+const SIGN_IN_ATTEMPTS = 10;
+const SIGN_IN_LOCK_MINUTES = 15;
 /** A recovery code: ten letters and digits people can read out, in two groups. */
 function recoveryCode(): string {
   const alphabet = 'abcdefghjkmnpqrstuvwxyz23456789';
@@ -198,10 +201,14 @@ export class IdentityService {
     const row = await this.global(
       async (c) =>
         (
-          await c.query<{ id: string; email: string; display_name: string; password_hash: string | null; disabled_at: Date | null }>(
-            'SELECT id, email, display_name, password_hash, disabled_at FROM ew.users WHERE email = $1',
-            [email],
-          )
+          await c.query<{
+            id: string;
+            email: string;
+            display_name: string;
+            password_hash: string | null;
+            disabled_at: Date | null;
+            sign_in_locked_until: Date | null;
+          }>('SELECT id, email, display_name, password_hash, disabled_at, sign_in_locked_until FROM ew.users WHERE email = $1', [email])
         ).rows[0],
     );
     if (!row || row.password_hash === null || row.disabled_at !== null) {
@@ -209,7 +216,13 @@ export class IdentityService {
       await verify(await dummyHash, password).catch(() => false);
       throw fail;
     }
-    if (!(await verify(row.password_hash, password))) throw fail;
+    if (row.sign_in_locked_until !== null && new Date(row.sign_in_locked_until) > this.clock.now())
+      throw new DomainError('RATE_LIMITED', `Too many wrong passwords; try again in ${String(SIGN_IN_LOCK_MINUTES)} minutes or reset your password`);
+    if (!(await verify(row.password_hash, password))) {
+      await this.noteFailedSignIn(row.id);
+      throw fail;
+    }
+    await this.global((c) => c.query('UPDATE ew.users SET failed_sign_ins = 0, sign_in_locked_until = NULL WHERE id = $1 AND failed_sign_ins > 0', [row.id]));
     const user: User = { id: row.id, email: row.email, displayName: row.display_name };
     return this.global(async (c) => {
       const mfa = (await c.query<{ enabled_at: Date | null }>('SELECT enabled_at FROM ew.user_mfa WHERE user_id = $1', [user.id])).rows[0];
@@ -224,6 +237,19 @@ export class IdentityService {
       }
       return this.newSession(c, user);
     });
+  }
+
+  private async noteFailedSignIn(userId: string): Promise<void> {
+    const lockedUntil = new Date(this.clock.now().getTime() + SIGN_IN_LOCK_MINUTES * 60_000).toISOString();
+    await this.global((c) =>
+      c.query(
+        `UPDATE ew.users SET
+           sign_in_locked_until = CASE WHEN failed_sign_ins + 1 >= $2 THEN $3::timestamptz ELSE sign_in_locked_until END,
+           failed_sign_ins = CASE WHEN failed_sign_ins + 1 >= $2 THEN 0 ELSE failed_sign_ins + 1 END
+         WHERE id = $1`,
+        [userId, SIGN_IN_ATTEMPTS, lockedUntil],
+      ),
+    );
   }
 
   /** The session for a bearer token, or UNAUTHENTICATED. */
@@ -646,7 +672,7 @@ export class IdentityService {
         this.clock.now().toISOString(),
       ]);
       if ((used.rowCount ?? 0) === 0) throw fail;
-      await c.query('UPDATE ew.users SET password_hash = $2 WHERE id = $1', [row.user_id, passwordHash]);
+      await c.query('UPDATE ew.users SET password_hash = $2, failed_sign_ins = 0, sign_in_locked_until = NULL WHERE id = $1', [row.user_id, passwordHash]);
       await this.endSessions(c, row.user_id);
     });
   }
