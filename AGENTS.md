@@ -12,8 +12,9 @@ Target architecture: docs/architecture.md. Decisions: docs/adr/.
 - apps/api: NestJS (Fastify). Auth, tenant context (RLS), OpenFGA checks.
   GraphQL via GraphQL Yoga with a per-workspace schema generated from resolved
   metadata (cached by metadata version), plus REST at /rest and MCP at /mcp. Stateless.
-- apps/worker: outbox relay, event handlers (inbox; they start workflows), the workflow
-  loop and the permission flush, on the shared composition `@ew/runtime/server`. Stateless.
+- apps/worker: a NestJS application context (no HTTP routes) whose jobs are providers: outbox
+  relay, event handlers (inbox; they start workflows), the workflow loop, schedules, the permission
+  flush, exchange rates and workspace purges, on the shared composition `@ew/runtime/server`. Stateless.
 - apps/web: React SPA (Vite). apps/admin and apps/admin-api: the operator console, staff only (ADR 0031). apps/mobile: Expo +
   PowerSync (writes go through api).
 - Infra (infra/compose.yml): PostgreSQL, Valkey (Redis protocol, BSD licence),
@@ -208,6 +209,13 @@ human review) -> Wasm at an extension point. Module code only maps inputs and ou
 - Every calculation (whatever the business: tax, price, cost, pay, commission, interest) is a
   calculation model evaluated by @ew/kernel. No methods, rates, bands or thresholds in code.
 - Every query is tenant-scoped. RLS stays on. New tables need isolation tests.
+- Fixed tables are queried with the typed builder (ADR 0035): `db.tx(tenantId, (q) => …)` inside a
+  workspace, `db.appTx`/`db.appDb` for platform-wide tables, `db.ownerTx`/`db.ownerDb` for system
+  work. Shared steps take the caller's `Query`, so they commit with it. SQL text goes only in the
+  `sql` tag, never `.query('…')` (lint refuses it outside the schema and record code). After a
+  migration that changes a table, run `pnpm db:types` and commit the generated file.
+- A new worker loop is a job provider in apps/worker/src/jobs (extend `PeriodicJob`), listed in
+  `WORKER_JOBS`; it starts on boot and stops before the pools close.
 - Staff work lives only in apps/admin-api, @ew/platform/staff and the console services (ADR 0031).
   The customer API never gets staff routes. Every staff write takes a reason and appends to the
   staff action log in the same transaction; sensitive ones need a fresh authenticator code
@@ -245,6 +253,8 @@ human review) -> Wasm at an extension point. Module code only maps inputs and ou
   WebAssembly and runs the conformance suite on it, and runs provenance against the reference
   codebase. The kernel lint target also runs `cargo clippy -- -D warnings`.
 - Module install path end to end: `pnpm nx test module-fixture-calc-extension`
+- Table types: `pnpm db:types` regenerates libs/platform/tenancy/src/infrastructure/db-types.ts from
+  the migrations; `pnpm db:types --verify` (in CI) fails when it is stale.
 - Database integration tests need Postgres: `pnpm infra:up` (or any server with
   `EW_TEST_ADMIN_URL` set to a role that can create databases and roles).
 - Rust toolchain: rustup stable with the wasm32-unknown-unknown target.

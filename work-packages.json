@@ -347,10 +347,10 @@
       "id": "WP-37",
       "title": "Data layer clean-up: typed queries (Kysely) for fixed tables, generated table types, the worker on NestJS",
       "deps": ["WP-31"],
-      "status": "in_progress",
-      "review": "none",
+      "status": "done",
+      "review": "pending",
       "test": "pnpm db:types --verify && pnpm nx run-many -t test",
-      "notes": "Owner's direction 2026-12-25 (ADR 0035, plan doc 'Data access and worker clean-up plan'). Phase 0: Kysely, pnpm db:types with --verify in CI, TenantDatabase tx/ownerTx/ownerDb/appDb and kyselyOn, row-level security tests."
+      "notes": "Owner's direction 2026-12-25 (ADR 0035, plan doc 'Data access and worker clean-up plan'). Kysely for every fixed table, types generated from the migrations (pnpm db:types, --verify in CI), TenantDatabase tx/appTx/ownerTx with row-level security tests, identity split into focused parts behind its facade, the worker as a Nest application context with one provider per job, and a lint rule against SQL text outside the schema and record code. Load after: 343 req/s at 10 users (baseline 246). Review pending: the row-level security helpers, permission queue and staff log on the new builder."
     },
     {
       "id": "WP-36",

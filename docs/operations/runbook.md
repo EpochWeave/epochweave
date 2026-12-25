@@ -20,6 +20,10 @@ work without a deliberate CORS decision.
 The worker is ready only while its event relay keeps finishing rounds. If readiness drops, events
 stop reaching handlers. Workflows then don't start, and the outbox backlog metric grows.
 
+On SIGTERM the worker lets each job finish the run in progress, then closes its database pools.
+Give the container at least 30 seconds to stop before it is killed. A job cut off mid-run is safe
+(runs are leased and events are delivered at least once), but it waits for its lease to expire.
+
 ## Settings that production requires
 
 Both the API and the worker refuse to start in production without these:
