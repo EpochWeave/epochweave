@@ -41,5 +41,10 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
   if (!r.success) throw new Error(`Invalid configuration: ${r.error.issues.map((i) => `${i.path.join('.')} ${i.message}`).join('; ')}`);
   if (r.data.ALLOW_PRIVATE_NETWORKS === 'true' && r.data.NODE_ENV === 'production')
     throw new Error('ALLOW_PRIVATE_NETWORKS must not be set in production');
+  if (r.data.NODE_ENV === 'production') {
+    if (r.data.SECRETS_KEYS === undefined) throw new Error('SECRETS_KEYS is needed in production: connection secrets are sealed with it');
+    for (const url of [r.data.DATABASE_OWNER_URL, r.data.DATABASE_APP_URL])
+      if (new URL(url).password === '') throw new Error('Database URLs need a password in production');
+  }
   return r.data;
 }

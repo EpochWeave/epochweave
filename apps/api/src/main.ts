@@ -1,5 +1,6 @@
 import { fileURLToPath } from 'node:url';
 import pino from 'pino';
+import { REDACTED_LOG_PATHS } from '@ew/runtime/http';
 import { loadConfig, oidcProviders } from './config';
 import { createApp } from './http/create-app';
 import { SecretBox } from '@ew/platform/secrets';
@@ -8,7 +9,7 @@ import { FrankfurterProvider } from '@ew/platform/data';
 import { composerCommands } from '@ew/composer/interview';
 
 const config = loadConfig();
-const log = pino({ level: config.LOG_LEVEL, redact: ['req.headers.authorization', 'password', 'token'] });
+const log = pino({ level: config.LOG_LEVEL, redact: REDACTED_LOG_PATHS });
 const platform = await createPlatform({
   ownerUrl: config.DATABASE_OWNER_URL,
   appUrl: config.DATABASE_APP_URL,

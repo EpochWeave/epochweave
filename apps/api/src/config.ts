@@ -25,6 +25,8 @@ const schema = z.object({
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
   /** Where the web app is served; links in account emails and sign-on returns point here. */
   WEB_URL: z.url().default('http://localhost:5173'),
+  /** Session cookies only over HTTPS. "false" is for local development and refused in production. */
+  COOKIE_SECURE: z.enum(['true', 'false']).default('true'),
   /** The platform's mail server for account emails, e.g. smtps://user:pass@host:465. Unset: logged. */
   SMTP_URL: z.url().optional(),
   MAIL_FROM: z.string().min(3).max(320).default('EpochWeave <no-reply@localhost>'),
@@ -54,9 +56,20 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
   if (r.data.ALLOW_PRIVATE_NETWORKS === 'true' && r.data.NODE_ENV === 'production')
     throw new Error('ALLOW_PRIVATE_NETWORKS must not be set in production');
   if (r.data.OIDC_PROVIDERS !== undefined) oidcProviders(r.data.OIDC_PROVIDERS);
-  if (r.data.SMTP_URL === undefined && r.data.NODE_ENV === 'production')
-    throw new Error('SMTP_URL is needed in production: password resets are sent by email');
+  if (r.data.NODE_ENV === 'production') productionChecks(r.data);
   return r.data;
+}
+
+/** Settings that are fine on a laptop and unsafe on the internet. */
+function productionChecks(c: ApiConfig): void {
+  if (c.SMTP_URL === undefined) throw new Error('SMTP_URL is needed in production: password resets are sent by email');
+  if (c.COOKIE_SECURE !== 'true') throw new Error('COOKIE_SECURE must be true in production');
+  if (c.SECRETS_KEYS === undefined) throw new Error('SECRETS_KEYS is needed in production: connection secrets are sealed with it');
+  if (!c.WEB_URL.startsWith('https://')) throw new Error('WEB_URL must be https in production');
+  if (c.RATE_LIMIT_STORE !== 'postgres') throw new Error('RATE_LIMIT_STORE must be postgres in production: limits are shared by every instance');
+  for (const url of [c.DATABASE_OWNER_URL, c.DATABASE_APP_URL]) {
+    if (new URL(url).password === '') throw new Error('Database URLs need a password in production');
+  }
 }
 
 /** The configured sign-on providers, checked. */
@@ -75,4 +88,4 @@ export function oidcProviders(json: string | undefined): OidcProvider[] {
 
 /** What the HTTP app needs; the limits default as in the environment schema. */
 export type AppConfig = Pick<ApiConfig, 'AUTH_RATE_LIMIT' | 'WEB_URL'> &
-  Partial<Pick<ApiConfig, 'RATE_LIMIT_STORE' | 'COMMAND_READ_RATE_LIMIT' | 'COMMAND_WRITE_RATE_LIMIT' | 'WORKSPACE_RATE_LIMIT'>>;
+  Partial<Pick<ApiConfig, 'COOKIE_SECURE' | 'RATE_LIMIT_STORE' | 'COMMAND_READ_RATE_LIMIT' | 'COMMAND_WRITE_RATE_LIMIT' | 'WORKSPACE_RATE_LIMIT'>>;

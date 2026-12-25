@@ -1,5 +1,6 @@
 import { fileURLToPath } from 'node:url';
 import pino from 'pino';
+import { REDACTED_LOG_PATHS } from '@ew/runtime/http';
 import { SecretBox } from '@ew/platform/secrets';
 import { createPlatform } from '@ew/runtime/server';
 import { FrankfurterProvider } from '@ew/platform/data';
@@ -8,7 +9,7 @@ import { PeriodicTask } from './periodic-task';
 import { RelayLoop } from './relay-loop';
 
 const config = loadConfig();
-const log = pino({ level: config.LOG_LEVEL });
+const log = pino({ level: config.LOG_LEVEL, redact: REDACTED_LOG_PATHS });
 const platform = await createPlatform({
   ownerUrl: config.DATABASE_OWNER_URL,
   appUrl: config.DATABASE_APP_URL,
