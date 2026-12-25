@@ -25,7 +25,10 @@ function attributes(o: CookieOptions, lifetime: string): string {
 }
 
 export function setSessionCookie(reply: FastifyReply, o: CookieOptions, token: string, expiresAt: string): void {
-  void reply.header('set-cookie', `${o.name}=${encodeURIComponent(token)}; ${attributes(o, `Expires=${new Date(expiresAt).toUTCString()}`)}`);
+  void reply.header(
+    'set-cookie',
+    `${o.name}=${encodeURIComponent(token)}; ${attributes(o, `Expires=${new Date(expiresAt).toUTCString()}`)}`,
+  );
 }
 
 export function clearSessionCookie(reply: FastifyReply, o: CookieOptions): void {

@@ -554,7 +554,6 @@ async function runGroups(ds: GroupsDataset, ctx: Ctx): Promise<GroupsResult> {
     return out;
   };
 
-  // Names of dimension values.
   const names = await Promise.all(
     dims.map(async (d, i) => {
       if (d.bucket !== undefined) return (k: string) => bucketLabel(k, d.bucket as GroupBucket);
@@ -726,7 +725,6 @@ async function runRecords(ds: RecordsDataset, ctx: Ctx): Promise<RecordsResult> 
     const f = m.fields.find((x) => x.key === k);
     return { key: k, label: f?.label ?? k, type: f?.type ?? 'text' };
   });
-  // Names of related records and choices.
   const names = new Map<string, ReadonlyMap<string, string>>();
   for (const c of columns) {
     const f = m.fields.find((x) => x.key === c.key);

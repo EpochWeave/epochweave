@@ -2,6 +2,7 @@ import { Body, Controller, Get, Headers, HttpCode, Inject, Ip, Param, Post, Req,
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { DomainError, isUuid } from '@ew/shared/utils';
+import { parseBody } from '@ew/runtime/http';
 import type { Platform } from '@ew/runtime/server';
 import type { Session } from '@ew/platform/identity';
 import type { ApiConfig } from '../config';
@@ -9,13 +10,6 @@ import { bearer } from './auth';
 import { deliverSession } from './session-cookie';
 import type { RateLimiter } from './rate-limit';
 import { AUTH_LIMITER, CONFIG, PLATFORM } from './tokens';
-
-function parse<T>(schema: z.ZodType<T>, body: unknown): T {
-  const r = schema.safeParse(body);
-  if (!r.success)
-    throw new DomainError('VALIDATION_FAILED', r.error.issues.map((i) => `${i.path.join('.') || '(body)'} ${i.message}`).join('; '));
-  return r.data;
-}
 
 const code = z.string().min(6).max(20);
 const tokenText = z.string().min(20).max(200);
@@ -52,7 +46,7 @@ export class AccountController {
     @Req() req: FastifyRequest,
     @Res({ passthrough: true }) reply: FastifyReply,
   ): Promise<unknown> {
-    const b = parse(z.object({ challenge: tokenText, code }), body);
+    const b = parseBody(z.object({ challenge: tokenText, code }), body);
     await this.limiter.hit(`mfa:${ip}`);
     const r = await this.p.identity.completeMfa(b.challenge, b.code);
     await this.p.identity.noteSession(r.session.sessionId, ua);
@@ -63,7 +57,7 @@ export class AccountController {
   @Post('password-reset/request')
   @HttpCode(202)
   async requestReset(@Body() body: unknown, @Ip() ip: string): Promise<unknown> {
-    const b = parse(z.object({ email: z.string().max(320) }), body);
+    const b = parseBody(z.object({ email: z.string().max(320) }), body);
     await this.limiter.hit(`reset:${ip}`);
     await this.limiter.hit(`reset:${b.email.trim().toLowerCase()}`);
     const r = await this.p.identity.requestPasswordReset(b.email);
@@ -81,7 +75,7 @@ export class AccountController {
   @Post('password-reset/complete')
   @HttpCode(204)
   async completeReset(@Body() body: unknown, @Ip() ip: string): Promise<void> {
-    const b = parse(z.object({ token: tokenText, password: z.string().max(256) }), body);
+    const b = parseBody(z.object({ token: tokenText, password: z.string().max(256) }), body);
     await this.limiter.hit(`reset-complete:${ip}`);
     await this.p.identity.resetPassword(b.token, b.password);
   }
@@ -97,7 +91,7 @@ export class AccountController {
   async rename(@Headers('authorization') auth: string | undefined, @Body() body: unknown): Promise<unknown> {
     const s = await this.session(auth);
     return {
-      user: await this.p.identity.setDisplayName(s.user.id, parse(z.object({ displayName: z.string().max(200) }), body).displayName),
+      user: await this.p.identity.setDisplayName(s.user.id, parseBody(z.object({ displayName: z.string().max(200) }), body).displayName),
     };
   }
 
@@ -106,7 +100,7 @@ export class AccountController {
   async password(@Headers('authorization') auth: string | undefined, @Body() body: unknown, @Ip() ip: string): Promise<void> {
     const s = await this.session(auth);
     await this.limiter.hit(`password:${s.user.id}:${ip}`);
-    const b = parse(z.object({ current: z.string().max(256), password: z.string().max(256) }), body);
+    const b = parseBody(z.object({ current: z.string().max(256), password: z.string().max(256) }), body);
     await this.p.identity.changePassword(s.user.id, b.current, b.password, s.sessionId);
   }
 
@@ -143,7 +137,7 @@ export class AccountController {
   async mfaEnable(@Headers('authorization') auth: string | undefined, @Body() body: unknown): Promise<unknown> {
     const s = await this.session(auth);
     await this.limiter.hit(`mfa-enable:${s.user.id}`);
-    return this.p.identity.enableMfa(s.user.id, parse(z.object({ code }), body).code);
+    return this.p.identity.enableMfa(s.user.id, parseBody(z.object({ code }), body).code);
   }
 
   @Post('mfa/disable')
@@ -151,7 +145,7 @@ export class AccountController {
   async mfaDisable(@Headers('authorization') auth: string | undefined, @Body() body: unknown): Promise<void> {
     const s = await this.session(auth);
     await this.limiter.hit(`mfa-disable:${s.user.id}`);
-    const b = parse(z.object({ password: z.string().max(256), code }), body);
+    const b = parseBody(z.object({ password: z.string().max(256), code }), body);
     await this.p.identity.disableMfa(s.user.id, b.password, b.code);
   }
 
@@ -165,7 +159,7 @@ export class AccountController {
   async oidcStart(@Param('provider') provider: string, @Body() body: unknown, @Ip() ip: string): Promise<unknown> {
     await this.limiter.hit(`sso:${ip}`);
     if (!this.p.oidc) throw new DomainError('NOT_FOUND', 'No such sign-on provider');
-    return this.p.oidc.start(provider, parse(z.object({ returnTo: z.string().max(500).optional() }).optional(), body)?.returnTo);
+    return this.p.oidc.start(provider, parseBody(z.object({ returnTo: z.string().max(500).optional() }).optional(), body)?.returnTo);
   }
 
   @Post('oidc/:provider/callback')
@@ -180,7 +174,7 @@ export class AccountController {
   ): Promise<unknown> {
     await this.limiter.hit(`sso:${ip}`);
     if (!this.p.oidc) throw new DomainError('NOT_FOUND', 'No such sign-on provider');
-    const b = parse(z.object({ code: z.string().min(1).max(2000), state: z.string().min(20).max(200) }), body);
+    const b = parseBody(z.object({ code: z.string().min(1).max(2000), state: z.string().min(20).max(200) }), body);
     const done = await this.p.oidc.complete(provider, b.code, b.state);
     const r = await this.p.identity.signInExternal(done.identity);
     await this.p.identity.noteSession(r.session.sessionId, ua);
@@ -195,7 +189,7 @@ export class AccountController {
   async createWorkspace(@Headers('authorization') auth: string | undefined, @Body() body: unknown): Promise<unknown> {
     const s = await this.session(auth);
     await this.limiter.hit(`workspace:${s.user.id}`);
-    const m = await this.p.identity.createWorkspace(s.user, parse(z.object({ name: z.string().max(200) }), body).name);
+    const m = await this.p.identity.createWorkspace(s.user, parseBody(z.object({ name: z.string().max(200) }), body).name);
     await this.p.access.settle();
     return m;
   }

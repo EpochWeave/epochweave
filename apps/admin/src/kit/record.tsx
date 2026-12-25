@@ -252,7 +252,6 @@ export function StepList({ label, steps }: { label: string; steps: readonly Step
   );
 }
 
-/** The record's tabs. */
 export function RecordTabs<K extends string>({
   tabs,
   value,

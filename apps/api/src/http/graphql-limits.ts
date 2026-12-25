@@ -57,9 +57,13 @@ export function limitErrors(document: DocumentNode): GraphQLError[] {
     if (d.kind !== Kind.OPERATION_DEFINITION) continue;
     const shape = measure(d.selectionSet, fragments, new Set());
     if (shape.depth > GRAPHQL_LIMITS.maxDepth)
-      errors.push(new GraphQLError(`The query is nested ${String(shape.depth)} levels deep; at most ${String(GRAPHQL_LIMITS.maxDepth)} are allowed`));
+      errors.push(
+        new GraphQLError(`The query is nested ${String(shape.depth)} levels deep; at most ${String(GRAPHQL_LIMITS.maxDepth)} are allowed`),
+      );
     if (shape.fields > GRAPHQL_LIMITS.maxFields)
-      errors.push(new GraphQLError(`The query asks for ${String(shape.fields)} fields; at most ${String(GRAPHQL_LIMITS.maxFields)} are allowed`));
+      errors.push(
+        new GraphQLError(`The query asks for ${String(shape.fields)} fields; at most ${String(GRAPHQL_LIMITS.maxFields)} are allowed`),
+      );
   }
   return errors;
 }

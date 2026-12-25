@@ -30,8 +30,12 @@ export async function workspaceContext(p: Platform, authorization: string | unde
   // A workspace EpochWeave suspended answers nothing until it is restored (ADR 0031).
   const suspended = await p.workspaceSuspended(tenantId);
   if (suspended)
-    throw new DomainError('WORKSPACE_SUSPENDED', 'EpochWeave suspended this workspace. Its data is safe; contact support@epochweave.com to restore it.', {
-      suspendedAt: suspended.at,
-    });
+    throw new DomainError(
+      'WORKSPACE_SUSPENDED',
+      'EpochWeave suspended this workspace. Its data is safe; contact support@epochweave.com to restore it.',
+      {
+        suspendedAt: suspended.at,
+      },
+    );
   return { ctx: { tenantId, actor, access: p.access.for(tenantId, actor) } };
 }

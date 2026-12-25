@@ -187,7 +187,6 @@ export function newTrigger(meta: WorkspaceMeta, type: WorkflowTrigger['type']): 
   }
 }
 
-/** A new, empty workflow. */
 export function newWorkflow(meta: WorkspaceMeta): WorkflowProps {
   return { name: 'New workflow', trigger: newTrigger(meta, 'manual'), steps: [newStep(meta, [], 'recordCreate')], enabled: true };
 }

@@ -66,7 +66,8 @@ function productionChecks(c: ApiConfig): void {
   if (c.COOKIE_SECURE !== 'true') throw new Error('COOKIE_SECURE must be true in production');
   if (c.SECRETS_KEYS === undefined) throw new Error('SECRETS_KEYS is needed in production: connection secrets are sealed with it');
   if (!c.WEB_URL.startsWith('https://')) throw new Error('WEB_URL must be https in production');
-  if (c.RATE_LIMIT_STORE !== 'postgres') throw new Error('RATE_LIMIT_STORE must be postgres in production: limits are shared by every instance');
+  if (c.RATE_LIMIT_STORE !== 'postgres')
+    throw new Error('RATE_LIMIT_STORE must be postgres in production: limits are shared by every instance');
   for (const url of [c.DATABASE_OWNER_URL, c.DATABASE_APP_URL]) {
     if (new URL(url).password === '') throw new Error('Database URLs need a password in production');
   }
@@ -88,4 +89,6 @@ export function oidcProviders(json: string | undefined): OidcProvider[] {
 
 /** What the HTTP app needs; the limits default as in the environment schema. */
 export type AppConfig = Pick<ApiConfig, 'AUTH_RATE_LIMIT' | 'WEB_URL'> &
-  Partial<Pick<ApiConfig, 'COOKIE_SECURE' | 'RATE_LIMIT_STORE' | 'COMMAND_READ_RATE_LIMIT' | 'COMMAND_WRITE_RATE_LIMIT' | 'WORKSPACE_RATE_LIMIT'>>;
+  Partial<
+    Pick<ApiConfig, 'COOKIE_SECURE' | 'RATE_LIMIT_STORE' | 'COMMAND_READ_RATE_LIMIT' | 'COMMAND_WRITE_RATE_LIMIT' | 'WORKSPACE_RATE_LIMIT'>
+  >;

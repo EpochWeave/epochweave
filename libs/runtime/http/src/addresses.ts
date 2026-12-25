@@ -4,7 +4,10 @@ import { BlockList, isIP } from 'node:net';
 export function allowList(spec: string | undefined, setting: string): BlockList | null {
   if (spec === undefined || spec.trim() === '') return null;
   const list = new BlockList();
-  for (const raw of spec.split(',').map((s) => s.trim()).filter(Boolean)) {
+  for (const raw of spec
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean)) {
     const [addr = '', bits] = raw.split('/');
     if (isIP(addr) === 0) throw new Error(`${setting}: "${raw}" is not an address or range`);
     const family = isIP(addr) === 6 ? 'ipv6' : 'ipv4';

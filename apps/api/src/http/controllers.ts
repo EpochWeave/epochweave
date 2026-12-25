@@ -3,6 +3,7 @@ import type { FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import type { CommandContext } from '@ew/platform/commands';
 import { DomainError, isUuid } from '@ew/shared/utils';
+import { parseBody } from '@ew/runtime/http';
 import type { Platform } from '@ew/runtime/server';
 import { bearer, workspaceContext } from './auth';
 import { publicErrors, runGraphql } from './graphql-limits';
@@ -10,13 +11,6 @@ import type { CommandLimits, RateLimiter } from './rate-limit';
 import { deliverSession, forgetSession } from './session-cookie';
 import { AUTH_LIMITER, COMMAND_LIMITS, CONFIG, ERROR_LOG, PLATFORM } from './tokens';
 import type { AppConfig } from '../config';
-
-function parse<T>(schema: z.ZodType<T>, body: unknown): T {
-  const r = schema.safeParse(body);
-  if (!r.success)
-    throw new DomainError('VALIDATION_FAILED', r.error.issues.map((i) => `${i.path.join('.') || '(body)'} ${i.message}`).join('; '));
-  return r.data;
-}
 
 const signUpBody = z.object({
   email: z.string().max(320),
@@ -47,7 +41,7 @@ export class AuthController {
     @Res({ passthrough: true }) reply: FastifyReply,
   ): Promise<unknown> {
     await this.limiter.hit(`sign-up:${ip}`);
-    const r = await this.p.identity.signUp(parse(signUpBody, body));
+    const r = await this.p.identity.signUp(parseBody(signUpBody, body));
     await this.p.identity.noteSession(r.session.sessionId, ua);
     await this.p.access.settle();
     return deliverSession(req, reply, this.secure, r, { workspaceId: r.tenantId });
@@ -62,7 +56,7 @@ export class AuthController {
     @Req() req: FastifyRequest,
     @Res({ passthrough: true }) reply: FastifyReply,
   ): Promise<unknown> {
-    const b = parse(signInBody, body);
+    const b = parseBody(signInBody, body);
     await this.limiter.hit(`sign-in:${ip}:${b.email.trim().toLowerCase()}`);
     const r = await this.p.identity.signIn(b.email, b.password);
     // With two-factor sign-in on, the password only opens a challenge (POST sign-in/mfa).
@@ -76,7 +70,7 @@ export class AuthController {
   @HttpCode(200)
   async accept(@Headers('authorization') auth: string | undefined, @Body() body: unknown): Promise<unknown> {
     const s = await this.p.identity.authenticate(bearer(auth));
-    const m = await this.p.identity.acceptInvitation(parse(z.object({ token: z.string().min(20).max(200) }), body).token, s.user);
+    const m = await this.p.identity.acceptInvitation(parseBody(z.object({ token: z.string().min(20).max(200) }), body).token, s.user);
     await this.p.access.settle();
     return m;
   }
@@ -143,7 +137,7 @@ export class WorkspaceController {
     @Body() body: unknown,
   ): Promise<unknown> {
     const { ctx } = await workspaceContext(this.p, auth, id);
-    const req = parse(
+    const req = parseBody(
       z.object({
         query: z.string().max(100_000),
         variables: z.record(z.string(), z.unknown()).optional(),
@@ -197,7 +191,7 @@ export class WorkspaceController {
   @HttpCode(200)
   async mcp(@Param('workspaceId') id: string, @Headers('authorization') auth: string | undefined, @Body() body: unknown): Promise<unknown> {
     const { ctx } = await workspaceContext(this.p, auth, id);
-    const msg = parse(
+    const msg = parseBody(
       z.object({
         jsonrpc: z.literal('2.0'),
         id: z.union([z.string(), z.number()]).optional(),

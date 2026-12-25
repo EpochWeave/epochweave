@@ -6,16 +6,9 @@ import { refuseIfLimited, type RateLimitStore } from '@ew/platform/tenancy';
 import { DomainError } from '@ew/shared/utils';
 import type { Platform } from '@ew/runtime/server';
 import type { AppConfig } from '../config';
-import { clearSessionCookie, readCookie, setSessionCookie } from '@ew/runtime/http';
+import { clearSessionCookie, parseBody, readCookie, setSessionCookie } from '@ew/runtime/http';
 import { COOKIE, consoleCookie, staffOf } from './session';
 import { CONFIG, PLATFORM, SIGN_IN_LIMITER } from './tokens';
-
-function parse<T>(schema: z.ZodType<T>, body: unknown): T {
-  const r = schema.safeParse(body);
-  if (!r.success)
-    throw new DomainError('VALIDATION_FAILED', r.error.issues.map((i) => `${i.path.join('.') || '(body)'} ${i.message}`).join('; '));
-  return r.data;
-}
 
 const uuid = z.uuid();
 const moduleKey = z.string().regex(/^[a-z][a-z0-9-]{1,39}$/);
@@ -39,14 +32,17 @@ export class AuthController {
   }
 
   private async limit(req: FastifyRequest): Promise<void> {
-    refuseIfLimited(await this.limits.hit(`staff-sign-in:${req.ip}`, this.config.SIGN_IN_RATE_LIMIT, 60_000), 'Too many attempts; wait a minute and try again');
+    refuseIfLimited(
+      await this.limits.hit(`staff-sign-in:${req.ip}`, this.config.SIGN_IN_RATE_LIMIT, 60_000),
+      'Too many attempts; wait a minute and try again',
+    );
   }
 
   @Post('auth/sign-in')
   @HttpCode(200)
   async signIn(@Req() req: FastifyRequest, @Body() body: unknown): Promise<unknown> {
     await this.limit(req);
-    const b = parse(z.object({ email: z.string().max(320), password: z.string().max(256) }), body);
+    const b = parseBody(z.object({ email: z.string().max(320), password: z.string().max(256) }), body);
     return this.p.staff.signIn(b.email, b.password);
   }
 
@@ -54,7 +50,7 @@ export class AuthController {
   @HttpCode(200)
   async verify(@Req() req: FastifyRequest, @Res({ passthrough: true }) reply: FastifyReply, @Body() body: unknown): Promise<unknown> {
     await this.limit(req);
-    const b = parse(z.object({ challenge: z.string().max(200), code }), body);
+    const b = parseBody(z.object({ challenge: z.string().max(200), code }), body);
     const r = await this.p.staff.verifySignIn(b.challenge, b.code, { ip: req.ip, userAgent: req.headers['user-agent'] ?? '' });
     setSessionCookie(reply, consoleCookie(this.secure()), r.token, r.session.expiresAt);
     return { staff: r.session.staff, expiresAt: r.session.expiresAt };
@@ -73,15 +69,19 @@ export class AuthController {
   @HttpCode(200)
   async invite(@Req() req: FastifyRequest, @Body() body: unknown): Promise<unknown> {
     await this.limit(req);
-    return this.p.staff.inviteDetails(parse(z.object({ token: z.string().max(200) }), body).token);
+    return this.p.staff.inviteDetails(parseBody(z.object({ token: z.string().max(200) }), body).token);
   }
 
   @Post('invites/accept')
   @HttpCode(200)
   async accept(@Req() req: FastifyRequest, @Res({ passthrough: true }) reply: FastifyReply, @Body() body: unknown): Promise<unknown> {
     await this.limit(req);
-    const b = parse(z.object({ token: z.string().max(200), password: z.string().max(256), code }), body);
-    const r = await this.p.staff.acceptInvite(b.token, { password: b.password, code: b.code }, { ip: req.ip, userAgent: req.headers['user-agent'] ?? '' });
+    const b = parseBody(z.object({ token: z.string().max(200), password: z.string().max(256), code }), body);
+    const r = await this.p.staff.acceptInvite(
+      b.token,
+      { password: b.password, code: b.code },
+      { ip: req.ip, userAgent: req.headers['user-agent'] ?? '' },
+    );
     setSessionCookie(reply, consoleCookie(this.secure()), r.token, r.session.expiresAt);
     return { staff: r.session.staff, expiresAt: r.session.expiresAt };
   }
@@ -101,49 +101,53 @@ export class ClientsController {
 
   @Get()
   async list(@Req() req: FastifyRequest, @Query('search') search: string | undefined): Promise<unknown> {
-    return { clients: await this.p.console.clients(await staffOf(this.p, req), parse(z.string().max(120).optional(), search) ?? '') };
+    return { clients: await this.p.console.clients(await staffOf(this.p, req), parseBody(z.string().max(120).optional(), search) ?? '') };
   }
 
   @Get(':id')
   async one(@Req() req: FastifyRequest, @Param('id') id: string): Promise<unknown> {
-    return this.p.console.client(await staffOf(this.p, req), parse(uuid, id));
+    return this.p.console.client(await staffOf(this.p, req), parseBody(uuid, id));
   }
 
   @Post(':id/notes')
   @HttpCode(201)
   async note(@Req() req: FastifyRequest, @Param('id') id: string, @Body() body: unknown): Promise<unknown> {
-    return this.p.console.addNote(await staffOf(this.p, req), parse(uuid, id), parse(z.object({ body: z.string().max(4000) }), body).body);
+    return this.p.console.addNote(
+      await staffOf(this.p, req),
+      parseBody(uuid, id),
+      parseBody(z.object({ body: z.string().max(4000) }), body).body,
+    );
   }
 
   @Post(':id/suspend')
   @HttpCode(200)
   async suspend(@Req() req: FastifyRequest, @Param('id') id: string, @Body() body: unknown): Promise<unknown> {
-    const b = parse(withCode, body);
-    return { client: await this.p.console.suspend(await staffOf(this.p, req), parse(uuid, id), b.reason, b.code) };
+    const b = parseBody(withCode, body);
+    return { client: await this.p.console.suspend(await staffOf(this.p, req), parseBody(uuid, id), b.reason, b.code) };
   }
 
   @Post(':id/restore')
   @HttpCode(200)
   async restore(@Req() req: FastifyRequest, @Param('id') id: string, @Body() body: unknown): Promise<unknown> {
-    return { client: await this.p.console.restore(await staffOf(this.p, req), parse(uuid, id), parse(withReason, body).reason) };
+    return { client: await this.p.console.restore(await staffOf(this.p, req), parseBody(uuid, id), parseBody(withReason, body).reason) };
   }
 
   @Post(':id/access')
   @HttpCode(201)
   async access(@Req() req: FastifyRequest, @Param('id') id: string, @Body() body: unknown): Promise<unknown> {
-    const b = parse(z.object({ reason, hours: z.number().int() }), body);
-    return { access: await this.p.console.requestAccess(await staffOf(this.p, req), parse(uuid, id), b) };
+    const b = parseBody(z.object({ reason, hours: z.number().int() }), body);
+    return { access: await this.p.console.requestAccess(await staffOf(this.p, req), parseBody(uuid, id), b) };
   }
 
   @Get(':id/setup')
   async setup(@Req() req: FastifyRequest, @Param('id') id: string): Promise<unknown> {
-    return { setup: await this.p.console.setup(await staffOf(this.p, req), parse(uuid, id)) };
+    return { setup: await this.p.console.setup(await staffOf(this.p, req), parseBody(uuid, id)) };
   }
 
   @Get(':id/runs')
   async runs(@Req() req: FastifyRequest, @Param('id') id: string, @Query('status') status: string | undefined): Promise<unknown> {
-    const s = parse(z.enum(['failed', 'running', 'waiting', 'completed']).optional(), status);
-    return { runs: await this.p.console.runs(await staffOf(this.p, req), parse(uuid, id), s) };
+    const s = parseBody(z.enum(['failed', 'running', 'waiting', 'completed']).optional(), status);
+    return { runs: await this.p.console.runs(await staffOf(this.p, req), parseBody(uuid, id), s) };
   }
 }
 
@@ -167,13 +171,13 @@ export class ModulesController {
 
   @Get('review')
   async queue(@Req() req: FastifyRequest, @Query('status') status: string | undefined): Promise<unknown> {
-    const s = parse(z.enum(['waiting', 'approved', 'rejected', 'pulled', 'featured']).optional(), status) ?? 'waiting';
+    const s = parseBody(z.enum(['waiting', 'approved', 'rejected', 'pulled', 'featured']).optional(), status) ?? 'waiting';
     return { versions: await this.p.console.queue(await staffOf(this.p, req), s) };
   }
 
   @Get(':key/:version')
   async version(@Req() req: FastifyRequest, @Param('key') key: string, @Param('version') v: string): Promise<unknown> {
-    return this.p.console.version(await staffOf(this.p, req), parse(moduleKey, key), parse(version, v));
+    return this.p.console.version(await staffOf(this.p, req), parseBody(moduleKey, key), parseBody(version, v));
   }
 
   @Post(':key/:version/:action')
@@ -186,12 +190,12 @@ export class ModulesController {
     @Body() body: unknown,
   ): Promise<void> {
     const a = await staffOf(this.p, req);
-    const k = parse(moduleKey, key);
-    const ver = parse(version, v);
-    if (action === 'approve') await this.p.console.approve(a, k, ver, parse(withReason, body).reason);
-    else if (action === 'reject') await this.p.console.reject(a, k, ver, parse(withReason, body).reason);
+    const k = parseBody(moduleKey, key);
+    const ver = parseBody(version, v);
+    if (action === 'approve') await this.p.console.approve(a, k, ver, parseBody(withReason, body).reason);
+    else if (action === 'reject') await this.p.console.reject(a, k, ver, parseBody(withReason, body).reason);
     else if (action === 'pull') {
-      const b = parse(withCode, body);
+      const b = parseBody(withCode, body);
       await this.p.console.pull(a, k, ver, b.reason, b.code);
     } else throw new DomainError('NOT_FOUND', 'Approve, reject or pull');
   }
@@ -199,8 +203,8 @@ export class ModulesController {
   @Post(':key/feature')
   @HttpCode(204)
   async feature(@Req() req: FastifyRequest, @Param('key') key: string, @Body() body: unknown): Promise<void> {
-    const b = parse(z.object({ featured: z.boolean(), reason }), body);
-    await this.p.console.feature(await staffOf(this.p, req), parse(moduleKey, key), b.featured, b.reason);
+    const b = parseBody(z.object({ featured: z.boolean(), reason }), body);
+    await this.p.console.feature(await staffOf(this.p, req), parseBody(moduleKey, key), b.featured, b.reason);
   }
 }
 
@@ -216,26 +220,31 @@ export class PublishersController {
 
   @Get(':id')
   async one(@Req() req: FastifyRequest, @Param('id') id: string): Promise<unknown> {
-    return this.p.console.publisher(await staffOf(this.p, req), parse(uuid, id));
+    return this.p.console.publisher(await staffOf(this.p, req), parseBody(uuid, id));
   }
 
   @Post()
   @HttpCode(201)
   async invite(@Req() req: FastifyRequest, @Body() body: unknown): Promise<unknown> {
-    const b = parse(z.object({ name: z.string().max(200), ownerEmail: z.string().max(320), reason }), body);
+    const b = parseBody(z.object({ name: z.string().max(200), ownerEmail: z.string().max(320), reason }), body);
     return { publisher: await this.p.console.invitePublisher(await staffOf(this.p, req), b) };
   }
 
   @Post(':id/:action')
   @HttpCode(200)
-  async change(@Req() req: FastifyRequest, @Param('id') id: string, @Param('action') action: string, @Body() body: unknown): Promise<unknown> {
+  async change(
+    @Req() req: FastifyRequest,
+    @Param('id') id: string,
+    @Param('action') action: string,
+    @Body() body: unknown,
+  ): Promise<unknown> {
     const a = await staffOf(this.p, req);
-    const pid = parse(uuid, id);
-    if (action === 'endorse') return { publisher: await this.p.console.endorse(a, pid, parse(withReason, body).reason) };
-    if (action === 'unverify') return { publisher: await this.p.console.unverify(a, pid, parse(withReason, body).reason) };
-    if (action === 'restore') return { publisher: await this.p.console.restorePublisher(a, pid, parse(withReason, body).reason) };
+    const pid = parseBody(uuid, id);
+    if (action === 'endorse') return { publisher: await this.p.console.endorse(a, pid, parseBody(withReason, body).reason) };
+    if (action === 'unverify') return { publisher: await this.p.console.unverify(a, pid, parseBody(withReason, body).reason) };
+    if (action === 'restore') return { publisher: await this.p.console.restorePublisher(a, pid, parseBody(withReason, body).reason) };
     if (action === 'suspend') {
-      const b = parse(withCode, body);
+      const b = parseBody(withCode, body);
       return { publisher: await this.p.console.suspendPublisher(a, pid, b.reason, b.code) };
     }
     throw new DomainError('NOT_FOUND', 'Endorse, unverify, suspend or restore');
@@ -244,8 +253,14 @@ export class PublishersController {
   @Post(':id/keys/:keyId/revoke')
   @HttpCode(204)
   async revoke(@Req() req: FastifyRequest, @Param('id') id: string, @Param('keyId') keyId: string, @Body() body: unknown): Promise<void> {
-    const b = parse(withCode, body);
-    await this.p.console.revokeKey(await staffOf(this.p, req), parse(uuid, id), parse(z.string().regex(/^[0-9a-f]{16}$/), keyId), b.reason, b.code);
+    const b = parseBody(withCode, body);
+    await this.p.console.revokeKey(
+      await staffOf(this.p, req),
+      parseBody(uuid, id),
+      parseBody(z.string().regex(/^[0-9a-f]{16}$/), keyId),
+      b.reason,
+      b.code,
+    );
   }
 }
 
@@ -265,7 +280,7 @@ export class StaffController {
   private async confirmed(req: FastifyRequest, body: unknown): Promise<{ actor: StaffActor; reason: string }> {
     const actor = await staffOf(this.p, req);
     requireCapability(actor.staff.roles, 'staff.manage');
-    const b = parse(z.object({ reason, code }).loose(), body);
+    const b = parseBody(z.object({ reason, code }).loose(), body);
     await this.p.staff.confirmCode(actor.staff.id, b.code);
     return { actor, reason: b.reason };
   }
@@ -279,7 +294,10 @@ export class StaffController {
   @HttpCode(201)
   async invite(@Req() req: FastifyRequest, @Body() body: unknown): Promise<unknown> {
     const { actor, reason: why } = await this.confirmed(req, body);
-    const b = parse(z.object({ email: z.string().max(320), name: z.string().max(120), roles: z.array(z.string()).max(4) }).loose(), body);
+    const b = parseBody(
+      z.object({ email: z.string().max(320), name: z.string().max(120), roles: z.array(z.string()).max(4) }).loose(),
+      body,
+    );
     const r = await this.p.staff.invite(actor, { email: b.email, name: b.name, roles: b.roles, reason: why });
     return { staff: r.staff, inviteLink: this.link(r.inviteToken) };
   }
@@ -288,22 +306,22 @@ export class StaffController {
   @HttpCode(200)
   async roles(@Req() req: FastifyRequest, @Param('id') id: string, @Body() body: unknown): Promise<unknown> {
     const { actor, reason: why } = await this.confirmed(req, body);
-    const b = parse(z.object({ roles: z.array(z.string()).max(4) }).loose(), body);
-    return { staff: await this.p.staff.setRoles(actor, parse(uuid, id), b.roles, why) };
+    const b = parseBody(z.object({ roles: z.array(z.string()).max(4) }).loose(), body);
+    return { staff: await this.p.staff.setRoles(actor, parseBody(uuid, id), b.roles, why) };
   }
 
   @Post(':id/suspend')
   @HttpCode(200)
   async suspend(@Req() req: FastifyRequest, @Param('id') id: string, @Body() body: unknown): Promise<unknown> {
     const { actor, reason: why } = await this.confirmed(req, body);
-    return { staff: await this.p.staff.suspend(actor, parse(uuid, id), why) };
+    return { staff: await this.p.staff.suspend(actor, parseBody(uuid, id), why) };
   }
 
   @Post(':id/restore')
   @HttpCode(200)
   async restore(@Req() req: FastifyRequest, @Param('id') id: string, @Body() body: unknown): Promise<unknown> {
     const { actor, reason: why } = await this.confirmed(req, body);
-    const r = await this.p.staff.restore(actor, parse(uuid, id), why);
+    const r = await this.p.staff.restore(actor, parseBody(uuid, id), why);
     return { staff: r.staff, inviteLink: this.link(r.inviteToken) };
   }
 
@@ -311,7 +329,7 @@ export class StaffController {
   @HttpCode(200)
   async reset(@Req() req: FastifyRequest, @Param('id') id: string, @Body() body: unknown): Promise<unknown> {
     const { actor, reason: why } = await this.confirmed(req, body);
-    const r = await this.p.staff.resetTwoFactor(actor, parse(uuid, id), why);
+    const r = await this.p.staff.resetTwoFactor(actor, parseBody(uuid, id), why);
     return { staff: r.staff, inviteLink: this.link(r.inviteToken) };
   }
 }
@@ -324,14 +342,13 @@ const logFilter = z.object({
   before: z.coerce.number().int().min(1).optional(),
 });
 
-/** The staff action log. */
 @Controller('v1/log')
 export class LogController {
   constructor(@Inject(PLATFORM) private readonly p: Platform) {}
 
   @Get()
   async list(@Req() req: FastifyRequest, @Query() q: unknown): Promise<unknown> {
-    const f = parse(logFilter, q);
+    const f = parseBody(logFilter, q);
     return {
       entries: await this.p.console.log(await staffOf(this.p, req), {
         ...(f.staff ? { staffId: f.staff } : {}),
@@ -346,7 +363,7 @@ export class LogController {
 
   @Get('export')
   async csv(@Req() req: FastifyRequest, @Res({ passthrough: true }) reply: FastifyReply, @Query() q: unknown): Promise<string> {
-    const f = parse(logFilter, q);
+    const f = parseBody(logFilter, q);
     const text = await this.p.console.logCsv(await staffOf(this.p, req), {
       ...(f.staff ? { staffId: f.staff } : {}),
       ...(f.workspace ? { tenantId: f.workspace } : {}),
