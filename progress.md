@@ -1,6 +1,6 @@
 # Progress
 
-Last updated: 2026-12-25. Branch: `build/sandboxes` (on `build/rate-limits`).
+Last updated: 2026-12-25. Branch: `build/revaluation` (on `build/sandboxes`).
 Status of every package, with notes: [work-packages.json](work-packages.json).
 
 ## Latest session (2026-12-25): identity security (WP-04)
@@ -60,6 +60,19 @@ WP-06 finished, ADR 0029, spec [docs/specs/sandboxes.md](docs/specs/sandboxes.md
   their references, and the owner's permissions read before they had settled.
 
 Needs human approval: sandbox and isolation (ADR 0029), migration `0005_sandboxes`.
+
+Accounting 0.7.0, revaluation (WP-33, spec section D2, branch `build/revaluation`):
+
+- Revaluation records and the Revalue workflow: open foreign invoices and bills as of the date
+  (paid-by-then from allocations, `paidOn` for documents settled later), accounts held in another
+  currency (new `currency` on accounts; their lines must be in it, except revaluations). Revaluation
+  lines compute the rate on the day, the worth and the adjustment in their own model, with examples.
+  One entry with the unrealised result (new role and account 4930), its mirror the next day.
+- Tests: 3 server tests (accounts held in dollars; invoices, bills and the dollar account revalued
+  and reversed with exact amounts, including a payment after the date; nothing to revalue), and the
+  line model's examples. All 39 accounting tests and all gates pass.
+
+Needs human approval: money (revaluation postings, accounts held in a currency).
 
 ## Latest session (2026-12-24, night, later): settings, currencies and report colours
 

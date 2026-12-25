@@ -120,7 +120,10 @@ beforeAll(async () => {
   await run('workspace.update', { locale: { baseCurrency: 'KES' } });
   await run('metadata.apply', {
     expectedVersion: 0,
-    changeSet: { title: 'Install Accounting', source: 'user', ops: [{ op: 'installModule', module: 'accounting', version: '0.6.0' }] },
+    changeSet: { title: 'Install Accounting', source: 'user', ops: [{ op: 'installModule', module: 'accounting', version: '0.7.0' }] },
+  }).catch((e: unknown) => {
+    const issues = (e as { details?: { report?: { issues?: { severity: string }[] } } }).details?.report?.issues ?? [];
+    throw new Error(JSON.stringify(issues.filter((x) => x.severity === 'error')), { cause: e });
   });
   for (const [email, role] of [
     ['member@books.test', 'member'],
@@ -146,7 +149,7 @@ describe('accounting', () => {
     expect(first.error).toBeUndefined();
     expect(first.status).toBe('completed');
     const chart = await list('account');
-    expect(chart.length).toBe(43);
+    expect(chart.length).toBe(44);
     accounts = new Map(chart.map((r) => [String(r.values['code']), r]));
     expect(accounts.get('1100')?.values).toMatchObject({ type: 'asset', group: 'receivable', role: 'receivable', normalBalance: 'debit' });
     expect(accounts.get('4000')?.values).toMatchObject({ type: 'income', normalBalance: 'credit' });
@@ -157,7 +160,7 @@ describe('accounting', () => {
     general = found;
     // A second run changes nothing.
     expect((await startAndFinish(`workflow:${NS}.setup`)).status).toBe('completed');
-    expect((await list('account')).length).toBe(43);
+    expect((await list('account')).length).toBe(44);
   });
 
   it('refuses an account whose group belongs to another type', async () => {
@@ -1101,6 +1104,112 @@ describe('accounting', () => {
       expect((await failure(create('line', { entry: early.id, account: account('6900'), debitAmount: usd('10') }))).message).toContain(
         'no exchange rate',
       );
+    });
+
+    describe('revaluation of open foreign balances', () => {
+      const eur = (amount: string) => ({ amount, currency: 'EUR' });
+      let dollars: Rec;
+      let invoice2: Rec;
+      let bill2: Rec;
+
+      it('keeps an account held in dollars in dollars', async () => {
+        await run('workspace.update', { locale: { currencies: ['USD', 'EUR'] } });
+        await run('rates.set', { from: 'EUR', to: 'KES', day: '2026-11-30', rate: '140' });
+        await run('rates.set', { from: 'EUR', to: 'KES', day: '2026-12-28', rate: '145' });
+        dollars = await create('account', {
+          code: '1030',
+          name: 'Dollar account',
+          type: 'asset',
+          group: 'bankAndCash',
+          role: 'bank',
+          currency: 'USD',
+        });
+        accounts.set('1030', dollars);
+        const e = await create('entry', { journal: general.id, date: '2026-12-10', memo: 'Dollars deposited' });
+        expect((await failure(create('line', { entry: e.id, account: dollars.id, debitAmount: kes('12950') }))).message).toContain(
+          'held in another currency',
+        );
+        await create('line', { entry: e.id, account: dollars.id, debitAmount: usd('100'), rate: '129.5' });
+        await create('line', { entry: e.id, account: account('3900'), creditAmount: kes('12950') });
+        await post(await get('entry', e.id));
+      });
+
+      it('values open invoices, bills and dollar accounts again on the day, and reverses it the next day', async () => {
+        invoice2 = await create('invoice', { customer: client.id, date: '2026-12-05' });
+        await create('invoiceLine', {
+          invoice: invoice2.id,
+          description: 'Design',
+          account: account('4100'),
+          quantity: '1',
+          unitPrice: usd('200'),
+        });
+        expect((await startAndFinish(`workflow:${NS}.invoice.open`, invoice2.id)).error).toBeUndefined();
+        const supplierEu = await create('contact', { name: 'Berlin Parts GmbH', isCustomer: false, isSupplier: true });
+        bill2 = await create('bill', { supplier: supplierEu.id, date: '2026-12-02' });
+        await create('billLine', { bill: bill2.id, description: 'Parts', account: account('5000'), quantity: '1', unitPrice: eur('50') });
+        expect((await startAndFinish(`workflow:${NS}.bill.open`, bill2.id)).error).toBeUndefined();
+        expect((await get('bill', bill2.id)).values).toMatchObject({ totalRate: '140', totalBase: kes('7000') });
+        // Paid in part after the revaluation date: still fully open on the day.
+        const later = await create('payment', {
+          direction: 'received',
+          contact: client.id,
+          date: '2027-01-05',
+          amount: usd('50'),
+          account: account('1010'),
+        });
+        await create('allocation', { payment: later.id, invoice: invoice2.id, amount: usd('50') });
+
+        const rv = await create('revaluation', { name: 'December 2026', date: '2026-12-31' });
+        const done = await startAndFinish(`workflow:${NS}.revaluation.run`, rv.id);
+        expect(done.error).toBeUndefined();
+        const after = await get('revaluation', rv.id);
+        expect(after.values['status']).toBe('posted');
+        const rows = await list('revaluationLine', [{ field: 'revaluation', op: 'eq', value: rv.id }]);
+        const byText = Object.fromEntries(
+          rows.map((r) => [
+            String(r.values['description']),
+            [
+              (r.values['open'] as { amount: string }).amount,
+              (r.values['carrying'] as { amount: string }).amount,
+              r.values['closingRate'],
+              (r.values['adjustment'] as { amount: string }).amount,
+            ],
+          ]),
+        );
+        // The first invoice was paid on the 20th, before the day: nothing open, nothing to value.
+        expect(byText).toEqual({
+          [`Invoice ${String((await get('invoice', invoice2.id)).values['number'])}`]: ['200', '25900', '131', '300'],
+          [`Bill ${String((await get('bill', bill2.id)).values['number'])}`]: ['50', '7000', '145', '-250'],
+          'Balance held in another currency': ['100', '12950', '131', '150'],
+        });
+        const entry = await get('entry', String(after.values['entry']));
+        expect(entry.values).toMatchObject({ date: '2026-12-31', status: 'reversed', totalDebit: kes('450'), totalCredit: kes('450') });
+        expect(await lines(entry.id)).toEqual({
+          '1100': ['300', null, '1'],
+          '2000': [null, '250', '1'],
+          '1030': ['150', null, '1'],
+          '4930': [null, '200', '1'],
+        });
+        const mirror = await get('entry', String(after.values['reversalEntry']));
+        expect(mirror.values).toMatchObject({ date: '2027-01-01', status: 'posted', reversalOf: entry.id, totalDebit: kes('450') });
+        expect(await lines(mirror.id)).toEqual({
+          '1100': [null, '300', '1'],
+          '2000': ['250', null, '1'],
+          '1030': [null, '150', '1'],
+          '4930': ['200', null, '1'],
+        });
+        // Posted means fixed, and it runs once.
+        expect((await startAndFinish(`workflow:${NS}.revaluation.run`, rv.id)).status).toBe('failed');
+      });
+
+      it('says when there is nothing to revalue', async () => {
+        // On the 1st only the first invoice was open, and the rate was still the one it was posted at.
+        const rv = await create('revaluation', { name: 'Early', date: '2026-12-01' });
+        const r = await startAndFinish(`workflow:${NS}.revaluation.run`, rv.id);
+        expect(r.status).toBe('failed');
+        expect(JSON.stringify(r.error)).toContain('Nothing to revalue');
+        expect((await get('revaluation', rv.id)).values['status']).toBe('draft');
+      });
     });
   });
 

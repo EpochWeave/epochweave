@@ -16,6 +16,7 @@ import {
 } from './build';
 import { bank } from './bank';
 import { close } from './close';
+import { revaluation } from './revaluation';
 import { balanceSheetExtras, overview, profitAndLossExtras } from './reports';
 import { receivables, starterTaxCodes } from './receivables';
 
@@ -111,6 +112,7 @@ const PROFIT_AND_LOSS: [string, string, string, string, string][] = [
   ['4900', 'Other income', 'income', 'otherIncome', ''],
   ['4910', 'Interest income', 'income', 'otherIncome', ''],
   ['4920', 'Exchange gains', 'income', 'otherIncome', 'exchangeGain'],
+  ['4930', 'Unrealised exchange gains and losses', 'income', 'otherIncome', 'unrealisedExchange'],
   ['5000', 'Cost of goods sold', 'expense', 'costOfSales', ''],
   ['6000', 'Salaries and wages', 'expense', 'operatingExpense', ''],
   ['6100', 'Rent', 'expense', 'operatingExpense', ''],
@@ -163,6 +165,7 @@ const accounts: Entry[] = [
       ['rounding', 'Rounding'],
       ['exchangeGain', 'Exchange gains'],
       ['exchangeLoss', 'Exchange losses'],
+      ['unrealisedExchange', 'Unrealised exchange gains and losses'],
     ),
   ),
   field('account', 'parent', 'relation', 'Parent account', { target: `${NS}.account` }),
@@ -477,7 +480,8 @@ const entries: Entry[] = [
       { id: 'creditAmount', kind: 'input', name: 'creditAmount', type: 'money' },
       { id: 'rate', kind: 'input', name: 'rate', type: 'number' },
       { id: 'marketRate', kind: 'input', name: 'marketRate', type: 'number' },
-      { id: 'account', kind: 'input', name: 'account', type: { record: { postable: 'bool', archived: 'bool' } } },
+      { id: 'account', kind: 'input', name: 'account', type: { record: { postable: 'bool', archived: 'bool', currency: 'text' } } },
+      { id: 'entry', kind: 'input', name: 'entry', type: { record: { revaluation: 'text' } } },
       baseCurrency(),
       {
         id: 'appliedRate',
@@ -521,6 +525,15 @@ const entries: Entry[] = [
         message: 'There is no exchange rate for this currency on the entry date: type one on the line, or add it in Settings > Currencies',
       },
       {
+        id: 'heldIn',
+        kind: 'check',
+        name: 'heldIn',
+        // A revaluation (and its reversal) adjusts only the company-currency value of such an account.
+        formula:
+          'ISBLANK(amount) OR ISBLANK(account) OR ISBLANK(account.currency) OR account.currency = "" OR CURRENCY(amount) = account.currency OR (NOT ISBLANK(entry) AND NOT ISBLANK(entry.revaluation))',
+        message: 'This account is held in another currency: enter the amount in that currency',
+      },
+      {
         id: 'openAccount',
         kind: 'check',
         name: 'openAccount',
@@ -538,6 +551,7 @@ const entries: Entry[] = [
           rate: null,
           marketRate: null,
           account: null,
+          entry: null,
           baseCurrency: 'KES',
         },
         expect: { debit: { amount: '1500', currency: 'KES' }, credit: null, appliedRate: '1' },
@@ -553,6 +567,7 @@ const entries: Entry[] = [
           rate: '129.5',
           marketRate: '130',
           account: null,
+          entry: null,
           baseCurrency: 'KES',
         },
         expect: { debit: null, credit: { amount: '1295.00', currency: 'KES' }, appliedRate: '129.5' },
@@ -568,6 +583,7 @@ const entries: Entry[] = [
           rate: null,
           marketRate: '129.5',
           account: null,
+          entry: null,
           baseCurrency: 'KES',
         },
         expect: { debit: { amount: '1298.89', currency: 'KES' }, credit: null, appliedRate: '129.5' },
@@ -583,6 +599,7 @@ const entries: Entry[] = [
           rate: null,
           marketRate: null,
           account: null,
+          entry: null,
           baseCurrency: 'KES',
         },
         error: 'no exchange rate',
@@ -598,6 +615,7 @@ const entries: Entry[] = [
           rate: null,
           marketRate: null,
           account: null,
+          entry: null,
           baseCurrency: 'KES',
         },
         error: 'not both',
@@ -1051,10 +1069,10 @@ export default defineModule({
   manifest: {
     key: 'accounting',
     name: 'Accounting',
-    version: '0.6.0',
+    version: '0.7.0',
     tier: 'official',
     description:
-      'Double-entry bookkeeping: chart of accounts, journals, posted entries that never change, fiscal periods, statements, invoices, bills, payments, aging, bank reconciliation and year-end close.',
+      'Double-entry bookkeeping: chart of accounts, journals, posted entries that never change, fiscal periods, statements, invoices, bills, payments, aging, bank reconciliation, revaluation of foreign balances and year-end close.',
     summary: 'Books, invoices, bills and bank',
     icon: 'ledger',
     accent: '#0f766e',
@@ -1072,6 +1090,7 @@ export default defineModule({
     ...receivables,
     ...bank,
     ...close,
+    ...revaluation,
     overview,
   ],
 });

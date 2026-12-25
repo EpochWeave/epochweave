@@ -180,6 +180,8 @@ function document(d: DocSpec): Entry[] {
     field(d.key, 'total', 'money', 'Total', { convert: { date: 'date' } }),
     field(d.key, 'paid', 'money', 'Paid'),
     field(d.key, 'balance', 'money', 'Balance'),
+    // The day the last payment settled it, so a revaluation can tell what was open on an earlier day.
+    field(d.key, 'paidOn', 'date', 'Paid on', { editableWhenLocked: true }),
     field(d.key, 'lineCount', 'integer', 'Lines'),
     field(
       d.key,
@@ -1119,7 +1121,16 @@ function settleStep(doc: 'invoice' | 'bill', open: string): Props {
             id: `${doc}Each`,
             type: 'iterator',
             over: f(`${doc}Done`),
-            steps: [{ id: `${doc}Paid`, type: 'recordTransition', object: `${NS}.${doc}`, record: f('item.id'), event: 'settle' }],
+            steps: [
+              {
+                id: `${doc}PaidOn`,
+                type: 'recordUpdate',
+                object: `${NS}.${doc}`,
+                record: f('item.id'),
+                values: { paidOn: f('record.date') },
+              },
+              { id: `${doc}Paid`, type: 'recordTransition', object: `${NS}.${doc}`, record: f('item.id'), event: 'settle' },
+            ],
           },
         ],
       },
