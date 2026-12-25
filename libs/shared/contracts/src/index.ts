@@ -7,3 +7,4 @@ export * from './domain/module';
 export * from './domain/workflow-typing';
 export * from './domain/scenario';
 export * from './domain/settings';
+export * from './domain/csv';

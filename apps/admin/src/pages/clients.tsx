@@ -14,6 +14,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Copy, Download, Eye, LifeBuoy, Lock, Pause, Play, StickyNote } from 'lucide-react';
 import { useDeferredValue, useMemo, useRef, useState, type ReactElement, type RefObject } from 'react';
 import { Link, useParams } from 'react-router';
+import { csvLine } from '@ew/shared/contracts';
 import type { Client, Grant, LogEntry, Note, Run, Setup } from '../api';
 import {
   Activity,
@@ -104,13 +105,12 @@ export function Clients(): ReactElement {
     .filter((c) => mod === undefined || c.modules.some((m) => m.key === mod))
     .sort((a, b) => (sort === 'name' ? a.name.localeCompare(b.name) : b.createdAt.localeCompare(a.createdAt)));
   const csv = () => {
-    const cell = (v: string | number | null) => `"${(v === null ? '' : String(v)).replace(/"/g, '""')}"`;
     download(
       'clients.csv',
       [
         'workspace,owner,email,members,modules,failed_runs_7d,since,status',
         ...rows.map((c) =>
-          [
+          csvLine([
             c.name,
             c.ownerName,
             c.ownerEmail,
@@ -119,9 +119,7 @@ export function Clients(): ReactElement {
             c.failedRuns7d,
             c.createdAt.slice(0, 10),
             clientStatus(c).label,
-          ]
-            .map(cell)
-            .join(','),
+          ]),
         ),
       ].join('\n'),
     );
