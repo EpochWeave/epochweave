@@ -14,3 +14,7 @@ test-results/
 !.env.example
 *.log
 .taste-skill/
+
+# Module packages and signing keys (ew-module)
+*.ewpkg
+.keys/
