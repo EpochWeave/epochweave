@@ -51,7 +51,6 @@ the ones that restate the code, one PR. Decisions in ADR 0032.
 - Tests: HTTP helpers 4, cookie sessions and headers 2, GraphQL limits 4, production config 9, sign-in
   pause 1, append-only history 1, database limits 1, CSV 2.
 
-
 Needs human approval: cookie sessions and their CSRF defence, the sign-in pause, the append-only
 history trigger, database time limits, production refusals.
 
