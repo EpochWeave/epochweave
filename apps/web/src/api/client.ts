@@ -55,6 +55,37 @@ export interface SessionRow {
   readonly current: boolean;
 }
 
+export interface PublisherInfo {
+  readonly id: string;
+  readonly name: string;
+  readonly verified: boolean;
+  readonly keys: { keyId: string; addedAt: string; revoked: boolean }[];
+  readonly members: { id: string; email: string; name: string }[];
+}
+
+export interface ModulePermissionsInfo {
+  readonly objects: string[];
+  readonly changes: string[];
+  readonly extensions: { id: string; point: string; object?: string; reads: string[] }[];
+  readonly requires: string[];
+  readonly listens: string[];
+  readonly publishes: string[];
+}
+
+export interface RegistryVersion {
+  readonly key: string;
+  readonly version: string;
+  readonly name: string;
+  readonly publisher: string;
+  readonly status: 'waiting' | 'approved' | 'rejected' | 'pulled';
+  readonly digest: string;
+  readonly uploadedAt: string;
+  readonly reviewedAt: string | null;
+  readonly reason: string | null;
+  readonly report: { ok: boolean; issues: { severity: string; message: string }[] };
+  readonly permissions: ModulePermissionsInfo;
+}
+
 export type Fetch = (input: string, init: RequestInit) => Promise<Response>;
 
 export class ApiClient {
@@ -161,6 +192,42 @@ export class ApiClient {
 
   ssoComplete(provider: string, code: string, state: string): Promise<SessionInfo & { created: boolean; returnTo?: string }> {
     return this.request('POST', `/v1/auth/oidc/${encodeURIComponent(provider)}/callback`, { code, state });
+  }
+
+  registryMe(): Promise<{ reviewer: boolean; publishers: PublisherInfo[] }> {
+    return this.request('GET', '/v1/registry/me');
+  }
+
+  async myVersions(): Promise<RegistryVersion[]> {
+    return (await this.request<{ versions: RegistryVersion[] }>('GET', '/v1/registry/versions/mine')).versions;
+  }
+
+  async reviewQueue(status: RegistryVersion['status'] = 'waiting'): Promise<RegistryVersion[]> {
+    return (await this.request<{ versions: RegistryVersion[] }>('GET', `/v1/registry/review?status=${status}`)).versions;
+  }
+
+  review(key: string, version: string, action: 'approve' | 'reject' | 'pull', reason?: string): Promise<void> {
+    return this.request(
+      'POST',
+      `/v1/registry/review/${encodeURIComponent(key)}/${encodeURIComponent(version)}/${action}`,
+      reason !== undefined ? { reason } : {},
+    );
+  }
+
+  createPublisher(name: string, ownerEmail: string, verified: boolean): Promise<PublisherInfo> {
+    return this.request('POST', '/v1/registry/publishers', { name, ownerEmail, verified });
+  }
+
+  addPublisherKey(publisherId: string, publicKey: string): Promise<{ keyId: string }> {
+    return this.request('POST', `/v1/registry/publishers/${encodeURIComponent(publisherId)}/keys`, { publicKey });
+  }
+
+  revokePublisherKey(publisherId: string, keyId: string): Promise<void> {
+    return this.request('POST', `/v1/registry/publishers/${encodeURIComponent(publisherId)}/keys/${encodeURIComponent(keyId)}/revoke`);
+  }
+
+  createPublishingToken(publisherId: string, name: string): Promise<{ token: string }> {
+    return this.request('POST', `/v1/registry/publishers/${encodeURIComponent(publisherId)}/tokens`, { name });
   }
 
   createWorkspace(name: string): Promise<Membership> {

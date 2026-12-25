@@ -137,7 +137,20 @@ export class FakeApi {
     }),
   };
 
+  /** Registry routes under /v1/registry: answers by path (query left off); calls recorded as `registry:<path>`. */
+  registry: Record<string, (input: Record<string, unknown>) => unknown> = {};
+
   readonly fetch = async (url: string, init: RequestInit): Promise<Response> => {
+    const g = /\/v1\/registry\/([^?]+)/.exec(url);
+    if (g) {
+      const path = g[1] ?? '';
+      const input = (typeof init.body === 'string' ? JSON.parse(init.body) : {}) as Record<string, unknown>;
+      this.calls.push({ name: `registry:${path}`, input });
+      await Promise.resolve();
+      const route = this.registry[path];
+      if (!route) return new Response(JSON.stringify({ code: 'NOT_FOUND', message: 'No route' }), { status: 404 });
+      return json(200, route(input));
+    }
     const a = /\/v1\/auth\/(.+)$/.exec(url);
     if (a) {
       const path = a[1] ?? '';

@@ -873,4 +873,80 @@ describe('web app', () => {
       expect(screen.queryByRole('link', { name: /Sandboxes/ })).toBeNull();
     });
   });
+
+  describe('publishing', () => {
+    const version = (status: string) => ({
+      key: 'acme-notes',
+      version: '1.0.0',
+      name: 'Acme Notes',
+      publisher: 'Acme Tools',
+      status,
+      digest: `sha256:${'a'.repeat(64)}`,
+      uploadedAt: '2026-12-24T10:00:00Z',
+      reviewedAt: null,
+      reason: null,
+      report: { ok: true, issues: [] },
+      permissions: { objects: ['acmenotes.note'], changes: [], extensions: [], requires: [], listens: [], publishes: [] },
+    });
+
+    it('a reviewer sees what a waiting version may do, and approves it', async () => {
+      api.registry['me'] = () => ({ reviewer: true, publishers: [] });
+      api.registry['review'] = () => ({ versions: [version('waiting')] });
+      api.registry['review/acme-notes/1.0.0/approve'] = () => ({});
+      open(`/w/${WS}/publishing`);
+      expect(await screen.findByText('Acme Notes')).toBeTruthy();
+      fireEvent.click(screen.getByRole('button', { name: 'Details' }));
+      expect(screen.getByRole('list', { name: 'What it may do' }).textContent).toBe('Adds acmenotes.note');
+      fireEvent.click(screen.getByRole('button', { name: 'Approve' }));
+      await waitFor(() => {
+        expect(api.calls.some((c) => c.name === 'registry:review/acme-notes/1.0.0/approve')).toBe(true);
+      });
+    });
+
+    it('a reviewer pulls an approved version only with a reason', async () => {
+      api.registry['me'] = () => ({ reviewer: true, publishers: [] });
+      api.registry['review'] = () => ({ versions: [version('approved')] });
+      api.registry['review/acme-notes/1.0.0/pull'] = () => ({});
+      open(`/w/${WS}/publishing`);
+      fireEvent.click(await screen.findByRole('button', { name: 'Approved' }));
+      fireEvent.click(await screen.findByRole('button', { name: 'Pull' }));
+      const dialog = await screen.findByRole('dialog');
+      const confirm = within(dialog).getByRole('button', { name: 'Pull version' });
+      expect(confirm.hasAttribute('disabled')).toBe(true);
+      fireEvent.change(within(dialog).getByLabelText('Reason'), { target: { value: 'Loses notes' } });
+      fireEvent.click(confirm);
+      await waitFor(() => {
+        expect(api.calls.find((c) => c.name === 'registry:review/acme-notes/1.0.0/pull')?.input).toEqual({ reason: 'Loses notes' });
+      });
+    });
+
+    it('a publisher adds a public key and gets a token shown once', async () => {
+      api.registry['me'] = () => ({
+        reviewer: false,
+        publishers: [{ id: 'p1', name: 'Acme Tools', verified: false, keys: [], members: [] }],
+      });
+      api.registry['versions/mine'] = () => ({ versions: [{ ...version('rejected'), reason: 'Fix the summary' }] });
+      api.registry['publishers/p1/keys'] = () => ({ keyId: '0123456789abcdef' });
+      api.registry['publishers/p1/tokens'] = () => ({ token: 'ewp_secret_token_value' });
+      open(`/w/${WS}/publishing`);
+      expect(await screen.findByText('Reason: Fix the summary')).toBeTruthy();
+      fireEvent.mouseDown(screen.getByRole('tab', { name: 'Keys and tokens' }));
+      fireEvent.click(screen.getByRole('tab', { name: 'Keys and tokens' }));
+      fireEvent.change(await screen.findByLabelText('Add a public key'), {
+        target: { value: '-----BEGIN PUBLIC KEY-----\nMCow\n-----END PUBLIC KEY-----' },
+      });
+      fireEvent.click(screen.getByRole('button', { name: 'Add key' }));
+      await waitFor(() => {
+        expect(api.calls.some((c) => c.name === 'registry:publishers/p1/keys')).toBe(true);
+      });
+      fireEvent.click(screen.getByRole('button', { name: 'New publishing token' }));
+      expect(await screen.findByText('ewp_secret_token_value')).toBeTruthy();
+    });
+
+    it('people who neither publish nor review are told it is by invitation', async () => {
+      api.registry['me'] = () => ({ reviewer: false, publishers: [] });
+      open(`/w/${WS}/publishing`);
+      expect(await screen.findByText("You don't publish modules yet")).toBeTruthy();
+    });
+  });
 });
