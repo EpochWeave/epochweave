@@ -8,4 +8,4 @@ export type { Mailer, AccountMail } from './mailer';
 export { ModuleRegistry } from './registry/registry';
 export type { Listing, PublisherInfo, VersionInfo, VersionStatus, VersionDiff } from './registry/registry';
 export { OperatorConsole } from './console/console';
-export type { ClientSummary, ClientNote, WorkspaceSetup } from './console/console';
+export type { ClientSummary, ClientNote, WorkspaceSetup, NamedLogEntry } from './console/console';

@@ -48,7 +48,7 @@ async function call(
     });
   const set = res.headers['set-cookie'];
   const cookie = typeof set === 'string' ? set : Array.isArray(set) ? set[0] : undefined;
-  let json: Record<string, unknown> = {};
+  let json: Record<string, unknown>;
   try {
     json = res.body === '' ? {} : (JSON.parse(res.body) as Record<string, unknown>);
   } catch {
@@ -168,6 +168,7 @@ describe('the console API', () => {
     await call('POST', `/v1/clients/${shop.tenantId}/restore`, { cookie: owner, body: { reason: 'Done testing' } });
     const log = await call('GET', `/v1/log?workspace=${shop.tenantId}`, { cookie: owner });
     expect((log.json['entries'] as { action: string }[]).map((e) => e.action)).toEqual(['client.restore', 'client.suspend']);
+    expect((log.json['entries'] as { targetName: string }[])[0]?.targetName).toBe('Shop');
     const csv = await call('GET', '/v1/log/export', { cookie: owner });
     expect(String(csv.json['text'])).toMatch(/^seq,at,staff,action/);
     expect((await call('GET', '/v1/log/verify', { cookie: owner })).json).toMatchObject({ ok: true });

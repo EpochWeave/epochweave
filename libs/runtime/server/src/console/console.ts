@@ -54,7 +54,11 @@ export interface ClientNote {
 
 export interface WorkspaceSetup {
   readonly metadataVersion: number;
-  readonly objects: readonly { readonly key: string; readonly label: string; readonly fields: readonly { readonly key: string; readonly type: string }[] }[];
+  readonly objects: readonly {
+    readonly key: string;
+    readonly label: string;
+    readonly fields: readonly { readonly key: string; readonly type: string }[];
+  }[];
   /** How many components of each type the workspace has, and which layer defined them. */
   readonly components: readonly { readonly type: string; readonly count: number }[];
   readonly workflows: readonly { readonly id: string; readonly name: string }[];
@@ -112,11 +116,17 @@ export interface ConsoleDeps {
   /** The workspace's resolved components (the platform's cached view). */
   readonly components: (tenantId: string) => Promise<{
     readonly version: number;
-    readonly components: ReadonlyMap<string, { readonly id: string; readonly type: string; readonly props: Readonly<Record<string, unknown>>; readonly definedBy: string }>;
+    readonly components: ReadonlyMap<
+      string,
+      { readonly id: string; readonly type: string; readonly props: Readonly<Record<string, unknown>>; readonly definedBy: string }
+    >;
   }>;
   /** Called after a workspace is suspended or restored, so this process stops or resumes it at once. */
   readonly suspensionChanged: (tenantId: string) => void;
 }
+
+/** A log entry with its target's name, for people to read. */
+export type NamedLogEntry = LogEntry & { readonly targetName: string | null };
 
 /**
  * The operator console's services (ADR 0031). Every method takes the acting staff member and
@@ -127,6 +137,22 @@ export class OperatorConsole {
 
   private now(): Date {
     return this.deps.clock.now();
+  }
+
+  /** Names of the workspaces, staff and publishers the entries are about. */
+  private async named(entries: readonly LogEntry[]): Promise<NamedLogEntry[]> {
+    const ids = (type: string) => [...new Set(entries.filter((e) => e.targetType === type && isUuid(e.targetId)).map((e) => e.targetId))];
+    const lookup = async (sql: string, list: string[]) =>
+      list.length === 0
+        ? new Map<string, string>()
+        : new Map((await this.deps.db.owner.query<{ id: string; name: string }>(sql, [list])).rows.map((r) => [r.id, r.name]));
+    const [ws, staff, pubs] = await Promise.all([
+      lookup('SELECT id::text, name FROM ew.tenants WHERE id = ANY($1::uuid[])', ids('workspace')),
+      lookup('SELECT id::text, name FROM ew.staff WHERE id = ANY($1::uuid[])', ids('staff')),
+      lookup('SELECT id::text, name FROM ew.registry_publishers WHERE id = ANY($1::uuid[])', ids('publisher')),
+    ]);
+    const by: Record<string, Map<string, string>> = { workspace: ws, staff, publisher: pubs };
+    return entries.map((e) => ({ ...e, targetName: by[e.targetType]?.get(e.targetId) ?? (e.targetType === 'module' ? e.targetId : null) }));
   }
 
   // --- Clients ---------------------------------------------------------------------------------
@@ -165,7 +191,7 @@ export class OperatorConsole {
   async client(
     actor: StaffActor,
     tenantId: string,
-  ): Promise<{ client: ClientSummary; notes: ClientNote[]; access: SupportGrant[]; activity: LogEntry[] }> {
+  ): Promise<{ client: ClientSummary; notes: ClientNote[]; access: SupportGrant[]; activity: NamedLogEntry[] }> {
     requireCapability(actor.staff.roles, 'clients.read');
     const client = await this.summary(tenantId);
     const notes = (
@@ -179,14 +205,15 @@ export class OperatorConsole {
       client,
       notes,
       access: await this.deps.grants.forWorkspace(actor, tenantId),
-      activity: await this.deps.staff.log.list({ tenantId, limit: 100 }),
+      activity: await this.named(await this.deps.staff.log.list({ tenantId, limit: 100 })),
     };
   }
 
   async addNote(actor: StaffActor, tenantId: string, bodyInput: string): Promise<ClientNote> {
     requireCapability(actor.staff.roles, 'clients.notes');
     const body = bodyInput.trim();
-    if (body.length === 0 || body.length > 4000) throw new DomainError('VALIDATION_FAILED', 'Write a note of up to 4,000 characters', { field: 'body' });
+    if (body.length === 0 || body.length > 4000)
+      throw new DomainError('VALIDATION_FAILED', 'Write a note of up to 4,000 characters', { field: 'body' });
     await this.summary(tenantId);
     const id = uuidv7();
     const at = this.now().toISOString();
@@ -226,7 +253,15 @@ export class OperatorConsole {
         reason,
       ]);
       if ((r.rowCount ?? 0) === 0) throw new DomainError('CONFLICT', 'This workspace is suspended already');
-      await this.deps.staff.record(c, { staffId: actor.staff.id, action: 'client.suspend', targetType: 'workspace', targetId: tenantId, tenantId, reason, ip: actor.ip ?? null });
+      await this.deps.staff.record(c, {
+        staffId: actor.staff.id,
+        action: 'client.suspend',
+        targetType: 'workspace',
+        targetId: tenantId,
+        tenantId,
+        reason,
+        ip: actor.ip ?? null,
+      });
     });
     this.deps.suspensionChanged(tenantId);
     return this.summary(tenantId);
@@ -237,9 +272,20 @@ export class OperatorConsole {
     const reason = checkReason(reasonInput);
     await this.summary(tenantId);
     await this.deps.staff.tx(async (c) => {
-      const r = await c.query('UPDATE ew.tenants SET suspended_at = NULL, suspended_reason = NULL WHERE id = $1 AND suspended_at IS NOT NULL', [tenantId]);
+      const r = await c.query(
+        'UPDATE ew.tenants SET suspended_at = NULL, suspended_reason = NULL WHERE id = $1 AND suspended_at IS NOT NULL',
+        [tenantId],
+      );
       if ((r.rowCount ?? 0) === 0) throw new DomainError('CONFLICT', 'This workspace is not suspended');
-      await this.deps.staff.record(c, { staffId: actor.staff.id, action: 'client.restore', targetType: 'workspace', targetId: tenantId, tenantId, reason, ip: actor.ip ?? null });
+      await this.deps.staff.record(c, {
+        staffId: actor.staff.id,
+        action: 'client.restore',
+        targetType: 'workspace',
+        targetId: tenantId,
+        tenantId,
+        reason,
+        ip: actor.ip ?? null,
+      });
     });
     this.deps.suspensionChanged(tenantId);
     return this.summary(tenantId);
@@ -271,9 +317,7 @@ export class OperatorConsole {
           })
           .sort((a, b) => a.key.localeCompare(b.key)),
         components: [...byType.entries()].map(([type, count]) => ({ type, count })).sort((a, b) => a.type.localeCompare(b.type)),
-        workflows: all
-          .filter((c) => c.type === 'workflow')
-          .map((w) => ({ id: w.id, name: text(w.props['name'], w.id) })),
+        workflows: all.filter((c) => c.type === 'workflow').map((w) => ({ id: w.id, name: text(w.props['name'], w.id) })),
         customizations: all.filter((c) => c.definedBy === 'tenant').length,
       };
     });
@@ -294,8 +338,11 @@ export class OperatorConsole {
     const mine = await this.deps.grants.mine(actor);
     if (mine.length === 0) return [];
     const names = new Map(
-      (await this.deps.db.owner.query<{ id: string; name: string }>('SELECT id, name FROM ew.tenants WHERE id = ANY($1)', [[...new Set(mine.map((g) => g.tenantId))]]))
-        .rows.map((r) => [r.id, r.name]),
+      (
+        await this.deps.db.owner.query<{ id: string; name: string }>('SELECT id, name FROM ew.tenants WHERE id = ANY($1)', [
+          [...new Set(mine.map((g) => g.tenantId))],
+        ])
+      ).rows.map((r) => [r.id, r.name]),
     );
     return mine.map((g) => ({ ...g, workspaceName: names.get(g.tenantId) ?? '' }));
   }
@@ -307,7 +354,11 @@ export class OperatorConsole {
     return this.deps.registry.queue(status);
   }
 
-  async version(actor: StaffActor, key: string, version: string): Promise<{ version: VersionInfo; diff: VersionDiff; history: VersionInfo[] }> {
+  async version(
+    actor: StaffActor,
+    key: string,
+    version: string,
+  ): Promise<{ version: VersionInfo; diff: VersionDiff; history: VersionInfo[] }> {
     requireCapability(actor.staff.roles, 'modules.review');
     const all = await this.deps.registry.queue('waiting');
     const found =
@@ -387,13 +438,16 @@ export class OperatorConsole {
     return this.deps.registry.publishers();
   }
 
-  async publisher(actor: StaffActor, id: string): Promise<{ publisher: PublisherInfo; versions: VersionInfo[]; activity: LogEntry[] }> {
+  async publisher(
+    actor: StaffActor,
+    id: string,
+  ): Promise<{ publisher: PublisherInfo; versions: VersionInfo[]; activity: NamedLogEntry[] }> {
     requireCapability(actor.staff.roles, 'publishers.manage');
     if (!isUuid(id)) throw new DomainError('NOT_FOUND', 'No such publisher');
     return {
       publisher: await this.deps.registry.publisher(id),
       versions: await this.deps.registry.publisherVersions(id),
-      activity: await this.deps.staff.log.list({ targetId: id, limit: 100 }),
+      activity: await this.named(await this.deps.staff.log.list({ targetId: id, limit: 100 })),
     };
   }
 
@@ -410,7 +464,14 @@ export class OperatorConsole {
     if (code !== undefined) await this.deps.staff.confirmCode(actor.staff.id, code);
     const out = await this.deps.staff.tx(async (c) => {
       const r = await fn(c);
-      await this.deps.staff.record(c, { staffId: actor.staff.id, action, targetType: 'publisher', targetId: publisherId, reason, ip: actor.ip ?? null });
+      await this.deps.staff.record(c, {
+        staffId: actor.staff.id,
+        action,
+        targetType: 'publisher',
+        targetId: publisherId,
+        reason,
+        ip: actor.ip ?? null,
+      });
       return r;
     });
     this.deps.registry.reviewCommitted();
@@ -436,7 +497,9 @@ export class OperatorConsole {
   }
 
   endorse(actor: StaffActor, publisherId: string, reason: string): Promise<PublisherInfo> {
-    return this.publisherChange(actor, publisherId, 'publisher.endorse', reason, (c) => this.deps.registry.endorse(c, actor.staff.id, publisherId));
+    return this.publisherChange(actor, publisherId, 'publisher.endorse', reason, (c) =>
+      this.deps.registry.endorse(c, actor.staff.id, publisherId),
+    );
   }
 
   unverify(actor: StaffActor, publisherId: string, reason: string): Promise<PublisherInfo> {
@@ -455,19 +518,31 @@ export class OperatorConsole {
   }
 
   restorePublisher(actor: StaffActor, publisherId: string, reason: string): Promise<PublisherInfo> {
-    return this.publisherChange(actor, publisherId, 'publisher.restore', reason, (c) => this.deps.registry.restorePublisher(c, publisherId));
+    return this.publisherChange(actor, publisherId, 'publisher.restore', reason, (c) =>
+      this.deps.registry.restorePublisher(c, publisherId),
+    );
   }
 
   revokeKey(actor: StaffActor, publisherId: string, keyId: string, reason: string, code: string): Promise<void> {
-    return this.publisherChange(actor, publisherId, 'publisher.revokeKey', reason, (c) => this.deps.registry.revokePublisherKey(c, publisherId, keyId), code);
+    return this.publisherChange(
+      actor,
+      publisherId,
+      'publisher.revokeKey',
+      reason,
+      (c) => this.deps.registry.revokePublisherKey(c, publisherId, keyId),
+      code,
+    );
   }
 
   // --- Log ---------------------------------------------------------------------------------
 
   /** Owners read the whole log; everyone else reads their own entries. */
-  async log(actor: StaffActor, filter: { staffId?: string; tenantId?: string; action?: string; targetId?: string; before?: number; limit?: number }): Promise<LogEntry[]> {
+  async log(
+    actor: StaffActor,
+    filter: { staffId?: string; tenantId?: string; action?: string; targetId?: string; before?: number; limit?: number },
+  ): Promise<NamedLogEntry[]> {
     const all = actor.staff.roles.includes('owner');
-    return this.deps.staff.log.list({ ...filter, ...(all ? {} : { staffId: actor.staff.id }) });
+    return this.named(await this.deps.staff.log.list({ ...filter, ...(all ? {} : { staffId: actor.staff.id }) }));
   }
 
   async logCsv(actor: StaffActor, filter: { staffId?: string; tenantId?: string; action?: string }): Promise<string> {

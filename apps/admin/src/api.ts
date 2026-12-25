@@ -83,6 +83,8 @@ export interface LogEntry {
   readonly detail: Readonly<Record<string, unknown>>;
   readonly ip: string | null;
   readonly hash: string;
+  /** The workspace, staff member, publisher or module the entry is about, by name. */
+  readonly targetName?: string | null;
 }
 
 export interface Note {

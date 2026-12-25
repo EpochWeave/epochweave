@@ -210,7 +210,7 @@ export function LogList({ entries, empty }: { entries: readonly LogEntry[]; empt
           <span className="text-ink-muted tabular-nums">{formatDateTime(e.at)}</span>
           <span className="text-ink">
             <span className="font-medium">{e.staffName ?? 'Server'}</span> {ACTIONS[e.action]?.toLowerCase() ?? e.action}
-            <span className="text-ink-muted">, {e.targetId}</span>
+            <span className="text-ink-muted">, {e.targetName ?? e.targetId}</span>
             <span className="block text-[13px] text-ink-muted">{e.reason}</span>
           </span>
         </li>
