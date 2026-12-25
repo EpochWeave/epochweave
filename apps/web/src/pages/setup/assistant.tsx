@@ -1,12 +1,12 @@
 import type { Blueprint, BlueprintObject } from '@ew/composer/blueprint';
-import { Button, Checkbox, SimpleDialog, Spinner, Textarea, cn, useToast } from '@ew/ui/components';
+import { Button, Checkbox, EmptyState, SimpleDialog, Spinner, Textarea, cn, useToast } from '@ew/ui/components';
 import { ArrowLeft, ArrowUp, Bot, CircleAlert, CircleCheck, Eye, Plus } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type ReactElement } from 'react';
-import { useNavigate } from 'react-router';
+import { Link, useNavigate } from 'react-router';
 import { describeError } from '../../api/client';
 import { ErrorNote } from '../../app/ui';
 import { useRead, useWorkspace, useWrite } from '../../app/workspace';
-import type { Match } from '../compose/blueprint-editor';
+import type { Match } from '../../domain/blueprint-words';
 import { CatalogBrowser, installOrder, useOffer } from './catalog';
 import { ModuleDetail, ObjectDetail } from './details';
 import { SetupBar } from './setup';
@@ -71,18 +71,20 @@ const EMPTY: Studio = {
   off: { objects: [], rules: [], modules: [] },
   drafts: 0,
 };
-const key = (ws: string): string => `ew.setup.assistant.${ws}`;
-function load(ws: string): Studio {
+/** Where the studio is used: onboarding's last step, or Build with AI afterwards. Each keeps its own draft. */
+export type StudioUse = 'onboarding' | 'build';
+const key = (ws: string, use: StudioUse): string => (use === 'onboarding' ? `ew.setup.assistant.${ws}` : `ew.build.assistant.${ws}`);
+function load(ws: string, use: StudioUse): Studio {
   try {
-    const raw = localStorage.getItem(key(ws));
+    const raw = localStorage.getItem(key(ws, use));
     return raw ? { ...EMPTY, ...(JSON.parse(raw) as Partial<Studio>) } : EMPTY;
   } catch {
     return EMPTY;
   }
 }
-function keep(ws: string, s: Studio): void {
+function keep(ws: string, use: StudioUse, s: Studio): void {
   try {
-    localStorage.setItem(key(ws), JSON.stringify(s));
+    localStorage.setItem(key(ws, use), JSON.stringify(s));
   } catch {
     // Without storage the studio lasts as long as the page.
   }
@@ -122,11 +124,79 @@ function changesSaid(before: Blueprint | undefined, after: Blueprint): string {
  * suggested setup to tick, and the selected record or module in full. Nothing is added until Apply.
  */
 export function Assistant({ onBack }: { onBack: () => void }): ReactElement {
+  return <StudioScreen use="onboarding" onBack={onBack} />;
+}
+
+/**
+ * A proposal from the assistant panel, opened in Build with AI: the studio starts on its draft, as
+ * if it had just been asked for there.
+ */
+export function openProposal(ws: string, p: { request: string; blueprint: unknown; matches: unknown; modules: unknown }): void {
+  const blueprint = p.blueprint as Blueprint;
+  keep(ws, 'build', {
+    ...EMPTY,
+    phase: 'draft',
+    description: p.request,
+    blueprint,
+    matches: Array.isArray(p.matches) ? (p.matches as Match[]) : [],
+    suggestions: Array.isArray(p.modules) ? (p.modules as Suggestion[]) : [],
+    drafts: 1,
+    ...(blueprint.objects[0] ? { selected: { kind: 'object', name: blueprint.objects[0].name } } : {}),
+    messages: [
+      { from: 'me', text: p.request },
+      {
+        from: 'assistant',
+        text: 'Here is the change from your conversation. Select anything to see it in full, or tell me what to change.',
+        refs: blueprint.objects.map((o) => o.name).slice(0, 4),
+      },
+    ],
+  });
+}
+
+/** Build with AI: the same studio as onboarding, on the workspace as it is now. */
+export function BuildWithAi(): ReactElement {
+  return <StudioScreen use="build" />;
+}
+
+function StudioScreen({ use, onBack }: { use: StudioUse; onBack?: () => void }): ReactElement {
+  const { id: ws, can } = useWorkspace();
+  const ai = useRead<{ configured: boolean }>('ai.status');
+  if (!can('manageMetadata'))
+    return (
+      <div className="p-6">
+        <EmptyState title="Changing the setup needs someone who manages the workspace">
+          You can still ask the assistant about anything in the workspace.
+        </EmptyState>
+      </div>
+    );
+  if (ai.data?.configured === false)
+    return (
+      <div className="p-6">
+        <EmptyState
+          title="AI is not set up in this workspace"
+          action={
+            can('manageConnections') ? (
+              <Button asChild>
+                <Link to={`/w/${ws}/settings/ai`}>Set up AI</Link>
+              </Button>
+            ) : undefined
+          }
+        >
+          {can('manageConnections')
+            ? 'Choose a provider and model, with your own key.'
+            : 'Ask someone who manages connections to set it up.'}
+        </EmptyState>
+      </div>
+    );
+  return <Studio use={use} {...(onBack ? { onBack } : {})} />;
+}
+
+function Studio({ use, onBack }: { use: StudioUse; onBack?: () => void }): ReactElement {
   const { id: ws, meta } = useWorkspace();
-  const [s, setState] = useState<Studio>(() => load(ws));
+  const [s, setState] = useState<Studio>(() => load(ws, use));
   const set = (next: Studio): void => {
     setState(next);
-    keep(ws, next);
+    keep(ws, use, next);
   };
   const interview = useWrite<{ description: string }, { summary: string; questions: Question[] }>('composer.interview');
   const draft = useWrite<
@@ -261,22 +331,21 @@ export function Assistant({ onBack }: { onBack: () => void }): ReactElement {
       },
     );
   };
+  // After building, open the first record list the change made (or changed).
+  const firstNew = preview.data?.changeSet.ops.find((o) => o.entry?.type === 'object')?.entry?.id.replace(/^object:/, '');
   const finish = (accept: boolean): void => {
     if (!effective || !preview.data) return;
     apply.mutate(
       { blueprint: effective, modules, expectedVersion: preview.data.metadataVersion, ...(accept ? { acceptFailedScenarios: true } : {}) },
       {
         onSuccess: () => {
-          confirm.mutate(
-            { step: 'work' },
-            {
-              onSuccess: () => {
-                set(EMPTY);
-                toast({ tone: 'settled', message: 'Your setup is in place' });
-                void navigate(`/w/${ws}`);
-              },
-            },
-          );
+          const done = (): void => {
+            set(EMPTY);
+            toast({ tone: 'settled', message: use === 'onboarding' ? 'Your setup is in place' : 'Your change is in place' });
+            void navigate(use === 'onboarding' ? `/w/${ws}` : firstNew !== undefined ? `/w/${ws}/o/${firstNew}` : `/w/${ws}/builder`);
+          };
+          if (use === 'onboarding') confirm.mutate({ step: 'work' }, { onSuccess: done });
+          else done();
         },
       },
     );
@@ -306,9 +375,19 @@ export function Assistant({ onBack }: { onBack: () => void }): ReactElement {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col bg-ground">
-      <SetupBar subtitle="Step 4 of 4, what you do" />
+      {use === 'onboarding' ? (
+        <SetupBar subtitle="Step 4 of 4, what you do" />
+      ) : (
+        <header className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 px-5 pb-2.5 pt-4">
+          <h1 className="text-2xl font-semibold tracking-tight text-ink">Build with AI</h1>
+          <p className="text-sm text-ink-muted">
+            Describe a change to how the workspace is set up. You see and test it before anything is added.
+          </p>
+        </header>
+      )}
       <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-auto px-3 lg:flex-row lg:overflow-hidden">
         <Chat
+          use={use}
           studio={s}
           thinking={thinking}
           error={error}
@@ -432,10 +511,12 @@ export function Assistant({ onBack }: { onBack: () => void }): ReactElement {
         )}
       </div>
       <footer className="flex flex-wrap items-center gap-3 px-5 py-3">
-        <Button variant="outline" onClick={onBack}>
-          <ArrowLeft aria-hidden />
-          Back
-        </Button>
+        {onBack ? (
+          <Button variant="outline" onClick={onBack}>
+            <ArrowLeft aria-hidden />
+            Back
+          </Button>
+        ) : null}
         {s.phase === 'draft' ? (
           preview.isFetching && !p ? (
             <span className="inline-flex items-center gap-2 text-[13px] text-ink-muted">
@@ -499,7 +580,7 @@ export function Assistant({ onBack }: { onBack: () => void }): ReactElement {
             finish(false);
           }}
         >
-          {apply.isPending || confirm.isPending ? 'Applying' : 'Apply setup'}
+          {apply.isPending || confirm.isPending ? 'Applying' : use === 'onboarding' ? 'Apply setup' : 'Apply change'}
         </Button>
       </footer>
       <SimpleDialog
@@ -585,12 +666,7 @@ function Item({
   onSelect: () => void;
 }): ReactElement {
   return (
-    <li
-      className={cn(
-        'grid grid-cols-[16px_1fr_auto] items-center gap-2.5 rounded-[9px] px-2.5 py-2',
-        selected && 'bg-ground',
-      )}
-    >
+    <li className={cn('grid grid-cols-[16px_1fr_auto] items-center gap-2.5 rounded-[9px] px-2.5 py-2', selected && 'bg-ground')}>
       <Checkbox
         aria-label={`Include ${label}`}
         checked={on}
@@ -625,6 +701,7 @@ function Item({
 
 /** The conversation: describe, answer the questions, then ask for changes in your own words. */
 function Chat({
+  use,
   studio: s,
   thinking,
   error,
@@ -636,6 +713,7 @@ function Chat({
   onShow,
   onRestart,
 }: {
+  use: StudioUse;
   studio: Studio;
   thinking: string | undefined;
   error: unknown;
@@ -680,10 +758,13 @@ function Chat({
       <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-auto p-4" aria-live="polite">
         {s.messages.length === 0 ? (
           <div className="flex flex-col gap-2 py-6">
-            <h2 className="text-[22px] font-semibold tracking-tight text-ink">What does your business do?</h2>
+            <h2 className="text-[22px] font-semibold tracking-tight text-ink">
+              {use === 'onboarding' ? 'What does your business do?' : 'What should change?'}
+            </h2>
             <p className="max-w-prose leading-relaxed text-ink-muted">
-              Tell it in your own words: what you sell or do, who pays you and how, and the steps work goes through. It asks a few
-              questions, then drafts a setup for you to check.
+              {use === 'onboarding'
+                ? 'Tell it in your own words: what you sell or do, who pays you and how, and the steps work goes through. It asks a few questions, then drafts a setup for you to check.'
+                : 'Say what you need in your own words: new kinds of records, fields, stages or rules. It builds on what the workspace already keeps and drafts the change for you to check.'}
             </p>
           </div>
         ) : null}
@@ -763,12 +844,14 @@ function Chat({
         >
           <div className="flex flex-col gap-2 rounded-xl border border-rule px-3.5 py-2.5 focus-within:border-ink/40">
             <Textarea
-              aria-label={describing ? 'Describe your business' : 'Ask for a change'}
+              aria-label={describing ? (use === 'onboarding' ? 'Describe your business' : 'Describe the change') : 'Ask for a change'}
               rows={describing ? 5 : 2}
               className="resize-none border-0 p-0 shadow-none focus-visible:ring-0"
               placeholder={
                 describing
-                  ? 'We run three pharmacies. We sell over the counter and to clinics on credit…'
+                  ? use === 'onboarding'
+                    ? 'We run three pharmacies. We sell over the counter and to clinics on credit…'
+                    : 'Deliveries need a reason when they are late, and a manager approves refunds…'
                   : 'Ask for a change, in your own words'
               }
               value={text}

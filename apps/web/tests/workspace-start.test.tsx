@@ -347,3 +347,77 @@ describe('onboarding', () => {
     expect(last('composer.apply')).toMatchObject({ modules: ['accounting'], blueprint: { objects: [{ name: 'Lease' }] } });
   });
 });
+
+describe('the assistant', () => {
+  it('answers from any page with the page it is on, links records, and keeps the conversation', async () => {
+    api.assistantAnswers = [
+      {
+        text: 'Acme mill is the only open deal.',
+        records: [{ object: 'crm.deal', id: DEAL, label: 'Acme mill' }],
+        table: { columns: ['Deal', 'Amount'], rows: [['Acme mill', 'KES 1,250,000']] },
+        used: [{ command: 'records.list', title: 'List records', ok: true }],
+      },
+      { text: 'It was created by Amina.' },
+    ];
+    open(`/w/${WS}/o/crm.deal/${DEAL}`);
+    fireEvent.click((await screen.findAllByRole('button', { name: 'Assistant' }))[0] as HTMLElement);
+    const panel = await screen.findByRole('dialog', { name: 'Assistant' });
+    fireEvent.change(within(panel).getByRole('textbox', { name: 'Ask the assistant' }), { target: { value: 'Which deals are open?' } });
+    fireEvent.click(within(panel).getByRole('button', { name: 'Send' }));
+    expect(await within(panel).findByText('Acme mill is the only open deal.')).toBeTruthy();
+    expect(last('assistant.ask')).toEqual({
+      message: 'Which deals are open?',
+      page: { path: `/o/crm.deal/${DEAL}`, object: 'crm.deal', record: DEAL },
+    });
+    expect(within(panel).getByRole('link', { name: 'Acme mill' }).getAttribute('href')).toBe(`/w/${WS}/o/crm.deal/${DEAL}`);
+    expect(within(panel).getByRole('cell', { name: 'KES 1,250,000' })).toBeTruthy();
+    expect(within(panel).getByText('Looked at: List records')).toBeTruthy();
+    // The next question continues the same conversation.
+    fireEvent.change(within(panel).getByRole('textbox', { name: 'Ask the assistant' }), { target: { value: 'Who made it?' } });
+    fireEvent.keyDown(within(panel).getByRole('textbox', { name: 'Ask the assistant' }), { key: 'Enter' });
+    expect(await within(panel).findByText('It was created by Amina.')).toBeTruthy();
+    expect(last('assistant.ask')).toMatchObject({ thread: api.threads[0]?.id, message: 'Who made it?' });
+    // Earlier conversations open again from the history, and can be deleted.
+    fireEvent.click(within(panel).getByRole('button', { name: 'New conversation' }));
+    expect(within(panel).queryByText('It was created by Amina.')).toBeNull();
+    fireEvent.click(within(panel).getByRole('button', { name: 'Your conversations' }));
+    fireEvent.click(await within(panel).findByRole('button', { name: /^Which deals are open\?/ }));
+    expect(await within(panel).findByText('It was created by Amina.')).toBeTruthy();
+    fireEvent.click(within(panel).getByRole('button', { name: 'Your conversations' }));
+    fireEvent.click(await within(panel).findByRole('button', { name: 'Delete Which deals are open?' }));
+    await waitFor(() => {
+      expect(api.threads).toEqual([]);
+    });
+  });
+
+  it('opens a proposed change in Build with AI, ready to check and apply', async () => {
+    api.assistantAnswers = [
+      {
+        text: 'Here is the change, ready to check: Lease.',
+        proposal: { request: 'Track leases of flats', blueprint: api.blueprint, matches: [], modules: [] },
+      },
+    ];
+    open(`/w/${WS}/o/crm.deal`);
+    fireEvent.click((await screen.findAllByRole('button', { name: 'Assistant' }))[0] as HTMLElement);
+    const panel = await screen.findByRole('dialog', { name: 'Assistant' });
+    fireEvent.change(within(panel).getByRole('textbox', { name: 'Ask the assistant' }), { target: { value: 'We need leases' } });
+    fireEvent.click(within(panel).getByRole('button', { name: 'Send' }));
+    fireEvent.click(await within(panel).findByRole('button', { name: 'Review in Build with AI' }));
+    expect(await screen.findByRole('heading', { name: 'Build with AI', level: 1 })).toBeTruthy();
+    expect(await screen.findByRole('region', { name: 'Lease' })).toBeTruthy();
+    await screen.findByText(/Checked: nothing clashes/);
+    fireEvent.click(screen.getByRole('button', { name: 'Apply change' }));
+    await waitFor(() => {
+      expect(last('composer.apply')).toMatchObject({ blueprint: { objects: [{ name: 'Lease' }] } });
+    });
+  });
+
+  it('says when AI is not set up, and where to set it up', async () => {
+    api.aiConfigured = false;
+    open(`/w/${WS}/o/crm.deal`);
+    fireEvent.click((await screen.findAllByRole('button', { name: 'Assistant' }))[0] as HTMLElement);
+    const panel = await screen.findByRole('dialog', { name: 'Assistant' });
+    expect(await within(panel).findByText('AI is not set up in this workspace')).toBeTruthy();
+    expect(within(panel).getByRole('link', { name: 'Set up AI' }).getAttribute('href')).toBe(`/w/${WS}/settings/ai`);
+  });
+});

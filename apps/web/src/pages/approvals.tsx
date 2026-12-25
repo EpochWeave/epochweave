@@ -182,10 +182,7 @@ function ApprovalTable({
             return (
               <tr
                 key={t.id}
-                className={cn(
-                  'cursor-pointer border-t border-rule hover:bg-sunken/50',
-                  on && 'bg-brand-soft/60',
-                )}
+                className={cn('cursor-pointer border-t border-rule hover:bg-sunken/50', on && 'bg-brand-soft/60')}
                 onClick={() => {
                   onPick(t.id);
                 }}

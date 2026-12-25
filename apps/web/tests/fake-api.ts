@@ -162,6 +162,10 @@ export class FakeApi {
     [];
   /** Dashboards: id → stored dashboard, as dashboards.get returns it. */
   dashboards: Record<string, { id: string; props: Record<string, unknown>; shared: boolean; version: number }> = {};
+  aiConfigured = true;
+  /** What the assistant answers next (assistant.ask), and its stored conversations. */
+  assistantAnswers: Record<string, unknown>[] = [];
+  threads: { id: string; title: string; updatedAt: string; messages: Record<string, unknown>[] }[] = [];
   /** What the composer suggests from the catalog (composer.suggestModules). */
   moduleSuggestions: unknown[] = [];
 
@@ -412,6 +416,32 @@ export class FakeApi {
       case 'dashboards.remove':
         Reflect.deleteProperty(this.dashboards, String(i['id']));
         return { removed: true };
+      case 'assistant.ask': {
+        const at = now;
+        const question = { role: 'user', text: i['message'], at };
+        const answer = { role: 'assistant', at, text: 'I could not find that.', ...this.assistantAnswers.shift() };
+        let t = this.threads.find((x) => x.id === i['thread']);
+        if (!t) {
+          t = {
+            id: `0190f5a2-0000-7000-8000-00000000000${String(this.threads.length + 1)}`,
+            title: String(i['message']),
+            updatedAt: at,
+            messages: [],
+          };
+          this.threads.unshift(t);
+        }
+        t.messages.push(question, answer);
+        return { thread: t.id, title: t.title, question, answer };
+      }
+      case 'assistant.threads':
+        return this.threads.map((t) => ({ id: t.id, title: t.title, updatedAt: t.updatedAt, messages: t.messages.length }));
+      case 'assistant.thread': {
+        const t = this.threads.find((x) => x.id === i['id']);
+        return t ?? json(404, { code: 'NOT_FOUND', message: 'No such conversation' });
+      }
+      case 'assistant.forget':
+        this.threads = this.threads.filter((x) => x.id !== i['id']);
+        return { removed: true };
       case 'composer.suggestModules':
         return { modules: this.moduleSuggestions };
       case 'modules.contents':
@@ -482,7 +512,7 @@ export class FakeApi {
       case 'records.count':
         return { total: this.matching(i).length };
       case 'ai.status':
-        return { configured: true };
+        return { configured: this.aiConfigured };
       case 'composer.interview':
         return {
           summary: 'Leases of flats.',
