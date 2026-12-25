@@ -1,3 +1,4 @@
+import { sql, type RawBuilder } from 'kysely';
 import type { TenantDatabase } from '@ew/platform/tenancy';
 
 /** The platform's vital signs for the console's health page (ADR 0034). Counts only, no customer data. */
@@ -19,38 +20,46 @@ export interface PlatformHealth {
 
 export async function platformHealth(db: TenantDatabase, now: Date): Promise<PlatformHealth> {
   const started = Date.now();
-  const one = async <T>(sql: string, params: unknown[] = []): Promise<T> => (await db.owner.query<T & object>(sql, params)).rows[0] as T;
-  const ping = await one<{ size: string; latest: string | null; applied: string }>(
-    `SELECT pg_database_size(current_database())::text AS size,
+  // Counts and sizes in one round trip each; aggregate SQL reads best written out.
+  const one = async <T>(query: RawBuilder<T>): Promise<T> => (await query.execute(db.ownerDb)).rows[0] as T;
+  const ping = await one(
+    sql<{ size: string; latest: string | null; applied: string }>`SELECT pg_database_size(current_database())::text AS size,
             (SELECT id FROM public.ew_schema_migrations ORDER BY applied_at DESC, id DESC LIMIT 1) AS latest,
             (SELECT count(*) FROM public.ew_schema_migrations) AS applied`,
   );
   const latencyMs = Date.now() - started;
-  const day = new Date(now.getTime() - 86_400_000).toISOString();
+  const day = new Date(now.getTime() - 86_400_000);
   const [events, workflows, permissions, workspaces, rates] = await Promise.all([
-    one<{ waiting: string; oldest: number | null; retrying: string; dead: string }>(
-      `SELECT (SELECT count(*) FROM ew.outbox WHERE published_at IS NULL) AS waiting,
-              (SELECT extract(epoch FROM $1::timestamptz - min(occurred_at))::float8 FROM ew.outbox WHERE published_at IS NULL) AS oldest,
+    one(
+      sql<{
+        waiting: string;
+        oldest: number | null;
+        retrying: string;
+        dead: string;
+      }>`SELECT (SELECT count(*) FROM ew.outbox WHERE published_at IS NULL) AS waiting,
+              (SELECT extract(epoch FROM ${now}::timestamptz - min(occurred_at))::float8 FROM ew.outbox WHERE published_at IS NULL) AS oldest,
               (SELECT count(*) FROM ew.event_failures WHERE NOT dead) AS retrying,
               (SELECT count(*) FROM ew.event_failures WHERE dead) AS dead`,
-      [now.toISOString()],
     ),
-    one<{ failed: string; running: string; waiting: string }>(
-      `SELECT count(*) FILTER (WHERE status = 'failed' AND updated_at > $1) AS failed,
+    one(
+      sql<{
+        failed: string;
+        running: string;
+        waiting: string;
+      }>`SELECT count(*) FILTER (WHERE status = 'failed' AND updated_at > ${day}) AS failed,
               count(*) FILTER (WHERE status = 'running') AS running,
               count(*) FILTER (WHERE status = 'waiting') AS waiting
        FROM ew.workflow_runs`,
-      [day],
     ),
-    one<{ queued: string }>('SELECT count(*) AS queued FROM ew.authz_changes WHERE applied_at IS NULL'),
-    one<{ total: string; suspended: string; closing: string; deleted: string }>(
-      `SELECT count(*) FILTER (WHERE purged_at IS NULL) AS total,
+    one(sql<{ queued: string }>`SELECT count(*) AS queued FROM ew.authz_changes WHERE applied_at IS NULL`),
+    one(
+      sql<{ total: string; suspended: string; closing: string; deleted: string }>`SELECT count(*) FILTER (WHERE purged_at IS NULL) AS total,
               count(*) FILTER (WHERE suspended_at IS NOT NULL AND purged_at IS NULL) AS suspended,
               count(*) FILTER (WHERE deletion_due_at IS NOT NULL AND purged_at IS NULL) AS closing,
               count(*) FILTER (WHERE purged_at IS NOT NULL) AS deleted
        FROM ew.tenants`,
     ),
-    one<{ newest: string | null }>('SELECT max(day)::text AS newest FROM ew.exchange_rates'),
+    one(sql<{ newest: string | null }>`SELECT max(day)::text AS newest FROM ew.exchange_rates`),
   ]);
   return {
     checkedAt: now.toISOString(),

@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { base32Decode, hotp, IDENTITY_MIGRATIONS, IdentityService, totpStep } from '@ew/platform/identity';
-import { createTestDatabase, PLATFORM_MIGRATIONS, type TestDatabase } from '@ew/platform/tenancy';
+import { createTestDatabase, kyselyOn, PLATFORM_MIGRATIONS, type TestDatabase } from '@ew/platform/tenancy';
 import { DomainError, FixedClock } from '@ew/shared/utils';
 import { STAFF_MIGRATIONS, StaffLog, StaffService, SupportGrants, type StaffActor } from '../../src';
 
@@ -51,8 +51,8 @@ let owner: StaffActor;
 beforeAll(async () => {
   t = await createTestDatabase();
   await t.db.migrate([...PLATFORM_MIGRATIONS, ...IDENTITY_MIGRATIONS, ...STAFF_MIGRATIONS]);
-  staff = new StaffService(t.db.owner, box, clock);
-  grants = new SupportGrants(t.db.owner, staff, clock);
+  staff = new StaffService(t.db, box, clock);
+  grants = new SupportGrants(t.db, staff, clock);
   ids = new IdentityService(t.db, clock);
   const first = await staff.createFirstOwner({ email: 'Founder@EpochWeave.test', name: 'Founder' });
   const e = await enrol(first.inviteToken);
@@ -176,7 +176,7 @@ describe('the action log', () => {
       await c.query('BEGIN');
       await c.query('ALTER TABLE ew.staff_log DISABLE TRIGGER staff_log_append_only');
       await c.query("UPDATE ew.staff_log SET reason = 'rewritten' WHERE seq = 2");
-      const broken = await new StaffLog(c).verify();
+      const broken = await new StaffLog(kyselyOn(c)).verify();
       expect(broken).toMatchObject({ ok: false, brokenAt: 2, problem: 'its content was changed' });
     } finally {
       await c.query('ROLLBACK');
@@ -214,17 +214,17 @@ describe('support access', () => {
     const g = await grants.request(help, shop.tenantId, { reason: 'Invoices do not post', hours: 24 });
     expect(await code(grants.request(help, shop.tenantId, { reason: 'Again please', hours: 1 }))).toBe('CONFLICT');
 
-    expect(await t.db.withTenant(other.tenantId, (c) => grants.list(c))).toEqual([]);
-    expect(await code(t.db.withTenant(other.tenantId, (c) => grants.decide(c, g.id, other.session.user.id, true)))).toBe('NOT_FOUND');
-    const seen = await t.db.withTenant(shop.tenantId, (c) => grants.list(c));
+    expect(await t.db.tx(other.tenantId, (q) => grants.list(q))).toEqual([]);
+    expect(await code(t.db.tx(other.tenantId, (q) => grants.decide(q, g.id, other.session.user.id, true)))).toBe('NOT_FOUND');
+    const seen = await t.db.tx(shop.tenantId, (q) => grants.list(q));
     expect(seen).toMatchObject([{ id: g.id, staffName: 'Helper', reason: 'Invoices do not post', status: 'requested' }]);
 
-    await t.db.withTenant(shop.tenantId, (c) => grants.decide(c, g.id, shop.session.user.id, true));
+    await t.db.tx(shop.tenantId, (q) => grants.decide(q, g.id, shop.session.user.id, true));
     expect(await grants.read(help, shop.tenantId, 'setup', () => Promise.resolve('the setup'))).toBe('the setup');
-    const log = await t.db.withTenant(shop.tenantId, (c) => grants.workspaceLog(c));
+    const log = await t.db.tx(shop.tenantId, (q) => grants.workspaceLog(q));
     expect(log.map((e) => e.action)).toEqual(['support.read', 'support.request']);
     expect(log[0]).toMatchObject({ staffName: 'Helper', reason: 'Invoices do not post' });
-    expect(await t.db.withTenant(other.tenantId, (c) => grants.workspaceLog(c))).toEqual([]);
+    expect(await t.db.tx(other.tenantId, (q) => grants.workspaceLog(q))).toEqual([]);
 
     // Staff without a grant of their own get nothing from someone else's.
     expect(await code(grants.read(owner, shop.tenantId, 'setup', () => Promise.resolve(1)))).toBe('FORBIDDEN');
@@ -239,17 +239,17 @@ describe('support access', () => {
     const inv = await staff.invite(owner, { email: 'help2@epochweave.test', name: 'Helper 2', roles: ['support'], reason: 'Support hire' });
     const help = (await enrol(inv.inviteToken)).actor;
     const g = await grants.request(help, shop.tenantId, { reason: 'Checking a report', hours: 72 });
-    await t.db.withTenant(shop.tenantId, (c) => grants.decide(c, g.id, shop.session.user.id, true));
-    await t.db.withTenant(shop.tenantId, (c) => grants.end(c, g.id));
+    await t.db.tx(shop.tenantId, (q) => grants.decide(q, g.id, shop.session.user.id, true));
+    await t.db.tx(shop.tenantId, (q) => grants.end(q, g.id));
     expect(await code(grants.read(help, shop.tenantId, 'setup', () => Promise.resolve(1)))).toBe('FORBIDDEN');
 
     const d = await grants.request(help, shop.tenantId, { reason: 'Another look', hours: 1 });
-    await t.db.withTenant(shop.tenantId, (c) => grants.decide(c, d.id, shop.session.user.id, false));
+    await t.db.tx(shop.tenantId, (q) => grants.decide(q, d.id, shop.session.user.id, false));
     expect(await code(grants.read(help, shop.tenantId, 'setup', () => Promise.resolve(1)))).toBe('FORBIDDEN');
 
     const late = await grants.request(help, shop.tenantId, { reason: 'One more look', hours: 1 });
     clock.advance(8 * 86_400_000);
-    expect(await code(t.db.withTenant(shop.tenantId, (c) => grants.decide(c, late.id, shop.session.user.id, true)))).toBe('CONFLICT');
+    expect(await code(t.db.tx(shop.tenantId, (q) => grants.decide(q, late.id, shop.session.user.id, true)))).toBe('CONFLICT');
   });
 
   it('the customer role cannot widen a grant or move it to another staff member', async () => {

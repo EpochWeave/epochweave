@@ -1,6 +1,6 @@
 import type { PoolClient } from 'pg';
 import type { EventEnvelope } from '@ew/shared/contracts';
-import type { TenantDatabase } from '@ew/platform/tenancy';
+import type { Query, TableRow, TenantDatabase } from '@ew/platform/tenancy';
 import { systemClock, type Clock } from '@ew/shared/utils';
 import type { EventRegistry } from '../domain/contracts';
 
@@ -10,7 +10,7 @@ export interface EventHandler {
   readonly name: string;
   readonly type: string;
   readonly version: number;
-  handle(event: EventEnvelope, tx: PoolClient): Promise<void>;
+  handle(event: EventEnvelope, q: Query, tx: PoolClient): Promise<void>;
 }
 
 export interface RelayResult {
@@ -21,25 +21,15 @@ export interface RelayResult {
 
 const MAX_ATTEMPTS = 8;
 
-interface OutboxRow {
-  id: string;
-  tenant_id: string;
-  type: string;
-  version: number;
-  occurred_at: Date;
-  actor: EventEnvelope['actor'];
-  payload: Record<string, unknown>;
-}
-
-function envelope(r: OutboxRow): EventEnvelope {
+function envelope(r: TableRow<'ew.outbox'>): EventEnvelope {
   return {
     id: r.id,
     tenantId: r.tenant_id,
     type: r.type,
     version: r.version,
     occurredAt: new Date(r.occurred_at).toISOString(),
-    actor: r.actor,
-    payload: r.payload,
+    actor: r.actor as EventEnvelope['actor'],
+    payload: r.payload as Record<string, unknown>,
   };
 }
 
@@ -68,18 +58,20 @@ export class EventBus {
 
   /** Deliver up to `batch` unpublished events, oldest first. Safe to run in several processes. */
   async relay(batch = 100): Promise<RelayResult> {
-    const c = await this.db.owner.connect();
     let published = 0;
     let handled = 0;
     let failed = 0;
-    try {
-      await c.query('BEGIN');
-      const rows = (
-        await c.query<OutboxRow>(
-          'SELECT * FROM ew.outbox WHERE published_at IS NULL ORDER BY occurred_at, id LIMIT $1 FOR UPDATE SKIP LOCKED',
-          [batch],
-        )
-      ).rows;
+    await this.db.ownerTx(async (q) => {
+      const rows = await q
+        .selectFrom('ew.outbox')
+        .selectAll()
+        .where('published_at', 'is', null)
+        .orderBy('occurred_at')
+        .orderBy('id')
+        .limit(batch)
+        .forUpdate()
+        .skipLocked()
+        .execute();
       for (const row of rows) {
         const event = envelope(row);
         const check = this.registry.validate(event.type, event.version, event.payload);
@@ -88,30 +80,28 @@ export class EventBus {
           if (r.ok) handled += r.ran ? 1 : 0;
           else {
             failed++;
-            await this.recordFailure(c, h.name, event.id, r.error);
+            await this.recordFailure(q, h.name, event.id, r.error);
           }
         }
-        await c.query('UPDATE ew.outbox SET published_at = $2 WHERE id = $1', [row.id, this.clock.now().toISOString()]);
+        await q.updateTable('ew.outbox').set({ published_at: this.clock.now() }).where('id', '=', row.id).execute();
         published++;
       }
-      await c.query('COMMIT');
-    } catch (e) {
-      await c.query('ROLLBACK').catch(() => undefined);
-      throw e;
-    } finally {
-      c.release();
-    }
+    });
     return { published, handled, failed };
   }
 
   /** Retry failed deliveries whose backoff has passed. After 8 attempts a delivery is dead. */
   async retryFailed(): Promise<RelayResult> {
-    const due = (
-      await this.db.owner.query<OutboxRow & { handler: string }>(
-        'SELECT f.handler, o.* FROM ew.event_failures f JOIN ew.outbox o ON o.id = f.event_id WHERE NOT f.dead AND f.next_attempt_at <= $1 ORDER BY f.next_attempt_at',
-        [this.clock.now().toISOString()],
-      )
-    ).rows;
+    const q = this.db.ownerDb;
+    const due = await q
+      .selectFrom('ew.event_failures as f')
+      .innerJoin('ew.outbox as o', 'o.id', 'f.event_id')
+      .selectAll('o')
+      .select('f.handler')
+      .where('f.dead', '=', false)
+      .where('f.next_attempt_at', '<=', this.clock.now())
+      .orderBy('f.next_attempt_at')
+      .execute();
     let handled = 0;
     let failed = 0;
     for (const row of due) {
@@ -120,15 +110,10 @@ export class EventBus {
       const r = await this.deliver(h, envelope(row));
       if (r.ok) {
         handled++;
-        await this.db.owner.query('DELETE FROM ew.event_failures WHERE handler = $1 AND event_id = $2', [h.name, row.id]);
+        await q.deleteFrom('ew.event_failures').where('handler', '=', h.name).where('event_id', '=', row.id).execute();
       } else {
         failed++;
-        const c = await this.db.owner.connect();
-        try {
-          await this.recordFailure(c, h.name, row.id, r.error);
-        } finally {
-          c.release();
-        }
+        await this.recordFailure(q, h.name, row.id, r.error);
       }
     }
     return { published: 0, handled, failed };
@@ -136,13 +121,14 @@ export class EventBus {
 
   private async deliver(h: EventHandler, event: EventEnvelope): Promise<{ ok: true; ran: boolean } | { ok: false; error: string }> {
     try {
-      const ran = await this.db.withTenant(event.tenantId, async (tx) => {
-        const fresh = await tx.query(
-          'INSERT INTO ew.inbox (tenant_id, handler, event_id, processed_at) VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING',
-          [event.tenantId, h.name, event.id, this.clock.now().toISOString()],
-        );
-        if (fresh.rowCount !== 1) return false;
-        await h.handle(event, tx);
+      const ran = await this.db.tx(event.tenantId, async (q, client) => {
+        const fresh = await q
+          .insertInto('ew.inbox')
+          .values({ tenant_id: event.tenantId, handler: h.name, event_id: event.id, processed_at: this.clock.now() })
+          .onConflict((oc) => oc.doNothing())
+          .executeTakeFirst();
+        if (fresh.numInsertedOrUpdatedRows !== 1n) return false;
+        await h.handle(event, q, client);
         return true;
       });
       return { ok: true, ran };
@@ -151,27 +137,25 @@ export class EventBus {
     }
   }
 
-  private async recordFailure(c: PoolClient, handler: string, eventId: string, error: string): Promise<void> {
-    const prev =
-      (
-        await c.query<{ attempts: number }>('SELECT attempts FROM ew.event_failures WHERE handler = $1 AND event_id = $2', [
-          handler,
-          eventId,
-        ])
-      ).rows[0]?.attempts ?? 0;
-    const attempts = prev + 1;
-    const delayMs = Math.min(2 ** attempts * 1000, 3_600_000);
-    await c.query(
-      `INSERT INTO ew.event_failures (handler, event_id, attempts, last_error, next_attempt_at, dead) VALUES ($1, $2, $3, $4, $5, $6)
-       ON CONFLICT (handler, event_id) DO UPDATE SET attempts = $3, last_error = $4, next_attempt_at = $5, dead = $6`,
-      [
-        handler,
-        eventId,
-        attempts,
-        error.slice(0, 2000),
-        new Date(this.clock.now().getTime() + delayMs).toISOString(),
-        attempts >= MAX_ATTEMPTS,
-      ],
-    );
+  /** Count a failed delivery and schedule its retry with exponential backoff, up to an hour. */
+  private async recordFailure(q: Query, handler: string, eventId: string, error: string): Promise<void> {
+    const prev = await q
+      .selectFrom('ew.event_failures')
+      .select('attempts')
+      .where('handler', '=', handler)
+      .where('event_id', '=', eventId)
+      .executeTakeFirst();
+    const attempts = (prev?.attempts ?? 0) + 1;
+    const failure = {
+      attempts,
+      last_error: error.slice(0, 2000),
+      next_attempt_at: new Date(this.clock.now().getTime() + Math.min(2 ** attempts * 1000, 3_600_000)),
+      dead: attempts >= MAX_ATTEMPTS,
+    };
+    await q
+      .insertInto('ew.event_failures')
+      .values({ handler, event_id: eventId, ...failure })
+      .onConflict((oc) => oc.columns(['handler', 'event_id']).doUpdateSet(failure))
+      .execute();
   }
 }

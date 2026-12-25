@@ -2,7 +2,8 @@ import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypt
 import { Cron } from 'croner';
 import type { ResolvedComponent } from '@ew/platform/layering';
 import type { SecretBox } from '@ew/platform/secrets';
-import type { TenantDatabase } from '@ew/platform/tenancy';
+import { sql } from 'kysely';
+import { jsonb, type TenantDatabase } from '@ew/platform/tenancy';
 import { workflowPropsSchema, type Actor, type WorkflowProps } from '@ew/shared/contracts';
 import { DomainError, stableStringify, systemClock, type Clock } from '@ew/shared/utils';
 import type { RunTrigger, WorkflowEngine } from './workflow-engine';
@@ -51,20 +52,13 @@ export class WorkflowTriggers {
     const workflows = enabledWorkflows(await this.deps.components(tenantId));
     const zone = await this.deps.timeZone(tenantId);
     const now = this.clock.now();
-    await this.deps.db.withTenant(tenantId, async (c) => {
-      const schedules = new Map(
-        (
-          await c.query<{ workflow: string; definition_hash: string; run_as: Actor; next_at: Date; cron: string; time_zone: string }>(
-            'SELECT * FROM ew.workflow_schedules',
-          )
-        ).rows.map((r) => [r.workflow, r]),
-      );
+    await this.deps.db.tx(tenantId, async (q) => {
+      const schedules = new Map((await q.selectFrom('ew.workflow_schedules').selectAll().execute()).map((r) => [r.workflow, r]));
       const hooks = new Map(
-        (
-          await c.query<{ workflow: string; definition_hash: string; run_as: Actor }>(
-            'SELECT workflow, definition_hash, run_as FROM ew.workflow_webhooks',
-          )
-        ).rows.map((r) => [r.workflow, r]),
+        (await q.selectFrom('ew.workflow_webhooks').select(['workflow', 'definition_hash', 'run_as']).execute()).map((r) => [
+          r.workflow,
+          r,
+        ]),
       );
       const keepS = new Set<string>();
       const keepH = new Set<string>();
@@ -79,117 +73,120 @@ export class WorkflowTriggers {
           const timingSame = old?.cron === t.cron && old.time_zone === tz;
           const next = timingSame ? new Date(old.next_at) : nextFire(t.cron, tz, now);
           if (!next) continue;
-          await c.query(
-            `INSERT INTO ew.workflow_schedules (tenant_id, workflow, cron, time_zone, definition_hash, run_as, next_at, metadata_version)
-             VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
-             ON CONFLICT (tenant_id, workflow) DO UPDATE SET cron = EXCLUDED.cron, time_zone = EXCLUDED.time_zone, definition_hash = EXCLUDED.definition_hash,
-               run_as = EXCLUDED.run_as, next_at = EXCLUDED.next_at, metadata_version = EXCLUDED.metadata_version`,
-            [tenantId, id, t.cron, tz, h, JSON.stringify(runAs), next.toISOString(), version],
-          );
+          const schedule = {
+            cron: t.cron,
+            time_zone: tz,
+            definition_hash: h,
+            run_as: jsonb(runAs),
+            next_at: next,
+            metadata_version: version,
+          };
+          await q
+            .insertInto('ew.workflow_schedules')
+            .values({ tenant_id: tenantId, workflow: id, ...schedule })
+            .onConflict((oc) => oc.columns(['tenant_id', 'workflow']).doUpdateSet(schedule))
+            .execute();
         } else if (t.type === 'webhook') {
           keepH.add(id);
           const old = hooks.get(id);
           if (old) {
-            await c.query(
-              'UPDATE ew.workflow_webhooks SET path = $2, definition_hash = $3, run_as = $4, metadata_version = $5 WHERE workflow = $1',
-              [id, t.path, h, JSON.stringify(old.definition_hash === h ? old.run_as : actor), version],
-            );
+            await q
+              .updateTable('ew.workflow_webhooks')
+              .set({
+                path: t.path,
+                definition_hash: h,
+                run_as: jsonb(old.definition_hash === h ? old.run_as : actor),
+                metadata_version: version,
+              })
+              .where('workflow', '=', id)
+              .execute();
           } else if (this.deps.secrets) {
-            await c.query(
-              'INSERT INTO ew.workflow_webhooks (tenant_id, workflow, path, secret, definition_hash, run_as, metadata_version, rotated_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)',
-              [
-                tenantId,
-                id,
-                t.path,
-                this.deps.secrets.seal(newSecret(), secretContext(tenantId, id)),
-                h,
-                JSON.stringify(actor),
-                version,
-                now.toISOString(),
-              ],
-            );
+            await q
+              .insertInto('ew.workflow_webhooks')
+              .values({
+                tenant_id: tenantId,
+                workflow: id,
+                path: t.path,
+                secret: this.deps.secrets.seal(newSecret(), secretContext(tenantId, id)),
+                definition_hash: h,
+                run_as: jsonb(actor),
+                metadata_version: version,
+                rotated_at: now,
+              })
+              .execute();
           }
         }
       }
-      for (const w of schedules.keys()) if (!keepS.has(w)) await c.query('DELETE FROM ew.workflow_schedules WHERE workflow = $1', [w]);
-      for (const w of hooks.keys()) if (!keepH.has(w)) await c.query('DELETE FROM ew.workflow_webhooks WHERE workflow = $1', [w]);
-      await c.query(
-        `INSERT INTO ew.workflow_trigger_sync (tenant_id, metadata_version, synced_at) VALUES ($1, $2, $3)
-         ON CONFLICT (tenant_id) DO UPDATE SET metadata_version = GREATEST(ew.workflow_trigger_sync.metadata_version, EXCLUDED.metadata_version), synced_at = EXCLUDED.synced_at`,
-        [tenantId, version, now.toISOString()],
-      );
+      const goneS = [...schedules.keys()].filter((w) => !keepS.has(w));
+      const goneH = [...hooks.keys()].filter((w) => !keepH.has(w));
+      if (goneS.length > 0) await q.deleteFrom('ew.workflow_schedules').where('workflow', 'in', goneS).execute();
+      if (goneH.length > 0) await q.deleteFrom('ew.workflow_webhooks').where('workflow', 'in', goneH).execute();
+      // A slower sync of an older version never moves the mark back.
+      await q
+        .insertInto('ew.workflow_trigger_sync')
+        .values({ tenant_id: tenantId, metadata_version: version, synced_at: now })
+        .onConflict((oc) =>
+          oc.column('tenant_id').doUpdateSet({
+            metadata_version: sql<number>`GREATEST(ew.workflow_trigger_sync.metadata_version, EXCLUDED.metadata_version)`,
+            synced_at: now,
+          }),
+        )
+        .execute();
     });
   }
 
   /** Workspaces whose triggers lag their metadata (a sync was missed): sync them. */
   async heal(limit = 50): Promise<number> {
-    const stale = (
-      await this.deps.db.owner.query<{ tenant_id: string; version: number; actor: Actor }>(
-        `SELECT m.tenant_id, m.version, v.actor FROM ew.workspace_metadata m
-         JOIN ew.metadata_versions v ON v.tenant_id = m.tenant_id AND v.version = m.version
-         LEFT JOIN ew.workflow_trigger_sync s ON s.tenant_id = m.tenant_id
-         WHERE s.metadata_version IS NULL OR s.metadata_version < m.version
-         ORDER BY m.tenant_id LIMIT $1`,
-        [limit],
-      )
-    ).rows;
-    for (const s of stale) await this.sync(s.tenant_id, s.version, s.actor);
+    const stale = await this.deps.db.ownerDb
+      .selectFrom('ew.workspace_metadata as m')
+      .innerJoin('ew.metadata_versions as v', (j) => j.onRef('v.tenant_id', '=', 'm.tenant_id').onRef('v.version', '=', 'm.version'))
+      .leftJoin('ew.workflow_trigger_sync as s', 's.tenant_id', 'm.tenant_id')
+      .select(['m.tenant_id', 'm.version', 'v.actor'])
+      .where((eb) => eb.or([eb('s.metadata_version', 'is', null), eb('s.metadata_version', '<', eb.ref('m.version'))]))
+      .orderBy('m.tenant_id')
+      .limit(limit)
+      .execute();
+    for (const s of stale) await this.sync(s.tenant_id, s.version, s.actor as unknown as Actor);
     return stale.length;
   }
 
   /** Start runs for schedules that are due; each schedule fires once and moves to its next time. */
   async fire(limit = 50): Promise<number> {
-    const c = await this.deps.db.owner.connect();
     let fired = 0;
-    try {
-      await c.query('BEGIN');
+    return this.deps.db.ownerTx(async (q) => {
       const now = this.clock.now();
-      const due = (
-        await c.query<{ tenant_id: string; workflow: string; cron: string; time_zone: string; run_as: Actor; next_at: Date }>(
-          'SELECT * FROM ew.workflow_schedules WHERE next_at <= $1 ORDER BY next_at LIMIT $2 FOR UPDATE SKIP LOCKED',
-          [now.toISOString(), limit],
-        )
-      ).rows;
+      const due = await q
+        .selectFrom('ew.workflow_schedules')
+        .selectAll()
+        .where('next_at', '<=', now)
+        .orderBy('next_at')
+        .limit(limit)
+        .forUpdate()
+        .skipLocked()
+        .execute();
       for (const s of due) {
         const def = enabledWorkflows(await this.deps.components(s.tenant_id)).find((w) => w.id === s.workflow)?.def;
         // Missed times (downtime) fire once, not once per missed slot.
         const next = nextFire(s.cron, s.time_zone, now);
         if (def) {
           const trigger: RunTrigger = { type: 'schedule', scheduledAt: new Date(s.next_at).toISOString() };
-          await this.deps.engine.start(s.tenant_id, { workflow: s.workflow, definition: def, trigger, actor: s.run_as, depth: 1 }, c);
+          const actor = s.run_as as unknown as Actor;
+          await this.deps.engine.start(s.tenant_id, { workflow: s.workflow, definition: def, trigger, actor, depth: 1 }, q);
           fired++;
         }
-        if (next)
-          await c.query('UPDATE ew.workflow_schedules SET next_at = $3, last_at = $4 WHERE tenant_id = $1 AND workflow = $2', [
-            s.tenant_id,
-            s.workflow,
-            next.toISOString(),
-            now.toISOString(),
-          ]);
-        else await c.query('DELETE FROM ew.workflow_schedules WHERE tenant_id = $1 AND workflow = $2', [s.tenant_id, s.workflow]);
+        const schedule = q.updateTable('ew.workflow_schedules').where('tenant_id', '=', s.tenant_id).where('workflow', '=', s.workflow);
+        if (next) await schedule.set({ next_at: next, last_at: now }).execute();
+        else await q.deleteFrom('ew.workflow_schedules').where('tenant_id', '=', s.tenant_id).where('workflow', '=', s.workflow).execute();
       }
-      await c.query('COMMIT');
       return fired;
-    } catch (e) {
-      await c.query('ROLLBACK').catch(() => undefined);
-      throw e;
-    } finally {
-      c.release();
-    }
+    });
   }
 
   /** The signing secret and where to send requests, for whoever sets up the sender. */
   async webhookSecret(tenantId: string, workflow: string): Promise<{ path: string; secret: string; rotatedAt: string }> {
     const box = this.box();
-    const r = await this.deps.db.withTenant(
-      tenantId,
-      async (c) =>
-        (
-          await c.query<{ path: string; secret: string; rotated_at: Date }>(
-            'SELECT path, secret, rotated_at FROM ew.workflow_webhooks WHERE workflow = $1',
-            [workflow],
-          )
-        ).rows[0],
+    const r = await this.deps.db.tx(tenantId, (q) =>
+      q.selectFrom('ew.workflow_webhooks').select(['path', 'secret', 'rotated_at']).where('workflow', '=', workflow).executeTakeFirst(),
     );
     if (!r) throw new DomainError('NOT_FOUND', `${workflow} has no webhook`);
     return { path: r.path, secret: box.open(r.secret, secretContext(tenantId, workflow)), rotatedAt: new Date(r.rotated_at).toISOString() };
@@ -197,15 +194,14 @@ export class WorkflowTriggers {
 
   async rotateWebhookSecret(tenantId: string, workflow: string): Promise<{ path: string; secret: string; rotatedAt: string }> {
     const box = this.box();
-    const now = this.clock.now().toISOString();
-    const n = await this.deps.db.withTenant(tenantId, (c) =>
-      c.query('UPDATE ew.workflow_webhooks SET secret = $2, rotated_at = $3 WHERE workflow = $1', [
-        workflow,
-        box.seal(newSecret(), secretContext(tenantId, workflow)),
-        now,
-      ]),
+    const n = await this.deps.db.tx(tenantId, (q) =>
+      q
+        .updateTable('ew.workflow_webhooks')
+        .set({ secret: box.seal(newSecret(), secretContext(tenantId, workflow)), rotated_at: this.clock.now() })
+        .where('workflow', '=', workflow)
+        .executeTakeFirst(),
     );
-    if (n.rowCount === 0) throw new DomainError('NOT_FOUND', `${workflow} has no webhook`);
+    if (n.numUpdatedRows === 0n) throw new DomainError('NOT_FOUND', `${workflow} has no webhook`);
     return this.webhookSecret(tenantId, workflow);
   }
 
@@ -224,15 +220,8 @@ export class WorkflowTriggers {
     const denied = new DomainError('UNAUTHENTICATED', 'The webhook signature is not valid');
     if (Buffer.byteLength(body) > WEBHOOK_MAX_BYTES)
       throw new DomainError('VALIDATION_FAILED', `The body may be at most ${WEBHOOK_MAX_BYTES} bytes`);
-    const hook = await this.deps.db.withTenant(
-      tenantId,
-      async (c) =>
-        (
-          await c.query<{ workflow: string; secret: string; run_as: Actor }>(
-            'SELECT workflow, secret, run_as FROM ew.workflow_webhooks WHERE path = $1',
-            [path],
-          )
-        ).rows[0],
+    const hook = await this.deps.db.tx(tenantId, (q) =>
+      q.selectFrom('ew.workflow_webhooks').select(['workflow', 'secret', 'run_as']).where('path', '=', path).executeTakeFirst(),
     );
     if (!hook) throw new DomainError('NOT_FOUND', 'No such webhook');
     const ts = Number(headers.timestamp);
@@ -254,29 +243,32 @@ export class WorkflowTriggers {
     if (def?.trigger.type !== 'webhook') throw new DomainError('NOT_FOUND', 'No such webhook');
     const payload = pick(json, def.trigger.fields);
     const delivery = headers.delivery?.slice(0, 200);
-    return this.deps.db.withTenant(tenantId, async (c) => {
+    return this.deps.db.tx(tenantId, async (q) => {
       if (delivery) {
-        const seen = (
-          await c.query<{ run_id: string }>('SELECT run_id FROM ew.workflow_deliveries WHERE workflow = $1 AND delivery = $2', [
-            hook.workflow,
-            delivery,
-          ])
-        ).rows[0];
+        const seen = await q
+          .selectFrom('ew.workflow_deliveries')
+          .select('run_id')
+          .where('workflow', '=', hook.workflow)
+          .where('delivery', '=', delivery)
+          .executeTakeFirst();
         if (seen) return { runId: seen.run_id, duplicate: true };
       }
       const runId = await this.deps.engine.start(
         tenantId,
-        { workflow: hook.workflow, definition: def, trigger: { type: 'webhook', payload }, actor: hook.run_as, depth: 1 },
-        c,
+        {
+          workflow: hook.workflow,
+          definition: def,
+          trigger: { type: 'webhook', payload },
+          actor: hook.run_as as unknown as Actor,
+          depth: 1,
+        },
+        q,
       );
       if (delivery)
-        await c.query('INSERT INTO ew.workflow_deliveries (tenant_id, workflow, delivery, run_id, received_at) VALUES ($1,$2,$3,$4,$5)', [
-          tenantId,
-          hook.workflow,
-          delivery,
-          runId,
-          this.clock.now().toISOString(),
-        ]);
+        await q
+          .insertInto('ew.workflow_deliveries')
+          .values({ tenant_id: tenantId, workflow: hook.workflow, delivery, run_id: runId, received_at: this.clock.now() })
+          .execute();
       return { runId, duplicate: false };
     });
   }

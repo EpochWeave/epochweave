@@ -20,12 +20,11 @@ export function suspensionCheck(db: TenantDatabase): SuspensionCheck {
   const suspended = async (tenantId: string): Promise<Suspension | null> => {
     const hit = suspension.get(tenantId);
     if (hit && Date.now() - hit.at < 10_000) return hit.value;
-    const r = (
-      await db.app.query<{ suspended_at: Date | null; suspended_reason: string | null }>(
-        'SELECT suspended_at, suspended_reason FROM ew.tenants WHERE id = $1',
-        [tenantId],
-      )
-    ).rows[0];
+    const r = await db.appDb
+      .selectFrom('ew.tenants')
+      .select(['suspended_at', 'suspended_reason'])
+      .where('id', '=', tenantId)
+      .executeTakeFirst();
     const value = r?.suspended_at ? { at: new Date(r.suspended_at).toISOString(), reason: r.suspended_reason ?? '' } : null;
     if (suspension.size > 10_000) suspension.clear();
     suspension.set(tenantId, { at: Date.now(), value });

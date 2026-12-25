@@ -1,4 +1,5 @@
-import type { Pool, PoolClient } from 'pg';
+import { sql } from 'kysely';
+import { jsonb, type Query, type TableRow } from '@ew/platform/tenancy';
 import { csvLine } from '@ew/shared/contracts';
 import { chainHash, GENESIS, type LogContent } from '../domain/roles';
 
@@ -29,21 +30,7 @@ export interface LogFilter {
   readonly limit?: number;
 }
 
-interface Row {
-  seq: string;
-  at: Date;
-  staff_id: string | null;
-  staff_name: string | null;
-  action: string;
-  target_type: string;
-  target_id: string;
-  tenant_id: string | null;
-  reason: string;
-  detail: Record<string, unknown>;
-  ip: string | null;
-  prev_hash: string;
-  hash: string;
-}
+type Row = TableRow<'ew.staff_log'> & { staff_name: string | null };
 
 const content = (r: Row): LogContent => ({
   at: new Date(r.at).toISOString(),
@@ -53,7 +40,7 @@ const content = (r: Row): LogContent => ({
   targetId: r.target_id,
   tenantId: r.tenant_id,
   reason: r.reason,
-  detail: r.detail,
+  detail: r.detail as LogContent['detail'],
   ip: r.ip,
 });
 
@@ -67,12 +54,13 @@ const APPEND_LOCK = 7465_0031;
  * commits or rolls back with the change it records.
  */
 export class StaffLog {
-  /** The owner pool, or a client inside a transaction. */
-  constructor(private readonly owner: Pool | PoolClient) {}
+  /** Reads go through this: the owner pool, or a transaction's query builder. */
+  constructor(private readonly q: Query) {}
 
-  async append(c: PoolClient, input: LogInput, at: Date): Promise<void> {
-    await c.query('SELECT pg_advisory_xact_lock($1)', [APPEND_LOCK]);
-    const prev = (await c.query<{ hash: string }>('SELECT hash FROM ew.staff_log ORDER BY seq DESC LIMIT 1')).rows[0]?.hash ?? GENESIS;
+  async append(q: Query, input: LogInput, at: Date): Promise<void> {
+    await sql`SELECT pg_advisory_xact_lock(${APPEND_LOCK})`.execute(q);
+    const last = await q.selectFrom('ew.staff_log').select('hash').orderBy('seq', 'desc').limit(1).executeTakeFirst();
+    const prev = last?.hash ?? GENESIS;
     const e: LogContent = {
       at: at.toISOString(),
       staffId: input.staffId,
@@ -84,33 +72,39 @@ export class StaffLog {
       detail: input.detail ?? {},
       ip: input.ip ?? null,
     };
-    await c.query(
-      `INSERT INTO ew.staff_log (at, staff_id, action, target_type, target_id, tenant_id, reason, detail, ip, prev_hash, hash)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
-      [e.at, e.staffId, e.action, e.targetType, e.targetId, e.tenantId, e.reason, JSON.stringify(e.detail), e.ip, prev, chainHash(prev, e)],
-    );
+    await q
+      .insertInto('ew.staff_log')
+      .values({
+        at: e.at,
+        staff_id: e.staffId,
+        action: e.action,
+        target_type: e.targetType,
+        target_id: e.targetId,
+        tenant_id: e.tenantId,
+        reason: e.reason,
+        detail: jsonb(e.detail),
+        ip: e.ip,
+        prev_hash: prev,
+        hash: chainHash(prev, e),
+      })
+      .execute();
   }
 
   async list(filter: LogFilter = {}): Promise<LogEntry[]> {
-    const where: string[] = [];
-    const args: unknown[] = [];
-    const add = (sql: string, v: unknown) => {
-      args.push(v);
-      where.push(sql.replace('?', `$${args.length}`));
-    };
-    if (filter.staffId) add('l.staff_id = ?', filter.staffId);
-    if (filter.tenantId) add('l.tenant_id = ?', filter.tenantId);
-    if (filter.action) add('l.action = ?', filter.action);
-    if (filter.targetId) add('l.target_id = ?', filter.targetId);
-    if (filter.before !== undefined) add('l.seq < ?', filter.before);
-    args.push(Math.min(Math.max(filter.limit ?? 100, 1), 1000));
-    const rows = (
-      await this.owner.query<Row>(
-        `SELECT l.*, s.name AS staff_name FROM ew.staff_log l LEFT JOIN ew.staff s ON s.id = l.staff_id
-         ${where.length ? `WHERE ${where.join(' AND ')}` : ''} ORDER BY l.seq DESC LIMIT $${args.length}`,
-        args,
-      )
-    ).rows;
+    let query = this.q
+      .selectFrom('ew.staff_log as l')
+      .leftJoin('ew.staff as s', 's.id', 'l.staff_id')
+      .selectAll('l')
+      .select('s.name as staff_name');
+    if (filter.staffId) query = query.where('l.staff_id', '=', filter.staffId);
+    if (filter.tenantId) query = query.where('l.tenant_id', '=', filter.tenantId);
+    if (filter.action) query = query.where('l.action', '=', filter.action);
+    if (filter.targetId) query = query.where('l.target_id', '=', filter.targetId);
+    if (filter.before !== undefined) query = query.where('l.seq', '<', String(filter.before));
+    const rows = await query
+      .orderBy('l.seq', 'desc')
+      .limit(Math.min(Math.max(filter.limit ?? 100, 1), 1000))
+      .execute();
     return rows.map(toEntry);
   }
 
@@ -118,20 +112,19 @@ export class StaffLog {
   async verify(): Promise<{ ok: true; entries: number } | { ok: false; entries: number; brokenAt: number; problem: string }> {
     let prev = GENESIS;
     let n = 0;
-    let after = 0;
+    let after = '0';
     for (;;) {
-      const rows = (
-        await this.owner.query<Row>('SELECT l.*, NULL AS staff_name FROM ew.staff_log l WHERE seq > $1 ORDER BY seq LIMIT 1000', [after])
-      ).rows;
+      const rows = await this.q.selectFrom('ew.staff_log').selectAll().where('seq', '>', after).orderBy('seq').limit(1000).execute();
       if (rows.length === 0) return { ok: true, entries: n };
-      for (const r of rows) {
+      for (const row of rows) {
+        const r = { ...row, staff_name: null };
         n++;
         if (r.prev_hash !== prev)
           return { ok: false, entries: n, brokenAt: Number(r.seq), problem: 'an entry before it is missing or changed' };
         if (chainHash(prev, content(r)) !== r.hash)
           return { ok: false, entries: n, brokenAt: Number(r.seq), problem: 'its content was changed' };
         prev = r.hash;
-        after = Number(r.seq);
+        after = r.seq;
       }
     }
   }

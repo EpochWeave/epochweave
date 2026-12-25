@@ -2,6 +2,7 @@ import { Readable } from 'node:stream';
 import { Body, Controller, Get, Headers, HttpCode, Inject, Ip, Param, Post, Req, Res } from '@nestjs/common';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
+import { sql } from 'kysely';
 import type { CommandContext } from '@ew/platform/commands';
 import { DomainError, isUuid } from '@ew/shared/utils';
 import { parseBody } from '@ew/runtime/http';
@@ -324,7 +325,7 @@ export class HealthController {
 
   @Get('ready')
   async ready(): Promise<{ status: string }> {
-    await this.p.db.app.query('SELECT 1');
+    await sql`SELECT 1`.execute(this.p.db.appDb);
     return { status: 'ok' };
   }
 }

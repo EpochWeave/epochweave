@@ -1,13 +1,10 @@
-import pg, { type PoolClient } from 'pg';
+import type { PoolClient } from 'pg';
 import type { Actor } from '@ew/shared/contracts';
 import { ident, tenantSchema, type TenantDatabase } from '@ew/platform/tenancy';
 import { currencyExponent, DomainError, systemClock, uuidv7, type Clock } from '@ew/shared/utils';
 import type { ObjectModel } from '../domain/object-model';
 import type { ColumnSpec } from '../domain/storage';
 import { decodeValues, encodeValues, type FieldValue } from '../domain/values';
-
-// Dates stay "YYYY-MM-DD" strings: never shifted through a JavaScript Date in local time.
-pg.types.setTypeParser(pg.types.builtins.DATE, (v: string) => v);
 
 export interface RecordContext {
   readonly tenantId: string;

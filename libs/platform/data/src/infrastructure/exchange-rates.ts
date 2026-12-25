@@ -1,4 +1,5 @@
-import type { TenantDatabase } from '@ew/platform/tenancy';
+import { sql } from 'kysely';
+import { jsonb, type TenantDatabase } from '@ew/platform/tenancy';
 import { DomainError, isCurrencyCode, isRecord } from '@ew/shared/utils';
 
 /** One rate: 1 `from` is `rate` `to` on `day`. */
@@ -39,28 +40,26 @@ export class ExchangeRates {
   /** The rate from one currency to another on a day, or null when none is known. */
   async rate(tenantId: string, from: string, to: string, onDay: string): Promise<string | null> {
     if (from === to) return '1';
-    return this.db.withTenant(tenantId, async (c) => {
-      const r = await c.query<{ r: string | null }>('SELECT ew.fx_rate($1, $2, $3::date, false)::text AS r', [from, to, onDay]);
-      const v = r.rows[0]?.r ?? null;
-      return v === null ? null : plain(v);
-    });
+    const r = await this.db.tx(tenantId, (q) =>
+      sql<{ r: string | null }>`SELECT ew.fx_rate(${from}, ${to}, ${onDay}::date, false)::text AS r`.execute(q),
+    );
+    const v = r.rows[0]?.r ?? null;
+    return v === null ? null : plain(v);
   }
 
   /** Every currency with a rate to or from the base currency, fetched or typed, on or before a day. */
   async currencies(tenantId: string, base: string, onDay: string): Promise<string[]> {
-    return this.db.withTenant(tenantId, async (c) => {
-      const r = await c.query<{ cur: string }>(
-        `SELECT DISTINCT cur FROM (
-           SELECT CASE WHEN from_currency = $1 THEN to_currency ELSE from_currency END AS cur FROM ew.exchange_rates
-            WHERE (from_currency = $1 OR to_currency = $1) AND day <= $2::date
-           UNION
-           SELECT CASE WHEN from_currency = $1 THEN to_currency ELSE from_currency END FROM ew.tenant_rates
-            WHERE (from_currency = $1 OR to_currency = $1) AND day <= $2::date
-         ) x ORDER BY cur`,
-        [base, onDay],
-      );
-      return r.rows.map((x) => x.cur);
-    });
+    const r = await this.db.tx(tenantId, (q) =>
+      sql<{ cur: string }>`
+        SELECT DISTINCT cur FROM (
+          SELECT CASE WHEN from_currency = ${base} THEN to_currency ELSE from_currency END AS cur FROM ew.exchange_rates
+           WHERE (from_currency = ${base} OR to_currency = ${base}) AND day <= ${onDay}::date
+          UNION
+          SELECT CASE WHEN from_currency = ${base} THEN to_currency ELSE from_currency END FROM ew.tenant_rates
+           WHERE (from_currency = ${base} OR to_currency = ${base}) AND day <= ${onDay}::date
+        ) x ORDER BY cur`.execute(q),
+    );
+    return r.rows.map((x) => x.cur);
   }
 
   /** The newest rate of each currency to the base currency, with its day and source. */
@@ -71,68 +70,66 @@ export class ExchangeRates {
     onDay: string,
   ): Promise<(RateRow | { from: string; to: string; missing: true })[]> {
     if (currencies.length === 0) return [];
-    return this.db.withTenant(tenantId, async (c) => {
-      const r = await c.query<{ cur: string; rate: string | null; day: unknown; source: string | null; note: string | null }>(
-        `SELECT q.cur, best.rate::text AS rate, best.day, best.source, best.note
-           FROM unnest($1::text[]) AS q(cur)
-           LEFT JOIN LATERAL (
-             SELECT * FROM (
-               (SELECT t.rate, t.day, 'workspace' AS source, t.note, 0 AS pri FROM ew.tenant_rates t
-                 WHERE t.from_currency = q.cur AND t.to_currency = $2 AND t.day <= $3::date ORDER BY t.day DESC LIMIT 1)
-               UNION ALL
-               (SELECT e.rate, e.day, e.source, NULL, 1 FROM ew.exchange_rates e
-                 WHERE e.from_currency = q.cur AND e.to_currency = $2 AND e.day <= $3::date ORDER BY e.day DESC, e.fetched_at DESC LIMIT 1)
-               UNION ALL
-               (SELECT round(1 / t.rate, 12), t.day, 'workspace', t.note, 2 FROM ew.tenant_rates t
-                 WHERE t.from_currency = $2 AND t.to_currency = q.cur AND t.day <= $3::date ORDER BY t.day DESC LIMIT 1)
-               UNION ALL
-               (SELECT round(1 / e.rate, 12), e.day, e.source, NULL, 3 FROM ew.exchange_rates e
-                 WHERE e.from_currency = $2 AND e.to_currency = q.cur AND e.day <= $3::date ORDER BY e.day DESC, e.fetched_at DESC LIMIT 1)
-             ) x ORDER BY x.day DESC, x.pri LIMIT 1
-           ) best ON true
-          ORDER BY q.cur`,
-        [currencies.filter((x) => x !== base), base, onDay],
-      );
-      return r.rows.map((row) =>
-        row.rate === null
-          ? { from: row.cur, to: base, missing: true as const }
-          : {
-              from: row.cur,
-              to: base,
-              day: day(row.day),
-              rate: plain(row.rate),
-              source: row.source ?? 'workspace',
-              ...(row.note ? { note: row.note } : {}),
-            },
-      );
-    });
+    const wanted = currencies.filter((x) => x !== base);
+    // The newest of four candidates per currency: typed or published, direct or inverted.
+    const r = await this.db.tx(tenantId, (q) =>
+      sql<{ cur: string; rate: string | null; day: unknown; source: string | null; note: string | null }>`
+        SELECT q.cur, best.rate::text AS rate, best.day, best.source, best.note
+          FROM unnest(${wanted}::text[]) AS q(cur)
+          LEFT JOIN LATERAL (
+            SELECT * FROM (
+              (SELECT t.rate, t.day, 'workspace' AS source, t.note, 0 AS pri FROM ew.tenant_rates t
+                WHERE t.from_currency = q.cur AND t.to_currency = ${base} AND t.day <= ${onDay}::date ORDER BY t.day DESC LIMIT 1)
+              UNION ALL
+              (SELECT e.rate, e.day, e.source, NULL, 1 FROM ew.exchange_rates e
+                WHERE e.from_currency = q.cur AND e.to_currency = ${base} AND e.day <= ${onDay}::date ORDER BY e.day DESC, e.fetched_at DESC LIMIT 1)
+              UNION ALL
+              (SELECT round(1 / t.rate, 12), t.day, 'workspace', t.note, 2 FROM ew.tenant_rates t
+                WHERE t.from_currency = ${base} AND t.to_currency = q.cur AND t.day <= ${onDay}::date ORDER BY t.day DESC LIMIT 1)
+              UNION ALL
+              (SELECT round(1 / e.rate, 12), e.day, e.source, NULL, 3 FROM ew.exchange_rates e
+                WHERE e.from_currency = ${base} AND e.to_currency = q.cur AND e.day <= ${onDay}::date ORDER BY e.day DESC, e.fetched_at DESC LIMIT 1)
+            ) x ORDER BY x.day DESC, x.pri LIMIT 1
+          ) best ON true
+         ORDER BY q.cur`.execute(q),
+    );
+    return r.rows.map((row) =>
+      row.rate === null
+        ? { from: row.cur, to: base, missing: true as const }
+        : {
+            from: row.cur,
+            to: base,
+            day: day(row.day),
+            rate: plain(row.rate),
+            source: row.source ?? 'workspace',
+            ...(row.note ? { note: row.note } : {}),
+          },
+    );
   }
 
   /** Rates of one pair, newest first: the workspace's and published ones. */
   async history(tenantId: string, from: string, to: string, limit = 60): Promise<RateRow[]> {
     checkPair(from, to);
-    return this.db.withTenant(tenantId, async (c) => {
-      const r = await c.query<{ day: unknown; rate: string; source: string; note: string | null }>(
-        `SELECT day, rate::text AS rate, source, note FROM (
-           SELECT day, rate, 'workspace' AS source, note, 0 AS pri FROM ew.tenant_rates WHERE from_currency = $1 AND to_currency = $2
-           UNION ALL
-           SELECT day, rate, source, NULL, 1 FROM ew.exchange_rates WHERE from_currency = $1 AND to_currency = $2
-           UNION ALL
-           SELECT day, round(1 / rate, 12), 'workspace', note, 2 FROM ew.tenant_rates WHERE from_currency = $2 AND to_currency = $1
-           UNION ALL
-           SELECT day, round(1 / rate, 12), source, NULL, 3 FROM ew.exchange_rates WHERE from_currency = $2 AND to_currency = $1
-         ) x ORDER BY day DESC, pri LIMIT $3`,
-        [from, to, Math.min(Math.max(limit, 1), 400)],
-      );
-      return r.rows.map((row) => ({
-        from,
-        to,
-        day: day(row.day),
-        rate: plain(row.rate),
-        source: row.source,
-        ...(row.note ? { note: row.note } : {}),
-      }));
-    });
+    const r = await this.db.tx(tenantId, (q) =>
+      sql<{ day: unknown; rate: string; source: string; note: string | null }>`
+        SELECT day, rate::text AS rate, source, note FROM (
+          SELECT day, rate, 'workspace' AS source, note, 0 AS pri FROM ew.tenant_rates WHERE from_currency = ${from} AND to_currency = ${to}
+          UNION ALL
+          SELECT day, rate, source, NULL, 1 FROM ew.exchange_rates WHERE from_currency = ${from} AND to_currency = ${to}
+          UNION ALL
+          SELECT day, round(1 / rate, 12), 'workspace', note, 2 FROM ew.tenant_rates WHERE from_currency = ${to} AND to_currency = ${from}
+          UNION ALL
+          SELECT day, round(1 / rate, 12), source, NULL, 3 FROM ew.exchange_rates WHERE from_currency = ${to} AND to_currency = ${from}
+        ) x ORDER BY day DESC, pri LIMIT ${Math.min(Math.max(limit, 1), 400)}`.execute(q),
+    );
+    return r.rows.map((row) => ({
+      from,
+      to,
+      day: day(row.day),
+      rate: plain(row.rate),
+      source: row.source,
+      ...(row.note ? { note: row.note } : {}),
+    }));
   }
 
   /** Type a rate for a day; it wins over the published rate of that day. */
@@ -146,14 +143,15 @@ export class ExchangeRates {
       throw new DomainError('VALIDATION_FAILED', 'The day is a date (YYYY-MM-DD)', { field: 'day' });
     if (!/^\d{1,18}(\.\d{1,12})?$/.test(input.rate) || Number(input.rate) <= 0)
       throw new DomainError('VALIDATION_FAILED', 'A rate is a number above zero with up to 12 decimals', { field: 'rate' });
-    await this.db.withTenant(tenantId, (c) =>
-      c.query(
-        `INSERT INTO ew.tenant_rates (tenant_id, from_currency, to_currency, day, rate, note, set_by)
-         VALUES ($1, $2, $3, $4, $5, $6, $7)
-         ON CONFLICT (tenant_id, from_currency, to_currency, day)
-         DO UPDATE SET rate = EXCLUDED.rate, note = EXCLUDED.note, set_by = EXCLUDED.set_by, set_at = now()`,
-        [tenantId, input.from, input.to, input.day, input.rate, input.note ?? null, JSON.stringify(actor)],
-      ),
+    const typed = { rate: input.rate, note: input.note ?? null, set_by: jsonb(actor) };
+    await this.db.tx(tenantId, (q) =>
+      q
+        .insertInto('ew.tenant_rates')
+        .values({ tenant_id: tenantId, from_currency: input.from, to_currency: input.to, day: input.day, ...typed })
+        .onConflict((oc) =>
+          oc.columns(['tenant_id', 'from_currency', 'to_currency', 'day']).doUpdateSet({ ...typed, set_at: sql<Date>`now()` }),
+        )
+        .execute(),
     );
     return {
       from: input.from,
@@ -167,10 +165,15 @@ export class ExchangeRates {
 
   /** Remove a typed rate; the published rate of that day applies again. */
   async remove(tenantId: string, from: string, to: string, onDay: string): Promise<boolean> {
-    const r = await this.db.withTenant(tenantId, (c) =>
-      c.query('DELETE FROM ew.tenant_rates WHERE from_currency = $1 AND to_currency = $2 AND day = $3', [from, to, onDay]),
+    const r = await this.db.tx(tenantId, (q) =>
+      q
+        .deleteFrom('ew.tenant_rates')
+        .where('from_currency', '=', from)
+        .where('to_currency', '=', to)
+        .where('day', '=', onDay)
+        .executeTakeFirst(),
     );
-    return (r.rowCount ?? 0) > 0;
+    return r.numDeletedRows > 0n;
   }
 
   /**
@@ -178,15 +181,14 @@ export class ExchangeRates {
    * value (scenarios). Same rule as `ew.fx_rate`.
    */
   async snapshot(tenantId: string): Promise<(from: string, to: string, onDay: string) => string | null> {
-    const rows = await this.db.withTenant(tenantId, async (c) =>
-      (
-        await c.query<{ f: string; t: string; day: unknown; rate: string; pri: number }>(
-          `SELECT from_currency AS f, to_currency AS t, day, rate::text AS rate, 0 AS pri FROM ew.tenant_rates
-           UNION ALL SELECT from_currency, to_currency, day, rate::text, 1 FROM ew.exchange_rates
-           ORDER BY day DESC, pri LIMIT 50000`,
-        )
-      ).rows.map((r) => ({ ...r, day: day(r.day) })),
-    );
+    const rows = (
+      await this.db.tx(tenantId, (q) =>
+        sql<{ f: string; t: string; day: unknown; rate: string; pri: number }>`
+          SELECT from_currency AS f, to_currency AS t, day, rate::text AS rate, 0 AS pri FROM ew.tenant_rates
+          UNION ALL SELECT from_currency, to_currency, day, rate::text, 1 FROM ew.exchange_rates
+          ORDER BY day DESC, pri LIMIT 50000`.execute(q),
+      )
+    ).rows.map((r) => ({ ...r, day: day(r.day) }));
     return (from, to, onDay) => {
       if (from === to) return '1';
       const direct = rows.find((r) => r.f === from && r.t === to && r.day <= onDay);
@@ -200,10 +202,10 @@ export class ExchangeRates {
 
   /** Base currencies and other currencies used by any workspace. */
   async inUse(): Promise<{ bases: string[]; currencies: string[] }> {
-    const r = await this.db.owner.query<{ settings: unknown }>('SELECT settings FROM ew.tenants');
+    const tenants = await this.db.ownerDb.selectFrom('ew.tenants').select('settings').execute();
     const bases = new Set<string>();
     const currencies = new Set<string>();
-    for (const row of r.rows) {
+    for (const row of tenants) {
       const loc = isRecord(row.settings) && isRecord(row.settings['locale']) ? row.settings['locale'] : {};
       const base = typeof loc['baseCurrency'] === 'string' ? loc['baseCurrency'] : 'USD';
       bases.add(base);
@@ -217,19 +219,25 @@ export class ExchangeRates {
   async store(rows: readonly RateRow[]): Promise<number> {
     const ok = rows.filter((r) => isCurrencyCode(r.from) && isCurrencyCode(r.to) && r.from !== r.to && Number(r.rate) > 0);
     if (ok.length === 0) return 0;
-    await this.db.owner.query(
-      `INSERT INTO ew.exchange_rates (from_currency, to_currency, day, source, rate)
-       SELECT * FROM unnest($1::text[], $2::text[], $3::date[], $4::text[], $5::numeric[])
-       ON CONFLICT (from_currency, to_currency, day, source) DO UPDATE SET rate = EXCLUDED.rate, fetched_at = now()`,
-      [ok.map((r) => r.from), ok.map((r) => r.to), ok.map((r) => r.day), ok.map((r) => r.source), ok.map((r) => r.rate)],
-    );
+    await this.db.ownerDb
+      .insertInto('ew.exchange_rates')
+      .values(ok.map((r) => ({ from_currency: r.from, to_currency: r.to, day: r.day, source: r.source, rate: r.rate })))
+      .onConflict((oc) =>
+        oc
+          .columns(['from_currency', 'to_currency', 'day', 'source'])
+          .doUpdateSet((eb) => ({ rate: eb.ref('excluded.rate'), fetched_at: sql<Date>`now()` })),
+      )
+      .execute();
     return ok.length;
   }
 
   /** The newest day any published rate was fetched for, or null. */
   async newestFetchedDay(): Promise<string | null> {
-    const r = await this.db.owner.query<{ d: unknown }>('SELECT max(day) AS d FROM ew.exchange_rates');
-    const d = r.rows[0]?.d;
+    const r = await this.db.ownerDb
+      .selectFrom('ew.exchange_rates')
+      .select((eb) => eb.fn.max('day').as('d'))
+      .executeTakeFirst();
+    const d = r?.d;
     return d === null || d === undefined ? null : day(d);
   }
 }

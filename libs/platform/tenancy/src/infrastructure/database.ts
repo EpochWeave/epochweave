@@ -2,6 +2,7 @@ import { Pool, type PoolClient } from 'pg';
 import { DomainError } from '@ew/shared/utils';
 import { ident, tenantSchema } from '../domain/identifiers';
 import { PLATFORM_MIGRATIONS, type Migration } from './platform-migrations';
+import { kyselyForPool, kyselyOn, type Query } from './sql';
 
 /**
  * Limits that keep one stuck request from holding a connection or a lock for good. A statement
@@ -20,6 +21,11 @@ const OWNER_IDLE_IN_TRANSACTION_MS = 5 * 60_000;
  *   security applies to it.
  */
 export class TenantDatabase {
+  /** Typed queries on the owner pool: platform-wide reads and system writes, outside any workspace. */
+  readonly ownerDb: Query;
+  /** Typed queries on the runtime pool; workspace data goes through `tx` instead. */
+  readonly appDb: Query;
+
   constructor(
     readonly owner: Pool,
     readonly app: Pool,
@@ -34,6 +40,8 @@ export class TenantDatabase {
   ) {
     owner.on('error', onIdleError);
     app.on('error', onIdleError);
+    this.ownerDb = kyselyForPool(owner);
+    this.appDb = kyselyForPool(app);
   }
 
   static fromUrls(ownerUrl: string, appUrl: string): TenantDatabase {
@@ -275,6 +283,39 @@ export class TenantDatabase {
    * Run `fn` in one transaction as the runtime role with the tenant set, so row-level security
    * limits every statement to this tenant. Commits when `fn` resolves, rolls back when it throws.
    */
+  /** One transaction as the runtime role inside the workspace (row-level security), with typed queries. */
+  tx<T>(tenantId: string, fn: (q: Query, client: PoolClient) => Promise<T>): Promise<T> {
+    return this.withTenant(tenantId, (c) => fn(kyselyOn(c), c));
+  }
+
+  /** One transaction on the owner pool, for system work that spans workspaces. */
+  ownerTx<T>(fn: (q: Query, client: PoolClient) => Promise<T>): Promise<T> {
+    return this.transaction(this.owner, fn);
+  }
+
+  /**
+   * One transaction as the runtime role outside any workspace: for the platform-wide tables it may
+   * touch (accounts, sessions), never for workspace data.
+   */
+  appTx<T>(fn: (q: Query, client: PoolClient) => Promise<T>): Promise<T> {
+    return this.transaction(this.app, fn);
+  }
+
+  private async transaction<T>(pool: Pool, fn: (q: Query, client: PoolClient) => Promise<T>): Promise<T> {
+    const c = await pool.connect();
+    try {
+      await c.query('BEGIN');
+      const out = await fn(kyselyOn(c), c);
+      await c.query('COMMIT');
+      return out;
+    } catch (e) {
+      await c.query('ROLLBACK').catch(() => undefined);
+      throw e;
+    } finally {
+      c.release();
+    }
+  }
+
   async withTenant<T>(tenantId: string, fn: (client: PoolClient) => Promise<T>): Promise<T> {
     tenantSchema(tenantId); // validates the id
     const c = await this.app.connect();

@@ -1,9 +1,35 @@
 # Progress
 
-Last updated: 2026-12-25. Branch: `build/console-b` (on `build/hardening-ops`, PR #15).
+Last updated: 2026-12-25. Branch: `build/data-layer` (on main after PRs #14 to #16).
 Status of every package, with notes: [work-packages.json](work-packages.json).
 
-## Latest session (2026-12-25): operator console part B (WP-35)
+## Latest session (2026-12-25): data access and worker clean-up (WP-37)
+
+The owner asked for the "Data access and worker clean-up plan" end to end. Decisions in ADR 0035.
+
+- Kysely (MIT) for the platform's own tables, with types generated from the migrations
+  (`pnpm db:types`; CI fails when they are stale). Customer tables, schema changes and migrations
+  stay generated SQL.
+- `TenantDatabase.tx`, `appTx` and `ownerTx` give a typed builder and the raw client on one
+  transaction, with the workspace set for row-level security; `kyselyOn` shares an open one.
+- Converted: staff accounts, action log and support grants; identity (split from one 900-line
+  service into sessions, accounts, memberships, agents, password reset, two-factor and single
+  sign-on behind the same facade); access control and its OpenFGA queue; settings, rate limits,
+  preferences, sign-on state, events, connections, AI store, metadata store, exchange rates,
+  personal views; console, accounts, registry, sandboxes, switches, notices, health, lifecycle;
+  the workflow engine and triggers (leases with SKIP LOCKED kept).
+- The worker runs as a Nest application context: one provider per job, started on boot, stopped
+  after the run in progress, pools closed last. The workspace purge job now stops on shutdown too
+  (the old entry point forgot it).
+- Lint refuses SQL text in `.query('…')` outside the schema and record code.
+- Tests: typed transactions and row-level security 5, worker lifecycle 1; every existing test passes
+  unchanged. Load after the change on 2 cores: 343 requests a second at 10 users (baseline 246),
+  391 at 40, no errors.
+
+Needs human approval: the row-level security helpers (`tx`, `kyselyOn`), the permission queue and
+staff log on the new builder.
+
+## Earlier session (2026-12-25): operator console part B (WP-35)
 
 Decisions in ADR 0034; spec updated in [docs/specs/operator-console.md](docs/specs/operator-console.md).
 

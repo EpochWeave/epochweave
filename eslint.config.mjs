@@ -124,6 +124,26 @@ export default tseslint.config(
     },
   },
   {
+    // Fixed tables are queried through the typed builder (ADR 0035). Raw SQL text stays where the
+    // schema itself is the variable: customer tables, schema changes and transaction plumbing.
+    files: ['apps/**/src/**/*.ts', 'libs/**/src/**/*.ts'],
+    ignores: [
+      'libs/platform/tenancy/src/infrastructure/database.ts',
+      'libs/platform/tenancy/src/infrastructure/test-database.ts',
+      'libs/platform/data/src/infrastructure/record-repository.ts',
+      'libs/platform/data/src/infrastructure/schema-sync.ts',
+    ],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector: "CallExpression[callee.property.name='query'][arguments.0.type=/^(Literal|TemplateLiteral)$/]",
+          message: 'Query fixed tables with the typed builder (db.tx, db.ownerDb, db.appDb; ADR 0035), not SQL text.',
+        },
+      ],
+    },
+  },
+  {
     files: ['**/*.mjs', '**/*.js', '**/*.cjs'],
     extends: [tseslint.configs.disableTypeChecked],
     languageOptions: { globals: { console: 'readonly', process: 'readonly', URL: 'readonly' } },

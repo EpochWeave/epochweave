@@ -1,5 +1,5 @@
-import type { PoolClient } from 'pg';
-import type { Migration, TenantDatabase } from '@ew/platform/tenancy';
+import { sql } from 'kysely';
+import type { Migration, Query, TenantDatabase } from '@ew/platform/tenancy';
 import {
   checkReason,
   requireCapability,
@@ -121,7 +121,8 @@ const toClient = (r: ClientRow): ClientSummary => ({
       : null,
 });
 
-const CLIENT_SQL = `
+/** One row per workspace with what staff see in the clients list; aggregate SQL reads best written out. */
+const clientSelect = (now: Date) => sql<ClientRow>`
 SELECT t.id, t.name, t.created_at, t.suspended_at, t.suspended_reason, t.time_zone, t.deletion_requested_at, t.deletion_due_at,
   t.settings->'locale'->>'baseCurrency' AS currency,
   (SELECT u.email FROM ew.memberships m JOIN ew.users u ON u.id = m.user_id
@@ -133,8 +134,8 @@ SELECT t.id, t.name, t.created_at, t.suspended_at, t.suspended_reason, t.time_zo
   (SELECT count(*) FROM ew.memberships m WHERE m.tenant_id = t.id) AS members,
   (SELECT mv.snapshot->'modules' FROM ew.metadata_versions mv WHERE mv.tenant_id = t.id ORDER BY mv.version DESC LIMIT 1) AS modules,
   (SELECT wm.version FROM ew.workspace_metadata wm WHERE wm.tenant_id = t.id) AS metadata_version,
-  (SELECT count(*) FROM ew.workflow_runs r WHERE r.tenant_id = t.id AND r.status = 'failed' AND r.updated_at > $1::timestamptz) AS failed_runs,
-  (SELECT count(*) FROM ew.support_grants g WHERE g.tenant_id = t.id AND g.status = 'approved' AND g.expires_at > $2::timestamptz) AS open_access,
+  (SELECT count(*) FROM ew.workflow_runs r WHERE r.tenant_id = t.id AND r.status = 'failed' AND r.updated_at > ${new Date(now.getTime() - 7 * 86_400_000)}::timestamptz) AS failed_runs,
+  (SELECT count(*) FROM ew.support_grants g WHERE g.tenant_id = t.id AND g.status = 'approved' AND g.expires_at > ${now}::timestamptz) AS open_access,
   (SELECT s.source_id FROM ew.sandboxes s WHERE s.tenant_id = t.id) AS sandbox_of
 FROM ew.tenants t`;
 
@@ -186,16 +187,15 @@ export class OperatorConsole {
   /** Names of the workspaces, staff and publishers the entries are about. */
   private async named(entries: readonly LogEntry[]): Promise<NamedLogEntry[]> {
     const ids = (type: string) => [...new Set(entries.filter((e) => e.targetType === type && isUuid(e.targetId)).map((e) => e.targetId))];
-    const lookup = async (sql: string, list: string[]) =>
-      list.length === 0
-        ? new Map<string, string>()
-        : new Map((await this.deps.db.owner.query<{ id: string; name: string }>(sql, [list])).rows.map((r) => [r.id, r.name]));
+    const q = this.deps.db.ownerDb;
+    const lookup = async (list: string[], read: (list: string[]) => Promise<{ id: string; name: string }[]>) =>
+      list.length === 0 ? new Map<string, string>() : new Map((await read(list)).map((r) => [r.id, r.name]));
     const [ws, staff, pubs, accounts, notices] = await Promise.all([
-      lookup('SELECT id::text, name FROM ew.tenants WHERE id = ANY($1::uuid[])', ids('workspace')),
-      lookup('SELECT id::text, name FROM ew.staff WHERE id = ANY($1::uuid[])', ids('staff')),
-      lookup('SELECT id::text, name FROM ew.registry_publishers WHERE id = ANY($1::uuid[])', ids('publisher')),
-      lookup('SELECT id::text, display_name AS name FROM ew.users WHERE id = ANY($1::uuid[])', ids('account')),
-      lookup('SELECT id::text, title AS name FROM ew.announcements WHERE id = ANY($1::uuid[])', ids('announcement')),
+      lookup(ids('workspace'), (l) => q.selectFrom('ew.tenants').select(['id', 'name']).where('id', 'in', l).execute()),
+      lookup(ids('staff'), (l) => q.selectFrom('ew.staff').select(['id', 'name']).where('id', 'in', l).execute()),
+      lookup(ids('publisher'), (l) => q.selectFrom('ew.registry_publishers').select(['id', 'name']).where('id', 'in', l).execute()),
+      lookup(ids('account'), (l) => q.selectFrom('ew.users').select(['id', 'display_name as name']).where('id', 'in', l).execute()),
+      lookup(ids('announcement'), (l) => q.selectFrom('ew.announcements').select(['id', 'title as name']).where('id', 'in', l).execute()),
     ]);
     const by: Record<string, Map<string, string>> = { workspace: ws, staff, publisher: pubs, account: accounts, announcement: notices };
     const plain = (e: LogEntry) => (e.targetType === 'module' || e.targetType === 'switch' ? e.targetId : null);
@@ -207,29 +207,19 @@ export class OperatorConsole {
   async clients(actor: StaffActor, search = ''): Promise<ClientSummary[]> {
     requireCapability(actor.staff.roles, 'clients.read');
     const now = this.now();
-    const q = search.trim();
-    const rows = (
-      await this.deps.db.owner.query<ClientRow>(
-        `${CLIENT_SQL}
-         WHERE t.purged_at IS NULL AND ($3 = '' OR t.name ILIKE '%' || $3 || '%' OR t.id::text = $3
-            OR EXISTS (SELECT 1 FROM ew.memberships m JOIN ew.users u ON u.id = m.user_id WHERE m.tenant_id = t.id AND u.email ILIKE '%' || $3 || '%'))
-         ORDER BY t.created_at DESC LIMIT 200`,
-        [new Date(now.getTime() - 7 * 86_400_000).toISOString(), now.toISOString(), q.slice(0, 120)],
-      )
-    ).rows;
-    return rows.map(toClient);
+    const q = search.trim().slice(0, 120);
+    const rows = await sql<ClientRow>`${clientSelect(now)}
+      WHERE t.purged_at IS NULL AND (${q} = '' OR t.name ILIKE '%' || ${q} || '%' OR t.id::text = ${q}
+         OR EXISTS (SELECT 1 FROM ew.memberships m JOIN ew.users u ON u.id = m.user_id WHERE m.tenant_id = t.id AND u.email ILIKE '%' || ${q} || '%'))
+      ORDER BY t.created_at DESC LIMIT 200`.execute(this.deps.db.ownerDb);
+    return rows.rows.map(toClient);
   }
 
   private async summary(tenantId: string): Promise<ClientSummary> {
     if (!isUuid(tenantId)) throw new DomainError('NOT_FOUND', 'No such workspace');
     const now = this.now();
-    const r = (
-      await this.deps.db.owner.query<ClientRow>(`${CLIENT_SQL} WHERE t.id = $3 AND t.purged_at IS NULL`, [
-        new Date(now.getTime() - 7 * 86_400_000).toISOString(),
-        now.toISOString(),
-        tenantId,
-      ])
-    ).rows[0];
+    const r = (await sql<ClientRow>`${clientSelect(now)} WHERE t.id = ${tenantId} AND t.purged_at IS NULL`.execute(this.deps.db.ownerDb))
+      .rows[0];
     if (!r) throw new DomainError('NOT_FOUND', 'No such workspace');
     return toClient(r);
   }
@@ -242,12 +232,15 @@ export class OperatorConsole {
     requireCapability(actor.staff.roles, 'clients.read');
     const client = await this.summary(tenantId);
     const notes = (
-      await this.deps.db.owner.query<{ id: string; name: string; body: string; created_at: Date }>(
-        `SELECT n.id, s.name, n.body, n.created_at FROM ew.workspace_notes n JOIN ew.staff s ON s.id = n.staff_id
-         WHERE n.tenant_id = $1 ORDER BY n.created_at DESC LIMIT 200`,
-        [tenantId],
-      )
-    ).rows.map((n) => ({ id: n.id, staffName: n.name, body: n.body, createdAt: new Date(n.created_at).toISOString() }));
+      await this.deps.db.ownerDb
+        .selectFrom('ew.workspace_notes as n')
+        .innerJoin('ew.staff as s', 's.id', 'n.staff_id')
+        .select(['n.id', 's.name', 'n.body', 'n.created_at'])
+        .where('n.tenant_id', '=', tenantId)
+        .orderBy('n.created_at', 'desc')
+        .limit(200)
+        .execute()
+    ).map((n) => ({ id: n.id, staffName: n.name, body: n.body, createdAt: new Date(n.created_at).toISOString() }));
     return {
       client,
       notes,
@@ -263,16 +256,13 @@ export class OperatorConsole {
       throw new DomainError('VALIDATION_FAILED', 'Write a note of up to 4,000 characters', { field: 'body' });
     await this.summary(tenantId);
     const id = uuidv7();
-    const at = this.now().toISOString();
-    await this.deps.staff.tx(async (c) => {
-      await c.query('INSERT INTO ew.workspace_notes (id, tenant_id, staff_id, body, created_at) VALUES ($1, $2, $3, $4, $5)', [
-        id,
-        tenantId,
-        actor.staff.id,
-        body,
-        at,
-      ]);
-      await this.deps.staff.record(c, {
+    const at = this.now();
+    await this.deps.staff.tx(async (q) => {
+      await q
+        .insertInto('ew.workspace_notes')
+        .values({ id, tenant_id: tenantId, staff_id: actor.staff.id, body, created_at: at })
+        .execute();
+      await this.deps.staff.record(q, {
         staffId: actor.staff.id,
         action: 'client.note',
         targetType: 'workspace',
@@ -284,7 +274,7 @@ export class OperatorConsole {
         ip: actor.ip ?? null,
       });
     });
-    return { id, staffName: actor.staff.name, body, createdAt: at };
+    return { id, staffName: actor.staff.name, body, createdAt: at.toISOString() };
   }
 
   /** Stop every command and workflow of a workspace. Asks for a fresh authenticator code. */
@@ -293,14 +283,15 @@ export class OperatorConsole {
     const reason = checkReason(reasonInput);
     await this.summary(tenantId);
     await this.deps.staff.confirmCode(actor.staff.id, code);
-    await this.deps.staff.tx(async (c) => {
-      const r = await c.query('UPDATE ew.tenants SET suspended_at = $2, suspended_reason = $3 WHERE id = $1 AND suspended_at IS NULL', [
-        tenantId,
-        this.now().toISOString(),
-        reason,
-      ]);
-      if ((r.rowCount ?? 0) === 0) throw new DomainError('CONFLICT', 'This workspace is suspended already');
-      await this.deps.staff.record(c, {
+    await this.deps.staff.tx(async (q) => {
+      const r = await q
+        .updateTable('ew.tenants')
+        .set({ suspended_at: this.now(), suspended_reason: reason })
+        .where('id', '=', tenantId)
+        .where('suspended_at', 'is', null)
+        .executeTakeFirst();
+      if (r.numUpdatedRows === 0n) throw new DomainError('CONFLICT', 'This workspace is suspended already');
+      await this.deps.staff.record(q, {
         staffId: actor.staff.id,
         action: 'client.suspend',
         targetType: 'workspace',
@@ -318,13 +309,15 @@ export class OperatorConsole {
     requireCapability(actor.staff.roles, 'clients.suspend');
     const reason = checkReason(reasonInput);
     await this.summary(tenantId);
-    await this.deps.staff.tx(async (c) => {
-      const r = await c.query(
-        'UPDATE ew.tenants SET suspended_at = NULL, suspended_reason = NULL WHERE id = $1 AND suspended_at IS NOT NULL',
-        [tenantId],
-      );
-      if ((r.rowCount ?? 0) === 0) throw new DomainError('CONFLICT', 'This workspace is not suspended');
-      await this.deps.staff.record(c, {
+    await this.deps.staff.tx(async (q) => {
+      const r = await q
+        .updateTable('ew.tenants')
+        .set({ suspended_at: null, suspended_reason: null })
+        .where('id', '=', tenantId)
+        .where('suspended_at', 'is not', null)
+        .executeTakeFirst();
+      if (r.numUpdatedRows === 0n) throw new DomainError('CONFLICT', 'This workspace is not suspended');
+      await this.deps.staff.record(q, {
         staffId: actor.staff.id,
         action: 'client.restore',
         targetType: 'workspace',
@@ -387,10 +380,12 @@ export class OperatorConsole {
     if (mine.length === 0) return [];
     const names = new Map(
       (
-        await this.deps.db.owner.query<{ id: string; name: string }>('SELECT id, name FROM ew.tenants WHERE id = ANY($1)', [
-          [...new Set(mine.map((g) => g.tenantId))],
-        ])
-      ).rows.map((r) => [r.id, r.name]),
+        await this.deps.db.ownerDb
+          .selectFrom('ew.tenants')
+          .select(['id', 'name'])
+          .where('id', 'in', [...new Set(mine.map((g) => g.tenantId))])
+          .execute()
+      ).map((r) => [r.id, r.name]),
     );
     return mine.map((g) => ({ ...g, workspaceName: names.get(g.tenantId) ?? '' }));
   }
@@ -426,13 +421,11 @@ export class OperatorConsole {
   /** Workspaces that have the module installed, at any version. */
   private async installs(key: string): Promise<number> {
     const r = (
-      await this.deps.db.owner.query<{ n: string }>(
-        `SELECT count(*) AS n FROM ew.tenants t
+      await sql<{ n: string }>`
+        SELECT count(*) AS n FROM ew.tenants t
          WHERE EXISTS (SELECT 1 FROM ew.metadata_versions mv
            WHERE mv.tenant_id = t.id AND mv.version = (SELECT max(version) FROM ew.metadata_versions x WHERE x.tenant_id = t.id)
-             AND mv.snapshot->'modules' @> jsonb_build_array(jsonb_build_object('key', $1::text)))`,
-        [key],
-      )
+             AND mv.snapshot->'modules' @> jsonb_build_array(jsonb_build_object('key', ${key}::text)))`.execute(this.deps.db.ownerDb)
     ).rows[0];
     return Number(r?.n ?? 0);
   }
@@ -470,11 +463,11 @@ export class OperatorConsole {
     requireCapability(actor.staff.roles, 'modules.review');
     const reason = checkReason(reasonInput);
     if (action === 'pull') await this.deps.staff.confirmCode(actor.staff.id, code ?? '');
-    await this.deps.staff.tx(async (c) => {
-      if (action === 'approve') await this.deps.registry.approve(c, actor.staff.id, key, version);
-      else if (action === 'reject') await this.deps.registry.reject(c, actor.staff.id, key, version, reason);
-      else await this.deps.registry.pull(c, actor.staff.id, key, version, reason);
-      await this.deps.staff.record(c, {
+    await this.deps.staff.tx(async (q) => {
+      if (action === 'approve') await this.deps.registry.approve(q, actor.staff.id, key, version);
+      else if (action === 'reject') await this.deps.registry.reject(q, actor.staff.id, key, version, reason);
+      else await this.deps.registry.pull(q, actor.staff.id, key, version, reason);
+      await this.deps.staff.record(q, {
         staffId: actor.staff.id,
         action: `module.${action}`,
         targetType: 'module',
@@ -501,9 +494,9 @@ export class OperatorConsole {
   async feature(actor: StaffActor, key: string, featured: boolean, reasonInput: string): Promise<void> {
     requireCapability(actor.staff.roles, 'publishers.manage');
     const reason = checkReason(reasonInput);
-    await this.deps.staff.tx(async (c) => {
-      await this.deps.registry.setFeatured(c, key, featured);
-      await this.deps.staff.record(c, {
+    await this.deps.staff.tx(async (q) => {
+      await this.deps.registry.setFeatured(q, key, featured);
+      await this.deps.staff.record(q, {
         staffId: actor.staff.id,
         action: featured ? 'module.feature' : 'module.unfeature',
         targetType: 'module',
@@ -540,15 +533,15 @@ export class OperatorConsole {
     publisherId: string,
     action: string,
     reasonInput: string,
-    fn: (c: PoolClient) => Promise<T>,
+    fn: (q: Query) => Promise<T>,
     code?: string,
   ): Promise<T> {
     requireCapability(actor.staff.roles, 'publishers.manage');
     const reason = checkReason(reasonInput);
     if (code !== undefined) await this.deps.staff.confirmCode(actor.staff.id, code);
-    const out = await this.deps.staff.tx(async (c) => {
-      const r = await fn(c);
-      await this.deps.staff.record(c, {
+    const out = await this.deps.staff.tx(async (q) => {
+      const r = await fn(q);
+      await this.deps.staff.record(q, {
         staffId: actor.staff.id,
         action,
         targetType: 'publisher',
@@ -565,9 +558,9 @@ export class OperatorConsole {
   async invitePublisher(actor: StaffActor, input: { name: string; ownerEmail: string; reason: string }): Promise<PublisherInfo> {
     requireCapability(actor.staff.roles, 'publishers.manage');
     const reason = checkReason(input.reason);
-    return this.deps.staff.tx(async (c) => {
-      const p = await this.deps.registry.createPublisher(c, actor.staff.id, input);
-      await this.deps.staff.record(c, {
+    return this.deps.staff.tx(async (q) => {
+      const p = await this.deps.registry.createPublisher(q, actor.staff.id, input);
+      await this.deps.staff.record(q, {
         staffId: actor.staff.id,
         action: 'publisher.invite',
         targetType: 'publisher',
@@ -581,13 +574,13 @@ export class OperatorConsole {
   }
 
   endorse(actor: StaffActor, publisherId: string, reason: string): Promise<PublisherInfo> {
-    return this.publisherChange(actor, publisherId, 'publisher.endorse', reason, (c) =>
-      this.deps.registry.endorse(c, actor.staff.id, publisherId),
+    return this.publisherChange(actor, publisherId, 'publisher.endorse', reason, (q) =>
+      this.deps.registry.endorse(q, actor.staff.id, publisherId),
     );
   }
 
   unverify(actor: StaffActor, publisherId: string, reason: string): Promise<PublisherInfo> {
-    return this.publisherChange(actor, publisherId, 'publisher.unverify', reason, (c) => this.deps.registry.unverify(c, publisherId));
+    return this.publisherChange(actor, publisherId, 'publisher.unverify', reason, (q) => this.deps.registry.unverify(q, publisherId));
   }
 
   suspendPublisher(actor: StaffActor, publisherId: string, reason: string, code: string): Promise<PublisherInfo> {
@@ -596,14 +589,14 @@ export class OperatorConsole {
       publisherId,
       'publisher.suspend',
       reason,
-      (c) => this.deps.registry.suspendPublisher(c, publisherId, checkReason(reason)),
+      (q) => this.deps.registry.suspendPublisher(q, publisherId, checkReason(reason)),
       code,
     );
   }
 
   restorePublisher(actor: StaffActor, publisherId: string, reason: string): Promise<PublisherInfo> {
-    return this.publisherChange(actor, publisherId, 'publisher.restore', reason, (c) =>
-      this.deps.registry.restorePublisher(c, publisherId),
+    return this.publisherChange(actor, publisherId, 'publisher.restore', reason, (q) =>
+      this.deps.registry.restorePublisher(q, publisherId),
     );
   }
 
@@ -613,7 +606,7 @@ export class OperatorConsole {
       publisherId,
       'publisher.revokeKey',
       reason,
-      (c) => this.deps.registry.revokePublisherKey(c, publisherId, keyId),
+      (q) => this.deps.registry.revokePublisherKey(q, publisherId, keyId),
       code,
     );
   }

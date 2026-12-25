@@ -2,7 +2,7 @@ import type { CommandContext } from '@ew/platform/commands';
 import type { ObjectModel } from '@ew/platform/data';
 import type { IdentityService } from '@ew/platform/identity';
 import type { StaffService } from '@ew/platform/staff';
-import type { TenantDatabase } from '@ew/platform/tenancy';
+import type { TableRow, TenantDatabase } from '@ew/platform/tenancy';
 import { DomainError, type Clock } from '@ew/shared/utils';
 import type { Mailer } from '../mailer';
 
@@ -27,15 +27,12 @@ export interface LifecycleDeps {
   readonly metadata: (tenantId: string) => Promise<{ version: number; requested: readonly string[]; tenantEntries: readonly unknown[] }>;
 }
 
-interface TenantRow {
-  name: string;
-  settings: Record<string, unknown>;
-  time_zone: string;
-  created_at: Date;
-  deletion_requested_at: Date | null;
-  deletion_due_at: Date | null;
+type TenantRow = Pick<
+  TableRow<'ew.tenants'>,
+  'name' | 'settings' | 'time_zone' | 'created_at' | 'deletion_requested_at' | 'deletion_due_at'
+> & {
   requested_by: string | null;
-}
+};
 
 /**
  * A workspace's end of life (ADR 0034): an owner asks to delete it, every owner is told, and it is
@@ -45,13 +42,21 @@ export class WorkspaceLifecycle {
   constructor(private readonly deps: LifecycleDeps) {}
 
   private async tenant(tenantId: string): Promise<TenantRow> {
-    const r = (
-      await this.deps.db.owner.query<TenantRow>(
-        `SELECT t.name, t.settings, t.time_zone, t.created_at, t.deletion_requested_at, t.deletion_due_at, u.display_name AS requested_by
-         FROM ew.tenants t LEFT JOIN ew.users u ON u.id = t.deletion_requested_by WHERE t.id = $1 AND t.purged_at IS NULL`,
-        [tenantId],
-      )
-    ).rows[0];
+    const r = await this.deps.db.ownerDb
+      .selectFrom('ew.tenants as t')
+      .leftJoin('ew.users as u', 'u.id', 't.deletion_requested_by')
+      .select([
+        't.name',
+        't.settings',
+        't.time_zone',
+        't.created_at',
+        't.deletion_requested_at',
+        't.deletion_due_at',
+        'u.display_name as requested_by',
+      ])
+      .where('t.id', '=', tenantId)
+      .where('t.purged_at', 'is', null)
+      .executeTakeFirst();
     if (!r) throw new DomainError('NOT_FOUND', 'No such workspace');
     return r;
   }
@@ -78,16 +83,22 @@ export class WorkspaceLifecycle {
     const t = await this.tenant(tenantId);
     if (confirmName.trim() !== t.name)
       throw new DomainError('VALIDATION_FAILED', 'Type the workspace’s name exactly to confirm', { field: 'confirmName' });
-    const sandbox = await this.deps.db.owner.query('SELECT 1 FROM ew.sandboxes WHERE tenant_id = $1', [tenantId]);
-    if ((sandbox.rowCount ?? 0) > 0) throw new DomainError('CONFLICT', 'This is a sandbox; delete it from its workspace’s Sandboxes page');
+    const sandbox = await this.deps.db.ownerDb
+      .selectFrom('ew.sandboxes')
+      .select('tenant_id')
+      .where('tenant_id', '=', tenantId)
+      .executeTakeFirst();
+    if (sandbox) throw new DomainError('CONFLICT', 'This is a sandbox; delete it from its workspace’s Sandboxes page');
     const now = this.deps.clock.now();
     const due = new Date(now.getTime() + DELETION_WAIT_DAYS * 86_400_000);
-    const r = await this.deps.db.owner.query(
-      `UPDATE ew.tenants SET deletion_requested_at = $2, deletion_due_at = $3, deletion_requested_by = $4
-       WHERE id = $1 AND deletion_due_at IS NULL AND purged_at IS NULL`,
-      [tenantId, now.toISOString(), due.toISOString(), userId],
-    );
-    if ((r.rowCount ?? 0) === 0) throw new DomainError('CONFLICT', 'This workspace is already set to be deleted');
+    const r = await this.deps.db.ownerDb
+      .updateTable('ew.tenants')
+      .set({ deletion_requested_at: now, deletion_due_at: due, deletion_requested_by: userId })
+      .where('id', '=', tenantId)
+      .where('deletion_due_at', 'is', null)
+      .where('purged_at', 'is', null)
+      .executeTakeFirst();
+    if (r.numUpdatedRows === 0n) throw new DomainError('CONFLICT', 'This workspace is already set to be deleted');
     const day = due.toISOString().slice(0, 10);
     await this.tellOwners(
       tenantId,
@@ -100,11 +111,13 @@ export class WorkspaceLifecycle {
 
   async cancelDeletion(tenantId: string): Promise<void> {
     const t = await this.tenant(tenantId);
-    const r = await this.deps.db.owner.query(
-      'UPDATE ew.tenants SET deletion_requested_at = NULL, deletion_due_at = NULL, deletion_requested_by = NULL WHERE id = $1 AND deletion_due_at IS NOT NULL',
-      [tenantId],
-    );
-    if ((r.rowCount ?? 0) === 0) throw new DomainError('CONFLICT', 'This workspace is not set to be deleted');
+    const r = await this.deps.db.ownerDb
+      .updateTable('ew.tenants')
+      .set({ deletion_requested_at: null, deletion_due_at: null, deletion_requested_by: null })
+      .where('id', '=', tenantId)
+      .where('deletion_due_at', 'is not', null)
+      .executeTakeFirst();
+    if (r.numUpdatedRows === 0n) throw new DomainError('CONFLICT', 'This workspace is not set to be deleted');
     await this.tellOwners(
       tenantId,
       `${t.name} will not be deleted`,
@@ -118,20 +131,20 @@ export class WorkspaceLifecycle {
    */
   async purgeDue(): Promise<string[]> {
     const now = this.deps.clock.now();
-    const due = (
-      await this.deps.db.owner.query<{ id: string; name: string }>(
-        'SELECT id, name FROM ew.tenants WHERE deletion_due_at <= $1 AND purged_at IS NULL ORDER BY deletion_due_at LIMIT 20',
-        [now.toISOString()],
-      )
-    ).rows;
+    const due = await this.deps.db.ownerDb
+      .selectFrom('ew.tenants')
+      .select(['id', 'name'])
+      .where('deletion_due_at', '<=', now)
+      .where('purged_at', 'is', null)
+      .orderBy('deletion_due_at')
+      .limit(20)
+      .execute();
     const done: string[] = [];
     for (const t of due) {
       const owners = (await this.deps.identity.members(t.id)).filter((m) => m.role === 'owner').map((m) => m.user);
-      const sandboxes = (
-        await this.deps.db.owner.query<{ tenant_id: string }>('SELECT tenant_id FROM ew.sandboxes WHERE source_id = $1', [t.id])
-      ).rows;
-      await this.deps.staff.tx((c) =>
-        this.deps.staff.record(c, {
+      const sandboxes = await this.deps.db.ownerDb.selectFrom('ew.sandboxes').select('tenant_id').where('source_id', '=', t.id).execute();
+      await this.deps.staff.tx((q) =>
+        this.deps.staff.record(q, {
           staffId: null,
           action: 'workspace.delete',
           targetType: 'workspace',

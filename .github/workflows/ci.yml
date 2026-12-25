@@ -84,6 +84,9 @@ jobs:
       - name: Build the logic engine (WebAssembly)
         run: pnpm kernel:build
 
+      - name: Table types match the migrations
+        run: pnpm db:types --verify
+
       - name: Typecheck, lint (incl. clippy) and test, including the engine conformance suite on WebAssembly
         run: pnpm gates
 

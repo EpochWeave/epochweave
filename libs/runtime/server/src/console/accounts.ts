@@ -1,7 +1,7 @@
-import type { PoolClient } from 'pg';
+import { sql } from 'kysely';
 import type { IdentityHooks, IdentityService, Role } from '@ew/platform/identity';
 import { checkReason, requireCapability, type LogEntry, type StaffActor, type StaffService } from '@ew/platform/staff';
-import type { TenantDatabase } from '@ew/platform/tenancy';
+import type { Query, TenantDatabase } from '@ew/platform/tenancy';
 import { DomainError, isUuid, type Clock } from '@ew/shared/utils';
 import { passwordResetMail, type Mailer } from '../mailer';
 
@@ -28,26 +28,35 @@ export interface AccountDetail {
   readonly activity: readonly LogEntry[];
 }
 
-interface Row {
-  id: string;
-  email: string;
-  display_name: string;
-  created_at: Date;
-  disabled_at: Date | null;
-  mfa: boolean;
-  has_password: boolean;
-  workspaces: string;
-  last_seen: Date | null;
-  sign_in_locked_until: Date | null;
-}
+/** Accounts with what staff see about each: how it signs in, its workspaces, when it was last used. */
+const accountRows = (q: Query) =>
+  q.selectFrom('ew.users as u').select((eb) => [
+    'u.id',
+    'u.email',
+    'u.display_name',
+    'u.created_at',
+    'u.disabled_at',
+    'u.sign_in_locked_until',
+    eb('u.password_hash', 'is not', null).$castTo<boolean>().as('has_password'),
+    eb
+      .exists(
+        eb.selectFrom('ew.user_mfa as f').select('f.user_id').whereRef('f.user_id', '=', 'u.id').where('f.enabled_at', 'is not', null),
+      )
+      .$castTo<boolean>()
+      .as('mfa'),
+    eb
+      .selectFrom('ew.memberships as m')
+      .select((x) => x.fn.countAll<string>().as('n'))
+      .whereRef('m.user_id', '=', 'u.id')
+      .as('workspaces'),
+    eb
+      .selectFrom('ew.sessions as s')
+      .select((x) => x.fn.max(x.fn.coalesce('s.last_seen_at', 's.created_at')).as('at'))
+      .whereRef('s.user_id', '=', 'u.id')
+      .as('last_seen'),
+  ]);
 
-const ACCOUNT_SQL = `
-SELECT u.id, u.email, u.display_name, u.created_at, u.disabled_at, u.sign_in_locked_until,
-  u.password_hash IS NOT NULL AS has_password,
-  EXISTS (SELECT 1 FROM ew.user_mfa f WHERE f.user_id = u.id AND f.enabled_at IS NOT NULL) AS mfa,
-  (SELECT count(*) FROM ew.memberships m WHERE m.user_id = u.id) AS workspaces,
-  (SELECT max(coalesce(s.last_seen_at, s.created_at)) FROM ew.sessions s WHERE s.user_id = u.id) AS last_seen
-FROM ew.users u`;
+type Row = Awaited<ReturnType<ReturnType<typeof accountRows>['executeTakeFirstOrThrow']>>;
 
 export interface AccountsDeps {
   readonly db: TenantDatabase;
@@ -90,7 +99,7 @@ export class ConsoleAccounts {
 
   private async row(userId: string): Promise<Row> {
     if (!isUuid(userId)) throw new DomainError('NOT_FOUND', 'No such account');
-    const r = (await this.deps.db.owner.query<Row>(`${ACCOUNT_SQL} WHERE u.id = $1`, [userId])).rows[0];
+    const r = await accountRows(this.deps.db.ownerDb).where('u.id', '=', userId).executeTakeFirst();
     if (!r) throw new DomainError('NOT_FOUND', 'No such account');
     return r;
   }
@@ -98,40 +107,42 @@ export class ConsoleAccounts {
   async search(actor: StaffActor, query: string): Promise<AccountSummary[]> {
     requireCapability(actor.staff.roles, 'accounts.read');
     const q = query.trim().slice(0, 120);
-    const rows = (
-      await this.deps.db.owner.query<Row>(
-        `${ACCOUNT_SQL} WHERE $1 = '' OR u.email ILIKE '%' || $1 || '%' OR u.display_name ILIKE '%' || $1 || '%' OR u.id::text = $1
-         ORDER BY u.created_at DESC LIMIT 100`,
-        [q],
-      )
-    ).rows;
+    let found = accountRows(this.deps.db.ownerDb);
+    if (q !== '')
+      found = found.where((eb) =>
+        eb.or([eb('u.email', 'ilike', `%${q}%`), eb('u.display_name', 'ilike', `%${q}%`), eb(sql`u.id::text`, '=', q)]),
+      );
+    const rows = await found.orderBy('u.created_at', 'desc').limit(100).execute();
     return rows.map((r) => this.summary(r));
   }
 
   async account(actor: StaffActor, userId: string): Promise<AccountDetail> {
     requireCapability(actor.staff.roles, 'accounts.read');
     const account = this.summary(await this.row(userId));
+    const q = this.deps.db.ownerDb;
     const [memberships, sessions, providers, activity] = await Promise.all([
-      this.deps.db.owner.query<{ tenant_id: string; name: string; role: string }>(
-        `SELECT m.tenant_id, t.name, m.role FROM ew.memberships m JOIN ew.tenants t ON t.id = m.tenant_id
-         WHERE m.user_id = $1 ORDER BY t.name`,
-        [userId],
-      ),
-      this.deps.db.owner.query<{ n: string }>(
-        'SELECT count(*) AS n FROM ew.sessions WHERE user_id = $1 AND revoked_at IS NULL AND expires_at > $2',
-        [userId, this.now().toISOString()],
-      ),
-      this.deps.db.owner.query<{ provider: string }>(
-        'SELECT DISTINCT provider FROM ew.user_identities WHERE user_id = $1 ORDER BY provider',
-        [userId],
-      ),
+      q
+        .selectFrom('ew.memberships as m')
+        .innerJoin('ew.tenants as t', 't.id', 'm.tenant_id')
+        .select(['m.tenant_id', 't.name', 'm.role'])
+        .where('m.user_id', '=', userId)
+        .orderBy('t.name')
+        .execute(),
+      q
+        .selectFrom('ew.sessions')
+        .select((eb) => eb.fn.countAll<string>().as('n'))
+        .where('user_id', '=', userId)
+        .where('revoked_at', 'is', null)
+        .where('expires_at', '>', this.now())
+        .executeTakeFirst(),
+      q.selectFrom('ew.user_identities').select('provider').distinct().where('user_id', '=', userId).orderBy('provider').execute(),
       this.deps.staff.log.list({ targetId: userId, limit: 50 }),
     ]);
     return {
       account,
-      memberships: memberships.rows.map((m) => ({ tenantId: m.tenant_id, name: m.name, role: m.role })),
-      activeSessions: Number(sessions.rows[0]?.n ?? 0),
-      providers: providers.rows.map((p) => p.provider),
+      memberships: memberships.map((m) => ({ tenantId: m.tenant_id, name: m.name, role: m.role })),
+      activeSessions: Number(sessions?.n ?? 0),
+      providers: providers.map((p) => p.provider),
       activity,
     };
   }
@@ -141,12 +152,12 @@ export class ConsoleAccounts {
     userId: string,
     action: string,
     reason: string,
-    apply: (c: PoolClient) => Promise<void>,
+    apply: (q: Query) => Promise<void>,
   ): Promise<AccountDetail> {
     await this.row(userId);
-    await this.deps.staff.tx(async (c) => {
-      await apply(c);
-      await this.deps.staff.record(c, {
+    await this.deps.staff.tx(async (q) => {
+      await apply(q);
+      await this.deps.staff.record(q, {
         staffId: actor.staff.id,
         action,
         targetType: 'account',
@@ -158,16 +169,20 @@ export class ConsoleAccounts {
     return this.account(actor, userId);
   }
 
-  private endSessionsSql = (c: PoolClient, userId: string) =>
-    c.query('UPDATE ew.sessions SET revoked_at = $2 WHERE user_id = $1 AND revoked_at IS NULL', [userId, this.now().toISOString()]);
+  private async endAllSessions(q: Query, userId: string): Promise<void> {
+    await q
+      .updateTable('ew.sessions')
+      .set({ revoked_at: this.now() })
+      .where('user_id', '=', userId)
+      .where('revoked_at', 'is', null)
+      .execute();
+  }
 
   /** Sign the person out everywhere, for example after a lost laptop. */
   async endSessions(actor: StaffActor, userId: string, reasonInput: string): Promise<AccountDetail> {
     requireCapability(actor.staff.roles, 'accounts.manage');
     const reason = checkReason(reasonInput);
-    return this.change(actor, userId, 'account.endSessions', reason, async (c) => {
-      await this.endSessionsSql(c, userId);
-    });
+    return this.change(actor, userId, 'account.endSessions', reason, (q) => this.endAllSessions(q, userId));
   }
 
   /** Email the person a password reset link. Staff never see the link. */
@@ -192,10 +207,10 @@ export class ConsoleAccounts {
     const reason = checkReason(reasonInput);
     if (!(await this.row(userId)).mfa) throw new DomainError('CONFLICT', 'This account does not use two-factor sign-in');
     await this.deps.staff.confirmCode(actor.staff.id, code);
-    return this.change(actor, userId, 'account.resetTwoFactor', reason, async (c) => {
-      await c.query('DELETE FROM ew.user_mfa WHERE user_id = $1', [userId]);
-      await c.query('DELETE FROM ew.mfa_challenges WHERE user_id = $1', [userId]);
-      await this.endSessionsSql(c, userId);
+    return this.change(actor, userId, 'account.resetTwoFactor', reason, async (q) => {
+      await q.deleteFrom('ew.user_mfa').where('user_id', '=', userId).execute();
+      await q.deleteFrom('ew.mfa_challenges').where('user_id', '=', userId).execute();
+      await this.endAllSessions(q, userId);
     });
   }
 
@@ -205,9 +220,9 @@ export class ConsoleAccounts {
     const reason = checkReason(reasonInput);
     if ((await this.row(userId)).disabled_at !== null) throw new DomainError('CONFLICT', 'This account is locked already');
     await this.deps.staff.confirmCode(actor.staff.id, code);
-    return this.change(actor, userId, 'account.lock', reason, async (c) => {
-      await c.query('UPDATE ew.users SET disabled_at = $2 WHERE id = $1', [userId, this.now().toISOString()]);
-      await this.endSessionsSql(c, userId);
+    return this.change(actor, userId, 'account.lock', reason, async (q) => {
+      await q.updateTable('ew.users').set({ disabled_at: this.now() }).where('id', '=', userId).execute();
+      await this.endAllSessions(q, userId);
     });
   }
 
@@ -215,8 +230,12 @@ export class ConsoleAccounts {
     requireCapability(actor.staff.roles, 'accounts.lock');
     const reason = checkReason(reasonInput);
     if ((await this.row(userId)).disabled_at === null) throw new DomainError('CONFLICT', 'This account is not locked');
-    return this.change(actor, userId, 'account.unlock', reason, async (c) => {
-      await c.query('UPDATE ew.users SET disabled_at = NULL, failed_sign_ins = 0, sign_in_locked_until = NULL WHERE id = $1', [userId]);
+    return this.change(actor, userId, 'account.unlock', reason, async (q) => {
+      await q
+        .updateTable('ew.users')
+        .set({ disabled_at: null, failed_sign_ins: 0, sign_in_locked_until: null })
+        .where('id', '=', userId)
+        .execute();
     });
   }
 
@@ -225,12 +244,15 @@ export class ConsoleAccounts {
     requireCapability(actor.staff.roles, 'clients.ownership');
     if (!isUuid(tenantId)) throw new DomainError('NOT_FOUND', 'No such workspace');
     return (
-      await this.deps.db.owner.query<{ user_id: string; display_name: string; email: string; role: string }>(
-        `SELECT m.user_id, u.display_name, u.email, m.role FROM ew.memberships m JOIN ew.users u ON u.id = m.user_id
-         WHERE m.tenant_id = $1 ORDER BY (m.role = 'owner') DESC, u.display_name`,
-        [tenantId],
-      )
-    ).rows.map((r) => ({ userId: r.user_id, name: r.display_name, email: r.email, role: r.role }));
+      await this.deps.db.ownerDb
+        .selectFrom('ew.memberships as m')
+        .innerJoin('ew.users as u', 'u.id', 'm.user_id')
+        .select(['m.user_id', 'u.display_name', 'u.email', 'm.role'])
+        .where('m.tenant_id', '=', tenantId)
+        .orderBy(sql`m.role = 'owner'`, 'desc')
+        .orderBy('u.display_name')
+        .execute()
+    ).map((r) => ({ userId: r.user_id, name: r.display_name, email: r.email, role: r.role }));
   }
 
   /**
@@ -247,15 +269,16 @@ export class ConsoleAccounts {
     const reason = checkReason(input.reason);
     if (!isUuid(tenantId) || !isUuid(input.userId)) throw new DomainError('NOT_FOUND', 'No such workspace or member');
     await this.deps.staff.confirmCode(actor.staff.id, code);
-    const owners = await this.deps.staff.tx(async (c) => {
-      await c.query("SELECT set_config('app.tenant_id', $1, true)", [tenantId]);
-      const rows = (
-        await c.query<{ user_id: string; role: Role; email: string; display_name: string }>(
-          `SELECT m.user_id, m.role, u.email, u.display_name FROM ew.memberships m JOIN ew.users u ON u.id = m.user_id
-           WHERE m.tenant_id = $1 FOR UPDATE OF m`,
-          [tenantId],
-        )
-      ).rows;
+    const owners = await this.deps.staff.tx(async (q) => {
+      // The membership hooks queue permission changes under the workspace's row-level security.
+      await sql`SELECT set_config('app.tenant_id', ${tenantId}, true)`.execute(q);
+      const rows = await q
+        .selectFrom('ew.memberships as m')
+        .innerJoin('ew.users as u', 'u.id', 'm.user_id')
+        .select(['m.user_id', 'm.role', 'u.email', 'u.display_name'])
+        .where('m.tenant_id', '=', tenantId)
+        .forUpdate('m')
+        .execute();
       const to = rows.find((r) => r.user_id === input.userId);
       if (!to) throw new DomainError('NOT_FOUND', 'That person is not a member of this workspace');
       const changes: { userId: string; from: Role; to: Role }[] = [];
@@ -265,10 +288,15 @@ export class ConsoleAccounts {
           if (r.role === 'owner' && r.user_id !== to.user_id) changes.push({ userId: r.user_id, from: 'owner', to: 'admin' });
       if (changes.length === 0) throw new DomainError('CONFLICT', 'That person is the only owner already');
       for (const ch of changes) {
-        await c.query('UPDATE ew.memberships SET role = $3 WHERE tenant_id = $1 AND user_id = $2', [tenantId, ch.userId, ch.to]);
-        await this.deps.hooks.membershipChanged?.(c, { tenantId, userId: ch.userId, from: ch.from, to: ch.to });
+        await q
+          .updateTable('ew.memberships')
+          .set({ role: ch.to })
+          .where('tenant_id', '=', tenantId)
+          .where('user_id', '=', ch.userId)
+          .execute();
+        await this.deps.hooks.membershipChanged?.(q, { tenantId, userId: ch.userId, from: ch.from, to: ch.to });
       }
-      await this.deps.staff.record(c, {
+      await this.deps.staff.record(q, {
         staffId: actor.staff.id,
         action: 'client.transferOwnership',
         targetType: 'workspace',

@@ -1,4 +1,5 @@
 import { DomainError, type Clock } from '@ew/shared/utils';
+import { sql } from 'kysely';
 import type { TenantDatabase } from './database';
 
 /** Where a key stands after a hit. */
@@ -87,10 +88,8 @@ export class PostgresRateLimits implements RateLimitStore {
       throw new DomainError('VALIDATION_FAILED', 'A rate-limit window is at least a second');
     const now = this.clock.now();
     const r = (
-      await this.db.app.query<{ cur: number; prev: number; started: Date; allowed: boolean }>(
-        'SELECT cur, prev, started, allowed FROM ew.rate_hit($1, $2, $3, $4)',
-        [key, limit, windowMs, now.toISOString()],
-      )
+      await sql<{ cur: number; prev: number; started: Date; allowed: boolean }>`
+        SELECT cur, prev, started, allowed FROM ew.rate_hit(${key}, ${limit}, ${windowMs}, ${now.toISOString()})`.execute(this.db.appDb)
     ).rows[0];
     if (!r) throw new Error('rate_hit returned no row');
     // Now and then, forget keys idle for a day.
@@ -99,10 +98,11 @@ export class PostgresRateLimits implements RateLimitStore {
   }
 
   async prune(now: Date = this.clock.now()): Promise<number> {
-    const r = await this.db.app.query('DELETE FROM ew.rate_limits WHERE window_start < $1', [
-      new Date(now.getTime() - 86_400_000).toISOString(),
-    ]);
-    return r.rowCount ?? 0;
+    const r = await this.db.appDb
+      .deleteFrom('ew.rate_limits')
+      .where('window_start', '<', new Date(now.getTime() - 86_400_000))
+      .executeTakeFirst();
+    return Number(r.numDeletedRows);
   }
 }
 

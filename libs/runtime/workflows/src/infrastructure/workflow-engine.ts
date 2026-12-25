@@ -1,9 +1,9 @@
-import type { PoolClient } from 'pg';
+import { sql } from 'kysely';
 import type { Engine, ModelDefinition, ValueJson } from '@ew/kernel';
 import type { CommandAccess, CommandContext } from '@ew/platform/commands';
 import type { EventHandler } from '@ew/platform/events';
 import type { ResolvedComponent } from '@ew/platform/layering';
-import type { TenantDatabase } from '@ew/platform/tenancy';
+import { jsonb, type Query, type TableRow, type TenantDatabase } from '@ew/platform/tenancy';
 import {
   APPROVAL_OUTPUT_TYPE,
   expressionModel,
@@ -160,7 +160,9 @@ class Wait extends Error {
   }
 }
 
-const iso = (d: Date | null | undefined): string | undefined => (d ? new Date(d).toISOString() : undefined);
+// The JSON columns hold what this engine wrote, so their shapes are the engine's own types.
+const asRun = (r: TableRow<'ew.workflow_runs'>): RunRow => r as unknown as RunRow;
+const asTask = (r: TableRow<'ew.workflow_tasks'>): TaskRow => r as unknown as TaskRow;
 
 const toRun = (r: RunRow): WorkflowRun => ({
   id: r.id,
@@ -212,30 +214,33 @@ export class WorkflowEngine {
   async start(
     tenantId: string,
     input: { workflow: string; definition: WorkflowProps; trigger: RunTrigger; actor: Actor; depth: number },
-    c?: PoolClient,
+    q?: Query,
   ): Promise<string> {
     const id = uuidv7();
-    const now = this.clock.now().toISOString();
+    const now = this.clock.now();
     const tooDeep = input.depth > MAX_DEPTH;
-    const sql = `INSERT INTO ew.workflow_runs (id, tenant_id, workflow, definition, trigger, actor, depth, status, error, started_at, updated_at, finished_at)
-      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$10,$11)`;
-    const params = [
-      id,
-      tenantId,
-      input.workflow,
-      JSON.stringify(input.definition),
-      JSON.stringify(input.trigger),
-      JSON.stringify(input.actor),
-      input.depth,
-      tooDeep ? 'failed' : 'running',
-      tooDeep
-        ? JSON.stringify({ code: 'LIMIT', message: `Workflows started each other ${MAX_DEPTH} levels deep; stopped to prevent a loop` })
-        : null,
-      now,
-      tooDeep ? now : null,
-    ];
-    if (c) await c.query(sql, params);
-    else await this.deps.db.withTenant(tenantId, (tx) => tx.query(sql, params));
+    const insert = (tx: Query) =>
+      tx
+        .insertInto('ew.workflow_runs')
+        .values({
+          id,
+          tenant_id: tenantId,
+          workflow: input.workflow,
+          definition: jsonb(input.definition),
+          trigger: jsonb(input.trigger),
+          actor: jsonb(input.actor),
+          depth: input.depth,
+          status: tooDeep ? 'failed' : 'running',
+          error: tooDeep
+            ? jsonb({ code: 'LIMIT', message: `Workflows started each other ${String(MAX_DEPTH)} levels deep; stopped to prevent a loop` })
+            : null,
+          started_at: now,
+          updated_at: now,
+          finished_at: tooDeep ? now : null,
+        })
+        .execute();
+    if (q) await insert(q);
+    else await this.deps.db.tx(tenantId, insert);
     return id;
   }
 
@@ -274,7 +279,7 @@ export class WorkflowEngine {
       name: `workflows.start.${event}`,
       type: `record.${event}`,
       version: 1,
-      handle: async (e, tx) => {
+      handle: async (e, q) => {
         const p = e.payload as {
           object: string;
           id: string;
@@ -312,7 +317,7 @@ export class WorkflowEngine {
               actor: stripVia(actor),
               depth: (actor.via?.depth ?? 0) + 1,
             },
-            tx,
+            q,
           );
         }
       },
@@ -330,7 +335,7 @@ export class WorkflowEngine {
         name: `workflows.start.module.${ref}`,
         type: contract.type,
         version: contract.version,
-        handle: async (e, tx) => {
+        handle: async (e, q) => {
           const actor = e.actor;
           if (actor.type !== 'user' && actor.type !== 'agent') return;
           const components = await this.deps.components(e.tenantId);
@@ -356,7 +361,7 @@ export class WorkflowEngine {
                 actor: stripVia(actor),
                 depth: (actor.via?.depth ?? 0) + 1,
               },
-              tx,
+              q,
             );
           }
         },
@@ -372,33 +377,40 @@ export class WorkflowEngine {
    */
   async tick(limit = 20): Promise<{ ran: number }> {
     const now = this.clock.now();
-    const claimed = (
-      await this.deps.db.owner.query<RunRow>(
-        `UPDATE ew.workflow_runs SET lease_until = $2, wake_requested = false
-         WHERE id IN (
-           SELECT id FROM ew.workflow_runs
-           WHERE ((status = 'running' AND (wake_at IS NULL OR wake_at <= $1)) OR (status = 'waiting' AND wake_at <= $1))
-             AND (lease_until IS NULL OR lease_until < $1)
-             -- A suspended workspace's runs wait until it is restored (ADR 0031).
-             AND tenant_id NOT IN (SELECT id FROM ew.tenants WHERE suspended_at IS NOT NULL)
-           ORDER BY updated_at LIMIT $3 FOR UPDATE SKIP LOCKED)
-         RETURNING *`,
-        [now.toISOString(), new Date(now.getTime() + LEASE_MS).toISOString(), limit],
+    const q = this.deps.db.ownerDb;
+    const due = q
+      .selectFrom('ew.workflow_runs')
+      .select('id')
+      .where((eb) =>
+        eb.or([
+          eb.and([eb('status', '=', 'running'), eb.or([eb('wake_at', 'is', null), eb('wake_at', '<=', now)])]),
+          eb.and([eb('status', '=', 'waiting'), eb('wake_at', '<=', now)]),
+        ]),
       )
-    ).rows;
+      .where((eb) => eb.or([eb('lease_until', 'is', null), eb('lease_until', '<', now)]))
+      // A suspended workspace's runs wait until it is restored (ADR 0031).
+      .where('tenant_id', 'not in', q.selectFrom('ew.tenants').select('id').where('suspended_at', 'is not', null))
+      .orderBy('updated_at')
+      .limit(limit)
+      .forUpdate()
+      .skipLocked();
+    const claimed = (
+      await q
+        .updateTable('ew.workflow_runs')
+        .set({ lease_until: new Date(now.getTime() + LEASE_MS), wake_requested: false })
+        .where('id', 'in', due)
+        .returningAll()
+        .execute()
+    ).map(asRun);
     for (const r of claimed) await this.execute(r);
     return { ran: claimed.length };
   }
 
   private async execute(run: RunRow): Promise<void> {
-    const journal = await this.deps.db.withTenant(run.tenant_id, async (c) => {
-      const rows = (
-        await c.query<JournalEntry & { path: string }>('SELECT path, status, output, wake_at FROM ew.workflow_journal WHERE run_id = $1', [
-          run.id,
-        ])
-      ).rows;
-      return new Map(rows.map((r) => [r.path, r]));
-    });
+    const rows = await this.deps.db.tx(run.tenant_id, (q) =>
+      q.selectFrom('ew.workflow_journal').select(['path', 'status', 'output', 'wake_at']).where('run_id', '=', run.id).execute(),
+    );
+    const journal = new Map(rows.map((r) => [r.path, { ...r, status: r.status as JournalEntry['status'] }]));
     const components = await this.deps.components(run.tenant_id);
     const t = run.trigger;
     const recordType = t.object !== undefined ? recordEngineType(fieldsOf(components, t.object)) : undefined;
@@ -443,24 +455,34 @@ export class WorkflowEngine {
   }
 
   private async finish(run: RunRow, status: 'completed' | 'failed', error?: WorkflowRun['error']): Promise<void> {
-    const now = this.clock.now().toISOString();
-    await this.deps.db.withTenant(run.tenant_id, (c) =>
-      c.query(
-        'UPDATE ew.workflow_runs SET status = $2, error = $3, finished_at = $4, updated_at = $4, lease_until = NULL, wake_at = NULL WHERE id = $1 AND status <> $5',
-        [run.id, status, error ? JSON.stringify(error) : null, now, 'cancelled'],
-      ),
+    const now = this.clock.now();
+    await this.deps.db.tx(run.tenant_id, (q) =>
+      q
+        .updateTable('ew.workflow_runs')
+        .set({ status, error: error ? jsonb(error) : null, finished_at: now, updated_at: now, lease_until: null, wake_at: null })
+        .where('id', '=', run.id)
+        .where('status', '<>', 'cancelled')
+        .execute(),
     );
   }
 
   /** Wait; a task answered while this run was executing wakes it again at once. */
   private async pause(run: RunRow, until: Date | undefined): Promise<void> {
-    await this.deps.db.withTenant(run.tenant_id, (c) =>
-      c.query(
-        `UPDATE ew.workflow_runs SET status = CASE WHEN wake_requested THEN 'running' ELSE 'waiting' END,
-           wake_at = CASE WHEN wake_requested THEN NULL ELSE $2::timestamptz END, wake_requested = false,
-           lease_until = NULL, attempts = 0, updated_at = $3 WHERE id = $1 AND status <> 'cancelled'`,
-        [run.id, until ? until.toISOString() : null, this.clock.now().toISOString()],
-      ),
+    const wakeAt = until ?? null;
+    await this.deps.db.tx(run.tenant_id, (q) =>
+      q
+        .updateTable('ew.workflow_runs')
+        .set((eb) => ({
+          status: eb.case().when('wake_requested', '=', true).then('running').else('waiting').end(),
+          wake_at: sql<Date | null>`CASE WHEN wake_requested THEN NULL ELSE ${wakeAt}::timestamptz END`,
+          wake_requested: false,
+          lease_until: null,
+          attempts: 0,
+          updated_at: this.clock.now(),
+        }))
+        .where('id', '=', run.id)
+        .where('status', '<>', 'cancelled')
+        .execute(),
     );
   }
 
@@ -472,11 +494,20 @@ export class WorkflowEngine {
       return;
     }
     const wake = new Date(this.clock.now().getTime() + Math.min(2 ** attempts * 1000, 600_000));
-    await this.deps.db.withTenant(run.tenant_id, (c) =>
-      c.query(
-        "UPDATE ew.workflow_runs SET status = 'running', attempts = $2, wake_at = $3, lease_until = NULL, error = $4, updated_at = $5 WHERE id = $1 AND status <> 'cancelled'",
-        [run.id, attempts, wake.toISOString(), JSON.stringify({ code: 'RETRYING', message }), this.clock.now().toISOString()],
-      ),
+    await this.deps.db.tx(run.tenant_id, (q) =>
+      q
+        .updateTable('ew.workflow_runs')
+        .set({
+          status: 'running',
+          attempts,
+          wake_at: wake,
+          lease_until: null,
+          error: jsonb({ code: 'RETRYING', message }),
+          updated_at: this.clock.now(),
+        })
+        .where('id', '=', run.id)
+        .where('status', '<>', 'cancelled')
+        .execute(),
     );
   }
 
@@ -525,10 +556,11 @@ export class WorkflowEngine {
 
   /** Open tasks the actor may answer. */
   async tasks(ctx: CommandContext): Promise<WorkflowTask[]> {
-    const rows = await this.deps.db.withTenant(
-      ctx.tenantId,
-      async (c) => (await c.query<TaskRow>("SELECT * FROM ew.workflow_tasks WHERE status = 'open' ORDER BY created_at LIMIT 500")).rows,
-    );
+    const rows = (
+      await this.deps.db.tx(ctx.tenantId, (q) =>
+        q.selectFrom('ew.workflow_tasks').selectAll().where('status', '=', 'open').orderBy('created_at').limit(500).execute(),
+      )
+    ).map(asTask);
     const out: WorkflowTask[] = [];
     for (const r of rows) if (await this.mayAnswer(ctx, r)) out.push(toTask(r));
     return out;
@@ -548,10 +580,10 @@ export class WorkflowEngine {
   ): Promise<WorkflowTask> {
     const person = personOf(ctx.actor);
     if (person === undefined) throw new DomainError('FORBIDDEN', 'Only people and their agents answer tasks');
-    const task = await this.deps.db.withTenant(
-      ctx.tenantId,
-      async (c) => (await c.query<TaskRow>('SELECT * FROM ew.workflow_tasks WHERE id = $1', [taskId])).rows[0],
+    const found = await this.deps.db.tx(ctx.tenantId, (q) =>
+      q.selectFrom('ew.workflow_tasks').selectAll().where('id', '=', taskId).executeTakeFirst(),
     );
+    const task = found ? asTask(found) : undefined;
     if (!task || !(await this.mayAnswer(ctx, task))) throw new DomainError('NOT_FOUND', 'No such task for you');
     if (task.status !== 'open') throw new DomainError('CONFLICT', `This task is ${task.status} already`);
     let result: Record<string, unknown>;
@@ -561,34 +593,39 @@ export class WorkflowEngine {
     } else {
       result = { ...formValues(task.fields ?? [], answer.values ?? {}), submittedBy: person };
     }
-    const now = this.clock.now().toISOString();
-    return this.deps.db.withTenant(ctx.tenantId, async (c) => {
-      const row = (
-        await c.query<TaskRow>(
-          "UPDATE ew.workflow_tasks SET status = 'done', result = $2, decided_by = $3, decided_at = $4 WHERE id = $1 AND status = 'open' RETURNING *",
-          [taskId, JSON.stringify(result), JSON.stringify(stripVia(ctx.actor)), now],
-        )
-      ).rows[0];
+    const now = this.clock.now();
+    return this.deps.db.tx(ctx.tenantId, async (q) => {
+      const row = await q
+        .updateTable('ew.workflow_tasks')
+        .set({ status: 'done', result: jsonb(result), decided_by: jsonb(stripVia(ctx.actor)), decided_at: now })
+        .where('id', '=', taskId)
+        .where('status', '=', 'open')
+        .returningAll()
+        .executeTakeFirst();
       if (!row) throw new DomainError('CONFLICT', 'Someone answered this task just now');
-      await c.query(
-        "UPDATE ew.workflow_runs SET status = 'running', wake_at = NULL, wake_requested = true, updated_at = $2 WHERE id = $1 AND status IN ('running', 'waiting')",
-        [row.run_id, now],
-      );
-      return toTask(row);
+      await q
+        .updateTable('ew.workflow_runs')
+        .set({ status: 'running', wake_at: null, wake_requested: true, updated_at: now })
+        .where('id', '=', row.run_id)
+        .where('status', 'in', ['running', 'waiting'])
+        .execute();
+      return toTask(asTask(row));
     });
   }
 
   // ---------------------------------------------------------------- reading and stopping
 
   async runs(tenantId: string, filter: { workflow?: string; status?: RunStatus; limit?: number } = {}): Promise<WorkflowRun[]> {
-    return this.deps.db.withTenant(tenantId, async (c) =>
-      (
-        await c.query<RunRow>(
-          'SELECT * FROM ew.workflow_runs WHERE ($1::text IS NULL OR workflow = $1) AND ($2::text IS NULL OR status = $2) ORDER BY started_at DESC LIMIT $3',
-          [filter.workflow ?? null, filter.status ?? null, Math.min(filter.limit ?? 50, 500)],
-        )
-      ).rows.map(toRun),
-    );
+    const rows = await this.deps.db.tx(tenantId, (q) => {
+      let query = q.selectFrom('ew.workflow_runs').selectAll();
+      if (filter.workflow !== undefined) query = query.where('workflow', '=', filter.workflow);
+      if (filter.status !== undefined) query = query.where('status', '=', filter.status);
+      return query
+        .orderBy('started_at', 'desc')
+        .limit(Math.min(filter.limit ?? 50, 500))
+        .execute();
+    });
+    return rows.map((r) => toRun(asRun(r)));
   }
 
   /** A run with its journal: which steps ran, what they gave, what it waits for. */
@@ -596,31 +633,39 @@ export class WorkflowEngine {
     tenantId: string,
     runId: string,
   ): Promise<WorkflowRun & { steps: { path: string; status: string; output: unknown; at: string }[]; tasks: WorkflowTask[] }> {
-    return this.deps.db.withTenant(tenantId, async (c) => {
-      const r = (await c.query<RunRow>('SELECT * FROM ew.workflow_runs WHERE id = $1', [runId])).rows[0];
+    return this.deps.db.tx(tenantId, async (q) => {
+      const r = await q.selectFrom('ew.workflow_runs').selectAll().where('id', '=', runId).executeTakeFirst();
       if (!r) throw new DomainError('NOT_FOUND', `No run ${runId}`);
-      const steps = (
-        await c.query<{ path: string; status: string; output: unknown; at: Date }>(
-          'SELECT path, status, output, at FROM ew.workflow_journal WHERE run_id = $1 ORDER BY at, path',
-          [runId],
-        )
-      ).rows;
-      const tasks = (await c.query<TaskRow>('SELECT * FROM ew.workflow_tasks WHERE run_id = $1 ORDER BY created_at', [runId])).rows.map(
-        toTask,
+      const steps = await q
+        .selectFrom('ew.workflow_journal')
+        .select(['path', 'status', 'output', 'at'])
+        .where('run_id', '=', runId)
+        .orderBy('at')
+        .orderBy('path')
+        .execute();
+      const tasks = (await q.selectFrom('ew.workflow_tasks').selectAll().where('run_id', '=', runId).orderBy('created_at').execute()).map(
+        (t) => toTask(asTask(t)),
       );
-      return { ...toRun(r), steps: steps.map((s) => ({ ...s, at: new Date(s.at).toISOString() })), tasks };
+      return { ...toRun(asRun(r)), steps: steps.map((s) => ({ ...s, at: new Date(s.at).toISOString() })), tasks };
     });
   }
 
   async cancel(tenantId: string, runId: string): Promise<void> {
-    const now = this.clock.now().toISOString();
-    await this.deps.db.withTenant(tenantId, async (c) => {
-      const r = await c.query(
-        "UPDATE ew.workflow_runs SET status = 'cancelled', finished_at = $2, updated_at = $2, wake_at = NULL WHERE id = $1 AND status IN ('running', 'waiting')",
-        [runId, now],
-      );
-      if (r.rowCount === 0) throw new DomainError('CONFLICT', 'Only running or waiting runs can be cancelled');
-      await c.query("UPDATE ew.workflow_tasks SET status = 'cancelled' WHERE run_id = $1 AND status = 'open'", [runId]);
+    const now = this.clock.now();
+    await this.deps.db.tx(tenantId, async (q) => {
+      const r = await q
+        .updateTable('ew.workflow_runs')
+        .set({ status: 'cancelled', finished_at: now, updated_at: now, wake_at: null })
+        .where('id', '=', runId)
+        .where('status', 'in', ['running', 'waiting'])
+        .executeTakeFirst();
+      if (r.numUpdatedRows === 0n) throw new DomainError('CONFLICT', 'Only running or waiting runs can be cancelled');
+      await q
+        .updateTable('ew.workflow_tasks')
+        .set({ status: 'cancelled' })
+        .where('run_id', '=', runId)
+        .where('status', '=', 'open')
+        .execute();
     });
   }
 
@@ -628,29 +673,22 @@ export class WorkflowEngine {
 
   /** @internal */
   async record(run: RunRow, path: string, status: JournalEntry['status'], output: unknown, wakeAt?: Date): Promise<void> {
-    await this.deps.db.withTenant(run.tenant_id, (c) =>
-      c.query(
-        `INSERT INTO ew.workflow_journal (run_id, tenant_id, path, status, output, wake_at, at) VALUES ($1,$2,$3,$4,$5,$6,$7)
-         ON CONFLICT (run_id, path) DO UPDATE SET status = EXCLUDED.status, output = EXCLUDED.output, wake_at = EXCLUDED.wake_at, at = EXCLUDED.at`,
-        [
-          run.id,
-          run.tenant_id,
-          path,
-          status,
-          JSON.stringify(output ?? null),
-          wakeAt ? wakeAt.toISOString() : null,
-          this.clock.now().toISOString(),
-        ],
-      ),
+    const entry = { status, output: jsonb(output ?? null), wake_at: wakeAt ?? null, at: this.clock.now() };
+    await this.deps.db.tx(run.tenant_id, (q) =>
+      q
+        .insertInto('ew.workflow_journal')
+        .values({ run_id: run.id, tenant_id: run.tenant_id, path, ...entry })
+        .onConflict((oc) => oc.columns(['run_id', 'path']).doUpdateSet(entry))
+        .execute(),
     );
   }
 
   /** @internal */
   async taskAt(run: RunRow, path: string): Promise<TaskRow | undefined> {
-    return this.deps.db.withTenant(
-      run.tenant_id,
-      async (c) => (await c.query<TaskRow>('SELECT * FROM ew.workflow_tasks WHERE run_id = $1 AND path = $2', [run.id, path])).rows[0],
+    const r = await this.deps.db.tx(run.tenant_id, (q) =>
+      q.selectFrom('ew.workflow_tasks').selectAll().where('run_id', '=', run.id).where('path', '=', path).executeTakeFirst(),
     );
+    return r ? asTask(r) : undefined;
   }
 
   /** @internal */
@@ -659,35 +697,38 @@ export class WorkflowEngine {
     path: string,
     t: Omit<TaskRow, 'id' | 'run_id' | 'path' | 'status' | 'result' | 'created_at'>,
   ): Promise<void> {
-    await this.deps.db.withTenant(run.tenant_id, (c) =>
-      c.query(
-        `INSERT INTO ew.workflow_tasks (id, tenant_id, run_id, path, kind, title, description, roles, users, fields, status, created_at, due_at)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,'open',$11,$12) ON CONFLICT (run_id, path) DO NOTHING`,
-        [
-          stableUuid(run.id, path, 'task'),
-          run.tenant_id,
-          run.id,
+    await this.deps.db.tx(run.tenant_id, (q) =>
+      q
+        .insertInto('ew.workflow_tasks')
+        .values({
+          id: stableUuid(run.id, path, 'task'),
+          tenant_id: run.tenant_id,
+          run_id: run.id,
           path,
-          t.kind,
-          t.title,
-          t.description === undefined ? null : JSON.stringify(t.description),
-          t.roles,
-          t.users,
-          t.fields ? JSON.stringify(t.fields) : null,
-          this.clock.now().toISOString(),
-          iso(t.due_at) ?? null,
-        ],
-      ),
+          kind: t.kind,
+          title: t.title,
+          description: t.description === undefined ? null : jsonb(t.description),
+          roles: t.roles,
+          users: t.users,
+          fields: t.fields ? jsonb(t.fields) : null,
+          status: 'open',
+          created_at: this.clock.now(),
+          due_at: t.due_at ?? null,
+        })
+        .onConflict((oc) => oc.columns(['run_id', 'path']).doNothing())
+        .execute(),
     );
   }
 
   /** @internal */
   async expireTask(run: RunRow, taskId: string): Promise<void> {
-    await this.deps.db.withTenant(run.tenant_id, (c) =>
-      c.query("UPDATE ew.workflow_tasks SET status = 'expired', decided_at = $2 WHERE id = $1 AND status = 'open'", [
-        taskId,
-        this.clock.now().toISOString(),
-      ]),
+    await this.deps.db.tx(run.tenant_id, (q) =>
+      q
+        .updateTable('ew.workflow_tasks')
+        .set({ status: 'expired', decided_at: this.clock.now() })
+        .where('id', '=', taskId)
+        .where('status', '=', 'open')
+        .execute(),
     );
   }
 }
@@ -1136,11 +1177,20 @@ class Execution {
         const id = stableUuid(this.run.id, path);
         const actor = this.ctx().actor;
         // Same transaction rules as record events: the outbox row is the event; replays write it once.
-        await this.w.internals.db.withTenant(this.run.tenant_id, (c) =>
-          c.query(
-            'INSERT INTO ew.outbox (id, tenant_id, type, version, occurred_at, actor, payload) VALUES ($1,$2,$3,$4,$5,$6,$7) ON CONFLICT (id) DO NOTHING',
-            [id, this.run.tenant_id, contract.type, contract.version, this.w.now().toISOString(), actor, payload],
-          ),
+        await this.w.internals.db.tx(this.run.tenant_id, (q) =>
+          q
+            .insertInto('ew.outbox')
+            .values({
+              id,
+              tenant_id: this.run.tenant_id,
+              type: contract.type,
+              version: contract.version,
+              occurred_at: this.w.now(),
+              actor: jsonb(actor),
+              payload: jsonb(payload),
+            })
+            .onConflict((oc) => oc.column('id').doNothing())
+            .execute(),
         );
         const out = { eventId: id };
         await this.done(path, out);
