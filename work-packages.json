@@ -338,10 +338,19 @@
       "id": "WP-35",
       "title": "Operator console: staff accounts, clients, support access, module review, action log",
       "deps": ["WP-04", "WP-27"],
-      "status": "partial",
-      "review": "none",
+      "status": "done",
+      "review": "pending",
       "test": "pnpm nx run-many -t test -p platform-staff runtime-server api admin-api admin web",
-      "notes": "Owner's direction 2026-12-25 (ADR 0031, spec docs/specs/operator-console.md): a separate staff-only console on the same platform. Done (part A, branch build/operator-console): @ew/platform/staff (staff accounts in their own table, invites, required authenticator two-factor, two-step sign-in with lockout, 30-minute idle and 8-hour sessions, fresh codes for sensitive actions, roles owner/reviewer/support/operations, an append-only hash-chained action log the database refuses to edit, support grants the workspace's owners approve); console services (clients with facts, staff notes, suspension that refuses commands and pauses runs, setup and runs read under a grant and logged, review moved to staff with what changed and new permissions, two-reviewer verification, featured modules, publisher suspension and key revocation); apps/admin-api (cookie sessions, console header and origin check, address allowlist, create-owner command; holds the registry signing key); apps/admin (the console's web app); customer app: Settings > Support access, a suspended-workspace page, Publishing without review. Checked end to end in the browser. Part B (later): customer accounts, platform settings and feature switches, announcements, health, workspace deletion with a waiting period, data export, ownership changes, a narrower database login for the console. Needs human approval: staff authentication, the action log, support access and workspace suspension."
+      "notes": "Owner's direction 2026-12-25 (ADR 0031, spec docs/specs/operator-console.md). Part A (PR #13, merged): staff accounts, two-factor, roles, the append-only hash-chained action log, support grants owners approve, clients, suspension, module review and publishers in the console. Part B 2026-12-25 (ADR 0034): customer accounts (find, sign out everywhere, reset link never shown, two-factor reset and lock with fresh codes), ownership changes with a fresh code and emails to every owner, platform switches (sign-up, AI composer also per workspace, module publishing) enforced through a command gate and FEATURE_OFF, notices for customers, platform health, workspace deletion by owners with a typed name and a 30-day wait (worker deletes it with its sandboxes; the staff log keeps a name-only tombstone), full JSON export for owners. The narrower database login moved to WP-36. Needs human approval: account actions, ownership changes, switches, deletion and export."
+    },
+    {
+      "id": "WP-36",
+      "title": "Least-privilege database logins: a DDL service, so the worker and console drop the owner login",
+      "deps": ["WP-31", "WP-35"],
+      "status": "todo",
+      "review": "none",
+      "test": "",
+      "notes": "Found in WP-31 part B and WP-35 part B (ADR 0033, ADR 0034): the worker needs the owner login because workflow steps can change metadata (DDL), and the console reads across workspaces with it. A small service owns migrations, workspace schemas and metadata DDL; the API, worker and console then use logins limited to the tables they touch, with tests that each login is refused elsewhere."
     }
   ]
 }

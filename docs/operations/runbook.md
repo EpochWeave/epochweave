@@ -39,6 +39,20 @@ Recommended:
   it as a bearer token.
 - `HEALTH_PORT` on the worker.
 - `REGISTRY_PUBLIC_KEY` on the API and the worker. The signing key lives only on `apps/admin-api`.
+- On `apps/admin-api`: `SMTP_URL` (required in production) and `CUSTOMER_WEB_URL` (https), so
+  staff can send customers reset links and owners get ownership notices.
+
+## Switches and notices
+
+Staff turn sign-up, the AI composer (also for one workspace) or module publishing off from the
+console's Platform page, with a fresh code. Every API instance follows within ten seconds. Notices
+for customers are published from the same page. Use them for planned maintenance before you start.
+
+## Workspace deletion
+
+The worker deletes workspaces whose 30-day wait has ended. It checks hourly (`PURGE_EVERY_MS`) and
+handles at most 20 per run. Restoring a deleted workspace means restoring a backup into a separate
+database and exporting from there, so keep backups for at least the wait plus 30 days.
 
 ## Database logins
 
@@ -94,7 +108,8 @@ secrets, challenges and confirm codes are redacted.
 1. **Continuous**: run the database with WAL archiving and point-in-time recovery (a managed
    Postgres, or pgBackRest/WAL-G). Target: lose at most 5 minutes of data (RPO 5 min).
 2. **Logical, daily**: run `tools/ops/backup.sh "$DATABASE_OWNER_URL" ew-$(date +%F).dump`. It
-   writes a custom-format dump and a `.sha256` file. Copy both off site, encrypted. Keep 30 days.
+   writes a custom-format dump and a `.sha256` file. Copy both off site, encrypted. Keep 60 days
+   (the 30-day deletion wait plus 30), so a deleted workspace can still be recovered on request.
 3. **Before every upgrade**, take a logical backup.
 
 Use a `pg_dump` at least as new as the server. The dump includes every workspace schema, grants,
