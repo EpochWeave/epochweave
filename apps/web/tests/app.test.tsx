@@ -949,4 +949,67 @@ describe('web app', () => {
       expect(await screen.findByText("You don't publish modules yet")).toBeTruthy();
     });
   });
+
+  describe('marketplace', () => {
+    const notes = {
+      key: 'acme-notes',
+      name: 'Acme Notes',
+      description: 'Notes with a word count.',
+      summary: 'Notes for the team',
+      tier: 'partner',
+      publisher: 'Acme Tools',
+      label: 'community',
+      categories: ['tools'],
+      permissions: {
+        objects: ['acmenotes.note'],
+        changes: ['layout:crm.deal'],
+        extensions: [],
+        requires: ['crm'],
+        listens: [],
+        publishes: [],
+      },
+      withdrawn: {},
+      latest: '1.1.0',
+      versions: ['1.1.0', '1.0.0'],
+      requires: { crm: '^1.0.0' },
+    };
+
+    it('finds modules by words and category, labelling community ones', async () => {
+      api.marketplace = [notes];
+      open(`/w/${WS}/settings/modules`);
+      const tile = await screen.findByRole('link', { name: 'Acme Notes' });
+      expect(within(tile).getByText('Community')).toBeTruthy();
+      fireEvent.click(screen.getByRole('button', { name: 'Tools' }));
+      expect(screen.queryByRole('link', { name: 'CRM' })).toBeNull();
+      expect(screen.getByRole('link', { name: 'Acme Notes' })).toBeTruthy();
+      fireEvent.click(screen.getByRole('button', { name: 'All' }));
+      fireEvent.change(screen.getByLabelText('Find a module'), { target: { value: 'deals' } });
+      expect(screen.getByRole('link', { name: 'CRM' })).toBeTruthy();
+      expect(screen.queryByRole('link', { name: 'Acme Notes' })).toBeNull();
+      fireEvent.change(screen.getByLabelText('Find a module'), { target: { value: 'nothing like it' } });
+      expect(screen.getByText('No module matches')).toBeTruthy();
+    });
+
+    it('a marketplace module’s page says what it may do before you install it', async () => {
+      api.marketplace = [notes];
+      open(`/w/${WS}/settings/module-acmenotes`);
+      const list = await screen.findByRole('list', { name: 'What it may do' });
+      expect(
+        within(list)
+          .getAllByRole('listitem')
+          .map((li) => li.textContent),
+      ).toEqual(['Adds acmenotes.note', 'Changes other modules: layout:crm.deal', 'Needs crm']);
+      expect(screen.getByRole('button', { name: 'Install' })).toBeTruthy();
+    });
+
+    it('a workspace with a withdrawn version is told why, and offered the upgrade', async () => {
+      api.marketplace = [{ ...notes, withdrawn: { '1.0.0': 'Loses notes when the title is long' } }];
+      api.metadata = { ...api.metadata, modules: [...api.metadata.modules, { key: 'acme-notes', version: '1.0.0' }] };
+      open(`/w/${WS}/settings/module-acmenotes`);
+      expect((await screen.findByRole('alert')).textContent).toContain(
+        'Version 1.0.0 was withdrawn from the marketplace: Loses notes when the title is long.',
+      );
+      expect(screen.getByRole('button', { name: 'Upgrade to 1.1.0' })).toBeTruthy();
+    });
+  });
 });

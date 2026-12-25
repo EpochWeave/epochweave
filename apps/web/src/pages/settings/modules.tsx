@@ -1,11 +1,26 @@
-import { Button, EmptyState, SimpleDialog, StatusBadge, Tabs, TabsContent, TabsList, TabsTrigger } from '@ew/ui/components';
+import {
+  Button,
+  EmptyState,
+  InputGroup,
+  InputGroupAddon,
+  InputGroupInput,
+  SimpleDialog,
+  StatusBadge,
+  Tabs,
+  TabsContent,
+  TabsList,
+  TabsTrigger,
+} from '@ew/ui/components';
+import { Search } from 'lucide-react';
 import { useState, type ReactElement } from 'react';
+import type { ModulePermissionsInfo } from '../../api/client';
 import { Link } from 'react-router';
 import { useApply } from '../../app/apply';
 import { ErrorNote, Loading } from '../../app/ui';
 import { useRead, useWorkspace } from '../../app/workspace';
 import { ModuleBanner, ModuleTile } from './module-art';
 import { ModuleSettingsBody, useModuleSettings } from './module-settings';
+import { PermissionList } from './permissions';
 
 export interface Listing {
   readonly key: string;
@@ -18,12 +33,31 @@ export interface Listing {
   readonly banner?: string;
   readonly tier: 'system' | 'official' | 'partner';
   readonly publisher: string;
-  readonly latest: string;
+  /** Official (ours), Verified (a publisher we checked) or Community (reviewed, by anyone else). */
+  readonly label: 'official' | 'verified' | 'community';
+  readonly categories?: readonly string[];
+  /** What a marketplace module may do (ADR 0030); ours ship with the platform. */
+  readonly permissions?: ModulePermissionsInfo;
+  /** Versions withdrawn from the marketplace, with why. */
+  readonly withdrawn: Readonly<Record<string, string>>;
+  /** The newest version on offer; none when every version was withdrawn. */
+  readonly latest: string | null;
   readonly versions: readonly string[];
   readonly requires: Readonly<Record<string, string>>;
 }
 
-const TIER: Record<Listing['tier'], string> = { system: 'System', official: 'Official', partner: 'Partner' };
+const LABEL: Record<Listing['label'], string> = { official: 'Official', verified: 'Verified', community: 'Community' };
+const CATEGORY: Record<string, string> = {
+  finance: 'Finance',
+  sales: 'Sales',
+  operations: 'Operations',
+  people: 'People',
+  property: 'Property',
+  industry: 'Industry',
+  reporting: 'Reporting',
+  integrations: 'Integrations',
+  tools: 'Tools',
+};
 const namespaceOf = (key: string): string => key.replace(/-/g, '');
 
 /** The module catalog: a tile and a name for each; everything else is on the module's own page. */
@@ -31,17 +65,60 @@ export function Modules(): ReactElement {
   const { id, meta } = useWorkspace();
   const list = useRead<{ modules: Listing[] }>('modules.available');
   const installed = new Map(meta.resolved.modules.map((m) => [m.key, m.version]));
-  const modules = list.data?.modules ?? [];
+  const [query, setQuery] = useState('');
+  const [category, setCategory] = useState<string>();
+  const all = list.data?.modules ?? [];
+  const categories = [...new Set(all.flatMap((m) => m.categories ?? []))].sort((a, b) =>
+    (CATEGORY[a] ?? a).localeCompare(CATEGORY[b] ?? b),
+  );
+  const q = query.trim().toLowerCase();
+  const modules = all.filter(
+    (m) =>
+      (category === undefined || (m.categories ?? []).includes(category)) &&
+      (q === '' || [m.name, m.summary ?? '', m.publisher, m.description].some((t) => t.toLowerCase().includes(q))),
+  );
   const groups = [
     { title: 'Installed', items: modules.filter((m) => installed.has(m.key)) },
     { title: 'Available', items: modules.filter((m) => !installed.has(m.key)) },
   ].filter((g) => g.items.length > 0);
   if (list.error) return <ErrorNote error={list.error} />;
   if (list.isLoading) return <Loading />;
-  if (modules.length === 0)
-    return <EmptyState title="No modules on offer">Modules appear here when the registry publishes them.</EmptyState>;
+  if (all.length === 0) return <EmptyState title="No modules on offer">Modules appear here when the registry publishes them.</EmptyState>;
   return (
     <div className="flex max-w-[960px] flex-col gap-8">
+      <div className="flex flex-col gap-3">
+        <InputGroup className="max-w-sm">
+          <InputGroupAddon>
+            <Search aria-hidden />
+          </InputGroupAddon>
+          <InputGroupInput
+            aria-label="Find a module"
+            placeholder="Find a module"
+            value={query}
+            onChange={(e) => {
+              setQuery(e.target.value);
+            }}
+          />
+        </InputGroup>
+        {categories.length > 0 ? (
+          <div role="group" aria-label="Categories" className="flex flex-wrap gap-2">
+            {[undefined, ...categories].map((c) => (
+              <Button
+                key={c ?? 'all'}
+                size="sm"
+                variant={category === c ? 'default' : 'outline'}
+                aria-pressed={category === c}
+                onClick={() => {
+                  setCategory(c);
+                }}
+              >
+                {c === undefined ? 'All' : (CATEGORY[c] ?? c)}
+              </Button>
+            ))}
+          </div>
+        ) : null}
+      </div>
+      {groups.length === 0 ? <EmptyState title="No module matches">Try other words, or another category.</EmptyState> : null}
       {groups.map((g) => (
         <section key={g.title} aria-label={g.title} className="flex flex-col gap-3">
           <h2 className="text-[15px] font-semibold text-ink">{g.title}</h2>
@@ -54,12 +131,15 @@ export function Modules(): ReactElement {
                   className="flex items-center gap-3 rounded-xl border border-hairline bg-surface p-3 transition-colors hover:border-ink/25 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
                 >
                   <ModuleTile m={m} />
-                  <span className="min-w-0">
+                  <span className="min-w-0 flex-1">
                     <span className="block truncate font-medium text-ink">{m.name}</span>
                     <span className="block truncate text-[13px] text-ink-muted">
                       {installed.has(m.key) ? `Version ${installed.get(m.key) ?? ''}` : (m.summary ?? m.publisher)}
                     </span>
                   </span>
+                  {m.label !== 'official' ? (
+                    <StatusBadge tone={m.label === 'verified' ? 'settled' : 'neutral'}>{LABEL[m.label]}</StatusBadge>
+                  ) : null}
                 </Link>
               </li>
             ))}
@@ -90,7 +170,9 @@ export function ModuleDetail({ ns }: { ns: string }): ReactElement {
   const current = meta.resolved.modules.find((x) => x.key === m.key)?.version;
   const editable = can('manageMetadata');
   const needs = Object.keys(m.requires);
-  const upgradable = current !== undefined && current !== m.latest && m.versions.indexOf(current) > 0;
+  const upgradable =
+    current !== undefined && m.latest !== null && current !== m.latest && m.versions.indexOf(current) > m.versions.indexOf(m.latest);
+  const withdrawn = current !== undefined ? m.withdrawn[current] : undefined;
   return (
     <div className="flex max-w-[960px] flex-col gap-6">
       <div className="flex flex-col">
@@ -101,10 +183,13 @@ export function ModuleDetail({ ns }: { ns: string }): ReactElement {
           </span>
           <div className="min-w-0 flex-1 pt-3">
             <p className="flex flex-wrap items-center gap-2 text-[13px] text-ink-muted">
-              <StatusBadge>{TIER[m.tier]}</StatusBadge>
-              {current !== undefined ? <StatusBadge tone="settled">Installed {current}</StatusBadge> : null}
+              <StatusBadge tone={m.label === 'verified' ? 'settled' : 'neutral'}>{LABEL[m.label]}</StatusBadge>
+              {current !== undefined ? (
+                <StatusBadge tone={withdrawn !== undefined ? 'refused' : 'settled'}>Installed {current}</StatusBadge>
+              ) : null}
               <span>
-                {m.publisher} · version {m.latest}
+                {m.publisher}
+                {m.latest !== null ? `, version ${m.latest}` : ''}
               </span>
             </p>
             {m.summary !== undefined ? <p className="mt-1 text-ink">{m.summary}</p> : null}
@@ -112,21 +197,24 @@ export function ModuleDetail({ ns }: { ns: string }): ReactElement {
           {editable ? (
             <div className="flex gap-2">
               {current === undefined ? (
-                <Button
-                  disabled={apply.busy}
-                  onClick={() => {
-                    apply.run(`Install ${m.name}`, [{ op: 'installModule', module: m.key, version: m.latest }]);
-                  }}
-                >
-                  Install
-                </Button>
+                m.latest !== null ? (
+                  <Button
+                    disabled={apply.busy}
+                    onClick={() => {
+                      if (m.latest !== null) apply.run(`Install ${m.name}`, [{ op: 'installModule', module: m.key, version: m.latest }]);
+                    }}
+                  >
+                    Install
+                  </Button>
+                ) : null
               ) : (
                 <>
                   {upgradable ? (
                     <Button
                       disabled={apply.busy}
                       onClick={() => {
-                        apply.run(`Upgrade ${m.name} to ${m.latest}`, [{ op: 'upgradeModule', module: m.key, version: m.latest }]);
+                        if (m.latest !== null)
+                          apply.run(`Upgrade ${m.name} to ${m.latest}`, [{ op: 'upgradeModule', module: m.key, version: m.latest }]);
                       }}
                     >
                       Upgrade to {m.latest}
@@ -147,6 +235,15 @@ export function ModuleDetail({ ns }: { ns: string }): ReactElement {
           ) : null}
         </div>
       </div>
+      {withdrawn !== undefined ? (
+        <div role="alert" className="rounded-lg border border-refused/30 bg-refused-soft px-4 py-3 text-[13.5px] text-ink">
+          Version {current} was withdrawn from the marketplace: {withdrawn}.{' '}
+          {m.latest !== null ? `Upgrade to ${m.latest}, or remove it.` : 'Remove it, or keep it as it is; nothing changes unless you do.'}
+        </div>
+      ) : null}
+      {m.latest === null && current === undefined ? (
+        <p className="text-[13.5px] text-ink-muted">Every version was withdrawn; it cannot be installed now.</p>
+      ) : null}
       {apply.error ? <ErrorNote error={apply.error} /> : null}
       <Tabs defaultValue={current !== undefined && settings ? 'settings' : 'about'} className="gap-5">
         <TabsList variant="line" className="w-full justify-start gap-4 border-b border-hairline">
@@ -165,7 +262,13 @@ export function ModuleDetail({ ns }: { ns: string }): ReactElement {
             <dt className="text-ink-muted">Publisher</dt>
             <dd>{m.publisher}</dd>
             <dt className="text-ink-muted">Latest version</dt>
-            <dd>{m.latest}</dd>
+            <dd>{m.latest ?? 'None on offer'}</dd>
+            {m.categories !== undefined && m.categories.length > 0 ? (
+              <>
+                <dt className="text-ink-muted">Category</dt>
+                <dd>{m.categories.map((c) => CATEGORY[c] ?? c).join(', ')}</dd>
+              </>
+            ) : null}
             {needs.length > 0 ? (
               <>
                 <dt className="text-ink-muted">Needs</dt>
@@ -173,6 +276,15 @@ export function ModuleDetail({ ns }: { ns: string }): ReactElement {
               </>
             ) : null}
           </dl>
+          {m.permissions !== undefined ? (
+            <div className="flex flex-col gap-2">
+              <h3 className="text-[14px] font-semibold text-ink">What it may do</h3>
+              <PermissionList permissions={m.permissions} />
+              <p className="text-[13px] text-ink-muted">
+                {LABEL[m.label]} module, reviewed by EpochWeave and signed. Its code, if any, runs sandboxed with only these permissions.
+              </p>
+            </div>
+          ) : null}
           <p className="text-[13px] text-ink-muted">Your changes to it stay yours when it upgrades.</p>
         </TabsContent>
         {current !== undefined && settings ? (

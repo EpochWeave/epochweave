@@ -19,7 +19,8 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { KeyRound } from 'lucide-react';
 import { useState, type ReactElement } from 'react';
 import { Link } from 'react-router';
-import type { ModulePermissionsInfo, PublisherInfo, RegistryVersion } from '../api/client';
+import type { PublisherInfo, RegistryVersion } from '../api/client';
+import { PermissionList } from './settings/permissions';
 import { useSession } from '../app/session';
 import { ErrorNote, Loading } from '../app/ui';
 import { useWorkspace } from '../app/workspace';
@@ -31,25 +32,6 @@ const STATUS: Record<RegistryVersion['status'], { label: string; tone: 'neutral'
   rejected: { label: 'Rejected', tone: 'refused' },
   pulled: { label: 'Pulled', tone: 'refused' },
 };
-
-/** What a module may do, in words (ADR 0030). */
-export function PermissionList({ permissions }: { permissions: ModulePermissionsInfo }): ReactElement {
-  const items = [
-    ...(permissions.objects.length > 0 ? [`Adds ${permissions.objects.join(', ')}`] : []),
-    ...(permissions.changes.length > 0 ? [`Changes other modules: ${permissions.changes.join(', ')}`] : []),
-    ...permissions.extensions.map(
-      (x) =>
-        `Runs its own code at ${x.point}${x.object ? ` on ${x.object}` : ''}${x.reads.length > 0 ? `, reading ${x.reads.join(', ')}` : ''}`,
-    ),
-    ...(permissions.requires.length > 0 ? [`Needs ${permissions.requires.join(', ')}`] : []),
-    ...(permissions.listens.length > 0 ? [`Listens to ${permissions.listens.join(', ')}`] : []),
-  ];
-  return (
-    <ul aria-label="What it may do" className="flex list-disc flex-col gap-1 pl-5 text-[13.5px] text-ink">
-      {items.length === 0 ? <li>Nothing beyond its own settings</li> : items.map((i) => <li key={i}>{i}</li>)}
-    </ul>
-  );
-}
 
 /**
  * Publishing (ADR 0030): for publishers, their keys, tokens and versions; for reviewers, the queue.

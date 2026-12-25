@@ -45,6 +45,7 @@ export default defineModule({
     description:
       'Double-entry bookkeeping: chart of accounts, journals, posted entries that never change, fiscal periods, statements, invoices, bills, payments, aging, bank reconciliation, revaluation of foreign balances and year-end close.',
     summary: 'Books, invoices, bills and bank',
+    categories: ['finance'],
     icon: 'ledger',
     accent: '#0f766e',
     publisher: 'EpochWeave',
