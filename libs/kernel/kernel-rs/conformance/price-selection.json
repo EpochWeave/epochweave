@@ -16,10 +16,7 @@
       }
     }
   },
-  "outputs": [
-    "byListPriority",
-    "cheapest"
-  ],
+  "outputs": ["byListPriority", "cheapest"],
   "elements": [
     {
       "kind": "value",

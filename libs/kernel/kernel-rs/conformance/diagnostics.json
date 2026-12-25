@@ -157,9 +157,7 @@
             "kind": "table",
             "name": "t",
             "parameters": [],
-            "outputs": [
-              "x"
-            ],
+            "outputs": ["x"],
             "rows": [
               {
                 "then": {

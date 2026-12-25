@@ -56,3 +56,5 @@ export type {
   RecordsResult,
   CompareWith,
 } from './application/report-runner';
+export { sandboxCommands } from './application/sandbox-commands';
+export type { SandboxPort, SandboxSummary } from './application/sandbox-commands';

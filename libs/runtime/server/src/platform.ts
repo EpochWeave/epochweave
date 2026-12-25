@@ -27,6 +27,7 @@ import {
   workspaceCommands,
   settingsCommands,
   ratesCommands,
+  sandboxCommands,
   connectionCommands,
   viewCommands,
   layoutCommands,
@@ -53,6 +54,7 @@ import {
 import { graphqlPlan, mcpTools, openApi, type GraphqlPlan, type McpTool } from '@ew/platform/api-gen';
 import { IDENTITY_MIGRATIONS, IdentityService, OidcSignOn, UserPreferencesStore, type OidcProvider } from '@ew/platform/identity';
 import { logMailer, type Mailer } from './mailer';
+import { Sandboxes } from './sandboxes';
 import { EVENTS_MIGRATIONS, EventBus, EventRegistry, PLATFORM_EVENTS, moduleEventContract } from '@ew/platform/events';
 import { resolveLayers } from '@ew/platform/layering';
 import { PLATFORM_MIGRATIONS, TenantDatabase, WorkspaceSettingsStore } from '@ew/platform/tenancy';
@@ -778,6 +780,7 @@ export async function createPlatform(params: PlatformParams): Promise<Platform> 
     }),
     ...(params.commands ? params.commands(services) : []),
     ...settingsCommands({ pipeline }),
+    ...sandboxCommands({ sandboxes: new Sandboxes({ db, identity, pipeline, store, modules }) }),
     ...ratesCommands({
       settings,
       today: async (tenantId) => isoDateInZone(clock.now(), (await settings.get(tenantId)).timeZone),

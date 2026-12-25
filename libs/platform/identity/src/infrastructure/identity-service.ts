@@ -828,11 +828,10 @@ export class IdentityService {
   }
 
   /** Create another workspace for a signed-in person, who owns it. */
-  async createWorkspace(user: User, name: string): Promise<Membership> {
+  async createWorkspace(user: User | { readonly id: string }, name: string, tenantId: string = uuidv7()): Promise<Membership> {
     const workspaceName = name.trim();
     if (workspaceName.length < 1 || workspaceName.length > 200)
       throw new DomainError('VALIDATION_FAILED', 'Enter a workspace name (up to 200 characters)', { field: 'workspaceName' });
-    const tenantId = uuidv7();
     await this.db.provisionTenant(tenantId, workspaceName);
     await this.global(async (c) => {
       await this.hooks.workspaceCreated?.(c, tenantId, user.id);

@@ -25,33 +25,24 @@
         }
       ],
       "hitPolicy": "first",
-      "outputs": [
-        "label",
-        "bonus"
-      ],
+      "outputs": ["label", "bonus"],
       "rows": [
         {
-          "when": [
-            ">= 90"
-          ],
+          "when": [">= 90"],
           "then": {
             "label": "\"A\"",
             "bonus": "10%"
           }
         },
         {
-          "when": [
-            "[75..90)"
-          ],
+          "when": ["[75..90)"],
           "then": {
             "label": "\"B\"",
             "bonus": "5%"
           }
         },
         {
-          "when": [
-            "-"
-          ],
+          "when": ["-"],
           "then": {
             "label": "\"C\"",
             "bonus": "0"
@@ -69,30 +60,22 @@
         }
       ],
       "hitPolicy": "collect",
-      "outputs": [
-        "perk"
-      ],
+      "outputs": ["perk"],
       "rows": [
         {
-          "when": [
-            "\"north\", \"east\""
-          ],
+          "when": ["\"north\", \"east\""],
           "then": {
             "perk": "\"transport\""
           }
         },
         {
-          "when": [
-            "-"
-          ],
+          "when": ["-"],
           "then": {
             "perk": "\"lunch\""
           }
         },
         {
-          "when": [
-            "<> \"north\""
-          ],
+          "when": ["<> \"north\""],
           "then": {
             "perk": "\"remote\""
           }
@@ -205,20 +188,14 @@
           "amount": "50.00",
           "currency": "XTS"
         },
-        "perkList": [
-          "transport",
-          "lunch"
-        ],
+        "perkList": ["transport", "lunch"],
         "allowanceNow": {
           "amount": "150",
           "currency": "XTS"
         },
         "anniversary": "2025-01-31",
         "summary": "B / 2 items",
-        "numbered": [
-          "1. pen",
-          "2. pad"
-        ],
+        "numbered": ["1. pen", "2. pad"],
         "totalQty": "5/2",
         "thirds": "1/3",
         "average": "3/2"
@@ -244,10 +221,7 @@
           "amount": "0",
           "currency": "XTS"
         },
-        "perkList": [
-          "lunch",
-          "remote"
-        ],
+        "perkList": ["lunch", "remote"],
         "allowanceNow": {
           "amount": "100",
           "currency": "XTS"

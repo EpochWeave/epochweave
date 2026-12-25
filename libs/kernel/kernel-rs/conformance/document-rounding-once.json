@@ -11,11 +11,7 @@
     },
     "rate": "number"
   },
-  "outputs": [
-    "lines",
-    "componentTotal",
-    "total"
-  ],
+  "outputs": ["lines", "componentTotal", "total"],
   "elements": [
     {
       "kind": "value",
