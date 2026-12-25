@@ -93,7 +93,9 @@ function permissionLines(p: ModulePermissions): string[] {
   return [
     ...p.objects.map((o) => `adds ${o}`),
     ...p.changes.map((o) => `changes ${o}`),
-    ...p.extensions.map((e) => `runs code at ${e.point}${e.object ? ` on ${e.object}` : ''}${e.reads.length ? `, reading ${e.reads.join(', ')}` : ''}`),
+    ...p.extensions.map(
+      (e) => `runs code at ${e.point}${e.object ? ` on ${e.object}` : ''}${e.reads.length ? `, reading ${e.reads.join(', ')}` : ''}`,
+    ),
     ...p.requires.map((o) => `needs ${o}`),
     ...p.listens.map((o) => `listens to ${o}`),
     ...p.publishes.map((o) => `publishes ${o}`),
@@ -128,7 +130,8 @@ function examplesIn(layer: readonly LayerItem[]): number {
   let n = 0;
   for (const e of layer) {
     const els = e.props?.['elements'];
-    if (Array.isArray(els)) n += els.filter((x) => typeof x === 'object' && x !== null && (x as { kind?: unknown }).kind === 'example').length;
+    if (Array.isArray(els))
+      n += els.filter((x) => typeof x === 'object' && x !== null && (x as { kind?: unknown }).kind === 'example').length;
   }
   return n;
 }
@@ -190,7 +193,8 @@ export class ModuleRegistry {
       throw new DomainError('VALIDATION_FAILED', 'A publisher name is 2 to 120 characters', { field: 'name' });
     if (name.toLowerCase() === 'epochweave')
       throw new DomainError('CONFLICT', 'That name is ours: modules by EpochWeave ship with the platform');
-    const owner = (await c.query<{ id: string }>('SELECT id FROM ew.users WHERE email = $1', [input.ownerEmail.trim().toLowerCase()])).rows[0];
+    const owner = (await c.query<{ id: string }>('SELECT id FROM ew.users WHERE email = $1', [input.ownerEmail.trim().toLowerCase()]))
+      .rows[0];
     if (!owner) throw new DomainError('NOT_FOUND', 'No account has that email; ask them to sign up first', { field: 'ownerEmail' });
     const id = uuidv7();
     const taken = (await c.query('SELECT 1 FROM ew.registry_publishers WHERE lower(name) = lower($1)', [name])).rowCount ?? 0;
@@ -213,7 +217,8 @@ export class ModuleRegistry {
       'INSERT INTO ew.registry_endorsements (publisher_id, staff_id, at) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING',
       [publisherId, staffId, this.deps.clock.now().toISOString()],
     );
-    if ((r.rowCount ?? 0) === 0) throw new DomainError('CONFLICT', 'You vouched for this publisher already; another reviewer has to as well');
+    if ((r.rowCount ?? 0) === 0)
+      throw new DomainError('CONFLICT', 'You vouched for this publisher already; another reviewer has to as well');
     await c.query(
       `UPDATE ew.registry_publishers SET verified = (SELECT count(*) FROM ew.registry_endorsements WHERE publisher_id = $1) >= $2 WHERE id = $1`,
       [publisherId, ENDORSEMENTS_TO_VERIFY],
@@ -231,19 +236,19 @@ export class ModuleRegistry {
 
   /** A suspended publisher cannot upload; its approved versions stay until pulled. */
   async suspendPublisher(c: PoolClient, publisherId: string, reason: string): Promise<PublisherInfo> {
-    const r = await c.query('UPDATE ew.registry_publishers SET suspended_at = $2, suspended_reason = $3 WHERE id = $1 AND suspended_at IS NULL', [
-      publisherId,
-      this.deps.clock.now().toISOString(),
-      reason,
-    ]);
+    const r = await c.query(
+      'UPDATE ew.registry_publishers SET suspended_at = $2, suspended_reason = $3 WHERE id = $1 AND suspended_at IS NULL',
+      [publisherId, this.deps.clock.now().toISOString(), reason],
+    );
     if ((r.rowCount ?? 0) === 0) throw new DomainError('CONFLICT', 'No such publisher, or it is suspended already');
     return this.publisher(publisherId, c);
   }
 
   async restorePublisher(c: PoolClient, publisherId: string): Promise<PublisherInfo> {
-    const r = await c.query('UPDATE ew.registry_publishers SET suspended_at = NULL, suspended_reason = NULL WHERE id = $1 AND suspended_at IS NOT NULL', [
-      publisherId,
-    ]);
+    const r = await c.query(
+      'UPDATE ew.registry_publishers SET suspended_at = NULL, suspended_reason = NULL WHERE id = $1 AND suspended_at IS NOT NULL',
+      [publisherId],
+    );
     if ((r.rowCount ?? 0) === 0) throw new DomainError('CONFLICT', 'No such publisher, or it is not suspended');
     return this.publisher(publisherId, c);
   }
@@ -270,7 +275,14 @@ export class ModuleRegistry {
   async publisher(id: string, c?: PoolClient): Promise<PublisherInfo> {
     const run = <R extends object>(sql: string, params: unknown[]) => (c ? c.query<R>(sql, params) : this.q<R>(sql, params));
     const p = (
-      await run<{ id: string; name: string; verified: boolean; suspended_at: Date | null; suspended_reason: string | null; endorsements: string }>(
+      await run<{
+        id: string;
+        name: string;
+        verified: boolean;
+        suspended_at: Date | null;
+        suspended_reason: string | null;
+        endorsements: string;
+      }>(
         `SELECT id, name, verified, suspended_at, suspended_reason,
            (SELECT count(*) FROM ew.registry_endorsements e WHERE e.publisher_id = p.id) AS endorsements
          FROM ew.registry_publishers p WHERE id = $1`,

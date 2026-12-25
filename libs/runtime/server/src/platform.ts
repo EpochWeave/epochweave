@@ -1,18 +1,16 @@
 import { buildSchema, type GraphQLSchema } from 'graphql';
 import {
-  moduleEventType,
   scenarioSchema,
   type FieldProps,
   type Layer,
   type ReportProps,
   reportPropsSchema,
-  type ModuleEventContract,
   type ScenarioInput,
   type ScenarioResult,
 } from '@ew/shared/contracts';
 import type { ResolvedComponent } from '@ew/platform/layering';
-import { ChangePipeline, PgMetadataStore, type ModuleLayers } from '@ew/platform/change-pipeline';
-import { AccessControl, AUTHZ_MIGRATIONS, OpenFgaStore, type RelationshipStore } from '@ew/platform/authz';
+import { ChangePipeline, PgMetadataStore } from '@ew/platform/change-pipeline';
+import { AccessControl, OpenFgaStore, type RelationshipStore } from '@ew/platform/authz';
 import {
   agentCommands,
   CommandBus,
@@ -41,7 +39,6 @@ import {
   metadataStorage,
   objectModels,
   PersonalViews,
-  PERSONAL_VIEWS_MIGRATIONS,
   RecordRepository,
   type ObjectModel,
   type TxReader,
@@ -52,32 +49,27 @@ import {
   type RateProvider,
 } from '@ew/platform/data';
 import { graphqlPlan, mcpTools, openApi, type GraphqlPlan, type McpTool } from '@ew/platform/api-gen';
-import { IDENTITY_MIGRATIONS, IdentityService, OidcSignOn, OWNER_ROLE, UserPreferencesStore, type OidcProvider } from '@ew/platform/identity';
+import { IdentityService, OidcSignOn, OWNER_ROLE, UserPreferencesStore, type OidcProvider } from '@ew/platform/identity';
 import { logMailer, type Mailer } from './mailer';
 import { Sandboxes } from './sandboxes';
-import { EVENTS_MIGRATIONS, EventBus, EventRegistry, PLATFORM_EVENTS, moduleEventContract } from '@ew/platform/events';
+import { EventBus, EventRegistry, PLATFORM_EVENTS, moduleEventContract } from '@ew/platform/events';
 import { resolveLayers } from '@ew/platform/layering';
-import { PLATFORM_MIGRATIONS, TenantDatabase, WorkspaceSettingsStore } from '@ew/platform/tenancy';
+import { TenantDatabase, WorkspaceSettingsStore } from '@ew/platform/tenancy';
 import type { SecretBox } from '@ew/platform/secrets';
-import { CONNECTIONS_MIGRATIONS, Connections, type HttpCall } from '@ew/platform/connections';
+import { Connections } from '@ew/platform/connections';
 import { settingReader, RecordRules, ScenarioRunner, dayIn, sameValue, sequenceFormat, type LinkedRecords } from '@ew/runtime/flows';
-import { AI_MIGRATIONS, AiGateway, AiStore, type DirectModel } from '@ew/platform/ai-gateway';
-import { WORKFLOW_MIGRATIONS, WorkflowEngine, WorkflowTriggers } from '@ew/runtime/workflows';
-import {
-  CombinedModuleSource,
-  DirectoryModuleSource,
-  registryModuleLayers,
-  SignedPackageSource,
-  verifyPackage,
-  type SignedPackage,
-} from '@ew/runtime/module-host';
-import { REGISTRY_MIGRATIONS } from './registry/migrations';
-import { STAFF_MIGRATIONS, StaffService, SupportGrants } from '@ew/platform/staff';
-import { CONSOLE_MIGRATIONS, OperatorConsole } from './console/console';
+import { AiGateway, AiStore, type DirectModel } from '@ew/platform/ai-gateway';
+import { WorkflowEngine, WorkflowTriggers } from '@ew/runtime/workflows';
+import { StaffService, SupportGrants } from '@ew/platform/staff';
+import { OperatorConsole } from './console/console';
 import { supportCommands } from '@ew/platform/commands';
 import { ModuleRegistry } from './registry/registry';
 import { CodeRunner, PluginHost } from '@ew/runtime/wasm-host';
 import { ExtensionRunner, extensionsOf, type ExtensionDeps, type InstalledExtension } from './extensions';
+import { httpCall, workflowsPort } from './composition/adapters';
+import { ALL_MIGRATIONS } from './composition/migrations';
+import { moduleSources } from './composition/module-sources';
+import { suspensionCheck } from './composition/suspension';
 import { createNodeEngine, type Engine, type ModelDefinition, type ValueJson } from '@ew/kernel';
 import { currencyExponent, DomainError, isoDateInZone, multiplyRound, systemClock, type Clock } from '@ew/shared/utils';
 
@@ -188,88 +180,25 @@ export interface PlatformServices {
 export async function createPlatform(params: PlatformParams): Promise<Platform> {
   const clock = params.clock ?? systemClock;
   const db = TenantDatabase.fromUrls(params.ownerUrl, params.appUrl);
-  await db.migrate([
-    ...PLATFORM_MIGRATIONS,
-    ...IDENTITY_MIGRATIONS,
-    ...EVENTS_MIGRATIONS,
-    ...AUTHZ_MIGRATIONS,
-    ...WORKFLOW_MIGRATIONS,
-    ...CONNECTIONS_MIGRATIONS,
-    ...PERSONAL_VIEWS_MIGRATIONS,
-    ...AI_MIGRATIONS,
-    ...STAFF_MIGRATIONS,
-    ...REGISTRY_MIGRATIONS,
-    ...CONSOLE_MIGRATIONS,
-  ]);
+  await db.migrate(ALL_MIGRATIONS);
   const relationships = 'store' in params.openFga ? params.openFga.store : await OpenFgaStore.connect(params.openFga);
   const access = new AccessControl(db, relationships);
   const identity = new IdentityService(db, clock, access.identityHooks(), params.secrets);
   const engine = params.engine ?? (await createNodeEngine());
-  // The platform's own modules first (this repository, built with the platform), then the
-  // marketplace: packages the registry signed (ADR 0030).
-  const platformModules = new DirectoryModuleSource(params.registryDir);
-  const marketplace = new ModuleRegistry({
+  const { marketplace, source, modules, moduleEvents } = await moduleSources({
     db,
     clock,
     engine,
-    platform: platformModules,
+    registryDir: params.registryDir,
     ...(params.registrySigningKey !== undefined ? { signingKey: params.registrySigningKey } : {}),
     ...(params.registryPublicKey !== undefined ? { publicKey: params.registryPublicKey } : {}),
   });
-  const registryKey = marketplace.publicKey() ?? params.registryPublicKey;
-  // Signed packages, read and verified at most every few seconds, and at once after a review.
-  let signedCache: { at: number; packages: SignedPackage[] } | undefined;
-  const verified = new Map<string, boolean>();
-  const signedPackages = async (): Promise<SignedPackage[]> => {
-    if (signedCache && Date.now() - signedCache.at < 5000) return signedCache.packages;
-    const all = registryKey === undefined ? [] : await marketplace.signedPackages();
-    const packages = all.filter((p) => {
-      let ok = verified.get(p.digest);
-      if (ok === undefined) verified.set(p.digest, (ok = verifyPackage(p, { registry: [registryKey ?? ''] }, ['registry']).ok));
-      return ok;
-    });
-    signedCache = { at: Date.now(), packages };
-    return packages;
-  };
-  marketplace.onReviewed(() => {
-    signedCache = undefined;
-  });
-  const source = new CombinedModuleSource([
-    platformModules,
-    new SignedPackageSource(signedPackages, () => (registryKey === undefined ? [] : [registryKey])),
-  ]);
-  const modules: ModuleLayers = registryModuleLayers(source, (key, version) => marketplace.withdrawn(key, version));
-  // Every event any registry module declares. A type and version means one thing: two modules
-  // (or two versions of one) declaring it differently is a broken registry.
-  const moduleEvents: ModuleEventContract[] = [];
-  for (const m of await source.available()) {
-    for (const e of m.events.publishes) {
-      const type = moduleEventType(m.key, e.name);
-      const same = moduleEvents.find((x) => x.type === type && x.version === e.version);
-      if (same && JSON.stringify(same.payload) !== JSON.stringify(e.payload))
-        throw new Error(`Module event ${type}@${String(e.version)} is declared with different payloads`);
-      if (!same) moduleEvents.push({ ...e, module: m.key, type });
-    }
-  }
   const store = new PgMetadataStore(db);
   const settings = new WorkspaceSettingsStore(db);
   const staff = new StaffService(db.owner, params.secrets, clock);
   const grants = new SupportGrants(db.owner, staff, clock);
-  const suspension = new Map<string, { at: number; value: { at: string; reason: string } | null }>();
-  const workspaceSuspended = async (tenantId: string): Promise<{ at: string; reason: string } | null> => {
-    const hit = suspension.get(tenantId);
-    if (hit && Date.now() - hit.at < 10_000) return hit.value;
-    const r = (
-      await db.app.query<{ suspended_at: Date | null; suspended_reason: string | null }>(
-        'SELECT suspended_at, suspended_reason FROM ew.tenants WHERE id = $1',
-        [tenantId],
-      )
-    ).rows[0];
-    const value = r?.suspended_at ? { at: new Date(r.suspended_at).toISOString(), reason: r.suspended_reason ?? '' } : null;
-    if (suspension.size > 10_000) suspension.clear();
-    suspension.set(tenantId, { at: Date.now(), value });
-    return value;
-  };
+  const suspension = suspensionCheck(db);
+  const workspaceSuspended = suspension.suspended;
   const preferences = new UserPreferencesStore(db);
   const rates = new ExchangeRates(db);
   const rateProvider = params.rateProvider === undefined ? new FrankfurterProvider() : params.rateProvider;
@@ -937,7 +866,9 @@ export async function createPlatform(params: PlatformParams): Promise<Platform> 
       registry: marketplace,
       workflows,
       components: (tenantId) => workspace(tenantId),
-      suspensionChanged: (tenantId) => suspension.delete(tenantId),
+      suspensionChanged: (tenantId) => {
+        suspension.forget(tenantId);
+      },
     }),
     workspaceSuspended,
     oidc:
@@ -956,42 +887,5 @@ export async function createPlatform(params: PlatformParams): Promise<Platform> 
       await code.close();
       await db.close();
     },
-  };
-}
-
-/** The engine's methods the workflow commands use (bound, so they keep `this`). */
-function workflowsPort(
-  w: WorkflowEngine,
-): Omit<Parameters<typeof workflowCommands>[0]['workflows'], 'webhookSecret' | 'rotateWebhookSecret'> {
-  return {
-    startManually: (ctx, workflow, recordId) => w.startManually(ctx, workflow, recordId),
-    tasks: (ctx) => w.tasks(ctx),
-    answer: (ctx, taskId, answer) => w.answer(ctx, taskId, answer),
-    runs: (tenantId, filter) => w.runs(tenantId, filter),
-    run: (tenantId, runId) => w.run(tenantId, runId),
-    cancel: (tenantId, runId) => w.cancel(tenantId, runId),
-  };
-}
-
-const METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'] as const;
-
-/** A web API call from a plugin, checked into the shape the connection client takes. */
-function httpCall(r: { method: string; path: string; query?: unknown; headers?: unknown; body?: unknown }): HttpCall {
-  const method = METHODS.find((m) => m === r.method.toUpperCase());
-  if (!method) throw new Error(`method must be one of ${METHODS.join(', ')}`);
-  const strings = (v: unknown, what: string): Record<string, string> | undefined => {
-    if (v === undefined || v === null) return undefined;
-    if (typeof v !== 'object' || Array.isArray(v) || !Object.values(v).every((x) => typeof x === 'string'))
-      throw new Error(`${what} must map names to text`);
-    return v as Record<string, string>;
-  };
-  const query = strings(r.query, 'query');
-  const headers = strings(r.headers, 'headers');
-  return {
-    method,
-    path: r.path,
-    ...(query ? { query } : {}),
-    ...(headers ? { headers } : {}),
-    ...(r.body !== undefined ? { body: r.body } : {}),
   };
 }
