@@ -13,6 +13,7 @@ export function roleCommands(deps: { roles: RoleStore }): AnyCommand[] {
       description: 'The roles of this workspace and what each grants.',
       requires: 'member',
       readOnly: true,
+      ai: true,
       surfaces: { ui: 'Settings > Roles', ai: true },
       input: z.object({}),
       handler: (ctx) => deps.roles.roles(ctx.tenantId),
@@ -24,6 +25,7 @@ export function roleCommands(deps: { roles: RoleStore }): AnyCommand[] {
         'Create a role or change one (give the version you read). Grants say what holders may do per object or for all objects ("*").',
       requires: 'manageRoles',
       readOnly: false,
+      ai: false,
       surfaces: { ui: 'Settings > Roles > Edit', ai: true },
       input: z.object({ role: roleInputSchema, version: z.number().int().min(1).optional() }),
       handler: async (ctx, i) => {
@@ -40,6 +42,7 @@ export function roleCommands(deps: { roles: RoleStore }): AnyCommand[] {
       description: 'Remove a role that nobody holds. Built-in roles stay.',
       requires: 'manageRoles',
       readOnly: false,
+      ai: false,
       surfaces: { ui: 'Settings > Roles > Remove', ai: true },
       input: z.object({ key: roleKeySchema }),
       handler: async (ctx, i) => {
@@ -75,6 +78,7 @@ export function memberCommands(deps: { members: MemberDirectory; roles: RoleStor
       description: 'People in this workspace and their roles.',
       requires: 'member',
       readOnly: true,
+      ai: true,
       surfaces: { ui: 'Settings > Members', ai: true },
       input: z.object({}),
       handler: (ctx) => deps.members.members(ctx.tenantId),
@@ -85,6 +89,7 @@ export function memberCommands(deps: { members: MemberDirectory; roles: RoleStor
       description: 'Invite a person by email with a role. Returns the invitation token once, for the link.',
       requires: 'manageMembers',
       readOnly: false,
+      ai: false,
       surfaces: { ui: 'Settings > Members > Invite', ai: true },
       input: z.object({ email: z.string().max(320), role: roleKeySchema }),
       handler: async (ctx, i) => {
@@ -98,6 +103,7 @@ export function memberCommands(deps: { members: MemberDirectory; roles: RoleStor
       description: "Change a member's role.",
       requires: 'manageMembers',
       readOnly: false,
+      ai: false,
       surfaces: { ui: 'Settings > Members > Role', ai: true },
       input: z.object({ userId: z.uuid(), role: roleKeySchema }),
       handler: async (ctx, i) => {
@@ -111,6 +117,7 @@ export function memberCommands(deps: { members: MemberDirectory; roles: RoleStor
       description: 'Remove a person from this workspace. A workspace always keeps an owner.',
       requires: 'manageMembers',
       readOnly: false,
+      ai: false,
       surfaces: { ui: 'Settings > Members > Remove', ai: true },
       input: z.object({ userId: z.uuid() }),
       handler: async (ctx, i) => {
@@ -137,6 +144,7 @@ export function agentCommands(deps: { agents: AgentDirectory; roles: RoleStore }
       description: 'Create an agent that acts for you with a role. Returns its token once.',
       requires: 'member',
       readOnly: false,
+      ai: false,
       surfaces: { ui: 'Settings > Agents > New', ai: true },
       input: z.object({ name: z.string().max(80), role: roleKeySchema, expiresAt: z.iso.datetime().optional() }),
       handler: async (ctx, i) => {
@@ -157,6 +165,7 @@ export function agentCommands(deps: { agents: AgentDirectory; roles: RoleStore }
       description: 'Your agents; everyone’s if you manage members.',
       requires: 'member',
       readOnly: true,
+      ai: true,
       surfaces: { ui: 'Settings > Agents', ai: true },
       input: z.object({}),
       handler: async (ctx) => deps.agents.agents(ctx.tenantId, (await ctx.access.can('manageMembers')) ? undefined : person(ctx)),
@@ -167,6 +176,7 @@ export function agentCommands(deps: { agents: AgentDirectory; roles: RoleStore }
       description: 'Stop an agent at once. You can revoke your own; members managers can revoke any.',
       requires: 'member',
       readOnly: false,
+      ai: false,
       surfaces: { ui: 'Settings > Agents > Revoke', ai: true },
       input: z.object({ agentId: z.uuid() }),
       handler: async (ctx, i) => {

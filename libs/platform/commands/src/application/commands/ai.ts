@@ -27,6 +27,7 @@ export function aiCommands(deps: { ai: AiSettingsPort }): AnyCommand[] {
       description: 'Whether this workspace has AI set up, so assistants can be offered.',
       requires: 'member',
       readOnly: true,
+      ai: false,
       surfaces: { ui: 'Builder > Build with AI', ai: true },
       input: z.object({}),
       handler: async (ctx) => ({ configured: await deps.ai.configured(ctx.tenantId) }),
@@ -37,6 +38,7 @@ export function aiCommands(deps: { ai: AiSettingsPort }): AnyCommand[] {
       description: 'The provider, model, connection and monthly token budget, and this month’s usage.',
       requires: 'manageConnections',
       readOnly: true,
+      ai: false,
       surfaces: { ui: 'Settings > AI', ai: true },
       input: z.object({}),
       handler: async (ctx) => ({ settings: (await deps.ai.settings(ctx.tenantId)) ?? null, usage: await deps.ai.month(ctx.tenantId) }),
@@ -47,6 +49,7 @@ export function aiCommands(deps: { ai: AiSettingsPort }): AnyCommand[] {
       description: 'Choose the AI provider and model, the connection that holds the key, and an optional monthly token budget.',
       requires: 'manageConnections',
       readOnly: false,
+      ai: false,
       surfaces: { ui: 'Settings > AI', ai: true },
       input: z.object({ settings: aiSettingsSchema }),
       handler: async (ctx, i) => {
@@ -64,6 +67,7 @@ export function aiCommands(deps: { ai: AiSettingsPort }): AnyCommand[] {
       description: 'Remove the AI settings; nothing in the workspace calls a model afterwards.',
       requires: 'manageConnections',
       readOnly: false,
+      ai: false,
       surfaces: { ui: 'Settings > AI', ai: true },
       input: z.object({}),
       handler: async (ctx) => {

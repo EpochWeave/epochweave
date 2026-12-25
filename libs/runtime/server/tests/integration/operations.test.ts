@@ -65,6 +65,7 @@ beforeAll(async () => {
         description: 'A stand-in composer command.',
         requires: 'member',
         readOnly: true,
+        ai: true,
         surfaces: { ui: 'Compose', ai: false },
         input: z.object({}),
         handler: () => Promise.resolve({ drafted: true }),

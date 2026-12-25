@@ -121,6 +121,7 @@ export function reportCommands(deps: ReportDeps): AnyCommand[] {
       description: 'The reports of this workspace (shared dashboards included, kind "dashboard"), with what each covers.',
       requires: 'member',
       readOnly: true,
+      ai: true,
       surfaces: { ui: 'Sidebar > reports', ai: true },
       input: z.object({}),
       handler: async (ctx) =>
@@ -143,6 +144,7 @@ export function reportCommands(deps: ReportDeps): AnyCommand[] {
         'Calculate a report for a period (from and to) or as of a date (to): every dataset its blocks show, compared with the period before or the same period last year when asked. Only records you may read count.',
       requires: 'member',
       readOnly: true,
+      ai: true,
       surfaces: { ui: 'Report page', ai: true },
       input: z.object({
         report: z.string().regex(/^report:[a-zA-Z0-9._-]{3,160}$/),
@@ -163,6 +165,7 @@ export function reportCommands(deps: ReportDeps): AnyCommand[] {
         'Calculate a report that is not saved yet (a draft in edit mode, or one an assistant is building), with the same rules as a saved one. Only records you may read count.',
       requires: 'member',
       readOnly: true,
+      ai: true,
       surfaces: { ui: 'Report > Edit (live preview)', ai: true },
       input: z.object({
         props: reportPropsSchema,
@@ -179,6 +182,7 @@ export function reportCommands(deps: ReportDeps): AnyCommand[] {
         'Count and add up records of an object, grouped by up to three fields; fields may be one relation away ("account.type"), and dates may be bucketed by day, week, month, quarter, year, weekday or hour. Measures count, sum, average, take the smallest or largest, or count distinct values, each optionally over only the records that pass its own filter. Order by a measure and keep the top rows. Only records you may read count.',
       requires: 'member',
       readOnly: true,
+      ai: true,
       surfaces: { ui: 'Reports and dashboards', ai: true },
       input: z.object({
         object: z.string().regex(/^[a-z][a-zA-Z0-9]*\.[a-z][a-zA-Z0-9]*$/),

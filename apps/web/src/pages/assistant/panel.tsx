@@ -1,5 +1,5 @@
 import { Button, Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, Spinner, Textarea, cn } from '@ew/ui/components';
-import { ArrowLeft, ArrowUp, Bot, History, Plus, Sparkles, Trash2, Wand2 } from 'lucide-react';
+import { ArrowLeft, ArrowUp, Bot, History, Plus, Sparkles, Trash2, TriangleAlert, Wand2 } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactElement } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router';
 import { useSession } from '../../app/session';
@@ -20,6 +20,17 @@ export interface ChatMessage {
     readonly blueprint: { objects: readonly { name: string; fields?: readonly unknown[] }[] };
     readonly matches: unknown;
     readonly modules: readonly { name: string }[];
+  };
+  readonly action?: {
+    readonly id: string;
+    readonly command: string;
+    readonly title: string;
+    readonly text: string;
+    readonly destructive: boolean;
+    readonly records: readonly { object: string; id: string; label: string }[];
+    readonly status: 'waiting' | 'running' | 'done' | 'cancelled' | 'failed' | 'expired';
+    readonly expiresAt: string;
+    readonly error?: string;
   };
   readonly used?: readonly { command: string; title: string; ok: boolean }[];
 }
@@ -68,10 +79,24 @@ export function AssistantPanel({ open, onOpenChange }: { open: boolean; onOpenCh
     { thread?: string; message: string; page?: ReturnType<typeof pageOf> },
     { thread: string; question: ChatMessage; answer: ChatMessage }
   >('assistant.ask');
+  const decide = useWrite<{ thread: string; action: string; decision: 'confirm' | 'cancel' }, { thread: string; messages: ChatMessage[] }>(
+    'assistant.confirm',
+  );
   const end = useRef<HTMLDivElement>(null);
   useEffect(() => {
     end.current?.scrollIntoView?.({ block: 'end' });
   }, [messages.length, pending]);
+  const answerAction = (action: string, decision: 'confirm' | 'cancel'): void => {
+    if (thread === undefined) return;
+    decide.mutate(
+      { thread, action, decision },
+      {
+        onSuccess: (r) => {
+          setMessages(r.messages);
+        },
+      },
+    );
+  };
 
   const send = (): void => {
     const message = text.trim();
@@ -227,6 +252,8 @@ export function AssistantPanel({ open, onOpenChange }: { open: boolean; onOpenCh
                     onOpenChange(false);
                   }}
                   onReview={review}
+                  onAction={answerAction}
+                  deciding={decide.isPending}
                 />
               ))}
               {pending !== undefined ? (
@@ -237,6 +264,8 @@ export function AssistantPanel({ open, onOpenChange }: { open: boolean; onOpenCh
                     mayBuild={false}
                     onPick={() => undefined}
                     onReview={() => undefined}
+                    onAction={() => undefined}
+                    deciding={false}
                   />
                   <div className="flex items-center gap-2 text-sm text-ink-muted">
                     <Spinner />
@@ -245,6 +274,7 @@ export function AssistantPanel({ open, onOpenChange }: { open: boolean; onOpenCh
                 </>
               ) : null}
               {ask.error ? <ErrorNote error={ask.error} /> : null}
+              {decide.error ? <ErrorNote error={decide.error} /> : null}
               <div ref={end} />
             </div>
             <form
@@ -301,12 +331,16 @@ function Message({
   mayBuild,
   onPick,
   onReview,
+  onAction,
+  deciding,
 }: {
   message: ChatMessage;
   base: string;
   mayBuild: boolean;
   onPick: () => void;
   onReview: (p: NonNullable<ChatMessage['proposal']>) => void;
+  onAction: (action: string, decision: 'confirm' | 'cancel') => void;
+  deciding: boolean;
 }): ReactElement {
   if (m.role === 'user')
     return (
@@ -322,7 +356,8 @@ function Message({
         <Bot className="size-3.5" strokeWidth={2} />
       </span>
       <div className="flex min-w-0 flex-col gap-2">
-        <p className="whitespace-pre-line leading-relaxed text-ink">{m.text}</p>
+        {m.action ? null : <p className="whitespace-pre-line leading-relaxed text-ink">{m.text}</p>}
+        {m.action ? <ActionCard action={m.action} base={base} onPick={onPick} onAction={onAction} deciding={deciding} /> : null}
         {m.table ? (
           <div className="overflow-x-auto rounded-lg border border-rule">
             <table className="w-full border-collapse text-[13px]">
@@ -478,5 +513,96 @@ function Conversations({
         ))}
       </ul>
     </div>
+  );
+}
+
+const STATUS_TEXT: Record<NonNullable<ChatMessage['action']>['status'], string> = {
+  waiting: '',
+  running: 'Running',
+  done: 'Done',
+  cancelled: 'Cancelled',
+  failed: 'Did not work',
+  expired: 'Waited too long; nothing was changed',
+};
+
+/**
+ * A change the assistant proposed (spec assistant section 2). Nothing runs until the person
+ * confirms here; a destructive one names every record and says it may not be undone.
+ */
+function ActionCard({
+  action: a,
+  base,
+  onPick,
+  onAction,
+  deciding,
+}: {
+  action: NonNullable<ChatMessage['action']>;
+  base: string;
+  onPick: () => void;
+  onAction: (action: string, decision: 'confirm' | 'cancel') => void;
+  deciding: boolean;
+}): ReactElement {
+  const waiting = a.status === 'waiting';
+  return (
+    <section
+      aria-label={a.destructive ? 'Confirm a change that deletes or takes away' : 'Confirm a change'}
+      className={cn(
+        'flex flex-col gap-2.5 rounded-xl border p-3',
+        a.destructive ? 'border-refused/30 bg-refused-soft/40' : 'border-rule bg-sunken/40',
+      )}
+    >
+      <span className={cn('flex items-center gap-1.5 text-xs font-medium', a.destructive ? 'text-refused' : 'text-ink-muted')}>
+        {a.destructive ? <TriangleAlert aria-hidden className="size-3.5" /> : null}
+        {waiting ? (a.destructive ? 'Confirm: this deletes or takes away' : 'Confirm this change') : a.title}
+      </span>
+      <p className="whitespace-pre-line text-sm leading-relaxed text-ink">{a.text}</p>
+      {a.records.length > 0 ? (
+        <ul className="flex flex-col gap-1">
+          {a.records.map((r) => (
+            <li key={r.id}>
+              <Link
+                to={`${base}/o/${r.object}/${r.id}`}
+                onClick={onPick}
+                className="text-sm font-medium text-ink underline underline-offset-2"
+              >
+                {r.label}
+              </Link>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      {waiting ? (
+        <>
+          {a.destructive ? <p className="text-xs text-refused">It may not be possible to undo this.</p> : null}
+          <div className="flex gap-2">
+            <Button
+              size="sm"
+              variant={a.destructive ? 'destructive' : 'default'}
+              disabled={deciding}
+              onClick={() => {
+                onAction(a.id, 'confirm');
+              }}
+            >
+              {a.destructive ? `Yes, ${a.title.toLowerCase()}` : 'Confirm'}
+            </Button>
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={deciding}
+              onClick={() => {
+                onAction(a.id, 'cancel');
+              }}
+            >
+              Cancel
+            </Button>
+          </div>
+        </>
+      ) : (
+        <p className={cn('text-xs', a.status === 'failed' ? 'text-refused' : 'text-ink-muted')}>
+          {STATUS_TEXT[a.status]}
+          {a.error !== undefined ? `: ${a.error}` : ''}
+        </p>
+      )}
+    </section>
   );
 }

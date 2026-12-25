@@ -168,6 +168,7 @@ export function dashboardCommands(deps: ReportDeps & { personal: PersonalDashboa
       description: "The workspace's shared dashboards and your own, with how many blocks each has.",
       requires: 'member',
       readOnly: true,
+      ai: true,
       surfaces: { ui: 'Reports; Pin to dashboard', ai: true },
       input: z.object({}),
       handler: async (ctx) => {
@@ -189,6 +190,7 @@ export function dashboardCommands(deps: ReportDeps & { personal: PersonalDashboa
       description: 'A dashboard: its blocks with the report each came from, and the version to send back when saving.',
       requires: 'member',
       readOnly: true,
+      ai: true,
       surfaces: { ui: 'Dashboard page', ai: true },
       input: z.object({ id: dashboardId }),
       handler: async (ctx, i) => ({ id: i.id, ...(await load(ctx, i.id)) }),
@@ -199,6 +201,7 @@ export function dashboardCommands(deps: ReportDeps & { personal: PersonalDashboa
       description: 'Calculate every block of a dashboard for one period (from and to), compared as asked. Only records you may read count.',
       requires: 'member',
       readOnly: true,
+      ai: true,
       surfaces: { ui: 'Dashboard page', ai: true },
       input: z.object({ id: dashboardId, from: day.optional(), to: day, compare: z.enum(['none', 'previous', 'lastYear']).optional() }),
       handler: async (ctx, i) => {
@@ -213,6 +216,7 @@ export function dashboardCommands(deps: ReportDeps & { personal: PersonalDashboa
         "Copy one block of a report (with its data) onto a dashboard: an existing one (id), or a new one (name; shared: true makes it the workspace's, which needs manageViews). Pinning the same block again replaces it.",
       requires: 'member',
       readOnly: false,
+      ai: true,
       surfaces: { ui: 'Report > block > Pin to dashboard', ai: true },
       input: z.object({
         report: sharedId,
@@ -246,6 +250,7 @@ export function dashboardCommands(deps: ReportDeps & { personal: PersonalDashboa
         'Save a dashboard as arranged in edit mode (name, period, blocks with widths and order). Send the version you read. Shared dashboards need manageViews.',
       requires: 'member',
       readOnly: false,
+      ai: true,
       surfaces: { ui: 'Dashboard > Edit > Done', ai: true },
       input: z.object({ id: dashboardId, props: reportPropsSchema, version: z.number().int().min(0) }),
       handler: async (ctx, i) => {
@@ -272,6 +277,8 @@ export function dashboardCommands(deps: ReportDeps & { personal: PersonalDashboa
       description: 'Delete one of your dashboards, or a shared one (needs manageViews). The reports its blocks came from stay.',
       requires: 'member',
       readOnly: false,
+      ai: true,
+      destructive: true,
       surfaces: { ui: 'Dashboard > Delete', ai: true },
       input: z.object({ id: dashboardId, version: z.number().int().min(0).optional() }),
       handler: async (ctx, i) => {

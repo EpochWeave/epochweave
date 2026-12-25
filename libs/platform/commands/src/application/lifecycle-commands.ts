@@ -31,6 +31,7 @@ export function lifecycleCommands(deps: { lifecycle: LifecyclePort }): AnyComman
       description: 'Whether the workspace is set to be deleted, and when.',
       requires: 'member',
       readOnly: true,
+      ai: true,
       surfaces: { ui: 'Settings > General', ai: false },
       input: z.object({}),
       handler: async (ctx) => ({ deletion: await deps.lifecycle.deletion(ctx.tenantId) }),
@@ -41,6 +42,7 @@ export function lifecycleCommands(deps: { lifecycle: LifecyclePort }): AnyComman
       description: 'Delete the workspace and everything in it after a 30-day wait; every owner is emailed and can cancel.',
       requires: 'manageMembers',
       readOnly: false,
+      ai: false,
       surfaces: { ui: 'Settings > General', ai: false },
       input: z.object({ confirmName: z.string().max(200) }),
       handler: async (ctx, i) => ({ deletion: await deps.lifecycle.requestDeletion(ctx.tenantId, await owner(deps, ctx), i.confirmName) }),
@@ -51,6 +53,7 @@ export function lifecycleCommands(deps: { lifecycle: LifecyclePort }): AnyComman
       description: 'Cancel a requested deletion.',
       requires: 'manageMembers',
       readOnly: false,
+      ai: false,
       surfaces: { ui: 'Settings > General', ai: false },
       input: z.object({}),
       handler: async (ctx) => {

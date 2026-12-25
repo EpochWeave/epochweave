@@ -433,6 +433,15 @@ export class FakeApi {
         t.messages.push(question, answer);
         return { thread: t.id, title: t.title, question, answer };
       }
+      case 'assistant.confirm': {
+        const t = this.threads.find((x) => x.id === i['thread']);
+        const m = t?.messages.find((x) => (x['action'] as { id?: string } | undefined)?.id === i['action']);
+        if (!t || !m) return json(404, { code: 'NOT_FOUND', message: 'No such proposed change' });
+        const confirmed = i['decision'] === 'confirm';
+        m['action'] = { ...(m['action'] as object), status: confirmed ? 'done' : 'cancelled' };
+        t.messages.push({ role: 'assistant', at: now, text: confirmed ? 'Done: delete a record.' : 'Cancelled. Nothing was changed.' });
+        return { thread: t.id, messages: t.messages };
+      }
       case 'assistant.threads':
         return this.threads.map((t) => ({ id: t.id, title: t.title, updatedAt: t.updatedAt, messages: t.messages.length }));
       case 'assistant.thread': {

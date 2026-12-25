@@ -10,10 +10,12 @@ import type { NestFastifyApplication } from '@nestjs/platform-fastify';
 import type { ProviderCall } from '@ew/platform/ai-gateway';
 import { createTestDatabase, type TestDatabase } from '@ew/platform/tenancy';
 import { createPlatform, type Platform } from '@ew/runtime/server';
+import { FixedClock } from '@ew/shared/utils';
 import { assistantCommands, composerCommands } from '@ew/composer/interview';
 import { createApp } from '../src/http/create-app';
 
 const PASS = 'a long and memorable passphrase';
+const clock = new FixedClock(new Date('2026-12-26T08:00:00Z'));
 let t: TestDatabase;
 let platform: Platform;
 let app: NestFastifyApplication;
@@ -53,7 +55,18 @@ interface Answer {
     table?: { columns: string[]; rows: string[][] };
     used?: { command: string; ok: boolean }[];
     proposal?: { request: string; blueprint: { objects: { name: string }[] }; modules: unknown[] };
+    action?: {
+      id: string;
+      command: string;
+      text: string;
+      destructive: boolean;
+      records: { object: string; id: string; label: string }[];
+      status: string;
+    };
   };
+}
+interface Confirmed {
+  messages: { role: string; text: string; action?: { id: string; status: string }; records?: { id: string; label: string }[] }[];
 }
 
 beforeAll(async () => {
@@ -64,6 +77,7 @@ beforeAll(async () => {
     ownerUrl: o.connectionString,
     appUrl: a.connectionString,
     registryDir: fileURLToPath(new URL('../../../modules/', import.meta.url)),
+    clock,
     aiModel: (c) => {
       calls.push(c);
       const next = script.shift();
@@ -157,8 +171,10 @@ describe('the assistant', () => {
     expect(sent).not.toContain(theirs.id);
     // The prompt names the page and offers no command that changes anything.
     expect(calls[0]?.system).toContain('object "custom.deal"');
-    expect(calls[0]?.system).toContain('- records.list:');
-    expect(calls[0]?.system).not.toMatch(/- records\.create:|- composer\.|- assistant\./);
+    expect(calls[0]?.system).toContain('- records.list (reads):');
+    expect(calls[0]?.system).toContain('- records.create (changes)');
+    expect(calls[0]?.system).toContain('- records.delete (changes; deletes or takes away)');
+    expect(calls[0]?.system).not.toMatch(/- composer\.|- assistant\.|- members\.invite|- ai\./);
 
     // The conversation continues with what was said before.
     script.push({ kind: 'answer', text: 'It is called Mill upgrade.' });
@@ -185,20 +201,96 @@ describe('the assistant', () => {
     expect(await run('assistant.threads', {}, member)).toEqual([]);
   });
 
-  it('never runs a command that changes anything, even when the model asks', async () => {
-    const before = (await run<{ records: unknown[] }>('records.list', { object: 'custom.deal' })).records.length;
+  it('proposes a change instead of running it, and runs it once, as the person, when they confirm', async () => {
+    const count = async () => (await run<{ records: unknown[] }>('records.list', { object: 'custom.deal' })).records.length;
+    const before = await count();
     script.push(
+      // Calling a changing command is refused: changes are only proposed.
       { kind: 'call', command: 'records.create', input: { object: 'custom.deal', values: { name: 'Sneaky' } } },
-      { kind: 'call', command: 'composer.draft', input: { description: 'Anything at all, please' } },
-      { kind: 'answer', text: 'I can only read, so I could not add it.' },
+      // Commands kept from the assistant are not offered at all.
+      { kind: 'act', command: 'members.invite', input: { email: 'x@y.test', role: 'owner' }, text: 'Invite x' },
+      // A wrong input goes back to the model before anything is shown.
+      { kind: 'act', command: 'records.create', input: { object: 'Not a key!', values: {} }, text: 'Add a deal' },
+      {
+        kind: 'act',
+        command: 'records.create',
+        input: { object: 'custom.deal', values: { name: 'Kiln repair' } },
+        text: 'Add the deal Kiln repair.',
+      },
     );
     calls.length = 0;
-    const r = await run<Answer>('assistant.ask', { message: 'Add a deal called Sneaky' });
-    expect(r.answer.text).toBe('I can only read, so I could not add it.');
-    expect(r.answer.used).toBeUndefined();
-    expect(calls[1]?.messages.at(-1)?.content).toMatch(/records\.create is not a command you can run here/);
-    expect(calls[2]?.messages.at(-1)?.content).toMatch(/composer\.draft is not a command you can run here/);
-    expect((await run<{ records: unknown[] }>('records.list', { object: 'custom.deal' })).records).toHaveLength(before);
+    const r = await run<Answer>('assistant.ask', { message: 'Add a deal called Kiln repair' });
+    expect(calls[1]?.messages.at(-1)?.content).toMatch(/records\.create changes data, so it can't run here/);
+    expect(calls[2]?.messages.at(-1)?.content).toMatch(/members\.invite is not a command you can use here/);
+    expect(calls[3]?.messages.at(-1)?.content).toMatch(/That input for records\.create is not valid/);
+    expect(r.answer).toMatchObject({
+      text: 'Add the deal Kiln repair.',
+      action: { command: 'records.create', destructive: false, status: 'waiting' },
+    });
+    // Nothing ran yet.
+    expect(await count()).toBe(before);
+    // Only the person who asked can confirm it.
+    expect(await code(run('assistant.confirm', { thread: r.thread, action: r.answer.action?.id, decision: 'confirm' }, member))).toBe(
+      'NOT_FOUND',
+    );
+    const done = await run<Confirmed>('assistant.confirm', { thread: r.thread, action: r.answer.action?.id, decision: 'confirm' });
+    expect(await count()).toBe(before + 1);
+    expect(done.messages.at(-2)?.action?.status).toBe('done');
+    expect(done.messages.at(-1)).toMatchObject({ role: 'assistant', text: 'Done: create a record.', records: [{ label: 'Kiln repair' }] });
+    // A proposal runs once.
+    expect(await code(run('assistant.confirm', { thread: r.thread, action: r.answer.action?.id, decision: 'confirm' }))).toBe('CONFLICT');
+    expect(await count()).toBe(before + 1);
+  });
+
+  it('names every record a destructive change touches, runs it with the person’s access, and lets them cancel', async () => {
+    const theirs = await run<{ id: string; version: number }>('records.create', { object: 'custom.deal', values: { name: 'Owner only' } });
+    // The seller can't see the owner's deal, so a confirmed delete fails as it would for them.
+    script.push({
+      kind: 'act',
+      command: 'records.delete',
+      input: { object: 'custom.deal', id: theirs.id, version: theirs.version },
+      text: 'Delete the deal.',
+    });
+    const r = await run<Answer>('assistant.ask', { message: 'Delete that deal' }, member);
+    expect(r.answer.action).toMatchObject({ destructive: true, records: [{ id: theirs.id, label: 'A record you cannot see' }] });
+    const failed = await run<Confirmed>(
+      'assistant.confirm',
+      { thread: r.thread, action: r.answer.action?.id, decision: 'confirm' },
+      member,
+    );
+    expect(failed.messages.at(-2)?.action?.status).toBe('failed');
+    expect(failed.messages.at(-1)?.text).toMatch(/^That did not work: /);
+    expect(await run('records.get', { object: 'custom.deal', id: theirs.id })).toMatchObject({ id: theirs.id });
+
+    // The owner is shown the deal by name; cancelling changes nothing.
+    script.push({
+      kind: 'act',
+      command: 'records.delete',
+      input: { object: 'custom.deal', id: theirs.id, version: theirs.version },
+      text: 'Delete Owner only.',
+    });
+    const mine = await run<Answer>('assistant.ask', { message: 'Delete Owner only' });
+    expect(mine.answer.action?.records).toEqual([{ object: 'custom.deal', id: theirs.id, label: 'Owner only' }]);
+    const cancelled = await run<Confirmed>('assistant.confirm', {
+      thread: mine.thread,
+      action: mine.answer.action?.id,
+      decision: 'cancel',
+    });
+    expect(cancelled.messages.at(-1)?.text).toBe('Cancelled. Nothing was changed.');
+    expect(await run('records.get', { object: 'custom.deal', id: theirs.id })).toMatchObject({ id: theirs.id });
+
+    // A proposal left waiting too long runs no more.
+    script.push({
+      kind: 'act',
+      command: 'records.delete',
+      input: { object: 'custom.deal', id: theirs.id, version: theirs.version },
+      text: 'Delete Owner only.',
+    });
+    const late = await run<Answer>('assistant.ask', { message: 'Delete Owner only' });
+    clock.advance(16 * 60_000);
+    const expired = await run<Confirmed>('assistant.confirm', { thread: late.thread, action: late.answer.action?.id, decision: 'confirm' });
+    expect(expired.messages.at(-2)?.action?.status).toBe('expired');
+    expect(await run('records.get', { object: 'custom.deal', id: theirs.id })).toMatchObject({ id: theirs.id });
   });
 
   it('says why a command failed, and stops after its steps', async () => {

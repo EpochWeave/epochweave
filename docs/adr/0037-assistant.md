@@ -1,4 +1,4 @@
-# 0037. The assistant: one panel for questions and setup changes, read-only by construction
+# 0037. The assistant: one panel for questions and changes; changes run only when the person confirms
 
 Date: 2026-12-25. Status: accepted, pending human review (owner's direction 2026-12-25, "one
 assistant, not modes", "implement all the way"; spec: docs/specs/assistant.md).
@@ -17,10 +17,14 @@ changes from one assistant, available on every page, without modes.
    answers in a given shape and checks them, for every provider and the test fake. The loop sends
    the model's step and the command's result back as messages. No provider-specific tool calling is
    added, and the loop is bounded (8 steps).
-3. **Read-only by construction.** The assistant runs commands through the same bus as everyone,
-   with the person's context, so roles and record rules apply. The server offers and runs only
-   commands marked read-only and exposed to AI, minus `ai.*`, `composer.*`, `assistant.*` and
-   secret-bearing ones. A request for any other command is answered as an error, never run.
+3. **Each command says whether the assistant may use it; changes need the person's tap.** Command
+   definitions gain `ai` (required) and `destructive`. Reads with `ai: true` run as the person
+   through the same bus, so roles and record rules apply. A change the model asks for is never run:
+   the server checks its input and keeps it as a proposed action in the conversation for 15
+   minutes, and `assistant.confirm` runs it once, as the person, when they tap Confirm. The model
+   saying "the person asked for it" is not trusted, because it can misread a request and because
+   text inside records can carry instructions. Destructive commands get a red card naming every
+   record, and a parity check refuses a deleting command offered without the mark.
 4. **Proposals reuse the composer.** A setup change is drafted by `composer.draft` against the
    workspace's objects (it reuses what exists) and matched with catalog modules by
    `composer.suggestModules`. It is shown, checked, tested and applied in the Build with AI studio,
@@ -36,4 +40,4 @@ changes from one assistant, available on every page, without modes.
 - Answers are as good as the commands: a question no read command can answer gets "I can't find
   that", not a guess.
 - Each question can take several model calls; they count towards the workspace's monthly tokens.
-- Changing records from the assistant needs a confirmation design and is left for later.
+- Every change costs the person one tap; changes without confirmation, even small ones, are left for a later per-person option.

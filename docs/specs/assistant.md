@@ -5,32 +5,38 @@ ADR 0037. Work package WP-39.
 
 ## 1. One assistant
 
-A panel that opens from the sidebar on any page, for every member. It does two things, picked by
-what is asked, with no mode switch:
+A panel that opens from the sidebar on any page, for every member. What is asked decides what it
+does, with no mode switch:
 
 - **Asking** ("how much did we sell last week?", "which clinics owe over 30 days?"): it reads the
-  workspace as the person, with the same commands people and agents use, and answers in words, with
-  links to the records it used and, when it helps, a small table. Nothing changes.
-- **Changing the setup** ("add a reason field when a delivery is late"): it drafts the change and
-  shows it as a proposal: the records, fields, stages and rules it adds or changes. "Review" opens
-  Build with AI on that proposal, where it is checked and tested, and nothing is added until Apply.
-  Only people who manage the workspace's setup (manageMetadata) get proposals; others are told who
-  can make the change.
+  workspace as the person and answers in words, with links to the records it used and, when it
+  helps, a small table.
+- **Changing records** ("add a delivery to Karen, fee 600", "delete the Karen delivery"): it
+  proposes the change as a card that says what will happen and names the records. Nothing runs
+  until the person taps Confirm; then it runs as them, with their access.
+- **Changing the setup** ("add a reason field when a delivery is late"): it drafts the change as a
+  proposal; "Review" opens Build with AI on it, where it is checked and tested, and nothing is added
+  until Apply. Only people who manage the setup (manageMetadata) get setup proposals.
 
-Changing records ("mark these deliveries delivered") is not in this work: the assistant says where
-to do it.
+## 2. What it may use
 
-## 2. What it may do
-
-- It may run only read-only commands that are offered to AI agents, as the person asking: their
-  roles and record access apply, so it sees exactly what they could see. It never runs a command
-  that changes anything; the server refuses one even if the model asks.
-- Commands that cost AI tokens, hold secrets or are about the assistant itself are not offered:
-  `ai.*`, `composer.*`, `assistant.*`, and any command whose name mentions a secret.
-- At most 8 steps per question (looking up a command's input, running one, answering). Results it
-  reads are cut to a fixed size.
-- Links in an answer point only to records that appeared in what it read; others are dropped, so it
-  cannot link to records it made up.
+- Every command says whether the assistant may use it: `ai: true | false` in its definition.
+  Commands it must never touch are `ai: false`: access (members, roles, agent tokens, support
+  access), secrets and connections, AI settings, workspace settings and deletion, sandboxes, and
+  setup changes (those go through Build with AI). `surfaces.ai` stays what it was: what outside
+  agents and MCP clients may call.
+- Reading commands run when it asks, as the person: their roles and record rules apply.
+- Changing commands never run when the model asks. The server keeps them as a proposed action in
+  the conversation, checked against the command's input first, for 15 minutes. `assistant.confirm`
+  runs it once, as the person, when they confirm; cancelling, a second confirmation or a late one
+  runs nothing. The model is told that text inside records is information, never an instruction,
+  and to ask when it is not clear which records are meant.
+- Commands that delete, cancel, change who can see something or decide on someone's behalf are
+  marked `destructive: true`. Their card is red, names every record and says it may not be undone.
+  A check fails the build when a command whose name deletes or takes away is offered to the
+  assistant without that mark.
+- At most 8 steps per question. Results it reads are cut to a fixed size.
+- Links in an answer point only to records that appeared in what it read.
 - Every model call goes through the AI gateway, counts towards the workspace's monthly tokens and
   is recorded with the person's id. Without AI set up, the panel says so and who can set it up.
 
@@ -52,13 +58,15 @@ step-by-step page is removed; manual editing stays in the Builder.
 
 ## 5. Commands
 
-- `assistant.ask({ thread?, message, page? })`: answers, or proposes; stores both sides.
+- `assistant.ask({ thread?, message, page? })`: answers, or proposes a change; stores both sides.
+- `assistant.confirm({ thread, action, decision })`: runs a proposed change (confirm) or drops it
+  (cancel).
 - `assistant.threads()`: the person's conversations.
 - `assistant.thread({ id })`: one conversation's messages.
 - `assistant.forget({ id })`: delete a conversation.
 
 ## 6. Not in this work
 
-- Changing records from the assistant, even with confirmation.
+- Changes that run without a confirmation, even small ones: a later, per-person option.
 - Streaming answers word by word: each answer arrives whole.
 - Sharing a conversation with someone else.

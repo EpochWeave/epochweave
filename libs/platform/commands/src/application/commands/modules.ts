@@ -100,6 +100,7 @@ export function moduleCommands(deps: { catalog: ModuleCatalog }): AnyCommand[] {
         'Every module the registry offers (featured ones first), newest version first, with what each needs. What the workspace has installed is in its metadata (metadata.resolved).',
       requires: 'member',
       readOnly: true,
+      ai: true,
       surfaces: { ui: 'Settings > Modules', ai: true },
       input: z.object({}),
       handler: async () => {
@@ -151,6 +152,7 @@ export function moduleCommands(deps: { catalog: ModuleCatalog }): AnyCommand[] {
         'The records (with their fields and stages), reports, workflows and screens a module adds, and the modules it needs, before it is installed. Without a version: the newest on offer.',
       requires: 'member',
       readOnly: true,
+      ai: true,
       surfaces: { ui: 'Onboarding > Choose modules; Settings > Modules', ai: true },
       input: z.object({ key: z.string().min(1).max(60), version: z.string().min(1).max(40).optional() }),
       handler: async (_ctx, i) => {

@@ -147,6 +147,7 @@ export function recordCommands(deps: {
       description: 'Create a record of an object with field values.',
       requires: 'member',
       readOnly: false,
+      ai: true,
       surfaces: { ui: 'Object list > New', ai: true },
       // An id chosen by the caller makes retries safe: the same id never creates twice.
       input: z.object({ object: objectKey, values, id: z.uuid().optional() }),
@@ -169,6 +170,7 @@ export function recordCommands(deps: {
       description: 'Change field values of a record; give the version you read.',
       requires: 'member',
       readOnly: false,
+      ai: true,
       surfaces: { ui: 'Record > Edit', ai: true },
       input: z.object({ object: objectKey, id: z.uuid(), version, values }),
       handler: async (ctx, i) => {
@@ -187,6 +189,8 @@ export function recordCommands(deps: {
       description: 'Delete a record (kept in history); give the version you read.',
       requires: 'member',
       readOnly: false,
+      ai: true,
+      destructive: true,
       surfaces: { ui: 'Record > Delete', ai: true },
       input: z.object({ object: objectKey, id: z.uuid(), version }),
       handler: async (ctx, i) => {
@@ -205,6 +209,7 @@ export function recordCommands(deps: {
         'Create many records from rows of text (a spreadsheet or bank statement): each value is read as its field’s type and every row is checked by the object’s rules. With check, nothing is saved; otherwise all rows are saved or none.',
       requires: 'member',
       readOnly: false,
+      ai: false,
       surfaces: { ui: 'Object list > Import from CSV; lines > Import', ai: true },
       input: z.object({
         object: objectKey,
@@ -286,6 +291,7 @@ export function recordCommands(deps: {
         'Work out a record’s calculated fields again from its rules (totals from lines, amounts paid), also when it is locked: nothing but calculated values changes.',
       requires: 'member',
       readOnly: false,
+      ai: true,
       surfaces: { ui: 'Workflows (after a payment is posted)', ai: true },
       input: z.object({ object: objectKey, id: z.uuid() }),
       handler: async (ctx, i) => {
@@ -307,6 +313,7 @@ export function recordCommands(deps: {
       description: 'Deleted records of an object, most recently deleted first, with who deleted them; only those you may read.',
       requires: 'member',
       readOnly: true,
+      ai: true,
       surfaces: { ui: 'Object list > More actions > Recently deleted', ai: true },
       input: z.object({ object: objectKey, limit: z.number().int().min(1).max(500).optional(), after: z.string().max(2000).optional() }),
       handler: async (ctx, i) => {
@@ -325,6 +332,7 @@ export function recordCommands(deps: {
       description: 'Bring a deleted record back, where you could delete it; give the version shown in Recently deleted.',
       requires: 'member',
       readOnly: false,
+      ai: true,
       surfaces: { ui: 'Recently deleted > Restore, and Undo after deleting', ai: true },
       input: z.object({ object: objectKey, id: z.uuid(), version }),
       handler: async (ctx, i) => {
@@ -346,6 +354,7 @@ export function recordCommands(deps: {
       description: 'Read one record by id.',
       requires: 'member',
       readOnly: true,
+      ai: true,
       surfaces: { ui: 'Record page', ai: true },
       input: z.object({ object: objectKey, id: z.uuid() }),
       handler: async (ctx, i) => load(ctx, await model(ctx, i.object), i.id, 'read'),
@@ -356,6 +365,7 @@ export function recordCommands(deps: {
       description: 'List records of an object with filters, sorting and pages.',
       requires: 'member',
       readOnly: true,
+      ai: true,
       surfaces: { ui: 'Object list', ai: true },
       input: z.object({
         object: objectKey,
@@ -385,6 +395,7 @@ export function recordCommands(deps: {
       description: 'How many records of an object match filters and search, in total and per value of a field.',
       requires: 'member',
       readOnly: true,
+      ai: true,
       surfaces: { ui: 'Object list > Kanban column counts', ai: true },
       input: z.object({
         object: objectKey,
@@ -409,6 +420,7 @@ export function recordCommands(deps: {
       description: 'How many records match each of several sets of filters, answered together in one query (a count per view tab).',
       requires: 'member',
       readOnly: true,
+      ai: true,
       surfaces: { ui: 'Object list > view tab counts', ai: true },
       input: z.object({
         object: objectKey,
@@ -436,6 +448,7 @@ export function recordCommands(deps: {
       description: 'The names (titles) of the given records of one object, in one query; records you may not read are left out.',
       requires: 'member',
       readOnly: true,
+      ai: true,
       surfaces: { ui: 'Lists and record pages > linked record names', ai: true },
       input: z.object({ object: objectKey, ids: z.array(z.uuid()).max(500) }),
       handler: async (ctx, i) => {
@@ -456,6 +469,7 @@ export function recordCommands(deps: {
       description: 'Who changed a record, when, and what changed.',
       requires: 'member',
       readOnly: true,
+      ai: true,
       surfaces: { ui: 'Record > History', ai: true },
       input: z.object({ object: objectKey, id: z.uuid() }),
       handler: async (ctx, i) => {
@@ -470,6 +484,7 @@ export function recordCommands(deps: {
       description: 'The transitions out of a record’s current status, and whether you may make each (with reasons).',
       requires: 'member',
       readOnly: true,
+      ai: true,
       surfaces: { ui: 'Record > Status menu', ai: true },
       input: z.object({ object: objectKey, id: z.uuid() }),
       handler: async (ctx, i) => {
@@ -488,6 +503,7 @@ export function recordCommands(deps: {
       description: 'Move a record along its status flow with an event (e.g. "submit"); give the version you read.',
       requires: 'member',
       readOnly: false,
+      ai: true,
       surfaces: { ui: 'Record > Status menu', ai: true },
       input: z.object({
         object: objectKey,
@@ -517,6 +533,8 @@ export function recordCommands(deps: {
       description: 'Let a person or everyone with a role view or edit one record. Needs edit rights on it.',
       requires: 'member',
       readOnly: false,
+      ai: true,
+      destructive: true,
       surfaces: { ui: 'Record > Share', ai: true },
       input: z.object({ object: objectKey, id: z.uuid(), with: target, level: z.enum(['viewer', 'editor']) }),
       handler: async (ctx, i) => {
@@ -531,6 +549,8 @@ export function recordCommands(deps: {
       description: 'Remove a person or role from a record they were shared with.',
       requires: 'member',
       readOnly: false,
+      ai: true,
+      destructive: true,
       surfaces: { ui: 'Record > Share', ai: true },
       input: z.object({ object: objectKey, id: z.uuid(), with: target }),
       handler: async (ctx, i) => {
@@ -545,6 +565,7 @@ export function recordCommands(deps: {
       description: 'Whether you may change (and so share) or delete one record, so screens offer only what you may do.',
       requires: 'member',
       readOnly: true,
+      ai: true,
       surfaces: { ui: 'Record page', ai: true },
       input: z.object({ object: objectKey, id: z.uuid() }),
       handler: async (ctx, i) => {
@@ -566,6 +587,7 @@ export function recordCommands(deps: {
       description: 'People and roles a record is shared with directly, and at which level.',
       requires: 'member',
       readOnly: true,
+      ai: true,
       surfaces: { ui: 'Record > Share', ai: true },
       input: z.object({ object: objectKey, id: z.uuid() }),
       handler: async (ctx, i) => {

@@ -87,7 +87,7 @@ import { ALL_MIGRATIONS } from './composition/migrations';
 import { moduleSources } from './composition/module-sources';
 import { suspensionCheck } from './composition/suspension';
 import { createNodeEngine, type Engine, type ModelDefinition, type ValueJson } from '@ew/kernel';
-import { currencyExponent, DomainError, isoDateInZone, multiplyRound, systemClock, type Clock } from '@ew/shared/utils';
+import { currencyExponent, DomainError, isoDateInZone, multiplyRound, systemClock, uuidv7, type Clock } from '@ew/shared/utils';
 
 export interface WorkspaceView {
   readonly version: number;
@@ -203,11 +203,24 @@ export interface PlatformServices {
     changeSet: unknown,
     scenarios: readonly ScenarioInput[],
   ) => Promise<{ report: unknown; results: ScenarioResult[] }>;
-  /** Read-only commands offered to AI agents, and a way to run one as a person (the assistant, ADR 0037). */
+  /**
+   * The assistant's commands (ADR 0037): those marked `ai: true`; reads run as a person; inputs
+   * checked against a command's schema; and changes a person confirmed, run as them.
+   */
   readonly commands: {
-    catalog(): readonly { name: string; title: string; description: string; input: Record<string, unknown> }[];
+    catalog(): readonly {
+      name: string;
+      title: string;
+      description: string;
+      input: Record<string, unknown>;
+      readOnly: boolean;
+      destructive: boolean;
+    }[];
     run(ctx: CommandContext, name: string, input: unknown): Promise<unknown>;
+    check(name: string, input: unknown): string | undefined;
+    act(ctx: CommandContext, name: string, input: unknown): Promise<unknown>;
   };
+  readonly newId: () => string;
   /** Each person's conversations with the assistant. */
   readonly assistantThreads: AssistantThreads;
   readonly now: () => Date;
@@ -766,8 +779,8 @@ export async function createPlatform(params: PlatformParams): Promise<Platform> 
     http: (tenantId, connection, call) => connections.http(tenantId, connection, call),
     ...(params.aiModel ? { direct: params.aiModel } : {}),
   });
-  /** Read-only commands offered to AI agents, with their input schemas (built once, on first use). */
-  let catalog: { name: string; title: string; description: string; input: Record<string, unknown> }[] | undefined;
+  /** Commands marked for the assistant (`ai: true`), with their input schemas (built once, on first use). */
+  let catalog: ReturnType<PlatformServices['commands']['catalog']> | undefined;
   const services: PlatformServices = {
     pipeline,
     ai,
@@ -778,17 +791,46 @@ export async function createPlatform(params: PlatformParams): Promise<Platform> 
           const offered = late.registry.list().filter((c) => c.surfaces.ai);
           const tools = mcpTools(late.registry);
           catalog = offered.flatMap((c, i) =>
-            c.readOnly ? [{ name: c.name, title: c.title, description: c.description, input: tools[i]?.inputSchema ?? {} }] : [],
+            c.ai
+              ? [
+                  {
+                    name: c.name,
+                    title: c.title,
+                    description: c.description,
+                    input: tools[i]?.inputSchema ?? {},
+                    readOnly: c.readOnly,
+                    destructive: c.destructive === true,
+                  },
+                ]
+              : [],
           );
         }
         return catalog;
       },
-      // Only read-only commands, whoever asks: the assistant can never change anything through here.
+      // Reads only, whoever asks: nothing that changes data runs through here.
       run: async (ctx, name, input) => {
         if (late.registry?.get(name)?.readOnly !== true) throw new DomainError('FORBIDDEN', `${name} is not a read-only command`);
         return execute(ctx, name, input);
       },
+      check: (name, input) => {
+        const c = late.registry?.get(name);
+        if (!c) return `there is no command ${name}`;
+        const r = c.input.safeParse(input);
+        return r.success
+          ? undefined
+          : r.error.issues
+              .slice(0, 5)
+              .map((x) => `${x.path.join('.') || '(input)'}: ${x.message}`)
+              .join('; ');
+      },
+      // A change the person confirmed: only commands marked for the assistant, run as that person.
+      act: async (ctx, name, input) => {
+        const c = late.registry?.get(name);
+        if (!c?.ai || c.readOnly) throw new DomainError('FORBIDDEN', `The assistant may not run ${name}`);
+        return execute(ctx, name, input);
+      },
     },
+    newId: () => uuidv7(),
     assistantThreads: new AssistantThreads(db),
     now: () => clock.now(),
     modules: {

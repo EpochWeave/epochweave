@@ -27,6 +27,14 @@ export function parityIssues(registry: CommandRegistry): string[] {
   for (const c of registry.list()) {
     if (c.surfaces.ui.trim() === '') out.push(`${c.name} has no UI path`);
     if (!c.surfaces.ai) out.push(`${c.name} is not available to AI agents and MCP`);
+    // Anything that deletes or takes away must say so before the assistant may offer it.
+    if (
+      c.ai &&
+      !c.readOnly &&
+      /\.(delete|remove|forget|cancel|void|revoke|unshare|purge|uninstall)/i.test(c.name) &&
+      c.destructive !== true
+    )
+      out.push(`${c.name} deletes or takes something away: mark it destructive, or keep it from the assistant (ai: false)`);
   }
   return out;
 }

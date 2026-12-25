@@ -171,6 +171,7 @@ export function composerCommands(services: ComposerServices): AnyCommand[] {
         'Read a description of a business system and ask the few questions that would change its design, each with a suggested answer.',
       requires: 'manageMetadata',
       readOnly: true,
+      ai: false,
       surfaces: { ui: 'Builder > Build with AI', ai: true },
       input: z.object({ description }),
       handler: async (ctx, i) => {
@@ -192,6 +193,7 @@ export function composerCommands(services: ComposerServices): AnyCommand[] {
         'Write the blueprint of a system (objects, fields, status flows, scenarios) from its description and the answers to the questions.',
       requires: 'manageMetadata',
       readOnly: true,
+      ai: false,
       surfaces: { ui: 'Builder > Build with AI', ai: true },
       input: z.object({
         description,
@@ -213,6 +215,7 @@ export function composerCommands(services: ComposerServices): AnyCommand[] {
       description: 'Change a blueprint as asked ("add a deposit field", "leases can also be cancelled"), keeping the rest as it is.',
       requires: 'manageMetadata',
       readOnly: true,
+      ai: false,
       surfaces: { ui: 'Builder > Build with AI > Ask for changes', ai: true },
       input: z.object({ blueprint: blueprintSchema, request: z.string().trim().min(2).max(2000) }),
       handler: async (ctx, i) => {
@@ -233,6 +236,7 @@ export function composerCommands(services: ComposerServices): AnyCommand[] {
         "Compare a blueprint with the modules on offer and list those whose records stand for some of the blueprint's objects, with the modules each needs. No AI: the composer's matcher. Pass the chosen ones to composer.preview and composer.apply as modules.",
       requires: 'manageMetadata',
       readOnly: true,
+      ai: false,
       surfaces: { ui: 'Onboarding > Describe it > Suggested setup', ai: true },
       input: z.object({ blueprint: blueprintSchema }),
       handler: async (ctx, i) => {
@@ -270,6 +274,7 @@ export function composerCommands(services: ComposerServices): AnyCommand[] {
         'Compile a blueprint into a change set (with your decisions to reuse or create objects, and any modules to install with it), check it against the whole workspace, and run its scenarios and generated tests on the result in memory. Nothing is stored.',
       requires: 'manageMetadata',
       readOnly: true,
+      ai: false,
       surfaces: { ui: 'Builder > Build with AI > Preview', ai: true },
       input: z.object({ blueprint: blueprintSchema, decisions: decisionsSchema, modules: modulesSchema }),
       handler: (ctx, i) => preview(ctx, i.blueprint, i.decisions, i.modules),
@@ -281,6 +286,7 @@ export function composerCommands(services: ComposerServices): AnyCommand[] {
         'Compile, check and test a blueprint again, then apply it as the next metadata version (source "ai"). Refused when it has problems or when a scenario fails, unless failures are accepted explicitly.',
       requires: 'manageMetadata',
       readOnly: false,
+      ai: false,
       surfaces: { ui: 'Builder > Build with AI > Build it', ai: true },
       input: z.object({
         blueprint: blueprintSchema,

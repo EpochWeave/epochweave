@@ -7,6 +7,12 @@ export { existingObjects } from './domain/existing';
 export { interviewSchema, PROMPT_VERSION } from './domain/prompts';
 export type { Interview } from './domain/prompts';
 export { assistantCommands } from './application/assistant-commands';
-export type { AssistantMessage, AssistantServices, AssistantThreadsPort, AnswerRecord } from './application/assistant-commands';
-export { offered, stepSchema, MAX_STEPS } from './domain/assistant';
+export type {
+  AssistantAction,
+  AssistantMessage,
+  AssistantServices,
+  AssistantThreadsPort,
+  AnswerRecord,
+} from './application/assistant-commands';
+export { stepSchema, MAX_STEPS, ACTION_MINUTES } from './domain/assistant';
 export type { CatalogCommand, PageContext, Step } from './domain/assistant';

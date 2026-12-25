@@ -38,7 +38,7 @@
 | 0034 | [Console part B: customer accounts, switches, notices, health, and a workspace's end of life](0034-console-operations-and-workspace-lifecycle.md) | Accepted, pending human review  |
 | 0035 | [Typed queries for fixed tables (Kysely), generated table types, the worker on NestJS](0035-typed-queries-and-the-worker-on-nest.md)              | Accepted                        |
 | 0036 | [Workspace start: platform pages in the sidebar, onboarding state, approvals with notifications, dashboards as reports](0036-workspace-start.md)  | Accepted, pending human review  |
-| 0037 | [The assistant: one panel for questions and setup changes, read-only by construction](0037-assistant.md)  | Accepted, pending human review  |
+| 0037 | [The assistant: one panel for questions and changes; changes run only when the person confirms](0037-assistant.md)  | Accepted, pending human review  |
 
 Statuses: Proposed, Accepted, Superseded by NNNN. "Pending human review" means an agent made the
 decision under the owner's standing "proceed and flag" instruction (2026-12-20); a human confirms it.
