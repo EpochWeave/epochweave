@@ -889,40 +889,8 @@ describe('web app', () => {
       permissions: { objects: ['acmenotes.note'], changes: [], extensions: [], requires: [], listens: [], publishes: [] },
     });
 
-    it('a reviewer sees what a waiting version may do, and approves it', async () => {
-      api.registry['me'] = () => ({ reviewer: true, publishers: [] });
-      api.registry['review'] = () => ({ versions: [version('waiting')] });
-      api.registry['review/acme-notes/1.0.0/approve'] = () => ({});
-      open(`/w/${WS}/publishing`);
-      expect(await screen.findByText('Acme Notes')).toBeTruthy();
-      fireEvent.click(screen.getByRole('button', { name: 'Details' }));
-      expect(screen.getByRole('list', { name: 'What it may do' }).textContent).toBe('Adds acmenotes.note');
-      fireEvent.click(screen.getByRole('button', { name: 'Approve' }));
-      await waitFor(() => {
-        expect(api.calls.some((c) => c.name === 'registry:review/acme-notes/1.0.0/approve')).toBe(true);
-      });
-    });
-
-    it('a reviewer pulls an approved version only with a reason', async () => {
-      api.registry['me'] = () => ({ reviewer: true, publishers: [] });
-      api.registry['review'] = () => ({ versions: [version('approved')] });
-      api.registry['review/acme-notes/1.0.0/pull'] = () => ({});
-      open(`/w/${WS}/publishing`);
-      fireEvent.click(await screen.findByRole('button', { name: 'Approved' }));
-      fireEvent.click(await screen.findByRole('button', { name: 'Pull' }));
-      const dialog = await screen.findByRole('dialog');
-      const confirm = within(dialog).getByRole('button', { name: 'Pull version' });
-      expect(confirm.hasAttribute('disabled')).toBe(true);
-      fireEvent.change(within(dialog).getByLabelText('Reason'), { target: { value: 'Loses notes' } });
-      fireEvent.click(confirm);
-      await waitFor(() => {
-        expect(api.calls.find((c) => c.name === 'registry:review/acme-notes/1.0.0/pull')?.input).toEqual({ reason: 'Loses notes' });
-      });
-    });
-
     it('a publisher adds a public key and gets a token shown once', async () => {
       api.registry['me'] = () => ({
-        reviewer: false,
         publishers: [{ id: 'p1', name: 'Acme Tools', verified: false, keys: [], members: [] }],
       });
       api.registry['versions/mine'] = () => ({ versions: [{ ...version('rejected'), reason: 'Fix the summary' }] });
@@ -943,10 +911,42 @@ describe('web app', () => {
       expect(await screen.findByText('ewp_secret_token_value')).toBeTruthy();
     });
 
-    it('people who neither publish nor review are told it is by invitation', async () => {
-      api.registry['me'] = () => ({ reviewer: false, publishers: [] });
+    it('people who do not publish are told it is by invitation', async () => {
+      api.registry['me'] = () => ({ publishers: [] });
       open(`/w/${WS}/publishing`);
       expect(await screen.findByText("You don't publish modules yet")).toBeTruthy();
+    });
+  });
+
+  describe('support access', () => {
+    it('the owner gives EpochWeave support access after confirming, and sees what staff did', async () => {
+      api.supportRequests = [
+        { id: 'g1', staffName: 'Wanjiru', reason: 'Invoices do not post', hours: 24, status: 'requested', requestedAt: '2026-12-23T09:00:00Z' },
+      ];
+      api.supportActivity = [{ at: '2026-12-23T09:00:00Z', staffName: 'Wanjiru', action: 'support.request', reason: 'Invoices do not post' }];
+      open(`/w/${WS}/settings/support`);
+      expect(await screen.findByText('Wanjiru asks for 24 hours')).toBeTruthy();
+      expect(screen.getByText('Wanjiru: Asked to look at the setup')).toBeTruthy();
+      fireEvent.click(screen.getByRole('button', { name: 'Give access' }));
+      const dialog = await screen.findByRole('dialog');
+      expect(within(dialog).getByText(/not your records/)).toBeTruthy();
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Give access' }));
+      await waitFor(() => {
+        expect(api.calls.find((c) => c.name === 'support.decide')?.input).toEqual({ request: 'g1', approve: true });
+      });
+      fireEvent.click(await screen.findByRole('button', { name: 'End access' }));
+      await waitFor(() => {
+        expect(api.calls.some((c) => c.name === 'support.end')).toBe(true);
+      });
+    });
+  });
+
+  describe('a suspended workspace', () => {
+    it('says so and who to contact, instead of an error', async () => {
+      api.suspended = 'EpochWeave suspended this workspace. Its data is safe; contact support@epochweave.com to restore it.';
+      open(`/w/${WS}`);
+      expect(await screen.findByRole('heading', { name: 'This workspace is suspended' })).toBeTruthy();
+      expect(screen.getByText(/contact support@epochweave.com/)).toBeTruthy();
     });
   });
 

@@ -171,6 +171,7 @@ export class FakeApi {
     const input = (typeof init.body === 'string' ? JSON.parse(init.body) : {}) as Record<string, unknown>;
     this.calls.push({ name, input });
     await Promise.resolve();
+    if (this.suspended !== null) return json(423, { code: 'WORKSPACE_SUSPENDED', message: this.suspended });
     const result = this.handle(name, input);
     return result instanceof Response ? result : json(200, { result });
   };
@@ -185,12 +186,31 @@ export class FakeApi {
     promotedAt: string | null;
   }[] = [];
   sandboxOf: { sourceId: string; sourceName: string } | null = null;
+  /** Set: every command answers WORKSPACE_SUSPENDED with this message (ADR 0031). */
+  suspended: string | null = null;
+  /** Support access requests and what staff did (ADR 0031). */
+  supportRequests: { id: string; staffName: string; reason: string; hours: number; status: string; requestedAt: string; expiresAt?: string }[] = [];
+  supportActivity: { at: string; staffName: string; action: string; reason: string }[] = [];
   sandboxPreview: unknown = { ops: [], conflicts: [], report: null };
 
   private handle(name: string, i: Record<string, unknown>): unknown {
     const now = '2026-12-23T10:00:00.000Z';
     const actor = { type: 'user', id: 'u1' };
     switch (name) {
+      case 'support.requests':
+        return { requests: this.supportRequests };
+      case 'support.activity':
+        return { activity: this.supportActivity };
+      case 'support.decide': {
+        const r = this.supportRequests.find((x) => x.id === i['request']);
+        if (r) Object.assign(r, i['approve'] === true ? { status: 'approved', expiresAt: '2026-12-24T10:00:00.000Z' } : { status: 'declined' });
+        return { request: r };
+      }
+      case 'support.end': {
+        const r = this.supportRequests.find((x) => x.id === i['request']);
+        if (r) r.status = 'ended';
+        return { request: r };
+      }
       case 'sandboxes.current':
         return { sandbox: this.sandboxOf };
       case 'sandboxes.list':
