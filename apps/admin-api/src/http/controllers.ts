@@ -6,7 +6,8 @@ import { refuseIfLimited, type RateLimitStore } from '@ew/platform/tenancy';
 import { DomainError } from '@ew/shared/utils';
 import type { Platform } from '@ew/runtime/server';
 import type { AppConfig } from '../config';
-import { clearSession, readCookie, setSession, staffOf } from './session';
+import { clearSessionCookie, readCookie, setSessionCookie } from '@ew/runtime/http';
+import { COOKIE, consoleCookie, staffOf } from './session';
 import { CONFIG, PLATFORM, SIGN_IN_LIMITER } from './tokens';
 
 function parse<T>(schema: z.ZodType<T>, body: unknown): T {
@@ -55,16 +56,16 @@ export class AuthController {
     await this.limit(req);
     const b = parse(z.object({ challenge: z.string().max(200), code }), body);
     const r = await this.p.staff.verifySignIn(b.challenge, b.code, { ip: req.ip, userAgent: req.headers['user-agent'] ?? '' });
-    setSession(reply, r.token, r.session.expiresAt, this.secure());
+    setSessionCookie(reply, consoleCookie(this.secure()), r.token, r.session.expiresAt);
     return { staff: r.session.staff, expiresAt: r.session.expiresAt };
   }
 
   @Post('auth/sign-out')
   @HttpCode(204)
   async signOut(@Req() req: FastifyRequest, @Res({ passthrough: true }) reply: FastifyReply): Promise<void> {
-    const token = readCookie(req);
+    const token = readCookie(req, COOKIE);
     if (token !== undefined) await this.p.staff.signOut(token);
-    clearSession(reply, this.secure());
+    clearSessionCookie(reply, consoleCookie(this.secure()));
   }
 
   /** The invite's details and the authenticator key to scan. The token travels in the body, never the address. */
@@ -81,7 +82,7 @@ export class AuthController {
     await this.limit(req);
     const b = parse(z.object({ token: z.string().max(200), password: z.string().max(256), code }), body);
     const r = await this.p.staff.acceptInvite(b.token, { password: b.password, code: b.code }, { ip: req.ip, userAgent: req.headers['user-agent'] ?? '' });
-    setSession(reply, r.token, r.session.expiresAt, this.secure());
+    setSessionCookie(reply, consoleCookie(this.secure()), r.token, r.session.expiresAt);
     return { staff: r.session.staff, expiresAt: r.session.expiresAt };
   }
 

@@ -81,6 +81,9 @@
       "@ew/platform/ai-gateway": [
         "./libs/platform/ai-gateway/src/index.ts"
       ],
+      "@ew/runtime/http": [
+        "./libs/runtime/http/src/index.ts"
+      ],
       "@ew/runtime/server": [
         "./libs/runtime/server/src/index.ts"
       ],

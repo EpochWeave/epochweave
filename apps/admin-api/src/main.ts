@@ -1,10 +1,11 @@
 import pino from 'pino';
+import { REDACTED_LOG_PATHS } from '@ew/runtime/http';
 import { loadConfig } from './config';
 import { createApp } from './http/create-app';
 import { adminPlatform } from './platform';
 
 const config = loadConfig();
-const log = pino({ level: config.LOG_LEVEL, redact: ['req.headers.cookie', 'password', 'code', 'token', 'challenge'] });
+const log = pino({ level: config.LOG_LEVEL, redact: REDACTED_LOG_PATHS });
 const platform = await adminPlatform(config);
 const app = await createApp(platform, config, (e) => {
   log.error({ err: e }, 'unhandled error');
