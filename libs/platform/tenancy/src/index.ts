@@ -10,3 +10,5 @@ export { createTestDatabase } from './infrastructure/test-database';
 export type { TestDatabase } from './infrastructure/test-database';
 export { WorkspaceSettingsStore, isTimeZone, COUNTRY_DEFAULTS } from './infrastructure/workspace-settings';
 export type { WorkspaceSettings } from './infrastructure/workspace-settings';
+export { MemoryRateLimits, PostgresRateLimits, refuseIfLimited, slidingState } from './infrastructure/rate-limits';
+export type { RateLimitState, RateLimitStore } from './infrastructure/rate-limits';

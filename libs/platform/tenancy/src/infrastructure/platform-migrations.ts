@@ -175,4 +175,48 @@ $fx$;
 GRANT EXECUTE ON FUNCTION ew.fx_rate(text, text, date, boolean) TO ew_app;
 `,
   },
+  {
+    id: '0004_rate_limits',
+    sql: `
+-- Rate limits shared by every API instance (ADR 0028). UNLOGGED: a crash only resets counts.
+CREATE UNLOGGED TABLE ew.rate_limits (
+  key text PRIMARY KEY,
+  window_start timestamptz NOT NULL,
+  count integer NOT NULL,
+  prev_count integer NOT NULL DEFAULT 0
+);
+CREATE INDEX rate_limits_window ON ew.rate_limits (window_start);
+
+-- One hit, atomically, against a sliding estimate: this window's count plus the previous window's
+-- weighted by how much of it still overlaps. A refused hit is not counted, so a client that slows
+-- down gets through again.
+CREATE FUNCTION ew.rate_hit(p_key text, p_limit integer, p_window_ms integer, p_now timestamptz)
+RETURNS TABLE (cur integer, prev integer, started timestamptz, allowed boolean)
+LANGUAGE plpgsql VOLATILE AS $rl$
+DECLARE
+  w timestamptz := to_timestamp(floor(extract(epoch FROM p_now) * 1000 / p_window_ms) * p_window_ms / 1000.0);
+  r ew.rate_limits%ROWTYPE;
+  c integer;
+  pv integer;
+  ok boolean;
+BEGIN
+  INSERT INTO ew.rate_limits (key, window_start, count, prev_count) VALUES (p_key, w, 0, 0) ON CONFLICT (key) DO NOTHING;
+  SELECT * INTO r FROM ew.rate_limits WHERE key = p_key FOR UPDATE;
+  IF r.window_start = w THEN
+    c := r.count; pv := r.prev_count;
+  ELSIF r.window_start = w - make_interval(secs => p_window_ms / 1000.0) THEN
+    c := 0; pv := r.count;
+  ELSE
+    c := 0; pv := 0;
+  END IF;
+  ok := pv * (1 - extract(epoch FROM (p_now - w)) * 1000 / p_window_ms) + c + 1 <= p_limit;
+  IF ok THEN c := c + 1; END IF;
+  UPDATE ew.rate_limits SET window_start = w, count = c, prev_count = pv WHERE key = p_key;
+  RETURN QUERY SELECT c, pv, w, ok;
+END
+$rl$;
+GRANT SELECT, INSERT, UPDATE, DELETE ON ew.rate_limits TO ew_app;
+GRANT EXECUTE ON FUNCTION ew.rate_hit(text, integer, integer, timestamptz) TO ew_app;
+`,
+  },
 ];

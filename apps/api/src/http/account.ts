@@ -46,7 +46,7 @@ export class AccountController {
   @HttpCode(200)
   async signInMfa(@Body() body: unknown, @Ip() ip: string, @Headers('user-agent') ua: string | undefined): Promise<unknown> {
     const b = parse(z.object({ challenge: tokenText, code }), body);
-    this.limiter.hit(`mfa:${ip}`);
+    await this.limiter.hit(`mfa:${ip}`);
     const r = await this.p.identity.completeMfa(b.challenge, b.code);
     await this.p.identity.noteSession(r.session.sessionId, ua);
     return issued(r);
@@ -57,8 +57,8 @@ export class AccountController {
   @HttpCode(202)
   async requestReset(@Body() body: unknown, @Ip() ip: string): Promise<unknown> {
     const b = parse(z.object({ email: z.string().max(320) }), body);
-    this.limiter.hit(`reset:${ip}`);
-    this.limiter.hit(`reset:${b.email.trim().toLowerCase()}`);
+    await this.limiter.hit(`reset:${ip}`);
+    await this.limiter.hit(`reset:${b.email.trim().toLowerCase()}`);
     const r = await this.p.identity.requestPasswordReset(b.email);
     if (r) {
       const link = `${this.config.WEB_URL.replace(/\/$/, '')}/reset-password#token=${encodeURIComponent(r.token)}`;
@@ -75,7 +75,7 @@ export class AccountController {
   @HttpCode(204)
   async completeReset(@Body() body: unknown, @Ip() ip: string): Promise<void> {
     const b = parse(z.object({ token: tokenText, password: z.string().max(256) }), body);
-    this.limiter.hit(`reset-complete:${ip}`);
+    await this.limiter.hit(`reset-complete:${ip}`);
     await this.p.identity.resetPassword(b.token, b.password);
   }
 
@@ -98,7 +98,7 @@ export class AccountController {
   @HttpCode(204)
   async password(@Headers('authorization') auth: string | undefined, @Body() body: unknown, @Ip() ip: string): Promise<void> {
     const s = await this.session(auth);
-    this.limiter.hit(`password:${s.user.id}:${ip}`);
+    await this.limiter.hit(`password:${s.user.id}:${ip}`);
     const b = parse(z.object({ current: z.string().max(256), password: z.string().max(256) }), body);
     await this.p.identity.changePassword(s.user.id, b.current, b.password, s.sessionId);
   }
@@ -135,7 +135,7 @@ export class AccountController {
   @HttpCode(200)
   async mfaEnable(@Headers('authorization') auth: string | undefined, @Body() body: unknown): Promise<unknown> {
     const s = await this.session(auth);
-    this.limiter.hit(`mfa-enable:${s.user.id}`);
+    await this.limiter.hit(`mfa-enable:${s.user.id}`);
     return this.p.identity.enableMfa(s.user.id, parse(z.object({ code }), body).code);
   }
 
@@ -143,7 +143,7 @@ export class AccountController {
   @HttpCode(204)
   async mfaDisable(@Headers('authorization') auth: string | undefined, @Body() body: unknown): Promise<void> {
     const s = await this.session(auth);
-    this.limiter.hit(`mfa-disable:${s.user.id}`);
+    await this.limiter.hit(`mfa-disable:${s.user.id}`);
     const b = parse(z.object({ password: z.string().max(256), code }), body);
     await this.p.identity.disableMfa(s.user.id, b.password, b.code);
   }
@@ -156,7 +156,7 @@ export class AccountController {
   @Post('oidc/:provider/start')
   @HttpCode(200)
   async oidcStart(@Param('provider') provider: string, @Body() body: unknown, @Ip() ip: string): Promise<unknown> {
-    this.limiter.hit(`sso:${ip}`);
+    await this.limiter.hit(`sso:${ip}`);
     if (!this.p.oidc) throw new DomainError('NOT_FOUND', 'No such sign-on provider');
     return this.p.oidc.start(provider, parse(z.object({ returnTo: z.string().max(500).optional() }).optional(), body)?.returnTo);
   }
@@ -169,7 +169,7 @@ export class AccountController {
     @Ip() ip: string,
     @Headers('user-agent') ua: string | undefined,
   ): Promise<unknown> {
-    this.limiter.hit(`sso:${ip}`);
+    await this.limiter.hit(`sso:${ip}`);
     if (!this.p.oidc) throw new DomainError('NOT_FOUND', 'No such sign-on provider');
     const b = parse(z.object({ code: z.string().min(1).max(2000), state: z.string().min(20).max(200) }), body);
     const done = await this.p.oidc.complete(provider, b.code, b.state);
@@ -182,7 +182,7 @@ export class AccountController {
   @Post('workspaces')
   async createWorkspace(@Headers('authorization') auth: string | undefined, @Body() body: unknown): Promise<unknown> {
     const s = await this.session(auth);
-    this.limiter.hit(`workspace:${s.user.id}`);
+    await this.limiter.hit(`workspace:${s.user.id}`);
     const m = await this.p.identity.createWorkspace(s.user, parse(z.object({ name: z.string().max(200) }), body).name);
     await this.p.access.settle();
     return m;

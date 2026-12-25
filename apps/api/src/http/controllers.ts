@@ -1,13 +1,13 @@
-import { Body, Controller, Get, Headers, HttpCode, Inject, Ip, Param, Post, Req } from '@nestjs/common';
-import type { FastifyRequest } from 'fastify';
+import { Body, Controller, Get, Headers, HttpCode, Inject, Ip, Param, Post, Req, Res } from '@nestjs/common';
+import type { FastifyReply, FastifyRequest } from 'fastify';
 import { graphql } from 'graphql';
 import { z } from 'zod';
 import type { CommandContext } from '@ew/platform/commands';
 import { DomainError, isUuid } from '@ew/shared/utils';
 import type { Platform } from '@ew/runtime/server';
 import { bearer, workspaceContext } from './auth';
-import type { RateLimiter } from './rate-limit';
-import { AUTH_LIMITER, PLATFORM } from './tokens';
+import type { CommandLimits, RateLimiter } from './rate-limit';
+import { AUTH_LIMITER, COMMAND_LIMITS, PLATFORM } from './tokens';
 
 function parse<T>(schema: z.ZodType<T>, body: unknown): T {
   const r = schema.safeParse(body);
@@ -33,7 +33,7 @@ export class AuthController {
 
   @Post('sign-up')
   async signUp(@Body() body: unknown, @Ip() ip: string, @Headers('user-agent') ua: string | undefined): Promise<unknown> {
-    this.limiter.hit(`sign-up:${ip}`);
+    await this.limiter.hit(`sign-up:${ip}`);
     const r = await this.p.identity.signUp(parse(signUpBody, body));
     await this.p.identity.noteSession(r.session.sessionId, ua);
     await this.p.access.settle();
@@ -44,7 +44,7 @@ export class AuthController {
   @HttpCode(200)
   async signIn(@Body() body: unknown, @Ip() ip: string, @Headers('user-agent') ua: string | undefined): Promise<unknown> {
     const b = parse(signInBody, body);
-    this.limiter.hit(`sign-in:${ip}:${b.email.trim().toLowerCase()}`);
+    await this.limiter.hit(`sign-in:${ip}:${b.email.trim().toLowerCase()}`);
     const r = await this.p.identity.signIn(b.email, b.password);
     // With two-factor sign-in on, the password only opens a challenge (POST sign-in/mfa).
     if ('challenge' in r) return { mfaRequired: true, challenge: r.challenge };
@@ -77,7 +77,16 @@ export class AuthController {
 
 @Controller('v1/workspaces/:workspaceId')
 export class WorkspaceController {
-  constructor(@Inject(PLATFORM) private readonly p: Platform) {}
+  constructor(
+    @Inject(PLATFORM) private readonly p: Platform,
+    @Inject(COMMAND_LIMITS) private readonly limits: CommandLimits,
+  ) {}
+
+  /** Every command from outside goes through the limits first (ADR 0028). */
+  private async run(ctx: CommandContext, name: string, input: unknown): Promise<unknown> {
+    await this.limits.check(ctx, name);
+    return this.p.bus.execute(ctx, name, input);
+  }
 
   /** REST: every command at POST /v1/workspaces/:id/commands/<name>. */
   @Post('commands/:name')
@@ -87,8 +96,15 @@ export class WorkspaceController {
     @Param('name') name: string,
     @Headers('authorization') auth: string | undefined,
     @Body() body: unknown,
+    @Res({ passthrough: true }) reply: FastifyReply,
   ): Promise<unknown> {
     const { ctx } = await workspaceContext(this.p, auth, id);
+    const limit = await this.limits.check(ctx, name);
+    if (limit) {
+      void reply.header('ratelimit-limit', String(limit.limit));
+      void reply.header('ratelimit-remaining', String(limit.remaining));
+      void reply.header('ratelimit-reset', String(limit.resetSeconds));
+    }
     return { result: await this.p.bus.execute(ctx, name, body ?? {}) };
   }
 
@@ -121,21 +137,21 @@ export class WorkspaceController {
       return { ...rec.values, id: rec.id, version: rec.version, createdAt: rec.createdAt, updatedAt: rec.updatedAt };
     };
     const rootValue: Record<string, unknown> = {
-      executeCommand: (args: { name: string; input: unknown }) => this.p.bus.execute(ctx, args.name, args.input),
+      executeCommand: (args: { name: string; input: unknown }) => this.run(ctx, args.name, args.input),
     };
     for (const [field, q] of Object.entries(ws.graphql.queries)) {
       rootValue[field] =
         q.kind === 'get'
           ? async (args: { id: string }) => {
               try {
-                return flatten(await this.p.bus.execute(ctx, 'records.get', { object: q.object, id: args.id }));
+                return flatten(await this.run(ctx, 'records.get', { object: q.object, id: args.id }));
               } catch (e) {
                 if (e instanceof DomainError && e.code === 'NOT_FOUND') return null;
                 throw e;
               }
             }
           : async (args: { limit?: number; after?: string }) => {
-              const page = (await this.p.bus.execute(ctx, 'records.list', { object: q.object, ...args })) as {
+              const page = (await this.run(ctx, 'records.list', { object: q.object, ...args })) as {
                 records: unknown[];
                 next?: string;
               };
@@ -203,7 +219,7 @@ export class WorkspaceController {
     const tool = this.p.mcpTools.find((t) => t.name === name);
     if (!tool) return { isError: true, content: [{ type: 'text', text: `Unknown tool ${name}` }] };
     try {
-      const result = await this.p.bus.execute(ctx, name.replace(/_/g, '.'), params['arguments'] ?? {});
+      const result = await this.run(ctx, name.replace(/_/g, '.'), params['arguments'] ?? {});
       return { content: [{ type: 'text', text: JSON.stringify(result) }], structuredContent: { result } };
     } catch (e) {
       if (e instanceof DomainError) return { isError: true, content: [{ type: 'text', text: `${e.code}: ${e.message}` }] };
@@ -248,7 +264,7 @@ export class HookController {
         (req as { rawBody?: string }).rawBody ?? '',
       );
     } catch (e) {
-      if (e instanceof DomainError && e.code === 'UNAUTHENTICATED') this.limiter.hit(`hook:${ip}`);
+      if (e instanceof DomainError && e.code === 'UNAUTHENTICATED') await this.limiter.hit(`hook:${ip}`);
       throw e;
     }
   }

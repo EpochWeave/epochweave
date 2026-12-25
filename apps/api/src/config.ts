@@ -30,6 +30,13 @@ const schema = z.object({
   MAIL_FROM: z.string().min(3).max(320).default('EpochWeave <no-reply@localhost>'),
   /** Sign-on providers as JSON: [{ id, name, issuer, clientId, clientSecret? }] (ADR 0027). */
   OIDC_PROVIDERS: z.string().optional(),
+  /** Where rate-limit counts live: postgres (shared by every instance) or memory (one process). */
+  RATE_LIMIT_STORE: z.enum(['postgres', 'memory']).default('postgres'),
+  /** Commands per minute per person or agent in a workspace: reads and writes (ADR 0028). */
+  COMMAND_READ_RATE_LIMIT: z.coerce.number().int().min(1).max(1_000_000).default(600),
+  COMMAND_WRITE_RATE_LIMIT: z.coerce.number().int().min(1).max(1_000_000).default(120),
+  /** Commands per minute in one workspace, everyone together. */
+  WORKSPACE_RATE_LIMIT: z.coerce.number().int().min(1).max(10_000_000).default(3000),
   /** Requests per minute per client for sign-in and sign-up. */
   AUTH_RATE_LIMIT: z.coerce.number().int().min(1).max(10_000).default(10),
 });
@@ -60,3 +67,7 @@ export function oidcProviders(json: string | undefined): OidcProvider[] {
   if (!r.success) throw new Error(`Invalid OIDC_PROVIDERS: ${r.error.issues.map((i) => `${i.path.join('.')} ${i.message}`).join('; ')}`);
   return r.data.map((p) => ({ ...p }));
 }
+
+/** What the HTTP app needs; the limits default as in the environment schema. */
+export type AppConfig = Pick<ApiConfig, 'AUTH_RATE_LIMIT' | 'WEB_URL'> &
+  Partial<Pick<ApiConfig, 'RATE_LIMIT_STORE' | 'COMMAND_READ_RATE_LIMIT' | 'COMMAND_WRITE_RATE_LIMIT' | 'WORKSPACE_RATE_LIMIT'>>;

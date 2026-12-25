@@ -11,6 +11,8 @@ export class ErrorFilter implements ExceptionFilter {
     const reply = host.switchToHttp().getResponse<FastifyReply>();
     if (e instanceof DomainError) {
       const details = Object.keys(e.details).length > 0 ? { details: e.details } : {};
+      const retry = e.details['retryAfterSeconds'];
+      if (e.code === 'RATE_LIMITED' && typeof retry === 'number') void reply.header('retry-after', String(retry));
       void reply.status(e.httpStatus).send({ code: e.code, message: e.message, ...details });
       return;
     }
