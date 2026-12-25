@@ -7,6 +7,8 @@ import { FrankfurterProvider } from '@ew/platform/data';
 import { loadConfig } from './config';
 import { PeriodicTask } from './periodic-task';
 import { RelayLoop } from './relay-loop';
+import { healthServer, WorkerHealth } from './health';
+import { Metrics, poolMetrics } from '@ew/runtime/observability';
 
 const config = loadConfig();
 const log = pino({ level: config.LOG_LEVEL, redact: REDACTED_LOG_PATHS });
@@ -27,64 +29,75 @@ const platform = await createPlatform({
   rateProvider: config.FX_FETCH === 'on' ? new FrankfurterProvider(config.FX_PROVIDER_URL) : null,
 });
 
+const health = new WorkerHealth(new Metrics());
+poolMetrics(health.metrics, { owner: platform.db.owner, app: platform.db.app });
+const relayed = health.metrics.counter('ew_relay_events_total', 'Events relayed, by outcome');
+const backlog = health.metrics.gauge('ew_outbox_backlog', 'Events waiting to be relayed');
+const backlogAge = health.metrics.gauge('ew_outbox_oldest_seconds', 'Age of the oldest event waiting to be relayed');
+/** A periodic task whose successes and failures show in health and metrics. */
+const watched =
+  (task: string, run: () => Promise<void>): (() => Promise<void>) =>
+  async () => {
+    await run();
+    health.ok(task);
+  };
+const failed = (task: string, message: string) => (e: unknown) => {
+  health.failed(task);
+  log.error({ err: e }, message);
+};
+
 // Events: record changes reach their handlers, which start workflows.
 const relay = new RelayLoop(platform.events, {
   idleMs: config.RELAY_IDLE_MS,
   retryEveryMs: config.RELAY_RETRY_EVERY_MS,
   batch: config.RELAY_BATCH,
   onRound: (r) => {
+    health.ok('relay');
+    relayed.inc({ outcome: 'published' }, r.published);
+    relayed.inc({ outcome: 'handled' }, r.handled);
+    relayed.inc({ outcome: 'failed' }, r.failed);
     if (r.published + r.handled + r.failed > 0) log.info(r, 'relay round');
   },
-  onError: (e) => {
-    log.error({ err: e }, 'relay round failed');
-  },
+  onError: failed('relay', 'relay round failed'),
 });
 
 // Workflows: new, woken and due runs.
 const workflows = new PeriodicTask(
-  async () => {
+  watched('workflows', async () => {
     const r = await platform.workflows.tick();
     if (r.ran > 0) log.debug(r, 'workflow runs');
-  },
+  }),
   config.WORKFLOW_TICK_MS,
-  (e) => {
-    log.error({ err: e }, 'workflow tick failed');
-  },
+  failed('workflows', 'workflow tick failed'),
 );
 
 // Schedules: start the runs that are due; and heal triggers that missed a metadata change.
 const schedules = new PeriodicTask(
-  async () => {
+  watched('schedules', async () => {
     const fired = await platform.triggers.fire();
     if (fired > 0) log.info({ fired }, 'schedules fired');
-  },
+  }),
   config.SCHEDULE_TICK_MS,
-  (e) => {
-    log.error({ err: e }, 'schedule tick failed');
-  },
+  failed('schedules', 'schedule tick failed'),
 );
 const heal = new PeriodicTask(
-  async () => {
+  watched('heal', async () => {
     const healed = await platform.triggers.heal();
     if (healed > 0) log.warn({ healed }, 'workflow triggers re-synced');
-  },
+  }),
   config.TRIGGER_HEAL_MS,
-  (e) => {
-    log.error({ err: e }, 'trigger heal failed');
-  },
+  failed('heal', 'trigger heal failed'),
 );
 
 // Permissions: changes the API could not apply to OpenFGA at once.
 const authzFlush = new PeriodicTask(
-  async () => {
+  watched('authz', async () => {
     const r = await platform.access.flush();
     if (r.error) log.warn(r, 'permission changes not applied yet; will retry');
     else if (r.applied > 0) log.info(r, 'permission changes applied');
-  },
+  }),
   config.AUTHZ_FLUSH_EVERY_MS,
-  (e) => {
-    log.error({ err: e }, 'permission flush failed');
-  },
+  failed('authz', 'permission flush failed'),
 );
 
 // Exchange rates: once a day, checked hourly and at start-up (ADR 0026). Providers publish on
@@ -92,7 +105,7 @@ const authzFlush = new PeriodicTask(
 // failure retries at the next check.
 let lastFetch = 0;
 const fx = new PeriodicTask(
-  async () => {
+  watched('fx', async () => {
     if (config.FX_FETCH === 'off') return;
     const today = new Date().toISOString().slice(0, 10);
     const newest = await platform.rates.newestFetchedDay();
@@ -101,14 +114,39 @@ const fx = new PeriodicTask(
     if (r.failed.length === 0) lastFetch = Date.now();
     if (r.failed.length > 0) log.warn(r, 'some exchange rates could not be fetched; will retry');
     else log.info(r, 'exchange rates fetched');
-  },
+  }),
   config.FX_CHECK_EVERY_MS,
-  (e) => {
-    log.error({ err: e }, 'exchange rate fetch failed');
-  },
+  failed('fx', 'exchange rate fetch failed'),
 );
 
+const measureBacklog = new PeriodicTask(
+  watched('backlog', async () => {
+    const r = (
+      await platform.db.owner.query<{ waiting: string; oldest: number | null }>(
+        'SELECT count(*) AS waiting, extract(epoch FROM now() - min(occurred_at))::float8 AS oldest FROM ew.outbox WHERE published_at IS NULL',
+      )
+    ).rows[0];
+    backlog.set(Number(r?.waiting ?? 0));
+    backlogAge.set(r?.oldest ?? 0);
+  }),
+  config.BACKLOG_EVERY_MS,
+  failed('backlog', 'outbox backlog check failed'),
+);
+
+/** Ready while the relay finishes rounds: it runs at least every retry interval even when idle. */
+const server =
+  config.HEALTH_PORT === undefined
+    ? undefined
+    : healthServer({
+        port: config.HEALTH_PORT,
+        host: config.HEALTH_HOST,
+        ...(config.METRICS_TOKEN !== undefined ? { metricsToken: config.METRICS_TOKEN } : {}),
+        ready: () => health.ready('relay', Math.max(60_000, 3 * config.RELAY_RETRY_EVERY_MS)),
+        metrics: health.metrics,
+      });
+
 relay.start();
+measureBacklog.start();
 fx.start();
 workflows.start();
 schedules.start();
@@ -118,8 +156,15 @@ log.info('worker started');
 
 for (const signal of ['SIGTERM', 'SIGINT'] as const) {
   process.once(signal, () => {
-    void Promise.all([relay.stop(), workflows.stop(), schedules.stop(), heal.stop(), authzFlush.stop(), fx.stop()]).then(() =>
-      platform.close(),
-    );
+    server?.close();
+    void Promise.all([
+      relay.stop(),
+      workflows.stop(),
+      schedules.stop(),
+      heal.stop(),
+      authzFlush.stop(),
+      fx.stop(),
+      measureBacklog.stop(),
+    ]).then(() => platform.close());
   });
 }

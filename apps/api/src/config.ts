@@ -37,6 +37,10 @@ const schema = z.object({
    * versions. The private key lives only with the operator console's API (ADR 0031).
    */
   REGISTRY_PUBLIC_KEY: z.string().optional(),
+  /** Bearer secret for GET /metrics (Prometheus). Unset: the endpoint answers 404. */
+  METRICS_TOKEN: z.string().min(24).optional(),
+  /** Log one line per request (method, route, status, time, request id); never bodies or headers. */
+  ACCESS_LOG: z.enum(['on', 'off']).default('on'),
   /** Where rate-limit counts live: postgres (shared by every instance) or memory (one process). */
   RATE_LIMIT_STORE: z.enum(['postgres', 'memory']).default('postgres'),
   /** Commands per minute per person or agent in a workspace: reads and writes (ADR 0028). */
@@ -90,5 +94,13 @@ export function oidcProviders(json: string | undefined): OidcProvider[] {
 /** What the HTTP app needs; the limits default as in the environment schema. */
 export type AppConfig = Pick<ApiConfig, 'AUTH_RATE_LIMIT' | 'WEB_URL'> &
   Partial<
-    Pick<ApiConfig, 'COOKIE_SECURE' | 'RATE_LIMIT_STORE' | 'COMMAND_READ_RATE_LIMIT' | 'COMMAND_WRITE_RATE_LIMIT' | 'WORKSPACE_RATE_LIMIT'>
+    Pick<
+      ApiConfig,
+      | 'COOKIE_SECURE'
+      | 'METRICS_TOKEN'
+      | 'RATE_LIMIT_STORE'
+      | 'COMMAND_READ_RATE_LIMIT'
+      | 'COMMAND_WRITE_RATE_LIMIT'
+      | 'WORKSPACE_RATE_LIMIT'
+    >
   >;

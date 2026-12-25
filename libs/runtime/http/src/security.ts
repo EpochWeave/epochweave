@@ -1,3 +1,4 @@
+import { createHash, timingSafeEqual } from 'node:crypto';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 
 /**
@@ -57,3 +58,11 @@ export const REDACTED_LOG_PATHS = [
   '*.apiKey',
   '*.clientSecret',
 ];
+
+/** Whether an `Authorization: Bearer` header carries the expected secret, compared in constant time. */
+export function bearerMatches(header: string | undefined, expected: string): boolean {
+  const given = /^Bearer (.+)$/.exec(header ?? '')?.[1];
+  if (given === undefined) return false;
+  const digest = (v: string) => createHash('sha256').update(v).digest();
+  return timingSafeEqual(digest(given), digest(expected));
+}

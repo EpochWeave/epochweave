@@ -35,9 +35,20 @@ const platform = await createPlatform({
   // The AI composer's commands (ADR 0016).
   commands: (services) => composerCommands(services),
 });
-const app = await createApp(platform, config, (e) => {
-  log.error({ err: e }, 'unhandled error');
-});
+const app = await createApp(
+  platform,
+  config,
+  (e) => {
+    log.error({ err: e }, 'unhandled error');
+  },
+  config.ACCESS_LOG === 'on'
+    ? {
+        access: (entry) => {
+          log.info(entry, 'request');
+        },
+      }
+    : {},
+);
 await app.listen(config.PORT, config.HOST);
 log.info({ port: config.PORT }, 'api listening');
 

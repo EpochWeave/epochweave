@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { FastifyRequest } from 'fastify';
-import { allowList, allowed, apiSecurityHeaders, fromOrigin, readCookie, requestId } from '../src';
+import { allowList, allowed, apiSecurityHeaders, bearerMatches, fromOrigin, readCookie, requestId } from '../src';
 
 const req = (headers: Record<string, string>): FastifyRequest => ({ headers }) as unknown as FastifyRequest;
 
@@ -40,5 +40,14 @@ describe('security headers and origins', () => {
     expect(requestId('abc-12345', () => 'new')).toBe('abc-12345');
     expect(requestId('bad id\n', () => 'new')).toBe('new');
     expect(requestId(undefined, () => 'new')).toBe('new');
+  });
+});
+
+describe('bearer secrets', () => {
+  it('match only the exact secret', () => {
+    expect(bearerMatches('Bearer s3cret-token-value', 's3cret-token-value')).toBe(true);
+    expect(bearerMatches('Bearer s3cret-token-valuX', 's3cret-token-value')).toBe(false);
+    expect(bearerMatches('s3cret-token-value', 's3cret-token-value')).toBe(false);
+    expect(bearerMatches(undefined, 's3cret-token-value')).toBe(false);
   });
 });

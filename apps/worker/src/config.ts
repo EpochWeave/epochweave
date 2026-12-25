@@ -31,6 +31,13 @@ const schema = z.object({
   WORKFLOW_TICK_MS: z.coerce.number().int().min(50).max(60_000).default(500),
   RELAY_BATCH: z.coerce.number().int().min(1).max(10_000).default(100),
   /** How often the worker checks whether today's rates are in (it fetches once a day). */
+  /** Port for /health/live, /health/ready and /metrics. Unset: no HTTP server. */
+  HEALTH_PORT: z.coerce.number().int().min(1).max(65535).optional(),
+  HEALTH_HOST: z.string().default('0.0.0.0'),
+  /** Bearer secret for /metrics (Prometheus). Unset: no metrics endpoint. */
+  METRICS_TOKEN: z.string().min(24).optional(),
+  /** How often the outbox backlog is measured for metrics. */
+  BACKLOG_EVERY_MS: z.coerce.number().int().min(1000).max(3_600_000).default(15_000),
   FX_CHECK_EVERY_MS: z.coerce.number().int().min(60_000).max(86_400_000).default(3_600_000),
 });
 
