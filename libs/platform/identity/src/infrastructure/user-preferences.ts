@@ -1,13 +1,14 @@
 import { userPreferencesSchema, type UserPreferences } from '@ew/shared/contracts';
 import { DomainError, isRecord } from '@ew/shared/utils';
-import type { TenantDatabase } from '@ew/platform/tenancy';
+import { sql } from 'kysely';
+import { jsonb, type TenantDatabase } from '@ew/platform/tenancy';
 
 /** A person's preferences (ADR 0025): theme and display formats, the same in every workspace. */
 export class UserPreferencesStore {
   constructor(private readonly db: TenantDatabase) {}
 
   async get(userId: string): Promise<UserPreferences> {
-    const r = (await this.db.app.query<{ prefs: unknown }>('SELECT prefs FROM ew.user_preferences WHERE user_id = $1', [userId])).rows[0];
+    const r = await this.db.appDb.selectFrom('ew.user_preferences').select('prefs').where('user_id', '=', userId).executeTakeFirst();
     const parsed = userPreferencesSchema.safeParse(isRecord(r?.prefs) ? r.prefs : {});
     return parsed.success ? parsed.data : userPreferencesSchema.parse({});
   }
@@ -26,11 +27,13 @@ export class UserPreferencesStore {
         field: issue?.path.join('.'),
       });
     }
-    await this.db.app.query(
-      `INSERT INTO ew.user_preferences (user_id, prefs, updated_at) VALUES ($1, $2, now())
-       ON CONFLICT (user_id) DO UPDATE SET prefs = EXCLUDED.prefs, updated_at = now()`,
-      [userId, JSON.stringify(parsed.data)],
-    );
+    const prefs = jsonb(parsed.data);
+    const now = sql<Date>`now()`;
+    await this.db.appDb
+      .insertInto('ew.user_preferences')
+      .values({ user_id: userId, prefs, updated_at: now })
+      .onConflict((oc) => oc.column('user_id').doUpdateSet({ prefs, updated_at: now }))
+      .execute();
     return parsed.data;
   }
 }

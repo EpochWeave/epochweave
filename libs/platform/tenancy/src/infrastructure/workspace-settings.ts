@@ -6,6 +6,7 @@ import {
 } from '@ew/shared/contracts';
 import { DomainError, isCurrencyCode, isRecord } from '@ew/shared/utils';
 import type { TenantDatabase } from './database';
+import { jsonb } from './sql';
 
 /** A workspace's settings (ADR 0025), with the time zone also at the top for schedules. */
 export type WorkspaceSettings = WorkspaceSettingsDoc & {
@@ -46,12 +47,11 @@ export class WorkspaceSettingsStore {
   constructor(private readonly db: TenantDatabase) {}
 
   async get(tenantId: string): Promise<WorkspaceSettings> {
-    const r = (
-      await this.db.app.query<{ name: string; time_zone: string; settings: unknown }>(
-        'SELECT name, time_zone, settings FROM ew.tenants WHERE id = $1',
-        [tenantId],
-      )
-    ).rows[0];
+    const r = await this.db.appDb
+      .selectFrom('ew.tenants')
+      .select(['name', 'time_zone', 'settings'])
+      .where('id', '=', tenantId)
+      .executeTakeFirst();
     if (!r) throw new DomainError('NOT_FOUND', 'No such workspace');
     const stored = isRecord(r.settings) ? r.settings : {};
     const section = (k: string): Record<string, unknown> => (isRecord(stored[k]) ? stored[k] : {});
@@ -119,12 +119,11 @@ export class WorkspaceSettingsStore {
       if (why !== undefined) throw new DomainError('CONFLICT', why, { field: 'locale.baseCurrency' });
     }
     const { timeZone, ...locale } = s.locale;
-    await this.db.app.query('UPDATE ew.tenants SET name = $2, time_zone = $3, settings = $4 WHERE id = $1', [
-      tenantId,
-      s.name,
-      timeZone,
-      JSON.stringify({ business: s.business, locale, branding: s.branding }),
-    ]);
+    await this.db.appDb
+      .updateTable('ew.tenants')
+      .set({ name: s.name, time_zone: timeZone, settings: jsonb({ business: s.business, locale, branding: s.branding }) })
+      .where('id', '=', tenantId)
+      .execute();
     return this.get(tenantId);
   }
 
@@ -133,24 +132,20 @@ export class WorkspaceSettingsStore {
       throw new DomainError('VALIDATION_FAILED', `"${timeZone}" is not a time zone (use a name like Africa/Nairobi)`, {
         field: 'timeZone',
       });
-    await this.db.app.query('UPDATE ew.tenants SET time_zone = $2 WHERE id = $1', [tenantId, timeZone]);
+    await this.db.appDb.updateTable('ew.tenants').set({ time_zone: timeZone }).where('id', '=', tenantId).execute();
     return this.get(tenantId);
   }
 
   /** The logo as a data URL, or null. */
   async logo(tenantId: string): Promise<string | null> {
-    const r = (
-      await this.db.app.query<{ logo: Buffer | null; logo_type: string | null }>('SELECT logo, logo_type FROM ew.tenants WHERE id = $1', [
-        tenantId,
-      ])
-    ).rows[0];
+    const r = await this.db.appDb.selectFrom('ew.tenants').select(['logo', 'logo_type']).where('id', '=', tenantId).executeTakeFirst();
     return r?.logo && r.logo_type ? `data:${r.logo_type};base64,${r.logo.toString('base64')}` : null;
   }
 
   /** Save a logo given as a data URL: PNG, JPEG or WebP up to 256 KB, checked by its bytes. */
   async setLogo(tenantId: string, dataUrl: string | null): Promise<string | null> {
     if (dataUrl === null) {
-      await this.db.app.query('UPDATE ew.tenants SET logo = NULL, logo_type = NULL WHERE id = $1', [tenantId]);
+      await this.db.appDb.updateTable('ew.tenants').set({ logo: null, logo_type: null }).where('id', '=', tenantId).execute();
       return null;
     }
     const m = /^data:(image\/[a-z+]+);base64,([A-Za-z0-9+/=]+)$/.exec(dataUrl);
@@ -160,7 +155,7 @@ export class WorkspaceSettingsStore {
     if (!type || !LOGO_TYPES.has(type))
       throw new DomainError('VALIDATION_FAILED', 'The logo must be a PNG, JPEG or WebP image (SVG can carry script)', { field: 'logo' });
     if (bytes.length > LOGO_MAX) throw new DomainError('VALIDATION_FAILED', 'The logo must be 256 KB or smaller', { field: 'logo' });
-    await this.db.app.query('UPDATE ew.tenants SET logo = $2, logo_type = $3 WHERE id = $1', [tenantId, bytes, type]);
+    await this.db.appDb.updateTable('ew.tenants').set({ logo: bytes, logo_type: type }).where('id', '=', tenantId).execute();
     return `data:${type};base64,${bytes.toString('base64')}`;
   }
 }

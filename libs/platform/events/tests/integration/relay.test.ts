@@ -43,7 +43,7 @@ describe('outbox relay and inbox', () => {
       name: 'test.collector',
       type: 'record.created',
       version: 1,
-      async handle(e: EventEnvelope, tx) {
+      async handle(e: EventEnvelope, _q, tx) {
         const setting = (await tx.query<{ t: string }>("SELECT current_setting('app.tenant_id') AS t")).rows[0]?.t ?? '';
         seen.push({ tenant: e.tenantId, name: (e.payload['after'] as Record<string, unknown>)['name'], settingTenant: setting });
       },

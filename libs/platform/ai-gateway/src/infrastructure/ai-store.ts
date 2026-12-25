@@ -1,4 +1,4 @@
-import type { Migration, TenantDatabase } from '@ew/platform/tenancy';
+import { jsonb, type Migration, type TenantDatabase } from '@ew/platform/tenancy';
 import type { Actor } from '@ew/shared/contracts';
 import { systemClock, type Clock } from '@ew/shared/utils';
 import { aiSettingsSchema, type AiSettings } from '../domain/settings';
@@ -57,65 +57,68 @@ export class AiStore {
   ) {}
 
   async settings(tenantId: string): Promise<AiSettings | undefined> {
-    return this.db.withTenant(tenantId, async (c) => {
-      const r = await c.query<{ settings: unknown }>('SELECT settings FROM ew.ai_settings');
-      const row = r.rows[0];
-      return row ? aiSettingsSchema.parse(row.settings) : undefined;
-    });
+    const row = await this.db.tx(tenantId, (q) => q.selectFrom('ew.ai_settings').select('settings').executeTakeFirst());
+    return row ? aiSettingsSchema.parse(row.settings) : undefined;
   }
 
   async configure(tenantId: string, settings: AiSettings, actor: Actor): Promise<void> {
-    await this.db.withTenant(tenantId, async (c) => {
-      await c.query(
-        `INSERT INTO ew.ai_settings (tenant_id, settings, updated_at, updated_by)
-         VALUES (current_setting('app.tenant_id')::uuid, $1, $2, $3)
-         ON CONFLICT (tenant_id) DO UPDATE SET settings = EXCLUDED.settings, updated_at = EXCLUDED.updated_at, updated_by = EXCLUDED.updated_by`,
-        [JSON.stringify(settings), this.clock.now(), JSON.stringify(actor)],
-      );
-    });
+    const change = { settings: jsonb(settings), updated_at: this.clock.now(), updated_by: jsonb(actor) };
+    await this.db.tx(tenantId, (q) =>
+      q
+        .insertInto('ew.ai_settings')
+        .values({ tenant_id: tenantId, ...change })
+        .onConflict((oc) => oc.column('tenant_id').doUpdateSet(change))
+        .execute(),
+    );
   }
 
   async clear(tenantId: string): Promise<void> {
-    await this.db.withTenant(tenantId, async (c) => {
-      await c.query('DELETE FROM ew.ai_settings');
-    });
+    await this.db.tx(tenantId, (q) => q.deleteFrom('ew.ai_settings').execute());
   }
 
   async record(tenantId: string, entry: { actor: Actor; purpose: string; provider: string; model: string; usage: Usage }): Promise<void> {
-    await this.db.withTenant(tenantId, async (c) => {
-      await c.query(
-        `INSERT INTO ew.ai_usage (tenant_id, at, actor, purpose, provider, model, input_tokens, output_tokens)
-         VALUES (current_setting('app.tenant_id')::uuid, $1, $2, $3, $4, $5, $6, $7)`,
-        [
-          this.clock.now(),
-          JSON.stringify(entry.actor),
-          entry.purpose,
-          entry.provider,
-          entry.model,
-          entry.usage.inputTokens,
-          entry.usage.outputTokens,
-        ],
-      );
-    });
+    await this.db.tx(tenantId, (q) =>
+      q
+        .insertInto('ew.ai_usage')
+        .values({
+          tenant_id: tenantId,
+          at: this.clock.now(),
+          actor: jsonb(entry.actor),
+          purpose: entry.purpose,
+          provider: entry.provider,
+          model: entry.model,
+          input_tokens: entry.usage.inputTokens,
+          output_tokens: entry.usage.outputTokens,
+        })
+        .execute(),
+    );
   }
 
   /** Usage in the current calendar month (UTC). */
   async month(tenantId: string): Promise<UsageSummary> {
     const now = this.clock.now();
     const start = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
-    return this.db.withTenant(tenantId, async (c) => {
-      const r = await c.query<{ purpose: string; i: string; o: string; n: string }>(
-        'SELECT purpose, sum(input_tokens) AS i, sum(output_tokens) AS o, count(*) AS n FROM ew.ai_usage WHERE at >= $1 GROUP BY purpose ORDER BY purpose',
-        [start],
-      );
-      const rows = r.rows.map((x) => ({ purpose: x.purpose, input: Number(x.i), output: Number(x.o), calls: Number(x.n) }));
-      return {
-        month: start.toISOString().slice(0, 7),
-        inputTokens: rows.reduce((a, x) => a + x.input, 0),
-        outputTokens: rows.reduce((a, x) => a + x.output, 0),
-        calls: rows.reduce((a, x) => a + x.calls, 0),
-        byPurpose: rows.map((x) => ({ purpose: x.purpose, tokens: x.input + x.output, calls: x.calls })),
-      };
-    });
+    const sums = await this.db.tx(tenantId, (q) =>
+      q
+        .selectFrom('ew.ai_usage')
+        .select((eb) => [
+          'purpose',
+          eb.fn.sum<string>('input_tokens').as('i'),
+          eb.fn.sum<string>('output_tokens').as('o'),
+          eb.fn.countAll<string>().as('n'),
+        ])
+        .where('at', '>=', start)
+        .groupBy('purpose')
+        .orderBy('purpose')
+        .execute(),
+    );
+    const rows = sums.map((x) => ({ purpose: x.purpose, input: Number(x.i), output: Number(x.o), calls: Number(x.n) }));
+    return {
+      month: start.toISOString().slice(0, 7),
+      inputTokens: rows.reduce((a, x) => a + x.input, 0),
+      outputTokens: rows.reduce((a, x) => a + x.output, 0),
+      calls: rows.reduce((a, x) => a + x.calls, 0),
+      byPurpose: rows.map((x) => ({ purpose: x.purpose, tokens: x.input + x.output, calls: x.calls })),
+    };
   }
 }

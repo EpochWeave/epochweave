@@ -95,10 +95,17 @@ export class OidcSignOn {
     const verifier = randomToken(48);
     const challenge = createHash('sha256').update(verifier).digest('base64url');
     const safeReturn = returnTo !== undefined && /^\/(?!\/)[^\s\\]{0,500}$/.test(returnTo) ? returnTo : null;
-    await this.query(
-      'INSERT INTO ew.oidc_states (state_hash, provider, nonce, verifier, return_to, expires_at) VALUES ($1, $2, $3, $4, $5, $6)',
-      [sha256(state), p.id, nonce, verifier, safeReturn, new Date(this.clock.now().getTime() + STATE_MINUTES * 60_000).toISOString()],
-    );
+    await this.db.appDb
+      .insertInto('ew.oidc_states')
+      .values({
+        state_hash: sha256(state),
+        provider: p.id,
+        nonce,
+        verifier,
+        return_to: safeReturn,
+        expires_at: new Date(this.clock.now().getTime() + STATE_MINUTES * 60_000),
+      })
+      .execute();
     const url = new URL(d.authorization_endpoint);
     url.searchParams.set('response_type', 'code');
     url.searchParams.set('client_id', p.clientId);
@@ -115,12 +122,11 @@ export class OidcSignOn {
   async complete(providerId: string, code: string, state: string): Promise<{ identity: OidcIdentity; returnTo?: string }> {
     const p = this.provider(providerId);
     const fail = new DomainError('UNAUTHENTICATED', 'The sign-on did not complete; try again');
-    const row = (
-      await this.query<{ provider: string; nonce: string; verifier: string; return_to: string | null; expires_at: Date }>(
-        'DELETE FROM ew.oidc_states WHERE state_hash = $1 RETURNING provider, nonce, verifier, return_to, expires_at',
-        [sha256(state)],
-      )
-    ).rows[0];
+    const row = await this.db.appDb
+      .deleteFrom('ew.oidc_states')
+      .where('state_hash', '=', sha256(state))
+      .returning(['provider', 'nonce', 'verifier', 'return_to', 'expires_at'])
+      .executeTakeFirst();
     if (!row || row.provider !== p.id || new Date(row.expires_at) <= this.clock.now()) throw fail;
     const d = await this.discover(p);
     const body = new URLSearchParams({
@@ -195,9 +201,5 @@ export class OidcSignOn {
     if (!set || !Array.isArray(set.keys)) throw new DomainError('UPSTREAM_FAILED', 'The sign-on provider’s keys are not reachable');
     this.keys.set(d.jwks_uri, { at: Date.now(), set });
     return set;
-  }
-
-  private query<R extends object = Record<string, unknown>>(sql: string, params: unknown[]): Promise<{ rows: R[] }> {
-    return this.db.app.query<R>(sql, params);
   }
 }

@@ -6,7 +6,6 @@ import type { ObjectModel } from '../domain/object-model';
 import type { ColumnSpec } from '../domain/storage';
 import { decodeValues, encodeValues, type FieldValue } from '../domain/values';
 
-
 export interface RecordContext {
   readonly tenantId: string;
   readonly actor: Actor;

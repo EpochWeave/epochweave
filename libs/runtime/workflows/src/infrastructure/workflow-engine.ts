@@ -274,7 +274,7 @@ export class WorkflowEngine {
       name: `workflows.start.${event}`,
       type: `record.${event}`,
       version: 1,
-      handle: async (e, tx) => {
+      handle: async (e, _q, tx) => {
         const p = e.payload as {
           object: string;
           id: string;
@@ -330,7 +330,7 @@ export class WorkflowEngine {
         name: `workflows.start.module.${ref}`,
         type: contract.type,
         version: contract.version,
-        handle: async (e, tx) => {
+        handle: async (e, _q, tx) => {
           const actor = e.actor;
           if (actor.type !== 'user' && actor.type !== 'agent') return;
           const components = await this.deps.components(e.tenantId);

@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import nodemailer from 'nodemailer';
 import type { SecretBox } from '@ew/platform/secrets';
-import type { TenantDatabase } from '@ew/platform/tenancy';
+import { jsonb, type TableRow, type TenantDatabase } from '@ew/platform/tenancy';
 import type { Actor } from '@ew/shared/contracts';
 import { DomainError, systemClock, type Clock } from '@ew/shared/utils';
 import {
@@ -57,22 +57,13 @@ const context = (tenantId: string, key: string): string => `tenant/${tenantId}/c
 /** Headers the connection owns; callers may not set them. */
 const RESERVED = new Set(['authorization', 'cookie', 'host', 'content-length', 'idempotency-key', 'x-api-key']);
 
-interface Row {
-  key: string;
-  kind: 'http' | 'smtp';
-  name: string;
-  config: HttpConfig | SmtpConfig;
-  secrets: string | null;
-  secrets_set: string[];
-  version: number;
-  updated_at: Date;
-}
+type Row = TableRow<'ew.connections'>;
 
 const toConnection = (r: Row): Connection => ({
   key: r.key,
-  kind: r.kind,
+  kind: r.kind as Connection['kind'],
   name: r.name,
-  config: r.config,
+  config: r.config as unknown as HttpConfig | SmtpConfig,
   secretsSet: r.secrets_set,
   version: r.version,
   updatedAt: new Date(r.updated_at).toISOString(),
@@ -95,9 +86,7 @@ export class Connections {
   }
 
   async list(tenantId: string): Promise<Connection[]> {
-    return this.db.withTenant(tenantId, async (c) =>
-      (await c.query<Row>('SELECT * FROM ew.connections ORDER BY key')).rows.map(toConnection),
-    );
+    return this.db.tx(tenantId, async (q) => (await q.selectFrom('ew.connections').selectAll().orderBy('key').execute()).map(toConnection));
   }
 
   /**
@@ -113,13 +102,13 @@ export class Connections {
       if (u.username || u.password)
         throw new DomainError('VALIDATION_FAILED', 'Put credentials in the secrets, not in the URL', { field: 'config.baseUrl' });
     }
-    const now = this.clock.now().toISOString();
-    return this.db.withTenant(tenantId, async (tx) => {
-      const cur = (await tx.query<Row>('SELECT * FROM ew.connections WHERE key = $1 FOR UPDATE', [c.key])).rows[0];
+    const now = this.clock.now();
+    return this.db.tx(tenantId, async (q) => {
+      const cur = await q.selectFrom('ew.connections').selectAll().where('key', '=', c.key).forUpdate().executeTakeFirst();
       if (cur && cur.kind !== c.kind)
         throw new DomainError('CONFLICT', `${c.key} is a ${cur.kind} connection; remove it first to change its kind`);
       if (cur && expectedVersion !== cur.version)
-        throw new DomainError('CONFLICT', `${c.key} changed since you read it (now version ${cur.version})`);
+        throw new DomainError('CONFLICT', `${c.key} changed since you read it (now version ${String(cur.version)})`);
       if (!cur && expectedVersion !== undefined) throw new DomainError('NOT_FOUND', `No connection ${c.key}`);
       let secrets = cur?.secrets ?? null;
       let set = cur?.secrets_set ?? [];
@@ -133,29 +122,31 @@ export class Connections {
         secrets = this.box.seal(JSON.stringify(merged), context(tenantId, c.key));
         set = Object.keys(merged).sort();
       }
-      const row = (
-        await tx.query<Row>(
-          cur
-            ? 'UPDATE ew.connections SET name = $3, config = $4, secrets = $5, secrets_set = $6, version = version + 1, updated_at = $7, updated_by = $8 WHERE tenant_id = $1 AND key = $2 RETURNING *'
-            : 'INSERT INTO ew.connections (tenant_id, key, kind, name, config, secrets, secrets_set, updated_at, updated_by) VALUES ($1,$2,$9,$3,$4,$5,$6,$7,$8) RETURNING *',
-          [tenantId, c.key, c.name, JSON.stringify(c.config), secrets, set, now, JSON.stringify(actor), ...(cur ? [] : [c.kind])],
-        )
-      ).rows[0];
-      if (!row) throw new Error('connection write returned nothing');
+      const values = { name: c.name, config: jsonb(c.config), secrets, secrets_set: set, updated_at: now, updated_by: jsonb(actor) };
+      const row = cur
+        ? await q
+            .updateTable('ew.connections')
+            .set((eb) => ({ ...values, version: eb('version', '+', 1) }))
+            .where('tenant_id', '=', tenantId)
+            .where('key', '=', c.key)
+            .returningAll()
+            .executeTakeFirstOrThrow()
+        : await q
+            .insertInto('ew.connections')
+            .values({ tenant_id: tenantId, key: c.key, kind: c.kind, ...values })
+            .returningAll()
+            .executeTakeFirstOrThrow();
       return toConnection(row);
     });
   }
 
   async remove(tenantId: string, key: string): Promise<void> {
-    const r = await this.db.withTenant(tenantId, (c) => c.query('DELETE FROM ew.connections WHERE key = $1', [key]));
-    if (r.rowCount === 0) throw new DomainError('NOT_FOUND', `No connection ${key}`);
+    const r = await this.db.tx(tenantId, (q) => q.deleteFrom('ew.connections').where('key', '=', key).executeTakeFirst());
+    if (r.numDeletedRows === 0n) throw new DomainError('NOT_FOUND', `No connection ${key}`);
   }
 
   private async load(tenantId: string, key: string, kind: 'http' | 'smtp'): Promise<{ row: Row; secrets: Record<string, string> }> {
-    const row = await this.db.withTenant(
-      tenantId,
-      async (c) => (await c.query<Row>('SELECT * FROM ew.connections WHERE key = $1', [key])).rows[0],
-    );
+    const row = await this.db.tx(tenantId, (q) => q.selectFrom('ew.connections').selectAll().where('key', '=', key).executeTakeFirst());
     if (!row) throw new DomainError('NOT_FOUND', `No connection ${key}`);
     if (row.kind !== kind) throw new DomainError('VALIDATION_FAILED', `${key} is a ${row.kind} connection, not ${kind}`);
     let secrets: Record<string, string> = {};
@@ -169,11 +160,10 @@ export class Connections {
   /** Call a web API connection. Only paths under its base URL can be reached. */
   /** Sandboxes try things; they never call outside services (ADR 0029). */
   private async refuseInSandbox(tenantId: string): Promise<void> {
-    const sandbox = await this.db.withTenant(
-      tenantId,
-      async (c) => (await c.query('SELECT 1 FROM ew.sandboxes WHERE tenant_id = $1', [tenantId])).rowCount,
+    const sandbox = await this.db.tx(tenantId, (q) =>
+      q.selectFrom('ew.sandboxes').select('tenant_id').where('tenant_id', '=', tenantId).executeTakeFirst(),
     );
-    if ((sandbox ?? 0) > 0)
+    if (sandbox)
       throw new DomainError('FORBIDDEN', 'Sandboxes do not call outside services; promote the change to the workspace to use it for real');
   }
 
