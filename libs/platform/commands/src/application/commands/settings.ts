@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import {
   DATE_FORMATS,
+  startTargetSchema,
   NUMBER_FORMATS,
   settingsPropsSchema,
   settingValueIssue,
@@ -220,7 +221,8 @@ export function workspaceCommands(deps: {
       defineCommand({
         name: 'me.setPreferences',
         title: 'Change my preferences',
-        description: 'Change your theme or display formats; a format set to null follows the workspace again. Only changes what you see.',
+        description:
+          "Change your theme, display formats, your start page in this workspace (null: the workspace's) or whether notifications are also emailed. A format set to null follows the workspace again. Only changes what you see.",
         requires: 'member',
         readOnly: false,
         surfaces: { ui: 'Settings > My preferences', ai: true },
@@ -230,8 +232,19 @@ export function workspaceCommands(deps: {
           timeFormat: z.enum(TIME_FORMATS).nullable().optional(),
           numberFormat: z.enum(NUMBER_FORMATS).nullable().optional(),
           weekStart: z.enum(WEEK_STARTS).nullable().optional(),
+          startPage: startTargetSchema.nullable().optional(),
+          notifyByEmail: z.boolean().optional(),
         }),
-        handler: (ctx, i) => prefs.set(personOf(ctx.actor), i),
+        handler: async (ctx, i) => {
+          const me = personOf(ctx.actor);
+          const { startPage, ...rest } = i;
+          if (startPage === undefined) return prefs.set(me, rest);
+          // Start pages are kept per workspace; this one changes, the others stay.
+          const pages: Record<string, string> = { ...((await prefs.get(me)).startPages ?? {}) };
+          if (startPage === null) Reflect.deleteProperty(pages, ctx.tenantId);
+          else pages[ctx.tenantId] = startPage;
+          return prefs.set(me, { ...rest, startPages: Object.keys(pages).length > 0 ? pages : null });
+        },
       }),
     );
   return out;

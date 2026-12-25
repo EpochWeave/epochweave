@@ -3,6 +3,8 @@ import {
   scenarioSchema,
   type FieldProps,
   type Layer,
+  type LayerEntry,
+  type ModuleManifest,
   type ReportProps,
   reportPropsSchema,
   type ScenarioInput,
@@ -30,6 +32,10 @@ import {
   viewCommands,
   layoutCommands,
   aiCommands,
+  setupCommands,
+  notificationCommands,
+  dashboardCommands,
+  type ReportDeps,
   type AnyCommand,
   type CommandContext,
   type MetadataPipeline,
@@ -39,6 +45,7 @@ import {
   metadataStorage,
   objectModels,
   PersonalViews,
+  PersonalDashboards,
   RecordRepository,
   type ObjectModel,
   type TxReader,
@@ -69,9 +76,12 @@ import { ExtensionRunner, extensionsOf, type ExtensionDeps, type InstalledExtens
 import { httpCall, workflowsPort } from './composition/adapters';
 import { ConsoleAccounts } from './console/accounts';
 import { PlatformOperations } from './console/platform-ops';
+import { validateModule } from '@ew/runtime/module-host';
 import { Announcements } from './operations/announcements';
 import { WorkspaceLifecycle } from './operations/lifecycle';
 import { PlatformSwitches } from './operations/switches';
+import { WorkspaceSetupStore } from './operations/workspace-setup';
+import { NotificationStore, Notifier } from './operations/notifications';
 import { ALL_MIGRATIONS } from './composition/migrations';
 import { moduleSources } from './composition/module-sources';
 import { suspensionCheck } from './composition/suspension';
@@ -192,6 +202,11 @@ export interface PlatformServices {
     changeSet: unknown,
     scenarios: readonly ScenarioInput[],
   ) => Promise<{ report: unknown; results: ScenarioResult[] }>;
+  /** Modules on offer and what each adds, so the composer can propose installing them. */
+  readonly modules: {
+    available(): Promise<readonly ModuleManifest[]>;
+    load(key: string, version: string): Promise<{ readonly manifest: ModuleManifest; readonly layer: readonly LayerEntry[] }>;
+  };
 }
 
 export async function createPlatform(params: PlatformParams): Promise<Platform> {
@@ -697,6 +712,16 @@ export async function createPlatform(params: PlatformParams): Promise<Platform> 
 
   const code = await CodeRunner.create();
   // Workflows run commands through the same bus as everyone else, as the person who caused them.
+  const notifications = new NotificationStore(db);
+  const notifier = new Notifier({
+    store: notifications,
+    members: (tenantId) => identity.members(tenantId),
+    emailWanted: async (userId) => (await preferences.get(userId)).notifyByEmail,
+    workspaceName: async (tenantId) => (await settings.get(tenantId)).name,
+    mail: (to, subject, text) => mailer.send({ to, subject, text }),
+    webUrl: params.webUrl ?? 'http://localhost:5173',
+    now: () => clock.now(),
+  });
   const workflows = new WorkflowEngine({
     db,
     execute,
@@ -709,6 +734,10 @@ export async function createPlatform(params: PlatformParams): Promise<Platform> 
     engine,
     clock,
     moduleEvents,
+    taskEvents: {
+      assigned: (tenantId, task) => notifier.assigned(tenantId, task),
+      decided: (tenantId, task) => notifier.decided(tenantId, task),
+    },
   });
   const triggers = new WorkflowTriggers({
     db,
@@ -731,6 +760,13 @@ export async function createPlatform(params: PlatformParams): Promise<Platform> 
   const services: PlatformServices = {
     pipeline,
     ai,
+    modules: {
+      available: () => source.available(),
+      load: async (key, version) => {
+        const pkg = await source.load(key, version);
+        return validateModule({ manifest: pkg.manifest, layer: pkg.layer, hasServer: false });
+      },
+    },
     scenarios: async (tenantId, changeSet, scenarios) => {
       const preview = await pipeline.preview(tenantId, changeSet);
       if (!preview.components || !(preview.report as { ok: boolean }).ok) return { report: preview.report, results: [] };
@@ -745,6 +781,45 @@ export async function createPlatform(params: PlatformParams): Promise<Platform> 
     },
   };
 
+  // The base currency is fixed once a converted amount exists: changing it would mean revaluing.
+  const baseCurrencyLock = async (ctx: CommandContext, from: string): Promise<string | undefined> => {
+    for (const m of (await workspace(ctx.tenantId)).models.values())
+      for (const f of m.fields)
+        if (
+          f.type === 'money' &&
+          f.convert !== undefined &&
+          (await repo.anyValue({ tenantId: ctx.tenantId, actor: ctx.actor }, m, `${f.key}Base`))
+        )
+          return `${m.object.labelSingular} records already hold amounts converted to ${from}, so the base currency stays ${from}`;
+    return undefined;
+  };
+  const reportDeps: ReportDeps = {
+    repo,
+    models: async (tenantId) => (await workspace(tenantId)).models,
+    reports: async (tenantId) => {
+      const out = new Map<string, ReportProps>();
+      for (const c of (await workspace(tenantId)).components.values()) {
+        if (c.type !== 'report') continue;
+        const r = reportPropsSchema.safeParse(c.props);
+        if (r.success) out.set(c.id, r.data);
+      }
+      return out;
+    },
+    timeZone: async (tenantId) => (await settings.get(tenantId)).timeZone,
+    baseCurrency: async (tenantId) => (await settings.get(tenantId)).locale.baseCurrency,
+    evaluate: (formulas, types, values) => {
+      const model = {
+        elements: [
+          ...Object.entries(types).map(([name, type]) => ({ kind: 'input', name, type })),
+          ...formulas.map((f) => ({ kind: 'value', name: f.id, formula: f.formula })),
+        ],
+      };
+      return engine.evaluate(model as unknown as ModelDefinition, values as Record<string, ValueJson>, {
+        asOf: clock.now().toISOString().slice(0, 10),
+      }).outputs;
+    },
+  };
+  const setupStore = new WorkspaceSetupStore(db);
   const lifecycle = new WorkspaceLifecycle({
     db,
     clock,
@@ -758,7 +833,42 @@ export async function createPlatform(params: PlatformParams): Promise<Platform> 
   const registry = new CommandRegistry().register(
     ...recordCommands({ repo, models: async (tenantId) => (await workspace(tenantId)).models, rules: rulesPort }),
     ...metadataCommands({ pipeline }),
-    ...moduleCommands({ catalog: { available: () => source.available(), listings: () => marketplace.listings() } }),
+    ...moduleCommands({
+      catalog: {
+        available: () => source.available(),
+        listings: () => marketplace.listings(),
+        load: (key, version) => services.modules.load(key, version),
+      },
+    }),
+    ...notificationCommands({
+      notifications: {
+        list: (tenantId, userId) => notifications.list(tenantId, userId),
+        markRead: (tenantId, userId, ids) => notifications.markRead(tenantId, userId, ids, clock.now()),
+      },
+    }),
+    ...setupCommands({
+      setup: {
+        state: (tenantId) => setupStore.state(tenantId),
+        confirm: (tenantId, step) => setupStore.confirm(tenantId, step, clock.now()),
+        dismiss: (tenantId, hidden) => setupStore.dismiss(tenantId, hidden, clock.now()),
+        facts: async (ctx) => {
+          const [logo, s, meta, team] = await Promise.all([
+            settings.logo(ctx.tenantId),
+            settings.get(ctx.tenantId),
+            store.load(ctx.tenantId),
+            setupStore.hasTeam(ctx.tenantId, clock.now()),
+          ]);
+          const ws = await workspace(ctx.tenantId);
+          return {
+            logo: logo !== null,
+            country: s.locale.country !== undefined,
+            converted: (await baseCurrencyLock(ctx, s.locale.baseCurrency)) !== undefined,
+            modules: meta.requested.length > 0 || ws.models.size > 0,
+            team,
+          };
+        },
+      },
+    }),
     ...lifecycleCommands({
       lifecycle: {
         deletion: (tenantId) => lifecycle.deletion(tenantId),
@@ -776,32 +886,8 @@ export async function createPlatform(params: PlatformParams): Promise<Platform> 
         isOwner: async (tenantId, userId) => (await identity.roleIn(tenantId, userId).catch(() => null)) === OWNER_ROLE,
       },
     }),
-    ...reportCommands({
-      repo,
-      models: async (tenantId) => (await workspace(tenantId)).models,
-      reports: async (tenantId) => {
-        const out = new Map<string, ReportProps>();
-        for (const c of (await workspace(tenantId)).components.values()) {
-          if (c.type !== 'report') continue;
-          const r = reportPropsSchema.safeParse(c.props);
-          if (r.success) out.set(c.id, r.data);
-        }
-        return out;
-      },
-      timeZone: async (tenantId) => (await settings.get(tenantId)).timeZone,
-      baseCurrency: async (tenantId) => (await settings.get(tenantId)).locale.baseCurrency,
-      evaluate: (formulas, types, values) => {
-        const model = {
-          elements: [
-            ...Object.entries(types).map(([name, type]) => ({ kind: 'input', name, type })),
-            ...formulas.map((f) => ({ kind: 'value', name: f.id, formula: f.formula })),
-          ],
-        };
-        return engine.evaluate(model as unknown as ModelDefinition, values as Record<string, ValueJson>, {
-          asOf: clock.now().toISOString().slice(0, 10),
-        }).outputs;
-      },
-    }),
+    ...reportCommands(reportDeps),
+    ...dashboardCommands({ ...reportDeps, personal: new PersonalDashboards(db, clock), pipeline }),
     ...viewCommands({ pipeline, personal: new PersonalViews(db, clock) }),
     ...layoutCommands({ pipeline }),
     ...roleCommands({ roles: access }),
@@ -809,7 +895,13 @@ export async function createPlatform(params: PlatformParams): Promise<Platform> 
     ...agentCommands({ agents: identity, roles: access }),
     ...workflowCommands({
       workflows: {
-        ...workflowsPort(workflows),
+        ...workflowsPort(
+          workflows,
+          async (tenantId) => new Map((await identity.members(tenantId)).map((m) => [m.user.id, m.user.displayName])),
+          async (ctx, object, id) => {
+            await execute(ctx, 'records.get', { object, id });
+          },
+        ),
         webhookSecret: (tenantId, workflow) => triggers.webhookSecret(tenantId, workflow),
         rotateWebhookSecret: (tenantId, workflow) => triggers.rotateWebhookSecret(tenantId, workflow),
       },
@@ -863,18 +955,7 @@ export async function createPlatform(params: PlatformParams): Promise<Platform> 
     ...workspaceCommands({
       settings,
       preferences,
-      // The base currency is fixed once a converted amount exists: changing it would mean revaluing.
-      baseCurrencyLock: async (ctx, from) => {
-        for (const m of (await workspace(ctx.tenantId)).models.values())
-          for (const f of m.fields)
-            if (
-              f.type === 'money' &&
-              f.convert !== undefined &&
-              (await repo.anyValue({ tenantId: ctx.tenantId, actor: ctx.actor }, m, `${f.key}Base`))
-            )
-              return `${m.object.labelSingular} records already hold amounts converted to ${from}, so the base currency stays ${from}`;
-        return undefined;
-      },
+      baseCurrencyLock,
       // A new time zone moves every schedule that uses the workspace's.
       onTimeZoneChanged: async (tenantId, actor) => {
         const meta = await store.load(tenantId);

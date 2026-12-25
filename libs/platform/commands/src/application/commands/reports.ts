@@ -3,13 +3,10 @@ import { reportPropsSchema, type ReportProps } from '@ew/shared/contracts';
 import type { ObjectModel, RecordJson, RecordRepository } from '@ew/platform/data';
 import { DomainError } from '@ew/shared/utils';
 import { defineCommand, type AnyCommand, type CommandContext } from '../../domain/command';
-import { runReport, type ReportData } from '../report-runner';
+import { runReport, type CompareWith, type ReportData, type ReportResult } from '../report-runner';
 
-/**
- * Reports and grouped totals (ADR 0022). Every query is limited to what the caller may read: their
- * read scope on the reported object, and on each related object a filter or grouping goes through.
- */
-export function reportCommands(deps: {
+/** What reports and dashboards are calculated with. */
+export type ReportDeps = {
   repo: Pick<RecordRepository, 'groups' | 'list'>;
   models: (tenantId: string) => Promise<ReadonlyMap<string, ObjectModel>>;
   reports: (tenantId: string) => Promise<ReadonlyMap<string, ReportProps>>;
@@ -19,7 +16,10 @@ export function reportCommands(deps: {
   baseCurrency?: (tenantId: string) => Promise<string>;
   /** Evaluate report formulas with the engine. */
   evaluate?: ReportData['evaluate'];
-}): AnyCommand[] {
+};
+
+/** How a report's data is read for one caller: only records they may read count. */
+function reportData(deps: ReportDeps) {
   const rc = (ctx: CommandContext): { tenantId: string; actor: CommandContext['actor'] } => ({ tenantId: ctx.tenantId, actor: ctx.actor });
   const restrictFor = async (ctx: CommandContext, object: string) => {
     const scope = await ctx.access.readScope(object);
@@ -71,6 +71,42 @@ export function reportCommands(deps: {
       return out;
     },
   });
+  return { dataFor, rc };
+}
+
+/** Run report props (a saved report, a draft or a dashboard) for one caller. */
+export function reportRunner(
+  deps: ReportDeps,
+): (
+  ctx: CommandContext,
+  id: string,
+  props: ReportProps,
+  period: { from?: string; to: string },
+  compare?: CompareWith,
+) => Promise<ReportResult> {
+  const { dataFor } = reportData(deps);
+  return async (ctx, id, props, period, compare) =>
+    runReport(
+      id,
+      props,
+      period,
+      dataFor(
+        ctx,
+        await deps.models(ctx.tenantId),
+        deps.timeZone ? await deps.timeZone(ctx.tenantId) : undefined,
+        deps.baseCurrency ? await deps.baseCurrency(ctx.tenantId) : undefined,
+      ),
+      compare ?? props.compare ?? 'none',
+    );
+}
+
+/**
+ * Reports and grouped totals (ADR 0022). Every query is limited to what the caller may read: their
+ * read scope on the reported object, and on each related object a filter or grouping goes through.
+ */
+export function reportCommands(deps: ReportDeps): AnyCommand[] {
+  const { dataFor, rc } = reportData(deps);
+  const run = reportRunner(deps);
   const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
   const pathSchema = z.string().regex(/^[a-z][a-zA-Z0-9]{0,62}(\.[a-z][a-zA-Z0-9]{0,62})?$/);
   const groupFilter = z.object({
@@ -82,7 +118,7 @@ export function reportCommands(deps: {
     defineCommand({
       name: 'reports.list',
       title: 'Reports',
-      description: 'The reports of this workspace, with what each covers.',
+      description: 'The reports of this workspace (shared dashboards included, kind "dashboard"), with what each covers.',
       requires: 'member',
       readOnly: true,
       surfaces: { ui: 'Sidebar > reports', ai: true },
@@ -91,6 +127,7 @@ export function reportCommands(deps: {
         [...(await deps.reports(ctx.tenantId)).entries()].map(([id, r]) => ({
           id,
           name: r.name,
+          kind: r.kind ?? 'report',
           ...(r.description !== undefined ? { description: r.description } : {}),
           objects: [...new Set(Object.values(r.datasets).map((d) => d.object))],
           period: r.period,
@@ -116,18 +153,7 @@ export function reportCommands(deps: {
       handler: async (ctx, i) => {
         const r = (await deps.reports(ctx.tenantId)).get(i.report);
         if (!r) throw new DomainError('NOT_FOUND', `This workspace has no report ${i.report}`);
-        return runReport(
-          i.report,
-          r,
-          { ...(i.from !== undefined ? { from: i.from } : {}), to: i.to },
-          dataFor(
-            ctx,
-            await deps.models(ctx.tenantId),
-            deps.timeZone ? await deps.timeZone(ctx.tenantId) : undefined,
-            deps.baseCurrency ? await deps.baseCurrency(ctx.tenantId) : undefined,
-          ),
-          i.compare ?? r.compare ?? 'none',
-        );
+        return run(ctx, i.report, r, { ...(i.from !== undefined ? { from: i.from } : {}), to: i.to }, i.compare);
       },
     }),
     defineCommand({
@@ -144,19 +170,7 @@ export function reportCommands(deps: {
         to: day,
         compare: z.enum(['none', 'previous', 'lastYear']).optional(),
       }),
-      handler: async (ctx, i) =>
-        runReport(
-          'report:draft',
-          i.props,
-          { ...(i.from !== undefined ? { from: i.from } : {}), to: i.to },
-          dataFor(
-            ctx,
-            await deps.models(ctx.tenantId),
-            deps.timeZone ? await deps.timeZone(ctx.tenantId) : undefined,
-            deps.baseCurrency ? await deps.baseCurrency(ctx.tenantId) : undefined,
-          ),
-          i.compare ?? i.props.compare ?? 'none',
-        ),
+      handler: (ctx, i) => run(ctx, 'report:draft', i.props, { ...(i.from !== undefined ? { from: i.from } : {}), to: i.to }, i.compare),
     }),
     defineCommand({
       name: 'records.groups',

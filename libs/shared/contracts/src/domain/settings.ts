@@ -80,11 +80,26 @@ export const brandingSettingsSchema = z.object({
   pins: z.record(z.string().min(1).max(120), hexColorSchema).refine((p) => Object.keys(p).length <= 100, 'At most 100 pinned colours'),
 });
 
+/** A sidebar entry's id (`NavigationElement.id`). */
+/**
+ * What a start page opens, by what it is rather than where it sits in the sidebar, so it survives
+ * rearranging: `object:<key>`, `view:<id>`, `screen:<id>`, `report:<id>` (dashboards too),
+ * `mine:<uuid>` (a personal dashboard) or `page:<name>` (approvals, reports, workflows).
+ */
+export const startTargetSchema = z
+  .string()
+  .max(240)
+  .regex(/^(object|view|screen|report|mine|page):[A-Za-z0-9._:-]{1,230}$/, 'Choose a record list, screen, report, dashboard or page');
+
+/** Where the workspace opens (spec workspace-start section 4). Unset: the first sidebar entry. */
+export const startSettingsSchema = z.object({ page: startTargetSchema.optional() });
+
 export const workspaceSettingsSchema = z.object({
   name: z.string().trim().min(1).max(200),
   business: businessSettingsSchema,
   locale: localeSettingsSchema,
   branding: brandingSettingsSchema,
+  start: startSettingsSchema,
 });
 export type WorkspaceSettingsDoc = z.infer<typeof workspaceSettingsSchema>;
 
@@ -102,6 +117,7 @@ export const DEFAULT_WORKSPACE_SETTINGS: Omit<WorkspaceSettingsDoc, 'name'> = {
     fiscalYearStart: '01-01',
   },
   branding: { palette: { preset: 'epochweave' }, pins: {} },
+  start: {},
 };
 
 /** A partial change to workspace settings: each section merges into what is there. */
@@ -117,6 +133,8 @@ export const workspaceSettingsChangeSchema = z.object({
     .extend({ accent: hexColorSchema.or(z.literal('')).optional() })
     .partial()
     .optional(),
+  // "" goes back to the first sidebar entry.
+  start: z.object({ page: startTargetSchema.or(z.literal('')).optional() }).optional(),
 });
 export type WorkspaceSettingsChange = z.infer<typeof workspaceSettingsChangeSchema>;
 
@@ -127,6 +145,10 @@ export const userPreferencesSchema = z.object({
   timeFormat: z.enum(TIME_FORMATS).optional(),
   numberFormat: z.enum(NUMBER_FORMATS).optional(),
   weekStart: z.enum(WEEK_STARTS).optional(),
+  /** Their own start page per workspace (workspace id → sidebar entry id); wins over the workspace's. */
+  startPages: z.record(z.uuid(), startTargetSchema).optional(),
+  /** Email them their notifications as well as showing them in the app. */
+  notifyByEmail: z.boolean().default(true),
 });
 export type UserPreferences = z.infer<typeof userPreferencesSchema>;
 

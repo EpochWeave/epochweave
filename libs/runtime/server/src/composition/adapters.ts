@@ -1,14 +1,31 @@
-import type { workflowCommands } from '@ew/platform/commands';
+import type { CommandContext, workflowCommands } from '@ew/platform/commands';
 import type { HttpCall } from '@ew/platform/connections';
-import type { WorkflowEngine } from '@ew/runtime/workflows';
+import type { TaskView, WorkflowEngine } from '@ew/runtime/workflows';
+import type { Actor } from '@ew/shared/contracts';
 
 /** The engine's methods the workflow commands use (bound, so they keep `this`). */
 export function workflowsPort(
   w: WorkflowEngine,
+  /** Members' names by user id, to say who asked and who decided. */
+  names: (tenantId: string) => Promise<ReadonlyMap<string, string>>,
+  /** Throws unless the person may read the record; approvals on a record show only to its readers. */
+  mayRead: (ctx: CommandContext, object: string, id: string) => Promise<void>,
 ): Omit<Parameters<typeof workflowCommands>[0]['workflows'], 'webhookSecret' | 'rotateWebhookSecret'> {
+  const named = async (tenantId: string, tasks: readonly TaskView[]) => {
+    const people = await names(tenantId);
+    const who = (a: Actor | undefined) => {
+      const id = a?.type === 'user' ? a.id : a?.type === 'agent' ? a.onBehalfOf : undefined;
+      return id !== undefined ? { id, name: people.get(id) ?? 'A former member' } : null;
+    };
+    return tasks.map((t) => ({ ...t, askedBy: who(t.askedBy), decidedBy: who(t.decidedBy) }));
+  };
   return {
     startManually: (ctx, workflow, recordId) => w.startManually(ctx, workflow, recordId),
-    tasks: (ctx) => w.tasks(ctx),
+    tasks: async (ctx, filter) => named(ctx.tenantId, await w.tasks(ctx, filter)),
+    tasksFor: async (ctx, object, id) => {
+      await mayRead(ctx, object, id);
+      return named(ctx.tenantId, await w.tasksFor(ctx, object, id));
+    },
     answer: (ctx, taskId, answer) => w.answer(ctx, taskId, answer),
     runs: (tenantId, filter) => w.runs(tenantId, filter),
     run: (tenantId, runId) => w.run(tenantId, runId),

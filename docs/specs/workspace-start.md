@@ -36,7 +36,7 @@ be skipped, and the workspace works without any of them.
        (`composer.revise`). Each reply names what changed.
      - The suggested setup lists modules that fit and the records the blueprint adds, each with a
        tickbox. Modules that fit are found by comparing the blueprint's objects with the objects
-       each catalog module adds (`setup.suggestModules`, no AI).
+       each catalog module adds (`composer.suggestModules`, no AI).
      - Selecting a record shows its fields (type, required, choices), its status flow and its rules.
      - Apply installs the ticked modules (change pipeline), then previews and applies the blueprint
        against the workspace with those modules, reusing their objects where they match. Nothing
@@ -59,7 +59,7 @@ or an owner hides it. Items and when each counts as done:
 | Your team           | Another member or an open invitation exists          |
 
 Commands: `setup.status`, `setup.confirm` (`place`, `money`, `work`), `setup.dismiss`,
-`setup.suggestModules`, `modules.contents`. Owners only, except `modules.contents` (members).
+`composer.suggestModules`, `modules.contents`. Owners only, except `modules.contents` (members).
 
 ## 3. Approvals
 
@@ -73,7 +73,8 @@ person to fill in values. Both show in **Approvals**, which replaces the Inbox.
   workflow, who asked (the run's person), how long it has waited, when it is due.
 - A side panel decides: Approve or Reject with an optional comment, or the form's fields.
 - **On the record:** a record page shows "Waiting for your approval" with the same buttons when an
-  open approval on that record waits on the person (`workflows.tasksFor`).
+  open approval on that record waits on the person, and "Waiting for approval" (who it waits on,
+  who asked) to anyone else who can read the record (`workflows.tasksFor`).
 - Who may decide is unchanged: the roles and people the step names, checked on the server.
 
 ### Notifications
@@ -89,8 +90,11 @@ person to fill in values. Both show in **Approvals**, which replaces the Inbox.
 
 Opening a workspace goes to its start page.
 
-- **Workspace setting** `start.page`: a sidebar entry's id. Owners and admins choose it in Settings
-  > Start page. Unset: the first sidebar entry.
+- **Workspace setting** `start.page`: what it opens, by what it is rather than its place in the
+  sidebar, so rearranging the sidebar keeps it: `object:<key>`, `view:<id>`, `screen:<id>`,
+  `report:<id>` (shared dashboards too), `mine:<uuid>` (personal dashboards, in the personal
+  choice only) or `page:approvals|reports|workflows`. Owners and admins choose it in Settings >
+  Start page from the sidebar's entries. Unset: the first sidebar entry.
 - **Personal choice** in Profile, per workspace (`startPages`), wins over the workspace's.
 - If the chosen entry is gone, hidden or can't be opened, the next sidebar entry the person can open
   is used. With none: a page saying there is nothing to open yet and to ask an owner.

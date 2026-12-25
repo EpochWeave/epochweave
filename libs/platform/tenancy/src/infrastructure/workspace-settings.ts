@@ -60,6 +60,7 @@ export class WorkspaceSettingsStore {
       business: { ...DEFAULT_WORKSPACE_SETTINGS.business, ...section('business') },
       locale: { ...DEFAULT_WORKSPACE_SETTINGS.locale, ...section('locale'), timeZone: r.time_zone },
       branding: { ...DEFAULT_WORKSPACE_SETTINGS.branding, ...section('branding') },
+      start: { ...DEFAULT_WORKSPACE_SETTINGS.start, ...section('start') },
     };
     // Stored settings were checked when saved; a value that no longer fits falls back to the default.
     const parsed = workspaceSettingsSchema.safeParse(doc);
@@ -95,9 +96,10 @@ export class WorkspaceSettingsStore {
       business: { ...current.business, ...(change.business ?? {}) },
       locale: { ...current.locale, ...suggested, ...(change.locale ?? {}) },
       branding: { ...current.branding, ...(change.branding ?? {}) },
+      start: { ...current.start, ...(change.start ?? {}) },
     };
     // Empty text clears a value rather than storing "".
-    for (const section of [next.business, next.locale, next.branding] as Record<string, unknown>[])
+    for (const section of [next.business, next.locale, next.branding, next.start] as Record<string, unknown>[])
       for (const [k, v] of Object.entries(section)) if (v === '' || v === null) Reflect.deleteProperty(section, k);
     const parsed = workspaceSettingsSchema.safeParse(next);
     if (!parsed.success) {
@@ -121,7 +123,7 @@ export class WorkspaceSettingsStore {
     const { timeZone, ...locale } = s.locale;
     await this.db.appDb
       .updateTable('ew.tenants')
-      .set({ name: s.name, time_zone: timeZone, settings: jsonb({ business: s.business, locale, branding: s.branding }) })
+      .set({ name: s.name, time_zone: timeZone, settings: jsonb({ business: s.business, locale, branding: s.branding, start: s.start }) })
       .where('id', '=', tenantId)
       .execute();
     return this.get(tenantId);

@@ -976,6 +976,61 @@ describe('API', () => {
     expect(usage.usage.calls).toBe(3);
   });
 
+  it('composer with modules: suggests modules that fit, then installs them and builds on them in one change', async () => {
+    const run = (name: string, input: unknown) => call('POST', ws(`commands/${name}`), input, owner.token);
+    const blueprint = {
+      summary: 'Deliveries to contacts',
+      objects: [
+        { name: 'Contact', plural: 'Contacts', fields: [{ name: 'Name', type: 'text', required: true }] },
+        {
+          name: 'Delivery',
+          plural: 'Deliveries',
+          fields: [
+            { name: 'Address', type: 'text', required: true },
+            { name: 'Customer', type: 'relation', linksTo: 'Contact' },
+          ],
+        },
+      ],
+      scenarios: [],
+    };
+    const suggested = (await run('composer.suggestModules', { blueprint })).json['result'] as {
+      modules: { key: string; covers: { name: string; object: string }[]; requires: string[] }[];
+    };
+    const accounting = suggested.modules.find((m) => m.key === 'accounting');
+    expect(accounting?.covers).toEqual([expect.objectContaining({ name: 'Contact', object: 'accounting.contact' })]);
+    // System modules are never suggested; they come with every workspace.
+    expect(suggested.modules.every((m) => !m.key.startsWith('fixture-'))).toBe(true);
+
+    const preview = (await run('composer.preview', { blueprint, modules: ['accounting'] })).json['result'] as {
+      passed: boolean;
+      problems: string[];
+      decisions: Record<string, { action: string; object?: string }>;
+      changeSet: { ops: { op: string; module?: string }[] };
+      metadataVersion: number;
+    };
+    expect(preview.problems).toEqual([]);
+    expect(preview.changeSet.ops[0]).toMatchObject({ op: 'installModule', module: 'accounting' });
+    expect(preview.decisions['Contact']).toMatchObject({ action: 'reuse', object: 'accounting.contact' });
+    expect(preview.passed).toBe(true);
+    // Nothing is installed by a preview.
+    const installed = async () =>
+      ((await run('metadata.resolved', {})).json['result'] as { modules: { key: string }[] }).modules.map((m) => m.key);
+    expect(await installed()).not.toContain('accounting');
+
+    const unknown = await run('composer.preview', { blueprint, modules: ['no-such-module'] });
+    expect(unknown.json['code']).toBe('NOT_FOUND');
+
+    const built = await run('composer.apply', { blueprint, modules: ['accounting'], expectedVersion: preview.metadataVersion });
+    expect(built.json['result']).toMatchObject({ version: preview.metadataVersion + 1 });
+    expect(await installed()).toContain('accounting');
+    // Deliveries link to the module's contacts.
+    const fields = (await run('metadata.resolved', {})).json['result'] as { components: { id: string; props: Record<string, unknown> }[] };
+    expect(fields.components.find((c) => c.id === 'field:custom.delivery.customer')?.props).toMatchObject({ target: 'accounting.contact' });
+    // Once installed, the module is not suggested again.
+    const again = (await run('composer.suggestModules', { blueprint })).json['result'] as { modules: { key: string }[] };
+    expect(again.modules.map((m) => m.key)).not.toContain('accounting');
+  });
+
   it('rate-limits repeated sign-in attempts', async () => {
     const strict = await createApp(platform, { AUTH_RATE_LIMIT: 5, WEB_URL: 'http://web.test' }, () => undefined);
     const statuses: number[] = [];

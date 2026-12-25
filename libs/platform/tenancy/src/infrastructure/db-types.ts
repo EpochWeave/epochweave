@@ -168,6 +168,18 @@ export interface EwMfaChallenges {
   user_id: string;
 }
 
+export interface EwNotifications {
+  body: Generated<string>;
+  created_at: Timestamp;
+  id: string;
+  kind: string;
+  link: Json | null;
+  read_at: Timestamp | null;
+  tenant_id: string;
+  title: string;
+  user_id: string;
+}
+
 export interface EwOidcStates {
   expires_at: Timestamp;
   nonce: string;
@@ -194,6 +206,15 @@ export interface EwPasswordResets {
   token_hash: string;
   used_at: Timestamp | null;
   user_id: string;
+}
+
+export interface EwPersonalDashboards {
+  id: string;
+  props: Json;
+  tenant_id: string;
+  updated_at: Timestamp;
+  user_id: string;
+  version: Generated<number>;
 }
 
 export interface EwPersonalViews {
@@ -557,6 +578,13 @@ export interface EwWorkspaceNotes {
   tenant_id: string;
 }
 
+export interface EwWorkspaceSetup {
+  confirmed: Generated<string[]>;
+  dismissed_at: Timestamp | null;
+  tenant_id: string;
+  updated_at: Timestamp;
+}
+
 export interface EwWorkspaceSwitches {
   enabled: boolean;
   key: string;
@@ -580,9 +608,11 @@ export interface DB {
   "ew.memberships": EwMemberships;
   "ew.metadata_versions": EwMetadataVersions;
   "ew.mfa_challenges": EwMfaChallenges;
+  "ew.notifications": EwNotifications;
   "ew.oidc_states": EwOidcStates;
   "ew.outbox": EwOutbox;
   "ew.password_resets": EwPasswordResets;
+  "ew.personal_dashboards": EwPersonalDashboards;
   "ew.personal_views": EwPersonalViews;
   "ew.platform_switches": EwPlatformSwitches;
   "ew.rate_limits": EwRateLimits;
@@ -618,5 +648,6 @@ export interface DB {
   "ew.workflow_webhooks": EwWorkflowWebhooks;
   "ew.workspace_metadata": EwWorkspaceMetadata;
   "ew.workspace_notes": EwWorkspaceNotes;
+  "ew.workspace_setup": EwWorkspaceSetup;
   "ew.workspace_switches": EwWorkspaceSwitches;
 }
