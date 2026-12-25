@@ -82,6 +82,7 @@ import { WorkspaceLifecycle } from './operations/lifecycle';
 import { PlatformSwitches } from './operations/switches';
 import { WorkspaceSetupStore } from './operations/workspace-setup';
 import { NotificationStore, Notifier } from './operations/notifications';
+import { AssistantThreads } from './operations/assistant-threads';
 import { ALL_MIGRATIONS } from './composition/migrations';
 import { moduleSources } from './composition/module-sources';
 import { suspensionCheck } from './composition/suspension';
@@ -202,6 +203,14 @@ export interface PlatformServices {
     changeSet: unknown,
     scenarios: readonly ScenarioInput[],
   ) => Promise<{ report: unknown; results: ScenarioResult[] }>;
+  /** Read-only commands offered to AI agents, and a way to run one as a person (the assistant, ADR 0037). */
+  readonly commands: {
+    catalog(): readonly { name: string; title: string; description: string; input: Record<string, unknown> }[];
+    run(ctx: CommandContext, name: string, input: unknown): Promise<unknown>;
+  };
+  /** Each person's conversations with the assistant. */
+  readonly assistantThreads: AssistantThreads;
+  readonly now: () => Date;
   /** Modules on offer and what each adds, so the composer can propose installing them. */
   readonly modules: {
     available(): Promise<readonly ModuleManifest[]>;
@@ -286,7 +295,7 @@ export async function createPlatform(params: PlatformParams): Promise<Platform> 
   }
 
   // Extensions: sandboxed plugins of installed modules, with host functions scoped to each call.
-  const late: { bus?: CommandBus } = {};
+  const late: { bus?: CommandBus; registry?: CommandRegistry } = {};
   const execute = (ctx: Parameters<CommandBus['execute']>[0], command: string, input: unknown): Promise<unknown> => {
     if (!late.bus) throw new Error('command bus not ready');
     return late.bus.execute(ctx, command, input);
@@ -757,9 +766,31 @@ export async function createPlatform(params: PlatformParams): Promise<Platform> 
     http: (tenantId, connection, call) => connections.http(tenantId, connection, call),
     ...(params.aiModel ? { direct: params.aiModel } : {}),
   });
+  /** Read-only commands offered to AI agents, with their input schemas (built once, on first use). */
+  let catalog: { name: string; title: string; description: string; input: Record<string, unknown> }[] | undefined;
   const services: PlatformServices = {
     pipeline,
     ai,
+    commands: {
+      catalog: () => {
+        if (!late.registry) return [];
+        if (!catalog) {
+          const offered = late.registry.list().filter((c) => c.surfaces.ai);
+          const tools = mcpTools(late.registry);
+          catalog = offered.flatMap((c, i) =>
+            c.readOnly ? [{ name: c.name, title: c.title, description: c.description, input: tools[i]?.inputSchema ?? {} }] : [],
+          );
+        }
+        return catalog;
+      },
+      // Only read-only commands, whoever asks: the assistant can never change anything through here.
+      run: async (ctx, name, input) => {
+        if (late.registry?.get(name)?.readOnly !== true) throw new DomainError('FORBIDDEN', `${name} is not a read-only command`);
+        return execute(ctx, name, input);
+      },
+    },
+    assistantThreads: new AssistantThreads(db),
+    now: () => clock.now(),
     modules: {
       available: () => source.available(),
       load: async (key, version) => {
@@ -965,6 +996,7 @@ export async function createPlatform(params: PlatformParams): Promise<Platform> 
   );
   const bus = new CommandBus(registry, undefined, (ctx, name) => switches.gateCommand(ctx.tenantId, name));
   late.bus = bus;
+  late.registry = registry;
   return {
     db,
     events,

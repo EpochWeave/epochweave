@@ -6,7 +6,7 @@ import { createApp } from './http/create-app';
 import { SecretBox } from '@ew/platform/secrets';
 import { createPlatform, logMailer, smtpMailer } from '@ew/runtime/server';
 import { FrankfurterProvider } from '@ew/platform/data';
-import { composerCommands } from '@ew/composer/interview';
+import { assistantCommands, composerCommands } from '@ew/composer/interview';
 
 const config = loadConfig();
 const log = pino({ level: config.LOG_LEVEL, redact: REDACTED_LOG_PATHS });
@@ -32,8 +32,8 @@ const platform = await createPlatform({
     ? { registryPublicKey: config.REGISTRY_PUBLIC_KEY.replace(/\\n/g, '\n') }
     : {}),
   rateProvider: config.FX_FETCH === 'on' ? new FrankfurterProvider(config.FX_PROVIDER_URL) : null,
-  // The AI composer's commands (ADR 0016).
-  commands: (services) => composerCommands(services),
+  // The AI composer's commands (ADR 0016) and the assistant (ADR 0037).
+  commands: (services) => [...composerCommands(services), ...assistantCommands({ ...services, threads: services.assistantThreads })],
 });
 const app = await createApp(
   platform,
