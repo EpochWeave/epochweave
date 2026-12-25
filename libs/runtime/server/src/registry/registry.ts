@@ -46,6 +46,11 @@ export interface VersionInfo {
   readonly reason: string | null;
   readonly report: ChangeReport;
   readonly permissions: ModulePermissions;
+  /** Reviewers' pick, shown first in the catalog. */
+  readonly featured: boolean;
+  readonly summary: string | null;
+  readonly description: string;
+  readonly categories: readonly string[];
 }
 
 /** A listing the marketplace shows beside a module's manifest. */
@@ -63,12 +68,23 @@ const CHECK_TENANT = '00000000-0000-7000-8000-00000000c0de';
 /** Two different reviewers make a publisher verified (ADR 0031). */
 export const ENDORSEMENTS_TO_VERIFY = 2;
 
+/** One component in a diff: its id, type and the name people know it by. */
+export interface DiffEntry {
+  readonly id: string;
+  readonly type: string;
+  readonly label: string;
+}
+
 /** What changed between a version and the newest approved version before it. */
 export interface VersionDiff {
   readonly against: string | null;
-  readonly added: string[];
-  readonly removed: string[];
-  readonly changed: string[];
+  readonly added: DiffEntry[];
+  readonly removed: DiffEntry[];
+  readonly changed: DiffEntry[];
+  /** Components in the version that did not change. */
+  readonly unchanged: number;
+  /** Model examples the version carries (the checks ran them). */
+  readonly examples: number;
   /** Permissions the new version asks for that the old one did not. */
   readonly newPermissions: string[];
 }
@@ -85,18 +101,36 @@ function permissionLines(p: ModulePermissions): string[] {
 }
 
 /** Component-level comparison of two layers. */
+type LayerItem = { op: string; id: string; type?: string; props?: Record<string, unknown> };
+
+function entryOf(e: LayerItem): DiffEntry {
+  const p = e.props ?? {};
+  const name = [p['label'], p['labelPlural'], p['name'], p['title']].find((x): x is string => typeof x === 'string');
+  return { id: e.id, type: e.type ?? e.id.slice(0, e.id.indexOf(':')), label: name ?? e.id.slice(e.id.indexOf(':') + 1) };
+}
+
+/** Component-level comparison of two layers. */
 export function diffLayers(
-  before: readonly { op: string; id: string }[],
-  after: readonly { op: string; id: string }[],
-): Pick<VersionDiff, 'added' | 'removed' | 'changed'> {
-  const index = (l: readonly { op: string; id: string }[]) => new Map(l.map((e) => [`${e.op} ${e.id}`, stableStringify(e)]));
+  before: readonly LayerItem[],
+  after: readonly LayerItem[],
+): Pick<VersionDiff, 'added' | 'removed' | 'changed' | 'unchanged'> {
+  const index = (l: readonly LayerItem[]) => new Map(l.map((e) => [`${e.op} ${e.id}`, { e, s: stableStringify(e) }]));
   const a = index(before);
   const b = index(after);
-  const added = [...b.keys()].filter((k) => !a.has(k));
-  const removed = [...a.keys()].filter((k) => !b.has(k));
-  const changed = [...b.keys()].filter((k) => a.has(k) && a.get(k) !== b.get(k));
-  const id = (k: string) => k.slice(k.indexOf(' ') + 1);
-  return { added: added.map(id), removed: removed.map(id), changed: changed.map(id) };
+  const added = [...b.entries()].filter(([k]) => !a.has(k)).map(([, v]) => entryOf(v.e));
+  const removed = [...a.entries()].filter(([k]) => !b.has(k)).map(([, v]) => entryOf(v.e));
+  const changed = [...b.entries()].filter(([k, v]) => a.has(k) && a.get(k)?.s !== v.s).map(([, v]) => entryOf(v.e));
+  return { added, removed, changed, unchanged: b.size - added.length - changed.length };
+}
+
+/** Model examples in a layer: what the checks run. */
+function examplesIn(layer: readonly LayerItem[]): number {
+  let n = 0;
+  for (const e of layer) {
+    const els = e.props?.['elements'];
+    if (Array.isArray(els)) n += els.filter((x) => typeof x === 'object' && x !== null && (x as { kind?: unknown }).kind === 'example').length;
+  }
+  return n;
 }
 
 /**
@@ -457,8 +491,9 @@ export class ModuleRegistry {
         reviewed_at: Date | null;
         reason: string | null;
         publisher: string;
+        featured: boolean;
       }>(
-        `SELECT v.*, p.name AS publisher FROM ew.registry_versions v JOIN ew.registry_modules r ON r.key = v.key JOIN ew.registry_publishers p ON p.id = r.publisher_id WHERE ${where} ORDER BY v.uploaded_at DESC`,
+        `SELECT v.*, p.name AS publisher, r.featured FROM ew.registry_versions v JOIN ew.registry_modules r ON r.key = v.key JOIN ew.registry_publishers p ON p.id = r.publisher_id WHERE ${where} ORDER BY v.uploaded_at DESC`,
         params,
       )
     ).rows;
@@ -474,6 +509,10 @@ export class ModuleRegistry {
       reason: r.reason,
       report: r.report,
       permissions: r.permissions,
+      featured: r.featured,
+      summary: r.package.package.manifest.summary ?? null,
+      description: r.package.package.manifest.description,
+      categories: r.package.package.manifest.categories ?? [],
     }));
   }
 
@@ -502,12 +541,13 @@ export class ModuleRegistry {
       .filter((r) => (r.status === 'approved' || r.status === 'pulled') && compareVersions(r.version, version) < 0)
       .sort((a, b) => compareVersions(a.version, b.version))
       .at(-1);
-    const after = target.package.package.layer as { op: string; id: string }[];
-    const before = (prior?.package.package.layer ?? []) as { op: string; id: string }[];
+    const after = target.package.package.layer as LayerItem[];
+    const before = (prior?.package.package.layer ?? []) as LayerItem[];
     const had = new Set(prior ? permissionLines(prior.permissions) : []);
     return {
       against: prior?.version ?? null,
       ...diffLayers(before, after),
+      examples: examplesIn(after),
       newPermissions: permissionLines(target.permissions).filter((l) => !had.has(l)),
     };
   }

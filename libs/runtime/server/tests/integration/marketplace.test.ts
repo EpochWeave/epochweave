@@ -234,12 +234,15 @@ describe('the module marketplace', () => {
     expect(offer.modules.map((m) => m.key)).not.toContain('acme-notes');
     // The reviewer sees what it may do.
     const [waiting] = await p.console.queue(reviewer);
+    expect(waiting).toMatchObject({ verified: false, change: { against: null, added: 5, changed: 0, removed: 0 } });
     expect(waiting?.permissions).toMatchObject({ objects: ['acmenotes.note'], changes: [], extensions: [] });
     expect(waiting?.report.ok).toBe(true);
     expect((await refusal(p.console.queue(support))).code).toBe('FORBIDDEN');
     const detail = await p.console.version(reviewer, 'acme-notes', '1.0.0');
     expect(detail.diff).toMatchObject({ against: null, removed: [], changed: [], newPermissions: ['adds acmenotes.note'] });
-    expect(detail.diff.added).toContain('model:acmenotes.sheets');
+    expect(detail.diff.added.map((e) => e.id)).toContain('model:acmenotes.sheets');
+    expect(detail.diff.added.find((e) => e.id === 'model:acmenotes.sheets')).toEqual({ id: 'model:acmenotes.sheets', type: 'model', label: 'Sheets' });
+    expect(detail.diff.examples).toBe(1);
   });
 
   it('once approved and signed, a workspace installs it and its rules run', async () => {
@@ -282,9 +285,10 @@ describe('the module marketplace', () => {
     // What changed since 1.0.0 is shown to the reviewer.
     expect((await p.console.version(reviewer, 'acme-notes', '1.1.0')).diff).toMatchObject({
       against: '1.0.0',
-      added: ['field:acmenotes.note.tags'],
+      added: [{ id: 'field:acmenotes.note.tags', type: 'field', label: 'Tags' }],
       removed: [],
       changed: [],
+      unchanged: 5,
       newPermissions: [],
     });
     await p.console.approve(reviewer, 'acme-notes', '1.1.0', 'One more text field');

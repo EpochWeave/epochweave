@@ -166,7 +166,7 @@ export class ModulesController {
 
   @Get('review')
   async queue(@Req() req: FastifyRequest, @Query('status') status: string | undefined): Promise<unknown> {
-    const s = parse(z.enum(['waiting', 'approved', 'rejected', 'pulled']).optional(), status) ?? 'waiting';
+    const s = parse(z.enum(['waiting', 'approved', 'rejected', 'pulled', 'featured']).optional(), status) ?? 'waiting';
     return { versions: await this.p.console.queue(await staffOf(this.p, req), s) };
   }
 

@@ -35,7 +35,14 @@ export interface ClientSummary {
   readonly name: string;
   readonly createdAt: string;
   readonly ownerEmail: string | null;
+  readonly ownerName: string | null;
   readonly members: number;
+  readonly currency: string;
+  readonly timeZone: string;
+  /** Sandboxes made from this workspace. */
+  readonly sandboxes: number;
+  /** Components the workspace defined or changed itself (its own layer), counted, not shown. */
+  readonly customizations: number;
   readonly modules: readonly { readonly key: string; readonly version: string }[];
   readonly metadataVersion: number;
   readonly failedRuns7d: number;
@@ -57,6 +64,8 @@ export interface WorkspaceSetup {
   readonly objects: readonly {
     readonly key: string;
     readonly label: string;
+    /** The module that defined it, or null for the workspace's own. */
+    readonly module: string | null;
     readonly fields: readonly { readonly key: string; readonly type: string }[];
   }[];
   /** How many components of each type the workspace has, and which layer defined them. */
@@ -69,6 +78,11 @@ interface ClientRow {
   id: string;
   name: string;
   created_at: Date;
+  time_zone: string;
+  currency: string | null;
+  owner_name: string | null;
+  sandboxes: string;
+  customizations: number | null;
   suspended_at: Date | null;
   suspended_reason: string | null;
   owner_email: string | null;
@@ -85,7 +99,12 @@ const toClient = (r: ClientRow): ClientSummary => ({
   name: r.name,
   createdAt: new Date(r.created_at).toISOString(),
   ownerEmail: r.owner_email,
+  ownerName: r.owner_name,
   members: Number(r.members),
+  currency: r.currency ?? 'KES',
+  timeZone: r.time_zone,
+  sandboxes: Number(r.sandboxes),
+  customizations: r.customizations ?? 0,
   modules: r.modules ?? [],
   metadataVersion: r.metadata_version ?? 0,
   failedRuns7d: Number(r.failed_runs),
@@ -95,9 +114,14 @@ const toClient = (r: ClientRow): ClientSummary => ({
 });
 
 const CLIENT_SQL = `
-SELECT t.id, t.name, t.created_at, t.suspended_at, t.suspended_reason,
+SELECT t.id, t.name, t.created_at, t.suspended_at, t.suspended_reason, t.time_zone,
+  t.settings->'locale'->>'baseCurrency' AS currency,
   (SELECT u.email FROM ew.memberships m JOIN ew.users u ON u.id = m.user_id
      WHERE m.tenant_id = t.id AND m.role = 'owner' ORDER BY m.created_at LIMIT 1) AS owner_email,
+  (SELECT u.display_name FROM ew.memberships m JOIN ew.users u ON u.id = m.user_id
+     WHERE m.tenant_id = t.id AND m.role = 'owner' ORDER BY m.created_at LIMIT 1) AS owner_name,
+  (SELECT count(*) FROM ew.sandboxes s WHERE s.source_id = t.id) AS sandboxes,
+  (SELECT jsonb_array_length(wm.tenant_entries) FROM ew.workspace_metadata wm WHERE wm.tenant_id = t.id) AS customizations,
   (SELECT count(*) FROM ew.memberships m WHERE m.tenant_id = t.id) AS members,
   (SELECT mv.snapshot->'modules' FROM ew.metadata_versions mv WHERE mv.tenant_id = t.id ORDER BY mv.version DESC LIMIT 1) AS modules,
   (SELECT wm.version FROM ew.workspace_metadata wm WHERE wm.tenant_id = t.id) AS metadata_version,
@@ -124,6 +148,18 @@ export interface ConsoleDeps {
   /** Called after a workspace is suspended or restored, so this process stops or resumes it at once. */
   readonly suspensionChanged: (tenantId: string) => void;
 }
+
+/** A version in the review queue, with its publisher's label and a count of what changed. */
+export type QueueItem = VersionInfo & {
+  readonly verified: boolean;
+  readonly change: {
+    readonly against: string | null;
+    readonly added: number;
+    readonly changed: number;
+    readonly removed: number;
+    readonly newPermissions: readonly string[];
+  };
+};
 
 /** A log entry with its target's name, for people to read. */
 export type NamedLogEntry = LogEntry & { readonly targetName: string | null };
@@ -310,6 +346,7 @@ export class OperatorConsole {
             return {
               key,
               label: text(o.props['labelPlural'], key),
+              module: o.definedBy.startsWith('module:') ? (o.definedBy.slice('module:'.length).split('@')[0] ?? null) : null,
               fields: fields
                 .filter((f) => f.props['object'] === key)
                 .map((f) => ({ key: text(f.props['key'], f.id), type: text(f.props['type'], 'unknown') })),
@@ -349,16 +386,43 @@ export class OperatorConsole {
 
   // --- Modules -----------------------------------------------------------------------------
 
-  async queue(actor: StaffActor, status: VersionStatus = 'waiting'): Promise<VersionInfo[]> {
+  /** Versions of a status, each with its publisher's label and what changed since the last approved one. */
+  async queue(actor: StaffActor, status: VersionStatus | 'featured' = 'waiting'): Promise<QueueItem[]> {
     requireCapability(actor.staff.roles, 'modules.review');
-    return this.deps.registry.queue(status);
+    const versions =
+      status === 'featured' ? (await this.deps.registry.queue('approved')).filter((v) => v.featured) : await this.deps.registry.queue(status);
+    const verified = new Map((await this.deps.registry.publishers()).map((p) => [p.name, p.verified]));
+    return Promise.all(
+      versions.map(async (v) => {
+        const d = await this.deps.registry.diff(v.key, v.version);
+        return {
+          ...v,
+          verified: verified.get(v.publisher) === true,
+          change: { against: d.against, added: d.added.length, changed: d.changed.length, removed: d.removed.length, newPermissions: d.newPermissions },
+        };
+      }),
+    );
+  }
+
+  /** Workspaces that have the module installed, at any version. */
+  private async installs(key: string): Promise<number> {
+    const r = (
+      await this.deps.db.owner.query<{ n: string }>(
+        `SELECT count(*) AS n FROM ew.tenants t
+         WHERE EXISTS (SELECT 1 FROM ew.metadata_versions mv
+           WHERE mv.tenant_id = t.id AND mv.version = (SELECT max(version) FROM ew.metadata_versions x WHERE x.tenant_id = t.id)
+             AND mv.snapshot->'modules' @> jsonb_build_array(jsonb_build_object('key', $1::text)))`,
+        [key],
+      )
+    ).rows[0];
+    return Number(r?.n ?? 0);
   }
 
   async version(
     actor: StaffActor,
     key: string,
     version: string,
-  ): Promise<{ version: VersionInfo; diff: VersionDiff; history: VersionInfo[] }> {
+  ): Promise<{ version: VersionInfo; diff: VersionDiff; history: VersionInfo[]; installs: number; publisher: PublisherInfo | null }> {
     requireCapability(actor.staff.roles, 'modules.review');
     const all = await this.deps.registry.queue('waiting');
     const found =
@@ -372,7 +436,8 @@ export class OperatorConsole {
       .filter((v) => v.publisher === found.publisher && !(v.key === key && v.version === version))
       .sort((a, b) => b.uploadedAt.localeCompare(a.uploadedAt))
       .slice(0, 50);
-    return { version: found, diff: await this.deps.registry.diff(key, version), history };
+    const publisher = (await this.deps.registry.publishers()).find((p) => p.name === found.publisher) ?? null;
+    return { version: found, diff: await this.deps.registry.diff(key, version), history, installs: await this.installs(key), publisher };
   }
 
   private async review(

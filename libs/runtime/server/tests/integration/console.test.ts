@@ -73,7 +73,9 @@ afterAll(async () => {
 describe('clients', () => {
   it('support and operations find a workspace by name or owner email; reviewers cannot', async () => {
     const byName = await p.console.clients(support, 'corner');
-    expect(byName).toMatchObject([{ id: shop.tenant, name: 'Corner Shop', ownerEmail: 'boss@shop.test', members: 2, suspended: null }]);
+    expect(byName).toMatchObject([
+      { id: shop.tenant, name: 'Corner Shop', ownerEmail: 'boss@shop.test', ownerName: 'Boss', members: 2, timeZone: 'UTC', sandboxes: 0, suspended: null },
+    ]);
     expect((await p.console.clients(ops, 'boss@shop')).map((c) => c.id)).toEqual([shop.tenant]);
     expect(await code(p.console.clients(reviewer))).toBe('FORBIDDEN');
   });
