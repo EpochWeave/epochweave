@@ -344,6 +344,15 @@
       "notes": "Owner's direction 2026-12-25 (ADR 0031, spec docs/specs/operator-console.md). Part A (PR #13, merged): staff accounts, two-factor, roles, the append-only hash-chained action log, support grants owners approve, clients, suspension, module review and publishers in the console. Part B 2026-12-25 (ADR 0034): customer accounts (find, sign out everywhere, reset link never shown, two-factor reset and lock with fresh codes), ownership changes with a fresh code and emails to every owner, platform switches (sign-up, AI composer also per workspace, module publishing) enforced through a command gate and FEATURE_OFF, notices for customers, platform health, workspace deletion by owners with a typed name and a 30-day wait (worker deletes it with its sandboxes; the staff log keeps a name-only tombstone), full JSON export for owners. The narrower database login moved to WP-36. Needs human approval: account actions, ownership changes, switches, deletion and export."
     },
     {
+      "id": "WP-37",
+      "title": "Data layer clean-up: typed queries (Kysely) for fixed tables, generated table types, the worker on NestJS",
+      "deps": ["WP-31"],
+      "status": "in_progress",
+      "review": "none",
+      "test": "pnpm db:types --verify && pnpm nx run-many -t test",
+      "notes": "Owner's direction 2026-12-25 (ADR 0035, plan doc 'Data access and worker clean-up plan'). Phase 0: Kysely, pnpm db:types with --verify in CI, TenantDatabase tx/ownerTx/ownerDb/appDb and kyselyOn, row-level security tests."
+    },
+    {
       "id": "WP-36",
       "title": "Least-privilege database logins: a DDL service, so the worker and console drop the owner login",
       "deps": ["WP-31", "WP-35"],

@@ -36,6 +36,7 @@
 | 0032 | [Launch hardening: cookie sessions, bounded requests, locked accounts, append-only history](0032-launch-hardening.md)                             | Accepted, pending human review  |
 | 0033 | [Operations: metrics without a client library, a restore drill in CI, a repeatable load test](0033-operations.md)                                 | Accepted, pending human review  |
 | 0034 | [Console part B: customer accounts, switches, notices, health, and a workspace's end of life](0034-console-operations-and-workspace-lifecycle.md) | Accepted, pending human review  |
+| 0035 | [Typed queries for fixed tables (Kysely), generated table types, the worker on NestJS](0035-typed-queries-and-the-worker-on-nest.md)              | Accepted                        |
 
 Statuses: Proposed, Accepted, Superseded by NNNN. "Pending human review" means an agent made the
 decision under the owner's standing "proceed and flag" instruction (2026-12-20); a human confirms it.
