@@ -145,7 +145,7 @@ export const userPreferencesSchema = z.object({
   timeFormat: z.enum(TIME_FORMATS).optional(),
   numberFormat: z.enum(NUMBER_FORMATS).optional(),
   weekStart: z.enum(WEEK_STARTS).optional(),
-  /** Their own start page per workspace (workspace id → sidebar entry id); wins over the workspace's. */
+  /** Their own start page per workspace (workspace id → start target); wins over the workspace's. */
   startPages: z.record(z.uuid(), startTargetSchema).optional(),
   /** Email them their notifications as well as showing them in the app. */
   notifyByEmail: z.boolean().default(true),

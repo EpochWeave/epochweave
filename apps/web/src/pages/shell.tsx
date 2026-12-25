@@ -14,7 +14,7 @@ import {
   useCommandShortcut,
 } from '@ew/ui/components';
 import { useQuery } from '@tanstack/react-query';
-import { Menu as MenuIcon, Search, Shapes, Sparkles, ArrowRight, FlaskConical, type LucideIcon } from 'lucide-react';
+import { Menu as MenuIcon, Search, Sparkles, FlaskConical } from 'lucide-react';
 import { useCallback, useMemo, useState, type ReactElement } from 'react';
 import { Link, NavLink, Navigate, Outlet, useLocation, useNavigate, useParams } from 'react-router';
 import { ApiError } from '../api/client';
@@ -24,13 +24,14 @@ import { EditBar } from '../app/edit-bar';
 import { EditModeProvider, useEditMode } from '../app/edit-mode';
 import { WorkspaceProvider, useRead, useWorkspace } from '../app/workspace';
 import { initials } from '../domain/layout';
-import { navigationElements, type NavEntry } from '../domain/navigation';
-import { IconByName } from '../app/icons';
+import { navigationElements } from '../domain/navigation';
 import { Mark } from '../app/mark';
 import { NavEditor, NavList, RailEntries, useNavEntries } from './nav';
 import { AnnouncementBanners, ClosingBanner } from './banners';
+import { NotificationBell } from './notifications';
+import { StartSetupCard, lastWorkspace, useRememberWorkspace } from './start';
 
-/** "/" goes to your first workspace. */
+/** "/" goes to the workspace you used last on this device, else your first. */
 export function Home(): ReactElement {
   const { api } = useSession();
   const me = useQuery({ queryKey: ['me'], queryFn: () => api.me() });
@@ -41,7 +42,8 @@ export function Home(): ReactElement {
       </div>
     );
   if (!me.data) return <Loading />;
-  const first = me.data.workspaces[0];
+  const last = lastWorkspace();
+  const first = me.data.workspaces.find((w) => w.tenantId === last) ?? me.data.workspaces[0];
   return first ? <Navigate to={`/w/${first.tenantId}`} replace /> : <FirstWorkspace />;
 }
 
@@ -101,6 +103,7 @@ export function RequireSession(): ReactElement {
 
 export function WorkspaceShell(): ReactElement {
   const { workspaceId = '' } = useParams();
+  useRememberWorkspace(workspaceId);
   return (
     <WorkspaceProvider
       key={workspaceId}
@@ -258,13 +261,14 @@ function FrameInside(): ReactElement {
     <div className="flex h-dvh flex-col bg-ground text-ink print:h-auto print:bg-white">
       <EditBar />
       <div className="flex min-h-0 flex-1 print:block">
-        {edit.target !== undefined ? (
+        {/* Edit mode opens the sidebar for editing too, for people who may change it. */}
+        {edit.target !== undefined && can('manageViews') ? (
           <aside className="hidden shrink-0 md:block print:hidden">
             <NavEditor />
           </aside>
         ) : (
           <aside className="hidden w-16 shrink-0 flex-col items-center gap-1.5 overflow-y-auto bg-night py-3.5 md:flex print:hidden">
-            <NavLink to={base} aria-label={`${settings.name} home`} className="mb-4 grid size-10 place-items-center">
+            <NavLink to={base} end aria-label={`${settings.name}: start page`} className="mb-4 grid size-10 place-items-center">
               {logo ? <img src={logo} alt="" className="size-[30px] rounded-[6px] object-contain" /> : <Mark className="size-[30px]" />}
             </NavLink>
             <RailEntries base={base} />
@@ -282,6 +286,7 @@ function FrameInside(): ReactElement {
                 </Hint>
               </>
             ) : null}
+            <NotificationBell />
             <div className="mt-1.5">
               <WorkspaceMenu
                 name={settings.name}
@@ -325,6 +330,7 @@ function FrameInside(): ReactElement {
             <AnnouncementBanners />
             <ClosingBanner />
             <SandboxBanner />
+            <StartSetupCard />
             <Outlet />
           </main>
         </div>
@@ -358,225 +364,6 @@ function FrameInside(): ReactElement {
         </SheetContent>
       </Sheet>
     </div>
-  );
-}
-
-/** The workspace's start page: what is kept here, what waits on you, what ran lately. */
-export function WorkspaceHome(): ReactElement {
-  const { id, meta, can, settings } = useWorkspace();
-  const { api } = useSession();
-  const me = useQuery({ queryKey: ['me'], queryFn: () => api.me() });
-  const objects = meta.objects();
-  const base = `/w/${id}`;
-  // What the sidebar shows, in its order, without folders: the objects and screens people use.
-  const shelf = useNavEntries()
-    .flatMap((e) => (e.kind === 'folder' ? e.children : [e]))
-    .filter((e) => !e.hidden && (e.kind === 'object' || e.kind === 'screen'));
-  const now = new Date();
-  const hour = Number(new Intl.DateTimeFormat('en-GB', { hour: 'numeric', hourCycle: 'h23', timeZone: settings.timeZone }).format(now));
-  const greeting = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
-  const first = me.data?.user.displayName.split(/\s+/)[0];
-  return (
-    <div className="mx-auto flex w-full max-w-6xl flex-col gap-8 px-8 py-10">
-      <div>
-        <p className="text-sm text-ink-muted">
-          {new Intl.DateTimeFormat(undefined, { weekday: 'long', day: 'numeric', month: 'long', timeZone: settings.timeZone }).format(now)}
-        </p>
-        <h1 className="mt-1 text-2xl font-semibold tracking-tight text-ink">
-          {greeting}
-          {first !== undefined ? `, ${first}` : ''}
-        </h1>
-      </div>
-      {objects.length === 0 ? (
-        can('manageMetadata') ? (
-          <div className="flex flex-col gap-3">
-            <p className="text-ink-muted">Nothing is kept here yet. Start by deciding what this workspace keeps.</p>
-            <div className="grid gap-3 sm:grid-cols-2">
-              <StartPath
-                to={`${base}/compose`}
-                icon={Sparkles}
-                title="Describe your business"
-                text="Say what you do and how work moves. You get a design to change, tested before anything is built."
-                main
-              />
-              <StartPath
-                to={`${base}/builder`}
-                icon={Shapes}
-                title="Add an object yourself"
-                text="Objects are the kinds of things you keep: customers, orders, properties, anything."
-              />
-            </div>
-          </div>
-        ) : (
-          <p className="text-ink-muted">Ask someone who manages the workspace to add an object, or to install a module.</p>
-        )
-      ) : (
-        <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_20rem]">
-          <section aria-label="Records" className="flex flex-col gap-3">
-            <h2 className="text-sm font-medium text-ink-muted">Records</h2>
-            {/* One ledger, in the sidebar's order: hairlines between entries rather than a card each. */}
-            <ul className="grid gap-px overflow-hidden rounded-sheet border border-rule bg-rule sm:grid-cols-2">
-              {shelf.map((e) => (
-                <li key={e.id} className="bg-paper">
-                  <ObjectTile entry={e} base={base} />
-                </li>
-              ))}
-              {shelf.length % 2 === 1 ? <li aria-hidden className="hidden bg-paper sm:block" /> : null}
-            </ul>
-          </section>
-          <div className="flex flex-col gap-8">
-            <WaitingOnYou base={base} />
-            <RecentRuns base={base} />
-          </div>
-        </div>
-      )}
-    </div>
-  );
-}
-
-/** Approvals and forms that wait on you, newest first. */
-function WaitingOnYou({ base }: { base: string }): ReactElement {
-  const tasks = useRead<{ id: string; title: string; status: string; kind: string }[]>('workflows.tasks');
-  const open = (tasks.data ?? []).filter((t) => t.status === 'open').slice(0, 5);
-  return (
-    <section aria-label="Waiting on you" className="flex flex-col gap-3">
-      <h2 className="flex items-center justify-between text-sm font-medium text-ink-muted">
-        Waiting on you
-        <NavLink to={`${base}/inbox`} className="font-normal text-thread hover:underline">
-          Inbox
-        </NavLink>
-      </h2>
-      {open.length === 0 ? (
-        <p className="rounded-xl border border-dashed border-rule px-4 py-5 text-sm text-ink-muted">Nothing waits on you.</p>
-      ) : (
-        <ul className="divide-y divide-rule overflow-hidden rounded-xl border border-rule bg-surface">
-          {open.map((t) => (
-            <li key={t.id}>
-              <NavLink to={`${base}/inbox`} className="flex items-center gap-3 px-4 py-3 text-sm hover:bg-sunken/60">
-                <span aria-hidden className="size-2 shrink-0 rounded-full bg-attention" />
-                <span className="flex-1 truncate text-ink">{t.title}</span>
-                <span className="text-xs text-ink-faint">{t.kind === 'approval' ? 'Approval' : 'Form'}</span>
-              </NavLink>
-            </li>
-          ))}
-        </ul>
-      )}
-    </section>
-  );
-}
-
-const RUN_DOT = {
-  running: 'bg-thread',
-  waiting: 'bg-attention',
-  completed: 'bg-settled',
-  failed: 'bg-refused',
-  cancelled: 'bg-ink-faint',
-} as const;
-
-/** The last few workflow runs and how they ended. */
-function RecentRuns({ base }: { base: string }): ReactElement {
-  const { meta, settings } = useWorkspace();
-  const runs = useRead<{ id: string; workflow: string; status: keyof typeof RUN_DOT; startedAt: string }[]>('workflows.runs', { limit: 5 });
-  const nameOf = (id: string): string => {
-    const n = meta.component(id)?.props['name'];
-    return typeof n === 'string' ? n : id.replace(/^workflow:/, '');
-  };
-  const when = (at: string): string =>
-    new Intl.DateTimeFormat(undefined, {
-      hour: 'numeric',
-      minute: '2-digit',
-      day: 'numeric',
-      month: 'short',
-      timeZone: settings.timeZone,
-    }).format(new Date(at));
-  const rows = runs.data ?? [];
-  return (
-    <section aria-label="Recent workflow runs" className="flex flex-col gap-3">
-      <h2 className="flex items-center justify-between text-sm font-medium text-ink-muted">
-        Recent workflow runs
-        <NavLink to={`${base}/runs`} className="font-normal text-thread hover:underline">
-          All runs
-        </NavLink>
-      </h2>
-      {rows.length === 0 ? (
-        <p className="rounded-xl border border-dashed border-rule px-4 py-5 text-sm text-ink-muted">No workflow has run yet.</p>
-      ) : (
-        <ul className="flex flex-col gap-2.5">
-          {rows.map((r) => (
-            <li key={r.id} className="flex items-center gap-3 text-sm">
-              <span aria-hidden className={`size-2 shrink-0 rounded-full ${RUN_DOT[r.status]}`} />
-              <span className="flex-1 truncate text-ink">{nameOf(r.workflow)}</span>
-              <span className="ew-figures text-xs text-ink-faint">{when(r.startedAt)}</span>
-            </li>
-          ))}
-        </ul>
-      )}
-    </section>
-  );
-}
-
-/** One kind of record: its name, how many there are, and what it is for. */
-function ObjectTile({ entry, base }: { entry: NavEntry; base: string }): ReactElement {
-  const { meta } = useWorkspace();
-  const objectKey = entry.kind === 'object' ? entry.object : undefined;
-  const description = objectKey !== undefined ? meta.object(objectKey)?.props.description : undefined;
-  const count = useRead<{ total: number }>('records.count', { object: objectKey ?? '' }, { enabled: objectKey !== undefined });
-  return (
-    <Link
-      to={`${base}${entry.to ?? ''}`}
-      className="group flex h-full items-center gap-3 px-4 py-3.5 transition-colors hover:bg-sunken focus-visible:relative focus-visible:z-10"
-    >
-      <span
-        aria-hidden
-        className="grid size-9 shrink-0 place-items-center rounded-lg bg-sunken text-ink-muted group-hover:bg-brand-soft group-hover:text-brand-ink"
-      >
-        <IconByName name={entry.icon} className="size-[1.1rem]" strokeWidth={1.8} />
-      </span>
-      <span className="min-w-0 flex-1">
-        <span className="block truncate font-medium text-ink">{entry.label}</span>
-        {description !== undefined ? <span className="block truncate text-sm text-ink-muted">{description}</span> : null}
-        {entry.kind === 'screen' ? <span className="block truncate text-sm text-ink-muted">Screen</span> : null}
-      </span>
-      {objectKey !== undefined ? (
-        <span className="ew-figures text-xl font-semibold tracking-tight text-ink">
-          {count.data ? count.data.total.toLocaleString() : ''}
-        </span>
-      ) : (
-        <ArrowRight aria-hidden className="size-4 text-ink-faint group-hover:text-ink" />
-      )}
-    </Link>
-  );
-}
-
-function StartPath({
-  to,
-  icon: Icon,
-  title,
-  text,
-  main,
-}: {
-  to: string;
-  icon: LucideIcon;
-  title: string;
-  text: string;
-  main?: boolean;
-}): ReactElement {
-  return (
-    <NavLink
-      to={to}
-      className={`flex flex-col gap-4 rounded-sheet border p-5 transition-colors ${main === true ? 'border-ink/15 bg-surface shadow-sheet hover:border-ink/30' : 'border-rule bg-surface hover:border-rule-strong'}`}
-    >
-      <span
-        aria-hidden
-        className={`grid size-9 place-items-center rounded-control ${main === true ? 'bg-primary text-primary-foreground' : 'border border-rule bg-paper text-ink-muted'}`}
-      >
-        <Icon className="size-4.5" strokeWidth={1.75} />
-      </span>
-      <span>
-        <span className="block font-semibold text-ink">{title}</span>
-        <span className="mt-1 block text-sm text-ink-muted">{text}</span>
-      </span>
-    </NavLink>
   );
 }
 

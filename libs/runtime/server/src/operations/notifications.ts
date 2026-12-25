@@ -35,6 +35,8 @@ export type NotificationKind = 'approvalAssigned' | 'approvalDecided';
 /** Where a notification leads in the app: Approvals with a task open, or a record. */
 export interface NotificationLink {
   readonly task?: string;
+  /** The Approvals tab the task is on. */
+  readonly tab?: 'waiting' | 'forms';
   readonly object?: string;
   readonly record?: string;
 }
@@ -167,7 +169,8 @@ export class Notifier {
     // Step titles are written as what to do ("Approve a purchase"); the record says which one.
     const title = task.about ? `${task.title}: ${task.about.label}` : task.title;
     const body = `${askerName ? `Asked by ${askerName} in` : 'From'} ${task.workflow.name}`;
-    await this.send(tenantId, recipients, { kind: 'approvalAssigned', title, body, link: { task: task.id } });
+    const link = { task: task.id, tab: task.kind === 'form' ? ('forms' as const) : ('waiting' as const) };
+    await this.send(tenantId, recipients, { kind: 'approvalAssigned', title, body, link });
   }
 
   async decided(tenantId: string, task: NotifiedTask): Promise<void> {
@@ -200,7 +203,14 @@ export class Notifier {
       n,
       this.deps.now(),
     );
-    const where = `${this.deps.webUrl.replace(/\/$/, '')}/w/${tenantId}/approvals`;
+    // The email opens the task itself, or the record a decision was about.
+    const site = `${this.deps.webUrl.replace(/\/$/, '')}/w/${tenantId}`;
+    const where =
+      n.link?.object !== undefined && n.link.record !== undefined
+        ? `${site}/o/${n.link.object}/${n.link.record}`
+        : n.link?.task !== undefined
+          ? `${site}/approvals?tab=${n.link.tab ?? 'waiting'}&task=${n.link.task}`
+          : `${site}/approvals`;
     const workspace = await this.deps.workspaceName(tenantId);
     for (const r of recipients) {
       try {

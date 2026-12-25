@@ -256,7 +256,8 @@ describe('approvals', () => {
     // The requester asked, so they are not told it was assigned.
     expect((await run<Notices>('notifications.list', {}, requester)).unread).toBe(0);
     expect(mailer.sent.map((m) => m.to)).toEqual(['approver@start.test']);
-    expect(mailer.sent[0]?.text).toContain(`https://app.example.test/w/${tenant}/approvals`);
+    expect(mailer.sent[0]?.text).toContain(`https://app.example.test/w/${tenant}/approvals?tab=waiting&task=${task?.id ?? ''}`);
+    expect(notices.items[0]?.link).toEqual({ task: task?.id, tab: 'waiting' });
   });
 
   it('tell the person who asked when decided, and land in the decider\u2019s decided list', async () => {

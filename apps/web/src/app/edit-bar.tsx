@@ -44,7 +44,13 @@ export function EditBar(): ReactElement | null {
       >
         <span className="flex items-center gap-2 font-semibold text-white">
           <span aria-hidden className="size-2 rounded-full bg-brand ring-3 ring-brand/25" />
-          {t.kind === 'layout' ? 'Editing layout' : t.kind === 'report' ? 'Editing report' : 'Editing the sidebar'}
+          {t.kind === 'layout'
+            ? 'Editing layout'
+            : t.kind === 'report'
+              ? 'Editing report'
+              : t.kind === 'dashboard'
+                ? 'Editing dashboard'
+                : 'Editing the sidebar'}
         </span>
         {t.kind === 'layout' ? (
           <>
@@ -65,6 +71,12 @@ export function EditBar(): ReactElement | null {
         ) : t.kind === 'report' ? (
           <span className="text-night-ink/80">
             Everyone who opens {edit.reportDraft?.name ?? t.props.name} sees your changes once saved
+          </span>
+        ) : t.kind === 'dashboard' ? (
+          <span className="text-night-ink/80">
+            {t.shared
+              ? `Everyone who opens ${edit.reportDraft?.name ?? t.props.name} sees your changes once saved. Drag blocks to move them.`
+              : 'Only you see this dashboard. Drag blocks to move them.'}
           </span>
         ) : (
           <span className="text-night-ink/80">Saving changes the sidebar for everyone in the workspace.</span>
@@ -106,7 +118,15 @@ export function EditBar(): ReactElement | null {
           disabled={edit.saving || !edit.dirty}
           onClick={() => void edit.save()}
         >
-          {edit.saving ? 'Saving' : t.kind === 'layout' ? 'Save layout' : t.kind === 'report' ? 'Save report' : 'Save sidebar'}
+          {edit.saving
+            ? 'Saving'
+            : t.kind === 'layout'
+              ? 'Save layout'
+              : t.kind === 'report'
+                ? 'Save report'
+                : t.kind === 'dashboard'
+                  ? 'Save dashboard'
+                  : 'Save sidebar'}
         </Button>
       </div>
       <SimpleDialog

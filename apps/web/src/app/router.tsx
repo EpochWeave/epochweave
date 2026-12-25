@@ -1,11 +1,13 @@
 import type { ReactElement } from 'react';
-import { createBrowserRouter, type RouteObject } from 'react-router';
+import { Navigate, createBrowserRouter, useLocation, type RouteObject } from 'react-router';
 import { ForgotPassword, ResetPassword, SignIn, SignUp, SsoReturn } from '../pages/auth';
 import { AcceptInvitation } from '../pages/invite';
 import { RecordPage } from '../pages/record';
 import { RecordList } from '../pages/records';
-import { Home, RequireSession, WorkspaceHome, WorkspaceShell } from '../pages/shell';
-import { Inbox, Runs } from '../pages/work';
+import { Approvals } from '../pages/approvals';
+import { Home, RequireSession, WorkspaceShell } from '../pages/shell';
+import { StartPage } from '../pages/start';
+import { Runs } from '../pages/work';
 import { ScreenPage } from '../pages/screen';
 import { NotFound, RouteError } from '../pages/not-found';
 
@@ -19,9 +21,21 @@ const profile = async (): Promise<{ Component: () => ReactElement }> => ({ Compo
 const publishing = async (): Promise<{ Component: () => ReactElement }> => ({
   Component: (await import('../pages/publishing')).Publishing,
 });
+const setup = async (): Promise<{ Component: () => ReactElement }> => ({ Component: (await import('../pages/setup/setup')).Setup });
+const reports = async (): Promise<{ Component: () => ReactElement }> => ({
+  Component: (await import('../pages/reports-list')).ReportsList,
+});
+const dashboard = async (): Promise<{ Component: () => ReactElement }> => ({
+  Component: (await import('../pages/dashboard')).DashboardPage,
+});
 const settings = async (): Promise<{ Component: () => ReactElement }> => ({
   Component: (await import('../pages/settings/settings')).Settings,
 });
+
+function ToApprovals(): ReactElement {
+  const loc = useLocation();
+  return <Navigate to={`${loc.pathname.replace(/\/inbox$/, '/approvals')}${loc.search}`} replace />;
+}
 
 export const routes: RouteObject[] = [
   { path: '/sign-in', element: <SignIn /> },
@@ -42,12 +56,17 @@ export const routes: RouteObject[] = [
             // Inside the shell, so a broken or unknown page keeps the sidebar and a way back.
             errorElement: <RouteError />,
             children: [
-              { index: true, element: <WorkspaceHome /> },
+              { index: true, element: <StartPage /> },
+              { path: 'setup', lazy: setup },
               { path: 'o/:object', element: <RecordList /> },
               { path: 'o/:object/:id', element: <RecordPage /> },
               { path: 's/:screen', element: <ScreenPage /> },
               { path: 'r/:report', lazy: report },
-              { path: 'inbox', element: <Inbox /> },
+              { path: 'd/:dashboard', lazy: dashboard },
+              { path: 'reports', lazy: reports },
+              { path: 'approvals', element: <Approvals /> },
+              // Old links to the inbox open Approvals.
+              { path: 'inbox', element: <ToApprovals /> },
               { path: 'runs', element: <Runs /> },
               // Settings and the builder load on first use: most visits never open them.
               { path: 'settings/:tab?', lazy: settings },

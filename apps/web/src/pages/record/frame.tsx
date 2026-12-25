@@ -15,6 +15,7 @@ import { childrenOf, layoutFor, moveElement, pictureKind, sectionFields, shows, 
 import { asText, type RecordJson } from '../../domain/values';
 import { RecordAvatar } from '../../views/option-mark';
 import { recordTitle } from '../records';
+import { RecordApprovals } from './approvals';
 import { RecordActions } from './actions';
 import { Block } from './blocks';
 import { AddBlock, EditBlock, EditFieldPanel, EditTabs } from './edit';
@@ -157,6 +158,7 @@ export function RecordFrame({
               </div>
               {actionGroup}
             </div>
+            <RecordApprovals object={record.object} id={record.id} compact />
             <FieldPanel record={record} editor={editor} elements={elements} drawer />
             {childrenOf(elements, 'block')
               .filter((b) => b.drawer !== false && shows(b, { drawer: true, ...stageOf(meta, record) }) && b.block === 'timeline')
@@ -241,6 +243,7 @@ export function RecordFrame({
             {actionGroup}
           </div>
         </header>
+        <RecordApprovals object={record.object} id={record.id} />
         <div className="flex min-h-0 flex-1 flex-wrap content-start gap-6 px-6 pb-5 pt-4">
           <aside aria-label="Details" className="flex min-w-0 max-w-[320px] flex-[1_1_280px] flex-col gap-3.5">
             {editing ? <EditFieldPanel object={record.object} /> : <FieldPanel record={record} editor={editor} elements={elements} />}

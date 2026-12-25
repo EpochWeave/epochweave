@@ -80,7 +80,6 @@ export function pinBlock(dashboard: ReportProps, reportId: string, report: Repor
   const copy: ReportBlock = {
     ...block,
     id,
-    title: block.title ?? report.name,
     width: block.width ?? (block.kind === 'kpi' ? 3 : 6),
     position,
     source: { report: reportId, block: blockId },

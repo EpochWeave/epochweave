@@ -15,45 +15,65 @@ export interface NavEntry {
   readonly children: readonly NavEntry[];
 }
 
-const PAGE: Readonly<Record<NonNullable<NavigationElement['page']>, { label: string; icon: string; to: string }>> = {
-  home: { label: 'Home', icon: 'home', to: '' },
-  inbox: { label: 'Inbox', icon: 'inbox', to: '/inbox' },
+type PageName = NonNullable<NavigationElement['page']>;
+
+const PAGE: Readonly<Record<Exclude<PageName, 'home'>, { label: string; icon: string; to: string }>> = {
+  approvals: { label: 'Approvals', icon: 'approvals', to: '/approvals' },
+  // Older sidebars named the approvals page "inbox".
+  inbox: { label: 'Approvals', icon: 'approvals', to: '/approvals' },
+  reports: { label: 'Reports', icon: 'chart', to: '/reports' },
   workflows: { label: 'Workflow runs', icon: 'workflow', to: '/runs' },
   builder: { label: 'Builder', icon: 'shapes', to: '/builder' },
   compose: { label: 'Build with AI', icon: 'sparkles', to: '/compose' },
   settings: { label: 'Settings', icon: 'settings', to: '/settings' },
 };
 
+/** The platform pages every sidebar ends with (spec workspace-start section 1). */
+const PLATFORM_PAGES: readonly NavigationElement[] = [
+  { id: 'approvals', kind: 'page', page: 'approvals' },
+  { id: 'reports', kind: 'page', page: 'reports' },
+  { id: 'runs', kind: 'page', page: 'workflows' },
+];
+
+/** Where a report opens: dashboards on the dashboard page, others on the report page. */
+export function reportPath(r: { id: string; props: { kind?: string } }): string {
+  const key = r.id.slice('report:'.length);
+  return r.props.kind === 'dashboard' ? `/d/${key}` : `/r/${key}`;
+}
+
 /**
- * The sidebar when nobody arranged it: home, the inbox, every object people can open, every
- * screen, then workflow runs.
+ * The sidebar when nobody arranged it: every object people can open, every screen, every report
+ * and shared dashboard, then Approvals, Reports and Workflow runs.
  */
 export function defaultNavigation(meta: WorkspaceMeta): NavigationElement[] {
   const els: NavigationElement[] = [
-    { id: 'home', kind: 'page', page: 'home' },
-    { id: 'inbox', kind: 'page', page: 'inbox' },
     ...meta.objects().map<NavigationElement>((o) => ({ id: `o_${o.props.key.replace('.', '_')}`, kind: 'object', object: o.props.key })),
     ...meta
       .screens()
       .map<NavigationElement>((s) => ({ id: `s_${s.id.slice('screen:'.length).replace('.', '_')}`, kind: 'screen', screen: s.id })),
     ...meta.reports().map<NavigationElement>((r) => ({ id: reportNavId(r.id), kind: 'report', report: r.id })),
-    { id: 'runs', kind: 'page', page: 'workflows' },
+    ...PLATFORM_PAGES,
   ];
   return els.map((e, i) => ({ ...e, position: i }));
 }
 
 const reportNavId = (id: string): string => `r_${id.slice('report:'.length).replace(/\./g, '_')}`;
 
-/** The sidebar's elements: the workspace's own, plus objects, screens and reports added since (at the end). */
+/**
+ * The sidebar's elements: the workspace's own, plus objects, screens, reports and platform pages
+ * added since (at the end).
+ */
 export function navigationElements(meta: WorkspaceMeta): NavigationElement[] {
   const saved = meta.navigation()?.props.elements;
   if (saved === undefined) return defaultNavigation(meta);
   const known = new Set(saved.flatMap((e) => [e.object, e.screen, e.report].filter((x): x is string => x !== undefined)));
+  const pages = new Set(saved.flatMap((e) => (e.page === 'inbox' ? ['approvals'] : e.page !== undefined ? [e.page] : [])));
   const extra = defaultNavigation(meta).filter(
     (e) =>
       (e.kind === 'object' && !known.has(e.object ?? '')) ||
       (e.kind === 'screen' && !known.has(e.screen ?? '')) ||
-      (e.kind === 'report' && !known.has(e.report ?? '')),
+      (e.kind === 'report' && !known.has(e.report ?? '')) ||
+      (e.kind === 'page' && !pages.has(e.page ?? '')),
   );
   const ids = new Set(saved.map((e) => e.id));
   return [...saved, ...extra.filter((e) => !ids.has(e.id)).map((e, i) => ({ ...e, position: saved.length + i }))];
@@ -65,7 +85,9 @@ export function navigationTree(meta: WorkspaceMeta, elements: readonly Navigatio
     const base = { id: e.id, kind: e.kind, hidden: e.hidden === true };
     switch (e.kind) {
       case 'page': {
-        const p = PAGE[e.page ?? 'home'];
+        // The old Home page is gone; its entry stays in saved sidebars but is not drawn.
+        if (e.page === undefined || e.page === 'home') return undefined;
+        const p = PAGE[e.page];
         return { ...base, label: e.label ?? p.label, icon: e.icon ?? p.icon, to: p.to, children: [] };
       }
       case 'object': {
@@ -111,8 +133,8 @@ export function navigationTree(meta: WorkspaceMeta, elements: readonly Navigatio
         return {
           ...base,
           label: e.label ?? r.props.name,
-          icon: e.icon ?? r.props.icon ?? 'chart',
-          to: `/r/${r.id.slice('report:'.length)}`,
+          icon: e.icon ?? r.props.icon ?? (r.props.kind === 'dashboard' ? 'dashboard' : 'chart'),
+          to: reportPath(r),
           children: [],
         };
       }

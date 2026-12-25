@@ -1,33 +1,22 @@
 import type { ReportBlock, ReportProps } from '@ew/shared/contracts';
-import {
-  Button,
-  ButtonGroup,
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-  Input,
-  OptionSelect,
-  cn,
-  formatDate,
-} from '@ew/ui/components';
+import { Button, ButtonGroup, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, cn } from '@ew/ui/components';
 import { ChevronDown, Download, Ellipsis, GripVertical, Link2, Pencil, Printer } from 'lucide-react';
-import { useMemo, useState, type ReactElement } from 'react';
-import { Link, useParams, useSearchParams } from 'react-router';
+import { useState, type ReactElement } from 'react';
+import { Link, Navigate, useParams } from 'react-router';
 import { paletteCss, useStyle } from '../app/appearance';
 import { useEditMode } from '../app/edit-mode';
 import { ErrorNote, Loading } from '../app/ui';
 import { useRead, useWorkspace } from '../app/workspace';
-import { AS_OF_PRESETS, RANGE_PRESETS, asOfFor, rangeFor, todayIn } from '../domain/periods';
 import { ReportBlockView } from '../reports/blocks';
 import { ReportEditPanel, blockEdits } from '../reports/editor';
 import { downloadCsv, downloadWorkbook } from '../reports/export';
 import { resolvePalette } from '../reports/palette';
+import { describePeriod, usePeriod } from '../reports/period';
+import { PinToDashboard } from '../reports/pin';
 import { defaultWidth, type ReportResult } from '../reports/result';
 import { RenameText } from './record/edit';
 import { NotFound } from './not-found';
 
-const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const SPAN: Record<number, string> = {
   3: 'md:col-span-6 lg:col-span-3',
   4: 'md:col-span-6 lg:col-span-4',
@@ -35,16 +24,6 @@ const SPAN: Record<number, string> = {
   8: 'lg:col-span-8',
   12: 'lg:col-span-12',
 };
-const COMPARE = [
-  { value: 'none', label: 'No comparison' },
-  { value: 'previous', label: 'Previous period' },
-  { value: 'lastYear', label: 'Same period last year' },
-] as const;
-type Compare = (typeof COMPARE)[number]['value'];
-
-const describe = (p: { from?: string; to: string }): string =>
-  p.from !== undefined ? `${formatDate(p.from)} to ${formatDate(p.to)}` : `as of ${formatDate(p.to)}`;
-
 /**
  * A report, calculated when opened: its blocks for the period and comparison chosen (kept in the
  * address, so a report is shared as it is). Edit changes its blocks in place; Download and Print
@@ -63,32 +42,14 @@ function ReportPalette({ palette }: { palette: NonNullable<ReportProps['palette'
 
 export function ReportPage(): ReactElement {
   const { report = '' } = useParams();
-  const { id: ws, meta, settings, access } = useWorkspace();
+  const { id: ws, meta, access } = useWorkspace();
   const def = meta.report(`report:${report}`);
   const edit = useEditMode();
   const editing = edit.target?.kind === 'report' && edit.target.id === `report:${report}` ? edit.reportDraft : undefined;
   const props: ReportProps | undefined = editing ?? def?.props;
-  const [params, setParams] = useSearchParams();
   const [selected, setSelected] = useState<string>();
   const [dragging, setDragging] = useState<string>();
-  const today = todayIn(settings.timeZone);
-  const period = props?.period ?? 'range';
-  const range = period === 'range';
-  const fallback = props?.defaultPeriod ?? (range ? 'thisMonth' : 'today');
-  const preset = params.get('preset') ?? (params.has('to') ? 'custom' : fallback);
-  const custom = preset === 'custom';
-  const dates = useMemo(() => {
-    if (period === 'none') return { to: today };
-    if (custom) {
-      const to = params.get('to') ?? today;
-      const from = params.get('from') ?? to;
-      return range ? { from, to } : { to };
-    }
-    if (range) return rangeFor(RANGE_PRESETS.find((p) => p.id === preset)?.id ?? 'thisMonth', today);
-    return { to: asOfFor(AS_OF_PRESETS.find((p) => p.id === preset)?.id ?? 'today', today) };
-  }, [custom, params, preset, range, today, period]);
-  const compare = (params.get('compare') ?? props?.compare ?? 'none') as Compare;
-  const valid = DAY.test(dates.to) && (!('from' in dates) || (DAY.test(dates.from) && dates.from <= dates.to));
+  const { dates, compare, valid, bar } = usePeriod(props);
   const saved = useRead<ReportResult>(
     'reports.run',
     { report: `report:${report}`, ...dates, compare },
@@ -101,16 +62,8 @@ export function ReportPage(): ReactElement {
   );
   const result = editing ? preview : saved;
   if (!def || !props) return <NotFound />;
+  if (def.props.kind === 'dashboard') return <Navigate to={`/w/${ws}/d/${report}`} replace />;
 
-  const set = (next: Record<string, string | undefined>): void => {
-    const p = new URLSearchParams(params);
-    for (const [k, v] of Object.entries(next)) {
-      if (v === undefined) p.delete(k);
-      else p.set(k, v);
-    }
-    setParams(p, { replace: true });
-  };
-  const presets = range ? RANGE_PRESETS : AS_OF_PRESETS;
   const canEdit = access.capabilities.includes('manageViews');
   const change = (next: ReportProps): void => {
     edit.changeReport(next);
@@ -124,7 +77,7 @@ export function ReportPage(): ReactElement {
           <div className="flex flex-wrap items-center gap-3">
             <div className="flex min-w-[240px] flex-1 flex-col gap-0.5">
               <span className="text-[13px] text-ink-muted print:hidden">
-                <Link to={`/w/${ws}`} className="hover:text-ink">
+                <Link to={`/w/${ws}/reports`} className="hover:text-ink">
                   Reports
                 </Link>
               </span>
@@ -221,79 +174,10 @@ export function ReportPage(): ReactElement {
           {props.description !== undefined && !editing ? (
             <p className="-mt-1 max-w-3xl text-sm text-ink-muted">{props.description}</p>
           ) : null}
-          {period !== 'none' ? (
-            <div role="group" aria-label="Period" className="flex flex-wrap items-end gap-2.5 print:hidden">
-              <label className="flex flex-col gap-1 text-[12.5px] text-ink-muted">
-                {range ? 'Period' : 'As of'}
-                <OptionSelect
-                  aria-label={range ? 'Period' : 'As of'}
-                  value={preset}
-                  onValueChange={(v) => {
-                    set(
-                      v === 'custom'
-                        ? { preset: v, ...('from' in dates ? { from: dates.from } : {}), to: dates.to }
-                        : { preset: v, from: undefined, to: undefined },
-                    );
-                  }}
-                  options={[
-                    ...presets.map((p) => ({ value: p.id, label: p.label })),
-                    { value: 'custom', label: range ? 'Custom dates' : 'A date' },
-                  ]}
-                  className="w-44"
-                />
-              </label>
-              {custom && range ? (
-                <label className="flex flex-col gap-1 text-[12.5px] text-ink-muted">
-                  From
-                  <Input
-                    type="date"
-                    aria-label="From"
-                    value={'from' in dates ? dates.from : ''}
-                    onChange={(e) => {
-                      set({ from: e.target.value });
-                    }}
-                    className="w-40"
-                  />
-                </label>
-              ) : null}
-              {custom ? (
-                <label className="flex flex-col gap-1 text-[12.5px] text-ink-muted">
-                  {range ? 'To' : 'Date'}
-                  <Input
-                    type="date"
-                    aria-label={range ? 'To' : 'Date'}
-                    value={dates.to}
-                    onChange={(e) => {
-                      set({ to: e.target.value });
-                    }}
-                    className="w-40"
-                  />
-                </label>
-              ) : null}
-              <label className="flex flex-col gap-1 text-[12.5px] text-ink-muted">
-                Compare to
-                <OptionSelect
-                  aria-label="Compare to"
-                  value={compare}
-                  onValueChange={(v) => {
-                    set({ compare: v });
-                  }}
-                  options={COMPARE.map((c) => ({
-                    value: c.value,
-                    label: !range && c.value !== 'none' ? 'A year earlier' : c.label,
-                  })).filter((c, i, all) => all.findIndex((x) => x.label === c.label) === i)}
-                  className="w-48"
-                />
-              </label>
-              <p className="pb-2 text-[12.5px] text-ink-muted" aria-live="polite">
-                {describe(dates)}
-                {result.data?.previous ? `, compared with ${describe(result.data.previous)}` : ''}
-              </p>
-            </div>
-          ) : null}
+          {bar(result.data?.previous)}
           <p className="hidden text-sm text-ink-muted print:block">
-            {describe(dates)}
-            {result.data?.previous ? `, compared with ${describe(result.data.previous)}` : ''}
+            {describePeriod(dates)}
+            {result.data?.previous ? `, compared with ${describePeriod(result.data.previous)}` : ''}
           </p>
         </header>
         <div className="min-h-0 flex-1 overflow-auto px-6 pt-5 pb-8 md:px-8 print:overflow-visible print:px-0">
@@ -359,6 +243,9 @@ export function ReportPage(): ReactElement {
                     ws={ws}
                     compared={compare !== 'none'}
                     editing={editing !== undefined}
+                    {...(editing || b.kind === 'text'
+                      ? {}
+                      : { actions: <PinToDashboard report={`report:${report}`} block={b.id} title={b.title ?? props.name} /> })}
                   />
                 </div>
               ))}

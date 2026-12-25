@@ -1,4 +1,4 @@
-import { OptionSelect, formatDateTime, formatMoney } from '@ew/ui/components';
+import { OptionSelect, Switch, formatDateTime, formatMoney } from '@ew/ui/components';
 import type { UserPreferences } from '@ew/shared/contracts';
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useState, type ReactElement } from 'react';
@@ -8,6 +8,7 @@ import { useWorkspace, useWrite } from '../app/workspace';
 import { SettingRow, SettingsGroup } from './settings/rows';
 import { dateOptions, numberOptions, timeOptions } from './settings/general';
 import { AccountSecurity } from './profile-security';
+import { StartChooser, useStartChoices } from './settings/start';
 
 const WORKSPACE = 'workspace';
 type Theme = UserPreferences['theme'];
@@ -44,7 +45,9 @@ function ThemePicture({ theme }: { theme: Theme }): ReactElement {
  * else's view changes.
  */
 export function Profile(): ReactElement {
-  const { prefs, settings } = useWorkspace();
+  const { id, prefs, settings } = useWorkspace();
+  const startChoices = useStartChoices(true);
+  const workspaceStart = startChoices.find((c) => c.value === settings.start.page)?.label ?? 'First in the sidebar';
   const { api } = useSession();
   const me = useQuery({ queryKey: ['me'], queryFn: () => api.me() });
   const write = useWrite<Record<string, unknown>, UserPreferences>('me.setPreferences');
@@ -154,6 +157,43 @@ export function Profile(): ReactElement {
             </span>
           </div>
         </SettingsGroup>
+        <div id="notifications" className="scroll-mt-4">
+          <SettingsGroup
+            title="Notifications"
+            description="Approvals given to you and decisions on what you asked for always show under the bell."
+          >
+            <SettingRow label="Email them to me too" description={`To ${user?.email ?? 'your email'}`} saved={saved === 'notifyByEmail'}>
+              {(p) => (
+                <Switch
+                  {...p}
+                  checked={prefs.notifyByEmail}
+                  onCheckedChange={(v) => {
+                    save('notifyByEmail', { notifyByEmail: v });
+                  }}
+                />
+              )}
+            </SettingRow>
+          </SettingsGroup>
+        </div>
+
+        <section aria-labelledby="start-page" id="start" className="flex flex-col gap-3">
+          <div className="flex flex-col gap-1">
+            <h2 id="start-page" className="text-[15px] font-semibold text-ink">
+              Start page in {settings.name}
+            </h2>
+            <p className="text-[13px] text-ink-muted">Where this workspace opens for you. It wins over the workspace’s choice.</p>
+          </div>
+          <StartChooser
+            value={prefs.startPages?.[id] ?? ''}
+            choices={startChoices}
+            fallback={{ label: 'The workspace’s start page', note: workspaceStart }}
+            saving={write.isPending}
+            error={undefined}
+            onSave={(page) => {
+              save('startPage', { startPage: page === '' ? null : page });
+            }}
+          />
+        </section>
         {write.error ? <ErrorNote error={write.error} /> : null}
       </div>
     </div>

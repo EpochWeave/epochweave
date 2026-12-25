@@ -238,7 +238,8 @@ export const navigationElementSchema = z.object({
   screen: z.string().max(200).optional(),
   /** report: the report id. */
   report: z.string().max(200).optional(),
-  page: z.enum(['home', 'inbox', 'workflows', 'builder', 'compose', 'settings']).optional(),
+  /** A platform page. "home" and "inbox" are from older sidebars: home is not drawn, inbox draws as approvals. */
+  page: z.enum(['approvals', 'reports', 'workflows', 'builder', 'compose', 'settings', 'home', 'inbox']).optional(),
   /** link: an https address. */
   url: z
     .url({ protocol: /^https$/ })
