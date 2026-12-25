@@ -93,10 +93,7 @@ export function downloadCsv(r: ReportResult): void {
     const t = blockTable(r, b.id);
     if (!t) continue;
     parts.push(
-      [
-        csvCell(t.name),
-        ...t.rows.map((row) => csvLine(row.map((c) => (c !== null && typeof c === 'object' ? c.value : c)))),
-      ].join('\n'),
+      [csvCell(t.name), ...t.rows.map((row) => csvLine(row.map((c) => (c !== null && typeof c === 'object' ? c.value : c))))].join('\n'),
     );
   }
   save(new Blob([parts.join('\n\n')], { type: 'text/csv' }), fileName(r, 'csv'));
