@@ -206,6 +206,7 @@ audit. We follow the voucher approach, because the entry is visible, numbered an
   (at most 100), so a closing entry is never written from a partial list.
 
 Acceptance (phase D):
+
 1. Closing a year with income and expenses posts one balanced entry dated its last day that brings
    every income and expense account to zero and moves the net profit to retained earnings; the year
    is closed and links the entry.

@@ -61,7 +61,7 @@ beforeAll(async () => {
       storeName: `ew-api-test-${randomBytes(6).toString('hex')}`,
     },
   });
-  app = await createApp(platform, { AUTH_RATE_LIMIT: 100 }, () => undefined);
+  app = await createApp(platform, { AUTH_RATE_LIMIT: 100, WEB_URL: 'http://web.test' }, () => undefined);
   const r = await call('POST', '/v1/auth/sign-up', {
     email: 'owner@api.test',
     password: PASS,
@@ -977,7 +977,7 @@ describe('API', () => {
   });
 
   it('rate-limits repeated sign-in attempts', async () => {
-    const strict = await createApp(platform, { AUTH_RATE_LIMIT: 5 }, () => undefined);
+    const strict = await createApp(platform, { AUTH_RATE_LIMIT: 5, WEB_URL: 'http://web.test' }, () => undefined);
     const statuses: number[] = [];
     for (let i = 0; i < 7; i++) {
       const res = await strict

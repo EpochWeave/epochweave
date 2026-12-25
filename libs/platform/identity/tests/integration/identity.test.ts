@@ -33,6 +33,7 @@ describe('identity', () => {
     expect(await ids.workspaces(up.session.user.id)).toEqual([{ tenantId: up.tenantId, workspaceName: 'Shop', role: 'owner' }]);
     expect((await ids.authenticate(up.token)).user.email).toBe('owner@shop.test');
     const again = await ids.signIn('owner@shop.test', PASS);
+    if (!('token' in again)) throw new Error('expected a session');
     await ids.signOut(again.token);
     expect(await code(ids.authenticate(again.token))).toBe('UNAUTHENTICATED');
     expect((await ids.authenticate(up.token)).user.email).toBe('owner@shop.test');

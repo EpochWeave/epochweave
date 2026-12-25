@@ -8,3 +8,6 @@ export { OWNER_ROLE, normalizeEmail, checkPassword } from './domain/policy';
 export type { Role } from './domain/policy';
 export { IDENTITY_MIGRATIONS } from './infrastructure/identity-migrations';
 export { UserPreferencesStore } from './infrastructure/user-preferences';
+export { verifyTotp, hotp, totpStep, totpUri, newTotpSecret, base32Decode, base32Encode, TOTP_STEP } from './domain/totp';
+export { OidcSignOn, oidcProvidersSchema } from './infrastructure/oidc';
+export type { OidcProvider, OidcIdentity } from './infrastructure/oidc';

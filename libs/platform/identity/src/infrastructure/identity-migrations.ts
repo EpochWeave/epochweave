@@ -94,4 +94,56 @@ CREATE TABLE ew.user_preferences (
 GRANT SELECT, INSERT, UPDATE ON ew.user_preferences TO ew_app;
 `,
   },
+  {
+    id: '0004_identity_security',
+    sql: `
+-- Account security (ADR 0027). Every token is stored only as its SHA-256 hash.
+CREATE TABLE ew.password_resets (
+  token_hash text PRIMARY KEY,
+  user_id uuid NOT NULL REFERENCES ew.users(id),
+  created_at timestamptz NOT NULL,
+  expires_at timestamptz NOT NULL,
+  used_at timestamptz
+);
+CREATE INDEX password_resets_user ON ew.password_resets (user_id);
+-- Two-factor sign-in: the sealed TOTP secret (pending until confirmed), the last step accepted (a
+-- code works once) and recovery codes as hashes.
+CREATE TABLE ew.user_mfa (
+  user_id uuid PRIMARY KEY REFERENCES ew.users(id),
+  secret_sealed text NOT NULL,
+  enabled_at timestamptz,
+  last_step bigint NOT NULL DEFAULT 0,
+  recovery_hashes text[] NOT NULL DEFAULT '{}'
+);
+CREATE TABLE ew.mfa_challenges (
+  token_hash text PRIMARY KEY,
+  user_id uuid NOT NULL REFERENCES ew.users(id),
+  expires_at timestamptz NOT NULL,
+  attempts integer NOT NULL DEFAULT 0
+);
+-- Accounts at sign-on providers, by the provider's subject.
+CREATE TABLE ew.user_identities (
+  provider text NOT NULL CHECK (length(provider) BETWEEN 1 AND 40),
+  subject text NOT NULL CHECK (length(subject) BETWEEN 1 AND 255),
+  user_id uuid NOT NULL REFERENCES ew.users(id),
+  email text,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (provider, subject)
+);
+CREATE INDEX user_identities_user ON ew.user_identities (user_id);
+-- A sign-on in progress: state, nonce and PKCE verifier, for ten minutes.
+CREATE TABLE ew.oidc_states (
+  state_hash text PRIMARY KEY,
+  provider text NOT NULL,
+  nonce text NOT NULL,
+  verifier text NOT NULL,
+  return_to text,
+  expires_at timestamptz NOT NULL
+);
+ALTER TABLE ew.sessions ADD COLUMN IF NOT EXISTS user_agent text;
+ALTER TABLE ew.sessions ADD COLUMN IF NOT EXISTS last_seen_at timestamptz;
+GRANT SELECT, INSERT, UPDATE, DELETE ON ew.password_resets, ew.user_mfa, ew.mfa_challenges, ew.user_identities, ew.oidc_states TO ew_app;
+GRANT UPDATE (display_name, password_hash) ON ew.users TO ew_app;
+`,
+  },
 ];

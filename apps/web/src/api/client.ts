@@ -33,6 +33,28 @@ export interface SessionInfo {
   readonly workspaceId?: string;
 }
 
+/** Signing in with two-factor on: the password opened a challenge a code answers. */
+export interface MfaChallenge {
+  readonly mfaRequired: true;
+  readonly challenge: string;
+}
+
+export interface AccountInfo {
+  readonly user: User;
+  readonly hasPassword: boolean;
+  readonly mfa: boolean;
+  readonly providers: string[];
+}
+
+export interface SessionRow {
+  readonly id: string;
+  readonly createdAt: string;
+  readonly expiresAt: string;
+  readonly userAgent?: string;
+  readonly lastSeenAt?: string;
+  readonly current: boolean;
+}
+
 export type Fetch = (input: string, init: RequestInit) => Promise<Response>;
 
 export class ApiClient {
@@ -77,8 +99,72 @@ export class ApiClient {
     return r.result;
   }
 
-  signIn(email: string, password: string): Promise<SessionInfo> {
+  signIn(email: string, password: string): Promise<SessionInfo | MfaChallenge> {
     return this.request('POST', '/v1/auth/sign-in', { email, password });
+  }
+
+  signInMfa(challenge: string, code: string): Promise<SessionInfo> {
+    return this.request('POST', '/v1/auth/sign-in/mfa', { challenge, code });
+  }
+
+  requestPasswordReset(email: string): Promise<{ sent: true }> {
+    return this.request('POST', '/v1/auth/password-reset/request', { email });
+  }
+
+  resetPassword(token: string, password: string): Promise<void> {
+    return this.request('POST', '/v1/auth/password-reset/complete', { token, password });
+  }
+
+  account(): Promise<AccountInfo> {
+    return this.request('GET', '/v1/auth/account');
+  }
+
+  rename(displayName: string): Promise<{ user: User }> {
+    return this.request('POST', '/v1/auth/account', { displayName });
+  }
+
+  changePassword(current: string, password: string): Promise<void> {
+    return this.request('POST', '/v1/auth/account/password', { current, password });
+  }
+
+  async sessions(): Promise<SessionRow[]> {
+    return (await this.request<{ sessions: SessionRow[] }>('GET', '/v1/auth/sessions')).sessions;
+  }
+
+  endSession(id: string): Promise<void> {
+    return this.request('POST', `/v1/auth/sessions/${encodeURIComponent(id)}/end`);
+  }
+
+  endOtherSessions(): Promise<void> {
+    return this.request('POST', '/v1/auth/sessions/end-others');
+  }
+
+  mfaSetup(): Promise<{ secret: string; uri: string }> {
+    return this.request('POST', '/v1/auth/mfa/setup');
+  }
+
+  mfaEnable(code: string): Promise<{ recoveryCodes: string[] }> {
+    return this.request('POST', '/v1/auth/mfa/enable', { code });
+  }
+
+  mfaDisable(password: string, code: string): Promise<void> {
+    return this.request('POST', '/v1/auth/mfa/disable', { password, code });
+  }
+
+  async ssoProviders(): Promise<{ id: string; name: string }[]> {
+    return (await this.request<{ providers: { id: string; name: string }[] }>('GET', '/v1/auth/oidc/providers')).providers;
+  }
+
+  ssoStart(provider: string, returnTo?: string): Promise<{ url: string }> {
+    return this.request('POST', `/v1/auth/oidc/${encodeURIComponent(provider)}/start`, returnTo !== undefined ? { returnTo } : {});
+  }
+
+  ssoComplete(provider: string, code: string, state: string): Promise<SessionInfo & { created: boolean; returnTo?: string }> {
+    return this.request('POST', `/v1/auth/oidc/${encodeURIComponent(provider)}/callback`, { code, state });
+  }
+
+  createWorkspace(name: string): Promise<Membership> {
+    return this.request('POST', '/v1/auth/workspaces', { name });
   }
 
   signUp(input: { email: string; password: string; displayName: string; workspaceName: string }): Promise<SessionInfo> {

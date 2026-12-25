@@ -9,7 +9,7 @@ import { ErrorFilter } from './errors';
 
 export async function createApp(
   platform: Platform,
-  config: Pick<ApiConfig, 'AUTH_RATE_LIMIT'>,
+  config: Pick<ApiConfig, 'AUTH_RATE_LIMIT' | 'WEB_URL'>,
   log: (e: unknown) => void,
 ): Promise<NestFastifyApplication> {
   // Nest's own console logger stays off; the API logs through pino.

@@ -1,7 +1,34 @@
 # Progress
 
-Last updated: 2026-12-24. Branch: `build/settings-currency` (on `build/report-blocks`).
+Last updated: 2026-12-25. Branch: `build/identity` (on main).
 Status of every package, with notes: [work-packages.json](work-packages.json).
+
+## Latest session (2026-12-25): identity security (WP-04)
+
+The owner approved and merged PRs #1 to #7 (WP-07, WP-28, WP-33 and WP-34 reviews approved). Order
+agreed for what is left: WP-04 identity; WP-08 rate limits with WP-06 sandboxes; accounting
+revaluation (WP-33); WP-16 with WP-27 signed packages and the marketplace; WP-31 hardening; WP-28
+dashboards (after hardening, since reports already cover most of it); WP-25 mobile offline last.
+
+WP-04, spec [docs/specs/identity-security.md](docs/specs/identity-security.md), ADR 0027: built.
+
+- Identity service: password reset tokens (hashed, one hour, once, every session ends), two-step
+  sign-in with TOTP challenges (five attempts, ten minutes), recovery codes, sealed two-factor
+  secrets (refused without SECRETS_KEYS), name and password changes, sessions with their browser,
+  external sign-in linked by provider subject (verified email on first use), workspace creation.
+- OIDC sign-on (jose): discovery, PKCE, state and nonce stored hashed for ten minutes, ID token
+  verified against the provider's published keys (refetched once on rotation); same-site return paths only.
+- API: /v1/auth sign-in/mfa, password-reset, account, sessions, mfa, oidc, workspaces; mail through
+  SMTP_URL (production refuses to start without it), logged in development.
+- Web: code step at sign-in, Forgot and Reset password (token in the fragment, removed from the
+  address), "Continue with ..." buttons and the return page, first-workspace page, profile sections
+  for account, password, two-factor (QR, key, recovery codes to copy or download) and devices.
+- Tests: identity 24 (RFC 6238 vectors, reset, two-factor, sessions, OIDC refusals of wrong state,
+  provider, audience, issuer, nonce, signature and old state), API 4 account flows, web 4. Browser
+  walkthrough against a local provider: sign-on, first workspace, reset link, password sign-in,
+  two-factor, phone sign-in with a recovery code, phone signed out from the profile. All gates green.
+
+Needs human approval: authentication, password reset, two-factor and sign-on (ADR 0027).
 
 ## Latest session (2026-12-24, night, later): settings, currencies and report colours
 

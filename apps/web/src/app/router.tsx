@@ -1,6 +1,6 @@
 import type { ReactElement } from 'react';
 import { createBrowserRouter, type RouteObject } from 'react-router';
-import { SignIn, SignUp } from '../pages/auth';
+import { ForgotPassword, ResetPassword, SignIn, SignUp, SsoReturn } from '../pages/auth';
 import { AcceptInvitation } from '../pages/invite';
 import { RecordPage } from '../pages/record';
 import { RecordList } from '../pages/records';
@@ -23,6 +23,9 @@ const settings = async (): Promise<{ Component: () => ReactElement }> => ({
 export const routes: RouteObject[] = [
   { path: '/sign-in', element: <SignIn /> },
   { path: '/sign-up', element: <SignUp /> },
+  { path: '/sign-in/sso/:provider', element: <SsoReturn /> },
+  { path: '/forgot-password', element: <ForgotPassword /> },
+  { path: '/reset-password', element: <ResetPassword /> },
   { path: '/invite/:token', element: <AcceptInvitation /> },
   {
     element: <RequireSession />,
