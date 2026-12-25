@@ -285,7 +285,7 @@ describe('web sessions and response headers (ADR 0032)', () => {
 
 describe('platform switches, announcements and exports over the API (ADR 0034)', () => {
   it('closes sign-up while staff have it off, and serves notices to signed-in people', async () => {
-    await platform.staff.tx((c) => platform.switches.set(c, 'signups', false, null, new Date()));
+    await platform.staff.tx((_q, c) => platform.switches.set(c, 'signups', false, null, new Date()));
     const closed = await call('POST', '/v1/auth/sign-up', {
       email: 'late@api.test',
       password: PASS,
@@ -293,7 +293,7 @@ describe('platform switches, announcements and exports over the API (ADR 0034)',
       workspaceName: 'Late',
     });
     expect(closed).toMatchObject({ status: 403, json: { code: 'FEATURE_OFF' } });
-    await platform.staff.tx((c) => platform.switches.set(c, 'signups', true, null, new Date()));
+    await platform.staff.tx((_q, c) => platform.switches.set(c, 'signups', true, null, new Date()));
     const token = await signUp('notices@api.test');
     expect(await call('GET', '/v1/announcements', undefined, token)).toEqual({ status: 200, json: { announcements: [] } });
     expect((await call('GET', '/v1/announcements')).status).toBe(401);

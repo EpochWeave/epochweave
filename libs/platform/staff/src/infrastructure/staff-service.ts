@@ -1,5 +1,7 @@
 import { hash, verify } from '@node-rs/argon2';
-import type { Pool, PoolClient } from 'pg';
+import { sql } from 'kysely';
+import type { PoolClient } from 'pg';
+import type { Query, TableRow, TenantDatabase } from '@ew/platform/tenancy';
 import { checkPassword, newTotpSecret, normalizeEmail, totpUri, verifyTotp } from '@ew/platform/identity';
 import { DomainError, randomToken, sha256, systemClock, uuidv7, type Clock } from '@ew/shared/utils';
 import { checkReason, parseRoles, requireCapability, type StaffRole } from '../domain/roles';
@@ -33,28 +35,14 @@ export interface Sealer {
   open(sealed: string, context: string): string;
 }
 
-interface StaffRow {
-  id: string;
-  email: string;
-  name: string;
-  roles: string[];
-  status: 'invited' | 'active' | 'suspended';
-  password_hash: string | null;
-  totp_sealed: string | null;
-  totp_enabled_at: Date | null;
-  totp_last_step: string;
-  failed_attempts: number;
-  locked_until: Date | null;
-  created_at: Date;
-  last_sign_in_at: Date | null;
-}
+type StaffRow = TableRow<'ew.staff'>;
 
 const toMember = (r: StaffRow): StaffMember => ({
   id: r.id,
   email: r.email,
   name: r.name,
   roles: r.roles as StaffRole[],
-  status: r.status,
+  status: r.status as StaffMember['status'],
   twoFactor: r.totp_enabled_at !== null,
   createdAt: new Date(r.created_at).toISOString(),
   ...(r.last_sign_in_at ? { lastSignInAt: new Date(r.last_sign_in_at).toISOString() } : {}),
@@ -85,11 +73,11 @@ export class StaffService {
   readonly log: StaffLog;
 
   constructor(
-    private readonly owner: Pool,
+    private readonly db: TenantDatabase,
     private readonly secrets: Sealer | undefined,
     private readonly clock: Clock = systemClock,
   ) {
-    this.log = new StaffLog(owner);
+    this.log = new StaffLog(db.ownerDb);
   }
 
   private sealer(): Sealer {
@@ -103,45 +91,47 @@ export class StaffService {
   }
 
   /** Run fn in one transaction on the owner connection. */
-  async tx<T>(fn: (c: PoolClient) => Promise<T>): Promise<T> {
-    const c = await this.owner.connect();
-    try {
-      await c.query('BEGIN');
-      const out = await fn(c);
-      await c.query('COMMIT');
-      return out;
-    } catch (e) {
-      await c.query('ROLLBACK').catch(() => undefined);
-      throw e;
-    } finally {
-      c.release();
-    }
+  tx<T>(fn: (q: Query, client: PoolClient) => Promise<T>): Promise<T> {
+    return this.db.ownerTx(fn);
   }
 
   /** Append to the action log inside a transaction, stamped with the service's clock. */
-  async record(c: PoolClient, entry: LogInput): Promise<void> {
-    await this.log.append(c, entry, this.now());
+  async record(q: Query, entry: LogInput): Promise<void> {
+    await this.log.append(q, entry, this.now());
   }
 
-  private async row(c: PoolClient | Pool, id: string, lock = false): Promise<StaffRow> {
-    const r = (await c.query<StaffRow>(`SELECT * FROM ew.staff WHERE id = $1${lock ? ' FOR UPDATE' : ''}`, [id])).rows[0];
+  private async row(q: Query, id: string, lock = false): Promise<StaffRow> {
+    const query = q.selectFrom('ew.staff').selectAll().where('id', '=', id);
+    const r = await (lock ? query.forUpdate() : query).executeTakeFirst();
     if (!r) throw new DomainError('NOT_FOUND', 'No such staff member');
     return r;
   }
 
-  private async newInvite(c: PoolClient, staffId: string): Promise<string> {
+  private async newInvite(q: Query, staffId: string): Promise<string> {
     const token = randomToken();
     const now = this.now();
     // Older links for the same person stop working.
-    await c.query('UPDATE ew.staff_invites SET used_at = $2 WHERE staff_id = $1 AND used_at IS NULL', [staffId, now.toISOString()]);
-    await c.query('INSERT INTO ew.staff_invites (token_hash, staff_id, created_at, expires_at) VALUES ($1, $2, $3, $4)', [
-      sha256(token),
-      staffId,
-      now.toISOString(),
-      new Date(now.getTime() + STAFF_LIMITS.inviteHours * 3_600_000).toISOString(),
-    ]);
+    await q.updateTable('ew.staff_invites').set({ used_at: now }).where('staff_id', '=', staffId).where('used_at', 'is', null).execute();
+    await q
+      .insertInto('ew.staff_invites')
+      .values({
+        token_hash: sha256(token),
+        staff_id: staffId,
+        created_at: now,
+        expires_at: new Date(now.getTime() + STAFF_LIMITS.inviteHours * 3_600_000),
+      })
+      .execute();
     return token;
   }
+
+  private ownersBesides = (q: Query, staffId: string | null, activeOnly: boolean) => {
+    let query = q
+      .selectFrom('ew.staff')
+      .select('id')
+      .where(sql<boolean>`'owner' = ANY(roles)`);
+    query = activeOnly ? query.where('status', '=', 'active') : query.where('status', '<>', 'suspended');
+    return (staffId === null ? query : query.where('id', '<>', staffId)).limit(1).executeTakeFirst();
+  };
 
   // --- Accounts -------------------------------------------------------------------------------
 
@@ -151,21 +141,18 @@ export class StaffService {
    */
   async createFirstOwner(input: { email: string; name: string }): Promise<{ staff: StaffMember; inviteToken: string }> {
     const email = normalizeEmail(input.email);
-    return this.tx(async (c) => {
-      await c.query('LOCK TABLE ew.staff IN EXCLUSIVE MODE');
-      const owners = (await c.query("SELECT 1 FROM ew.staff WHERE 'owner' = ANY(roles) AND status <> 'suspended'")).rowCount ?? 0;
-      if (owners > 0) throw new DomainError('CONFLICT', 'An owner already exists; owners invite other staff from the console');
+    return this.tx(async (q) => {
+      await sql`LOCK TABLE ew.staff IN EXCLUSIVE MODE`.execute(q);
+      if (await this.ownersBesides(q, null, false))
+        throw new DomainError('CONFLICT', 'An owner already exists; owners invite other staff from the console');
       const id = uuidv7();
-      const r = (
-        await c.query<StaffRow>("INSERT INTO ew.staff (id, email, name, roles) VALUES ($1, $2, $3, ARRAY['owner']) RETURNING *", [
-          id,
-          email,
-          input.name.trim() || email,
-        ])
-      ).rows[0];
-      if (!r) throw new Error('insert returned nothing');
-      const inviteToken = await this.newInvite(c, id);
-      await this.record(c, {
+      const r = await q
+        .insertInto('ew.staff')
+        .values({ id, email, name: input.name.trim() || email, roles: ['owner'] })
+        .returningAll()
+        .executeTakeFirstOrThrow();
+      const inviteToken = await this.newInvite(q, id);
+      await this.record(q, {
         staffId: null,
         action: 'staff.createFirstOwner',
         targetType: 'staff',
@@ -185,27 +172,20 @@ export class StaffService {
     const email = normalizeEmail(input.email);
     const roles = parseRoles(input.roles);
     const reason = checkReason(input.reason);
-    return this.tx(async (c) => {
+    return this.tx(async (q) => {
       const id = uuidv7();
-      let r: StaffRow | undefined;
-      try {
-        r = (
-          await c.query<StaffRow>('INSERT INTO ew.staff (id, email, name, roles, created_by) VALUES ($1, $2, $3, $4, $5) RETURNING *', [
-            id,
-            email,
-            input.name.trim() || email,
-            roles,
-            actor.staff.id,
-          ])
-        ).rows[0];
-      } catch (e) {
-        if ((e as { code?: string }).code === '23505')
-          throw new DomainError('CONFLICT', 'Someone on the staff already has this email', { field: 'email' });
-        throw e;
-      }
-      if (!r) throw new Error('insert returned nothing');
-      const inviteToken = await this.newInvite(c, id);
-      await this.record(c, {
+      const r = await q
+        .insertInto('ew.staff')
+        .values({ id, email, name: input.name.trim() || email, roles, created_by: actor.staff.id })
+        .returningAll()
+        .executeTakeFirstOrThrow()
+        .catch((e: unknown) => {
+          if ((e as { code?: string }).code === '23505')
+            throw new DomainError('CONFLICT', 'Someone on the staff already has this email', { field: 'email' });
+          throw e;
+        });
+      const inviteToken = await this.newInvite(q, id);
+      await this.record(q, {
         staffId: actor.staff.id,
         action: 'staff.invite',
         targetType: 'staff',
@@ -220,17 +200,15 @@ export class StaffService {
 
   async list(actor: StaffActor): Promise<StaffMember[]> {
     requireCapability(actor.staff.roles, 'staff.manage');
-    return (await this.owner.query<StaffRow>('SELECT * FROM ew.staff ORDER BY created_at')).rows.map(toMember);
+    return (await this.db.ownerDb.selectFrom('ew.staff').selectAll().orderBy('created_at').execute()).map(toMember);
   }
 
   /** Owners keep at least one other active owner before they can be demoted or suspended. */
-  private async keepAnOwner(c: PoolClient, target: StaffRow, nextRoles: readonly string[], nextStatus: string): Promise<void> {
+  private async keepAnOwner(q: Query, target: StaffRow, nextRoles: readonly string[], nextStatus: string): Promise<void> {
     const losesOwner =
       target.roles.includes('owner') && target.status === 'active' && (!nextRoles.includes('owner') || nextStatus !== 'active');
-    if (!losesOwner) return;
-    const others =
-      (await c.query("SELECT 1 FROM ew.staff WHERE id <> $1 AND 'owner' = ANY(roles) AND status = 'active'", [target.id])).rowCount ?? 0;
-    if (others === 0) throw new DomainError('CONFLICT', 'The console needs at least one active owner');
+    if (losesOwner && !(await this.ownersBesides(q, target.id, true)))
+      throw new DomainError('CONFLICT', 'The console needs at least one active owner');
   }
 
   async setRoles(actor: StaffActor, staffId: string, rolesInput: readonly string[], reasonInput: string): Promise<StaffMember> {
@@ -238,12 +216,11 @@ export class StaffService {
     const roles = parseRoles(rolesInput);
     const reason = checkReason(reasonInput);
     if (staffId === actor.staff.id) throw new DomainError('FORBIDDEN', 'Ask another owner to change your own roles');
-    return this.tx(async (c) => {
-      const t = await this.row(c, staffId, true);
-      await this.keepAnOwner(c, t, roles, t.status);
-      const r = (await c.query<StaffRow>('UPDATE ew.staff SET roles = $2 WHERE id = $1 RETURNING *', [staffId, roles])).rows[0];
-      if (!r) throw new Error('update returned nothing');
-      await this.record(c, {
+    return this.tx(async (q) => {
+      const t = await this.row(q, staffId, true);
+      await this.keepAnOwner(q, t, roles, t.status);
+      const r = await q.updateTable('ew.staff').set({ roles }).where('id', '=', staffId).returningAll().executeTakeFirstOrThrow();
+      await this.record(q, {
         staffId: actor.staff.id,
         action: 'staff.setRoles',
         targetType: 'staff',
@@ -260,13 +237,17 @@ export class StaffService {
     requireCapability(actor.staff.roles, 'staff.manage');
     const reason = checkReason(reasonInput);
     if (staffId === actor.staff.id) throw new DomainError('FORBIDDEN', 'You cannot suspend yourself');
-    return this.tx(async (c) => {
-      const t = await this.row(c, staffId, true);
-      await this.keepAnOwner(c, t, t.roles, 'suspended');
-      const r = (await c.query<StaffRow>("UPDATE ew.staff SET status = 'suspended' WHERE id = $1 RETURNING *", [staffId])).rows[0];
-      if (!r) throw new Error('update returned nothing');
-      await this.endSessions(c, staffId);
-      await this.record(c, {
+    return this.tx(async (q) => {
+      const t = await this.row(q, staffId, true);
+      await this.keepAnOwner(q, t, t.roles, 'suspended');
+      const r = await q
+        .updateTable('ew.staff')
+        .set({ status: 'suspended' })
+        .where('id', '=', staffId)
+        .returningAll()
+        .executeTakeFirstOrThrow();
+      await this.endSessions(q, staffId);
+      await this.record(q, {
         staffId: actor.staff.id,
         action: 'staff.suspend',
         targetType: 'staff',
@@ -297,49 +278,59 @@ export class StaffService {
     requireCapability(actor.staff.roles, 'staff.manage');
     const reason = checkReason(reasonInput);
     if (staffId === actor.staff.id) throw new DomainError('FORBIDDEN', 'Ask another owner to do this for you');
-    return this.tx(async (c) => {
-      await this.row(c, staffId, true);
-      const r = (
-        await c.query<StaffRow>(
-          `UPDATE ew.staff SET status = 'invited', password_hash = NULL, totp_sealed = NULL, totp_enabled_at = NULL,
-             totp_last_step = 0, failed_attempts = 0, locked_until = NULL WHERE id = $1 RETURNING *`,
-          [staffId],
-        )
-      ).rows[0];
-      if (!r) throw new Error('update returned nothing');
-      await this.endSessions(c, staffId);
-      const inviteToken = await this.newInvite(c, staffId);
-      await this.record(c, { staffId: actor.staff.id, action, targetType: 'staff', targetId: staffId, reason, ip: actor.ip ?? null });
+    return this.tx(async (q) => {
+      await this.row(q, staffId, true);
+      const r = await q
+        .updateTable('ew.staff')
+        .set({
+          status: 'invited',
+          password_hash: null,
+          totp_sealed: null,
+          totp_enabled_at: null,
+          totp_last_step: 0,
+          failed_attempts: 0,
+          locked_until: null,
+        })
+        .where('id', '=', staffId)
+        .returningAll()
+        .executeTakeFirstOrThrow();
+      await this.endSessions(q, staffId);
+      const inviteToken = await this.newInvite(q, staffId);
+      await this.record(q, { staffId: actor.staff.id, action, targetType: 'staff', targetId: staffId, reason, ip: actor.ip ?? null });
       return { staff: toMember(r), inviteToken };
     });
   }
 
   // --- Invites: set a password and enrol two-factor ------------------------------------------
 
-  private async openInvite(c: PoolClient, token: string): Promise<StaffRow> {
-    const inv = (
-      await c.query<{ staff_id: string; expires_at: Date; used_at: Date | null }>(
-        'SELECT staff_id, expires_at, used_at FROM ew.staff_invites WHERE token_hash = $1 FOR UPDATE',
-        [sha256(token)],
-      )
-    ).rows[0];
-    if (!inv || inv.used_at !== null || new Date(inv.expires_at) <= this.now())
-      throw new DomainError('NOT_FOUND', 'This link has expired or was already used; ask an owner for a new one');
-    const s = await this.row(c, inv.staff_id, true);
-    if (s.status !== 'invited') throw new DomainError('NOT_FOUND', 'This link has expired or was already used; ask an owner for a new one');
+  private async openInvite(q: Query, token: string): Promise<StaffRow> {
+    const inv = await q
+      .selectFrom('ew.staff_invites')
+      .select(['staff_id', 'expires_at', 'used_at'])
+      .where('token_hash', '=', sha256(token))
+      .forUpdate()
+      .executeTakeFirst();
+    const gone = (): DomainError => new DomainError('NOT_FOUND', 'This link has expired or was already used; ask an owner for a new one');
+    if (!inv || inv.used_at !== null || new Date(inv.expires_at) <= this.now()) throw gone();
+    const s = await this.row(q, inv.staff_id, true);
+    if (s.status !== 'invited') throw gone();
     return s;
   }
 
   /** The invite's details and an authenticator secret to scan (the same one until it is used). */
   async inviteDetails(token: string): Promise<{ email: string; name: string; secret: string; uri: string }> {
     const box = this.sealer();
-    return this.tx(async (c) => {
-      const s = await this.openInvite(c, token);
+    return this.tx(async (q) => {
+      const s = await this.openInvite(q, token);
       let secret: string;
       if (s.totp_sealed) secret = box.open(s.totp_sealed, `staff/${s.id}/totp`);
       else {
         secret = newTotpSecret();
-        await c.query('UPDATE ew.staff SET totp_sealed = $2 WHERE id = $1', [s.id, box.seal(secret, `staff/${s.id}/totp`)]);
+        await q
+          .updateTable('ew.staff')
+          .set({ totp_sealed: box.seal(secret, `staff/${s.id}/totp`) })
+          .where('id', '=', s.id)
+          .execute();
       }
       return { email: s.email, name: s.name, secret, uri: totpUri(secret, s.email, 'EpochWeave console') };
     });
@@ -352,8 +343,8 @@ export class StaffService {
     meta: { ip?: string; userAgent?: string } = {},
   ): Promise<{ token: string; session: StaffSession }> {
     const box = this.sealer();
-    const prepared = await this.tx(async (c) => {
-      const s = await this.openInvite(c, token);
+    const prepared = await this.tx(async (q) => {
+      const s = await this.openInvite(q, token);
       checkPassword(input.password, s.email);
       if (!s.totp_sealed) throw new DomainError('CONFLICT', 'Open the link again to get your authenticator key');
       const step = verifyTotp(box.open(s.totp_sealed, `staff/${s.id}/totp`), input.code, this.now());
@@ -362,15 +353,22 @@ export class StaffService {
       return { id: s.id, step };
     });
     const passwordHash = await hash(input.password, ARGON);
-    return this.tx(async (c) => {
-      const s = await this.openInvite(c, token);
-      await c.query('UPDATE ew.staff_invites SET used_at = $2 WHERE token_hash = $1', [sha256(token), this.now().toISOString()]);
-      await c.query(
-        `UPDATE ew.staff SET status = 'active', password_hash = $2, totp_enabled_at = $3, totp_last_step = $4, failed_attempts = 0, locked_until = NULL
-         WHERE id = $1`,
-        [s.id, passwordHash, this.now().toISOString(), prepared.step],
-      );
-      await this.record(c, {
+    return this.tx(async (q) => {
+      const s = await this.openInvite(q, token);
+      await q.updateTable('ew.staff_invites').set({ used_at: this.now() }).where('token_hash', '=', sha256(token)).execute();
+      await q
+        .updateTable('ew.staff')
+        .set({
+          status: 'active',
+          password_hash: passwordHash,
+          totp_enabled_at: this.now(),
+          totp_last_step: prepared.step,
+          failed_attempts: 0,
+          locked_until: null,
+        })
+        .where('id', '=', s.id)
+        .execute();
+      await this.record(q, {
         staffId: s.id,
         action: 'staff.acceptInvite',
         targetType: 'staff',
@@ -378,19 +376,27 @@ export class StaffService {
         reason: 'Set a password and two-factor',
         ip: meta.ip ?? null,
       });
-      return this.startSession(c, s.id, meta);
+      return this.startSession(q, s.id, meta);
     });
   }
 
   // --- Sign-in ---------------------------------------------------------------------------------
 
   private async fail(staffId: string): Promise<void> {
-    await this.owner.query(
-      `UPDATE ew.staff SET failed_attempts = failed_attempts + 1,
-         locked_until = CASE WHEN failed_attempts + 1 >= $2 THEN $3::timestamptz ELSE locked_until END
-       WHERE id = $1`,
-      [staffId, STAFF_LIMITS.attempts, new Date(this.now().getTime() + STAFF_LIMITS.lockMinutes * 60_000).toISOString()],
-    );
+    const lockedUntil = new Date(this.now().getTime() + STAFF_LIMITS.lockMinutes * 60_000);
+    await this.db.ownerDb
+      .updateTable('ew.staff')
+      .set((eb) => ({
+        failed_attempts: eb('failed_attempts', '+', 1),
+        locked_until: eb
+          .case()
+          .when(eb('failed_attempts', '+', 1), '>=', STAFF_LIMITS.attempts)
+          .then(lockedUntil)
+          .else(eb.ref('locked_until'))
+          .end(),
+      }))
+      .where('id', '=', staffId)
+      .execute();
   }
 
   private locked(s: StaffRow): boolean {
@@ -405,7 +411,7 @@ export class StaffService {
     } catch {
       throw SIGN_IN_FAILED();
     }
-    const s = (await this.owner.query<StaffRow>('SELECT * FROM ew.staff WHERE email = $1', [email])).rows[0];
+    const s = await this.db.ownerDb.selectFrom('ew.staff').selectAll().where('email', '=', email).executeTakeFirst();
     // Hash anyway, so a missing account takes as long as a wrong password.
     let ok = false;
     if (s?.password_hash) ok = await verify(s.password_hash, password);
@@ -417,11 +423,14 @@ export class StaffService {
       throw SIGN_IN_FAILED();
     }
     const challenge = randomToken();
-    await this.owner.query('INSERT INTO ew.staff_challenges (token_hash, staff_id, expires_at) VALUES ($1, $2, $3)', [
-      sha256(challenge),
-      s.id,
-      new Date(this.now().getTime() + STAFF_LIMITS.challengeMinutes * 60_000).toISOString(),
-    ]);
+    await this.db.ownerDb
+      .insertInto('ew.staff_challenges')
+      .values({
+        token_hash: sha256(challenge),
+        staff_id: s.id,
+        expires_at: new Date(this.now().getTime() + STAFF_LIMITS.challengeMinutes * 60_000),
+      })
+      .execute();
     return { challenge };
   }
 
@@ -432,28 +441,34 @@ export class StaffService {
     meta: { ip?: string; userAgent?: string } = {},
   ): Promise<{ token: string; session: StaffSession }> {
     const box = this.sealer();
-    const outcome = await this.tx(async (c) => {
-      const ch = (
-        await c.query<{ staff_id: string; expires_at: Date; attempts: number; used_at: Date | null }>(
-          'SELECT staff_id, expires_at, attempts, used_at FROM ew.staff_challenges WHERE token_hash = $1 FOR UPDATE',
-          [sha256(challenge)],
-        )
-      ).rows[0];
+    const challengeHash = sha256(challenge);
+    const outcome = await this.tx(async (q) => {
+      const ch = await q
+        .selectFrom('ew.staff_challenges')
+        .select(['staff_id', 'expires_at', 'attempts', 'used_at'])
+        .where('token_hash', '=', challengeHash)
+        .forUpdate()
+        .executeTakeFirst();
       if (!ch || ch.used_at !== null || new Date(ch.expires_at) <= this.now() || ch.attempts >= STAFF_LIMITS.attempts)
         throw new DomainError('UNAUTHENTICATED', 'Sign in again');
-      const s = await this.row(c, ch.staff_id, true);
+      const s = await this.row(q, ch.staff_id, true);
       if (s.status !== 'active' || !s.totp_sealed || this.locked(s)) throw new DomainError('UNAUTHENTICATED', 'Sign in again');
       const step = verifyTotp(box.open(s.totp_sealed, `staff/${s.id}/totp`), code, this.now());
       if (step === undefined || step <= Number(s.totp_last_step)) {
-        await c.query('UPDATE ew.staff_challenges SET attempts = attempts + 1 WHERE token_hash = $1', [sha256(challenge)]);
+        await q
+          .updateTable('ew.staff_challenges')
+          .set((eb) => ({ attempts: eb('attempts', '+', 1) }))
+          .where('token_hash', '=', challengeHash)
+          .execute();
         return { ok: false as const, staffId: s.id };
       }
-      await c.query('UPDATE ew.staff_challenges SET used_at = $2 WHERE token_hash = $1', [sha256(challenge), this.now().toISOString()]);
-      await c.query(
-        'UPDATE ew.staff SET totp_last_step = $2, failed_attempts = 0, locked_until = NULL, last_sign_in_at = $3 WHERE id = $1',
-        [s.id, step, this.now().toISOString()],
-      );
-      await this.record(c, {
+      await q.updateTable('ew.staff_challenges').set({ used_at: this.now() }).where('token_hash', '=', challengeHash).execute();
+      await q
+        .updateTable('ew.staff')
+        .set({ totp_last_step: step, failed_attempts: 0, locked_until: null, last_sign_in_at: this.now() })
+        .where('id', '=', s.id)
+        .execute();
+      await this.record(q, {
         staffId: s.id,
         action: 'staff.signIn',
         targetType: 'staff',
@@ -461,7 +476,7 @@ export class StaffService {
         reason: 'Signed in',
         ip: meta.ip ?? null,
       });
-      return { ok: true as const, session: await this.startSession(c, s.id, meta) };
+      return { ok: true as const, session: await this.startSession(q, s.id, meta) };
     });
     if (!outcome.ok) {
       await this.fail(outcome.staffId);
@@ -471,7 +486,7 @@ export class StaffService {
   }
 
   private async startSession(
-    c: PoolClient,
+    q: Query,
     staffId: string,
     meta: { ip?: string; userAgent?: string },
   ): Promise<{ token: string; session: StaffSession }> {
@@ -479,12 +494,20 @@ export class StaffService {
     const now = this.now();
     const id = uuidv7();
     const expires = new Date(now.getTime() + STAFF_LIMITS.absoluteHours * 3_600_000);
-    await c.query(
-      `INSERT INTO ew.staff_sessions (id, token_hash, staff_id, created_at, last_seen_at, expires_at, ip, user_agent)
-       VALUES ($1, $2, $3, $4, $4, $5, $6, $7)`,
-      [id, sha256(token), staffId, now.toISOString(), expires.toISOString(), meta.ip ?? null, meta.userAgent?.slice(0, 300) ?? null],
-    );
-    const s = await this.row(c, staffId);
+    await q
+      .insertInto('ew.staff_sessions')
+      .values({
+        id,
+        token_hash: sha256(token),
+        staff_id: staffId,
+        created_at: now,
+        last_seen_at: now,
+        expires_at: expires,
+        ip: meta.ip ?? null,
+        user_agent: meta.userAgent?.slice(0, 300) ?? null,
+      })
+      .execute();
+    const s = await this.row(q, staffId);
     return { token, session: { staff: toMember(s), sessionId: id, expiresAt: expires.toISOString() } };
   }
 
@@ -492,33 +515,37 @@ export class StaffService {
   async authenticate(token: string): Promise<StaffSession> {
     if (!token.startsWith(STAFF_TOKEN_PREFIX)) throw new DomainError('UNAUTHENTICATED', 'Sign in to the console');
     const now = this.now();
-    const r = (
-      await this.owner.query<StaffRow & { session_id: string; last_seen_at: Date; expires_at: Date; ended_at: Date | null }>(
-        `SELECT s.*, x.id AS session_id, x.last_seen_at, x.expires_at, x.ended_at
-         FROM ew.staff_sessions x JOIN ew.staff s ON s.id = x.staff_id WHERE x.token_hash = $1`,
-        [sha256(token)],
-      )
-    ).rows[0];
+    const r = await this.db.ownerDb
+      .selectFrom('ew.staff_sessions as x')
+      .innerJoin('ew.staff as s', 's.id', 'x.staff_id')
+      .selectAll('s')
+      .select(['x.id as session_id', 'x.last_seen_at', 'x.expires_at', 'x.ended_at'])
+      .where('x.token_hash', '=', sha256(token))
+      .executeTakeFirst();
     const idleUntil = r ? new Date(new Date(r.last_seen_at).getTime() + STAFF_LIMITS.idleMinutes * 60_000) : now;
     if (!r || r.ended_at !== null || new Date(r.expires_at) <= now || idleUntil <= now || r.status !== 'active')
       throw new DomainError('UNAUTHENTICATED', 'Your console session ended; sign in again');
     if (now.getTime() - new Date(r.last_seen_at).getTime() > 30_000)
-      await this.owner.query('UPDATE ew.staff_sessions SET last_seen_at = $2 WHERE id = $1', [r.session_id, now.toISOString()]);
+      await this.db.ownerDb.updateTable('ew.staff_sessions').set({ last_seen_at: now }).where('id', '=', r.session_id).execute();
     return { staff: toMember(r), sessionId: r.session_id, expiresAt: new Date(r.expires_at).toISOString() };
   }
 
   async signOut(token: string): Promise<void> {
-    await this.owner.query('UPDATE ew.staff_sessions SET ended_at = $2 WHERE token_hash = $1 AND ended_at IS NULL', [
-      sha256(token),
-      this.now().toISOString(),
-    ]);
+    await this.db.ownerDb
+      .updateTable('ew.staff_sessions')
+      .set({ ended_at: this.now() })
+      .where('token_hash', '=', sha256(token))
+      .where('ended_at', 'is', null)
+      .execute();
   }
 
-  private async endSessions(c: PoolClient, staffId: string): Promise<void> {
-    await c.query('UPDATE ew.staff_sessions SET ended_at = $2 WHERE staff_id = $1 AND ended_at IS NULL', [
-      staffId,
-      this.now().toISOString(),
-    ]);
+  private async endSessions(q: Query, staffId: string): Promise<void> {
+    await q
+      .updateTable('ew.staff_sessions')
+      .set({ ended_at: this.now() })
+      .where('staff_id', '=', staffId)
+      .where('ended_at', 'is', null)
+      .execute();
   }
 
   /**
@@ -527,12 +554,12 @@ export class StaffService {
    */
   async confirmCode(staffId: string, code: string): Promise<void> {
     const box = this.sealer();
-    const ok = await this.tx(async (c) => {
-      const s = await this.row(c, staffId, true);
+    const ok = await this.tx(async (q) => {
+      const s = await this.row(q, staffId, true);
       if (!s.totp_sealed || s.status !== 'active') return false;
       const step = verifyTotp(box.open(s.totp_sealed, `staff/${s.id}/totp`), code, this.now());
       if (step === undefined || step <= Number(s.totp_last_step)) return false;
-      await c.query('UPDATE ew.staff SET totp_last_step = $2 WHERE id = $1', [s.id, step]);
+      await q.updateTable('ew.staff').set({ totp_last_step: step }).where('id', '=', s.id).execute();
       return true;
     });
     if (!ok) throw new DomainError('VALIDATION_FAILED', 'Enter a new code from your authenticator app to confirm', { field: 'code' });

@@ -212,8 +212,8 @@ export async function createPlatform(params: PlatformParams): Promise<Platform> 
   });
   const store = new PgMetadataStore(db);
   const settings = new WorkspaceSettingsStore(db);
-  const staff = new StaffService(db.owner, params.secrets, clock);
-  const grants = new SupportGrants(db.owner, staff, clock);
+  const staff = new StaffService(db, params.secrets, clock);
+  const grants = new SupportGrants(db, staff, clock);
   const switches = new PlatformSwitches(db);
   const announcements = new Announcements(db);
   const mailer = params.mailer ?? logMailer(() => undefined);
@@ -769,10 +769,10 @@ export async function createPlatform(params: PlatformParams): Promise<Platform> 
     }),
     ...supportCommands({
       support: {
-        list: (tenantId) => db.withTenant(tenantId, (c) => grants.list(c)),
-        decide: (tenantId, id, userId, approve) => db.withTenant(tenantId, (c) => grants.decide(c, id, userId, approve)),
-        end: (tenantId, id) => db.withTenant(tenantId, (c) => grants.end(c, id)),
-        activity: (tenantId) => db.withTenant(tenantId, (c) => grants.workspaceLog(c)),
+        list: (tenantId) => db.tx(tenantId, (q) => grants.list(q)),
+        decide: (tenantId, id, userId, approve) => db.tx(tenantId, (q) => grants.decide(q, id, userId, approve)),
+        end: (tenantId, id) => db.tx(tenantId, (q) => grants.end(q, id)),
+        activity: (tenantId) => db.tx(tenantId, (q) => grants.workspaceLog(q)),
         isOwner: async (tenantId, userId) => (await identity.roleIn(tenantId, userId).catch(() => null)) === OWNER_ROLE,
       },
     }),

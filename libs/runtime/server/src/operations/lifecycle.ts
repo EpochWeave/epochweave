@@ -130,8 +130,8 @@ export class WorkspaceLifecycle {
       const sandboxes = (
         await this.deps.db.owner.query<{ tenant_id: string }>('SELECT tenant_id FROM ew.sandboxes WHERE source_id = $1', [t.id])
       ).rows;
-      await this.deps.staff.tx((c) =>
-        this.deps.staff.record(c, {
+      await this.deps.staff.tx((q) =>
+        this.deps.staff.record(q, {
           staffId: null,
           action: 'workspace.delete',
           targetType: 'workspace',

@@ -4,8 +4,8 @@
  */
 export { ident, tenantSchema } from './domain/identifiers';
 export { TenantDatabase } from './infrastructure/database';
-export { kyselyOn } from './infrastructure/sql';
-export type { Database, Query } from './infrastructure/sql';
+export { jsonb, kyselyForPool, kyselyOn } from './infrastructure/sql';
+export type { Database, Query, TableRow } from './infrastructure/sql';
 export { PLATFORM_MIGRATIONS } from './infrastructure/platform-migrations';
 export type { Migration } from './infrastructure/platform-migrations';
 export { createTestDatabase } from './infrastructure/test-database';

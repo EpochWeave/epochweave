@@ -1,4 +1,5 @@
-import type { Pool, PoolClient } from 'pg';
+import { sql } from 'kysely';
+import type { Query, TableRow, TenantDatabase } from '@ew/platform/tenancy';
 import { DomainError, isUuid, systemClock, uuidv7, type Clock } from '@ew/shared/utils';
 import { checkReason, requireCapability } from '../domain/roles';
 import type { StaffActor, StaffService } from './staff-service';
@@ -31,24 +32,13 @@ export interface WorkspaceLogEntry {
   readonly reason: string;
 }
 
-interface Row {
-  id: string;
-  tenant_id: string;
-  staff_id: string;
-  staff_name: string;
-  reason: string;
-  hours: number;
-  status: GrantStatus;
-  requested_at: Date;
-  decided_at: Date | null;
-  expires_at: Date | null;
-}
+type Row = TableRow<'ew.support_grants'>;
 
 /** The status as of now: approved grants and open requests lapse without a write. */
 function effective(r: Row, now: Date): GrantStatus {
   if (r.status === 'approved' && r.expires_at && new Date(r.expires_at) <= now) return 'expired';
   if (r.status === 'requested' && new Date(r.requested_at).getTime() + REQUEST_DAYS * 86_400_000 <= now.getTime()) return 'expired';
-  return r.status;
+  return r.status as GrantStatus;
 }
 
 const toGrant = (r: Row, now: Date): SupportGrant => ({
@@ -70,7 +60,7 @@ const toGrant = (r: Row, now: Date): SupportGrant => ({
  */
 export class SupportGrants {
   constructor(
-    private readonly owner: Pool,
+    private readonly db: TenantDatabase,
     private readonly staff: StaffService,
     private readonly clock: Clock = systemClock,
   ) {}
@@ -84,25 +74,34 @@ export class SupportGrants {
       throw new DomainError('VALIDATION_FAILED', 'Ask for 1, 24 or 72 hours', { field: 'hours' });
     if (!isUuid(tenantId)) throw new DomainError('NOT_FOUND', 'No such workspace');
     const now = this.clock.now();
-    return this.staff.tx(async (c) => {
-      const ws = (await c.query('SELECT 1 FROM ew.tenants WHERE id = $1', [tenantId])).rowCount ?? 0;
-      if (ws === 0) throw new DomainError('NOT_FOUND', 'No such workspace');
+    return this.staff.tx(async (q) => {
+      const ws = await q.selectFrom('ew.tenants').select('id').where('id', '=', tenantId).executeTakeFirst();
+      if (!ws) throw new DomainError('NOT_FOUND', 'No such workspace');
       const open = (
-        await c.query<Row>(
-          "SELECT * FROM ew.support_grants WHERE tenant_id = $1 AND staff_id = $2 AND status IN ('requested', 'approved')",
-          [tenantId, actor.staff.id],
-        )
-      ).rows.filter((r) => ['requested', 'approved'].includes(effective(r, now)));
+        await q
+          .selectFrom('ew.support_grants')
+          .selectAll()
+          .where('tenant_id', '=', tenantId)
+          .where('staff_id', '=', actor.staff.id)
+          .where('status', 'in', ['requested', 'approved'])
+          .execute()
+      ).filter((r) => ['requested', 'approved'].includes(effective(r, now)));
       if (open.length > 0) throw new DomainError('CONFLICT', 'You already have an open request or access for this workspace');
-      const r = (
-        await c.query<Row>(
-          `INSERT INTO ew.support_grants (id, tenant_id, staff_id, staff_name, reason, hours, status, requested_at)
-           VALUES ($1, $2, $3, $4, $5, $6, 'requested', $7) RETURNING *`,
-          [uuidv7(), tenantId, actor.staff.id, actor.staff.name, reason, input.hours, now.toISOString()],
-        )
-      ).rows[0];
-      if (!r) throw new Error('insert returned nothing');
-      await this.staff.record(c, {
+      const r = await q
+        .insertInto('ew.support_grants')
+        .values({
+          id: uuidv7(),
+          tenant_id: tenantId,
+          staff_id: actor.staff.id,
+          staff_name: actor.staff.name,
+          reason,
+          hours: input.hours,
+          status: 'requested',
+          requested_at: now,
+        })
+        .returningAll()
+        .executeTakeFirstOrThrow();
+      await this.staff.record(q, {
         staffId: actor.staff.id,
         action: 'support.request',
         targetType: 'workspace',
@@ -120,31 +119,40 @@ export class SupportGrants {
   async forWorkspace(actor: StaffActor, tenantId: string): Promise<SupportGrant[]> {
     requireCapability(actor.staff.roles, 'clients.read');
     const now = this.clock.now();
-    return (
-      await this.owner.query<Row>('SELECT * FROM ew.support_grants WHERE tenant_id = $1 ORDER BY requested_at DESC LIMIT 100', [tenantId])
-    ).rows.map((r) => toGrant(r, now));
+    const rows = await this.db.ownerDb
+      .selectFrom('ew.support_grants')
+      .selectAll()
+      .where('tenant_id', '=', tenantId)
+      .orderBy('requested_at', 'desc')
+      .limit(100)
+      .execute();
+    return rows.map((r) => toGrant(r, now));
   }
 
   /** The acting staff member's own requests and grants. */
   async mine(actor: StaffActor): Promise<SupportGrant[]> {
     const now = this.clock.now();
-    return (
-      await this.owner.query<Row>('SELECT * FROM ew.support_grants WHERE staff_id = $1 ORDER BY requested_at DESC LIMIT 200', [
-        actor.staff.id,
-      ])
-    ).rows.map((r) => toGrant(r, now));
+    const rows = await this.db.ownerDb
+      .selectFrom('ew.support_grants')
+      .selectAll()
+      .where('staff_id', '=', actor.staff.id)
+      .orderBy('requested_at', 'desc')
+      .limit(200)
+      .execute();
+    return rows.map((r) => toGrant(r, now));
   }
 
   /** The staff member's approved, unexpired grant on the workspace, or FORBIDDEN. */
   async requireActive(actor: StaffActor, tenantId: string): Promise<SupportGrant> {
     requireCapability(actor.staff.roles, 'support.access');
     const now = this.clock.now();
-    const rows = (
-      await this.owner.query<Row>("SELECT * FROM ew.support_grants WHERE tenant_id = $1 AND staff_id = $2 AND status = 'approved'", [
-        tenantId,
-        actor.staff.id,
-      ])
-    ).rows;
+    const rows = await this.db.ownerDb
+      .selectFrom('ew.support_grants')
+      .selectAll()
+      .where('tenant_id', '=', tenantId)
+      .where('staff_id', '=', actor.staff.id)
+      .where('status', '=', 'approved')
+      .execute();
     const live = rows.find((r) => effective(r, now) === 'approved');
     if (!live) throw new DomainError('FORBIDDEN', 'The workspace’s owners have not given you access, or it has ended');
     return toGrant(live, now);
@@ -157,8 +165,8 @@ export class SupportGrants {
   async read<T>(actor: StaffActor, tenantId: string, what: string, fn: () => Promise<T>): Promise<T> {
     const grant = await this.requireActive(actor, tenantId);
     const out = await fn();
-    await this.staff.tx((c) =>
-      this.staff.record(c, {
+    await this.staff.tx((q) =>
+      this.staff.record(q, {
         staffId: actor.staff.id,
         action: 'support.read',
         targetType: 'workspace',
@@ -174,56 +182,61 @@ export class SupportGrants {
 
   // --- Customer side (inside the workspace's own transaction, as the runtime role) -------------
 
-  async list(c: PoolClient): Promise<SupportGrant[]> {
+  async list(q: Query): Promise<SupportGrant[]> {
     const now = this.clock.now();
-    return (await c.query<Row>('SELECT * FROM ew.support_grants ORDER BY requested_at DESC LIMIT 100')).rows.map((r) => toGrant(r, now));
+    const rows = await q.selectFrom('ew.support_grants').selectAll().orderBy('requested_at', 'desc').limit(100).execute();
+    return rows.map((r) => toGrant(r, now));
   }
 
-  async decide(c: PoolClient, grantId: string, userId: string, approve: boolean): Promise<SupportGrant> {
+  private async lockOne(q: Query, grantId: string, missing: string): Promise<Row> {
+    if (!isUuid(grantId)) throw new DomainError('NOT_FOUND', missing);
+    const r = await q.selectFrom('ew.support_grants').selectAll().where('id', '=', grantId).forUpdate().executeTakeFirst();
+    if (!r) throw new DomainError('NOT_FOUND', missing);
+    return r;
+  }
+
+  async decide(q: Query, grantId: string, userId: string, approve: boolean): Promise<SupportGrant> {
     const now = this.clock.now();
-    if (!isUuid(grantId)) throw new DomainError('NOT_FOUND', 'No such request');
-    const r = (await c.query<Row>('SELECT * FROM ew.support_grants WHERE id = $1 FOR UPDATE', [grantId])).rows[0];
-    if (!r) throw new DomainError('NOT_FOUND', 'No such request');
+    const r = await this.lockOne(q, grantId, 'No such request');
     if (effective(r, now) !== 'requested') throw new DomainError('CONFLICT', 'This request was already answered or has lapsed');
-    const updated = (
-      await c.query<Row>(
-        'UPDATE ew.support_grants SET status = $2, decided_by = $3, decided_at = $4, expires_at = $5 WHERE id = $1 RETURNING *',
-        [
-          grantId,
-          approve ? 'approved' : 'declined',
-          userId,
-          now.toISOString(),
-          approve ? new Date(now.getTime() + r.hours * 3_600_000).toISOString() : null,
-        ],
-      )
-    ).rows[0];
-    if (!updated) throw new Error('update returned nothing');
+    const updated = await q
+      .updateTable('ew.support_grants')
+      .set({
+        status: approve ? 'approved' : 'declined',
+        decided_by: userId,
+        decided_at: now,
+        expires_at: approve ? new Date(now.getTime() + r.hours * 3_600_000) : null,
+      })
+      .where('id', '=', grantId)
+      .returningAll()
+      .executeTakeFirstOrThrow();
     return toGrant(updated, now);
   }
 
-  async end(c: PoolClient, grantId: string): Promise<SupportGrant> {
+  async end(q: Query, grantId: string): Promise<SupportGrant> {
     const now = this.clock.now();
-    if (!isUuid(grantId)) throw new DomainError('NOT_FOUND', 'No such access');
-    const r = (await c.query<Row>('SELECT * FROM ew.support_grants WHERE id = $1 FOR UPDATE', [grantId])).rows[0];
-    if (!r) throw new DomainError('NOT_FOUND', 'No such access');
+    const r = await this.lockOne(q, grantId, 'No such access');
     if (effective(r, now) !== 'approved') throw new DomainError('CONFLICT', 'This access is not open');
-    const updated = (
-      await c.query<Row>("UPDATE ew.support_grants SET status = 'ended', ended_at = $2 WHERE id = $1 RETURNING *", [
-        grantId,
-        now.toISOString(),
-      ])
-    ).rows[0];
-    if (!updated) throw new Error('update returned nothing');
+    const updated = await q
+      .updateTable('ew.support_grants')
+      .set({ status: 'ended', ended_at: now })
+      .where('id', '=', grantId)
+      .returningAll()
+      .executeTakeFirstOrThrow();
     return toGrant(updated, now);
   }
 
-  /** What staff did in this workspace. */
-  async workspaceLog(c: PoolClient, limit = 200): Promise<WorkspaceLogEntry[]> {
+  /** What staff did in this workspace (a security-definer function reads the staff log for it). */
+  async workspaceLog(q: Query, limit = 200): Promise<WorkspaceLogEntry[]> {
     const rows = (
-      await c.query<{ at: Date; staff_name: string | null; action: string; target_type: string; target_id: string; reason: string }>(
-        'SELECT * FROM ew.staff_log_for_workspace($1)',
-        [limit],
-      )
+      await sql<{
+        at: Date;
+        staff_name: string | null;
+        action: string;
+        target_type: string;
+        target_id: string;
+        reason: string;
+      }>`SELECT * FROM ew.staff_log_for_workspace(${limit})`.execute(q)
     ).rows;
     return rows.map((r) => ({
       at: new Date(r.at).toISOString(),

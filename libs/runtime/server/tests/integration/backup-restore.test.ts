@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { Client, Pool } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { StaffLog } from '@ew/platform/staff';
-import { createTestDatabase, type TestDatabase } from '@ew/platform/tenancy';
+import { createTestDatabase, kyselyForPool, type TestDatabase } from '@ew/platform/tenancy';
 import { ALL_MIGRATIONS } from '../../src';
 
 const tools = fileURLToPath(new URL('../../../../../tools/ops/', import.meta.url));
@@ -53,14 +53,11 @@ beforeAll(async () => {
      VALUES ($1, $2, now(), '{"type":"user","id":"u1"}', 'crm.deal', $3, 'create', '{"name":"Mill"}')`,
     [randomUUID(), tenantId, randomUUID()],
   );
-  const log = new StaffLog(source.db.owner);
-  const c = await source.db.owner.connect();
-  try {
+  const log = new StaffLog(source.db.ownerDb);
+  await source.db.ownerTx(async (q) => {
     for (const action of ['client.note', 'client.suspend', 'client.restore'])
-      await log.append(c, { staffId: null, action, targetType: 'workspace', targetId: tenantId, tenantId, reason: 'Drill' }, new Date());
-  } finally {
-    c.release();
-  }
+      await log.append(q, { staffId: null, action, targetType: 'workspace', targetId: tenantId, tenantId, reason: 'Drill' }, new Date());
+  });
   await admin(`CREATE DATABASE ${targetName}`);
   await admin(`GRANT CONNECT ON DATABASE ${targetName} TO ew_app`);
   target = new Pool({ connectionString: urlOf(targetName), max: 2 });
@@ -86,7 +83,7 @@ describe('backup and restore', () => {
       1,
     );
 
-    expect(await new StaffLog(target).verify()).toEqual({ ok: true, entries: 3 });
+    expect(await new StaffLog(kyselyForPool(target)).verify()).toEqual({ ok: true, entries: 3 });
     await expect(target.query("UPDATE ew.audit_log SET action = 'delete'")).rejects.toThrow(/append-only/);
     await expect(target.query("UPDATE ew.staff_log SET reason = 'edited'")).rejects.toThrow();
     const unprotected = await target.query(

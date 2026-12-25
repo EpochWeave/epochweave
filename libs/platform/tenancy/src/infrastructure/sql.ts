@@ -1,4 +1,4 @@
-import { Kysely, PostgresDialect, type PostgresPool, type PostgresPoolClient } from 'kysely';
+import { Kysely, PostgresDialect, type PostgresPool, type PostgresPoolClient, type Selectable } from 'kysely';
 import pg, { type Pool, type PoolClient } from 'pg';
 import type { DB } from './db-types';
 
@@ -8,6 +8,16 @@ pg.types.setTypeParser(pg.types.builtins.DATE, (v: string) => v);
 /** The platform's fixed tables, typed from the migrations (`pnpm db:types`). */
 export type Database = DB;
 export type Query = Kysely<DB>;
+/** A row of a fixed table as read: `TableRow<'ew.staff'>`. */
+export type TableRow<T extends keyof DB> = Selectable<DB[T]>;
+
+/**
+ * A value for a `jsonb` column. Sent as JSON text, so arrays are stored as JSON arrays rather than
+ * being turned into Postgres array literals by the driver.
+ */
+export function jsonb(value: unknown): string {
+  return JSON.stringify(value);
+}
 
 export function kyselyForPool(pool: Pool): Query {
   return new Kysely<DB>({ dialect: new PostgresDialect({ pool }) });

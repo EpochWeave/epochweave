@@ -264,7 +264,7 @@ export class OperatorConsole {
     await this.summary(tenantId);
     const id = uuidv7();
     const at = this.now().toISOString();
-    await this.deps.staff.tx(async (c) => {
+    await this.deps.staff.tx(async (q, c) => {
       await c.query('INSERT INTO ew.workspace_notes (id, tenant_id, staff_id, body, created_at) VALUES ($1, $2, $3, $4, $5)', [
         id,
         tenantId,
@@ -272,7 +272,7 @@ export class OperatorConsole {
         body,
         at,
       ]);
-      await this.deps.staff.record(c, {
+      await this.deps.staff.record(q, {
         staffId: actor.staff.id,
         action: 'client.note',
         targetType: 'workspace',
@@ -293,14 +293,14 @@ export class OperatorConsole {
     const reason = checkReason(reasonInput);
     await this.summary(tenantId);
     await this.deps.staff.confirmCode(actor.staff.id, code);
-    await this.deps.staff.tx(async (c) => {
+    await this.deps.staff.tx(async (q, c) => {
       const r = await c.query('UPDATE ew.tenants SET suspended_at = $2, suspended_reason = $3 WHERE id = $1 AND suspended_at IS NULL', [
         tenantId,
         this.now().toISOString(),
         reason,
       ]);
       if ((r.rowCount ?? 0) === 0) throw new DomainError('CONFLICT', 'This workspace is suspended already');
-      await this.deps.staff.record(c, {
+      await this.deps.staff.record(q, {
         staffId: actor.staff.id,
         action: 'client.suspend',
         targetType: 'workspace',
@@ -318,13 +318,13 @@ export class OperatorConsole {
     requireCapability(actor.staff.roles, 'clients.suspend');
     const reason = checkReason(reasonInput);
     await this.summary(tenantId);
-    await this.deps.staff.tx(async (c) => {
+    await this.deps.staff.tx(async (q, c) => {
       const r = await c.query(
         'UPDATE ew.tenants SET suspended_at = NULL, suspended_reason = NULL WHERE id = $1 AND suspended_at IS NOT NULL',
         [tenantId],
       );
       if ((r.rowCount ?? 0) === 0) throw new DomainError('CONFLICT', 'This workspace is not suspended');
-      await this.deps.staff.record(c, {
+      await this.deps.staff.record(q, {
         staffId: actor.staff.id,
         action: 'client.restore',
         targetType: 'workspace',
@@ -470,11 +470,11 @@ export class OperatorConsole {
     requireCapability(actor.staff.roles, 'modules.review');
     const reason = checkReason(reasonInput);
     if (action === 'pull') await this.deps.staff.confirmCode(actor.staff.id, code ?? '');
-    await this.deps.staff.tx(async (c) => {
+    await this.deps.staff.tx(async (q, c) => {
       if (action === 'approve') await this.deps.registry.approve(c, actor.staff.id, key, version);
       else if (action === 'reject') await this.deps.registry.reject(c, actor.staff.id, key, version, reason);
       else await this.deps.registry.pull(c, actor.staff.id, key, version, reason);
-      await this.deps.staff.record(c, {
+      await this.deps.staff.record(q, {
         staffId: actor.staff.id,
         action: `module.${action}`,
         targetType: 'module',
@@ -501,9 +501,9 @@ export class OperatorConsole {
   async feature(actor: StaffActor, key: string, featured: boolean, reasonInput: string): Promise<void> {
     requireCapability(actor.staff.roles, 'publishers.manage');
     const reason = checkReason(reasonInput);
-    await this.deps.staff.tx(async (c) => {
+    await this.deps.staff.tx(async (q, c) => {
       await this.deps.registry.setFeatured(c, key, featured);
-      await this.deps.staff.record(c, {
+      await this.deps.staff.record(q, {
         staffId: actor.staff.id,
         action: featured ? 'module.feature' : 'module.unfeature',
         targetType: 'module',
@@ -546,9 +546,9 @@ export class OperatorConsole {
     requireCapability(actor.staff.roles, 'publishers.manage');
     const reason = checkReason(reasonInput);
     if (code !== undefined) await this.deps.staff.confirmCode(actor.staff.id, code);
-    const out = await this.deps.staff.tx(async (c) => {
+    const out = await this.deps.staff.tx(async (q, c) => {
       const r = await fn(c);
-      await this.deps.staff.record(c, {
+      await this.deps.staff.record(q, {
         staffId: actor.staff.id,
         action,
         targetType: 'publisher',
@@ -565,9 +565,9 @@ export class OperatorConsole {
   async invitePublisher(actor: StaffActor, input: { name: string; ownerEmail: string; reason: string }): Promise<PublisherInfo> {
     requireCapability(actor.staff.roles, 'publishers.manage');
     const reason = checkReason(input.reason);
-    return this.deps.staff.tx(async (c) => {
+    return this.deps.staff.tx(async (q, c) => {
       const p = await this.deps.registry.createPublisher(c, actor.staff.id, input);
-      await this.deps.staff.record(c, {
+      await this.deps.staff.record(q, {
         staffId: actor.staff.id,
         action: 'publisher.invite',
         targetType: 'publisher',

@@ -144,9 +144,9 @@ export class ConsoleAccounts {
     apply: (c: PoolClient) => Promise<void>,
   ): Promise<AccountDetail> {
     await this.row(userId);
-    await this.deps.staff.tx(async (c) => {
+    await this.deps.staff.tx(async (q, c) => {
       await apply(c);
-      await this.deps.staff.record(c, {
+      await this.deps.staff.record(q, {
         staffId: actor.staff.id,
         action,
         targetType: 'account',
@@ -247,7 +247,7 @@ export class ConsoleAccounts {
     const reason = checkReason(input.reason);
     if (!isUuid(tenantId) || !isUuid(input.userId)) throw new DomainError('NOT_FOUND', 'No such workspace or member');
     await this.deps.staff.confirmCode(actor.staff.id, code);
-    const owners = await this.deps.staff.tx(async (c) => {
+    const owners = await this.deps.staff.tx(async (q, c) => {
       await c.query("SELECT set_config('app.tenant_id', $1, true)", [tenantId]);
       const rows = (
         await c.query<{ user_id: string; role: Role; email: string; display_name: string }>(
@@ -268,7 +268,7 @@ export class ConsoleAccounts {
         await c.query('UPDATE ew.memberships SET role = $3 WHERE tenant_id = $1 AND user_id = $2', [tenantId, ch.userId, ch.to]);
         await this.deps.hooks.membershipChanged?.(c, { tenantId, userId: ch.userId, from: ch.from, to: ch.to });
       }
-      await this.deps.staff.record(c, {
+      await this.deps.staff.record(q, {
         staffId: actor.staff.id,
         action: 'client.transferOwnership',
         targetType: 'workspace',
