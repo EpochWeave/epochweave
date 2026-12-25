@@ -226,7 +226,11 @@ describe('approvals', () => {
 
   it('reach the approvers with what they are about and who asked, by notification and email', async () => {
     mailer.sent.length = 0;
-    const r = await run<{ id: string }>('records.create', { object: 'custom.request', values: { title: 'Chairs', amount: kes('5000') } }, requester);
+    const r = await run<{ id: string }>(
+      'records.create',
+      { object: 'custom.request', values: { title: 'Chairs', amount: kes('5000') } },
+      requester,
+    );
     requestId = r.id;
     await settle();
 
@@ -252,7 +256,12 @@ describe('approvals', () => {
 
     const notices = await run<Notices>('notifications.list', {}, approver);
     expect(notices.unread).toBe(1);
-    expect(notices.items[0]).toMatchObject({ kind: 'approvalAssigned', title: 'Approve a purchase: Chairs', body: 'Asked by Chebet Requester in Approve big requests', read: false });
+    expect(notices.items[0]).toMatchObject({
+      kind: 'approvalAssigned',
+      title: 'Approve a purchase: Chairs',
+      body: 'Asked by Chebet Requester in Approve big requests',
+      read: false,
+    });
     // The requester asked, so they are not told it was assigned.
     expect((await run<Notices>('notifications.list', {}, requester)).unread).toBe(0);
     expect(mailer.sent.map((m) => m.to)).toEqual(['approver@start.test']);
@@ -320,11 +329,15 @@ describe('dashboards', () => {
       object: 'custom.request',
       values: { title: 'Pens', amount: kes('300'), date: '2026-12-02' },
     });
-    const pinned = await run<{ id: string }>('dashboards.pin', {
-      report: 'report:custom.spend',
-      block: 'kpi',
-      to: { name: 'My week' },
-    }, approver);
+    const pinned = await run<{ id: string }>(
+      'dashboards.pin',
+      {
+        report: 'report:custom.spend',
+        block: 'kpi',
+        to: { name: 'My week' },
+      },
+      approver,
+    );
     expect(pinned.id).toMatch(/^mine:/);
     await run('dashboards.pin', { report: 'report:custom.spend', block: 'trend', to: { id: pinned.id } }, approver);
     // Pinning the same block again replaces it.
@@ -347,27 +360,40 @@ describe('dashboards', () => {
 
     // Edit mode reorders and removes; blocks it invents are dropped, and sources are kept.
     const kpi = d.props.elements.find((b) => b.source?.block === 'kpi');
-    const saved = await run<{ version: number }>('dashboards.save', {
-      id: pinned.id,
-      version: d.version,
-      props: { ...d.props, name: 'This week', elements: [{ ...kpi, width: 6, source: undefined }, { id: 'made-up', kind: 'kpi', dataset: 'x' }] },
-    }, approver);
+    const saved = await run<{ version: number }>(
+      'dashboards.save',
+      {
+        id: pinned.id,
+        version: d.version,
+        props: {
+          ...d.props,
+          name: 'This week',
+          elements: [
+            { ...kpi, width: 6, source: undefined },
+            { id: 'made-up', kind: 'kpi', dataset: 'x' },
+          ],
+        },
+      },
+      approver,
+    );
     const after = await run<Dashboard>('dashboards.get', { id: pinned.id }, approver);
     expect(after.version).toBe(saved.version);
     expect(after.props.name).toBe('This week');
     expect(after.props.elements).toHaveLength(1);
     expect(after.props.elements[0]).toMatchObject({ width: 6, source: { report: 'report:custom.spend', block: 'kpi' } });
     // A stale version is refused.
-    expect(await code(run('dashboards.save', { id: pinned.id, version: d.version, props: after.props }, approver))).toBe('VERSION_CONFLICT');
+    expect(await code(run('dashboards.save', { id: pinned.id, version: d.version, props: after.props }, approver))).toBe(
+      'VERSION_CONFLICT',
+    );
 
     await run('dashboards.remove', { id: pinned.id }, approver);
     expect(await run<unknown[]>('dashboards.list', {}, approver)).toEqual([]);
   });
 
   it('shared ones belong to the workspace and need manageViews', async () => {
-    expect(await code(run('dashboards.pin', { report: 'report:custom.spend', block: 'kpi', to: { name: 'Team', shared: true } }, requester))).toBe(
-      'FORBIDDEN',
-    );
+    expect(
+      await code(run('dashboards.pin', { report: 'report:custom.spend', block: 'kpi', to: { name: 'Team', shared: true } }, requester)),
+    ).toBe('FORBIDDEN');
     const shared = await run<{ id: string }>('dashboards.pin', {
       report: 'report:custom.spend',
       block: 'kpi',
@@ -376,7 +402,9 @@ describe('dashboards', () => {
     expect(shared.id).toBe('report:dashboard.team');
     const reports = await run<{ id: string; kind?: string }[]>('reports.list', {}, approver);
     expect(reports.find((r) => r.id === shared.id)?.kind).toBe('dashboard');
-    expect((await run<{ id: string; shared: boolean }[]>('dashboards.list', {}, approver)).find((x) => x.id === shared.id)?.shared).toBe(true);
+    expect((await run<{ id: string; shared: boolean }[]>('dashboards.list', {}, approver)).find((x) => x.id === shared.id)?.shared).toBe(
+      true,
+    );
 
     expect(await code(run('dashboards.remove', { id: shared.id }, requester))).toBe('FORBIDDEN');
     await run('dashboards.remove', { id: shared.id });
