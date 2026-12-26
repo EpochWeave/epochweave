@@ -5,6 +5,7 @@ import {
   Blocks,
   Bot,
   Building2,
+  Cable,
   FlaskConical,
   Globe,
   KeyRound,
@@ -21,6 +22,7 @@ import { Link, NavLink, useNavigate, useParams } from 'react-router';
 import { useRead, useWorkspace } from '../../app/workspace';
 import { AiSettingsPage } from './ai';
 import { Connections } from './connections';
+import { Connectors } from './connectors';
 import { Currencies } from './currencies';
 import { BrandingSettings, GeneralSettings, RegionalSettings } from './general';
 import { ModuleDetail, Modules, useListing } from './modules';
@@ -79,6 +81,7 @@ export function Settings(): ReactElement {
             title: 'Connections',
             pages: [
               { key: 'connections', label: 'Services', icon: Plug, page: <Connections /> },
+              { key: 'connectors', label: 'Connectors', icon: Cable, page: <Connectors /> },
               { key: 'ai', label: 'AI', icon: Bot, page: <AiSettingsPage /> },
             ],
           },

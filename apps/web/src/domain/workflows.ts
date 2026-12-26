@@ -2,7 +2,17 @@ import type { WorkflowProps, WorkflowStep, WorkflowTrigger, WorkflowValue } from
 import type { WorkspaceMeta } from './metadata';
 
 /** Steps the editor builds with a form; any other step is edited as JSON. */
-export const FORM_STEPS = ['recordCreate', 'recordUpdate', 'recordTransition', 'approval', 'delay', 'sendEmail', 'httpRequest'] as const;
+export const FORM_STEPS = [
+  'recordCreate',
+  'recordUpdate',
+  'recordTransition',
+  'approval',
+  'delay',
+  'sendEmail',
+  'connectorAction',
+  'aiAgent',
+  'httpRequest',
+] as const;
 export type FormStep = (typeof FORM_STEPS)[number];
 
 export const STEP_LABEL: Readonly<Record<WorkflowStep['type'], string>> = {
@@ -24,7 +34,8 @@ export const STEP_LABEL: Readonly<Record<WorkflowStep['type'], string>> = {
   code: 'Run code',
   extension: 'Run a module step',
   publishEvent: 'Publish a module event',
-  aiAgent: 'Ask an AI agent',
+  aiAgent: 'Write text with AI',
+  connectorAction: 'Use a connection',
 };
 
 export const TRIGGER_LABEL: Readonly<Record<WorkflowTrigger['type'], string>> = {
@@ -33,6 +44,7 @@ export const TRIGGER_LABEL: Readonly<Record<WorkflowTrigger['type'], string>> = 
   schedule: 'On a schedule',
   webhook: 'When another system calls it',
   moduleEvent: 'When a module reports an event',
+  connector: 'When something happens in a connected service',
 };
 
 const RECORD_EVENT_LABEL: Readonly<Record<'created' | 'updated' | 'deleted' | 'restored' | 'transitioned', string>> = {
@@ -85,6 +97,8 @@ export function triggerText(meta: WorkspaceMeta, t: WorkflowTrigger): string {
       const e = meta.events().find((x) => `${x.type}@${String(x.version)}` === t.event);
       return `When ${e?.description?.replace(/\.$/, '').toLowerCase() ?? t.event}`;
     }
+    case 'connector':
+      return t.connection === '' ? 'When something happens in a connected service' : `When ${t.trigger} happens in ${t.connection}`;
   }
 }
 
@@ -107,6 +121,10 @@ export function stepText(meta: WorkspaceMeta, s: WorkflowStep): string {
       return `Send an email: ${valueText(st['subject'] as WorkflowValue)}`;
     case 'httpRequest':
       return `Call ${String(st['connection'])}: ${String(st['method'])} ${valueText(st['path'] as WorkflowValue)}`;
+    case 'connectorAction':
+      return st['connection'] === '' ? 'Use a connection' : `${String(st['connection'])}: ${String(st['action'])}`;
+    case 'aiAgent':
+      return `Write text with AI: ${valueText(st['instructions'] as WorkflowValue).slice(0, 60)}`;
     default:
       return STEP_LABEL[s.type];
   }
@@ -165,6 +183,10 @@ export function newStep(meta: WorkspaceMeta, steps: readonly WorkflowStep[], typ
       return { id, type, connection: '', to: '', subject: '', text: '' };
     case 'httpRequest':
       return { id, type, connection: '', method: 'POST', path: '/' };
+    case 'connectorAction':
+      return { id, type, connection: '', action: '', input: {} };
+    case 'aiAgent':
+      return { id, type, instructions: 'Summarise this for the team in a few lines', maxWords: 120 };
   }
 }
 
@@ -184,6 +206,8 @@ export function newTrigger(meta: WorkspaceMeta, type: WorkflowTrigger['type']): 
       const e = meta.events()[0];
       return { type, event: e ? `${e.type}@${String(e.version)}` : '' };
     }
+    case 'connector':
+      return { type, connection: '', trigger: '', fields: {} };
   }
 }
 
@@ -227,6 +251,8 @@ export function variablesAt(meta: WorkspaceMeta, w: WorkflowProps, index: number
   if (t.type === 'schedule') out.push({ path: 'scheduledAt', label: 'When the run was due', group: 'Trigger' });
   if (t.type === 'webhook')
     for (const k of Object.keys(t.fields)) out.push({ path: `payload.${k}`, label: k, group: 'Trigger: the request' });
+  if (t.type === 'connector')
+    for (const k of Object.keys(t.fields)) out.push({ path: `payload.${k}`, label: k, group: 'Trigger: what happened' });
   if (t.type === 'moduleEvent') {
     const e = meta.events().find((x) => `${x.type}@${String(x.version)}` === t.event);
     for (const k of Object.keys(e?.payload ?? {})) out.push({ path: `event.${k}`, label: k, group: 'Trigger: the event' });
@@ -249,8 +275,12 @@ export function variablesAt(meta: WorkspaceMeta, w: WorkflowProps, index: number
           out.push({ path: `${s.id}.${f.key}`, label: f.label, group });
         break;
       case 'httpRequest':
+      case 'connectorAction':
         for (const k of ['status', 'ok', ...Object.keys((st['outputs'] as Record<string, string> | undefined) ?? {})])
           out.push({ path: `${s.id}.${k}`, label: k, group });
+        break;
+      case 'aiAgent':
+        out.push({ path: `${s.id}.text`, label: 'The text', group });
         break;
       case 'sendEmail':
         out.push({ path: `${s.id}.messageId`, label: 'messageId', group });

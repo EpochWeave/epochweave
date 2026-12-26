@@ -260,6 +260,7 @@ function Editor({ workflowId }: { workflowId: string }): ReactElement {
                       }}
                     />
                     {existing?.props.trigger.type === 'webhook' ? <Webhook workflow={existing} /> : null}
+                    {existing?.props.trigger.type === 'connector' ? <ConnectorHook workflow={existing} /> : null}
                     {existing?.definedBy === 'tenant' && editable ? (
                       <Button variant="ghost" className="self-start text-refused" onClick={remove}>
                         Remove this workflow
@@ -434,6 +435,46 @@ function VersionsPanel({ workflow, onRestore }: { workflow: string; onRestore: (
           },
         ]}
       />
+    </div>
+  );
+}
+
+/** A connector trigger the service sends to: its secret address, shown on request (polled triggers need none). */
+function ConnectorHook({ workflow }: { workflow: WorkflowInfo }): ReactElement {
+  const [path, setPath] = useState<string>();
+  const reveal = useWrite<{ workflow: string }, { path: string }>('workflows.connectorHook');
+  return (
+    <div className="flex flex-col gap-3 rounded-md border border-rule p-3">
+      <p className="text-sm text-ink-muted">
+        If this trigger is sent by the service, give it this address. Anyone with the address can send to it, so keep it in the
+        service&apos;s settings only.
+      </p>
+      {path !== undefined ? (
+        <FormField label="Address">
+          {(p) => <Input {...p} readOnly value={`${location.origin}${path}`} className="font-mono text-xs" />}
+        </FormField>
+      ) : null}
+      {reveal.error ? <ErrorNote error={reveal.error} /> : null}
+      {path === undefined ? (
+        <Button
+          variant="outline"
+          size="sm"
+          className="self-start"
+          disabled={reveal.isPending}
+          onClick={() => {
+            reveal.mutate(
+              { workflow: workflow.id },
+              {
+                onSuccess: (r) => {
+                  setPath(r.path);
+                },
+              },
+            );
+          }}
+        >
+          Show the address
+        </Button>
+      ) : null}
     </div>
   );
 }

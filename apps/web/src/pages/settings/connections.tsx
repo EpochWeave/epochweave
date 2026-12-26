@@ -1,8 +1,13 @@
 import { Button, Checkbox, FormField, Input, OptionSelect, SimpleDialog, StatusBadge, useToast } from '@ew/ui/components';
-import { useState, type ReactElement } from 'react';
+import { Globe, Mail } from 'lucide-react';
+import { useEffect, useState, type ReactElement } from 'react';
+import { useSearchParams } from 'react-router';
 import { ErrorNote, Section } from '../../app/ui';
 import { useRead, useWrite } from '../../app/workspace';
+import { connectorLook, signInState, type AvailableConnector, type ConnectionView } from '../../domain/connectors';
 import { asText } from '../../domain/values';
+import { ConnectorCatalog, ConnectorDialog } from './connect';
+import { ModuleTile } from './module-art';
 
 type Auth =
   | { scheme: 'none' }
@@ -19,110 +24,231 @@ interface Connection {
   readonly version: number;
 }
 
-/** Connections to web APIs and mail servers. Secrets can be replaced but are never shown again. */
+/**
+ * Connections to services: connectors (with their sign-in and permissions), web APIs and mail
+ * servers. Secrets can be replaced but are never shown again.
+ */
 export function Connections(): ReactElement {
-  const list = useRead<Connection[]>('connections.list');
+  const list = useRead<ConnectionView[]>('connections.list');
+  const catalog = useRead<AvailableConnector[]>('connectors.catalog');
   const test = useWrite<{ key: string }, { ok: boolean; detail: string }>('connections.test');
   const remove = useWrite<{ key: string }>('connections.remove');
+  const signIn = useWrite<{ key: string }, { url: string }>('connections.startSignIn');
   const toast = useToast();
-  const [editing, setEditing] = useState<Connection | 'http' | 'smtp'>();
-  const describe = (c: Connection): string =>
-    c.kind === 'http'
-      ? asText(c.config['baseUrl'])
-      : `${asText(c.config['host'])}:${asText(c.config['port'])} as ${asText(c.config['from'])}`;
+  const [params, setParams] = useSearchParams();
+  const [picking, setPicking] = useState(false);
+  const [editing, setEditing] = useState<
+    { kind: 'http' | 'smtp'; existing?: Connection } | { kind: 'connector'; connector: AvailableConnector; existing?: ConnectionView }
+  >();
+  const [removing, setRemoving] = useState<ConnectionView>();
+  const connected = params.get('connected');
+  useEffect(() => {
+    if (connected === null) return;
+    toast({ tone: 'settled', message: 'Signed in. The connection is ready.' });
+    params.delete('connected');
+    setParams(params, { replace: true });
+  }, [connected, params, setParams, toast]);
+  const connectorOf = (c: ConnectionView): AvailableConnector | undefined => {
+    const cfg = c.config as { connector?: string; source?: string };
+    return catalog.data?.find((x) => x.definition.key === cfg.connector && x.source === cfg.source);
+  };
+  const describe = (c: ConnectionView): string => {
+    if (c.kind === 'http') return asText(c.config['baseUrl']);
+    if (c.kind === 'smtp') return `${asText(c.config['host'])}:${asText(c.config['port'])} as ${asText(c.config['from'])}`;
+    const def = connectorOf(c)?.definition;
+    const cfg = c.config as { environment?: string; permissions?: string[] };
+    const env = def?.environments?.find((e) => e.key === cfg.environment)?.name;
+    const perms = (cfg.permissions ?? []).map((k) => def?.permissions.find((p) => p.key === k)?.label ?? k);
+    return [env, perms.length > 0 ? `May: ${perms.join(', ').toLowerCase()}` : undefined].filter(Boolean).join('. ');
+  };
   return (
     <Section
       title="Connections"
       actions={
-        <div className="flex gap-1">
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => {
-              setEditing('http');
-            }}
-          >
-            Add web API
-          </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => {
-              setEditing('smtp');
-            }}
-          >
-            Add mail server
-          </Button>
-        </div>
+        <Button
+          size="sm"
+          onClick={() => {
+            setPicking(true);
+          }}
+        >
+          Add connection
+        </Button>
       }
     >
       <p className="max-w-prose text-ink-muted">
-        Workflows and modules reach other services through these. Requests to private network addresses are refused.
+        Workflows, modules and the assistant reach other services through these. Requests to private network addresses are refused.
       </p>
       {list.error ? <ErrorNote error={list.error} /> : null}
       {remove.error ? <ErrorNote error={remove.error} /> : null}
+      {signIn.error ? <ErrorNote error={signIn.error} /> : null}
       <ul>
-        {(list.data ?? []).map((c) => (
-          <li key={c.key} className="flex flex-wrap items-center justify-between gap-3 border-b border-rule py-3">
-            <div className="min-w-0">
-              <p className="font-medium">
-                {c.name} <StatusBadge>{c.kind === 'http' ? 'Web API' : 'Mail server'}</StatusBadge>
-              </p>
-              <p className="truncate text-sm text-ink-muted">{describe(c)}</p>
-              {c.secretsSet.length > 0 ? <p className="text-sm text-ink-muted">Secrets set: {c.secretsSet.join(', ')}</p> : null}
-            </div>
-            <div className="flex gap-1">
+        {(list.data ?? []).map((c) => {
+          const connector = c.kind === 'connector' ? connectorOf(c) : undefined;
+          const state = signInState(connector?.definition, c);
+          return (
+            <li key={c.key} className="flex flex-wrap items-center justify-between gap-3 border-b border-rule py-3">
+              <div className="flex min-w-0 items-center gap-3">
+                {connector ? (
+                  <ModuleTile m={connectorLook(connector.definition)} size="sm" />
+                ) : (
+                  <span aria-hidden className="grid size-8 shrink-0 place-items-center rounded-lg bg-muted text-ink-muted">
+                    {c.kind === 'smtp' ? <Mail className="size-4" /> : <Globe className="size-4" />}
+                  </span>
+                )}
+                <div className="min-w-0">
+                  <p className="flex flex-wrap items-center gap-2 font-medium">
+                    {c.name}
+                    <StatusBadge>
+                      {connector
+                        ? connector.definition.name
+                        : c.kind === 'http'
+                          ? 'Web API'
+                          : c.kind === 'smtp'
+                            ? 'Mail server'
+                            : 'Connector'}
+                    </StatusBadge>
+                    {state === 'signedIn' ? <StatusBadge tone="settled">Signed in</StatusBadge> : null}
+                    {state === 'needed' ? <StatusBadge tone="attention">Needs sign-in</StatusBadge> : null}
+                  </p>
+                  <p className="truncate text-sm text-ink-muted">{describe(c)}</p>
+                </div>
+              </div>
+              <div className="flex gap-1">
+                {state === 'needed' ? (
+                  <Button
+                    size="sm"
+                    disabled={signIn.isPending}
+                    onClick={() => {
+                      signIn.mutate(
+                        { key: c.key },
+                        {
+                          onSuccess: (r) => {
+                            window.location.assign(r.url);
+                          },
+                        },
+                      );
+                    }}
+                  >
+                    Sign in
+                  </Button>
+                ) : null}
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={test.isPending}
+                  onClick={() => {
+                    test.mutate(
+                      { key: c.key },
+                      {
+                        onSuccess: (r) => {
+                          toast({
+                            tone: r.ok ? 'settled' : 'refused',
+                            message: `${c.name}: ${r.ok ? 'works' : 'does not work'} (${r.detail})`,
+                          });
+                        },
+                      },
+                    );
+                  }}
+                >
+                  Test
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={c.kind === 'connector' && !connector}
+                  onClick={() => {
+                    if (c.kind === 'connector') {
+                      if (connector) setEditing({ kind: 'connector', connector, existing: c });
+                    } else setEditing({ kind: c.kind, existing: c as Connection });
+                  }}
+                >
+                  Edit
+                </Button>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => {
+                    setRemoving(c);
+                  }}
+                >
+                  Remove
+                </Button>
+              </div>
+            </li>
+          );
+        })}
+        {list.data?.length === 0 ? (
+          <li className="py-3 text-ink-muted">No connections yet. Add one to use a service in workflows.</li>
+        ) : null}
+      </ul>
+      {picking ? (
+        <ConnectorCatalog
+          onClose={() => {
+            setPicking(false);
+          }}
+          onPick={(choice) => {
+            setPicking(false);
+            setEditing(choice.kind === 'connector' ? { kind: 'connector', connector: choice.connector } : { kind: choice.kind });
+          }}
+        />
+      ) : null}
+      {editing?.kind === 'connector' ? (
+        <ConnectorDialog
+          connector={editing.connector}
+          {...(editing.existing ? { existing: editing.existing } : {})}
+          onClose={() => {
+            setEditing(undefined);
+          }}
+        />
+      ) : editing !== undefined ? (
+        <ConnectionEditor
+          kind={editing.kind}
+          existing={editing.existing}
+          onClose={() => {
+            setEditing(undefined);
+          }}
+        />
+      ) : null}
+      {removing ? (
+        <SimpleDialog
+          open
+          onOpenChange={(o) => {
+            if (!o) setRemoving(undefined);
+          }}
+          title={`Remove ${removing.name}?`}
+          actions={
+            <>
               <Button
                 variant="outline"
-                size="sm"
-                disabled={test.isPending}
                 onClick={() => {
-                  test.mutate(
-                    { key: c.key },
+                  setRemoving(undefined);
+                }}
+              >
+                Keep it
+              </Button>
+              <Button
+                variant="destructive"
+                disabled={remove.isPending}
+                onClick={() => {
+                  remove.mutate(
+                    { key: removing.key },
                     {
-                      onSuccess: (r) => {
-                        toast({
-                          tone: r.ok ? 'settled' : 'refused',
-                          message: `${c.name}: ${r.ok ? 'reachable' : 'not reachable'} (${r.detail})`,
-                        });
+                      onSuccess: () => {
+                        setRemoving(undefined);
                       },
                     },
                   );
                 }}
               >
-                Test
+                Remove connection
               </Button>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => {
-                  setEditing(c);
-                }}
-              >
-                Edit
-              </Button>
-              <Button
-                size="sm"
-                variant="ghost"
-                onClick={() => {
-                  remove.mutate({ key: c.key });
-                }}
-              >
-                Remove
-              </Button>
-            </div>
-          </li>
-        ))}
-        {list.data?.length === 0 ? <li className="py-3 text-ink-muted">No connections yet.</li> : null}
-      </ul>
-      {editing !== undefined ? (
-        <ConnectionEditor
-          kind={typeof editing === 'string' ? editing : editing.kind}
-          existing={typeof editing === 'string' ? undefined : editing}
-          onClose={() => {
-            setEditing(undefined);
-          }}
-        />
+            </>
+          }
+        >
+          <p className="text-sm text-ink-muted">
+            Its secrets and sign-in are deleted. Workflows that use it fail until it is set up again.
+          </p>
+        </SimpleDialog>
       ) : null}
     </Section>
   );

@@ -247,6 +247,11 @@ export class FakeApi {
   announcements: { id: string; title: string; body: string; tone: 'info' | 'attention'; startsAt: string; endsAt: string | null }[] = [];
   /** Set when an owner asked to delete the workspace (ADR 0034). */
   deletion: { requestedAt: string; dueAt: string; requestedBy: string } | null = null;
+  /** Connectors on offer (connectors.catalog) and the workspace's connections (connections.list). */
+  connectorCatalog: Record<string, unknown>[] = [];
+  connections: Record<string, unknown>[] = [];
+  /** What connectors.import reads from any description. */
+  imported: Record<string, unknown> = { definition: {}, operations: [], warnings: [] };
 
   private handle(name: string, i: Record<string, unknown>): unknown {
     const now = '2026-12-23T10:00:00.000Z';
@@ -634,8 +639,27 @@ export class FakeApi {
       case 'metadata.history':
       case 'workflows.runs':
       case 'roles.list':
-      case 'connections.list':
         return [];
+      case 'connections.list':
+        return this.connections;
+      case 'connections.actions':
+        return [];
+      case 'connections.define':
+        return { ...(i['connection'] as Record<string, unknown>), secretsSet: [], version: 1 };
+      case 'connections.startSignIn':
+        return { url: 'https://service.test/authorize?state=x' };
+      case 'connectors.catalog':
+        return this.connectorCatalog;
+      case 'connectors.check':
+        return { issues: [] };
+      case 'connectors.import': {
+        const select = i['select'] as string[] | undefined;
+        if (!select) return this.imported;
+        const d = this.imported['definition'] as { actions?: { key: string }[] };
+        return { ...this.imported, definition: { ...d, actions: (d.actions ?? []).filter((a) => select.includes(a.key)) } };
+      }
+      case 'connectors.save':
+        return { source: 'workspace', definition: i['definition'], version: 1, platformApp: false };
       case 'metadata.apply': {
         // Module operations change the installed list, as the pipeline would.
         const ops = (i['changeSet'] as { ops?: { op: string; module?: string; version?: string }[] } | undefined)?.ops ?? [];

@@ -3,6 +3,7 @@ import { FormField, Input, OptionSelect, Textarea } from '@ew/ui/components';
 import { useState, type ReactElement } from 'react';
 import { useRead, useWorkspace } from '../../app/workspace';
 import { flowStates } from '../../domain/metadata';
+import { outputTypes, type Abilities } from '../../domain/connectors';
 import { durationText, FORM_STEPS, newTrigger, TRIGGER_LABEL, type FormStep, type Variable } from '../../domain/workflows';
 import { FieldValues, ValueInput } from './fields';
 
@@ -16,7 +17,9 @@ const str = (v: unknown, fallback = ''): string => (typeof v === 'string' ? v : 
 
 /** How the workflow starts. */
 export function TriggerForm({ trigger, onChange }: { trigger: WorkflowTrigger; onChange: (t: WorkflowTrigger) => void }): ReactElement {
-  const { meta } = useWorkspace();
+  const { meta, can } = useWorkspace();
+  const abilities = useRead<Abilities[]>('connections.actions', {}, { enabled: can('useConnections') });
+  const withTriggers = (abilities.data ?? []).filter((a) => a.triggers.length > 0);
   const objects = meta.objects().map((o) => ({ value: o.props.key, label: o.props.labelPlural }));
   const events = meta
     .events()
@@ -29,7 +32,7 @@ export function TriggerForm({ trigger, onChange }: { trigger: WorkflowTrigger; o
             {...p}
             value={trigger.type}
             options={Object.entries(TRIGGER_LABEL)
-              .filter(([k]) => k !== 'moduleEvent' || events.length > 0)
+              .filter(([k]) => (k !== 'moduleEvent' || events.length > 0) && (k !== 'connector' || withTriggers.length > 0))
               .map(([value, label]) => ({ value, label }))}
             onValueChange={(v) => {
               onChange(newTrigger(meta, v as WorkflowTrigger['type']));
@@ -178,6 +181,7 @@ export function TriggerForm({ trigger, onChange }: { trigger: WorkflowTrigger; o
           </FormField>
         </>
       ) : null}
+      {trigger.type === 'connector' ? <ConnectorTriggerFields trigger={trigger} abilities={withTriggers} onChange={onChange} /> : null}
       {trigger.type === 'moduleEvent' ? (
         <>
           <FormField label="Event">
@@ -203,6 +207,95 @@ export function TriggerForm({ trigger, onChange }: { trigger: WorkflowTrigger; o
         </>
       ) : null}
     </div>
+  );
+}
+
+/** A connector trigger: which connection, which of its triggers, its settings; the payload fields come from the trigger. */
+function ConnectorTriggerFields({
+  trigger,
+  abilities,
+  onChange,
+}: {
+  trigger: Extract<WorkflowTrigger, { type: 'connector' }>;
+  abilities: readonly Abilities[];
+  onChange: (t: WorkflowTrigger) => void;
+}): ReactElement {
+  const conn = abilities.find((a) => a.connection === trigger.connection);
+  const t = conn?.triggers.find((x) => x.key === trigger.trigger);
+  return (
+    <>
+      <FormField label="Connection">
+        {(p) => (
+          <OptionSelect
+            {...p}
+            value={trigger.connection}
+            options={abilities.map((a) => ({ value: a.connection, label: `${a.name} (${a.connector.name})` }))}
+            onValueChange={(v) => {
+              onChange({ type: 'connector', connection: v, trigger: '', fields: {} });
+            }}
+          />
+        )}
+      </FormField>
+      {conn ? (
+        <FormField
+          label="When"
+          hint={
+            t?.kind === 'webhook'
+              ? 'The service sends these to the workflow’s own address (shown after you save)'
+              : t?.kind === 'poll'
+                ? 'Checked every few minutes'
+                : undefined
+          }
+        >
+          {(p) => (
+            <OptionSelect
+              {...p}
+              value={trigger.trigger}
+              options={conn.triggers.map((x) => ({ value: x.key, label: x.name }))}
+              onValueChange={(v) => {
+                const chosen = conn.triggers.find((x) => x.key === v);
+                onChange({ type: 'connector', connection: trigger.connection, trigger: v, fields: outputTypes(chosen?.output ?? []) });
+              }}
+            />
+          )}
+        </FormField>
+      ) : null}
+      {(t?.input ?? []).map((param) => (
+        <FormField key={param.key} label={param.label} hint={param.description} required={param.required === true}>
+          {(p) => (
+            <Input
+              {...p}
+              value={String(trigger.input?.[param.key] ?? '')}
+              onChange={(e) => {
+                const rest = Object.fromEntries(Object.entries(trigger.input ?? {}).filter(([k]) => k !== param.key));
+                onChange({ ...trigger, input: e.target.value === '' ? rest : { ...rest, [param.key]: e.target.value } });
+              }}
+            />
+          )}
+        </FormField>
+      ))}
+      {t ? (
+        <>
+          <p className="text-xs text-ink-muted">
+            Later steps can use{' '}
+            {Object.keys(trigger.fields).length > 0
+              ? Object.keys(trigger.fields)
+                  .map((k) => `payload.${k}`)
+                  .join(', ')
+              : 'nothing typed from this trigger yet'}
+            .
+          </p>
+          <ConditionInput
+            value={trigger.condition}
+            hint="A formula over payload, such as payload.amount > 1000"
+            onChange={(condition) => {
+              const { condition: _c, ...rest } = trigger;
+              onChange(condition === undefined ? rest : { ...rest, condition });
+            }}
+          />
+        </>
+      ) : null}
+    </>
   );
 }
 
@@ -237,7 +330,7 @@ interface Role {
 }
 interface Connection {
   readonly key: string;
-  readonly kind: 'http' | 'smtp';
+  readonly kind: 'http' | 'smtp' | 'connector';
   readonly name: string;
 }
 
@@ -267,8 +360,9 @@ function FormStepFields({
   onChange: (s: WorkflowStep) => void;
   variables: readonly Variable[];
 }): ReactElement {
-  const { meta } = useWorkspace();
+  const { meta, can } = useWorkspace();
   const roles = useRead<Role[]>('roles.list', {}, { enabled: type === 'approval' });
+  const abilities = useRead<Abilities[]>('connections.actions', {}, { enabled: type === 'connectorAction' && can('useConnections') });
   const connections = useRead<Connection[]>('connections.list', {}, { enabled: type === 'sendEmail' || type === 'httpRequest' });
   const set = (patch: Record<string, unknown>): void => {
     onChange({ ...st, ...patch });
@@ -456,6 +550,56 @@ function FormStepFields({
         </div>
       );
     }
+    case 'connectorAction':
+      return (
+        <ConnectorActionFields
+          st={st}
+          abilities={abilities.data ?? []}
+          loading={abilities.isLoading}
+          onChange={onChange}
+          variables={variables}
+        />
+      );
+    case 'aiAgent':
+      return (
+        <div className="flex flex-col gap-4">
+          <ValueInput
+            label="What to write"
+            multiline
+            value={st['instructions'] as WorkflowValue}
+            variables={variables}
+            placeholder="Summarise this week's sales for the team in five lines"
+            onChange={(v) => {
+              set({ instructions: v ?? '' });
+            }}
+          />
+          <ValueInput
+            label="Data to use"
+            value={st['input'] as WorkflowValue}
+            variables={variables}
+            placeholder="Insert the results of an earlier step"
+            onChange={(v) => {
+              const { input: _i, ...rest } = st;
+              onChange(v === undefined ? rest : { ...rest, input: v });
+            }}
+          />
+          <FormField label="About how many words" hint="The workspace's AI model writes it; it counts toward the month's AI use">
+            {(p) => (
+              <Input
+                {...p}
+                inputMode="numeric"
+                className="w-28"
+                value={typeof st['maxWords'] === 'number' ? String(st['maxWords']) : ''}
+                onChange={(e) => {
+                  const n = Number(e.target.value);
+                  const { maxWords: _m, ...rest } = st;
+                  onChange(Number.isInteger(n) && n >= 10 && n <= 2000 ? { ...rest, maxWords: n } : rest);
+                }}
+              />
+            )}
+          </FormField>
+        </div>
+      );
     case 'sendEmail':
     case 'httpRequest': {
       const kind = type === 'sendEmail' ? 'smtp' : 'http';
@@ -539,6 +683,96 @@ function FormStepFields({
       );
     }
   }
+}
+
+/** A connector action step: the connection, one of the actions its permissions allow, and the action's inputs. */
+function ConnectorActionFields({
+  st,
+  abilities,
+  loading,
+  onChange,
+  variables,
+}: {
+  st: Step;
+  abilities: readonly Abilities[];
+  loading: boolean;
+  onChange: (s: WorkflowStep) => void;
+  variables: readonly Variable[];
+}): ReactElement {
+  const conn = abilities.find((a) => a.connection === st['connection']);
+  const action = conn?.actions.find((a) => a.key === st['action']);
+  const input = (st['input'] as Record<string, WorkflowValue> | undefined) ?? {};
+  return (
+    <div className="flex flex-col gap-4">
+      <FormField
+        label="Connection"
+        hint={!loading && abilities.length === 0 ? 'Connect a service in Settings > Connections first' : undefined}
+      >
+        {(p) => (
+          <OptionSelect
+            {...p}
+            value={str(st['connection'])}
+            options={abilities.map((a) => ({ value: a.connection, label: `${a.name} (${a.connector.name})` }))}
+            onValueChange={(v) => {
+              onChange({ id: st.id, type: 'connectorAction', connection: v, action: '', input: {} });
+            }}
+          />
+        )}
+      </FormField>
+      {conn ? (
+        <FormField label="Action" hint={action?.description}>
+          {(p) => (
+            <OptionSelect
+              {...p}
+              value={str(st['action'])}
+              options={conn.actions.map((a) => ({ value: a.key, label: a.kind === 'read' ? `${a.name} (looks up)` : a.name }))}
+              onValueChange={(v) => {
+                const chosen = conn.actions.find((a) => a.key === v);
+                const outputs = outputTypes(chosen?.output ?? []);
+                const { outputs: _o, ...rest } = st;
+                onChange({ ...rest, action: v, input: {}, ...(Object.keys(outputs).length > 0 ? { outputs } : {}) });
+              }}
+            />
+          )}
+        </FormField>
+      ) : null}
+      {(action?.input ?? []).map((param) => (
+        <ValueInput
+          key={param.key}
+          label={`${param.label}${param.required === true ? '' : ' (optional)'}`}
+          multiline={param.type === 'longText' || param.type === 'json'}
+          placeholder={param.placeholder ?? param.description}
+          value={input[param.key]}
+          variables={variables}
+          onChange={(v) => {
+            const rest = Object.fromEntries(Object.entries(input).filter(([k]) => k !== param.key));
+            onChange({ ...st, input: v === undefined ? rest : { ...rest, [param.key]: v } });
+          }}
+        />
+      ))}
+      {action?.destructive === true ? (
+        <p className="text-xs text-refused">This action deletes or cannot be undone in {conn?.connector.name}.</p>
+      ) : null}
+      {action ? (
+        <FormField label="If the service answers with an error">
+          {(p) => (
+            <OptionSelect
+              {...p}
+              value={st['failOnError'] === false ? 'continue' : 'fail'}
+              options={[
+                { value: 'fail', label: 'Stop the run' },
+                { value: 'continue', label: 'Carry on (later steps check ok)' },
+              ]}
+              onValueChange={(v) => {
+                const { failOnError: _f, ...rest } = st;
+                onChange(v === 'continue' ? { ...rest, failOnError: false } : rest);
+              }}
+            />
+          )}
+        </FormField>
+      ) : null}
+    </div>
+  );
 }
 
 /** A duration as people type it: a number and a unit, stored as ISO 8601 (PT4H, P2D). */
