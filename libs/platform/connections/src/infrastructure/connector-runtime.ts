@@ -91,6 +91,8 @@ export interface ConnectorSession {
   readonly fields: Record<string, unknown>;
   readonly baseUrl: string;
   readonly store: TokenStore;
+  /** A trial in the console or the CLI: tokens were typed for it, so a refused one is said plainly. */
+  readonly trial?: boolean;
 }
 type Loaded = ConnectorSession;
 
@@ -169,14 +171,16 @@ export class ConnectorEngine {
       ownApp: settings.fields?.['clientId'] !== undefined,
     };
     try {
-      const l = this.session(definition, config, { ...(settings.secrets ?? {}) }, tokens, 'Trial', store);
+      const l = { ...this.session(definition, config, { ...(settings.secrets ?? {}) }, tokens, 'Trial', store), trial: true };
       if (run.kind === 'test') return await this.testSession(l);
       const r = await this.runSession(l, run.action, run.input, {});
       return {
         ok: r.ok,
         status: r.status,
         data: r.data,
-        detail: r.ok ? `${definition.name} answered ${String(r.status)}` : `${definition.name} answered ${String(r.status)}${r.error !== undefined ? `: ${r.error}` : ''}`,
+        detail: r.ok
+          ? `${definition.name} answered ${String(r.status)}`
+          : `${definition.name} answered ${String(r.status)}${r.error !== undefined ? `: ${r.error}` : ''}`,
       };
     } catch (e) {
       if (e instanceof DomainError) return { ok: false, detail: e.message };
@@ -232,7 +236,6 @@ export class ConnectorEngine {
       return { ok: false, detail: e instanceof Error ? e.message : String(e) };
     }
   }
-
 
   /** Run one action of a session (see ConnectorRuntime.run). */
   protected async runSession(
@@ -291,7 +294,6 @@ export class ConnectorEngine {
     const fields = action.output?.fields;
     return { ok: true, status, data: fields && fields.length > 0 ? items.map((i) => pickFields(i, fields)) : items };
   }
-
 
   protected action(l: Loaded, key: string): ConnectorAction {
     const action = l.def.actions.find((a) => a.key === key);
@@ -477,6 +479,11 @@ export class ConnectorEngine {
           ...(this.scopes(l).length > 0 ? { scope: this.scopes(l).join(a.scopeSeparator) } : {}),
         });
       else if (a.type === 'oauth2') {
+        if (l.trial === true)
+          throw new DomainError(
+            'NOT_CONFIGURED',
+            current ? `${l.def.name} refused the access token` : `${l.def.name} needs an access token for this test`,
+          );
         if (!current) throw new DomainError('NOT_CONFIGURED', `Sign in to ${l.def.name} first (Settings > Connections)`);
         if (current.refreshToken === undefined)
           throw new DomainError('NOT_CONFIGURED', `The sign-in to ${l.def.name} has expired; sign in again (Settings > Connections)`);
@@ -488,8 +495,6 @@ export class ConnectorEngine {
       return { tokens: got.tokens, info: { ...keep, ...got.info }, result: got.tokens.accessToken };
     });
   }
-
-
 
   protected async exchange(l: Loaded): Promise<{ tokens: ConnectorTokens; info: TokenInfo }> {
     const a = l.def.auth;

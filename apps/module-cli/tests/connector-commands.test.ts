@@ -80,6 +80,26 @@ describe('ew-module connector', () => {
     expect(sent.lines.join('\n')).toContain('+254700');
     writeFileSync(settings, JSON.stringify({ fields: { server: base }, secrets: { apiKey: 'wrong' } }));
     expect((await trial(file, { settings, allowPrivate: true })).lines[0]).toBe('The test failed: Dev SMS answered 401: No');
+
+    // An OAuth connector tried with a typed access token: a refused token is said as such.
+    const oauth = join(dir, 'oauth.json');
+    writeFileSync(
+      oauth,
+      JSON.stringify({
+        ...definition(base),
+        fields: [{ key: 'server', label: 'Server', required: true }],
+        auth: {
+          type: 'oauth2',
+          grant: 'authorizationCode',
+          authorizeUrl: 'https://auth.example.com/a',
+          tokenUrl: 'https://auth.example.com/t',
+        },
+      }),
+    );
+    writeFileSync(settings, JSON.stringify({ fields: { server: base }, accessToken: 'stale' }));
+    expect((await trial(oauth, { settings, allowPrivate: true })).lines[0]).toBe('The test failed: Dev SMS refused the access token');
+    writeFileSync(settings, JSON.stringify({ fields: { server: base }, accessToken: 'k1' }));
+    expect(await trial(oauth, { settings, allowPrivate: true })).toMatchObject({ ok: true });
   });
 
   it('packs, signs and publishes; shows the registry’s reasons when it refuses', async () => {

@@ -391,7 +391,7 @@ export function ConnectorPage(): ReactElement {
         ]
       : [
           {
-            label: picked.status === 'draft' ? 'Draft saved' : `Uploaded by ${picked.publisher}`,
+            label: picked.status === 'draft' || official ? 'Draft saved' : `Uploaded by ${picked.publisher}`,
             note: when(picked.updatedAt),
             state: 'done',
           },
@@ -539,7 +539,7 @@ export function ConnectorPage(): ReactElement {
               onChange={(e) => {
                 setText(e.target.value);
               }}
-              className="min-h-[420px] font-mono text-[12.5px] leading-relaxed"
+              className="field-sizing-fixed h-[min(560px,60vh)] resize-y font-mono text-[12.5px] leading-relaxed"
             />
             <Panel>
               {parsed.error !== undefined ? (
@@ -991,7 +991,7 @@ function ImportDialog({
           >
             Cancel
           </Button>
-          <Button disabled={busy || (text.trim() === '' && !/^https:\/\//.test(url.trim()))} onClick={go}>
+          <Button disabled={busy || (text.trim() === '' && !/^https?:\/\//.test(url.trim()))} onClick={go}>
             <FileUp aria-hidden />
             {busy ? 'Importing…' : 'Import'}
           </Button>
