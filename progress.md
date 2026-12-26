@@ -1,9 +1,37 @@
 # Progress
 
-Last updated: 2026-12-26. Branch: `plan/delivery-tool` (on `main`).
+Last updated: 2026-12-27. Branch: `build/wp-44-delivery-path` (on `plan/delivery-tool`).
 Status of every package, with notes: [work-packages.json](work-packages.json).
 
-## Latest session (2026-12-26, night): change of direction (ADR 0043)
+## Latest session (2026-12-27): WP-44, the delivery path
+
+Walked the whole journey in a browser as Vincent and as a client, with sign-up on and then off
+(docs/specs/WP-44-delivery-path.md).
+
+- Worked already: building in the Builder, records, a sandbox with a change promoted, invitation
+  links, the owner's export.
+- Fixed blockers:
+  - An invited person without an account had to make a workspace of their own to join, and could
+    not join at all with sign-up off. The invitation page now shows the workspace and the invited
+    address and joins with a name and password (`GET /v1/auth/invitations/:token`,
+    `POST /v1/auth/invitations/join`), whatever the `signups` switch says.
+  - Nobody could open another workspace or make a new one from the app. The workspace menu now
+    lists your other workspaces and, for owners, **New workspace**.
+  - With sign-up off, sign-in still offered "Create a workspace"; it now points to the invitation.
+- A **Client** starter role (records only, no capabilities), and setup shown only to people whose
+  role changes it: Builder, Build with AI and the assistant need `manageMetadata`; Settings pages
+  follow their capability; the Builder and Build with AI by address explain instead.
+- docs/operations/client-delivery.md: the checklist from first call to handover.
+- Tests: API (join with sign-up off and its refusals), web (7 new), authz (starter roles now include
+  Client). Browser walk: every step passes (screenshots kept locally).
+- Not done: existing workspaces do not get the Client role by themselves (add it in Settings >
+  Roles); sandboxes appear in the workspace list like any workspace; the export file name uses the
+  UTC date.
+
+Needs human approval: a new way to create a login (from an invitation, with sign-up off), and
+which screens each role sees (the server's permission checks are unchanged).
+
+## Earlier session (2026-12-26, night): change of direction (ADR 0043)
 
 The owner's brief turns EpochWeave into his private tool for building and handing over client
 systems. Phase 1 is WP-44 to WP-51, in order, one per pull request; then stop and report.
