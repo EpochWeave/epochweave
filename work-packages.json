@@ -526,6 +526,17 @@
       "review": "pending",
       "test": "pnpm nx run-many -t test",
       "notes": "Owner's direction 2026-12-26 (ADR 0039; guide docs/connectors.md): staff write, import, test and publish connectors in the console; developers upload signed connector packages for review; publishing or approving needs a passing test of that digest; OAuth apps set in the console and sealed; connections pin a version and upgrade on request; workspace connectors behind the workspaceConnectors switch (off). CLI: ew-module connector validate/test/pack/publish. Browser walk passes. Review pending: registry signing, sealed app secrets, connectors.manage, switch default, trial requests."
+    },
+    {
+      "id": "WP-42",
+      "title": "Connector steps like nodes: the step panel, groups by domain, steps that keep their connector version",
+      "deps": [
+        "WP-41"
+      ],
+      "status": "done",
+      "review": "pending",
+      "test": "pnpm nx run-many -t test",
+      "notes": "Owner's direction 2026-12-26 (ADR 0040): side panel with search, built-in steps and apps; an app's triggers then actions grouped by its groups; connectorAction steps and connector triggers record connector and version and keep running it; Update this step lists what changes; workflows with outdated steps are marked; connections hold only the sign-in (connections.upgrade removed, connections.pin added). Browser walk passes."
     }
   ]
 }

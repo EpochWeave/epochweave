@@ -49,5 +49,13 @@ pnpm ew-module connector pack my-service.json --key .keys/publisher.key
 EW_PUBLISH_TOKEN=ewp_... pnpm ew-module connector publish dist/my-service-1.0.0.ewconn --registry https://api.epochweave.app
 ```
 
+Group actions and triggers by domain so the step panel lists them the way people look for them:
+declare `"groups": [{ "key": "message", "name": "Message" }, { "key": "call", "name": "Call" }]`
+and give each action or trigger its `"group"`. Importing an API description groups by its tags.
+
+Each workflow step keeps the version it was made with, so a new version never changes a saved
+workflow by itself; people move a step with "Update this step", which lists the inputs and results
+you added or removed. Keep action and trigger keys stable between versions.
+
 A connector key belongs to the publisher who first uploaded it. Versions never change: each upload
 needs a higher version.

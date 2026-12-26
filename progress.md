@@ -3,7 +3,37 @@
 Last updated: 2026-12-26. Branch: `build/connectors` (on `main`).
 Status of every package, with notes: [work-packages.json](work-packages.json).
 
-## Latest session (2026-12-26, later): connectors published in the console (WP-41)
+## Latest session (2026-12-26, afternoon): connector steps like n8n's nodes (WP-42)
+
+The owner asked for connectors used the way n8n uses nodes: listed in a side panel with logos,
+triggers and actions, grouped by domain (Message: send, read, delete; Call: start, end), searchable,
+and each workflow step keeping the version it was made with. Decisions in ADR 0040.
+
+- Definitions gain `groups` (key, name, description) and a `group` on each action and trigger,
+  checked like every other reference. Importing an API description makes one group per tag.
+- The workflow editor's "+" and the trigger's Change open the step panel: search, built-in steps by
+  purpose (records, people, logic and timing, AI and email, web) or built-in triggers, and apps with
+  logos (connected ones first). An app shows its triggers, then its actions by group. Search finds
+  "send message" as App › Message › Send. Apps not yet connected can still be picked; the step
+  then offers to connect them.
+- A `connectorAction` step and a `connector` trigger record `connector` and `version`. Runs, polls
+  and deliveries use that version (pulled ones too); `workflows.save` fills it in when missing.
+  Connections no longer hold a version; `connections.upgrade` is gone, `connections.pin` gives the
+  version a new step records, and `connectors.get` reads an older version.
+- The step shows its app, logo and version; with a newer one, "Update this step" lists new and
+  dropped inputs and results, keeps the values that still apply and says what to fill in. The
+  canvas shows "App: Action" with the version, and the workflow list marks "steps to update".
+- Published definitions are read with today's defaults, so ones signed before groups existed work.
+- Tests: groups in the check and the import; registry suite (a saved step keeps 1.0.0 after 1.1.0
+  and after a pull, new steps and direct use get the newest); web (panel, grouping, search, adding
+  on the newest version, triggers from the panel, keeping and updating a step, the list flag). A
+  browser walk (console import and publish, connect, add a step from the panel, publish 1.1.0, the
+  list flag and the update) passes with no console errors. All gates pass.
+
+Needs human approval: none beyond WP-41's; runs now read older published versions by the step's
+pin (the same signed packages).
+
+## Earlier session (2026-12-26, later): connectors published in the console (WP-41)
 
 The owner (2026-12-26): staff create, configure and test connectors before they reach the
 marketplace; developers publish connectors like modules and staff approve; everyday users only

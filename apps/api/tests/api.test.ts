@@ -635,6 +635,13 @@ describe('API', () => {
         },
       ],
     };
+    // Workspace connectors are off unless EpochWeave turns them on for the workspace (ADR 0039).
+    expect((await call('POST', ws('commands/connectors.save'), { definition }, owner.token)).status).toBe(403);
+    await platform.db.ownerDb
+      .insertInto('ew.workspace_switches')
+      .values({ tenant_id: owner.workspaceId, key: 'workspaceConnectors', enabled: true, updated_at: new Date(), updated_by: null })
+      .execute();
+    await new Promise((r) => setTimeout(r, 10_100));
     expect((await call('POST', ws('commands/connectors.save'), { definition }, owner.token)).status).toBe(200);
     const defined = await call(
       'POST',
@@ -681,7 +688,7 @@ describe('API', () => {
       json: { started: 0, repeated: 1 },
     });
     expect((await post(path.replace(/ct_[^/]+$/, 'ct_aaaaaaaaaaaaaaaaaaaaaaaa'), '{}')).status).toBe(404);
-  });
+  }, 30_000);
 
   it('webhooks: a request signed over the exact body starts a run; anything else is refused', async () => {
     const history = (await call('POST', ws('commands/metadata.history'), {}, owner.token)).json['result'] as { version: number }[];
