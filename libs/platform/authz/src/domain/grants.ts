@@ -81,6 +81,13 @@ export const STARTER_ROLES: readonly (RoleInput & { system: boolean })[] = [
     grants: { capabilities: ['useConnections'], objects: { '*': { read: 'all', create: true, update: 'all', delete: 'own' } } },
   },
   {
+    key: 'client',
+    label: 'Client',
+    description: 'Uses the finished system: reads and edits records and deletes their own. Does not see or change its setup.',
+    system: false,
+    grants: { capabilities: [], objects: { '*': { read: 'all', create: true, update: 'all', delete: 'own' } } },
+  },
+  {
     key: 'viewer',
     label: 'Viewer',
     description: 'Reads all records.',

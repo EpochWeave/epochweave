@@ -181,7 +181,7 @@ describe('access control', () => {
     expect(await outsider.can('manageRoles')).toBe(false);
     expect(await outsider.readScope('custom.task')).toEqual({ all: false, ids: [] });
     expect(await ac.for(b.tenantId, user(owner)).canCreate('custom.task')).toBe(false);
-    expect((await ac.roles(b.tenantId)).map((r) => r.key)).toEqual(['owner', 'admin', 'member', 'viewer']);
+    expect((await ac.roles(b.tenantId)).map((r) => r.key)).toEqual(['owner', 'admin', 'client', 'member', 'viewer']);
   });
 
   it('role changes and removals follow memberships', async () => {
