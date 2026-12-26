@@ -83,7 +83,7 @@ import { ConnectorRegistry } from './registry/connector-registry';
 import { ConsoleConnectors } from './console/connectors';
 import { settingReader, RecordRules, ScenarioRunner, dayIn, sameValue, sequenceFormat, type LinkedRecords } from '@ew/runtime/flows';
 import { AiGateway, AiStore, type DirectModel } from '@ew/platform/ai-gateway';
-import { WorkflowEngine, WorkflowTriggers } from '@ew/runtime/workflows';
+import { WorkflowDrafts, WorkflowEngine, WorkflowTriggers } from '@ew/runtime/workflows';
 import { StaffService, SupportGrants } from '@ew/platform/staff';
 import { OperatorConsole } from './console/console';
 import { lifecycleCommands, supportCommands } from '@ew/platform/commands';
@@ -820,6 +820,7 @@ export async function createPlatform(params: PlatformParams): Promise<Platform> 
       decided: (tenantId, task) => notifier.decided(tenantId, task),
     },
   });
+  const workflowDrafts = new WorkflowDrafts({ db, clock });
   const triggers = new WorkflowTriggers({
     db,
     engine: workflows,
@@ -1116,7 +1117,7 @@ export async function createPlatform(params: PlatformParams): Promise<Platform> 
         customAllowed: (tenantId) => switches.enabled('workspaceConnectors', tenantId),
       },
     }),
-    ...workflowBuilderCommands({ pipeline, pin: (tenantId, key) => connectors.pin(tenantId, key) }),
+    ...workflowBuilderCommands({ pipeline, drafts: workflowDrafts, pin: (tenantId, key) => connectors.pin(tenantId, key) }),
     ...aiCommands({
       ai: {
         settings: (tenantId) => aiStore.settings(tenantId),

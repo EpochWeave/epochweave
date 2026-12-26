@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { workflowPropsSchema, type ChangeOp } from '@ew/shared/contracts';
 import { DomainError } from '@ew/shared/utils';
-import { defineCommand, type AnyCommand } from '../../domain/command';
+import { defineCommand, type AnyCommand, type CommandContext } from '../../domain/command';
 import type { MetadataPipeline } from './ports';
 
 /** A workflow as written, or a validation error saying where it is wrong. */
@@ -53,12 +53,82 @@ async function pinConnectors(
   await visit(w);
 }
 
+/** Drafts of workflows saved as people edit (autosave). */
+export interface WorkflowDraftsPort {
+  list(tenantId: string): Promise<readonly { workflow: string; props: Record<string, unknown>; savedAt: string }[]>;
+  get(tenantId: string, workflow: string): Promise<unknown>;
+  save(tenantId: string, workflow: string, props: Record<string, unknown>, actor: CommandContext['actor']): Promise<{ savedAt: string }>;
+  discard(tenantId: string, workflow: string): Promise<void>;
+}
+
+const workflowId = z
+  .string()
+  .regex(/^workflow:[a-z][a-zA-Z0-9]*\.[a-zA-Z][a-zA-Z0-9]{0,79}$/, 'A workflow id such as workflow:custom.welcome');
+
 export function workflowBuilderCommands(deps: {
   pipeline: MetadataPipeline;
+  /** Server-side drafts for the workflow editor. */
+  drafts?: WorkflowDraftsPort;
   /** The connector and newest version behind a connection. */
   pin?: (tenantId: string, connection: string) => Promise<{ connector: string; version: string }>;
 }): AnyCommand[] {
+  const drafts = (): WorkflowDraftsPort => {
+    if (!deps.drafts) throw new DomainError('NOT_CONFIGURED', 'Workflow drafts are not set up on this server');
+    return deps.drafts;
+  };
   return [
+    defineCommand({
+      name: 'workflows.drafts',
+      title: 'Workflow drafts',
+      description: 'Workflows with unpublished changes: which, by whom and when last saved.',
+      requires: 'manageMetadata',
+      readOnly: true,
+      ai: false,
+      surfaces: { ui: 'Builder > Workflows', ai: false },
+      input: z.object({}),
+      handler: async (ctx) =>
+        (await drafts().list(ctx.tenantId)).map((d) => ({
+          workflow: d.workflow,
+          name: typeof d.props['name'] === 'string' ? d.props['name'] : d.workflow,
+          savedAt: d.savedAt,
+        })),
+    }),
+    defineCommand({
+      name: 'workflows.draft',
+      title: 'A workflow draft',
+      description: 'The saved draft of a workflow, or null when it has no unpublished changes.',
+      requires: 'manageMetadata',
+      readOnly: true,
+      ai: false,
+      surfaces: { ui: 'Automations > Workflow editor', ai: false },
+      input: z.object({ workflow: workflowId }),
+      handler: (ctx, i) => drafts().get(ctx.tenantId, i.workflow),
+    }),
+    defineCommand({
+      name: 'workflows.saveDraft',
+      title: 'Save a workflow draft',
+      description: 'Save unpublished changes to a workflow. The editor does this on its own as people edit; publishing is separate.',
+      requires: 'manageMetadata',
+      readOnly: false,
+      ai: false,
+      surfaces: { ui: 'Automations > Workflow editor > Save', ai: false },
+      input: z.object({ workflow: workflowId, props: z.record(z.string(), z.unknown()) }),
+      handler: (ctx, i) => drafts().save(ctx.tenantId, i.workflow, i.props, ctx.actor),
+    }),
+    defineCommand({
+      name: 'workflows.discardDraft',
+      title: 'Discard a workflow draft',
+      description: 'Throw away unpublished changes; the published workflow stays as it is.',
+      requires: 'manageMetadata',
+      readOnly: false,
+      ai: false,
+      surfaces: { ui: 'Automations > Workflow editor > Discard changes', ai: false },
+      input: z.object({ workflow: workflowId }),
+      handler: async (ctx, i) => {
+        await drafts().discard(ctx.tenantId, i.workflow);
+        return { discarded: true };
+      },
+    }),
     defineCommand({
       name: 'workflows.schema',
       title: 'How workflows are written',

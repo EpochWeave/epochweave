@@ -568,6 +568,14 @@ export interface EwWorkflowDeliveries {
   workflow: string;
 }
 
+export interface EwWorkflowDrafts {
+  props: Json;
+  saved_at: Timestamp;
+  saved_by: Json;
+  tenant_id: string;
+  workflow: string;
+}
+
 export interface EwWorkflowJournal {
   at: Timestamp;
   output: Json | null;
@@ -729,6 +737,7 @@ export interface DB {
   "ew.users": EwUsers;
   "ew.workflow_connector_triggers": EwWorkflowConnectorTriggers;
   "ew.workflow_deliveries": EwWorkflowDeliveries;
+  "ew.workflow_drafts": EwWorkflowDrafts;
   "ew.workflow_journal": EwWorkflowJournal;
   "ew.workflow_runs": EwWorkflowRuns;
   "ew.workflow_schedules": EwWorkflowSchedules;

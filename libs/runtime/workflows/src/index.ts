@@ -14,6 +14,8 @@ export type {
   TaskFilter,
 } from './infrastructure/workflow-engine';
 export { WORKFLOW_MIGRATIONS } from './infrastructure/workflow-migrations';
+export { WorkflowDrafts } from './infrastructure/workflow-drafts';
+export type { WorkflowDraft } from './infrastructure/workflow-drafts';
 export { stableUuid, addDuration } from './domain/values';
 export { WorkflowTriggers, nextFire, WEBHOOK_TOLERANCE_MS, WEBHOOK_MAX_BYTES } from './infrastructure/workflow-triggers';
 export type { ConnectorTriggerPort } from './infrastructure/workflow-triggers';

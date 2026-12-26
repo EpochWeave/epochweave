@@ -160,4 +160,26 @@ CREATE POLICY tenant_isolation ON ew.workflow_connector_triggers
 GRANT SELECT, INSERT, UPDATE, DELETE ON ew.workflow_connector_triggers TO ew_app;
 `,
   },
+  {
+    // Drafts of workflows, saved as people edit (autosave) and kept until published or discarded.
+    // One per workflow per workspace, shared by everyone who edits it; a new workflow's draft has
+    // the id it will get when published.
+    id: '0008_workflow_drafts',
+    sql: `
+CREATE TABLE ew.workflow_drafts (
+  tenant_id uuid NOT NULL REFERENCES ew.tenants(id),
+  workflow text NOT NULL,
+  props jsonb NOT NULL,
+  saved_by jsonb NOT NULL,
+  saved_at timestamptz NOT NULL,
+  PRIMARY KEY (tenant_id, workflow)
+);
+ALTER TABLE ew.workflow_drafts ENABLE ROW LEVEL SECURITY;
+ALTER TABLE ew.workflow_drafts FORCE ROW LEVEL SECURITY;
+CREATE POLICY tenant_isolation ON ew.workflow_drafts
+  USING (tenant_id = nullif(current_setting('app.tenant_id', true), '')::uuid)
+  WITH CHECK (tenant_id = nullif(current_setting('app.tenant_id', true), '')::uuid);
+GRANT SELECT, INSERT, UPDATE, DELETE ON ew.workflow_drafts TO ew_app;
+`,
+  },
 ];
