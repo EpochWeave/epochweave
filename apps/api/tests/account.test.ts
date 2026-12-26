@@ -319,3 +319,59 @@ describe('platform switches, announcements and exports over the API (ADR 0034)',
     expect(refused.statusCode).toBe(403);
   });
 });
+
+describe('delivering a system to a client with sign-up off (ADR 0043)', () => {
+  it('lets the owner make a client workspace and an invited client join without sign-up', async () => {
+    const vincent = await signUp('builder@api.test');
+    await platform.staff.tx((q) => platform.switches.set(q, 'signups', false, null, new Date()));
+    try {
+      expect(await call('GET', '/v1/auth/sign-up')).toEqual({ status: 200, json: { open: false } });
+      const made = await call('POST', '/v1/auth/workspaces', { name: 'Fictional Hire Co' }, vincent);
+      expect(made).toMatchObject({ status: 201, json: { workspaceName: 'Fictional Hire Co', role: 'owner' } });
+      const ws = (made.json as { tenantId: string }).tenantId;
+      await platform.access.settle();
+
+      const invited = await call(
+        'POST',
+        `/v1/workspaces/${ws}/commands/members.invite`,
+        { email: 'Client@Fictional.test', role: 'client' },
+        vincent,
+      );
+      expect(invited.status).toBe(200);
+      const token = (invited.json as { result: { token: string } }).result.token;
+
+      expect(await call('GET', `/v1/auth/invitations/${token}`)).toEqual({
+        status: 200,
+        json: { workspaceName: 'Fictional Hire Co', email: 'client@fictional.test' },
+      });
+      expect((await call('POST', '/v1/auth/invitations/join', { token, displayName: 'Amina', password: 'short' })).json).toMatchObject({
+        code: 'VALIDATION_FAILED',
+      });
+      const joined = await call('POST', '/v1/auth/invitations/join', { token, displayName: 'Amina Client', password: PASS });
+      expect(joined).toMatchObject({ status: 201, json: { workspaceId: ws } });
+      const session = (joined.json as { token: string }).token;
+      const me = (await call('GET', '/v1/auth/me', undefined, session)).json as { user: { email: string }; workspaces: unknown[] };
+      // The client is in the client's workspace only: joining made no workspace of their own.
+      expect(me).toMatchObject({ user: { email: 'client@fictional.test' }, workspaces: [{ tenantId: ws, role: 'client' }] });
+      const access = await call('POST', `/v1/workspaces/${ws}/commands/workspace.myAccess`, {}, session);
+      expect((access.json as { result: { capabilities: string[] } }).result.capabilities).toEqual([]);
+
+      // A used link, or one for someone who already has an account, does not make a login.
+      expect(await call('GET', `/v1/auth/invitations/${token}`)).toMatchObject({ status: 404 });
+      expect((await call('POST', '/v1/auth/invitations/join', { token, displayName: 'Again', password: PASS })).status).toBe(404);
+      const second = await call(
+        'POST',
+        `/v1/workspaces/${ws}/commands/members.invite`,
+        { email: 'builder@api.test', role: 'member' },
+        vincent,
+      );
+      const again = (second.json as { result: { token: string } }).result.token;
+      expect(await call('POST', '/v1/auth/invitations/join', { token: again, displayName: 'Vincent', password: PASS })).toMatchObject({
+        status: 409,
+        json: { code: 'CONFLICT' },
+      });
+    } finally {
+      await platform.staff.tx((q) => platform.switches.set(q, 'signups', true, null, new Date()));
+    }
+  });
+});

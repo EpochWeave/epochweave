@@ -22,6 +22,12 @@ const signUpBody = z.object({
 });
 const signInBody = z.object({ email: z.string().max(320), password: z.string().max(256) });
 
+const joinBody = z.object({
+  token: z.string().min(20).max(200),
+  displayName: z.string().max(120),
+  password: z.string().max(200),
+});
+
 @Controller('v1/auth')
 export class AuthController {
   constructor(
@@ -66,6 +72,32 @@ export class AuthController {
     if ('challenge' in r) return { mfaRequired: true, challenge: r.challenge };
     await this.p.identity.noteSession(r.session.sessionId, ua);
     return deliverSession(req, reply, this.secure, r);
+  }
+
+  /** What an invitation link is for, before anyone signs in: the workspace and the invited address. */
+  @Get('invitations/:token')
+  async invitation(@Param('token') token: string, @Ip() ip: string): Promise<unknown> {
+    await this.limiter.hit(`invitation:${ip}`);
+    return this.p.identity.previewInvitation(parseBody(z.string().min(20).max(200), token));
+  }
+
+  /**
+   * Join from an invitation with a new login for the invited address. The invitation is the
+   * permission, so this works when public sign-up is off (ADR 0043).
+   */
+  @Post('invitations/join')
+  async join(
+    @Body() body: unknown,
+    @Ip() ip: string,
+    @Headers('user-agent') ua: string | undefined,
+    @Req() req: FastifyRequest,
+    @Res({ passthrough: true }) reply: FastifyReply,
+  ): Promise<unknown> {
+    await this.limiter.hit(`join:${ip}`);
+    const r = await this.p.identity.joinByInvitation(parseBody(joinBody, body));
+    await this.p.identity.noteSession(r.session.sessionId, ua);
+    await this.p.access.settle();
+    return deliverSession(req, reply, this.secure, r, { workspaceId: r.tenantId });
   }
 
   /** Accept an invitation as the signed-in user. */

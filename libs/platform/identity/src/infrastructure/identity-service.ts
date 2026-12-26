@@ -98,6 +98,20 @@ export class IdentityService {
   ): Promise<{ invitationId: string; token: string; expiresAt: string }> {
     return this.memberships.invite(tenantId, invitedBy, email, role);
   }
+  /** Join from an invitation with a new login for the invited address (works with sign-up off). */
+  joinByInvitation(input: {
+    token: string;
+    displayName: string;
+    password: string;
+  }): Promise<{ session: Session; token: string; tenantId: string }> {
+    return this.accounts.joinByInvitation(input);
+  }
+
+  /** The workspace and address of a valid invitation, for the invitation page. */
+  previewInvitation(token: string): Promise<{ workspaceName: string; email: string }> {
+    return this.memberships.previewInvitation(token);
+  }
+
   acceptInvitation(token: string, user: User): Promise<Membership> {
     return this.memberships.accept(token, user);
   }

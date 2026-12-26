@@ -69,6 +69,35 @@ export class Accounts {
       return { ...(await this.sessions.start(q, user)), tenantId };
     });
   }
+  /**
+   * Join a workspace from an invitation without an account yet: the login is made for the address
+   * the invitation was sent to, with the role it gives. The invitation is the permission, so this
+   * works when public sign-up is off. Someone who already has an account signs in and accepts.
+   */
+  async joinByInvitation(input: {
+    token: string;
+    displayName: string;
+    password: string;
+  }): Promise<{ session: Session; token: string; tenantId: string }> {
+    const inv = await this.memberships.invitation(input.token);
+    checkPassword(input.password, inv.email);
+    const displayName = validName(input.displayName, 120, 'Enter your name (up to 120 characters)', 'displayName');
+    const passwordHash = await hash(input.password, ARGON);
+    const user: User = { id: uuidv7(), email: inv.email, displayName };
+    await this.db.appTx(async (q) => {
+      await q
+        .insertInto('ew.users')
+        .values({ id: user.id, email: inv.email, display_name: displayName, password_hash: passwordHash })
+        .execute()
+        .catch((e: unknown) => {
+          if (isUniqueViolation(e))
+            throw new DomainError('CONFLICT', 'You already have an account with this email; sign in to accept the invitation');
+          throw e;
+        });
+    });
+    const m = await this.memberships.accept(input.token, user);
+    return this.db.appTx(async (q) => ({ ...(await this.sessions.start(q, user)), tenantId: m.tenantId }));
+  }
 
   /**
    * Sign in with email and password. With two-factor sign-in on, no session yet: a challenge the
