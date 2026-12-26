@@ -11,6 +11,7 @@ import { CONSOLE_MIGRATIONS } from '../console/console';
 import { ANNOUNCEMENT_MIGRATIONS } from '../operations/announcements';
 import { SWITCH_MIGRATIONS } from '../operations/switches';
 import { SETUP_MIGRATIONS } from '../operations/workspace-setup';
+import { ASSISTANT_MIGRATIONS } from '../operations/assistant-threads';
 import { NOTIFICATION_MIGRATIONS } from '../operations/notifications';
 import { REGISTRY_MIGRATIONS } from '../registry/migrations';
 
@@ -32,4 +33,5 @@ export const ALL_MIGRATIONS = [
   ...SETUP_MIGRATIONS,
   ...NOTIFICATION_MIGRATIONS,
   ...PERSONAL_DASHBOARDS_MIGRATIONS,
+  ...ASSISTANT_MIGRATIONS,
 ];

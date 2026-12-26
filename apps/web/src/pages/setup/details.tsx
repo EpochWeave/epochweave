@@ -6,8 +6,7 @@ import { IconByName } from '../../app/icons';
 import { ErrorNote, Loading } from '../../app/ui';
 import { useRead } from '../../app/workspace';
 import { TRIGGER_LABEL } from '../../domain/workflows';
-import { FIELD_TYPE_LABEL } from '../compose/blueprint-editor';
-import { ruleText } from '../compose/rules-editor';
+import { FIELD_TYPE_LABEL, ruleText } from '../../domain/blueprint-words';
 
 /** What `modules.contents` says a module adds. */
 interface Contents {

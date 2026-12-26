@@ -370,6 +370,15 @@
       "review": "pending",
       "test": "pnpm nx run-many -t test",
       "notes": "Owner's direction 2026-12-25 (plan doc 'Workspace start, approvals and dashboards plan'; spec docs/specs/workspace-start.md; ADR 0036). No Home page: the sidebar ends with Approvals, Reports and Workflow runs and / opens the workspace's start page (one setting for everyone). Onboarding at /w/<id>/setup: name and logo, country suggesting formats, money with the base-currency lock, then one path: the assistant studio (chat, suggested setup with catalog modules, full details, preview and apply in one change set) or the catalog (modules.contents). Owners' setup checklist (setup.status/confirm/dismiss). Approvals page with tabs and a decide panel, approvals on records (workflows.tasksFor), notifications under a bell with email (notifyByEmail). Dashboards pinned from report blocks, personal or shared (dashboards.*). Browser walk from sign-up to dashboards passes. Review pending: approval and notification recipients, setup owner checks, shared dashboard permissions, the three new tables with row-level security."
+    },
+    {
+      "id": "WP-39",
+      "title": "The assistant: questions and setup changes from any page",
+      "deps": ["WP-38"],
+      "status": "done",
+      "review": "pending",
+      "test": "pnpm nx run-many -t test",
+      "notes": "Owner's direction 2026-12-25 (spec docs/specs/assistant.md; ADR 0037). One assistant panel on every page for every member: questions answered by reading the workspace as the person (read-only commands offered to AI only, enforced on the server; links kept only to records it read; 8 steps at most; the page on screen goes with each question), setup changes drafted by composer.draft as proposals reviewed and applied in Build with AI, which is now the onboarding studio (the old step-by-step page is removed). Private conversations per person (ew.assistant_threads) with history. Browser walk with a stand-in model passes. Owner approved 2026-12-26 except commands, then asked for an ai flag per command with confirmation for changes: done (ai required on every command, destructive mark, proposed actions run once by assistant.confirm as the person). Review pending: the ai and destructive marks."
     }
   ]
 }

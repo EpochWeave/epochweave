@@ -48,6 +48,7 @@ export function supportCommands(deps: { support: SupportPort }): AnyCommand[] {
       description: 'Requests from EpochWeave support to look at this workspace’s setup, and access given.',
       requires: 'manageMembers',
       readOnly: true,
+      ai: true,
       surfaces: { ui: 'Settings > Support access', ai: false },
       input: z.object({}),
       handler: async (ctx) => {
@@ -61,6 +62,7 @@ export function supportCommands(deps: { support: SupportPort }): AnyCommand[] {
       description: 'Approve or decline a request from EpochWeave support. Approved access is read-only and ends after the hours asked.',
       requires: 'manageMembers',
       readOnly: false,
+      ai: false,
       surfaces: { ui: 'Settings > Support access', ai: false },
       input: z.object({ request: grantId, approve: z.boolean() }),
       handler: async (ctx, i) => ({ request: await deps.support.decide(ctx.tenantId, i.request, await owner(deps, ctx), i.approve) }),
@@ -71,6 +73,7 @@ export function supportCommands(deps: { support: SupportPort }): AnyCommand[] {
       description: 'End access given to EpochWeave support before its time runs out.',
       requires: 'manageMembers',
       readOnly: false,
+      ai: false,
       surfaces: { ui: 'Settings > Support access', ai: false },
       input: z.object({ request: grantId }),
       handler: async (ctx, i) => {
@@ -84,6 +87,7 @@ export function supportCommands(deps: { support: SupportPort }): AnyCommand[] {
       description: 'Everything EpochWeave staff did in or about this workspace: requests, reads under access, suspension.',
       requires: 'manageMembers',
       readOnly: true,
+      ai: true,
       surfaces: { ui: 'Settings > Support access', ai: false },
       input: z.object({}),
       handler: async (ctx) => {

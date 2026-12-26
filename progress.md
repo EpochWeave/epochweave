@@ -1,9 +1,45 @@
 # Progress
 
-Last updated: 2026-12-25. Branch: `build/workspace-start` (on main after PR #17).
+Last updated: 2026-12-25. Branch: `build/assistant` (on `build/workspace-start`, PR #18).
 Status of every package, with notes: [work-packages.json](work-packages.json).
 
-## Latest session (2026-12-25): workspace start (WP-38)
+## Latest session (2026-12-25): the assistant (WP-39)
+
+The owner asked for "one assistant, not modes", implemented all the way. Decisions in ADR 0037;
+spec in [docs/specs/assistant.md](docs/specs/assistant.md).
+
+- A panel on every page (the sparkle on the sidebar, and the phone header), for every member. Ask
+  about the workspace and it answers from what it reads, as you, so it sees what you can see. The
+  page on screen (object, record, report) goes with each question.
+- Every command now says whether the assistant may use it (`ai`, required) and whether it deletes or
+  takes away (`destructive`). Access, secrets, AI and workspace settings, sandboxes and setup changes
+  are `ai: false`. Reads run when it asks; a change it asks for is kept as a proposed action (input
+  checked, 15 minutes) and runs once, as you, only when you tap Confirm (`assistant.confirm`).
+  Destructive cards are red, name every record and warn it may not be undone. A parity check fails
+  a deleting command offered to the assistant without the mark.
+- Answers link to records only when their id was in what it read, can carry a small table, and say
+  what it looked at. At most 8 steps per question; results it reads are cut to a fixed size.
+- Ask for a setup change and, for people who manage the setup, it drafts one with the composer
+  (`composer.draft`, reusing what exists, plus `composer.suggestModules`) as a proposal. "Review in
+  Build with AI" opens it in the studio, where it is checked, tested and applied. Others are told
+  who can make the change.
+- Build with AI is now the onboarding studio (chat, suggested setup, full details, check, Apply);
+  the old step-by-step page and its editors are gone (manual editing stays in the Builder).
+- Conversations are private to each person in each workspace (`ew.assistant_threads`), listed,
+  reopened, continued and deleted from the panel; the newest 100 messages are kept.
+- The model loop uses the gateway's structured answers (look up a command's input, run one, answer,
+  propose), so it works with every provider and the test fake without provider tool calling.
+- Tests: API 5 (reading as the person and not more; changes proposed, confirmed once, refused to
+  others, cancelled and expired; destructive cards naming records and running with the person's
+  access; failures and the step limit; setup proposals by permission; private conversations),
+  parity rule 1, web 5 plus the rewritten Build with AI test. A browser walk with a stand-in model
+  (ask on a record page, follow-up, history, add a delivery by confirming, delete it from a red card,
+  propose a setup change, review and apply in Build with AI) passes with no errors.
+
+Approved by the owner 2026-12-26 except the commands; reworked to the `ai` flag with confirmed
+changes as asked. Needs human approval: the `ai` and `destructive` marks on every command.
+
+## Earlier session (2026-12-25): workspace start (WP-38)
 
 The owner asked for the "Workspace start, approvals and dashboards plan" end to end. Decisions in
 ADR 0036; spec in [docs/specs/workspace-start.md](docs/specs/workspace-start.md). Mobile offline

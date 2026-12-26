@@ -33,6 +33,7 @@ export function viewCommands(deps: { pipeline: MetadataPipeline; personal: Perso
       description: 'The workspace views of an object and your own, and whether you may change workspace views.',
       requires: 'member',
       readOnly: true,
+      ai: true,
       surfaces: { ui: 'Object list > Views', ai: true },
       input: z.object({ object: objectKey }),
       handler: async (ctx, i) => {
@@ -55,6 +56,7 @@ export function viewCommands(deps: { pipeline: MetadataPipeline; personal: Perso
         'Save a view for yourself, or for everyone in the workspace (needs manageViews). A workspace view from a module is kept as a workspace change on top of it.',
       requires: 'member',
       readOnly: false,
+      ai: true,
       surfaces: { ui: 'Object list > View bar > Save', ai: true },
       input: z.discriminatedUnion('visibility', [
         z.object({ visibility: z.literal('personal'), id: z.uuid().optional(), version: z.number().int().min(1).optional(), props }),
@@ -108,6 +110,8 @@ export function viewCommands(deps: { pipeline: MetadataPipeline; personal: Perso
         'Delete one of your views, or a workspace view this workspace made (needs manageViews). Module views can only be hidden.',
       requires: 'member',
       readOnly: false,
+      ai: true,
+      destructive: true,
       surfaces: { ui: 'Object list > Views > Delete', ai: true },
       input: z.discriminatedUnion('visibility', [
         z.object({ visibility: z.literal('personal'), id: z.uuid() }),
@@ -178,6 +182,7 @@ export function layoutCommands(deps: { pipeline: MetadataPipeline }): AnyCommand
       description: `${k.title} for the whole workspace (needs manageViews). Every record, person and screen using it changes. A module's ${k.type} is kept as a workspace change on top of it.`,
       requires: 'member',
       readOnly: false,
+      ai: false,
       surfaces: { ui: k.ui, ai: true },
       input: z.object({ id: z.string().regex(k.id), props, expectedVersion: z.number().int().min(0) }),
       handler: async (ctx, i) => {
@@ -223,6 +228,7 @@ export function layoutCommands(deps: { pipeline: MetadataPipeline }): AnyCommand
         'Make an object use a record layout (needs manageViews), for example to let quotes share the invoice layout. Without a layout the page is generated from the fields.',
       requires: 'member',
       readOnly: false,
+      ai: false,
       surfaces: { ui: 'Record > Edit layout > Layout used', ai: true },
       input: z.object({
         object: objectKey,

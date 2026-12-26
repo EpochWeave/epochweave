@@ -12,6 +12,7 @@ const echo = defineCommand({
   description: 'Returns its input',
   requires: 'manageMetadata',
   readOnly: false,
+  ai: true,
   surfaces: { ui: 'Test', ai: true },
   input: z.object({ text: z.string().max(5) }),
   handler: (_ctx, i) => Promise.resolve(i.text),
@@ -67,6 +68,15 @@ describe('command bus', () => {
     expect(parityIssues(new CommandRegistry().register(echo, hidden))).toEqual([
       'test.hidden has no UI path',
       'test.hidden is not available to AI agents and MCP',
+    ]);
+  });
+
+  it('refuses to offer the assistant a command that deletes unless it says so', () => {
+    const wipe = defineCommand({ ...echo, name: 'test.delete', readOnly: false });
+    const marked = defineCommand({ ...wipe, name: 'test.remove', destructive: true });
+    const kept = defineCommand({ ...wipe, name: 'test.purge', ai: false });
+    expect(parityIssues(new CommandRegistry().register(wipe, marked, kept))).toEqual([
+      'test.delete deletes or takes something away: mark it destructive, or keep it from the assistant (ai: false)',
     ]);
   });
 });

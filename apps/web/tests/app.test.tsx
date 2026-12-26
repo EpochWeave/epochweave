@@ -607,43 +607,28 @@ describe('web app', () => {
     expect(await screen.findByRole('navigation', { name: 'Settings' })).toBeTruthy();
   });
 
-  it('builds with AI: questions, an editable blueprint, tests, then build', async () => {
-    window.localStorage.removeItem(`ew.compose.${WS}`);
+  it('builds with AI in the studio: questions, a checked draft, then apply on the workspace as it is', async () => {
     open(`/w/${WS}/compose`);
-    fireEvent.change(await screen.findByLabelText('Description'), { target: { value: 'We rent out flats and track leases.' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
-    const answer = await screen.findByLabelText('Do you take a deposit?');
-    expect((answer as HTMLTextAreaElement).value).toBe('Yes, one month');
+    expect(await screen.findByRole('heading', { name: 'Build with AI', level: 1 })).toBeTruthy();
+    fireEvent.change(await screen.findByRole('textbox', { name: 'Describe the change' }), {
+      target: { value: 'We rent out flats and track leases.' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Draft my setup' }));
+    const answer = await screen.findByDisplayValue('Yes, one month');
     fireEvent.change(answer, { target: { value: 'No deposit' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Write the blueprint' }));
-    const lease = await screen.findByRole('region', { name: 'Lease' });
+    fireEvent.click(screen.getByRole('button', { name: 'Draft my setup' }));
+    expect(await screen.findByRole('region', { name: 'Lease' })).toBeTruthy();
     expect(api.calls.find((c) => c.name === 'composer.draft')?.input).toEqual({
       description: 'We rent out flats and track leases.',
       answers: [{ question: 'Do you take a deposit?', answer: 'No deposit' }],
     });
-    // People can change the design before it is tested.
-    fireEvent.click(within(lease).getByRole('button', { name: 'Add field' }));
-    // Rules are edited like the rest: what must hold, when, and what people are told.
-    fireEvent.click(within(lease).getByRole('button', { name: 'Add rule' }));
-    const rule = within(lease).getByRole('group', { name: 'Rule New rule' });
-    fireEvent.change(within(rule).getByLabelText('Rule name'), { target: { value: 'Unit known' } });
-    fireEvent.change(within(lease).getByLabelText('Message for Unit known'), { target: { value: 'Say which unit' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Test the design' }));
-    expect(await screen.findByText('Tests: 2 of 2 passed')).toBeTruthy();
-    const previewed = api.calls.find((c) => c.name === 'composer.preview')?.input as {
-      blueprint: { objects: { fields: unknown[]; rules?: unknown[] }[] };
-    };
-    expect(previewed.blueprint.objects[0]?.fields).toHaveLength(2);
-    expect(previewed.blueprint.objects[0]?.rules).toEqual([
-      { name: 'Unit known', conditions: [{ field: 'Unit', is: 'filled' }], message: 'Say which unit' },
-    ]);
-    fireEvent.click(screen.getByRole('button', { name: 'Build it' }));
+    await screen.findByText(/Checked: nothing clashes/);
+    fireEvent.click(screen.getByRole('button', { name: 'Apply change' }));
     await waitFor(() => {
-      expect(api.calls.find((c) => c.name === 'composer.apply')?.input).toMatchObject({
-        expectedVersion: 7,
-        decisions: { Lease: { action: 'create' } },
-      });
+      expect(api.calls.find((c) => c.name === 'composer.apply')?.input).toMatchObject({ expectedVersion: 7, modules: [] });
     });
+    // Build with AI is not onboarding: nothing about setup steps is confirmed.
+    expect(api.calls.some((c) => c.name === 'setup.confirm')).toBe(false);
   });
 
   describe('settings', () => {

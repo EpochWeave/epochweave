@@ -15,7 +15,9 @@ const builder = async (): Promise<{ Component: () => ReactElement }> => ({ Compo
 const workflow = async (): Promise<{ Component: () => ReactElement }> => ({
   Component: (await import('../pages/workflows/editor')).WorkflowEditor,
 });
-const compose = async (): Promise<{ Component: () => ReactElement }> => ({ Component: (await import('../pages/compose/compose')).Compose });
+const compose = async (): Promise<{ Component: () => ReactElement }> => ({
+  Component: (await import('../pages/setup/assistant')).BuildWithAi,
+});
 const report = async (): Promise<{ Component: () => ReactElement }> => ({ Component: (await import('../pages/report')).ReportPage });
 const profile = async (): Promise<{ Component: () => ReactElement }> => ({ Component: (await import('../pages/profile')).Profile });
 const publishing = async (): Promise<{ Component: () => ReactElement }> => ({

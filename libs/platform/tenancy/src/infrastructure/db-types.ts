@@ -70,6 +70,16 @@ export interface EwAnnouncements {
   tone: string;
 }
 
+export interface EwAssistantThreads {
+  created_at: Generated<Timestamp>;
+  id: string;
+  messages: Generated<Json>;
+  tenant_id: string;
+  title: string;
+  updated_at: Generated<Timestamp>;
+  user_id: string;
+}
+
 export interface EwAuditLog {
   action: string;
   actor: Json;
@@ -598,6 +608,7 @@ export interface DB {
   "ew.ai_settings": EwAiSettings;
   "ew.ai_usage": EwAiUsage;
   "ew.announcements": EwAnnouncements;
+  "ew.assistant_threads": EwAssistantThreads;
   "ew.audit_log": EwAuditLog;
   "ew.authz_changes": EwAuthzChanges;
   "ew.connections": EwConnections;

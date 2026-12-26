@@ -41,6 +41,18 @@ export interface CommandDefinition<I = unknown, O = unknown> {
   readonly input: z.ZodType<I>;
   /** Reads only; safe to retry and to expose as GET. */
   readonly readOnly: boolean;
+  /**
+   * Whether the in-app assistant may use it (ADR 0037). Reads run when it asks; changes are only
+   * proposed, and run when the person confirms. False for what the assistant must never touch:
+   * access, secrets, AI settings, workspace settings and deletion, and setup changes (those go
+   * through Build with AI).
+   */
+  readonly ai: boolean;
+  /**
+   * Deletes, cancels, changes who can see something, or decides on someone's behalf. The
+   * assistant's confirmation names every record and says it may not be undone.
+   */
+  readonly destructive?: boolean;
   /** Where people reach it in the UI, and whether AI agents and MCP clients can call it. Both are required. */
   readonly surfaces: { readonly ui: string; readonly ai: boolean };
   handler(ctx: CommandContext, input: I): Promise<O>;

@@ -28,6 +28,7 @@ import { navigationElements } from '../domain/navigation';
 import { Mark } from '../app/mark';
 import { NavEditor, NavList, RailEntries, useNavEntries } from './nav';
 import { AnnouncementBanners, ClosingBanner } from './banners';
+import { AssistantPanel } from './assistant/panel';
 import { NotificationBell } from './notifications';
 import { StartSetupCard, lastWorkspace, useRememberWorkspace } from './start';
 
@@ -169,7 +170,12 @@ function WorkspaceMenu({ name, onSignOut, onFind }: { name: string; onSignOut: (
         { label: 'Your profile', separated: true, onSelect: () => void navigate(`/w/${id}/profile`) },
         ...(publishes ? [{ label: 'Publishing', onSelect: () => void navigate(`/w/${id}/publishing`) }] : []),
         { label: 'Find (Ctrl K)', onSelect: onFind },
-        ...(can('manageMetadata') ? [{ label: 'Builder', onSelect: () => void navigate(`/w/${id}/builder`) }] : []),
+        ...(can('manageMetadata')
+          ? [
+              { label: 'Build with AI', onSelect: () => void navigate(`/w/${id}/compose`) },
+              { label: 'Builder', onSelect: () => void navigate(`/w/${id}/builder`) },
+            ]
+          : []),
         { label: 'Settings', onSelect: () => void navigate(`/w/${id}/settings`) },
         ...(can('manageViews')
           ? [
@@ -204,6 +210,7 @@ function FrameInside(): ReactElement {
   const entries = useNavEntries();
   const [finding, setFinding] = useState(false);
   const [menu, setMenu] = useState(false);
+  const [asking, setAsking] = useState(false);
   useCommandShortcut(setFinding);
   const base = `/w/${id}`;
   const creatable = meta.objects().filter((o) => access.canCreate.includes(o.props.key));
@@ -244,9 +251,7 @@ function FrameInside(): ReactElement {
     return [...go, ...fixed, ...create, ...editing, ...account];
   }, [entries, creatable, base, navigate, can, edit, meta, signOut]);
 
-  // The tooltip trigger joins class names, so the active look is worked out here, not by NavLink.
   const loc = useLocation();
-  const at = (path: string): boolean => loc.pathname.startsWith(`${base}${path}`);
   const railButton =
     'grid size-10 place-items-center rounded-[11px] text-night-muted transition-colors hover:bg-night-raised hover:text-white';
   // A custom screen (a till) and onboarding fill the window with their own bar; the frame steps aside.
@@ -273,19 +278,19 @@ function FrameInside(): ReactElement {
             </NavLink>
             <RailEntries base={base} />
             <span className="flex-1" />
-            {can('manageMetadata') ? (
-              <>
-                <Hint content="Build with AI" side="right">
-                  <Link
-                    to={`${base}/compose`}
-                    aria-label="Build with AI"
-                    className={cn(railButton, at('/compose') ? 'bg-brand text-brand-ink' : 'text-brand')}
-                  >
-                    <Sparkles aria-hidden className="size-[1.15rem]" strokeWidth={1.8} />
-                  </Link>
-                </Hint>
-              </>
-            ) : null}
+            <Hint content="Assistant" side="right">
+              <button
+                type="button"
+                aria-label="Assistant"
+                aria-expanded={asking}
+                className={cn(railButton, asking ? 'bg-brand text-brand-ink' : 'text-brand')}
+                onClick={() => {
+                  setAsking(true);
+                }}
+              >
+                <Sparkles aria-hidden className="size-[1.15rem]" strokeWidth={1.8} />
+              </button>
+            </Hint>
             <NotificationBell />
             <div className="mt-1.5">
               <WorkspaceMenu
@@ -322,6 +327,16 @@ function FrameInside(): ReactElement {
             >
               <Search aria-hidden />
             </Button>
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label="Assistant"
+              onClick={() => {
+                setAsking(true);
+              }}
+            >
+              <Sparkles aria-hidden />
+            </Button>
           </div>
           <main
             className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto bg-paper md:rounded-sheet md:shadow-sheet print:block print:overflow-visible print:shadow-none"
@@ -336,6 +351,7 @@ function FrameInside(): ReactElement {
         </div>
       </div>
       <CommandMenu open={finding} onOpenChange={setFinding} commands={commands} />
+      <AssistantPanel open={asking} onOpenChange={setAsking} />
       <Sheet open={menu} onOpenChange={setMenu}>
         <SheetContent side="left" className="w-72 gap-0 p-0">
           <SheetHeader className="border-b border-rule">

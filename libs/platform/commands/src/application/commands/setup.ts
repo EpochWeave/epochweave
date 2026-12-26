@@ -43,6 +43,7 @@ export function setupCommands(deps: { setup: SetupPort }): AnyCommand[] {
         'What is left to set up in this workspace (logo, country and formats, base currency, modules, team), which onboarding steps an owner confirmed, and whether the checklist is hidden. Only owners see it.',
       requires: 'member',
       readOnly: true,
+      ai: true,
       surfaces: { ui: 'Start page > Finish setting up', ai: true },
       input: z.object({}),
       handler: async (ctx) => {
@@ -79,6 +80,7 @@ export function setupCommands(deps: { setup: SetupPort }): AnyCommand[] {
         'Mark an onboarding step as done by an owner: place (country, time zone, formats), money (currencies) or work (modules or the assistant). The settings themselves change with workspace.update.',
       requires: 'member',
       readOnly: false,
+      ai: false,
       surfaces: { ui: 'Onboarding > Continue', ai: true },
       input: z.object({ step: z.enum(SETUP_STEPS) }),
       handler: async (ctx, i) => {
@@ -93,6 +95,7 @@ export function setupCommands(deps: { setup: SetupPort }): AnyCommand[] {
       description: 'Hide the setup checklist for every owner of this workspace, or show it again (hidden: false).',
       requires: 'member',
       readOnly: false,
+      ai: false,
       surfaces: { ui: 'Start page > Finish setting up > Hide for now', ai: true },
       input: z.object({ hidden: z.boolean().default(true) }),
       handler: async (ctx, i) => {

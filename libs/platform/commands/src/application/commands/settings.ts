@@ -31,6 +31,7 @@ export function settingsCommands(deps: { pipeline: MetadataPipeline }): AnyComma
         'Every module’s settings (numbering patterns, default accounts, terms and so on) with their type, default and the workspace’s value. Logic reads them as <module>.<setting>.',
       requires: 'member',
       readOnly: true,
+      ai: true,
       surfaces: { ui: 'Settings > Modules', ai: true },
       input: z.object({}),
       handler: async (ctx) => {
@@ -62,6 +63,7 @@ export function settingsCommands(deps: { pipeline: MetadataPipeline }): AnyComma
         'Set one module setting for this workspace (null goes back to the default). Checked like any metadata change; the new version can be rolled back.',
       requires: 'manageMetadata',
       readOnly: false,
+      ai: false,
       surfaces: { ui: 'Settings > Modules', ai: true },
       input: z.object({
         module: z.string().regex(/^[a-z][a-z0-9]{0,19}$/),
@@ -148,6 +150,7 @@ export function workspaceCommands(deps: {
         'The workspace name, business details (address, email, phone, tax number), regional settings (time zone, base currency, date, time and number formats, week start, fiscal year start) and branding (accent colour, report palette, pinned colours).',
       requires: 'member',
       readOnly: true,
+      ai: true,
       surfaces: { ui: 'Settings > Workspace', ai: true },
       input: z.object({}),
       handler: (ctx) => deps.settings.get(ctx.tenantId),
@@ -159,6 +162,7 @@ export function workspaceCommands(deps: {
         'Change some workspace settings; each section merges into what is there and the whole result must be valid. The base currency can change only while no record holds a converted amount.',
       requires: 'manageMetadata',
       readOnly: false,
+      ai: false,
       surfaces: { ui: 'Settings > Workspace', ai: true },
       input: workspaceSettingsChangeSchema,
       handler: async (ctx, i) => {
@@ -175,6 +179,7 @@ export function workspaceCommands(deps: {
       description: 'The IANA time zone (e.g. Africa/Nairobi) schedules use unless they name their own.',
       requires: 'manageMetadata',
       readOnly: false,
+      ai: false,
       surfaces: { ui: 'Settings > Workspace > Time zone', ai: true },
       input: z.object({ timeZone: z.string().min(1).max(64) }),
       handler: async (ctx, i) => {
@@ -189,6 +194,7 @@ export function workspaceCommands(deps: {
       description: 'The workspace logo as a data URL, or null.',
       requires: 'member',
       readOnly: true,
+      ai: true,
       surfaces: { ui: 'Every page (the sidebar)', ai: true },
       input: z.object({}),
       handler: async (ctx) => ({ logo: await deps.settings.logo(ctx.tenantId) }),
@@ -199,6 +205,7 @@ export function workspaceCommands(deps: {
       description: 'A PNG, JPEG or WebP image as a data URL, up to 256 KB; null removes the logo.',
       requires: 'manageMetadata',
       readOnly: false,
+      ai: false,
       surfaces: { ui: 'Settings > Workspace > Branding', ai: true },
       input: z.object({ logo: z.string().max(400_000).nullable() }),
       handler: async (ctx, i) => ({ logo: await deps.settings.setLogo(ctx.tenantId, i.logo) }),
@@ -213,6 +220,7 @@ export function workspaceCommands(deps: {
         description: 'Your theme and how dates, times and numbers are shown to you. Unset formats follow the workspace.',
         requires: 'member',
         readOnly: true,
+        ai: true,
         surfaces: { ui: 'Settings > My preferences', ai: true },
         input: z.object({}),
         handler: (ctx) => prefs.get(personOf(ctx.actor)),
@@ -224,6 +232,7 @@ export function workspaceCommands(deps: {
           'Change your theme, display formats, or whether notifications are also emailed. A format set to null follows the workspace again. Only changes what you see.',
         requires: 'member',
         readOnly: false,
+        ai: true,
         surfaces: { ui: 'Settings > My preferences', ai: true },
         input: z.object({
           theme: z.enum(['system', 'light', 'dark']).optional(),

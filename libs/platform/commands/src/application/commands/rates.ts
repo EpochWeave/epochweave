@@ -32,6 +32,7 @@ export function ratesCommands(deps: {
         'The base currency and the rate of every currency to it on a day (default today): the newest on or before it, with its day and where it came from (a provider, or "workspace" for a rate typed here).',
       requires: 'member',
       readOnly: true,
+      ai: true,
       surfaces: { ui: 'Settings > Currencies', ai: true },
       input: z.object({ day: isoDay.optional() }),
       handler: async (ctx, i) => {
@@ -54,6 +55,7 @@ export function ratesCommands(deps: {
       description: 'Rates of one currency pair, newest first: typed and published.',
       requires: 'member',
       readOnly: true,
+      ai: true,
       surfaces: { ui: 'Settings > Currencies > a currency', ai: true },
       input: z.object({ from: currency, to: currency, limit: z.number().int().min(1).max(400).optional() }),
       handler: (ctx, i) => deps.rates.history(ctx.tenantId, i.from, i.to, i.limit),
@@ -65,6 +67,7 @@ export function ratesCommands(deps: {
         'Type the rate from one currency to another for a day (1 from = rate to). It wins over the published rate of that day and applies until a newer rate.',
       requires: 'manageMetadata',
       readOnly: false,
+      ai: true,
       surfaces: { ui: 'Settings > Currencies > Add a rate', ai: true },
       input: z.object({
         from: currency,
@@ -81,6 +84,8 @@ export function ratesCommands(deps: {
       description: 'Remove a rate typed for a day; the published rate applies again.',
       requires: 'manageMetadata',
       readOnly: false,
+      ai: true,
+      destructive: true,
       surfaces: { ui: 'Settings > Currencies > a rate', ai: true },
       input: z.object({ from: currency, to: currency, day: isoDay }),
       handler: async (ctx, i) => ({ removed: await deps.rates.remove(ctx.tenantId, i.from, i.to, i.day) }),
@@ -91,6 +96,7 @@ export function ratesCommands(deps: {
       description: 'Fetch published rates to the base currency now, at most once a minute.',
       requires: 'manageMetadata',
       readOnly: false,
+      ai: true,
       surfaces: { ui: 'Settings > Currencies > Refresh', ai: true },
       input: z.object({}),
       handler: async (ctx) => {
