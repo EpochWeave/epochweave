@@ -8,12 +8,13 @@ import {
   Hint,
   Sheet,
   SheetContent,
+  SimpleDialog,
   SheetHeader,
   SheetTitle,
   cn,
   useCommandShortcut,
 } from '@ew/ui/components';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Menu as MenuIcon, Search, Sparkles, FlaskConical } from 'lucide-react';
 import { useCallback, useMemo, useState, type ReactElement } from 'react';
 import { Link, NavLink, Navigate, Outlet, useLocation, useNavigate, useParams } from 'react-router';
@@ -28,6 +29,7 @@ import { navigationElements } from '../domain/navigation';
 import { Mark } from '../app/mark';
 import { NavEditor, NavList, RailEntries, useNavEntries } from './nav';
 import { AnnouncementBanners, ClosingBanner } from './banners';
+import { changesSetup, seesSettings } from '../domain/setup';
 import { AssistantPanel } from './assistant/panel';
 import { NotificationBell } from './notifications';
 import { StartSetupCard, lastWorkspace, useRememberWorkspace } from './start';
@@ -152,44 +154,133 @@ function WorkspaceMenu({ name, onSignOut, onFind }: { name: string; onSignOut: (
   // Publishers reach Publishing from here; nobody else sees it. Review is in the operator console.
   const registry = useQuery({ queryKey: ['registry-me'], queryFn: () => api.registryMe(), retry: false });
   const publishes = registry.data !== undefined && registry.data.publishers.length > 0;
+  // Each client has a workspace of its own: whoever owns a workspace moves between theirs and
+  // makes new ones from here (ADR 0043). Clients, who own none, see only their own workspace.
+  const others = (me.data?.workspaces ?? []).filter((w) => w.tenantId !== id);
+  const ownsOne = (me.data?.workspaces ?? []).some((w) => w.role === 'owner');
+  const [making, setMaking] = useState(false);
   return (
-    <ActionMenu
-      label="Workspace menu"
-      align="start"
-      trigger={
-        <button
-          type="button"
-          aria-label={`${name}: workspace menu`}
-          className="grid size-8 place-items-center rounded-full bg-night-raised text-xs font-semibold text-night-ink ring-brand/60 hover:ring-2"
-        >
-          {initials(person) || 'W'}
-        </button>
-      }
-      items={[
-        { label: `${person}, ${name}`, disabled: true, onSelect: () => undefined },
-        { label: 'Your profile', separated: true, onSelect: () => void navigate(`/w/${id}/profile`) },
-        ...(publishes ? [{ label: 'Publishing', onSelect: () => void navigate(`/w/${id}/publishing`) }] : []),
-        { label: 'Find (Ctrl K)', onSelect: onFind },
-        ...(can('manageMetadata')
-          ? [
-              { label: 'Build with AI', onSelect: () => void navigate(`/w/${id}/compose`) },
-              { label: 'Builder', onSelect: () => void navigate(`/w/${id}/builder`) },
-            ]
-          : []),
-        { label: 'Settings', onSelect: () => void navigate(`/w/${id}/settings`) },
-        ...(can('manageViews')
-          ? [
-              {
-                label: 'Edit sidebar',
-                onSelect: () => {
-                  edit.start({ kind: 'navigation', elements: navigationElements(meta) });
+    <>
+      <ActionMenu
+        label="Workspace menu"
+        align="start"
+        trigger={
+          <button
+            type="button"
+            aria-label={`${name}: workspace menu`}
+            className="grid size-8 place-items-center rounded-full bg-night-raised text-xs font-semibold text-night-ink ring-brand/60 hover:ring-2"
+          >
+            {initials(person) || 'W'}
+          </button>
+        }
+        items={[
+          { label: `${person}, ${name}`, disabled: true, onSelect: () => undefined },
+          { label: 'Your profile', separated: true, onSelect: () => void navigate(`/w/${id}/profile`) },
+          ...(publishes ? [{ label: 'Publishing', onSelect: () => void navigate(`/w/${id}/publishing`) }] : []),
+          { label: 'Find (Ctrl K)', onSelect: onFind },
+          ...(can('manageMetadata')
+            ? [
+                { label: 'Build with AI', onSelect: () => void navigate(`/w/${id}/compose`) },
+                { label: 'Builder', onSelect: () => void navigate(`/w/${id}/builder`) },
+              ]
+            : []),
+          ...(seesSettings(can) ? [{ label: 'Settings', onSelect: () => void navigate(`/w/${id}/settings`) }] : []),
+          ...(can('manageViews')
+            ? [
+                {
+                  label: 'Edit sidebar',
+                  onSelect: () => {
+                    edit.start({ kind: 'navigation', elements: navigationElements(meta) });
+                  },
                 },
-              },
-            ]
-          : []),
-        { label: 'Sign out', separated: true, onSelect: onSignOut },
-      ]}
-    />
+              ]
+            : []),
+          ...others.map((w, i) => ({
+            label: `Open ${w.workspaceName}`,
+            separated: i === 0,
+            onSelect: () => void navigate(`/w/${w.tenantId}`),
+          })),
+          ...(ownsOne
+            ? [
+                {
+                  label: 'New workspace',
+                  separated: others.length === 0,
+                  onSelect: () => {
+                    setMaking(true);
+                  },
+                },
+              ]
+            : []),
+          { label: 'Sign out', separated: true, onSelect: onSignOut },
+        ]}
+      />
+      {making ? (
+        <NewWorkspaceDialog
+          onClose={() => {
+            setMaking(false);
+          }}
+        />
+      ) : null}
+    </>
+  );
+}
+
+/** Make another workspace, such as one for a new client, and open it. */
+function NewWorkspaceDialog({ onClose }: { onClose: () => void }): ReactElement {
+  const { api } = useSession();
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const [name, setName] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<unknown>();
+  const create = async (): Promise<void> => {
+    setBusy(true);
+    setError(undefined);
+    try {
+      const m = await api.createWorkspace(name.trim());
+      await queryClient.invalidateQueries({ queryKey: ['me'] });
+      onClose();
+      void navigate(`/w/${m.tenantId}`);
+    } catch (e) {
+      setError(e);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <SimpleDialog
+      open
+      onOpenChange={(o) => {
+        if (!o) onClose();
+      }}
+      title="New workspace"
+      description="A separate workspace with its own records, members and setup, such as one for a client. You are its owner."
+      actions={
+        <>
+          <Button variant="outline" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button disabled={busy || name.trim() === ''} onClick={() => void create()}>
+            {busy ? 'Creating' : 'Create workspace'}
+          </Button>
+        </>
+      }
+    >
+      <div className="flex flex-col gap-3">
+        <FormField label="Workspace name" hint="Usually the client's business name. You can change it later.">
+          {(p) => (
+            <Input
+              {...p}
+              value={name}
+              onChange={(e) => {
+                setName(e.target.value);
+              }}
+            />
+          )}
+        </FormField>
+        {error !== undefined ? <ErrorNote error={error} /> : null}
+      </div>
+    </SimpleDialog>
   );
 }
 
@@ -225,7 +316,9 @@ function FrameInside(): ReactElement {
             { id: 'go:compose', label: 'Build with AI', group: 'Go to', run: () => void navigate(`${base}/compose`) },
           ]
         : []),
-      { id: 'go:settings', label: 'Settings', group: 'Go to', run: () => void navigate(`${base}/settings`) },
+      ...(seesSettings(can)
+        ? [{ id: 'go:settings', label: 'Settings', group: 'Go to', run: () => void navigate(`${base}/settings`) }]
+        : []),
     ];
     const create = creatable.map((o) => ({
       id: `new:${o.props.key}`,
@@ -278,19 +371,21 @@ function FrameInside(): ReactElement {
             </NavLink>
             <RailEntries base={base} />
             <span className="flex-1" />
-            <Hint content="Assistant" side="right">
-              <button
-                type="button"
-                aria-label="Assistant"
-                aria-expanded={asking}
-                className={cn(railButton, asking ? 'bg-brand text-brand-ink' : 'text-brand')}
-                onClick={() => {
-                  setAsking(true);
-                }}
-              >
-                <Sparkles aria-hidden className="size-[1.15rem]" strokeWidth={1.8} />
-              </button>
-            </Hint>
+            {changesSetup(can) ? (
+              <Hint content="Assistant" side="right">
+                <button
+                  type="button"
+                  aria-label="Assistant"
+                  aria-expanded={asking}
+                  className={cn(railButton, asking ? 'bg-brand text-brand-ink' : 'text-brand')}
+                  onClick={() => {
+                    setAsking(true);
+                  }}
+                >
+                  <Sparkles aria-hidden className="size-[1.15rem]" strokeWidth={1.8} />
+                </button>
+              </Hint>
+            ) : null}
             <NotificationBell />
             <div className="mt-1.5">
               <WorkspaceMenu
@@ -327,16 +422,18 @@ function FrameInside(): ReactElement {
             >
               <Search aria-hidden />
             </Button>
-            <Button
-              variant="ghost"
-              size="icon"
-              aria-label="Assistant"
-              onClick={() => {
-                setAsking(true);
-              }}
-            >
-              <Sparkles aria-hidden />
-            </Button>
+            {changesSetup(can) ? (
+              <Button
+                variant="ghost"
+                size="icon"
+                aria-label="Assistant"
+                onClick={() => {
+                  setAsking(true);
+                }}
+              >
+                <Sparkles aria-hidden />
+              </Button>
+            ) : null}
           </div>
           <main
             className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto bg-paper md:rounded-sheet md:shadow-sheet print:block print:overflow-visible print:shadow-none"

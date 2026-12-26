@@ -9,14 +9,22 @@ import { Home, RequireSession, WorkspaceShell } from '../pages/shell';
 import { StartPage } from '../pages/start';
 import { Runs } from '../pages/work';
 import { ScreenPage } from '../pages/screen';
-import { NotFound, RouteError } from '../pages/not-found';
+import { NotFound, RouteError, SetupOnly } from '../pages/not-found';
 
-const builder = async (): Promise<{ Component: () => ReactElement }> => ({ Component: (await import('../pages/builder')).Builder });
+/** A page only people who change setup open (ADR 0043); others see why it is not for them. */
+const setupOnly = (Page: () => ReactElement) => (): ReactElement => (
+  <SetupOnly>
+    <Page />
+  </SetupOnly>
+);
+const builder = async (): Promise<{ Component: () => ReactElement }> => ({
+  Component: setupOnly((await import('../pages/builder')).Builder),
+});
 const workflow = async (): Promise<{ Component: () => ReactElement }> => ({
-  Component: (await import('../pages/workflows/editor')).WorkflowEditor,
+  Component: setupOnly((await import('../pages/workflows/editor')).WorkflowEditor),
 });
 const compose = async (): Promise<{ Component: () => ReactElement }> => ({
-  Component: (await import('../pages/setup/assistant')).BuildWithAi,
+  Component: setupOnly((await import('../pages/setup/assistant')).BuildWithAi),
 });
 const report = async (): Promise<{ Component: () => ReactElement }> => ({ Component: (await import('../pages/report')).ReportPage });
 const profile = async (): Promise<{ Component: () => ReactElement }> => ({ Component: (await import('../pages/profile')).Profile });

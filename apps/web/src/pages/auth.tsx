@@ -81,6 +81,8 @@ function SsoButtons({ api, next }: { api: ApiClient; next: string }): ReactEleme
 
 export function SignIn(): ReactElement {
   const { api, begin } = useSession();
+  // With public sign-up off, newcomers join only from an invitation link.
+  const signUpOpen = useQuery({ queryKey: ['sign-up-open'], queryFn: () => api.signUpOpen(), retry: false });
   const navigate = useNavigate();
   const [params] = useSearchParams();
   const next = safeNext(params.get('next'));
@@ -164,12 +166,16 @@ export function SignIn(): ReactElement {
     <AuthFrame
       title="Sign in"
       footer={
-        <>
-          New here?{' '}
-          <Link className="text-thread underline" to="/sign-up">
-            Create a workspace
-          </Link>
-        </>
+        signUpOpen.data === false ? (
+          'New here? Open the invitation link you were sent.'
+        ) : (
+          <>
+            New here?{' '}
+            <Link className="text-thread underline" to="/sign-up">
+              Create a workspace
+            </Link>
+          </>
+        )
       }
     >
       <div className="flex flex-col gap-4">
@@ -381,6 +387,7 @@ export function SsoReturn(): ReactElement {
 
 export function SignUp(): ReactElement {
   const { api, begin } = useSession();
+  const open = useQuery({ queryKey: ['sign-up-open'], queryFn: () => api.signUpOpen(), retry: false });
   const navigate = useNavigate();
   const [form, setForm] = useState({ displayName: '', email: '', password: '', workspaceName: '' });
   const [busy, setBusy] = useState(false);
@@ -402,6 +409,22 @@ export function SignUp(): ReactElement {
       setBusy(false);
     }
   };
+  if (open.data === false)
+    return (
+      <AuthFrame
+        title="Sign-up is by invitation"
+        footer={
+          <>
+            Have an account?{' '}
+            <Link className="text-thread underline" to="/sign-in">
+              Sign in
+            </Link>
+          </>
+        }
+      >
+        <p className="text-ink-muted">New workspaces are not open to everyone. If you were invited, open the link in your invitation.</p>
+      </AuthFrame>
+    );
   return (
     <AuthFrame
       title="Create a workspace"
