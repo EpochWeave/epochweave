@@ -144,6 +144,48 @@ describe('connections', () => {
     expect(await screen.findByText('Needs sign-in')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Sign in' })).toBeTruthy();
   });
+
+  it('shows who published a connector, and offers a newer version to connections on an older one', async () => {
+    api.connectorCatalog = [
+      { source: 'platform', definition: { ...PAYMENTS, version: '1.2.0' }, platformApp: false, label: 'official', publisher: 'EpochWeave' },
+    ];
+    api.connections = [
+      {
+        key: 'till',
+        kind: 'connector',
+        name: 'Shop till',
+        config: { connector: 'mobile-money', source: 'platform', version: '1.0.0', environment: 'sandbox', fields: {}, permissions: [] },
+        secretsSet: ['consumerSecret'],
+        version: 1,
+      },
+    ];
+    open(`/w/${WS}/settings/connections`);
+    expect(await screen.findByText('Update available')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Update to 1.2.0' }));
+    await waitFor(() => {
+      expect(last('connections.upgrade')).toEqual({ key: 'till' });
+    });
+    await waitFor(() => {
+      expect(screen.queryByText('Update available')).toBeNull();
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Add connection' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText('By EpochWeave')).toBeTruthy();
+  });
+
+  it('keeps Settings > Connectors away unless EpochWeave lets the workspace write its own', async () => {
+    api.customConnectors = false;
+    open(`/w/${WS}/settings/connections`);
+    await waitFor(() => {
+      expect(api.calls.some((c) => c.name === 'connectors.custom')).toBe(true);
+    });
+    expect(await screen.findByText(/No connections yet/)).toBeTruthy();
+    expect(screen.queryByRole('link', { name: 'Connectors' })).toBeNull();
+    cleanup();
+    api.customConnectors = true;
+    open(`/w/${WS}/settings/connections`);
+    expect(await screen.findByRole('link', { name: 'Connectors' })).toBeTruthy();
+  });
 });
 
 describe('connectors', () => {

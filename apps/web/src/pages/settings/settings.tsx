@@ -51,6 +51,8 @@ export function Settings(): ReactElement {
   // Sandboxes are made from a real workspace, by people who change its metadata.
   const current = useRead<{ sandbox: unknown }>('sandboxes.current');
   const sandboxes = can('manageMetadata') && current.data?.sandbox === null;
+  // Workspaces write their own connectors only where EpochWeave turned that on (ADR 0039).
+  const custom = useRead<{ allowed: boolean }>('connectors.custom');
   const groups: { title: string; pages: Page[] }[] = [
     {
       title: 'Workspace',
@@ -81,7 +83,7 @@ export function Settings(): ReactElement {
             title: 'Connections',
             pages: [
               { key: 'connections', label: 'Services', icon: Plug, page: <Connections /> },
-              { key: 'connectors', label: 'Connectors', icon: Cable, page: <Connectors /> },
+              ...(custom.data?.allowed === true ? [{ key: 'connectors', label: 'Connectors', icon: Cable, page: <Connectors /> }] : []),
               { key: 'ai', label: 'AI', icon: Bot, page: <AiSettingsPage /> },
             ],
           },

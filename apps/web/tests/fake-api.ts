@@ -250,6 +250,8 @@ export class FakeApi {
   /** Connectors on offer (connectors.catalog) and the workspace's connections (connections.list). */
   connectorCatalog: Record<string, unknown>[] = [];
   connections: Record<string, unknown>[] = [];
+  /** Whether EpochWeave lets this workspace write its own connectors (connectors.custom). */
+  customConnectors = true;
   /** What connectors.import reads from any description. */
   imported: Record<string, unknown> = { definition: {}, operations: [], warnings: [] };
 
@@ -650,6 +652,16 @@ export class FakeApi {
         return { url: 'https://service.test/authorize?state=x' };
       case 'connectors.catalog':
         return this.connectorCatalog;
+      case 'connectors.custom':
+        return { allowed: this.customConnectors };
+      case 'connections.upgrade': {
+        const c = this.connections.find((x) => x['key'] === i['key']);
+        const cfg = (c?.['config'] ?? {}) as Record<string, unknown>;
+        const def = this.connectorCatalog.find((x) => (x['definition'] as { key: string }).key === cfg['connector'])?.['definition'] as
+          { version: string } | undefined;
+        if (c && def) c['config'] = { ...cfg, version: def.version };
+        return { from: cfg['version'], to: def?.version };
+      }
       case 'connectors.check':
         return { issues: [] };
       case 'connectors.import': {

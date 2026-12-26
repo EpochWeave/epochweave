@@ -9,6 +9,7 @@ import {
   OWN_APP_FIELDS,
   authLabel,
   connectorLook,
+  madeBy,
   type AvailableConnector,
   type ConnectionView,
 } from '../../domain/connectors';
@@ -26,7 +27,8 @@ export function ConnectorCatalog({ onPick, onClose }: { onPick: (c: CatalogChoic
     (c) => q === '' || `${c.definition.name} ${c.definition.summary} ${c.definition.category}`.toLowerCase().includes(q),
   );
   const by = new Map<string, AvailableConnector[]>();
-  for (const c of shown) by.set(c.definition.category, [...(by.get(c.definition.category) ?? []), c]);
+  const ordered = [...shown].sort((a, b) => Number(b.featured === true) - Number(a.featured === true));
+  for (const c of ordered) by.set(c.definition.category, [...(by.get(c.definition.category) ?? []), c]);
   const groups = [...by.entries()].sort(([a], [b]) => (CATEGORY_LABEL[a] ?? a).localeCompare(CATEGORY_LABEL[b] ?? b));
   const generic = [
     { kind: 'http' as const, name: 'Web API', summary: 'Any API by its address, with a key or token', icon: Globe },
@@ -40,7 +42,7 @@ export function ConnectorCatalog({ onPick, onClose }: { onPick: (c: CatalogChoic
         if (!o) onClose();
       }}
       title="Add a connection"
-      description="Pick the service to connect. Your own connectors are under Settings > Connectors."
+      description="Pick the service to connect."
       actions={
         <Button variant="outline" onClick={onClose}>
           Cancel
@@ -82,6 +84,7 @@ export function ConnectorCatalog({ onPick, onClose }: { onPick: (c: CatalogChoic
                         {c.source === 'workspace' ? <StatusBadge>Yours</StatusBadge> : null}
                       </span>
                       <span className="line-clamp-2 text-sm text-ink-muted">{c.definition.summary}</span>
+                      {madeBy(c) !== undefined ? <span className="text-xs text-ink-muted">{madeBy(c)}</span> : null}
                     </span>
                   </button>
                 </li>
@@ -116,7 +119,7 @@ export function ConnectorCatalog({ onPick, onClose }: { onPick: (c: CatalogChoic
           </section>
         ) : null}
         {catalog.data && shown.length === 0 && generic.length === 0 ? (
-          <p className="text-ink-muted">Nothing matches “{query}”. You can describe the service yourself under Settings &gt; Connectors.</p>
+          <p className="text-ink-muted">Nothing matches “{query}”. Any API can still be added by hand as a web API.</p>
         ) : null}
       </div>
     </SimpleDialog>

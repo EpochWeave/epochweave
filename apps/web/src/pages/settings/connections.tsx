@@ -4,7 +4,7 @@ import { useEffect, useState, type ReactElement } from 'react';
 import { useSearchParams } from 'react-router';
 import { ErrorNote, Section } from '../../app/ui';
 import { useRead, useWrite } from '../../app/workspace';
-import { connectorLook, signInState, type AvailableConnector, type ConnectionView } from '../../domain/connectors';
+import { connectorLook, signInState, updateFor, type AvailableConnector, type ConnectionView } from '../../domain/connectors';
 import { asText } from '../../domain/values';
 import { ConnectorCatalog, ConnectorDialog } from './connect';
 import { ModuleTile } from './module-art';
@@ -34,6 +34,7 @@ export function Connections(): ReactElement {
   const test = useWrite<{ key: string }, { ok: boolean; detail: string }>('connections.test');
   const remove = useWrite<{ key: string }>('connections.remove');
   const signIn = useWrite<{ key: string }, { url: string }>('connections.startSignIn');
+  const upgrade = useWrite<{ key: string }, { from?: string; to: string }>('connections.upgrade');
   const toast = useToast();
   const [params, setParams] = useSearchParams();
   const [picking, setPicking] = useState(false);
@@ -81,10 +82,12 @@ export function Connections(): ReactElement {
       {list.error ? <ErrorNote error={list.error} /> : null}
       {remove.error ? <ErrorNote error={remove.error} /> : null}
       {signIn.error ? <ErrorNote error={signIn.error} /> : null}
+      {upgrade.error ? <ErrorNote error={upgrade.error} /> : null}
       <ul>
         {(list.data ?? []).map((c) => {
           const connector = c.kind === 'connector' ? connectorOf(c) : undefined;
           const state = signInState(connector?.definition, c);
+          const update = c.kind === 'connector' ? updateFor(connector, c.config) : undefined;
           return (
             <li key={c.key} className="flex flex-wrap items-center justify-between gap-3 border-b border-rule py-3">
               <div className="flex min-w-0 items-center gap-3">
@@ -109,6 +112,7 @@ export function Connections(): ReactElement {
                     </StatusBadge>
                     {state === 'signedIn' ? <StatusBadge tone="settled">Signed in</StatusBadge> : null}
                     {state === 'needed' ? <StatusBadge tone="attention">Needs sign-in</StatusBadge> : null}
+                    {update !== undefined ? <StatusBadge tone="thread">Update available</StatusBadge> : null}
                   </p>
                   <p className="truncate text-sm text-ink-muted">{describe(c)}</p>
                 </div>
@@ -130,6 +134,25 @@ export function Connections(): ReactElement {
                     }}
                   >
                     Sign in
+                  </Button>
+                ) : null}
+                {update !== undefined ? (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={upgrade.isPending}
+                    onClick={() => {
+                      upgrade.mutate(
+                        { key: c.key },
+                        {
+                          onSuccess: (r) => {
+                            toast({ tone: 'settled', message: `${c.name} now uses version ${r.to}.` });
+                          },
+                        },
+                      );
+                    }}
+                  >
+                    Update to {update}
                   </Button>
                 ) : null}
                 <Button

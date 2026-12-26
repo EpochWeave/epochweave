@@ -8,6 +8,15 @@ export interface AvailableConnector {
   readonly updatedAt?: string;
   /** OAuth connectors: the platform offers one-click sign-in. */
   readonly platformApp: boolean;
+  /** Published connectors: who made it, and how far it is vouched for (ADR 0039). */
+  readonly label?: 'official' | 'verified' | 'community';
+  readonly publisher?: string;
+  readonly featured?: boolean;
+}
+
+/** "By EpochWeave", or the publisher, for a published connector. */
+export function madeBy(c: AvailableConnector): string | undefined {
+  return c.publisher !== undefined ? `By ${c.publisher}` : undefined;
 }
 
 export interface ConnectorConfig {
@@ -17,6 +26,8 @@ export interface ConnectorConfig {
   readonly fields: Readonly<Record<string, string | number | boolean>>;
   readonly permissions: readonly string[];
   readonly ownApp: boolean;
+  /** The published version the connection uses; a newer one is offered as an update. */
+  readonly version?: string;
 }
 
 /** A connection as connections.list returns it (never secret values or tokens). */
@@ -162,4 +173,17 @@ export function outputTypes(fields: readonly ConnectorParam[]): Record<string, '
     if (t !== undefined && /^[a-z][a-zA-Z0-9]{0,39}$/.test(f.key)) out[f.key] = t;
   }
   return out;
+}
+
+/** A newer published version than the one a connection uses, if there is one. */
+export function updateFor(connector: AvailableConnector | undefined, config: Record<string, unknown>): string | undefined {
+  const pinned = typeof config['version'] === 'string' ? config['version'] : undefined;
+  if (connector?.source !== 'platform' || pinned === undefined) return undefined;
+  const latest = connector.definition.version;
+  const n = (v: string) => v.split('.').map(Number);
+  const [a, b] = [n(latest), n(pinned)];
+  for (let i = 0; i < 3; i++) {
+    if ((a[i] ?? 0) !== (b[i] ?? 0)) return (a[i] ?? 0) > (b[i] ?? 0) ? latest : undefined;
+  }
+  return undefined;
 }
