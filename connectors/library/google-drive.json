@@ -1,0 +1,371 @@
+{
+  "schema": 1,
+  "version": "1.0.0",
+  "key": "google-drive",
+  "name": "Google Drive",
+  "category": "storage",
+  "logo": "logos/google-drive.svg",
+  "accent": "#1FA463",
+  "summary": "Find, create, share and move files and folders",
+  "website": "https://drive.google.com",
+  "docs": "https://developers.google.com/drive/api/reference/rest/v3",
+  "baseUrl": "https://www.googleapis.com/drive/v3",
+  "auth": {
+    "type": "oauth2",
+    "grant": "authorizationCode",
+    "authorizeUrl": "https://accounts.google.com/o/oauth2/v2/auth",
+    "tokenUrl": "https://oauth2.googleapis.com/token",
+    "authorizeParams": {
+      "access_type": "offline",
+      "prompt": "consent",
+      "include_granted_scopes": "true"
+    }
+  },
+  "permissions": [
+    {
+      "key": "files",
+      "label": "Files this app makes or you open with it",
+      "scopes": ["https://www.googleapis.com/auth/drive.file"],
+      "default": true
+    },
+    {
+      "key": "read",
+      "label": "See all your files",
+      "scopes": ["https://www.googleapis.com/auth/drive.readonly"]
+    },
+    {
+      "key": "full",
+      "label": "See, change and delete all your files",
+      "scopes": ["https://www.googleapis.com/auth/drive"]
+    }
+  ],
+  "groups": [
+    {
+      "key": "file",
+      "name": "Files"
+    },
+    {
+      "key": "folder",
+      "name": "Folders"
+    },
+    {
+      "key": "share",
+      "name": "Sharing"
+    }
+  ],
+  "actions": [
+    {
+      "key": "search",
+      "name": "Find files",
+      "kind": "read",
+      "group": "file",
+      "input": [
+        {
+          "key": "name",
+          "label": "Name contains"
+        },
+        {
+          "key": "q",
+          "label": "Drive query",
+          "description": "Used instead of the name, like '<folder id>' in parents and mimeType='application/pdf'"
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "path": "/files",
+        "query": {
+          "q": "{{input.q ?? ('trashed=false and name contains \\'' + (input.name ?? '') + '\\'')}}",
+          "pageSize": "50",
+          "fields": "files(id,name,mimeType,webViewLink,modifiedTime,parents)"
+        }
+      },
+      "output": {
+        "path": "files"
+      },
+      "errors": {
+        "messagePath": "error.message"
+      }
+    },
+    {
+      "key": "createFolder",
+      "name": "Make a folder",
+      "kind": "write",
+      "group": "folder",
+      "input": [
+        {
+          "key": "name",
+          "label": "Name",
+          "required": true
+        },
+        {
+          "key": "parentId",
+          "label": "Inside folder"
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "path": "/files",
+        "query": {
+          "fields": "id,name,webViewLink"
+        },
+        "body": {
+          "name": "{{input.name}}",
+          "mimeType": "application/vnd.google-apps.folder",
+          "parents": ["{{input.parentId ?? 'root'}}"]
+        }
+      },
+      "output": {
+        "fields": [
+          {
+            "key": "id",
+            "label": "Folder id"
+          },
+          {
+            "key": "webViewLink",
+            "label": "Link"
+          }
+        ]
+      },
+      "errors": {
+        "messagePath": "error.message"
+      }
+    },
+    {
+      "key": "copy",
+      "name": "Copy a file",
+      "kind": "write",
+      "description": "Handy for making a document from a template.",
+      "group": "file",
+      "input": [
+        {
+          "key": "fileId",
+          "label": "File id",
+          "required": true
+        },
+        {
+          "key": "name",
+          "label": "New name",
+          "required": true
+        },
+        {
+          "key": "parentId",
+          "label": "Into folder"
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "path": "/files/{{urlencode(input.fileId)}}/copy",
+        "query": {
+          "fields": "id,name,webViewLink"
+        },
+        "body": {
+          "name": "{{input.name}}",
+          "parents": ["{{input.parentId ?? 'root'}}"]
+        }
+      },
+      "output": {
+        "fields": [
+          {
+            "key": "id",
+            "label": "File id"
+          },
+          {
+            "key": "webViewLink",
+            "label": "Link"
+          }
+        ]
+      },
+      "errors": {
+        "messagePath": "error.message"
+      }
+    },
+    {
+      "key": "getFile",
+      "name": "Get file details",
+      "kind": "read",
+      "group": "file",
+      "input": [
+        {
+          "key": "fileId",
+          "label": "File id",
+          "required": true
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "path": "/files/{{urlencode(input.fileId)}}",
+        "query": {
+          "fields": "id,name,mimeType,webViewLink,modifiedTime,size,owners"
+        }
+      },
+      "errors": {
+        "messagePath": "error.message"
+      }
+    },
+    {
+      "key": "move",
+      "name": "Move a file",
+      "kind": "write",
+      "group": "file",
+      "input": [
+        {
+          "key": "fileId",
+          "label": "File id",
+          "required": true
+        },
+        {
+          "key": "toFolderId",
+          "label": "To folder",
+          "required": true
+        },
+        {
+          "key": "fromFolderId",
+          "label": "From folder",
+          "required": true
+        }
+      ],
+      "request": {
+        "method": "PATCH",
+        "path": "/files/{{urlencode(input.fileId)}}",
+        "query": {
+          "addParents": "{{input.toFolderId}}",
+          "removeParents": "{{input.fromFolderId}}"
+        },
+        "body": {}
+      },
+      "errors": {
+        "messagePath": "error.message"
+      }
+    },
+    {
+      "key": "trash",
+      "name": "Move a file to the trash",
+      "kind": "write",
+      "destructive": true,
+      "group": "file",
+      "input": [
+        {
+          "key": "fileId",
+          "label": "File id",
+          "required": true
+        }
+      ],
+      "request": {
+        "method": "PATCH",
+        "path": "/files/{{urlencode(input.fileId)}}",
+        "body": {
+          "trashed": true
+        }
+      },
+      "errors": {
+        "messagePath": "error.message"
+      }
+    },
+    {
+      "key": "share",
+      "name": "Share a file",
+      "kind": "write",
+      "group": "share",
+      "input": [
+        {
+          "key": "fileId",
+          "label": "File id",
+          "required": true
+        },
+        {
+          "key": "email",
+          "label": "With (email)",
+          "required": true
+        },
+        {
+          "key": "role",
+          "label": "Can",
+          "type": "select",
+          "default": "reader",
+          "options": [
+            {
+              "value": "reader",
+              "label": "View"
+            },
+            {
+              "value": "commenter",
+              "label": "Comment"
+            },
+            {
+              "value": "writer",
+              "label": "Edit"
+            }
+          ]
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "path": "/files/{{urlencode(input.fileId)}}/permissions",
+        "body": {
+          "type": "user",
+          "emailAddress": "{{input.email}}",
+          "role": "{{input.role ?? 'reader'}}"
+        }
+      },
+      "errors": {
+        "messagePath": "error.message"
+      }
+    }
+  ],
+  "triggers": [
+    {
+      "key": "newFile",
+      "name": "New file in a folder",
+      "kind": "poll",
+      "group": "folder",
+      "input": [
+        {
+          "key": "folderId",
+          "label": "Folder id",
+          "required": true
+        }
+      ],
+      "itemsPath": "files",
+      "output": [
+        {
+          "key": "name",
+          "label": "Name"
+        },
+        {
+          "key": "mimeType",
+          "label": "Type"
+        },
+        {
+          "key": "webViewLink",
+          "label": "Link"
+        },
+        {
+          "key": "createdTime",
+          "label": "Made"
+        }
+      ],
+      "vars": {
+        "since": "{{state.lastPolledAt ?? now()}}"
+      },
+      "request": {
+        "method": "GET",
+        "path": "/files",
+        "query": {
+          "q": "{{'\\'' + input.folderId + '\\' in parents and trashed=false and createdTime > \\'' + vars.since + '\\''}}",
+          "fields": "files(id,name,mimeType,webViewLink,createdTime)"
+        }
+      },
+      "idPath": "id",
+      "intervalMinutes": 5
+    }
+  ],
+  "test": {
+    "request": {
+      "method": "GET",
+      "path": "/about",
+      "query": {
+        "fields": "user"
+      }
+    }
+  }
+}

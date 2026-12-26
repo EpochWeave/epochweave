@@ -1,0 +1,237 @@
+{
+  "schema": 1,
+  "version": "1.0.0",
+  "key": "sendgrid",
+  "name": "SendGrid",
+  "category": "email",
+  "logo": "logos/sendgrid.svg",
+  "accent": "#1A82E2",
+  "summary": "Send transactional email and keep marketing contacts",
+  "website": "https://sendgrid.com",
+  "docs": "https://www.twilio.com/docs/sendgrid/api-reference",
+  "baseUrl": "https://api.sendgrid.com/v3",
+  "fields": [
+    {
+      "key": "apiKey",
+      "label": "API key",
+      "type": "secret",
+      "required": true,
+      "description": "SG.... from Settings > API keys"
+    },
+    {
+      "key": "fromEmail",
+      "label": "From address",
+      "required": true,
+      "description": "A verified sender"
+    },
+    {
+      "key": "fromName",
+      "label": "From name"
+    }
+  ],
+  "auth": {
+    "type": "bearer",
+    "token": "{{fields.apiKey}}"
+  },
+  "groups": [
+    {
+      "key": "mail",
+      "name": "Email"
+    },
+    {
+      "key": "contact",
+      "name": "Contacts"
+    }
+  ],
+  "actions": [
+    {
+      "key": "send",
+      "name": "Send an email",
+      "kind": "write",
+      "group": "mail",
+      "input": [
+        {
+          "key": "to",
+          "label": "To",
+          "required": true
+        },
+        {
+          "key": "subject",
+          "label": "Subject",
+          "required": true
+        },
+        {
+          "key": "body",
+          "label": "Body",
+          "type": "longText",
+          "required": true
+        },
+        {
+          "key": "format",
+          "label": "Format",
+          "type": "select",
+          "default": "text/plain",
+          "options": [
+            {
+              "value": "text/plain",
+              "label": "Plain text"
+            },
+            {
+              "value": "text/html",
+              "label": "HTML"
+            }
+          ]
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "path": "/mail/send",
+        "body": {
+          "personalizations": [
+            {
+              "to": [
+                {
+                  "email": "{{input.to}}"
+                }
+              ]
+            }
+          ],
+          "from": {
+            "email": "{{fields.fromEmail}}",
+            "name": "{{fields.fromName}}"
+          },
+          "subject": "{{input.subject}}",
+          "content": [
+            {
+              "type": "{{input.format ?? 'text/plain'}}",
+              "value": "{{input.body}}"
+            }
+          ]
+        }
+      },
+      "errors": {
+        "messagePath": "errors[0].message"
+      }
+    },
+    {
+      "key": "sendTemplate",
+      "name": "Send a template email",
+      "kind": "write",
+      "group": "mail",
+      "input": [
+        {
+          "key": "to",
+          "label": "To",
+          "required": true
+        },
+        {
+          "key": "templateId",
+          "label": "Template id",
+          "required": true,
+          "placeholder": "d-..."
+        },
+        {
+          "key": "data",
+          "label": "Template values",
+          "type": "json"
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "path": "/mail/send",
+        "body": {
+          "personalizations": [
+            {
+              "to": [
+                {
+                  "email": "{{input.to}}"
+                }
+              ],
+              "dynamic_template_data": "{{input.data}}"
+            }
+          ],
+          "from": {
+            "email": "{{fields.fromEmail}}",
+            "name": "{{fields.fromName}}"
+          },
+          "template_id": "{{input.templateId}}"
+        }
+      },
+      "errors": {
+        "messagePath": "errors[0].message"
+      }
+    },
+    {
+      "key": "upsertContact",
+      "name": "Add or update a contact",
+      "kind": "write",
+      "group": "contact",
+      "input": [
+        {
+          "key": "email",
+          "label": "Email",
+          "required": true
+        },
+        {
+          "key": "firstName",
+          "label": "First name"
+        },
+        {
+          "key": "lastName",
+          "label": "Last name"
+        },
+        {
+          "key": "listId",
+          "label": "Add to list id"
+        }
+      ],
+      "request": {
+        "method": "PUT",
+        "path": "/marketing/contacts",
+        "body": {
+          "list_ids": ["{{input.listId}}"],
+          "contacts": [
+            {
+              "email": "{{input.email}}",
+              "first_name": "{{input.firstName}}",
+              "last_name": "{{input.lastName}}"
+            }
+          ]
+        }
+      },
+      "output": {
+        "fields": [
+          {
+            "key": "job_id",
+            "label": "Job id"
+          }
+        ]
+      },
+      "errors": {
+        "messagePath": "errors[0].message"
+      }
+    },
+    {
+      "key": "listLists",
+      "name": "List contact lists",
+      "kind": "read",
+      "group": "contact",
+      "request": {
+        "method": "GET",
+        "path": "/marketing/lists"
+      },
+      "output": {
+        "path": "result"
+      },
+      "errors": {
+        "messagePath": "errors[0].message"
+      }
+    }
+  ],
+  "test": {
+    "request": {
+      "method": "GET",
+      "path": "/scopes"
+    }
+  }
+}

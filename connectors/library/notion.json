@@ -1,0 +1,388 @@
+{
+  "schema": 1,
+  "version": "1.0.0",
+  "key": "notion",
+  "name": "Notion",
+  "category": "productivity",
+  "logo": "logos/notion.svg",
+  "accent": "#000000",
+  "summary": "Add and update database rows, make pages and search",
+  "description": "Make an internal integration at notion.so/my-integrations, paste its secret, then share the pages or databases with it in Notion.",
+  "website": "https://www.notion.so",
+  "docs": "https://developers.notion.com/reference",
+  "baseUrl": "https://api.notion.com/v1",
+  "fields": [
+    {
+      "key": "token",
+      "label": "Integration secret",
+      "type": "secret",
+      "required": true,
+      "description": "ntn_... or secret_..."
+    }
+  ],
+  "auth": {
+    "type": "bearer",
+    "token": "{{fields.token}}"
+  },
+  "groups": [
+    {
+      "key": "database",
+      "name": "Databases"
+    },
+    {
+      "key": "page",
+      "name": "Pages"
+    }
+  ],
+  "actions": [
+    {
+      "key": "createRow",
+      "name": "Add a database row",
+      "kind": "write",
+      "group": "database",
+      "input": [
+        {
+          "key": "databaseId",
+          "label": "Database id",
+          "required": true
+        },
+        {
+          "key": "properties",
+          "label": "Properties",
+          "type": "json",
+          "required": true,
+          "description": "Notion property values, like {\"Name\":{\"title\":[{\"text\":{\"content\":\"Acme\"}}]}}"
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "path": "/pages",
+        "headers": {
+          "Notion-Version": "2022-06-28"
+        },
+        "body": {
+          "parent": {
+            "database_id": "{{input.databaseId}}"
+          },
+          "properties": "{{input.properties}}"
+        }
+      },
+      "output": {
+        "fields": [
+          {
+            "key": "id",
+            "label": "Page id"
+          },
+          {
+            "key": "url",
+            "label": "Link"
+          }
+        ]
+      },
+      "errors": {
+        "messagePath": "message"
+      }
+    },
+    {
+      "key": "queryDatabase",
+      "name": "Find database rows",
+      "kind": "read",
+      "group": "database",
+      "input": [
+        {
+          "key": "databaseId",
+          "label": "Database id",
+          "required": true
+        },
+        {
+          "key": "filter",
+          "label": "Filter",
+          "type": "json",
+          "description": "A Notion filter"
+        },
+        {
+          "key": "sorts",
+          "label": "Sort",
+          "type": "json"
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "path": "/databases/{{urlencode(input.databaseId)}}/query",
+        "headers": {
+          "Notion-Version": "2022-06-28"
+        },
+        "body": {
+          "filter": "{{input.filter}}",
+          "sorts": "{{input.sorts}}",
+          "page_size": 50
+        }
+      },
+      "output": {
+        "path": "results"
+      },
+      "errors": {
+        "messagePath": "message"
+      }
+    },
+    {
+      "key": "updatePage",
+      "name": "Change a row or page",
+      "kind": "write",
+      "group": "database",
+      "input": [
+        {
+          "key": "pageId",
+          "label": "Page id",
+          "required": true
+        },
+        {
+          "key": "properties",
+          "label": "Properties",
+          "type": "json",
+          "required": true
+        }
+      ],
+      "request": {
+        "method": "PATCH",
+        "path": "/pages/{{urlencode(input.pageId)}}",
+        "headers": {
+          "Notion-Version": "2022-06-28"
+        },
+        "body": {
+          "properties": "{{input.properties}}"
+        }
+      },
+      "output": {
+        "fields": [
+          {
+            "key": "url",
+            "label": "Link"
+          }
+        ]
+      },
+      "errors": {
+        "messagePath": "message"
+      }
+    },
+    {
+      "key": "createPage",
+      "name": "Make a page",
+      "kind": "write",
+      "group": "page",
+      "input": [
+        {
+          "key": "parentPageId",
+          "label": "Inside page id",
+          "required": true
+        },
+        {
+          "key": "title",
+          "label": "Title",
+          "required": true
+        },
+        {
+          "key": "text",
+          "label": "Text",
+          "type": "longText"
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "path": "/pages",
+        "headers": {
+          "Notion-Version": "2022-06-28"
+        },
+        "body": {
+          "parent": {
+            "page_id": "{{input.parentPageId}}"
+          },
+          "properties": {
+            "title": {
+              "title": [
+                {
+                  "text": {
+                    "content": "{{input.title}}"
+                  }
+                }
+              ]
+            }
+          },
+          "children": [
+            {
+              "object": "block",
+              "type": "paragraph",
+              "paragraph": {
+                "rich_text": [
+                  {
+                    "type": "text",
+                    "text": {
+                      "content": "{{input.text ?? ''}}"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      },
+      "output": {
+        "fields": [
+          {
+            "key": "id",
+            "label": "Page id"
+          },
+          {
+            "key": "url",
+            "label": "Link"
+          }
+        ]
+      },
+      "errors": {
+        "messagePath": "message"
+      }
+    },
+    {
+      "key": "appendText",
+      "name": "Add text to a page",
+      "kind": "write",
+      "group": "page",
+      "input": [
+        {
+          "key": "pageId",
+          "label": "Page id",
+          "required": true
+        },
+        {
+          "key": "text",
+          "label": "Text",
+          "type": "longText",
+          "required": true
+        }
+      ],
+      "request": {
+        "method": "PATCH",
+        "path": "/blocks/{{urlencode(input.pageId)}}/children",
+        "headers": {
+          "Notion-Version": "2022-06-28"
+        },
+        "body": {
+          "children": [
+            {
+              "object": "block",
+              "type": "paragraph",
+              "paragraph": {
+                "rich_text": [
+                  {
+                    "type": "text",
+                    "text": {
+                      "content": "{{input.text}}"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      },
+      "errors": {
+        "messagePath": "message"
+      }
+    },
+    {
+      "key": "search",
+      "name": "Search",
+      "kind": "read",
+      "group": "page",
+      "input": [
+        {
+          "key": "query",
+          "label": "Search",
+          "required": true
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "path": "/search",
+        "headers": {
+          "Notion-Version": "2022-06-28"
+        },
+        "body": {
+          "query": "{{input.query}}",
+          "page_size": 20
+        }
+      },
+      "output": {
+        "path": "results"
+      },
+      "errors": {
+        "messagePath": "message"
+      }
+    }
+  ],
+  "triggers": [
+    {
+      "key": "newRow",
+      "name": "New database row",
+      "kind": "poll",
+      "group": "database",
+      "input": [
+        {
+          "key": "databaseId",
+          "label": "Database id",
+          "required": true
+        }
+      ],
+      "itemsPath": "results",
+      "output": [
+        {
+          "key": "id",
+          "label": "Page id"
+        },
+        {
+          "key": "url",
+          "label": "Link"
+        },
+        {
+          "key": "properties",
+          "label": "Properties",
+          "type": "json"
+        },
+        {
+          "key": "created_time",
+          "label": "Made"
+        }
+      ],
+      "vars": {
+        "since": "{{state.lastPolledAt ?? now()}}"
+      },
+      "request": {
+        "method": "POST",
+        "path": "/databases/{{urlencode(input.databaseId)}}/query",
+        "headers": {
+          "Notion-Version": "2022-06-28"
+        },
+        "body": {
+          "filter": {
+            "timestamp": "created_time",
+            "created_time": {
+              "on_or_after": "{{vars.since}}"
+            }
+          },
+          "page_size": 50
+        }
+      },
+      "idPath": "id",
+      "intervalMinutes": 5
+    }
+  ],
+  "test": {
+    "request": {
+      "method": "GET",
+      "path": "/users/me",
+      "headers": {
+        "Notion-Version": "2022-06-28"
+      }
+    }
+  }
+}

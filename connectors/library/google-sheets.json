@@ -1,0 +1,276 @@
+{
+  "schema": 1,
+  "version": "1.0.0",
+  "key": "google-sheets",
+  "name": "Google Sheets",
+  "category": "productivity",
+  "logo": "logos/google-sheets.svg",
+  "accent": "#0F9D58",
+  "summary": "Add, read and update rows in spreadsheets",
+  "website": "https://sheets.google.com",
+  "docs": "https://developers.google.com/sheets/api/reference/rest",
+  "baseUrl": "https://sheets.googleapis.com/v4/spreadsheets",
+  "auth": {
+    "type": "oauth2",
+    "grant": "authorizationCode",
+    "authorizeUrl": "https://accounts.google.com/o/oauth2/v2/auth",
+    "tokenUrl": "https://oauth2.googleapis.com/token",
+    "authorizeParams": {
+      "access_type": "offline",
+      "prompt": "consent",
+      "include_granted_scopes": "true"
+    }
+  },
+  "permissions": [
+    {
+      "key": "edit",
+      "label": "Read and change your spreadsheets",
+      "scopes": ["https://www.googleapis.com/auth/spreadsheets"],
+      "default": true
+    },
+    {
+      "key": "read",
+      "label": "Read your spreadsheets only",
+      "scopes": ["https://www.googleapis.com/auth/spreadsheets.readonly"]
+    }
+  ],
+  "groups": [
+    {
+      "key": "row",
+      "name": "Rows"
+    },
+    {
+      "key": "sheet",
+      "name": "Spreadsheets"
+    }
+  ],
+  "actions": [
+    {
+      "key": "appendRow",
+      "name": "Add a row",
+      "kind": "write",
+      "permission": "edit",
+      "group": "row",
+      "input": [
+        {
+          "key": "spreadsheetId",
+          "label": "Spreadsheet id",
+          "required": true,
+          "description": "From its address: /d/<id>/edit"
+        },
+        {
+          "key": "sheet",
+          "label": "Sheet name",
+          "default": "Sheet1"
+        },
+        {
+          "key": "values",
+          "label": "Values",
+          "type": "json",
+          "required": true,
+          "description": "The row's cells in order, like [\"Jane\", \"jane@example.com\", 120]"
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "path": "/{{urlencode(input.spreadsheetId)}}/values/{{urlencode((input.sheet ?? 'Sheet1') + '!A1')}}:append",
+        "query": {
+          "valueInputOption": "USER_ENTERED",
+          "insertDataOption": "INSERT_ROWS"
+        },
+        "body": {
+          "values": ["{{input.values}}"]
+        }
+      },
+      "output": {
+        "fields": [
+          {
+            "key": "updatedRange",
+            "label": "Range",
+            "path": "updates.updatedRange"
+          }
+        ]
+      },
+      "errors": {
+        "messagePath": "error.message"
+      }
+    },
+    {
+      "key": "readRange",
+      "name": "Read rows",
+      "kind": "read",
+      "group": "row",
+      "input": [
+        {
+          "key": "spreadsheetId",
+          "label": "Spreadsheet id",
+          "required": true
+        },
+        {
+          "key": "range",
+          "label": "Range",
+          "required": true,
+          "placeholder": "Sheet1!A1:F100"
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "path": "/{{urlencode(input.spreadsheetId)}}/values/{{urlencode(input.range)}}"
+      },
+      "output": {
+        "path": "values"
+      },
+      "errors": {
+        "messagePath": "error.message"
+      }
+    },
+    {
+      "key": "updateRange",
+      "name": "Change cells",
+      "kind": "write",
+      "permission": "edit",
+      "group": "row",
+      "input": [
+        {
+          "key": "spreadsheetId",
+          "label": "Spreadsheet id",
+          "required": true
+        },
+        {
+          "key": "range",
+          "label": "Range",
+          "required": true,
+          "placeholder": "Sheet1!B2:C2"
+        },
+        {
+          "key": "values",
+          "label": "Values",
+          "type": "json",
+          "required": true,
+          "description": "Rows of cells, like [[\"Paid\", \"2026-12-01\"]]"
+        }
+      ],
+      "request": {
+        "method": "PUT",
+        "path": "/{{urlencode(input.spreadsheetId)}}/values/{{urlencode(input.range)}}",
+        "query": {
+          "valueInputOption": "USER_ENTERED"
+        },
+        "body": {
+          "values": "{{input.values}}"
+        }
+      },
+      "output": {
+        "fields": [
+          {
+            "key": "updatedCells",
+            "label": "Cells changed",
+            "type": "integer"
+          }
+        ]
+      },
+      "errors": {
+        "messagePath": "error.message"
+      }
+    },
+    {
+      "key": "clearRange",
+      "name": "Clear cells",
+      "kind": "write",
+      "destructive": true,
+      "permission": "edit",
+      "group": "row",
+      "input": [
+        {
+          "key": "spreadsheetId",
+          "label": "Spreadsheet id",
+          "required": true
+        },
+        {
+          "key": "range",
+          "label": "Range",
+          "required": true
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "path": "/{{urlencode(input.spreadsheetId)}}/values/{{urlencode(input.range)}}:clear",
+        "body": {}
+      },
+      "errors": {
+        "messagePath": "error.message"
+      }
+    },
+    {
+      "key": "create",
+      "name": "Make a spreadsheet",
+      "kind": "write",
+      "permission": "edit",
+      "group": "sheet",
+      "input": [
+        {
+          "key": "title",
+          "label": "Title",
+          "required": true
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "path": "https://sheets.googleapis.com/v4/spreadsheets",
+        "body": {
+          "properties": {
+            "title": "{{input.title}}"
+          }
+        }
+      },
+      "output": {
+        "fields": [
+          {
+            "key": "spreadsheetId",
+            "label": "Spreadsheet id"
+          },
+          {
+            "key": "spreadsheetUrl",
+            "label": "Link"
+          }
+        ]
+      },
+      "errors": {
+        "messagePath": "error.message"
+      }
+    },
+    {
+      "key": "getInfo",
+      "name": "Get spreadsheet details",
+      "kind": "read",
+      "group": "sheet",
+      "input": [
+        {
+          "key": "spreadsheetId",
+          "label": "Spreadsheet id",
+          "required": true
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "path": "/{{urlencode(input.spreadsheetId)}}",
+        "query": {
+          "fields": "properties.title,sheets.properties"
+        }
+      },
+      "errors": {
+        "messagePath": "error.message"
+      }
+    }
+  ],
+  "test": {
+    "request": {
+      "method": "GET",
+      "path": "https://oauth2.googleapis.com/tokeninfo",
+      "query": {
+        "access_token": "{{auth.token}}"
+      }
+    }
+  },
+  "hosts": ["oauth2.googleapis.com"]
+}

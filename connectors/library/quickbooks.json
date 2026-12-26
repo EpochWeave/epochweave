@@ -1,0 +1,320 @@
+{
+  "schema": 1,
+  "version": "1.0.0",
+  "key": "quickbooks",
+  "name": "QuickBooks Online",
+  "category": "accounting",
+  "logo": "logos/quickbooks.svg",
+  "accent": "#2CA01C",
+  "summary": "Customers, invoices and queries in QuickBooks Online",
+  "website": "https://quickbooks.intuit.com",
+  "docs": "https://developer.intuit.com/app/developer/qbo/docs/api/accounting/all-entities/account",
+  "environments": [
+    {
+      "key": "sandbox",
+      "name": "Sandbox",
+      "baseUrl": "https://sandbox-quickbooks.api.intuit.com/v3/company/{{fields.realmId}}"
+    },
+    {
+      "key": "production",
+      "name": "Production",
+      "baseUrl": "https://quickbooks.api.intuit.com/v3/company/{{fields.realmId}}"
+    }
+  ],
+  "fields": [
+    {
+      "key": "realmId",
+      "label": "Company id (realm id)",
+      "required": true,
+      "description": "Shown in QuickBooks under Settings > Account and settings > Billing"
+    }
+  ],
+  "auth": {
+    "type": "oauth2",
+    "grant": "authorizationCode",
+    "authorizeUrl": "https://appcenter.intuit.com/connect/oauth2",
+    "tokenUrl": "https://oauth.platform.intuit.com/oauth2/v1/tokens/bearer",
+    "clientAuth": "header",
+    "pkce": false
+  },
+  "permissions": [
+    {
+      "key": "accounting",
+      "label": "Read and change your books",
+      "scopes": ["com.intuit.quickbooks.accounting"],
+      "default": true,
+      "required": true
+    }
+  ],
+  "groups": [
+    {
+      "key": "customer",
+      "name": "Customers"
+    },
+    {
+      "key": "invoice",
+      "name": "Invoices"
+    },
+    {
+      "key": "query",
+      "name": "Queries"
+    }
+  ],
+  "actions": [
+    {
+      "key": "createCustomer",
+      "name": "Add a customer",
+      "kind": "write",
+      "group": "customer",
+      "input": [
+        {
+          "key": "name",
+          "label": "Display name",
+          "required": true
+        },
+        {
+          "key": "email",
+          "label": "Email"
+        },
+        {
+          "key": "phone",
+          "label": "Phone"
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "path": "/customer",
+        "query": {
+          "minorversion": "75"
+        },
+        "headers": {
+          "Accept": "application/json"
+        },
+        "body": {
+          "DisplayName": "{{input.name}}",
+          "PrimaryEmailAddr": {
+            "Address": "{{input.email}}"
+          },
+          "PrimaryPhone": {
+            "FreeFormNumber": "{{input.phone}}"
+          }
+        }
+      },
+      "output": {
+        "path": "Customer",
+        "fields": [
+          {
+            "key": "Id",
+            "label": "Customer id"
+          }
+        ]
+      },
+      "errors": {
+        "messagePath": "Fault.Error[0].Detail"
+      }
+    },
+    {
+      "key": "createInvoice",
+      "name": "Make an invoice",
+      "kind": "write",
+      "group": "invoice",
+      "input": [
+        {
+          "key": "customerId",
+          "label": "Customer id",
+          "required": true
+        },
+        {
+          "key": "itemId",
+          "label": "Item id",
+          "required": true
+        },
+        {
+          "key": "amount",
+          "label": "Amount",
+          "type": "number",
+          "required": true
+        },
+        {
+          "key": "description",
+          "label": "Description"
+        },
+        {
+          "key": "dueDate",
+          "label": "Due",
+          "type": "date"
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "path": "/invoice",
+        "query": {
+          "minorversion": "75"
+        },
+        "headers": {
+          "Accept": "application/json"
+        },
+        "body": {
+          "CustomerRef": {
+            "value": "{{input.customerId}}"
+          },
+          "DueDate": "{{input.dueDate}}",
+          "Line": [
+            {
+              "Amount": "{{input.amount}}",
+              "Description": "{{input.description}}",
+              "DetailType": "SalesItemLineDetail",
+              "SalesItemLineDetail": {
+                "ItemRef": {
+                  "value": "{{input.itemId}}"
+                }
+              }
+            }
+          ]
+        }
+      },
+      "output": {
+        "path": "Invoice",
+        "fields": [
+          {
+            "key": "Id",
+            "label": "Invoice id"
+          },
+          {
+            "key": "DocNumber",
+            "label": "Number"
+          },
+          {
+            "key": "TotalAmt",
+            "label": "Total",
+            "type": "number"
+          }
+        ]
+      },
+      "errors": {
+        "messagePath": "Fault.Error[0].Detail"
+      }
+    },
+    {
+      "key": "getInvoice",
+      "name": "Get an invoice",
+      "kind": "read",
+      "group": "invoice",
+      "input": [
+        {
+          "key": "invoiceId",
+          "label": "Invoice id",
+          "required": true
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "path": "/invoice/{{urlencode(input.invoiceId)}}",
+        "query": {
+          "minorversion": "75"
+        },
+        "headers": {
+          "Accept": "application/json"
+        }
+      },
+      "output": {
+        "path": "Invoice",
+        "fields": [
+          {
+            "key": "DocNumber",
+            "label": "Number"
+          },
+          {
+            "key": "TotalAmt",
+            "label": "Total",
+            "type": "number"
+          },
+          {
+            "key": "Balance",
+            "label": "Unpaid",
+            "type": "number"
+          },
+          {
+            "key": "DueDate",
+            "label": "Due"
+          }
+        ]
+      },
+      "errors": {
+        "messagePath": "Fault.Error[0].Detail"
+      }
+    },
+    {
+      "key": "sendInvoice",
+      "name": "Email an invoice",
+      "kind": "write",
+      "group": "invoice",
+      "input": [
+        {
+          "key": "invoiceId",
+          "label": "Invoice id",
+          "required": true
+        },
+        {
+          "key": "email",
+          "label": "To",
+          "description": "Leave empty for the customer's email"
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "path": "/invoice/{{urlencode(input.invoiceId)}}/send",
+        "query": {
+          "minorversion": "75",
+          "sendTo": "{{input.email}}"
+        },
+        "headers": {
+          "Accept": "application/json"
+        }
+      },
+      "errors": {
+        "messagePath": "Fault.Error[0].Detail"
+      }
+    },
+    {
+      "key": "query",
+      "name": "Run a query",
+      "kind": "read",
+      "group": "query",
+      "input": [
+        {
+          "key": "query",
+          "label": "Query",
+          "required": true,
+          "placeholder": "select * from Invoice where Balance > '0'"
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "path": "/query",
+        "query": {
+          "query": "{{input.query}}",
+          "minorversion": "75"
+        },
+        "headers": {
+          "Accept": "application/json"
+        }
+      },
+      "output": {
+        "path": "QueryResponse"
+      },
+      "errors": {
+        "messagePath": "Fault.Error[0].Detail"
+      }
+    }
+  ],
+  "test": {
+    "request": {
+      "method": "GET",
+      "path": "/companyinfo/{{fields.realmId}}",
+      "headers": {
+        "Accept": "application/json"
+      }
+    }
+  }
+}

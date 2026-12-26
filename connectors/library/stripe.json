@@ -1,0 +1,368 @@
+{
+  "schema": 1,
+  "version": "1.0.0",
+  "key": "stripe",
+  "name": "Stripe",
+  "category": "payments",
+  "logo": "logos/stripe.svg",
+  "accent": "#635BFF",
+  "summary": "Checkout pages, customers, products, payments and refunds",
+  "description": "Amounts are in the smallest unit of the currency (cents).",
+  "website": "https://stripe.com",
+  "docs": "https://docs.stripe.com/api",
+  "baseUrl": "https://api.stripe.com",
+  "fields": [
+    {
+      "key": "secretKey",
+      "label": "Secret key",
+      "type": "secret",
+      "required": true,
+      "description": "sk_test_..., sk_live_... or a restricted key (rk_...)"
+    }
+  ],
+  "auth": {
+    "type": "bearer",
+    "token": "{{fields.secretKey}}"
+  },
+  "groups": [
+    {
+      "key": "checkout",
+      "name": "Checkout"
+    },
+    {
+      "key": "customer",
+      "name": "Customers"
+    },
+    {
+      "key": "product",
+      "name": "Products"
+    },
+    {
+      "key": "payment",
+      "name": "Payments"
+    }
+  ],
+  "actions": [
+    {
+      "key": "createCheckoutSession",
+      "name": "Make a checkout page",
+      "kind": "write",
+      "group": "checkout",
+      "input": [
+        {
+          "key": "name",
+          "label": "What is paid for",
+          "required": true
+        },
+        {
+          "key": "amount",
+          "label": "Amount (in cents)",
+          "type": "integer",
+          "required": true
+        },
+        {
+          "key": "currency",
+          "label": "Currency",
+          "required": true,
+          "placeholder": "usd"
+        },
+        {
+          "key": "quantity",
+          "label": "Quantity",
+          "type": "integer",
+          "default": 1
+        },
+        {
+          "key": "email",
+          "label": "Customer email"
+        },
+        {
+          "key": "successUrl",
+          "label": "Return address after paying",
+          "required": true
+        },
+        {
+          "key": "cancelUrl",
+          "label": "Return address if cancelled"
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "path": "/v1/checkout/sessions",
+        "body": {
+          "mode": "payment",
+          "success_url": "{{input.successUrl}}",
+          "cancel_url": "{{input.cancelUrl}}",
+          "customer_email": "{{input.email}}",
+          "line_items[0][price_data][currency]": "{{lower(input.currency)}}",
+          "line_items[0][price_data][product_data][name]": "{{input.name}}",
+          "line_items[0][price_data][unit_amount]": "{{input.amount}}",
+          "line_items[0][quantity]": "{{input.quantity ?? 1}}"
+        },
+        "bodyType": "form"
+      },
+      "output": {
+        "fields": [
+          {
+            "key": "url",
+            "label": "Checkout page"
+          },
+          {
+            "key": "id",
+            "label": "Session id"
+          }
+        ]
+      },
+      "errors": {
+        "messagePath": "error.message"
+      }
+    },
+    {
+      "key": "createCustomer",
+      "name": "Add a customer",
+      "kind": "write",
+      "group": "customer",
+      "input": [
+        {
+          "key": "email",
+          "label": "Email",
+          "required": true
+        },
+        {
+          "key": "name",
+          "label": "Name"
+        },
+        {
+          "key": "phone",
+          "label": "Phone"
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "path": "/v1/customers",
+        "body": {
+          "email": "{{input.email}}",
+          "name": "{{input.name}}",
+          "phone": "{{input.phone}}"
+        },
+        "bodyType": "form"
+      },
+      "output": {
+        "fields": [
+          {
+            "key": "id",
+            "label": "Customer id"
+          }
+        ]
+      },
+      "errors": {
+        "messagePath": "error.message"
+      }
+    },
+    {
+      "key": "findCustomers",
+      "name": "Find customers by email",
+      "kind": "read",
+      "group": "customer",
+      "input": [
+        {
+          "key": "email",
+          "label": "Email",
+          "required": true
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "path": "/v1/customers",
+        "query": {
+          "email": "{{input.email}}",
+          "limit": "10"
+        }
+      },
+      "output": {
+        "path": "data"
+      },
+      "errors": {
+        "messagePath": "error.message"
+      }
+    },
+    {
+      "key": "createProduct",
+      "name": "Add a product with a price",
+      "kind": "write",
+      "group": "product",
+      "input": [
+        {
+          "key": "name",
+          "label": "Name",
+          "required": true
+        },
+        {
+          "key": "description",
+          "label": "Description"
+        },
+        {
+          "key": "amount",
+          "label": "Price (in cents)",
+          "type": "integer",
+          "required": true
+        },
+        {
+          "key": "currency",
+          "label": "Currency",
+          "required": true,
+          "placeholder": "usd"
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "path": "/v1/products",
+        "body": {
+          "name": "{{input.name}}",
+          "description": "{{input.description}}",
+          "default_price_data[unit_amount]": "{{input.amount}}",
+          "default_price_data[currency]": "{{lower(input.currency)}}"
+        },
+        "bodyType": "form"
+      },
+      "output": {
+        "fields": [
+          {
+            "key": "id",
+            "label": "Product id"
+          },
+          {
+            "key": "default_price",
+            "label": "Price id"
+          }
+        ]
+      },
+      "errors": {
+        "messagePath": "error.message"
+      }
+    },
+    {
+      "key": "listPayments",
+      "name": "List payments",
+      "kind": "read",
+      "group": "payment",
+      "input": [
+        {
+          "key": "limit",
+          "label": "How many",
+          "type": "integer",
+          "default": 20
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "path": "/v1/payment_intents",
+        "query": {
+          "limit": "{{input.limit ?? 20}}"
+        }
+      },
+      "output": {
+        "path": "data"
+      },
+      "errors": {
+        "messagePath": "error.message"
+      }
+    },
+    {
+      "key": "createRefund",
+      "name": "Refund a payment",
+      "kind": "write",
+      "destructive": true,
+      "group": "payment",
+      "input": [
+        {
+          "key": "paymentIntent",
+          "label": "Payment id (pi_...)",
+          "required": true
+        },
+        {
+          "key": "amount",
+          "label": "Amount (in cents)",
+          "type": "integer",
+          "description": "Leave empty to refund all"
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "path": "/v1/refunds",
+        "body": {
+          "payment_intent": "{{input.paymentIntent}}",
+          "amount": "{{input.amount}}"
+        },
+        "bodyType": "form"
+      },
+      "output": {
+        "fields": [
+          {
+            "key": "id",
+            "label": "Refund id"
+          },
+          {
+            "key": "status",
+            "label": "Status"
+          }
+        ]
+      },
+      "errors": {
+        "messagePath": "error.message"
+      }
+    }
+  ],
+  "triggers": [
+    {
+      "key": "newCharge",
+      "name": "New successful charge",
+      "kind": "poll",
+      "group": "payment",
+      "itemsPath": "data",
+      "output": [
+        {
+          "key": "amount",
+          "label": "Amount",
+          "type": "integer"
+        },
+        {
+          "key": "currency",
+          "label": "Currency"
+        },
+        {
+          "key": "status",
+          "label": "Status"
+        },
+        {
+          "key": "email",
+          "label": "Customer email",
+          "path": "billing_details.email"
+        },
+        {
+          "key": "payment_intent",
+          "label": "Payment id"
+        }
+      ],
+      "vars": {
+        "since": "{{state.lastPolledAt ?? now()}}"
+      },
+      "request": {
+        "method": "GET",
+        "path": "/v1/charges",
+        "query": {
+          "limit": "50",
+          "created[gte]": "{{formatDate(vars.since, 'unix')}}"
+        }
+      },
+      "idPath": "id",
+      "intervalMinutes": 5
+    }
+  ],
+  "test": {
+    "request": {
+      "method": "GET",
+      "path": "/v1/balance"
+    }
+  }
+}

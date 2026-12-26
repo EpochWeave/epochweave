@@ -1,0 +1,331 @@
+{
+  "schema": 1,
+  "version": "1.0.0",
+  "key": "telegram",
+  "name": "Telegram",
+  "category": "messaging",
+  "logo": "logos/telegram.svg",
+  "accent": "#26A5E4",
+  "summary": "A Telegram bot that sends messages, photos and documents, and reads what people send it",
+  "description": "Make a bot with @BotFather in Telegram and paste its token. People must message the bot first before it can write to them.",
+  "website": "https://telegram.org",
+  "docs": "https://core.telegram.org/bots/api",
+  "baseUrl": "https://api.telegram.org/bot{{fields.botToken}}",
+  "fields": [
+    {
+      "key": "botToken",
+      "label": "Bot token",
+      "type": "secret",
+      "required": true,
+      "description": "From @BotFather, like 123456:ABC-..."
+    }
+  ],
+  "auth": {
+    "type": "none"
+  },
+  "groups": [
+    {
+      "key": "message",
+      "name": "Messages"
+    },
+    {
+      "key": "chat",
+      "name": "Chats"
+    }
+  ],
+  "actions": [
+    {
+      "key": "sendMessage",
+      "name": "Send a message",
+      "kind": "write",
+      "group": "message",
+      "input": [
+        {
+          "key": "chatId",
+          "label": "Chat id",
+          "required": true,
+          "description": "A chat id, or @channelname"
+        },
+        {
+          "key": "text",
+          "label": "Message",
+          "type": "longText",
+          "required": true
+        },
+        {
+          "key": "parseMode",
+          "label": "Formatting",
+          "type": "select",
+          "options": [
+            {
+              "value": "MarkdownV2",
+              "label": "Markdown"
+            },
+            {
+              "value": "HTML",
+              "label": "HTML"
+            }
+          ]
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "path": "/sendMessage",
+        "body": {
+          "chat_id": "{{input.chatId}}",
+          "text": "{{input.text}}",
+          "parse_mode": "{{input.parseMode}}"
+        }
+      },
+      "output": {
+        "path": "result",
+        "fields": [
+          {
+            "key": "message_id",
+            "label": "Message id",
+            "type": "integer"
+          }
+        ]
+      },
+      "errors": {
+        "messagePath": "description"
+      }
+    },
+    {
+      "key": "sendPhoto",
+      "name": "Send a photo",
+      "kind": "write",
+      "group": "message",
+      "input": [
+        {
+          "key": "chatId",
+          "label": "Chat id",
+          "required": true
+        },
+        {
+          "key": "photo",
+          "label": "Photo address",
+          "required": true,
+          "description": "An https address of the image"
+        },
+        {
+          "key": "caption",
+          "label": "Caption"
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "path": "/sendPhoto",
+        "body": {
+          "chat_id": "{{input.chatId}}",
+          "photo": "{{input.photo}}",
+          "caption": "{{input.caption}}"
+        }
+      },
+      "output": {
+        "path": "result",
+        "fields": [
+          {
+            "key": "message_id",
+            "label": "Message id",
+            "type": "integer"
+          }
+        ]
+      },
+      "errors": {
+        "messagePath": "description"
+      }
+    },
+    {
+      "key": "sendDocument",
+      "name": "Send a document",
+      "kind": "write",
+      "group": "message",
+      "input": [
+        {
+          "key": "chatId",
+          "label": "Chat id",
+          "required": true
+        },
+        {
+          "key": "document",
+          "label": "Document address",
+          "required": true
+        },
+        {
+          "key": "caption",
+          "label": "Caption"
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "path": "/sendDocument",
+        "body": {
+          "chat_id": "{{input.chatId}}",
+          "document": "{{input.document}}",
+          "caption": "{{input.caption}}"
+        }
+      },
+      "output": {
+        "path": "result",
+        "fields": [
+          {
+            "key": "message_id",
+            "label": "Message id",
+            "type": "integer"
+          }
+        ]
+      },
+      "errors": {
+        "messagePath": "description"
+      }
+    },
+    {
+      "key": "editMessage",
+      "name": "Change a message",
+      "kind": "write",
+      "group": "message",
+      "input": [
+        {
+          "key": "chatId",
+          "label": "Chat id",
+          "required": true
+        },
+        {
+          "key": "messageId",
+          "label": "Message id",
+          "type": "integer",
+          "required": true
+        },
+        {
+          "key": "text",
+          "label": "New text",
+          "type": "longText",
+          "required": true
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "path": "/editMessageText",
+        "body": {
+          "chat_id": "{{input.chatId}}",
+          "message_id": "{{input.messageId}}",
+          "text": "{{input.text}}"
+        }
+      },
+      "errors": {
+        "messagePath": "description"
+      }
+    },
+    {
+      "key": "deleteMessage",
+      "name": "Delete a message",
+      "kind": "write",
+      "destructive": true,
+      "group": "message",
+      "input": [
+        {
+          "key": "chatId",
+          "label": "Chat id",
+          "required": true
+        },
+        {
+          "key": "messageId",
+          "label": "Message id",
+          "type": "integer",
+          "required": true
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "path": "/deleteMessage",
+        "body": {
+          "chat_id": "{{input.chatId}}",
+          "message_id": "{{input.messageId}}"
+        }
+      },
+      "errors": {
+        "messagePath": "description"
+      }
+    },
+    {
+      "key": "getChat",
+      "name": "Get chat details",
+      "kind": "read",
+      "group": "chat",
+      "input": [
+        {
+          "key": "chatId",
+          "label": "Chat id",
+          "required": true
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "path": "/getChat",
+        "query": {
+          "chat_id": "{{input.chatId}}"
+        }
+      },
+      "output": {
+        "path": "result"
+      },
+      "errors": {
+        "messagePath": "description"
+      }
+    }
+  ],
+  "triggers": [
+    {
+      "key": "newMessage",
+      "name": "New message to the bot",
+      "kind": "poll",
+      "group": "message",
+      "itemsPath": "result",
+      "output": [
+        {
+          "key": "text",
+          "label": "Text",
+          "path": "message.text"
+        },
+        {
+          "key": "chatId",
+          "label": "Chat id",
+          "path": "message.chat.id"
+        },
+        {
+          "key": "from",
+          "label": "From",
+          "path": "message.from.username"
+        },
+        {
+          "key": "firstName",
+          "label": "First name",
+          "path": "message.from.first_name"
+        },
+        {
+          "key": "date",
+          "label": "Date (unix)",
+          "type": "integer",
+          "path": "message.date"
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "path": "/getUpdates",
+        "query": {
+          "allowed_updates": "[\"message\"]",
+          "limit": "100"
+        }
+      },
+      "idPath": "update_id",
+      "intervalMinutes": 1
+    }
+  ],
+  "test": {
+    "request": {
+      "method": "GET",
+      "path": "/getMe"
+    }
+  }
+}

@@ -537,6 +537,17 @@
       "review": "pending",
       "test": "pnpm nx run-many -t test",
       "notes": "Owner's direction 2026-12-26 (ADR 0040): side panel with search, built-in steps and apps; an app's triggers then actions grouped by its groups; connectorAction steps and connector triggers record connector and version and keep running it; Update this step lists what changes; workflows with outdated steps are marked; connections hold only the sign-in (connections.upgrade removed, connections.pin added). Browser walk passes."
+    },
+    {
+      "id": "WP-43",
+      "title": "A library of common connectors added to the console as drafts",
+      "deps": [
+        "WP-41"
+      ],
+      "status": "done",
+      "review": "pending",
+      "test": "pnpm nx run-many -t test",
+      "notes": "Owner's direction 2026-12-26 (ADR 0042): common connectors in connectors/library, added to the console as unpublished drafts at admin-api start, once per key (ew.registry_library_seeded); deleted or edited drafts left alone, untouched ones follow the file. 28 connectors: Africa's Talking, Airtable, Asana, Discord, Flutterwave, GitHub, Gmail, Google Calendar, Google Drive, Google Sheets, HubSpot, Jira, M-Pesa, Mailchimp, Microsoft Teams, Notion, Outlook, Paystack, QuickBooks Online, SendGrid, Shopify, Slack, Stripe, Telegram, Trello, Twilio, WhatsApp Business, Zoom. Written from public API documentation, not yet run against the real services: each needs a console test with real credentials before publishing."
     }
   ]
 }

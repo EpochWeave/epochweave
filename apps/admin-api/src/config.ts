@@ -30,6 +30,8 @@ const schema = z.object({
   MAIL_FROM: z.string().min(3).max(320).default('EpochWeave <no-reply@localhost>'),
   /** Development only: connector tests may call private addresses and plain http. Refused in production. */
   ALLOW_PRIVATE_NETWORKS: z.enum(['true', 'false']).default('false'),
+  /** The connector library added to the console as drafts at start (ADR 0042). Empty: none. */
+  CONNECTOR_LIBRARY_DIR: z.string().default('connectors/library'),
   /** Sign-in attempts per minute per address. */
   SIGN_IN_RATE_LIMIT: z.coerce.number().int().min(1).max(1000).default(10),
 });

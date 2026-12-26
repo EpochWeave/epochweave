@@ -3,6 +3,7 @@
  */
 export { createPlatform } from './platform';
 export { connectorOauthApps } from './composition/connector-apps';
+export { seedConnectorLibrary } from './registry/connector-library';
 export { ALL_MIGRATIONS } from './composition/migrations';
 export type { Platform, PlatformParams, PlatformServices, WorkspaceView } from './platform';
 export { smtpMailer, logMailer, passwordResetMail } from './mailer';

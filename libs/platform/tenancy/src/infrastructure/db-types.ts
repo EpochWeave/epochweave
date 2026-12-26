@@ -320,6 +320,12 @@ export interface EwRegistryKeys {
   revoked_at: Timestamp | null;
 }
 
+export interface EwRegistryLibrarySeeded {
+  digest: string;
+  key: string;
+  seeded_at: Timestamp;
+}
+
 export interface EwRegistryModules {
   created_at: Generated<Timestamp>;
   featured: Generated<boolean>;
@@ -717,6 +723,7 @@ export interface DB {
   "ew.registry_connectors": EwRegistryConnectors;
   "ew.registry_endorsements": EwRegistryEndorsements;
   "ew.registry_keys": EwRegistryKeys;
+  "ew.registry_library_seeded": EwRegistryLibrarySeeded;
   "ew.registry_modules": EwRegistryModules;
   "ew.registry_publisher_members": EwRegistryPublisherMembers;
   "ew.registry_publishers": EwRegistryPublishers;

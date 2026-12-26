@@ -1,0 +1,316 @@
+{
+  "schema": 1,
+  "version": "1.0.0",
+  "key": "shopify",
+  "name": "Shopify",
+  "category": "commerce",
+  "logo": "logos/shopify.svg",
+  "accent": "#95BF47",
+  "summary": "Orders, customers and products in your Shopify store",
+  "description": "Make a custom app in your store admin (Settings > Apps > Develop apps), give it the scopes it needs and paste its Admin API token.",
+  "website": "https://www.shopify.com",
+  "docs": "https://shopify.dev/docs/api/admin-rest",
+  "baseUrl": "https://{{fields.shop}}.myshopify.com/admin/api/{{fields.apiVersion ?? '2026-07'}}",
+  "fields": [
+    {
+      "key": "shop",
+      "label": "Store",
+      "required": true,
+      "description": "The part before .myshopify.com"
+    },
+    {
+      "key": "token",
+      "label": "Admin API token",
+      "type": "secret",
+      "required": true,
+      "description": "shpat_..."
+    },
+    {
+      "key": "apiVersion",
+      "label": "API version",
+      "description": "Shopify retires versions after a year; move this forward when it does",
+      "default": "2026-07"
+    }
+  ],
+  "auth": {
+    "type": "apiKey",
+    "in": "header",
+    "name": "X-Shopify-Access-Token",
+    "value": "{{fields.token}}"
+  },
+  "groups": [
+    {
+      "key": "order",
+      "name": "Orders"
+    },
+    {
+      "key": "customer",
+      "name": "Customers"
+    },
+    {
+      "key": "product",
+      "name": "Products"
+    }
+  ],
+  "actions": [
+    {
+      "key": "listOrders",
+      "name": "List orders",
+      "kind": "read",
+      "group": "order",
+      "input": [
+        {
+          "key": "status",
+          "label": "Status",
+          "type": "select",
+          "default": "any",
+          "options": [
+            {
+              "value": "any",
+              "label": "All"
+            },
+            {
+              "value": "open",
+              "label": "Open"
+            },
+            {
+              "value": "closed",
+              "label": "Closed"
+            },
+            {
+              "value": "cancelled",
+              "label": "Cancelled"
+            }
+          ]
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "path": "/orders.json",
+        "query": {
+          "status": "{{input.status ?? 'any'}}",
+          "limit": "50"
+        }
+      },
+      "output": {
+        "path": "orders"
+      },
+      "errors": {
+        "messagePath": "errors"
+      }
+    },
+    {
+      "key": "getOrder",
+      "name": "Get an order",
+      "kind": "read",
+      "group": "order",
+      "input": [
+        {
+          "key": "orderId",
+          "label": "Order id",
+          "required": true
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "path": "/orders/{{urlencode(input.orderId)}}.json"
+      },
+      "output": {
+        "path": "order",
+        "fields": [
+          {
+            "key": "name",
+            "label": "Order number"
+          },
+          {
+            "key": "total_price",
+            "label": "Total"
+          },
+          {
+            "key": "financial_status",
+            "label": "Payment"
+          },
+          {
+            "key": "fulfillment_status",
+            "label": "Fulfilment"
+          },
+          {
+            "key": "email",
+            "label": "Customer email"
+          }
+        ]
+      },
+      "errors": {
+        "messagePath": "errors"
+      }
+    },
+    {
+      "key": "cancelOrder",
+      "name": "Cancel an order",
+      "kind": "write",
+      "destructive": true,
+      "group": "order",
+      "input": [
+        {
+          "key": "orderId",
+          "label": "Order id",
+          "required": true
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "path": "/orders/{{urlencode(input.orderId)}}/cancel.json",
+        "body": {}
+      },
+      "errors": {
+        "messagePath": "errors"
+      }
+    },
+    {
+      "key": "createCustomer",
+      "name": "Add a customer",
+      "kind": "write",
+      "group": "customer",
+      "input": [
+        {
+          "key": "email",
+          "label": "Email",
+          "required": true
+        },
+        {
+          "key": "firstName",
+          "label": "First name"
+        },
+        {
+          "key": "lastName",
+          "label": "Last name"
+        },
+        {
+          "key": "phone",
+          "label": "Phone"
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "path": "/customers.json",
+        "body": {
+          "customer": {
+            "email": "{{input.email}}",
+            "first_name": "{{input.firstName}}",
+            "last_name": "{{input.lastName}}",
+            "phone": "{{input.phone}}"
+          }
+        }
+      },
+      "output": {
+        "path": "customer",
+        "fields": [
+          {
+            "key": "id",
+            "label": "Customer id"
+          }
+        ]
+      },
+      "errors": {
+        "messagePath": "errors"
+      }
+    },
+    {
+      "key": "findCustomers",
+      "name": "Find customers",
+      "kind": "read",
+      "group": "customer",
+      "input": [
+        {
+          "key": "query",
+          "label": "Search",
+          "required": true,
+          "description": "Like email:jane@example.com"
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "path": "/customers/search.json",
+        "query": {
+          "query": "{{input.query}}"
+        }
+      },
+      "output": {
+        "path": "customers"
+      },
+      "errors": {
+        "messagePath": "errors"
+      }
+    },
+    {
+      "key": "listProducts",
+      "name": "List products",
+      "kind": "read",
+      "group": "product",
+      "request": {
+        "method": "GET",
+        "path": "/products.json",
+        "query": {
+          "limit": "50"
+        }
+      },
+      "output": {
+        "path": "products"
+      },
+      "errors": {
+        "messagePath": "errors"
+      }
+    }
+  ],
+  "triggers": [
+    {
+      "key": "newOrder",
+      "name": "New order",
+      "kind": "poll",
+      "group": "order",
+      "itemsPath": "orders",
+      "output": [
+        {
+          "key": "name",
+          "label": "Order number"
+        },
+        {
+          "key": "total_price",
+          "label": "Total"
+        },
+        {
+          "key": "currency",
+          "label": "Currency"
+        },
+        {
+          "key": "email",
+          "label": "Customer email"
+        },
+        {
+          "key": "financial_status",
+          "label": "Payment"
+        }
+      ],
+      "vars": {
+        "since": "{{state.lastPolledAt ?? now()}}"
+      },
+      "request": {
+        "method": "GET",
+        "path": "/orders.json",
+        "query": {
+          "status": "any",
+          "created_at_min": "{{vars.since}}",
+          "limit": "50"
+        }
+      },
+      "idPath": "id",
+      "intervalMinutes": 5
+    }
+  ],
+  "test": {
+    "request": {
+      "method": "GET",
+      "path": "/shop.json"
+    }
+  }
+}

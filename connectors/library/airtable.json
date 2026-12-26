@@ -1,0 +1,309 @@
+{
+  "schema": 1,
+  "version": "1.0.0",
+  "key": "airtable",
+  "name": "Airtable",
+  "category": "productivity",
+  "logo": "logos/airtable.svg",
+  "accent": "#18BFFF",
+  "summary": "Add, find, update and delete records in bases",
+  "website": "https://airtable.com",
+  "docs": "https://airtable.com/developers/web/api/introduction",
+  "baseUrl": "https://api.airtable.com/v0",
+  "fields": [
+    {
+      "key": "token",
+      "label": "Personal access token",
+      "type": "secret",
+      "required": true,
+      "description": "pat... with data.records read and write on your bases"
+    }
+  ],
+  "auth": {
+    "type": "bearer",
+    "token": "{{fields.token}}"
+  },
+  "groups": [
+    {
+      "key": "record",
+      "name": "Records"
+    }
+  ],
+  "actions": [
+    {
+      "key": "create",
+      "name": "Add a record",
+      "kind": "write",
+      "group": "record",
+      "input": [
+        {
+          "key": "baseId",
+          "label": "Base id",
+          "required": true,
+          "placeholder": "app..."
+        },
+        {
+          "key": "table",
+          "label": "Table name or id",
+          "required": true
+        },
+        {
+          "key": "fields",
+          "label": "Values",
+          "type": "json",
+          "required": true,
+          "description": "Like {\"Name\":\"Acme\",\"Amount\":120}"
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "path": "/{{urlencode(input.baseId)}}/{{urlencode(input.table)}}",
+        "body": {
+          "fields": "{{input.fields}}",
+          "typecast": true
+        }
+      },
+      "output": {
+        "fields": [
+          {
+            "key": "id",
+            "label": "Record id"
+          },
+          {
+            "key": "fields",
+            "label": "Values",
+            "type": "json"
+          }
+        ]
+      },
+      "errors": {
+        "messagePath": "error.message"
+      }
+    },
+    {
+      "key": "find",
+      "name": "Find records",
+      "kind": "read",
+      "group": "record",
+      "input": [
+        {
+          "key": "baseId",
+          "label": "Base id",
+          "required": true,
+          "placeholder": "app..."
+        },
+        {
+          "key": "table",
+          "label": "Table name or id",
+          "required": true
+        },
+        {
+          "key": "formula",
+          "label": "Formula",
+          "description": "Airtable formula, like {Status}='Open'"
+        },
+        {
+          "key": "max",
+          "label": "How many",
+          "type": "integer",
+          "default": 50
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "path": "/{{urlencode(input.baseId)}}/{{urlencode(input.table)}}",
+        "query": {
+          "filterByFormula": "{{input.formula}}",
+          "maxRecords": "{{input.max ?? 50}}"
+        }
+      },
+      "output": {
+        "path": "records"
+      },
+      "errors": {
+        "messagePath": "error.message"
+      }
+    },
+    {
+      "key": "get",
+      "name": "Get a record",
+      "kind": "read",
+      "group": "record",
+      "input": [
+        {
+          "key": "baseId",
+          "label": "Base id",
+          "required": true,
+          "placeholder": "app..."
+        },
+        {
+          "key": "table",
+          "label": "Table name or id",
+          "required": true
+        },
+        {
+          "key": "recordId",
+          "label": "Record id",
+          "required": true
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "path": "/{{urlencode(input.baseId)}}/{{urlencode(input.table)}}/{{urlencode(input.recordId)}}"
+      },
+      "output": {
+        "fields": [
+          {
+            "key": "id",
+            "label": "Record id"
+          },
+          {
+            "key": "fields",
+            "label": "Values",
+            "type": "json"
+          }
+        ]
+      },
+      "errors": {
+        "messagePath": "error.message"
+      }
+    },
+    {
+      "key": "update",
+      "name": "Change a record",
+      "kind": "write",
+      "group": "record",
+      "input": [
+        {
+          "key": "baseId",
+          "label": "Base id",
+          "required": true,
+          "placeholder": "app..."
+        },
+        {
+          "key": "table",
+          "label": "Table name or id",
+          "required": true
+        },
+        {
+          "key": "recordId",
+          "label": "Record id",
+          "required": true
+        },
+        {
+          "key": "fields",
+          "label": "Values",
+          "type": "json",
+          "required": true
+        }
+      ],
+      "request": {
+        "method": "PATCH",
+        "path": "/{{urlencode(input.baseId)}}/{{urlencode(input.table)}}/{{urlencode(input.recordId)}}",
+        "body": {
+          "fields": "{{input.fields}}",
+          "typecast": true
+        }
+      },
+      "output": {
+        "fields": [
+          {
+            "key": "id",
+            "label": "Record id"
+          }
+        ]
+      },
+      "errors": {
+        "messagePath": "error.message"
+      }
+    },
+    {
+      "key": "delete",
+      "name": "Delete a record",
+      "kind": "write",
+      "destructive": true,
+      "group": "record",
+      "input": [
+        {
+          "key": "baseId",
+          "label": "Base id",
+          "required": true,
+          "placeholder": "app..."
+        },
+        {
+          "key": "table",
+          "label": "Table name or id",
+          "required": true
+        },
+        {
+          "key": "recordId",
+          "label": "Record id",
+          "required": true
+        }
+      ],
+      "request": {
+        "method": "DELETE",
+        "path": "/{{urlencode(input.baseId)}}/{{urlencode(input.table)}}/{{urlencode(input.recordId)}}"
+      },
+      "errors": {
+        "messagePath": "error.message"
+      }
+    }
+  ],
+  "triggers": [
+    {
+      "key": "newRecord",
+      "name": "New record",
+      "kind": "poll",
+      "group": "record",
+      "input": [
+        {
+          "key": "baseId",
+          "label": "Base id",
+          "required": true,
+          "placeholder": "app..."
+        },
+        {
+          "key": "table",
+          "label": "Table name or id",
+          "required": true
+        }
+      ],
+      "itemsPath": "records",
+      "output": [
+        {
+          "key": "id",
+          "label": "Record id"
+        },
+        {
+          "key": "fields",
+          "label": "Values",
+          "type": "json"
+        },
+        {
+          "key": "createdTime",
+          "label": "Made"
+        }
+      ],
+      "vars": {
+        "since": "{{state.lastPolledAt ?? now()}}"
+      },
+      "request": {
+        "method": "GET",
+        "path": "/{{urlencode(input.baseId)}}/{{urlencode(input.table)}}",
+        "query": {
+          "filterByFormula": "{{'IS_AFTER(CREATED_TIME(), \\'' + vars.since + '\\')'}}",
+          "pageSize": "50"
+        }
+      },
+      "idPath": "id",
+      "intervalMinutes": 5
+    }
+  ],
+  "test": {
+    "request": {
+      "method": "GET",
+      "path": "/meta/whoami"
+    }
+  }
+}

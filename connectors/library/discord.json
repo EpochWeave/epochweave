@@ -1,0 +1,171 @@
+{
+  "schema": 1,
+  "version": "1.0.0",
+  "key": "discord",
+  "name": "Discord",
+  "category": "messaging",
+  "logo": "logos/discord.svg",
+  "accent": "#5865F2",
+  "summary": "A Discord bot that posts and reads messages in your server",
+  "description": "Make an application in the Discord developer portal, add a bot, invite it to your server and paste its token.",
+  "website": "https://discord.com",
+  "docs": "https://discord.com/developers/docs/intro",
+  "baseUrl": "https://discord.com/api/v10",
+  "fields": [
+    {
+      "key": "botToken",
+      "label": "Bot token",
+      "type": "secret",
+      "required": true
+    }
+  ],
+  "auth": {
+    "type": "apiKey",
+    "in": "header",
+    "name": "Authorization",
+    "value": "{{'Bot ' + fields.botToken}}"
+  },
+  "groups": [
+    {
+      "key": "message",
+      "name": "Messages"
+    },
+    {
+      "key": "server",
+      "name": "Servers"
+    }
+  ],
+  "actions": [
+    {
+      "key": "sendMessage",
+      "name": "Send a message",
+      "kind": "write",
+      "group": "message",
+      "input": [
+        {
+          "key": "channelId",
+          "label": "Channel id",
+          "required": true
+        },
+        {
+          "key": "content",
+          "label": "Message",
+          "type": "longText",
+          "required": true
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "path": "/channels/{{urlencode(input.channelId)}}/messages",
+        "body": {
+          "content": "{{input.content}}"
+        }
+      },
+      "output": {
+        "fields": [
+          {
+            "key": "id",
+            "label": "Message id"
+          }
+        ]
+      },
+      "errors": {
+        "messagePath": "message"
+      }
+    },
+    {
+      "key": "readMessages",
+      "name": "Read recent messages",
+      "kind": "read",
+      "group": "message",
+      "input": [
+        {
+          "key": "channelId",
+          "label": "Channel id",
+          "required": true
+        },
+        {
+          "key": "limit",
+          "label": "How many",
+          "type": "integer",
+          "default": 20
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "path": "/channels/{{urlencode(input.channelId)}}/messages",
+        "query": {
+          "limit": "{{input.limit ?? 20}}"
+        }
+      },
+      "errors": {
+        "messagePath": "message"
+      }
+    },
+    {
+      "key": "deleteMessage",
+      "name": "Delete a message",
+      "kind": "write",
+      "destructive": true,
+      "group": "message",
+      "input": [
+        {
+          "key": "channelId",
+          "label": "Channel id",
+          "required": true
+        },
+        {
+          "key": "messageId",
+          "label": "Message id",
+          "required": true
+        }
+      ],
+      "request": {
+        "method": "DELETE",
+        "path": "/channels/{{urlencode(input.channelId)}}/messages/{{urlencode(input.messageId)}}"
+      },
+      "errors": {
+        "messagePath": "message"
+      }
+    },
+    {
+      "key": "listServers",
+      "name": "List servers",
+      "kind": "read",
+      "group": "server",
+      "request": {
+        "method": "GET",
+        "path": "/users/@me/guilds"
+      },
+      "errors": {
+        "messagePath": "message"
+      }
+    },
+    {
+      "key": "listChannels",
+      "name": "List channels of a server",
+      "kind": "read",
+      "group": "server",
+      "input": [
+        {
+          "key": "guildId",
+          "label": "Server id",
+          "required": true
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "path": "/guilds/{{urlencode(input.guildId)}}/channels"
+      },
+      "errors": {
+        "messagePath": "message"
+      }
+    }
+  ],
+  "test": {
+    "request": {
+      "method": "GET",
+      "path": "/users/@me"
+    }
+  }
+}

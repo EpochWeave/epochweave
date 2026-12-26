@@ -1,0 +1,461 @@
+{
+  "schema": 1,
+  "version": "1.0.0",
+  "key": "slack",
+  "name": "Slack",
+  "category": "messaging",
+  "logo": "logos/slack.svg",
+  "accent": "#4A154B",
+  "summary": "Post and read messages, manage channels and find people",
+  "website": "https://slack.com",
+  "docs": "https://api.slack.com/methods",
+  "baseUrl": "https://slack.com/api",
+  "auth": {
+    "type": "oauth2",
+    "grant": "authorizationCode",
+    "authorizeUrl": "https://slack.com/oauth/v2/authorize",
+    "tokenUrl": "https://slack.com/api/oauth.v2.access",
+    "scopeSeparator": ",",
+    "pkce": false
+  },
+  "permissions": [
+    {
+      "key": "post",
+      "label": "Post messages",
+      "description": "Send and update messages as the app",
+      "scopes": ["chat:write", "chat:write.public"],
+      "default": true
+    },
+    {
+      "key": "read",
+      "label": "Read channels and messages",
+      "description": "List channels and read their history",
+      "scopes": ["channels:read", "channels:history", "groups:read", "groups:history"],
+      "default": true
+    },
+    {
+      "key": "manage",
+      "label": "Create channels and invite people",
+      "scopes": ["channels:manage", "groups:write"]
+    },
+    {
+      "key": "people",
+      "label": "Look up people",
+      "description": "Read names and email addresses",
+      "scopes": ["users:read", "users:read.email"],
+      "default": true
+    },
+    {
+      "key": "react",
+      "label": "Add reactions",
+      "scopes": ["reactions:write"]
+    }
+  ],
+  "groups": [
+    {
+      "key": "message",
+      "name": "Messages"
+    },
+    {
+      "key": "channel",
+      "name": "Channels"
+    },
+    {
+      "key": "user",
+      "name": "People"
+    }
+  ],
+  "actions": [
+    {
+      "key": "postMessage",
+      "name": "Send a message",
+      "kind": "write",
+      "permission": "post",
+      "group": "message",
+      "input": [
+        {
+          "key": "channel",
+          "label": "Channel",
+          "required": true,
+          "description": "A channel id, or a name such as #general"
+        },
+        {
+          "key": "text",
+          "label": "Message",
+          "type": "longText",
+          "required": true
+        },
+        {
+          "key": "threadTs",
+          "label": "Reply in thread",
+          "description": "The thread's message time stamp"
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "path": "/chat.postMessage",
+        "body": {
+          "channel": "{{input.channel}}",
+          "text": "{{input.text}}",
+          "thread_ts": "{{input.threadTs}}"
+        }
+      },
+      "output": {
+        "fields": [
+          {
+            "key": "ts",
+            "label": "Message time stamp"
+          },
+          {
+            "key": "channel",
+            "label": "Channel id"
+          }
+        ]
+      },
+      "errors": {
+        "messagePath": "error"
+      }
+    },
+    {
+      "key": "updateMessage",
+      "name": "Change a message",
+      "kind": "write",
+      "permission": "post",
+      "group": "message",
+      "input": [
+        {
+          "key": "channel",
+          "label": "Channel id",
+          "required": true
+        },
+        {
+          "key": "ts",
+          "label": "Message time stamp",
+          "required": true
+        },
+        {
+          "key": "text",
+          "label": "New text",
+          "type": "longText",
+          "required": true
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "path": "/chat.update",
+        "body": {
+          "channel": "{{input.channel}}",
+          "ts": "{{input.ts}}",
+          "text": "{{input.text}}"
+        }
+      },
+      "output": {
+        "fields": [
+          {
+            "key": "ts",
+            "label": "Message time stamp"
+          }
+        ]
+      },
+      "errors": {
+        "messagePath": "error"
+      }
+    },
+    {
+      "key": "deleteMessage",
+      "name": "Delete a message",
+      "kind": "write",
+      "destructive": true,
+      "permission": "post",
+      "group": "message",
+      "input": [
+        {
+          "key": "channel",
+          "label": "Channel id",
+          "required": true
+        },
+        {
+          "key": "ts",
+          "label": "Message time stamp",
+          "required": true
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "path": "/chat.delete",
+        "body": {
+          "channel": "{{input.channel}}",
+          "ts": "{{input.ts}}"
+        }
+      },
+      "errors": {
+        "messagePath": "error"
+      }
+    },
+    {
+      "key": "addReaction",
+      "name": "Add a reaction",
+      "kind": "write",
+      "permission": "react",
+      "group": "message",
+      "input": [
+        {
+          "key": "channel",
+          "label": "Channel id",
+          "required": true
+        },
+        {
+          "key": "ts",
+          "label": "Message time stamp",
+          "required": true
+        },
+        {
+          "key": "name",
+          "label": "Emoji name",
+          "required": true,
+          "placeholder": "white_check_mark"
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "path": "/reactions.add",
+        "body": {
+          "channel": "{{input.channel}}",
+          "timestamp": "{{input.ts}}",
+          "name": "{{input.name}}"
+        }
+      },
+      "errors": {
+        "messagePath": "error"
+      }
+    },
+    {
+      "key": "history",
+      "name": "Read recent messages",
+      "kind": "read",
+      "permission": "read",
+      "group": "message",
+      "input": [
+        {
+          "key": "channel",
+          "label": "Channel id",
+          "required": true
+        },
+        {
+          "key": "limit",
+          "label": "How many",
+          "type": "integer",
+          "default": 20
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "path": "/conversations.history",
+        "query": {
+          "channel": "{{input.channel}}",
+          "limit": "{{input.limit ?? 20}}"
+        }
+      },
+      "output": {
+        "path": "messages"
+      },
+      "errors": {
+        "messagePath": "error"
+      }
+    },
+    {
+      "key": "listChannels",
+      "name": "List channels",
+      "kind": "read",
+      "permission": "read",
+      "group": "channel",
+      "request": {
+        "method": "GET",
+        "path": "/conversations.list",
+        "query": {
+          "exclude_archived": "true",
+          "limit": "200",
+          "types": "public_channel,private_channel"
+        }
+      },
+      "output": {
+        "path": "channels"
+      },
+      "errors": {
+        "messagePath": "error"
+      }
+    },
+    {
+      "key": "createChannel",
+      "name": "Create a channel",
+      "kind": "write",
+      "permission": "manage",
+      "group": "channel",
+      "input": [
+        {
+          "key": "name",
+          "label": "Name",
+          "required": true,
+          "description": "Lowercase, no spaces"
+        },
+        {
+          "key": "private",
+          "label": "Private",
+          "type": "boolean",
+          "default": false
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "path": "/conversations.create",
+        "body": {
+          "name": "{{input.name}}",
+          "is_private": "{{input.private ?? false}}"
+        }
+      },
+      "output": {
+        "path": "channel",
+        "fields": [
+          {
+            "key": "id",
+            "label": "Channel id"
+          },
+          {
+            "key": "name",
+            "label": "Name"
+          }
+        ]
+      },
+      "errors": {
+        "messagePath": "error"
+      }
+    },
+    {
+      "key": "invite",
+      "name": "Invite people to a channel",
+      "kind": "write",
+      "permission": "manage",
+      "group": "channel",
+      "input": [
+        {
+          "key": "channel",
+          "label": "Channel id",
+          "required": true
+        },
+        {
+          "key": "users",
+          "label": "People",
+          "required": true,
+          "description": "User ids separated by commas"
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "path": "/conversations.invite",
+        "body": {
+          "channel": "{{input.channel}}",
+          "users": "{{input.users}}"
+        }
+      },
+      "errors": {
+        "messagePath": "error"
+      }
+    },
+    {
+      "key": "findUserByEmail",
+      "name": "Find a person by email",
+      "kind": "read",
+      "permission": "people",
+      "group": "user",
+      "input": [
+        {
+          "key": "email",
+          "label": "Email",
+          "required": true
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "path": "/users.lookupByEmail",
+        "query": {
+          "email": "{{input.email}}"
+        }
+      },
+      "output": {
+        "path": "user",
+        "fields": [
+          {
+            "key": "id",
+            "label": "User id"
+          },
+          {
+            "key": "real_name",
+            "label": "Name"
+          },
+          {
+            "key": "tz",
+            "label": "Time zone"
+          }
+        ]
+      },
+      "errors": {
+        "messagePath": "error"
+      }
+    }
+  ],
+  "triggers": [
+    {
+      "key": "newMessage",
+      "name": "New message in a channel",
+      "kind": "poll",
+      "permission": "read",
+      "group": "message",
+      "input": [
+        {
+          "key": "channel",
+          "label": "Channel id",
+          "required": true
+        }
+      ],
+      "itemsPath": "messages",
+      "output": [
+        {
+          "key": "text",
+          "label": "Text"
+        },
+        {
+          "key": "user",
+          "label": "From (user id)"
+        },
+        {
+          "key": "ts",
+          "label": "Time stamp"
+        },
+        {
+          "key": "thread_ts",
+          "label": "Thread"
+        }
+      ],
+      "vars": {
+        "since": "{{state.lastPolledAt ?? now()}}"
+      },
+      "request": {
+        "method": "GET",
+        "path": "/conversations.history",
+        "query": {
+          "channel": "{{input.channel}}",
+          "oldest": "{{formatDate(vars.since, 'unix')}}"
+        }
+      },
+      "idPath": "ts",
+      "intervalMinutes": 2
+    }
+  ],
+  "test": {
+    "request": {
+      "method": "POST",
+      "path": "/auth.test"
+    },
+    "okStatus": [200]
+  }
+}

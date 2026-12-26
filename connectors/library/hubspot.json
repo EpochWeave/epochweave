@@ -1,0 +1,358 @@
+{
+  "schema": 1,
+  "version": "1.0.0",
+  "key": "hubspot",
+  "name": "HubSpot",
+  "category": "crm",
+  "logo": "logos/hubspot.svg",
+  "accent": "#FF7A59",
+  "summary": "Contacts, companies and deals in HubSpot CRM",
+  "website": "https://www.hubspot.com",
+  "docs": "https://developers.hubspot.com/docs/api-reference",
+  "baseUrl": "https://api.hubapi.com",
+  "fields": [
+    {
+      "key": "token",
+      "label": "Private app token",
+      "type": "secret",
+      "required": true,
+      "description": "pat-... from Settings > Integrations > Private apps"
+    }
+  ],
+  "auth": {
+    "type": "bearer",
+    "token": "{{fields.token}}"
+  },
+  "groups": [
+    {
+      "key": "contact",
+      "name": "Contacts"
+    },
+    {
+      "key": "company",
+      "name": "Companies"
+    },
+    {
+      "key": "deal",
+      "name": "Deals"
+    }
+  ],
+  "actions": [
+    {
+      "key": "createContact",
+      "name": "Add a contact",
+      "kind": "write",
+      "group": "contact",
+      "input": [
+        {
+          "key": "email",
+          "label": "Email",
+          "required": true
+        },
+        {
+          "key": "firstName",
+          "label": "First name"
+        },
+        {
+          "key": "lastName",
+          "label": "Last name"
+        },
+        {
+          "key": "phone",
+          "label": "Phone"
+        },
+        {
+          "key": "company",
+          "label": "Company"
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "path": "/crm/v3/objects/contacts",
+        "body": {
+          "properties": {
+            "email": "{{input.email}}",
+            "firstname": "{{input.firstName}}",
+            "lastname": "{{input.lastName}}",
+            "phone": "{{input.phone}}",
+            "company": "{{input.company}}"
+          }
+        }
+      },
+      "output": {
+        "fields": [
+          {
+            "key": "id",
+            "label": "Contact id"
+          }
+        ]
+      },
+      "errors": {
+        "messagePath": "message"
+      }
+    },
+    {
+      "key": "findContact",
+      "name": "Find a contact by email",
+      "kind": "read",
+      "group": "contact",
+      "input": [
+        {
+          "key": "email",
+          "label": "Email",
+          "required": true
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "path": "/crm/v3/objects/contacts/search",
+        "body": {
+          "filterGroups": [
+            {
+              "filters": [
+                {
+                  "propertyName": "email",
+                  "operator": "EQ",
+                  "value": "{{input.email}}"
+                }
+              ]
+            }
+          ],
+          "properties": ["email", "firstname", "lastname", "phone", "company"]
+        }
+      },
+      "output": {
+        "path": "results"
+      },
+      "errors": {
+        "messagePath": "message"
+      }
+    },
+    {
+      "key": "updateContact",
+      "name": "Change a contact",
+      "kind": "write",
+      "group": "contact",
+      "input": [
+        {
+          "key": "contactId",
+          "label": "Contact id",
+          "required": true
+        },
+        {
+          "key": "properties",
+          "label": "Values",
+          "type": "json",
+          "required": true,
+          "description": "Like {\"phone\":\"+254700000000\"}"
+        }
+      ],
+      "request": {
+        "method": "PATCH",
+        "path": "/crm/v3/objects/contacts/{{urlencode(input.contactId)}}",
+        "body": {
+          "properties": "{{input.properties}}"
+        }
+      },
+      "output": {
+        "fields": [
+          {
+            "key": "id",
+            "label": "Contact id"
+          }
+        ]
+      },
+      "errors": {
+        "messagePath": "message"
+      }
+    },
+    {
+      "key": "createCompany",
+      "name": "Add a company",
+      "kind": "write",
+      "group": "company",
+      "input": [
+        {
+          "key": "name",
+          "label": "Name",
+          "required": true
+        },
+        {
+          "key": "domain",
+          "label": "Website domain"
+        },
+        {
+          "key": "phone",
+          "label": "Phone"
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "path": "/crm/v3/objects/companies",
+        "body": {
+          "properties": {
+            "name": "{{input.name}}",
+            "domain": "{{input.domain}}",
+            "phone": "{{input.phone}}"
+          }
+        }
+      },
+      "output": {
+        "fields": [
+          {
+            "key": "id",
+            "label": "Company id"
+          }
+        ]
+      },
+      "errors": {
+        "messagePath": "message"
+      }
+    },
+    {
+      "key": "createDeal",
+      "name": "Add a deal",
+      "kind": "write",
+      "group": "deal",
+      "input": [
+        {
+          "key": "name",
+          "label": "Name",
+          "required": true
+        },
+        {
+          "key": "amount",
+          "label": "Amount",
+          "type": "number"
+        },
+        {
+          "key": "stage",
+          "label": "Stage",
+          "description": "A deal stage id",
+          "default": "appointmentscheduled"
+        },
+        {
+          "key": "closeDate",
+          "label": "Close date",
+          "type": "date"
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "path": "/crm/v3/objects/deals",
+        "body": {
+          "properties": {
+            "dealname": "{{input.name}}",
+            "amount": "{{input.amount}}",
+            "dealstage": "{{input.stage ?? 'appointmentscheduled'}}",
+            "closedate": "{{input.closeDate}}"
+          }
+        }
+      },
+      "output": {
+        "fields": [
+          {
+            "key": "id",
+            "label": "Deal id"
+          }
+        ]
+      },
+      "errors": {
+        "messagePath": "message"
+      }
+    },
+    {
+      "key": "updateDeal",
+      "name": "Change a deal",
+      "kind": "write",
+      "group": "deal",
+      "input": [
+        {
+          "key": "dealId",
+          "label": "Deal id",
+          "required": true
+        },
+        {
+          "key": "properties",
+          "label": "Values",
+          "type": "json",
+          "required": true
+        }
+      ],
+      "request": {
+        "method": "PATCH",
+        "path": "/crm/v3/objects/deals/{{urlencode(input.dealId)}}",
+        "body": {
+          "properties": "{{input.properties}}"
+        }
+      },
+      "errors": {
+        "messagePath": "message"
+      }
+    }
+  ],
+  "triggers": [
+    {
+      "key": "newContact",
+      "name": "New contact",
+      "kind": "poll",
+      "group": "contact",
+      "itemsPath": "results",
+      "output": [
+        {
+          "key": "email",
+          "label": "Email",
+          "path": "properties.email"
+        },
+        {
+          "key": "firstName",
+          "label": "First name",
+          "path": "properties.firstname"
+        },
+        {
+          "key": "lastName",
+          "label": "Last name",
+          "path": "properties.lastname"
+        },
+        {
+          "key": "phone",
+          "label": "Phone",
+          "path": "properties.phone"
+        }
+      ],
+      "vars": {
+        "since": "{{state.lastPolledAt ?? now()}}"
+      },
+      "request": {
+        "method": "POST",
+        "path": "/crm/v3/objects/contacts/search",
+        "body": {
+          "filterGroups": [
+            {
+              "filters": [
+                {
+                  "propertyName": "createdate",
+                  "operator": "GTE",
+                  "value": "{{formatDate(vars.since, 'unix') + '000'}}"
+                }
+              ]
+            }
+          ],
+          "properties": ["email", "firstname", "lastname", "phone", "company"],
+          "limit": 100
+        }
+      },
+      "idPath": "id",
+      "intervalMinutes": 5
+    }
+  ],
+  "test": {
+    "request": {
+      "method": "GET",
+      "path": "/crm/v3/objects/contacts",
+      "query": {
+        "limit": "1"
+      }
+    }
+  }
+}

@@ -24,6 +24,11 @@ In the console, **Connectors > New connector**:
    address to the workspace app's address followed by `/oauth/callback`, and enter the client id
    and secret. The secret is sealed and never shown again.
 
+The console starts with drafts of common connectors (M-Pesa, Slack, Gmail, Google Sheets, Jira,
+WhatsApp, Stripe and more) from `connectors/library/`, added when its API starts. They need only
+steps 3 to 5: set the sign-in app where there is one, test with a real account, and publish.
+Deleting one you don't want keeps it out for good.
+
 Developers' uploads wait under **Waiting for review**: test them the same way, then approve or
 reject with a reason the publisher sees. **Pull version** (with an authenticator code) stops new
 connections to a version; connections already on it keep working.

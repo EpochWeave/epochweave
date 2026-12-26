@@ -1,0 +1,287 @@
+{
+  "schema": 1,
+  "version": "1.0.0",
+  "key": "asana",
+  "name": "Asana",
+  "category": "projects",
+  "logo": "logos/asana.svg",
+  "accent": "#F06A6A",
+  "summary": "Make, complete and comment on tasks",
+  "website": "https://asana.com",
+  "docs": "https://developers.asana.com/reference",
+  "baseUrl": "https://app.asana.com/api/1.0",
+  "fields": [
+    {
+      "key": "token",
+      "label": "Personal access token",
+      "type": "secret",
+      "required": true,
+      "description": "From My settings > Apps > Developer apps"
+    }
+  ],
+  "auth": {
+    "type": "bearer",
+    "token": "{{fields.token}}"
+  },
+  "groups": [
+    {
+      "key": "task",
+      "name": "Tasks"
+    },
+    {
+      "key": "project",
+      "name": "Projects"
+    }
+  ],
+  "actions": [
+    {
+      "key": "createTask",
+      "name": "Make a task",
+      "kind": "write",
+      "group": "task",
+      "input": [
+        {
+          "key": "projectId",
+          "label": "Project id",
+          "required": true
+        },
+        {
+          "key": "name",
+          "label": "Title",
+          "required": true
+        },
+        {
+          "key": "notes",
+          "label": "Notes",
+          "type": "longText"
+        },
+        {
+          "key": "assignee",
+          "label": "Assignee",
+          "description": "An email or user id"
+        },
+        {
+          "key": "dueOn",
+          "label": "Due",
+          "type": "date"
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "path": "/tasks",
+        "body": {
+          "data": {
+            "projects": ["{{input.projectId}}"],
+            "name": "{{input.name}}",
+            "notes": "{{input.notes}}",
+            "assignee": "{{input.assignee}}",
+            "due_on": "{{input.dueOn}}"
+          }
+        }
+      },
+      "output": {
+        "path": "data",
+        "fields": [
+          {
+            "key": "gid",
+            "label": "Task id"
+          },
+          {
+            "key": "permalink_url",
+            "label": "Link"
+          }
+        ]
+      },
+      "errors": {
+        "messagePath": "errors[0].message"
+      }
+    },
+    {
+      "key": "completeTask",
+      "name": "Complete a task",
+      "kind": "write",
+      "group": "task",
+      "input": [
+        {
+          "key": "taskId",
+          "label": "Task id",
+          "required": true
+        }
+      ],
+      "request": {
+        "method": "PUT",
+        "path": "/tasks/{{urlencode(input.taskId)}}",
+        "body": {
+          "data": {
+            "completed": true
+          }
+        }
+      },
+      "output": {
+        "path": "data"
+      },
+      "errors": {
+        "messagePath": "errors[0].message"
+      }
+    },
+    {
+      "key": "comment",
+      "name": "Comment on a task",
+      "kind": "write",
+      "group": "task",
+      "input": [
+        {
+          "key": "taskId",
+          "label": "Task id",
+          "required": true
+        },
+        {
+          "key": "text",
+          "label": "Comment",
+          "type": "longText",
+          "required": true
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "path": "/tasks/{{urlencode(input.taskId)}}/stories",
+        "body": {
+          "data": {
+            "text": "{{input.text}}"
+          }
+        }
+      },
+      "output": {
+        "path": "data"
+      },
+      "errors": {
+        "messagePath": "errors[0].message"
+      }
+    },
+    {
+      "key": "listTasks",
+      "name": "List the tasks of a project",
+      "kind": "read",
+      "group": "task",
+      "input": [
+        {
+          "key": "projectId",
+          "label": "Project id",
+          "required": true
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "path": "/tasks",
+        "query": {
+          "project": "{{input.projectId}}",
+          "opt_fields": "name,completed,due_on,assignee.name,permalink_url",
+          "limit": "100"
+        }
+      },
+      "output": {
+        "path": "data"
+      },
+      "errors": {
+        "messagePath": "errors[0].message"
+      }
+    },
+    {
+      "key": "listProjects",
+      "name": "List projects",
+      "kind": "read",
+      "group": "project",
+      "input": [
+        {
+          "key": "workspaceId",
+          "label": "Workspace id",
+          "required": true
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "path": "/projects",
+        "query": {
+          "workspace": "{{input.workspaceId}}",
+          "archived": "false"
+        }
+      },
+      "output": {
+        "path": "data"
+      },
+      "errors": {
+        "messagePath": "errors[0].message"
+      }
+    },
+    {
+      "key": "listWorkspaces",
+      "name": "List workspaces",
+      "kind": "read",
+      "group": "project",
+      "request": {
+        "method": "GET",
+        "path": "/workspaces"
+      },
+      "output": {
+        "path": "data"
+      },
+      "errors": {
+        "messagePath": "errors[0].message"
+      }
+    }
+  ],
+  "triggers": [
+    {
+      "key": "newTask",
+      "name": "New task in a project",
+      "kind": "poll",
+      "group": "task",
+      "input": [
+        {
+          "key": "projectId",
+          "label": "Project id",
+          "required": true
+        }
+      ],
+      "itemsPath": "data",
+      "output": [
+        {
+          "key": "name",
+          "label": "Title"
+        },
+        {
+          "key": "notes",
+          "label": "Notes"
+        },
+        {
+          "key": "due_on",
+          "label": "Due"
+        },
+        {
+          "key": "permalink_url",
+          "label": "Link"
+        }
+      ],
+      "vars": {
+        "since": "{{state.lastPolledAt ?? now()}}"
+      },
+      "request": {
+        "method": "GET",
+        "path": "/tasks",
+        "query": {
+          "project": "{{input.projectId}}",
+          "opt_fields": "name,notes,due_on,permalink_url,created_at",
+          "modified_since": "{{vars.since}}"
+        }
+      },
+      "idPath": "gid",
+      "intervalMinutes": 5
+    }
+  ],
+  "test": {
+    "request": {
+      "method": "GET",
+      "path": "/users/me"
+    }
+  }
+}

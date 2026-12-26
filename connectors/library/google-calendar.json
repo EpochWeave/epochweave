@@ -1,0 +1,405 @@
+{
+  "schema": 1,
+  "version": "1.0.0",
+  "key": "google-calendar",
+  "name": "Google Calendar",
+  "category": "productivity",
+  "logo": "logos/google-calendar.svg",
+  "accent": "#4285F4",
+  "summary": "Make, change and find calendar events",
+  "website": "https://calendar.google.com",
+  "docs": "https://developers.google.com/calendar/api/v3/reference",
+  "baseUrl": "https://www.googleapis.com/calendar/v3",
+  "auth": {
+    "type": "oauth2",
+    "grant": "authorizationCode",
+    "authorizeUrl": "https://accounts.google.com/o/oauth2/v2/auth",
+    "tokenUrl": "https://oauth2.googleapis.com/token",
+    "authorizeParams": {
+      "access_type": "offline",
+      "prompt": "consent",
+      "include_granted_scopes": "true"
+    }
+  },
+  "permissions": [
+    {
+      "key": "events",
+      "label": "Read and change your events",
+      "scopes": ["https://www.googleapis.com/auth/calendar.events"],
+      "default": true
+    },
+    {
+      "key": "read",
+      "label": "See your calendars",
+      "scopes": ["https://www.googleapis.com/auth/calendar.readonly"],
+      "default": true
+    }
+  ],
+  "groups": [
+    {
+      "key": "event",
+      "name": "Events"
+    },
+    {
+      "key": "calendar",
+      "name": "Calendars"
+    }
+  ],
+  "actions": [
+    {
+      "key": "createEvent",
+      "name": "Make an event",
+      "kind": "write",
+      "permission": "events",
+      "group": "event",
+      "input": [
+        {
+          "key": "calendarId",
+          "label": "Calendar",
+          "default": "primary"
+        },
+        {
+          "key": "summary",
+          "label": "Title",
+          "required": true
+        },
+        {
+          "key": "description",
+          "label": "Description",
+          "type": "longText"
+        },
+        {
+          "key": "start",
+          "label": "Starts",
+          "type": "datetime",
+          "required": true
+        },
+        {
+          "key": "end",
+          "label": "Ends",
+          "type": "datetime",
+          "required": true
+        },
+        {
+          "key": "timeZone",
+          "label": "Time zone",
+          "placeholder": "Africa/Nairobi"
+        },
+        {
+          "key": "location",
+          "label": "Place"
+        },
+        {
+          "key": "attendees",
+          "label": "Guests",
+          "type": "json",
+          "description": "Like [{\"email\":\"jane@example.com\"}]"
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "path": "/calendars/{{urlencode(input.calendarId ?? 'primary')}}/events",
+        "body": {
+          "summary": "{{input.summary}}",
+          "description": "{{input.description}}",
+          "location": "{{input.location}}",
+          "start": {
+            "dateTime": "{{input.start}}",
+            "timeZone": "{{input.timeZone}}"
+          },
+          "end": {
+            "dateTime": "{{input.end}}",
+            "timeZone": "{{input.timeZone}}"
+          },
+          "attendees": "{{input.attendees}}"
+        }
+      },
+      "output": {
+        "fields": [
+          {
+            "key": "id",
+            "label": "Event id"
+          },
+          {
+            "key": "htmlLink",
+            "label": "Link"
+          }
+        ]
+      },
+      "errors": {
+        "messagePath": "error.message"
+      }
+    },
+    {
+      "key": "listEvents",
+      "name": "Find events",
+      "kind": "read",
+      "permission": "read",
+      "group": "event",
+      "input": [
+        {
+          "key": "calendarId",
+          "label": "Calendar",
+          "default": "primary"
+        },
+        {
+          "key": "from",
+          "label": "From",
+          "type": "datetime"
+        },
+        {
+          "key": "to",
+          "label": "To",
+          "type": "datetime"
+        },
+        {
+          "key": "q",
+          "label": "Search"
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "path": "/calendars/{{urlencode(input.calendarId ?? 'primary')}}/events",
+        "query": {
+          "timeMin": "{{input.from}}",
+          "timeMax": "{{input.to}}",
+          "q": "{{input.q}}",
+          "singleEvents": "true",
+          "orderBy": "startTime",
+          "maxResults": "50"
+        }
+      },
+      "output": {
+        "path": "items"
+      },
+      "errors": {
+        "messagePath": "error.message"
+      }
+    },
+    {
+      "key": "updateEvent",
+      "name": "Change an event",
+      "kind": "write",
+      "permission": "events",
+      "group": "event",
+      "input": [
+        {
+          "key": "calendarId",
+          "label": "Calendar",
+          "default": "primary"
+        },
+        {
+          "key": "eventId",
+          "label": "Event id",
+          "required": true
+        },
+        {
+          "key": "summary",
+          "label": "Title"
+        },
+        {
+          "key": "description",
+          "label": "Description",
+          "type": "longText"
+        },
+        {
+          "key": "start",
+          "label": "Starts",
+          "type": "datetime"
+        },
+        {
+          "key": "end",
+          "label": "Ends",
+          "type": "datetime"
+        },
+        {
+          "key": "location",
+          "label": "Place"
+        }
+      ],
+      "request": {
+        "method": "PATCH",
+        "path": "/calendars/{{urlencode(input.calendarId ?? 'primary')}}/events/{{urlencode(input.eventId)}}",
+        "body": {
+          "summary": "{{input.summary}}",
+          "description": "{{input.description}}",
+          "location": "{{input.location}}",
+          "start": {
+            "dateTime": "{{input.start}}"
+          },
+          "end": {
+            "dateTime": "{{input.end}}"
+          }
+        }
+      },
+      "output": {
+        "fields": [
+          {
+            "key": "id",
+            "label": "Event id"
+          },
+          {
+            "key": "htmlLink",
+            "label": "Link"
+          }
+        ]
+      },
+      "errors": {
+        "messagePath": "error.message"
+      }
+    },
+    {
+      "key": "deleteEvent",
+      "name": "Delete an event",
+      "kind": "write",
+      "destructive": true,
+      "permission": "events",
+      "group": "event",
+      "input": [
+        {
+          "key": "calendarId",
+          "label": "Calendar",
+          "default": "primary"
+        },
+        {
+          "key": "eventId",
+          "label": "Event id",
+          "required": true
+        }
+      ],
+      "request": {
+        "method": "DELETE",
+        "path": "/calendars/{{urlencode(input.calendarId ?? 'primary')}}/events/{{urlencode(input.eventId)}}"
+      },
+      "errors": {
+        "messagePath": "error.message"
+      }
+    },
+    {
+      "key": "listCalendars",
+      "name": "List calendars",
+      "kind": "read",
+      "permission": "read",
+      "group": "calendar",
+      "request": {
+        "method": "GET",
+        "path": "/users/me/calendarList"
+      },
+      "output": {
+        "path": "items"
+      },
+      "errors": {
+        "messagePath": "error.message"
+      }
+    },
+    {
+      "key": "freeBusy",
+      "name": "Check free and busy times",
+      "kind": "read",
+      "permission": "read",
+      "group": "calendar",
+      "input": [
+        {
+          "key": "from",
+          "label": "From",
+          "type": "datetime",
+          "required": true
+        },
+        {
+          "key": "to",
+          "label": "To",
+          "type": "datetime",
+          "required": true
+        },
+        {
+          "key": "calendarId",
+          "label": "Calendar",
+          "default": "primary"
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "path": "/freeBusy",
+        "body": {
+          "timeMin": "{{input.from}}",
+          "timeMax": "{{input.to}}",
+          "items": [
+            {
+              "id": "{{input.calendarId ?? 'primary'}}"
+            }
+          ]
+        }
+      },
+      "output": {
+        "path": "calendars"
+      },
+      "errors": {
+        "messagePath": "error.message"
+      }
+    }
+  ],
+  "triggers": [
+    {
+      "key": "newEvent",
+      "name": "New or changed event",
+      "kind": "poll",
+      "permission": "read",
+      "group": "event",
+      "input": [
+        {
+          "key": "calendarId",
+          "label": "Calendar",
+          "default": "primary"
+        }
+      ],
+      "itemsPath": "items",
+      "output": [
+        {
+          "key": "summary",
+          "label": "Title"
+        },
+        {
+          "key": "start",
+          "label": "Starts",
+          "path": "start.dateTime"
+        },
+        {
+          "key": "end",
+          "label": "Ends",
+          "path": "end.dateTime"
+        },
+        {
+          "key": "status",
+          "label": "Status"
+        },
+        {
+          "key": "htmlLink",
+          "label": "Link"
+        }
+      ],
+      "vars": {
+        "since": "{{state.lastPolledAt ?? now()}}"
+      },
+      "request": {
+        "method": "GET",
+        "path": "/calendars/{{urlencode(input.calendarId ?? 'primary')}}/events",
+        "query": {
+          "updatedMin": "{{vars.since}}",
+          "singleEvents": "true",
+          "maxResults": "50"
+        }
+      },
+      "idPath": "id",
+      "intervalMinutes": 5
+    }
+  ],
+  "test": {
+    "request": {
+      "method": "GET",
+      "path": "/users/me/calendarList",
+      "query": {
+        "maxResults": "1"
+      }
+    }
+  }
+}

@@ -1,0 +1,271 @@
+{
+  "schema": 1,
+  "version": "1.0.0",
+  "key": "mailchimp",
+  "name": "Mailchimp",
+  "category": "marketing",
+  "logo": "logos/mailchimp.svg",
+  "accent": "#FFE01B",
+  "summary": "Add subscribers to audiences, tag them and see campaigns",
+  "website": "https://mailchimp.com",
+  "docs": "https://mailchimp.com/developer/marketing/api",
+  "baseUrl": "https://{{fields.server}}.api.mailchimp.com/3.0",
+  "fields": [
+    {
+      "key": "apiKey",
+      "label": "API key",
+      "type": "secret",
+      "required": true
+    },
+    {
+      "key": "server",
+      "label": "Server prefix",
+      "required": true,
+      "description": "The end of your API key after the dash",
+      "placeholder": "us21"
+    }
+  ],
+  "auth": {
+    "type": "basic",
+    "username": "epochweave",
+    "password": "{{fields.apiKey}}"
+  },
+  "groups": [
+    {
+      "key": "member",
+      "name": "Subscribers"
+    },
+    {
+      "key": "audience",
+      "name": "Audiences"
+    },
+    {
+      "key": "campaign",
+      "name": "Campaigns"
+    }
+  ],
+  "actions": [
+    {
+      "key": "upsertMember",
+      "name": "Add or update a subscriber",
+      "kind": "write",
+      "group": "member",
+      "input": [
+        {
+          "key": "listId",
+          "label": "Audience id",
+          "required": true
+        },
+        {
+          "key": "email",
+          "label": "Email",
+          "required": true
+        },
+        {
+          "key": "firstName",
+          "label": "First name"
+        },
+        {
+          "key": "lastName",
+          "label": "Last name"
+        },
+        {
+          "key": "status",
+          "label": "Status",
+          "type": "select",
+          "default": "subscribed",
+          "options": [
+            {
+              "value": "subscribed",
+              "label": "Subscribed"
+            },
+            {
+              "value": "pending",
+              "label": "Ask to confirm"
+            },
+            {
+              "value": "unsubscribed",
+              "label": "Unsubscribed"
+            }
+          ]
+        }
+      ],
+      "request": {
+        "method": "PUT",
+        "path": "/lists/{{urlencode(input.listId)}}/members/{{urlencode(lower(input.email))}}",
+        "body": {
+          "email_address": "{{input.email}}",
+          "status_if_new": "{{input.status ?? 'subscribed'}}",
+          "merge_fields": {
+            "FNAME": "{{input.firstName}}",
+            "LNAME": "{{input.lastName}}"
+          }
+        }
+      },
+      "output": {
+        "fields": [
+          {
+            "key": "id",
+            "label": "Subscriber id"
+          },
+          {
+            "key": "status",
+            "label": "Status"
+          }
+        ]
+      },
+      "errors": {
+        "messagePath": "detail"
+      }
+    },
+    {
+      "key": "addTags",
+      "name": "Tag a subscriber",
+      "kind": "write",
+      "group": "member",
+      "input": [
+        {
+          "key": "listId",
+          "label": "Audience id",
+          "required": true
+        },
+        {
+          "key": "email",
+          "label": "Email",
+          "required": true
+        },
+        {
+          "key": "tag",
+          "label": "Tag",
+          "required": true
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "path": "/lists/{{urlencode(input.listId)}}/members/{{urlencode(lower(input.email))}}/tags",
+        "body": {
+          "tags": [
+            {
+              "name": "{{input.tag}}",
+              "status": "active"
+            }
+          ]
+        }
+      },
+      "errors": {
+        "messagePath": "detail"
+      }
+    },
+    {
+      "key": "getMember",
+      "name": "Look up a subscriber",
+      "kind": "read",
+      "group": "member",
+      "input": [
+        {
+          "key": "listId",
+          "label": "Audience id",
+          "required": true
+        },
+        {
+          "key": "email",
+          "label": "Email",
+          "required": true
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "path": "/lists/{{urlencode(input.listId)}}/members/{{urlencode(lower(input.email))}}"
+      },
+      "output": {
+        "fields": [
+          {
+            "key": "status",
+            "label": "Status"
+          },
+          {
+            "key": "id",
+            "label": "Subscriber id"
+          }
+        ]
+      },
+      "errors": {
+        "messagePath": "detail"
+      }
+    },
+    {
+      "key": "unsubscribe",
+      "name": "Unsubscribe",
+      "kind": "write",
+      "group": "member",
+      "input": [
+        {
+          "key": "listId",
+          "label": "Audience id",
+          "required": true
+        },
+        {
+          "key": "email",
+          "label": "Email",
+          "required": true
+        }
+      ],
+      "request": {
+        "method": "PATCH",
+        "path": "/lists/{{urlencode(input.listId)}}/members/{{urlencode(lower(input.email))}}",
+        "body": {
+          "status": "unsubscribed"
+        }
+      },
+      "errors": {
+        "messagePath": "detail"
+      }
+    },
+    {
+      "key": "listAudiences",
+      "name": "List audiences",
+      "kind": "read",
+      "group": "audience",
+      "request": {
+        "method": "GET",
+        "path": "/lists",
+        "query": {
+          "count": "100"
+        }
+      },
+      "output": {
+        "path": "lists"
+      },
+      "errors": {
+        "messagePath": "detail"
+      }
+    },
+    {
+      "key": "listCampaigns",
+      "name": "List campaigns",
+      "kind": "read",
+      "group": "campaign",
+      "request": {
+        "method": "GET",
+        "path": "/campaigns",
+        "query": {
+          "count": "50",
+          "sort_field": "create_time",
+          "sort_dir": "DESC"
+        }
+      },
+      "output": {
+        "path": "campaigns"
+      },
+      "errors": {
+        "messagePath": "detail"
+      }
+    }
+  ],
+  "test": {
+    "request": {
+      "method": "GET",
+      "path": "/ping"
+    }
+  }
+}

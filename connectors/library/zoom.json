@@ -1,0 +1,217 @@
+{
+  "schema": 1,
+  "version": "1.0.0",
+  "key": "zoom",
+  "name": "Zoom",
+  "category": "productivity",
+  "logo": "logos/zoom.svg",
+  "accent": "#0B5CFF",
+  "summary": "Schedule, list and cancel Zoom meetings",
+  "description": "Uses a Server-to-Server OAuth app made in the Zoom App Marketplace, with meeting:write and meeting:read scopes.",
+  "website": "https://zoom.us",
+  "docs": "https://developers.zoom.us/docs/api",
+  "baseUrl": "https://api.zoom.us/v2",
+  "hosts": ["zoom.us"],
+  "fields": [
+    {
+      "key": "accountId",
+      "label": "Account id",
+      "required": true
+    },
+    {
+      "key": "clientId",
+      "label": "Client id",
+      "required": true
+    },
+    {
+      "key": "clientSecret",
+      "label": "Client secret",
+      "type": "secret",
+      "required": true
+    },
+    {
+      "key": "hostEmail",
+      "label": "Host email",
+      "required": true,
+      "description": "The Zoom user meetings are made for"
+    }
+  ],
+  "auth": {
+    "type": "tokenExchange",
+    "request": {
+      "method": "POST",
+      "path": "https://zoom.us/oauth/token",
+      "query": {
+        "grant_type": "account_credentials",
+        "account_id": "{{fields.accountId}}"
+      },
+      "headers": {
+        "Authorization": "{{'Basic ' + base64(fields.clientId + ':' + fields.clientSecret)}}"
+      }
+    },
+    "tokenPath": "access_token",
+    "expiresInPath": "expires_in"
+  },
+  "groups": [
+    {
+      "key": "meeting",
+      "name": "Meetings"
+    }
+  ],
+  "actions": [
+    {
+      "key": "createMeeting",
+      "name": "Schedule a meeting",
+      "kind": "write",
+      "group": "meeting",
+      "input": [
+        {
+          "key": "topic",
+          "label": "Topic",
+          "required": true
+        },
+        {
+          "key": "start",
+          "label": "Starts",
+          "type": "datetime",
+          "required": true
+        },
+        {
+          "key": "duration",
+          "label": "Minutes",
+          "type": "integer",
+          "default": 30
+        },
+        {
+          "key": "timeZone",
+          "label": "Time zone",
+          "placeholder": "Africa/Nairobi"
+        },
+        {
+          "key": "agenda",
+          "label": "Agenda",
+          "type": "longText"
+        },
+        {
+          "key": "host",
+          "label": "Host email",
+          "description": "Leave empty for the connection's"
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "path": "/users/{{urlencode(input.host ?? fields.hostEmail)}}/meetings",
+        "body": {
+          "topic": "{{input.topic}}",
+          "type": 2,
+          "start_time": "{{input.start}}",
+          "duration": "{{input.duration ?? 30}}",
+          "timezone": "{{input.timeZone}}",
+          "agenda": "{{input.agenda}}"
+        }
+      },
+      "output": {
+        "fields": [
+          {
+            "key": "id",
+            "label": "Meeting id"
+          },
+          {
+            "key": "join_url",
+            "label": "Join link"
+          },
+          {
+            "key": "password",
+            "label": "Passcode"
+          }
+        ]
+      },
+      "errors": {
+        "messagePath": "message"
+      }
+    },
+    {
+      "key": "listMeetings",
+      "name": "List upcoming meetings",
+      "kind": "read",
+      "group": "meeting",
+      "input": [
+        {
+          "key": "host",
+          "label": "Host email"
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "path": "/users/{{urlencode(input.host ?? fields.hostEmail)}}/meetings",
+        "query": {
+          "type": "upcoming",
+          "page_size": "50"
+        }
+      },
+      "output": {
+        "path": "meetings"
+      },
+      "errors": {
+        "messagePath": "message"
+      }
+    },
+    {
+      "key": "getMeeting",
+      "name": "Get a meeting",
+      "kind": "read",
+      "group": "meeting",
+      "input": [
+        {
+          "key": "meetingId",
+          "label": "Meeting id",
+          "required": true
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "path": "/meetings/{{urlencode(input.meetingId)}}"
+      },
+      "output": {
+        "fields": [
+          {
+            "key": "topic",
+            "label": "Topic"
+          },
+          {
+            "key": "start_time",
+            "label": "Starts"
+          },
+          {
+            "key": "join_url",
+            "label": "Join link"
+          }
+        ]
+      },
+      "errors": {
+        "messagePath": "message"
+      }
+    },
+    {
+      "key": "deleteMeeting",
+      "name": "Cancel a meeting",
+      "kind": "write",
+      "destructive": true,
+      "group": "meeting",
+      "input": [
+        {
+          "key": "meetingId",
+          "label": "Meeting id",
+          "required": true
+        }
+      ],
+      "request": {
+        "method": "DELETE",
+        "path": "/meetings/{{urlencode(input.meetingId)}}"
+      },
+      "errors": {
+        "messagePath": "message"
+      }
+    }
+  ]
+}

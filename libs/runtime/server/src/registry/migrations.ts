@@ -147,4 +147,16 @@ GRANT SELECT, INSERT ON ew.registry_connectors, ew.registry_connector_versions T
 GRANT SELECT ON ew.connector_oauth_apps TO ew_app;
 `,
   },
+  {
+    id: '0004_registry_library',
+    sql: `
+-- Connector library keys added to the console as drafts (ADR 0042), so a draft staff delete is
+-- not added again; digest is what was added, to tell an untouched draft from an edited one.
+CREATE TABLE ew.registry_library_seeded (
+  key text PRIMARY KEY,
+  digest text NOT NULL,
+  seeded_at timestamptz NOT NULL
+);
+`,
+  },
 ];
