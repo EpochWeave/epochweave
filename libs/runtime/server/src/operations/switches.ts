@@ -2,8 +2,10 @@ import type { Migration, Query, TenantDatabase } from '@ew/platform/tenancy';
 import { DomainError } from '@ew/shared/utils';
 
 /**
- * Platform-wide switches staff turn on and off from the console (ADR 0034). Every switch starts on.
- * A switch marked `perWorkspace` can also be turned off for one workspace.
+ * Platform-wide switches staff turn on and off from the console (ADR 0034). Most start on, and a
+ * switch marked `perWorkspace` can also be turned off for one workspace; off for the platform
+ * stops it everywhere. An opt-in switch (`defaultEnabled: false`) starts off, can be turned on for
+ * the platform or for chosen workspaces, and a workspace's own setting wins over the platform's.
  */
 export const PLATFORM_SWITCHES = {
   signups: { label: 'Sign-up', description: 'New people can create an account and a workspace.', perWorkspace: false, commands: [] },
@@ -69,6 +71,8 @@ export interface SwitchState {
   readonly label: string;
   readonly description: string;
   readonly perWorkspace: boolean;
+  /** Starts off; a workspace turned on by itself keeps it while the platform has it off. */
+  readonly optIn: boolean;
   readonly enabled: boolean;
   readonly updatedAt: string | null;
   readonly updatedBy: string | null;
@@ -107,9 +111,11 @@ export class PlatformSwitches {
   async enabled(key: SwitchKey, tenantId?: string): Promise<boolean> {
     const c = await this.load();
     const platform = c.platform.get(key);
-    if (platform === false) return false;
     const own = tenantId === undefined ? undefined : c.workspaces.get(`${tenantId}:${key}`);
-    return own ?? platform ?? switchDefault(key);
+    // A switch that starts on is a kill switch: off for the platform is off everywhere. One that
+    // starts off is opt-in: off for the platform means off unless turned on for a workspace.
+    if (switchDefault(key)) return platform === false ? false : (own ?? platform ?? true);
+    return own ?? platform ?? false;
   }
 
   async require(key: SwitchKey, tenantId?: string): Promise<void> {
@@ -148,6 +154,7 @@ export class PlatformSwitches {
         label,
         description,
         perWorkspace,
+        optIn: !switchDefault(key),
         enabled: r?.enabled ?? switchDefault(key),
         updatedAt: r ? new Date(r.updated_at).toISOString() : null,
         updatedBy: r?.name ?? null,

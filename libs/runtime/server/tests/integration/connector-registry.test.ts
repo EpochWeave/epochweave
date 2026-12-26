@@ -32,6 +32,7 @@ let reviewer: StaffActor;
 let support: StaffActor;
 let shop: { tenant: string; owner: string };
 let dev: string;
+let devTenant: string;
 let devToken = '';
 let server: http.Server;
 let base = '';
@@ -121,6 +122,7 @@ beforeAll(async () => {
   support = await staff.invite(owner, 'support@epochweave.test', ['support']);
   const d = await p.identity.signUp({ email: 'dev@acme.test', password: PASS, displayName: 'Dev', workspaceName: 'Acme' });
   dev = d.session.user.id;
+  devTenant = d.tenantId;
   const s = await p.identity.signUp({ email: 'owner@shop.test', password: PASS, displayName: 'Shop owner', workspaceName: 'Shop' });
   shop = { tenant: s.tenantId, owner: s.session.user.id };
   await p.access.flush();
@@ -368,5 +370,29 @@ describe('workspace connectors', () => {
     expect(await code(run('connectors.save', { definition: SMS('1.0.0') }))).toMatch(/is a published connector/);
     const sw = (await p.operations.switches(owner)).find((s) => s.key === 'workspaceConnectors');
     expect(sw).toMatchObject({ enabled: false, onIn: [{ tenantId: shop.tenant, name: 'Shop' }] });
-  }, 20_000);
+
+    // The connector belongs to Shop alone: not another workspace, not the console or marketplace.
+    const devRun = <T = unknown>(command: string, input: unknown = {}): Promise<T> =>
+      p.bus.execute(ctx(devTenant, dev), command, input) as Promise<T>;
+    expect(await devRun('connectors.custom')).toEqual({ allowed: false });
+    expect(await code(devRun('connectors.save', { definition: { ...own, key: 'acme-own' } }))).toMatch(/^FEATURE_OFF/);
+    expect(await code(devRun('connectors.get', { source: 'workspace', key: 'shop-own' }))).toMatch(/^NOT_FOUND/);
+    expect((await devRun<{ key: string }[]>('connectors.catalog', { brief: true })).map((c) => c.key)).not.toContain('shop-own');
+    expect((await p.consoleConnectors.list(reviewer)).map((c) => c.key)).not.toContain('shop-own');
+
+    // On for everyone, then off again: Shop, turned on by itself, keeps it; the others lose it.
+    await p.operations.setSwitch(owner, 'workspaceConnectors', true, 'Everyone may write connectors');
+    await new Promise((r) => setTimeout(r, 10_100));
+    expect(await devRun('connectors.custom')).toEqual({ allowed: true });
+    await p.operations.setSwitch(owner, 'workspaceConnectors', false, 'Back to chosen workspaces', staff.code(owner));
+    await new Promise((r) => setTimeout(r, 10_100));
+    expect(await devRun('connectors.custom')).toEqual({ allowed: false });
+    expect(await run('connectors.custom')).toEqual({ allowed: true });
+    // Turned off for one workspace, it stays off there even when on for everyone.
+    await p.operations.setWorkspaceSwitch(owner, shop.tenant, 'workspaceConnectors', false, 'Paused for this client');
+    await p.operations.setSwitch(owner, 'workspaceConnectors', true, 'Everyone may write connectors');
+    await new Promise((r) => setTimeout(r, 10_100));
+    expect(await run('connectors.custom')).toEqual({ allowed: false });
+    expect(await devRun('connectors.custom')).toEqual({ allowed: true });
+  }, 60_000);
 });
