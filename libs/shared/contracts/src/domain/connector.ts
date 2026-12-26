@@ -195,6 +195,8 @@ export const connectorActionSchema = z
     destructive: z.boolean().optional(),
     /** The permission the connection must have for this action. */
     permission: connectorNameSchema.optional(),
+    /** The domain it belongs to in the step panel (a key of the connector's groups, such as message). */
+    group: connectorNameSchema.optional(),
     input: z.array(connectorParamSchema).max(60).default([]),
     /** Values worked out first, in order, for use as `vars.<key>` (such as one timestamp used twice). */
     vars: z.record(connectorNameSchema, template).optional(),
@@ -219,6 +221,8 @@ const triggerBase = {
   name: label,
   description: z.string().max(2000).optional(),
   permission: connectorNameSchema.optional(),
+  /** The domain it belongs to in the step panel (a key of the connector's groups). */
+  group: connectorNameSchema.optional(),
   /** Settings chosen in the workflow (such as which channel). Templates read them as `input`. */
   input: z.array(connectorParamSchema).max(30).default([]),
   /** Where the items are (default: the whole value; a single object is one item). */
@@ -332,6 +336,11 @@ export const connectorDefinitionSchema = z
     fields: z.array(connectorParamSchema).max(30).default([]),
     auth: connectorAuthSchema,
     permissions: z.array(connectorPermissionSchema).max(50).default([]),
+    /** Domains the step panel groups actions and triggers by, in this order (such as Message, Call). */
+    groups: z
+      .array(z.object({ key: connectorNameSchema, name: label, description: z.string().max(500).optional() }).strict())
+      .max(40)
+      .default([]),
     actions: z.array(connectorActionSchema).max(300).default([]),
     triggers: z.array(connectorTriggerSchema).max(50).default([]),
     test: z

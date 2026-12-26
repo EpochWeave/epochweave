@@ -45,6 +45,14 @@ export function checkConnectorDefinition(input: unknown): { definition?: Connect
   dupes(d.actions, 'actions');
   dupes(d.triggers, 'triggers');
   dupes(d.environments ?? [], 'environments');
+  dupes(d.groups, 'groups');
+  const groupKeys = new Set(d.groups.map((g) => g.key));
+  d.actions.forEach((x, i) => {
+    if (x.group !== undefined && !groupKeys.has(x.group)) add(`actions.${String(i)}.group`, `There is no group ${x.group}`);
+  });
+  d.triggers.forEach((x, i) => {
+    if (x.group !== undefined && !groupKeys.has(x.group)) add(`triggers.${String(i)}.group`, `There is no group ${x.group}`);
+  });
 
   const fieldNames = new Set<string | number>(d.fields.map((f) => f.key));
   if (d.auth.type === 'oauth2') for (const f of OAUTH_APP_FIELDS) fieldNames.add(f.key);

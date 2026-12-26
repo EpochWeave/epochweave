@@ -36,12 +36,13 @@ const PETS = {
     },
   },
   security: [{ oauth: ['pets:read'] }],
+  tags: [{ name: 'Pets', description: 'Animals in the shop' }],
   paths: {
     '/pets': {
       get: {
         operationId: 'listPets',
         summary: 'List pets',
-        tags: ['pets'],
+        tags: ['Pets'],
         parameters: [
           { name: 'limit', in: 'query', schema: { type: 'integer' } },
           { name: 'X-Trace', in: 'header', schema: { type: 'string' } },
@@ -56,6 +57,7 @@ const PETS = {
       },
       post: {
         operationId: 'create-pet',
+        tags: ['Pets'],
         security: [{ oauth: ['pets:write'] }],
         requestBody: { required: true, content: { 'application/json': { schema: { $ref: '#/components/schemas/Pet' } } } },
         responses: { '201': { description: 'made', content: { 'application/json': { schema: { $ref: '#/components/schemas/Pet' } } } } },
@@ -63,7 +65,7 @@ const PETS = {
     },
     '/pets/{petId}': {
       parameters: [{ name: 'petId', in: 'path', required: true, schema: { type: 'string' } }],
-      delete: { operationId: 'deletePet', responses: { '204': { description: 'gone' } } },
+      delete: { operationId: 'deletePet', tags: ['Care'], responses: { '204': { description: 'gone' } } },
     },
   },
 };
@@ -126,6 +128,20 @@ describe('importing an OpenAPI description', () => {
     expect(create?.output?.fields?.map((f) => f.key)).toEqual(['id', 'name', 'kind', 'age', 'born']);
     expect(del).toMatchObject({ destructive: true, request: { method: 'DELETE', path: '/pets/{{urlencode(input.petId)}}' } });
     expect(del?.input[0]).toMatchObject({ key: 'petId', required: true });
+  });
+
+  it('makes one group per tag, for the step panel', () => {
+    const d = importOpenApi(PETS).definition;
+    expect(d.groups).toEqual([
+      { key: 'pets', name: 'Pets', description: 'Animals in the shop' },
+      { key: 'care', name: 'Care' },
+    ]);
+    expect(d.actions?.map((a) => [a.key, a.group])).toEqual([
+      ['listPets', 'pets'],
+      ['create_pet', 'pets'],
+      ['deletePet', 'care'],
+    ]);
+    expect(importOpenApi(PETS, { select: ['deletePet'] }).definition.groups).toEqual([{ key: 'care', name: 'Care' }]);
   });
 
   it('keeps only the selected operations', () => {

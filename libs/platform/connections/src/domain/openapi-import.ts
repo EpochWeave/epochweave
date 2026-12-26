@@ -199,6 +199,22 @@ export function importOpenApi(doc: unknown, opts: { select?: readonly string[] }
     }
   }
 
+  // Groups: one per tag, in the order tags are declared, then as operations use them.
+  const groups: { key: string; name: string; description?: string }[] = [];
+  const tagInfo = new Map<string, string | undefined>();
+  for (const t of arr(doc['tags'])) if (isObj(t) && typeof t['name'] === 'string') tagInfo.set(t['name'], cut(str(t['description']), 500));
+  function groupFor(tag: string): string | undefined {
+    const known = groups.find((g) => g.name === (cut(tag, 120) ?? tag));
+    if (known) return known.key;
+    if (groups.length >= 40) return undefined;
+    let key = toName(tag.toLowerCase(), 'group');
+    for (let n = 2; groups.some((g) => g.key === key); n++) key = `${key.slice(0, 56)}_${String(n)}`;
+    const desc = tagInfo.get(tag);
+    groups.push({ key, name: cut(tag, 120) ?? key, ...(desc ? { description: desc } : {}) });
+    return key;
+  }
+  for (const t of tagInfo.keys()) groupFor(t);
+
   // Operations.
   const operations: ImportedOperation[] = [];
   const actions: ConnectorAction[] = [];
@@ -224,7 +240,8 @@ export function importOpenApi(doc: unknown, opts: { select?: readonly string[] }
       const kind = method === 'get' ? 'read' : 'write';
       operations.push({ key, name, method: method.toUpperCase(), path, kind, ...(tag ? { tag } : {}) });
       if (pick ? !pick.has(key) : actions.length >= MAX_ACTIONS) continue;
-      actions.push(buildAction({ key, name, method, path, op, shared, kind }));
+      const group = tag !== undefined ? groupFor(tag) : undefined;
+      actions.push({ ...buildAction({ key, name, method, path, op, shared, kind }), ...(group !== undefined ? { group } : {}) });
     }
   }
   if (!pick && operations.length > MAX_ACTIONS) warnings.push(`Only the first ${MAX_ACTIONS} of ${operations.length} operations were kept`);
@@ -420,6 +437,8 @@ export function importOpenApi(doc: unknown, opts: { select?: readonly string[] }
     fields,
     auth,
     permissions,
+    // Only groups some kept action uses.
+    groups: groups.filter((g) => actions.some((a) => a.group === g.key)),
     actions,
   };
   return { definition, operations, warnings };

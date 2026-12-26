@@ -156,6 +156,11 @@ describe('checking a definition', () => {
       request: { ...push.request, body: { Amount: '{{input.amout}}', Who: '{{secrets.x}}' } },
     };
     actions.push({ ...push, key: 'push' });
+    actions.push({ ...push, key: 'grouped', group: 'calls' });
+    bad.groups = [
+      { key: 'payments', name: 'Payments' },
+      { key: 'payments', name: 'Again' },
+    ];
     bad.environments = [{ key: 'sandbox', name: 'Sandbox', baseUrl: 'http://sandbox.example.test' }];
     const r = checkConnectorDefinition(bad);
     const by = (p: string): string | undefined => r.issues.find((i) => i.path === p)?.message;
@@ -164,6 +169,8 @@ describe('checking a definition', () => {
     expect(by('actions.0.request.body.Who')).toMatch(/secrets cannot be used here/);
     expect(by('actions.2.key')).toMatch(/used twice/);
     expect(by('environments.0.baseUrl')).toMatch(/https/);
+    expect(by('actions.3.group')).toBe('There is no group calls');
+    expect(by('groups.1.key')).toMatch(/used twice/);
     expect(r.definition).toBeUndefined();
   });
 
