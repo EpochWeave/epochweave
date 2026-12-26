@@ -3,7 +3,44 @@
 Last updated: 2026-12-26. Branch: `build/connectors` (on `main`).
 Status of every package, with notes: [work-packages.json](work-packages.json).
 
-## Latest session (2026-12-26): connectors (WP-40)
+## Latest session (2026-12-26, later): connectors published in the console (WP-41)
+
+The owner (2026-12-26): staff create, configure and test connectors before they reach the
+marketplace; developers publish connectors like modules and staff approve; everyday users only
+connect; self-hosted installs need the same on their side; workspace custom connectors are not a
+priority. Decisions in ADR 0039; guide in [docs/connectors.md](docs/connectors.md).
+
+- The connector registry (`ew.registry_connectors`, `ew.registry_connector_versions`,
+  `ew.connector_oauth_apps`): signed `ewconn/1` packages on the same Ed25519 helpers as modules
+  (now generic). Staff drafts and developer uploads; a version is published or approved only after
+  a passing console test of that exact digest; the registry signs it; reject and pull (with a
+  code) as for modules. A pulled version keeps working for connections on it.
+- Tests run through a new `ConnectorEngine.trial` (no storage, through the network guard) with
+  values typed for that test; only the result and the tester are kept. A refused typed token is
+  said as such.
+- OAuth apps are set in the console and sealed; the environment variable stays as a fallback.
+- Connections pin the version they were made with (`config.version`); `connections.upgrade` moves
+  them to the newest published one.
+- Workspace connectors sit behind the new `workspaceConnectors` switch, off by default; switches
+  gained defaults and per-workspace "on" overrides. `connectors.custom` tells the web app.
+- Staff capability `connectors.manage` (owner, reviewer). Console API `v1/connectors/*`; developer
+  upload `POST /v1/registry/connectors`; `ew-module connector validate|test|pack|publish`.
+- Console: Connectors list (all, waiting, drafts), a connector page (definition with live check,
+  import, connector files, test, versions, sign-in app), the switch's "on for" list and a client's
+  "Let them write their own connectors". Workspace: "By EpochWeave" or the publisher in the
+  catalog, featured first; "Update available" with Update; Settings > Connectors only where
+  allowed. The console API may test local services when `ALLOW_PRIVATE_NETWORKS=true`
+  (development only, refused in production).
+- Tests: registry and console on Postgres 8; console API 1; developer upload over HTTP 1; CLI 3;
+  console web 1; workspace web 2. A browser walk (console import, failed and passing tests,
+  publish, sign-in app; a new workspace connects with one click and signs in; 1.1.0 published and
+  offered as an update) passes with no console errors. All gates pass.
+
+Needs human approval: the registry signing connector versions; sealed OAuth app secrets and who
+reads them (the API process opens them to sign people in); the new staff capability; the switch
+default (off); trial requests the console makes to services with typed credentials.
+
+## Earlier session (2026-12-26): connectors (WP-40)
 
 The owner asked for the block that services are described with, not individual connectors:
 connectors as JSON (or "whichever way you figure it out"), details and logos, people entering

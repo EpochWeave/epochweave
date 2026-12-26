@@ -89,8 +89,8 @@ operations to keep (up to 300), then edits the draft like any connector.
   Nothing but the result, the time and who ran it is kept.
 - **Publishing**: a staff draft with a passing test of that exact version is published: the
   registry signs it and every workspace can connect it. Changing a draft clears its test.
-- **Developers**: a marketplace publisher's member signs a package with `ew connector pack` and
-  uploads it with `ew connector publish` (their publishing token). It waits in the console's
+- **Developers**: a marketplace publisher's member signs a package with `ew-module connector pack` and
+  uploads it with `ew-module connector publish` (their publishing token). It waits in the console's
   queue; staff test it and approve or reject it with a reason. Approved and pulled versions work
   like modules': pulled ones keep working for connections that use them.
 - **Versions**: a connection records its connector's version. A newer published version shows as

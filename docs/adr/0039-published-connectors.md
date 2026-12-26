@@ -21,7 +21,7 @@ Self-hosted installs must be able to do the same on their side.
    helpers as module packages (ADR 0030), now generic over what a package holds.
 2. **Two ways in, one gate.** Staff write connectors in the console (by hand, or imported from an
    API description or a connector file) as drafts. Developers of a marketplace publisher sign a
-   package with the `ew` CLI and upload it with their publishing token; it waits for review. Either
+   package with `ew-module connector pack` and upload it with their publishing token; it waits for review. Either
    way, a version reaches workspaces only after staff with `connectors.manage` ran a passing test
    of that exact version in the console and published (staff drafts) or approved (uploads) it; the
    registry then signs it. Rejecting and pulling work as for modules; a pulled version keeps
@@ -29,7 +29,7 @@ Self-hosted installs must be able to do the same on their side.
 3. **Tests without storing anything.** The console's test runs the version against the real
    service with credentials typed for that test only (for sign-in connectors, a token pasted for
    the test). Nothing is saved but the result and who ran it. The same trial code runs in
-   `ew connector test` on a developer's machine.
+   `ew-module connector test` on a developer's machine.
 4. **OAuth apps live in the console.** Staff set each connector's client id and secret; the secret
    is sealed with the platform's secret keys and never shown again. `CONNECTOR_OAUTH_APPS` stays as
    a fallback for installs without a console.

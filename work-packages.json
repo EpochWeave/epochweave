@@ -513,6 +513,19 @@
       "review": "pending",
       "test": "pnpm nx run-many -t test",
       "notes": "Owner's direction 2026-12-26 (spec docs/specs/connectors.md; ADR 0038): the block, not individual connectors. Connector definitions as JSON with checked templates; workspace connectors and an OpenAPI/Swagger import; connector connections with sealed fields and tokens, OAuth 2 (PKCE, refresh) and token exchanges; permissions chosen when connecting; connectorAction and aiAgent steps; poll and webhook connector triggers; the assistant reads and proposes actions and whole workflows (workflows.save) with confirmation; useConnections capability. Browser walk with a stand-in service passes. Review pending: secrets, tokens, OAuth state, the capability, template-built requests, webhook addresses."
+    },
+    {
+      "id": "WP-41",
+      "title": "Connectors published in the console and the marketplace: registry, tests before publishing, sealed OAuth apps, version pinning",
+      "deps": [
+        "WP-40",
+        "WP-27",
+        "WP-35"
+      ],
+      "status": "done",
+      "review": "pending",
+      "test": "pnpm nx run-many -t test",
+      "notes": "Owner's direction 2026-12-26 (ADR 0039; guide docs/connectors.md): staff write, import, test and publish connectors in the console; developers upload signed connector packages for review; publishing or approving needs a passing test of that digest; OAuth apps set in the console and sealed; connections pin a version and upgrade on request; workspace connectors behind the workspaceConnectors switch (off). CLI: ew-module connector validate/test/pack/publish. Browser walk passes. Review pending: registry signing, sealed app secrets, connectors.manage, switch default, trial requests."
     }
   ]
 }
