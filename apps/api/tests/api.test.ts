@@ -252,7 +252,7 @@ describe('API', () => {
     expect(viewerMeta.tenantEntries).toEqual([]);
     expect((await call('POST', ws('commands/workspace.myAccess'), {}, vtoken)).json['result']).toEqual({ capabilities: [], canCreate: [] });
     expect((await call('POST', ws('commands/workspace.myAccess'), {}, owner.token)).json['result']).toEqual({
-      capabilities: ['manageMetadata', 'manageMembers', 'manageRoles', 'manageConnections', 'manageViews'],
+      capabilities: ['manageMetadata', 'manageMembers', 'manageRoles', 'manageConnections', 'manageViews', 'useConnections'],
       canCreate: ['custom.task'],
     });
 
@@ -612,6 +612,75 @@ describe('API', () => {
       { field: 'status', event: 'submit', from: 'draft', to: 'submitted' },
       { field: 'status', event: 'approve', from: 'submitted', to: 'approved' },
     ]);
+  });
+
+  it('connector triggers: a service posts to the secret address; checks are answered and events start runs', async () => {
+    const definition = {
+      schema: 1,
+      key: 'shop-events',
+      version: '1.0.0',
+      name: 'Shop events',
+      summary: 'Orders from a shop',
+      baseUrl: 'https://shop.example.test',
+      auth: { type: 'none' },
+      triggers: [
+        {
+          key: 'order',
+          name: 'New order',
+          kind: 'webhook',
+          idPath: 'id',
+          event: { path: 'type', equals: 'order' },
+          respond: { when: { path: 'type', equals: 'url_verification' }, body: { challenge: '{{body.challenge}}' } },
+          output: [{ key: 'ref', label: 'Reference' }],
+        },
+      ],
+    };
+    expect((await call('POST', ws('commands/connectors.save'), { definition }, owner.token)).status).toBe(200);
+    const defined = await call(
+      'POST',
+      ws('commands/connections.define'),
+      { connection: { key: 'shopEvents', kind: 'connector', name: 'Shop', config: { connector: 'shop-events', source: 'workspace' } } },
+      owner.token,
+    );
+    expect(defined.status).toBe(200);
+    const history = (await call('POST', ws('commands/metadata.history'), {}, owner.token)).json['result'] as { version: number }[];
+    const saved = await call(
+      'POST',
+      ws('commands/workflows.save'),
+      {
+        key: 'shopOrders',
+        workflow: {
+          name: 'Shop orders from the connector',
+          trigger: { type: 'connector', connection: 'shopEvents', trigger: 'order', fields: { ref: 'text' } },
+          steps: [{ id: 'mk', type: 'recordCreate', object: 'custom.task', values: { title: { $formula: '"Order " & payload.ref' } } }],
+        },
+      },
+      owner.token,
+    );
+    expect(saved.status).toBe(200);
+    expect(history.length).toBeGreaterThan(0);
+    const { path } = (await call('POST', ws('commands/workflows.connectorHook'), { workflow: 'workflow:custom.shopOrders' }, owner.token))
+      .json['result'] as { path: string };
+    const post = async (url: string, payload: string, type = 'application/json') => {
+      const res = await app
+        .getHttpAdapter()
+        .getInstance()
+        .inject({ method: 'POST', url, payload, headers: { 'content-type': type } });
+      return { status: res.statusCode, json: JSON.parse(res.body) as Record<string, unknown> };
+    };
+    expect(await post(path, JSON.stringify({ type: 'url_verification', challenge: 'c-1' }))).toEqual({
+      status: 200,
+      json: { challenge: 'c-1' },
+    });
+    expect(await post(path, JSON.stringify({ type: 'order', id: 'o-1', ref: 'A17' }))).toEqual({
+      status: 202,
+      json: { started: 1, repeated: 0 },
+    });
+    expect(await post(path, 'type=order&id=o-1&ref=A17', 'application/x-www-form-urlencoded')).toEqual({
+      status: 202,
+      json: { started: 0, repeated: 1 },
+    });
+    expect((await post(path.replace(/ct_[^/]+$/, 'ct_aaaaaaaaaaaaaaaaaaaaaaaa'), '{}')).status).toBe(404);
   });
 
   it('webhooks: a request signed over the exact body starts a run; anything else is refused', async () => {
