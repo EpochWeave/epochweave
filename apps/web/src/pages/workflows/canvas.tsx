@@ -1,9 +1,12 @@
 import type { WorkflowProps, WorkflowStep } from '@ew/shared/contracts';
-import { ActionMenu, Button, cn, StatusBadge } from '@ew/ui/components';
+import { Button, cn, StatusBadge } from '@ew/ui/components';
 import { Plus, Zap } from 'lucide-react';
 import { Fragment, type ReactElement } from 'react';
 import { useWorkspace } from '../../app/workspace';
-import { FORM_STEPS, STEP_LABEL, stepText, triggerText, type FormStep } from '../../domain/workflows';
+import { connectorLook, type AvailableConnector } from '../../domain/connectors';
+import { newerVersion } from '../../domain/step-panel';
+import { STEP_LABEL, stepText, triggerText } from '../../domain/workflows';
+import { ModuleTile } from '../settings/module-art';
 
 /** What the canvas has selected: the trigger, or a step by its place. */
 export type Selection = { kind: 'trigger' } | { kind: 'step'; index: number };
@@ -28,43 +31,51 @@ export function WorkflowCanvas({
   onAdd,
   outcomes,
   readOnly,
+  apps,
 }: {
   workflow: WorkflowProps;
   selected: Selection | undefined;
   onSelect: (s: Selection) => void;
-  onAdd: (index: number, type: FormStep | 'branch') => void;
+  /** Opens the step panel to add a step at this place (ADR 0040). */
+  onAdd: (index: number) => void;
   outcomes?: ReadonlyMap<string, StepOutcome>;
   readOnly?: boolean;
+  /** The apps on offer, for logos and newer versions of connector steps. */
+  apps?: readonly AvailableConnector[];
 }): ReactElement {
   const { meta } = useWorkspace();
+  // A connector step or trigger reads as its app: logo, "App: Action", and its version.
+  const appLook = (o: Record<string, unknown>, kind: 'action' | 'trigger') => {
+    const key = typeof o['connector'] === 'string' ? o['connector'] : undefined;
+    const app = apps?.find((a) => a.definition.key === key && a.source === 'platform') ?? apps?.find((a) => a.definition.key === key);
+    if (!app) return undefined;
+    const version = typeof o['version'] === 'string' ? o['version'] : undefined;
+    const d = app.definition;
+    const name =
+      kind === 'action' ? d.actions.find((a) => a.key === o['action'])?.name : d.triggers.find((t) => t.key === o['trigger'])?.name;
+    const newer = newerVersion(app, version);
+    return {
+      icon: <ModuleTile m={connectorLook(d)} size="sm" />,
+      text: `${d.name}: ${name ?? (kind === 'action' ? 'choose an action' : 'choose a trigger')}`,
+      detail: `${version !== undefined ? `Version ${version}` : 'Newest version'}${newer !== undefined ? `, ${newer} available` : ''}`,
+      newer: newer !== undefined,
+    };
+  };
   const adder = (index: number): ReactElement => (
     <div className="flex flex-col items-center">
       <span className="h-4 w-px bg-rule" aria-hidden />
       {readOnly === true ? null : (
-        <ActionMenu
-          label={`Add a step ${index === 0 ? 'first' : `after step ${String(index)}`}`}
-          align="start"
-          trigger={
-            <Button variant="outline" size="icon-sm" className="rounded-full bg-background">
-              <Plus aria-hidden />
-            </Button>
-          }
-          items={[
-            ...FORM_STEPS.map((t) => ({
-              label: STEP_LABEL[t],
-              onSelect: () => {
-                onAdd(index, t);
-              },
-            })),
-            {
-              label: STEP_LABEL.branch,
-              separated: true,
-              onSelect: () => {
-                onAdd(index, 'branch');
-              },
-            },
-          ]}
-        />
+        <Button
+          variant="outline"
+          size="icon-sm"
+          className="rounded-full bg-background"
+          aria-label={`Add a step ${index === 0 ? 'first' : `after step ${String(index)}`}`}
+          onClick={() => {
+            onAdd(index);
+          }}
+        >
+          <Plus aria-hidden />
+        </Button>
       )}
       <span className="h-4 w-px bg-rule" aria-hidden />
     </div>
@@ -77,7 +88,12 @@ export function WorkflowCanvas({
       <Node
         title="Trigger"
         icon={<Zap aria-hidden className="size-4 text-thread" />}
-        text={triggerText(meta, workflow.trigger)}
+        {...(() => {
+          const look = workflow.trigger.type === 'connector' ? appLook(workflow.trigger, 'trigger') : undefined;
+          return look
+            ? { text: look.text, detail: look.detail, logo: look.icon, newer: look.newer }
+            : { text: triggerText(meta, workflow.trigger) };
+        })()}
         active={selected?.kind === 'trigger'}
         onClick={() => {
           onSelect({ kind: 'trigger' });
@@ -88,8 +104,12 @@ export function WorkflowCanvas({
           {adder(i)}
           <Node
             title={STEP_LABEL[s.type]}
-            text={stepText(meta, s)}
-            detail={inner(s)}
+            {...(() => {
+              const look = s.type === 'connectorAction' ? appLook(s, 'action') : undefined;
+              return look
+                ? { text: look.text, detail: look.detail, logo: look.icon, newer: look.newer }
+                : { text: stepText(meta, s), detail: inner(s) };
+            })()}
             outcome={outcomes?.get(s.id)}
             active={selected?.kind === 'step' && selected.index === i}
             onClick={() => {
@@ -119,6 +139,8 @@ function Node({
   text,
   detail,
   icon,
+  logo,
+  newer,
   active,
   outcome,
   onClick,
@@ -127,6 +149,10 @@ function Node({
   text: string;
   detail?: string | undefined;
   icon?: ReactElement;
+  /** An app's logo beside the text (connector steps). */
+  logo?: ReactElement;
+  /** A newer version of the step's app is out. */
+  newer?: boolean;
   active: boolean;
   outcome?: StepOutcome | undefined;
   onClick: () => void;
@@ -149,8 +175,15 @@ function Node({
         </span>
         {outcome !== undefined ? <StatusBadge tone={OUTCOME[outcome].tone}>{OUTCOME[outcome].label}</StatusBadge> : null}
       </span>
-      <span className="text-sm text-ink">{text}</span>
-      {detail !== undefined ? <span className="text-xs text-ink-muted">{detail}</span> : null}
+      <span className="flex items-center gap-2.5">
+        {logo}
+        <span className="flex min-w-0 flex-col gap-0.5">
+          <span className="text-sm text-ink">{text}</span>
+          {detail !== undefined ? (
+            <span className={cn('text-xs', newer === true ? 'text-attention' : 'text-ink-muted')}>{detail}</span>
+          ) : null}
+        </span>
+      </span>
     </button>
   );
 }

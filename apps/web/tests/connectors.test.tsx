@@ -145,32 +145,14 @@ describe('connections', () => {
     expect(screen.getByRole('button', { name: 'Sign in' })).toBeTruthy();
   });
 
-  it('shows who published a connector, and offers a newer version to connections on an older one', async () => {
+  it('shows who published a connector in the catalog', async () => {
     api.connectorCatalog = [
       { source: 'platform', definition: { ...PAYMENTS, version: '1.2.0' }, platformApp: false, label: 'official', publisher: 'EpochWeave' },
     ];
-    api.connections = [
-      {
-        key: 'till',
-        kind: 'connector',
-        name: 'Shop till',
-        config: { connector: 'mobile-money', source: 'platform', version: '1.0.0', environment: 'sandbox', fields: {}, permissions: [] },
-        secretsSet: ['consumerSecret'],
-        version: 1,
-      },
-    ];
     open(`/w/${WS}/settings/connections`);
-    expect(await screen.findByText('Update available')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Update to 1.2.0' }));
-    await waitFor(() => {
-      expect(last('connections.upgrade')).toEqual({ key: 'till' });
-    });
-    await waitFor(() => {
-      expect(screen.queryByText('Update available')).toBeNull();
-    });
-    fireEvent.click(screen.getByRole('button', { name: 'Add connection' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Add connection' }));
     const dialog = await screen.findByRole('dialog');
-    expect(within(dialog).getByText('By EpochWeave')).toBeTruthy();
+    expect(await within(dialog).findByText('By EpochWeave')).toBeTruthy();
   });
 
   it('keeps Settings > Connectors away unless EpochWeave lets the workspace write its own', async () => {
@@ -235,6 +217,198 @@ describe('connectors', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Save connector' }));
     await waitFor(() => {
       expect((last('connectors.save') as { definition: { key: string } } | undefined)?.definition.key).toBe('pet-shop');
+    });
+  });
+});
+
+const CALL_V1 = {
+  schema: 1,
+  key: 'team-call',
+  version: '1.0.0',
+  name: 'Team Call',
+  summary: 'Calls and messages for teams',
+  category: 'messaging',
+  baseUrl: 'https://api.call.test',
+  fields: [],
+  auth: { type: 'bearer', token: '{{fields.token}}' },
+  permissions: [],
+  groups: [
+    { key: 'message', name: 'Message' },
+    { key: 'call', name: 'Call' },
+  ],
+  actions: [
+    {
+      key: 'sendMessage',
+      name: 'Send',
+      kind: 'write',
+      group: 'message',
+      input: [
+        { key: 'to', label: 'To', type: 'text', required: true },
+        { key: 'text', label: 'Text', type: 'text', required: true },
+        { key: 'channel', label: 'Channel', type: 'text' },
+      ],
+      request: { method: 'POST', path: '/messages' },
+    },
+    { key: 'readMessages', name: 'Read', kind: 'read', group: 'message', input: [], request: { method: 'GET', path: '/messages' } },
+    {
+      key: 'deleteMessage',
+      name: 'Delete',
+      kind: 'write',
+      destructive: true,
+      group: 'message',
+      input: [],
+      request: { method: 'DELETE', path: '/messages/1' },
+    },
+    { key: 'startCall', name: 'Start', kind: 'write', group: 'call', input: [], request: { method: 'POST', path: '/calls' } },
+    { key: 'endCall', name: 'End', kind: 'write', group: 'call', input: [], request: { method: 'DELETE', path: '/calls/1' } },
+  ],
+  triggers: [
+    {
+      key: 'newMessage',
+      name: 'New message',
+      kind: 'poll',
+      group: 'message',
+      input: [],
+      output: [{ key: 'text', label: 'Text', type: 'text' }],
+      request: { method: 'GET', path: '/messages' },
+      idPath: 'id',
+      intervalMinutes: 5,
+    },
+  ],
+};
+// 1.1.0: Send takes a priority instead of a channel.
+const CALL_V2 = {
+  ...CALL_V1,
+  version: '1.1.0',
+  actions: CALL_V1.actions.map((a) =>
+    a.key === 'sendMessage'
+      ? {
+          ...a,
+          input: [
+            { key: 'to', label: 'To', type: 'text', required: true },
+            { key: 'text', label: 'Text', type: 'text', required: true },
+            { key: 'priority', label: 'Priority', type: 'text', required: true },
+          ],
+        }
+      : a,
+  ),
+};
+const OFFICE = {
+  connection: 'office',
+  name: 'Office calls',
+  connector: { key: 'team-call', name: 'Team Call', source: 'platform' },
+  actions: [],
+  triggers: [],
+};
+
+describe('the step panel', () => {
+  it('lists apps, groups an app’s actions by domain, finds an action by search and adds it on the newest version', async () => {
+    api.connectorCatalog = [{ source: 'platform', definition: CALL_V2, platformApp: true, label: 'official', publisher: 'EpochWeave' }];
+    api.abilities = [OFFICE];
+    open(`/w/${WS}/builder/workflow/new`);
+    fireEvent.click(await screen.findByRole('button', { name: 'Add a step after step 1' }));
+    let panel = await screen.findByRole('dialog', { name: 'What happens next?' });
+    expect(within(panel).getByRole('heading', { name: 'Records' })).toBeTruthy();
+    fireEvent.click(await within(panel).findByRole('button', { name: /Team Call/ }));
+    // The app: its trigger first, then actions by group.
+    expect(await within(panel).findByRole('heading', { name: 'Triggers: Message' })).toBeTruthy();
+    const headings = within(panel)
+      .getAllByRole('heading', { level: 3 })
+      .map((h) => h.textContent);
+    expect(headings).toEqual(['Triggers: Message', 'Message', 'Call']);
+    fireEvent.click(within(panel).getByRole('button', { name: /All steps/ }));
+    fireEvent.change(within(panel).getByRole('textbox', { name: 'Search steps and apps' }), { target: { value: 'send message' } });
+    fireEvent.click(await within(panel).findByRole('button', { name: /Send\s*Team Call › Message/ }));
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: 'What happens next?' })).toBeNull();
+    });
+    expect(await screen.findAllByText('Version 1.1.0')).toBeTruthy();
+    fireEvent.change(screen.getByLabelText(/^To/), { target: { value: '+254700000001' } });
+    fireEvent.change(screen.getByLabelText(/^Text/), { target: { value: 'Hello' } });
+    fireEvent.change(screen.getByLabelText(/^Priority/), { target: { value: 'high' } });
+    // Triggers come from the same panel.
+    fireEvent.click(screen.getByRole('button', { name: /Trigger/ }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Change' }));
+    panel = await screen.findByRole('dialog', { name: 'What starts this workflow?' });
+    fireEvent.click(await within(panel).findByRole('button', { name: /Team Call/ }));
+    fireEvent.click(await within(panel).findByRole('button', { name: /New message/ }));
+    expect(await screen.findByText('Team Call: New message')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Publish' }));
+    await waitFor(() => {
+      const props = (
+        api.calls.find((c) => c.name === 'metadata.apply')?.input as {
+          changeSet: { ops: { entry: { props: { steps: Record<string, unknown>[] } } }[] };
+        }
+      ).changeSet.ops[0]?.entry.props;
+      expect(props?.steps[1]).toEqual({
+        id: 'connectorAction',
+        type: 'connectorAction',
+        connection: 'office',
+        connector: 'team-call',
+        version: '1.1.0',
+        action: 'sendMessage',
+        input: { to: '+254700000001', text: 'Hello', priority: 'high' },
+      });
+    });
+
+  });
+
+  it('keeps a step on its version, marks the workflow, and updates the step saying what changes', async () => {
+    const steps = [
+      {
+        id: 'notify',
+        type: 'connectorAction',
+        connection: 'office',
+        connector: 'team-call',
+        version: '1.0.0',
+        action: 'sendMessage',
+        input: { to: '+254700000001', text: 'New deal', channel: '#sales' },
+      },
+    ];
+    const meta = metadata();
+    api = new FakeApi({
+      ...meta,
+      components: [
+        ...meta.components,
+        {
+          id: 'workflow:custom.dealCalls',
+          type: 'workflow',
+          props: { name: 'Deal calls', trigger: { type: 'manual' }, steps, enabled: true },
+          ownership: {},
+          definedBy: 'tenant',
+          propSources: {},
+        },
+      ],
+    });
+    api.capabilities = [...api.capabilities, 'useConnections'];
+    api.connectorCatalog = [{ source: 'platform', definition: CALL_V2, platformApp: true, label: 'official', publisher: 'EpochWeave' }];
+    api.olderConnectors = { 'team-call@1.0.0': CALL_V1 };
+    api.abilities = [OFFICE];
+    open(`/w/${WS}/builder/~/workflows`);
+    expect(await screen.findByText('1 step to update')).toBeTruthy();
+    cleanup();
+    open(`/w/${WS}/builder/workflow/workflow:custom.dealCalls`);
+    fireEvent.click(await screen.findByRole('button', { name: /Team Call: Send/ }));
+    expect(await screen.findByText('1.1.0 available')).toBeTruthy();
+    // It still shows the old version's inputs.
+    expect(await screen.findByLabelText(/^Channel/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Update this step' }));
+    const dialog = await screen.findByRole('dialog', { name: /Update to Team Call 1.1.0/ });
+    expect(within(dialog).getByText('New inputs: Priority')).toBeTruthy();
+    expect(within(dialog).getByText(/Inputs it no longer takes.*: Channel/)).toBeTruthy();
+    expect(within(dialog).getByText('Fill in Priority after updating.')).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Update this step' }));
+    expect(await screen.findByLabelText(/^Priority/)).toBeTruthy();
+    expect(screen.queryByLabelText(/^Channel/)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Publish' }));
+    await waitFor(() => {
+      const props = (
+        api.calls.find((c) => c.name === 'metadata.apply')?.input as {
+          changeSet: { ops: { entry: { props: { steps: Record<string, unknown>[] } } }[] };
+        }
+      ).changeSet.ops[0]?.entry.props;
+      expect(props?.steps[0]).toMatchObject({ version: '1.1.0', input: { to: '+254700000001', text: 'New deal' } });
+      expect((props?.steps[0]?.['input'] as Record<string, unknown>)['channel']).toBeUndefined();
     });
   });
 });

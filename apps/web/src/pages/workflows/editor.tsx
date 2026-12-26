@@ -7,9 +7,11 @@ import { ErrorNote, PageHeader } from '../../app/ui';
 import { useRead, useWorkspace, useWrite } from '../../app/workspace';
 import { keyFromLabel, type ChangeOp } from '../../domain/changes';
 import type { WorkflowInfo } from '../../domain/metadata';
-import { newStep, newStepId, newWorkflow, newWorkflowId, STEP_LABEL, variablesAt, type FormStep } from '../../domain/workflows';
+import { outputTypes, type Abilities, type AvailableConnector } from '../../domain/connectors';
+import { newStep, newStepId, newTrigger, newWorkflow, newWorkflowId, STEP_LABEL, variablesAt, type FormStep } from '../../domain/workflows';
 import { WorkflowCanvas, type Selection, type StepOutcome } from './canvas';
 import { JsonWorkflow, StepForm, TriggerForm } from './forms';
+import { StepPanel, type PanelPick } from './step-panel';
 
 interface Run {
   readonly id: string;
@@ -72,6 +74,10 @@ function Editor({ workflowId }: { workflowId: string }): ReactElement {
   const [json, setJson] = useState(false);
   const [tab, setTab] = useState('settings');
   const [runId, setRunId] = useState<string>();
+  // The step panel: where a picked step goes, or the trigger (ADR 0040).
+  const [panel, setPanel] = useState<{ mode: 'step'; index: number } | { mode: 'trigger' } | undefined>(undefined);
+  const catalog = useRead<AvailableConnector[]>('connectors.catalog');
+  const abilities = useRead<Abilities[]>('connections.actions', {}, { enabled: can('useConnections') });
   const navigate = useNavigate();
   const toast = useToast();
   const { run, error, busy, confirm } = useApply();
@@ -135,6 +141,45 @@ function Editor({ workflowId }: { workflowId: string }): ReactElement {
       type === 'branch'
         ? { id: newStepId(draft.steps, 'branch'), type: 'branch', branches: [{ when: 'TRUE', label: 'Path 1', steps: [] }] }
         : newStep(meta, draft.steps, type);
+    setDraft({ ...draft, steps: [...draft.steps.slice(0, index), step, ...draft.steps.slice(index)] });
+    setSelected({ kind: 'step', index });
+    setTab('settings');
+  };
+  const pickFromPanel = (p: PanelPick): void => {
+    const firstConnection = (key: string) => (abilities.data ?? []).find((a) => a.connector.key === key)?.connection ?? '';
+    if (p.kind === 'builtinTrigger' || p.kind === 'trigger') {
+      const trigger =
+        p.kind === 'builtinTrigger'
+          ? newTrigger(meta, p.type)
+          : {
+              type: 'connector' as const,
+              connection: firstConnection(p.app.definition.key),
+              connector: p.app.definition.key,
+              version: p.app.definition.version,
+              trigger: p.trigger.key,
+              fields: outputTypes(p.trigger.output),
+            };
+      setDraft({ ...draft, trigger });
+      setSelected({ kind: 'trigger' });
+      setTab('settings');
+      return;
+    }
+    const index = panel?.mode === 'step' ? panel.index : draft.steps.length;
+    if (p.kind === 'builtin') {
+      addStep(index, p.type);
+      return;
+    }
+    const outputs = outputTypes(p.action.output?.fields ?? []);
+    const step: WorkflowStep = {
+      id: newStepId(draft.steps, 'connectorAction'),
+      type: 'connectorAction',
+      connection: firstConnection(p.app.definition.key),
+      connector: p.app.definition.key,
+      version: p.app.definition.version,
+      action: p.action.key,
+      input: {},
+      ...(Object.keys(outputs).length > 0 ? { outputs } : {}),
+    };
     setDraft({ ...draft, steps: [...draft.steps.slice(0, index), step, ...draft.steps.slice(index)] });
     setSelected({ kind: 'step', index });
     setTab('settings');
@@ -220,6 +265,16 @@ function Editor({ workflowId }: { workflowId: string }): ReactElement {
         </div>
       ) : null}
       {confirm}
+      <StepPanel
+        open={panel !== undefined}
+        mode={panel?.mode ?? 'step'}
+        apps={catalog.data ?? []}
+        abilities={abilities.data ?? []}
+        onOpenChange={(o) => {
+          if (!o) setPanel(undefined);
+        }}
+        onPick={pickFromPanel}
+      />
       {json ? (
         <div className="max-w-4xl px-6 py-6">
           <JsonWorkflow workflow={draft} onChange={setDraft} />
@@ -236,7 +291,10 @@ function Editor({ workflowId }: { workflowId: string }): ReactElement {
                 setSelected(s);
                 setTab('settings');
               }}
-              onAdd={addStep}
+              apps={catalog.data ?? []}
+              onAdd={(index) => {
+                setPanel({ mode: 'step', index });
+              }}
             />
           </div>
           <aside className="min-h-0 overflow-auto border-l border-rule bg-background">
@@ -255,6 +313,13 @@ function Editor({ workflowId }: { workflowId: string }): ReactElement {
                   <div className="flex flex-col gap-6">
                     <TriggerForm
                       trigger={draft.trigger}
+                      {...(editable
+                        ? {
+                            onChoose: () => {
+                              setPanel({ mode: 'trigger' });
+                            },
+                          }
+                        : {})}
                       onChange={(trigger) => {
                         setDraft({ ...draft, trigger });
                       }}

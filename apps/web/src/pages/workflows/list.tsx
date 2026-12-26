@@ -2,7 +2,9 @@ import { Button, LedgerTable, StatusBadge } from '@ew/ui/components';
 import type { ReactElement } from 'react';
 import { NavLink } from 'react-router';
 import { Section } from '../../app/ui';
-import { useWorkspace } from '../../app/workspace';
+import { useRead, useWorkspace } from '../../app/workspace';
+import type { AvailableConnector } from '../../domain/connectors';
+import { outdated } from '../../domain/step-panel';
 import { layerName } from '../../domain/metadata';
 import { STEP_LABEL, triggerText } from '../../domain/workflows';
 
@@ -10,6 +12,7 @@ import { STEP_LABEL, triggerText } from '../../domain/workflows';
 export function WorkflowList(): ReactElement {
   const { id, meta, can } = useWorkspace();
   const rows = meta.workflows();
+  const catalog = useRead<AvailableConnector[]>('connectors.catalog');
   return (
     <Section
       title="Workflows"
@@ -46,9 +49,17 @@ export function WorkflowList(): ReactElement {
             key: 'status',
             label: 'Status',
             render: (w) => (
-              <StatusBadge tone={w.props.enabled === false ? 'neutral' : 'settled'}>
-                {w.props.enabled === false ? 'Off' : 'Active'}
-              </StatusBadge>
+              <span className="flex flex-wrap items-center gap-1.5">
+                <StatusBadge tone={w.props.enabled === false ? 'neutral' : 'settled'}>
+                  {w.props.enabled === false ? 'Off' : 'Active'}
+                </StatusBadge>
+                {(() => {
+                  const n = outdated(w.props, catalog.data ?? []).length;
+                  return n > 0 ? (
+                    <StatusBadge tone="attention">{n === 1 ? '1 step to update' : `${String(n)} steps to update`}</StatusBadge>
+                  ) : null;
+                })()}
+              </span>
             ),
           },
           { key: 'from', label: 'From', render: (w) => layerName(w.definedBy) },

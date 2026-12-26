@@ -252,6 +252,10 @@ export class FakeApi {
   connections: Record<string, unknown>[] = [];
   /** Whether EpochWeave lets this workspace write its own connectors (connectors.custom). */
   customConnectors = true;
+  /** What the workspace's connections can do (connections.actions). */
+  abilities: Record<string, unknown>[] = [];
+  /** Older published connector versions (connectors.get with a version), keyed key@version. */
+  olderConnectors: Record<string, unknown> = {};
   /** What connectors.import reads from any description. */
   imported: Record<string, unknown> = { definition: {}, operations: [], warnings: [] };
 
@@ -645,7 +649,7 @@ export class FakeApi {
       case 'connections.list':
         return this.connections;
       case 'connections.actions':
-        return [];
+        return this.abilities;
       case 'connections.define':
         return { ...(i['connection'] as Record<string, unknown>), secretsSet: [], version: 1 };
       case 'connections.startSignIn':
@@ -654,13 +658,10 @@ export class FakeApi {
         return this.connectorCatalog;
       case 'connectors.custom':
         return { allowed: this.customConnectors };
-      case 'connections.upgrade': {
-        const c = this.connections.find((x) => x['key'] === i['key']);
-        const cfg = (c?.['config'] ?? {}) as Record<string, unknown>;
-        const def = this.connectorCatalog.find((x) => (x['definition'] as { key: string }).key === cfg['connector'])?.['definition'] as
-          { version: string } | undefined;
-        if (c && def) c['config'] = { ...cfg, version: def.version };
-        return { from: cfg['version'], to: def?.version };
+      case 'connectors.get': {
+        const found = this.connectorCatalog.find((x) => (x['definition'] as { key: string }).key === i['key']);
+        const old = typeof i['version'] === 'string' ? this.olderConnectors[`${String(i['key'])}@${i['version']}`] : undefined;
+        return old !== undefined ? { ...found, definition: old } : found;
       }
       case 'connectors.check':
         return { issues: [] };

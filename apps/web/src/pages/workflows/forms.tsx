@@ -1,10 +1,11 @@
 import type { WorkflowProps, WorkflowStep, WorkflowTrigger, WorkflowValue } from '@ew/shared/contracts';
-import { FormField, Input, OptionSelect, Textarea } from '@ew/ui/components';
+import { Button, FormField, Input, OptionSelect, Textarea } from '@ew/ui/components';
 import { useState, type ReactElement } from 'react';
 import { useRead, useWorkspace } from '../../app/workspace';
 import { flowStates } from '../../domain/metadata';
-import { outputTypes, type Abilities } from '../../domain/connectors';
-import { durationText, FORM_STEPS, newTrigger, TRIGGER_LABEL, type FormStep, type Variable } from '../../domain/workflows';
+import type { Abilities } from '../../domain/connectors';
+import { durationText, FORM_STEPS, TRIGGER_LABEL, type FormStep, type Variable } from '../../domain/workflows';
+import { ConnectorActionFields, ConnectorTriggerFields } from './connector-fields';
 import { FieldValues, ValueInput } from './fields';
 
 type Step = WorkflowStep & Record<string, unknown>;
@@ -16,30 +17,35 @@ const ANY = '__any__';
 const str = (v: unknown, fallback = ''): string => (typeof v === 'string' ? v : fallback);
 
 /** How the workflow starts. */
-export function TriggerForm({ trigger, onChange }: { trigger: WorkflowTrigger; onChange: (t: WorkflowTrigger) => void }): ReactElement {
+export function TriggerForm({
+  trigger,
+  onChange,
+  onChoose,
+}: {
+  trigger: WorkflowTrigger;
+  onChange: (t: WorkflowTrigger) => void;
+  /** Opens the step panel to choose what starts the workflow (ADR 0040). */
+  onChoose?: () => void;
+}): ReactElement {
   const { meta, can } = useWorkspace();
   const abilities = useRead<Abilities[]>('connections.actions', {}, { enabled: can('useConnections') });
-  const withTriggers = (abilities.data ?? []).filter((a) => a.triggers.length > 0);
   const objects = meta.objects().map((o) => ({ value: o.props.key, label: o.props.labelPlural }));
   const events = meta
     .events()
     .map((e) => ({ value: `${e.type}@${String(e.version)}`, label: e.description ?? `${e.type} (v${String(e.version)})` }));
   return (
     <div className="flex flex-col gap-4">
-      <FormField label="Starts">
-        {(p) => (
-          <OptionSelect
-            {...p}
-            value={trigger.type}
-            options={Object.entries(TRIGGER_LABEL)
-              .filter(([k]) => (k !== 'moduleEvent' || events.length > 0) && (k !== 'connector' || withTriggers.length > 0))
-              .map(([value, label]) => ({ value, label }))}
-            onValueChange={(v) => {
-              onChange(newTrigger(meta, v as WorkflowTrigger['type']));
-            }}
-          />
-        )}
-      </FormField>
+      <div className="flex items-center justify-between gap-3 rounded-lg border border-rule px-3 py-2">
+        <div className="min-w-0">
+          <p className="text-xs text-ink-muted">Starts</p>
+          <p className="truncate text-sm font-medium">{TRIGGER_LABEL[trigger.type]}</p>
+        </div>
+        {onChoose ? (
+          <Button variant="outline" size="sm" onClick={onChoose}>
+            Change
+          </Button>
+        ) : null}
+      </div>
       {trigger.type === 'recordEvent' ? (
         <>
           <FormField label="Object">
@@ -181,7 +187,23 @@ export function TriggerForm({ trigger, onChange }: { trigger: WorkflowTrigger; o
           </FormField>
         </>
       ) : null}
-      {trigger.type === 'connector' ? <ConnectorTriggerFields trigger={trigger} abilities={withTriggers} onChange={onChange} /> : null}
+      {trigger.type === 'connector' ? (
+        <ConnectorTriggerFields
+          trigger={trigger}
+          abilities={abilities.data ?? []}
+          onChange={onChange}
+          condition={(t) => (
+            <ConditionInput
+              value={t.condition}
+              hint="A formula over payload, such as payload.amount > 1000"
+              onChange={(condition) => {
+                const { condition: _c, ...rest } = t;
+                onChange(condition === undefined ? rest : { ...rest, condition });
+              }}
+            />
+          )}
+        />
+      ) : null}
       {trigger.type === 'moduleEvent' ? (
         <>
           <FormField label="Event">
@@ -207,95 +229,6 @@ export function TriggerForm({ trigger, onChange }: { trigger: WorkflowTrigger; o
         </>
       ) : null}
     </div>
-  );
-}
-
-/** A connector trigger: which connection, which of its triggers, its settings; the payload fields come from the trigger. */
-function ConnectorTriggerFields({
-  trigger,
-  abilities,
-  onChange,
-}: {
-  trigger: Extract<WorkflowTrigger, { type: 'connector' }>;
-  abilities: readonly Abilities[];
-  onChange: (t: WorkflowTrigger) => void;
-}): ReactElement {
-  const conn = abilities.find((a) => a.connection === trigger.connection);
-  const t = conn?.triggers.find((x) => x.key === trigger.trigger);
-  return (
-    <>
-      <FormField label="Connection">
-        {(p) => (
-          <OptionSelect
-            {...p}
-            value={trigger.connection}
-            options={abilities.map((a) => ({ value: a.connection, label: `${a.name} (${a.connector.name})` }))}
-            onValueChange={(v) => {
-              onChange({ type: 'connector', connection: v, trigger: '', fields: {} });
-            }}
-          />
-        )}
-      </FormField>
-      {conn ? (
-        <FormField
-          label="When"
-          hint={
-            t?.kind === 'webhook'
-              ? 'The service sends these to the workflow’s own address (shown after you save)'
-              : t?.kind === 'poll'
-                ? 'Checked every few minutes'
-                : undefined
-          }
-        >
-          {(p) => (
-            <OptionSelect
-              {...p}
-              value={trigger.trigger}
-              options={conn.triggers.map((x) => ({ value: x.key, label: x.name }))}
-              onValueChange={(v) => {
-                const chosen = conn.triggers.find((x) => x.key === v);
-                onChange({ type: 'connector', connection: trigger.connection, trigger: v, fields: outputTypes(chosen?.output ?? []) });
-              }}
-            />
-          )}
-        </FormField>
-      ) : null}
-      {(t?.input ?? []).map((param) => (
-        <FormField key={param.key} label={param.label} hint={param.description} required={param.required === true}>
-          {(p) => (
-            <Input
-              {...p}
-              value={String(trigger.input?.[param.key] ?? '')}
-              onChange={(e) => {
-                const rest = Object.fromEntries(Object.entries(trigger.input ?? {}).filter(([k]) => k !== param.key));
-                onChange({ ...trigger, input: e.target.value === '' ? rest : { ...rest, [param.key]: e.target.value } });
-              }}
-            />
-          )}
-        </FormField>
-      ))}
-      {t ? (
-        <>
-          <p className="text-xs text-ink-muted">
-            Later steps can use{' '}
-            {Object.keys(trigger.fields).length > 0
-              ? Object.keys(trigger.fields)
-                  .map((k) => `payload.${k}`)
-                  .join(', ')
-              : 'nothing typed from this trigger yet'}
-            .
-          </p>
-          <ConditionInput
-            value={trigger.condition}
-            hint="A formula over payload, such as payload.amount > 1000"
-            onChange={(condition) => {
-              const { condition: _c, ...rest } = trigger;
-              onChange(condition === undefined ? rest : { ...rest, condition });
-            }}
-          />
-        </>
-      ) : null}
-    </>
   );
 }
 
@@ -551,15 +484,7 @@ function FormStepFields({
       );
     }
     case 'connectorAction':
-      return (
-        <ConnectorActionFields
-          st={st}
-          abilities={abilities.data ?? []}
-          loading={abilities.isLoading}
-          onChange={onChange}
-          variables={variables}
-        />
-      );
+      return <ConnectorActionFields st={st} abilities={abilities.data ?? []} onChange={onChange} variables={variables} />;
     case 'aiAgent':
       return (
         <div className="flex flex-col gap-4">
@@ -683,96 +608,6 @@ function FormStepFields({
       );
     }
   }
-}
-
-/** A connector action step: the connection, one of the actions its permissions allow, and the action's inputs. */
-function ConnectorActionFields({
-  st,
-  abilities,
-  loading,
-  onChange,
-  variables,
-}: {
-  st: Step;
-  abilities: readonly Abilities[];
-  loading: boolean;
-  onChange: (s: WorkflowStep) => void;
-  variables: readonly Variable[];
-}): ReactElement {
-  const conn = abilities.find((a) => a.connection === st['connection']);
-  const action = conn?.actions.find((a) => a.key === st['action']);
-  const input = (st['input'] as Record<string, WorkflowValue> | undefined) ?? {};
-  return (
-    <div className="flex flex-col gap-4">
-      <FormField
-        label="Connection"
-        hint={!loading && abilities.length === 0 ? 'Connect a service in Settings > Connections first' : undefined}
-      >
-        {(p) => (
-          <OptionSelect
-            {...p}
-            value={str(st['connection'])}
-            options={abilities.map((a) => ({ value: a.connection, label: `${a.name} (${a.connector.name})` }))}
-            onValueChange={(v) => {
-              onChange({ id: st.id, type: 'connectorAction', connection: v, action: '', input: {} });
-            }}
-          />
-        )}
-      </FormField>
-      {conn ? (
-        <FormField label="Action" hint={action?.description}>
-          {(p) => (
-            <OptionSelect
-              {...p}
-              value={str(st['action'])}
-              options={conn.actions.map((a) => ({ value: a.key, label: a.kind === 'read' ? `${a.name} (looks up)` : a.name }))}
-              onValueChange={(v) => {
-                const chosen = conn.actions.find((a) => a.key === v);
-                const outputs = outputTypes(chosen?.output ?? []);
-                const { outputs: _o, ...rest } = st;
-                onChange({ ...rest, action: v, input: {}, ...(Object.keys(outputs).length > 0 ? { outputs } : {}) });
-              }}
-            />
-          )}
-        </FormField>
-      ) : null}
-      {(action?.input ?? []).map((param) => (
-        <ValueInput
-          key={param.key}
-          label={`${param.label}${param.required === true ? '' : ' (optional)'}`}
-          multiline={param.type === 'longText' || param.type === 'json'}
-          placeholder={param.placeholder ?? param.description}
-          value={input[param.key]}
-          variables={variables}
-          onChange={(v) => {
-            const rest = Object.fromEntries(Object.entries(input).filter(([k]) => k !== param.key));
-            onChange({ ...st, input: v === undefined ? rest : { ...rest, [param.key]: v } });
-          }}
-        />
-      ))}
-      {action?.destructive === true ? (
-        <p className="text-xs text-refused">This action deletes or cannot be undone in {conn?.connector.name}.</p>
-      ) : null}
-      {action ? (
-        <FormField label="If the service answers with an error">
-          {(p) => (
-            <OptionSelect
-              {...p}
-              value={st['failOnError'] === false ? 'continue' : 'fail'}
-              options={[
-                { value: 'fail', label: 'Stop the run' },
-                { value: 'continue', label: 'Carry on (later steps check ok)' },
-              ]}
-              onValueChange={(v) => {
-                const { failOnError: _f, ...rest } = st;
-                onChange(v === 'continue' ? { ...rest, failOnError: false } : rest);
-              }}
-            />
-          )}
-        </FormField>
-      ) : null}
-    </div>
-  );
 }
 
 /** A duration as people type it: a number and a unit, stored as ISO 8601 (PT4H, P2D). */
