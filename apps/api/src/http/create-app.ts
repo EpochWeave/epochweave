@@ -75,6 +75,13 @@ export async function createApp(
     }
   });
 
+  // Some services post forms to connector triggers; the raw text is kept to check their signatures.
+  fastify.addContentTypeParser('application/x-www-form-urlencoded', { parseAs: 'string' }, (req, body, done) => {
+    const text = typeof body === 'string' ? body : body.toString('utf8');
+    (req as { rawBody?: string }).rawBody = text;
+    done(null, Object.fromEntries(new URLSearchParams(text)));
+  });
+
   await app.getHttpAdapter().getInstance().ready();
   return app;
 }

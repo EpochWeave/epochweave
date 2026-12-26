@@ -127,4 +127,37 @@ DO $$ DECLARE t text; BEGIN
 END $$;
 `,
   },
+  {
+    // ADR 0038: connector triggers. Poll rows are checked by the worker; webhook rows are found by
+    // their token's hash. `state` keeps the last item ids seen and the last poll time.
+    id: '0007_workflow_connector_triggers',
+    sql: `
+CREATE TABLE ew.workflow_connector_triggers (
+  tenant_id uuid NOT NULL REFERENCES ew.tenants(id),
+  workflow text NOT NULL,
+  connection text NOT NULL,
+  trigger text NOT NULL,
+  settings jsonb NOT NULL DEFAULT '{}',
+  definition_hash text NOT NULL,
+  run_as jsonb NOT NULL,
+  token text NOT NULL,
+  token_hash text NOT NULL,
+  next_poll_at timestamptz,
+  state jsonb NOT NULL DEFAULT '{}',
+  primed boolean NOT NULL DEFAULT false,
+  failures integer NOT NULL DEFAULT 0,
+  last_error text,
+  metadata_version integer NOT NULL,
+  PRIMARY KEY (tenant_id, workflow),
+  UNIQUE (tenant_id, token_hash)
+);
+CREATE INDEX workflow_connector_triggers_due ON ew.workflow_connector_triggers (next_poll_at) WHERE next_poll_at IS NOT NULL;
+ALTER TABLE ew.workflow_connector_triggers ENABLE ROW LEVEL SECURITY;
+ALTER TABLE ew.workflow_connector_triggers FORCE ROW LEVEL SECURITY;
+CREATE POLICY tenant_isolation ON ew.workflow_connector_triggers
+  USING (tenant_id = nullif(current_setting('app.tenant_id', true), '')::uuid)
+  WITH CHECK (tenant_id = nullif(current_setting('app.tenant_id', true), '')::uuid);
+GRANT SELECT, INSERT, UPDATE, DELETE ON ew.workflow_connector_triggers TO ew_app;
+`,
+  },
 ];

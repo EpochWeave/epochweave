@@ -4,8 +4,17 @@
  * and wait for time, approvals and forms.
  */
 export { WorkflowEngine, MAX_DEPTH } from './infrastructure/workflow-engine';
-export type { WorkflowEngineDeps, WorkflowRun, WorkflowTask, RunStatus, RunTrigger, TaskView, TaskFilter } from './infrastructure/workflow-engine';
+export type {
+  WorkflowEngineDeps,
+  WorkflowRun,
+  WorkflowTask,
+  RunStatus,
+  RunTrigger,
+  TaskView,
+  TaskFilter,
+} from './infrastructure/workflow-engine';
 export { WORKFLOW_MIGRATIONS } from './infrastructure/workflow-migrations';
 export { stableUuid, addDuration } from './domain/values';
 export { WorkflowTriggers, nextFire, WEBHOOK_TOLERANCE_MS, WEBHOOK_MAX_BYTES } from './infrastructure/workflow-triggers';
+export type { ConnectorTriggerPort } from './infrastructure/workflow-triggers';
 export type { TriggerDeps } from './infrastructure/workflow-triggers';

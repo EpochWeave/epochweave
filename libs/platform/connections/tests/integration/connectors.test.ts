@@ -416,6 +416,21 @@ describe('triggers', () => {
     expect(unsigned).toEqual({ items: [{ id: 'ws_1', payload: { resultCode: 0 } }] });
   });
 
+  it('keeps each workspace to its own connectors, connections and sign-ins', async () => {
+    const T2 = '00000000-0000-7000-8000-0000000000d9';
+    await t.db.provisionTenant(T2, 'Other');
+    expect(await store.list(T2)).toEqual([]);
+    expect(await connections.list(T2)).toEqual([]);
+    await runtime.startSignIn(T, 'tasks', person).catch(() => undefined);
+    const seen = await t.db.tx(T2, async (q) => ({
+      connectors: (await q.selectFrom('ew.connectors').select('key').execute()).length,
+      signIns: (await q.selectFrom('ew.connection_sign_ins').select('state_hash').execute()).length,
+      connections: (await q.selectFrom('ew.connections').select('key').execute()).length,
+    }));
+    expect(seen).toEqual({ connectors: 0, signIns: 0, connections: 0 });
+    expect(await code(runtime.run(T2, 'pay', 'push', { phone: '1', amount: 1 }))).toMatch(/NOT_FOUND/);
+  });
+
   it('refuses to remove a connector that a connection uses', async () => {
     expect(await code(store.remove(T, 'local-pay'))).toMatch(/CONFLICT: Connections use local-pay: Till 174379/);
   });

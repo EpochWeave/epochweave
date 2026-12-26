@@ -512,7 +512,8 @@ export interface WorkflowStep {
     | 'code'
     | 'extension'
     | 'publishEvent'
-    | 'aiAgent';
+    | 'aiAgent'
+    | 'connectorAction';
   [key: string]: unknown;
 }
 
@@ -523,8 +524,11 @@ const MODULE_EVENT_REF = z.string().regex(/^[a-z][a-z0-9-]{1,39}\.[a-z][a-zA-Z0-
 export const UNAVAILABLE_STEP_TYPES = {
   /** SMS and WhatsApp come from messaging modules (their extension steps), not the platform. */
   sendMessage: 'WP-22',
-  aiAgent: 'WP-26',
 } as const;
+
+const connectionKey = z.string().regex(/^[a-z][a-zA-Z0-9]{1,39}$/);
+/** Names of connector actions, triggers, inputs and fields (snake case allowed, as imported APIs use it). */
+const connectorName = z.string().regex(/^[a-zA-Z][a-zA-Z0-9_]{0,59}$/);
 
 export const workflowStepSchema: z.ZodType<WorkflowStep> = z.lazy(() =>
   z.discriminatedUnion('type', [
@@ -732,7 +736,34 @@ export const workflowStepSchema: z.ZodType<WorkflowStep> = z.lazy(() =>
         payload: z.record(z.string().regex(/^[a-z][a-zA-Z0-9]{0,39}$/), workflowValueSchema),
       })
       .strict(),
-    ...(['sendMessage', 'aiAgent'] as const).map((t) => z.looseObject({ ...stepBase, type: z.literal(t) })),
+    z
+      .object({
+        ...stepBase,
+        type: z.literal('connectorAction'),
+        /** A connector connection of the workspace (its key) (ADR 0038). */
+        connection: connectionKey,
+        /** The connector's action. */
+        action: connectorName,
+        input: z.record(connectorName, workflowValueSchema).optional(),
+        /** The action's result fields later steps use (the editor fills them from the action); status and ok are always there. */
+        outputs: stepOutputsSchema.optional(),
+        /** Fail the run when the service answers with an error (default). With false, later steps check `ok`. */
+        failOnError: z.boolean().optional(),
+      })
+      .strict(),
+    z
+      .object({
+        ...stepBase,
+        type: z.literal('aiAgent'),
+        /** What to write, such as "Summarise these sales for the team in five lines". */
+        instructions: workflowValueSchema,
+        /** The data to work from (earlier steps' results); sent to the workspace's model. */
+        input: workflowValueSchema.optional(),
+        /** About how long the text may be. */
+        maxWords: z.number().int().min(10).max(2000).optional(),
+      })
+      .strict(),
+    ...(['sendMessage'] as const).map((t) => z.looseObject({ ...stepBase, type: z.literal(t) })),
   ]),
 );
 
@@ -766,6 +797,21 @@ export const workflowTriggerSchema = z.discriminatedUnion('type', [
       path: z.string().regex(/^[a-z0-9-]{3,60}$/),
       /** The JSON fields of the request body that formulas see as `payload` (others are ignored). */
       fields: stepOutputsSchema.default({}),
+    })
+    .strict(),
+  z
+    .object({
+      type: z.literal('connector'),
+      /** A connector connection of the workspace (its key) (ADR 0038). */
+      connection: connectionKey,
+      /** The connector's trigger: polled by the platform or sent by the service to the workflow's own address. */
+      trigger: connectorName,
+      /** The trigger's settings (such as which channel or board). */
+      input: z.record(connectorName, z.union([z.string().max(2000), z.number(), z.boolean()])).optional(),
+      /** The item fields that formulas see as `payload` (the editor fills them from the trigger). */
+      fields: stepOutputsSchema.default({}),
+      /** Start only when this formula (over `payload`) is true. */
+      condition: z.string().min(1).max(4000).optional(),
     })
     .strict(),
   z
@@ -1012,9 +1058,7 @@ export const reportBlockSchema = z.object({
   position: z.number().optional(),
   hidden: z.boolean().optional(),
   /** On a dashboard: the report and block it was pinned from (ADR 0036). */
-  source: z
-    .object({ report: z.string().regex(/^report:[a-zA-Z0-9._-]{3,160}$/), block: z.string().min(1).max(80) })
-    .optional(),
+  source: z.object({ report: z.string().regex(/^report:[a-zA-Z0-9._-]{3,160}$/), block: z.string().min(1).max(80) }).optional(),
   /** Measures or formulas of the dataset it shows (default: the first). */
   measures: z.array(identSchema).max(6).optional(),
   /**

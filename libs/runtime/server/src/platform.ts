@@ -1,6 +1,8 @@
 import { buildSchema, type GraphQLSchema } from 'graphql';
+import { z } from 'zod';
 import {
   scenarioSchema,
+  type Actor,
   type FieldProps,
   type Layer,
   type LayerEntry,
@@ -785,6 +787,9 @@ export async function createPlatform(params: PlatformParams): Promise<Platform> 
     extension: (ctx, ref, input) => extensions.step(ctx, ref, input),
     http: (tenantId, connection, call) => connections.http(tenantId, connection, call),
     email: (tenantId, connection, msg) => connections.email(tenantId, connection, msg),
+    connector: (tenantId, connection, action, input, idempotencyKey) =>
+      connectors.run(tenantId, connection, action, input, { idempotencyKey }),
+    write: (tenantId, actor, request) => writeText(tenantId, actor, request),
     access: (tenantId, actor) => access.for(tenantId, actor),
     components: async (tenantId) => (await workspace(tenantId)).components,
     engine,
@@ -802,6 +807,11 @@ export async function createPlatform(params: PlatformParams): Promise<Platform> 
     timeZone: async (tenantId) => (await settings.get(tenantId)).timeZone,
     ...(params.secrets ? { secrets: params.secrets } : {}),
     clock,
+    connectors: {
+      pollInterval: (tenantId, connection, trigger) => connectors.pollInterval(tenantId, connection, trigger),
+      poll: (tenantId, connection, trigger, settings, state) => connectors.poll(tenantId, connection, trigger, settings, state),
+      webhook: (tenantId, connection, trigger, req) => connectors.webhook(tenantId, connection, trigger, req),
+    },
   });
   followers.triggers = triggers;
   const events = new EventBus(db, new EventRegistry().register(...PLATFORM_EVENTS, ...moduleEvents.map(moduleEventContract)), clock);
@@ -813,6 +823,29 @@ export async function createPlatform(params: PlatformParams): Promise<Platform> 
     http: (tenantId, connection, call) => connections.http(tenantId, connection, call),
     ...(params.aiModel ? { direct: params.aiModel } : {}),
   });
+  /** An AI step's text (ADR 0038): the workspace's model, as the run's person, counted like any AI call. */
+  async function writeText(
+    tenantId: string,
+    actor: Actor,
+    request: { instructions: string; input: unknown; maxWords: number },
+  ): Promise<string> {
+    const answer = await ai.generate(tenantId, actor, {
+      purpose: 'workflow.aiAgent',
+      system:
+        'You write short texts for business workflows, such as summaries and messages. Follow the instructions, use only the data given, never invent figures, and answer in plain text without markdown headings. ' +
+        `Keep it under about ${String(request.maxWords)} words.`,
+      messages: [
+        {
+          role: 'user',
+          content: `Instructions:\n${request.instructions}\n\nData:\n${JSON.stringify(request.input ?? null).slice(0, 60_000)}`,
+        },
+      ],
+      schema: z.object({ text: z.string().max(20_000) }),
+      schemaName: 'workflow_text',
+      maxTokens: Math.min(4000, request.maxWords * 3 + 200),
+    });
+    return answer.value.text;
+  }
   /** Commands marked for the assistant (`ai: true`), with their input schemas (built once, on first use). */
   let catalog: ReturnType<PlatformServices['commands']['catalog']> | undefined;
   const services: PlatformServices = {
@@ -1017,6 +1050,7 @@ export async function createPlatform(params: PlatformParams): Promise<Platform> 
         ),
         webhookSecret: (tenantId, workflow) => triggers.webhookSecret(tenantId, workflow),
         rotateWebhookSecret: (tenantId, workflow) => triggers.rotateWebhookSecret(tenantId, workflow),
+        connectorHook: (tenantId, workflow) => triggers.connectorHook(tenantId, workflow),
       },
     }),
     ...connectionCommands({

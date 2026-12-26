@@ -127,6 +127,10 @@ export function workflowIssues(
         err(`the webhook path "${t.path}" is also used by ${other.id}`, 'trigger.path');
     }
   }
+  if (t.type === 'connector') {
+    base['payload'] = { record: Object.fromEntries(Object.entries(t.fields).map(([k, ty]) => [k, FORM_FIELD_ENGINE_TYPE[ty]])) };
+    if (t.condition !== undefined) expect(t.condition, base, 'trigger.condition', 'bool', 'true or false');
+  }
   if (t.type in UNAVAILABLE_TRIGGERS) err(`"${t.type}" triggers are not available yet (${String(UNAVAILABLE_TRIGGERS[t.type])})`);
   const contractOf = (ref: string): ModuleEventContract | undefined => {
     const r = parseModuleEventRef(ref);
@@ -231,6 +235,24 @@ export function workflowIssues(
           };
           break;
         }
+        case 'connectorAction': {
+          for (const [k, v] of Object.entries((st['input'] as Record<string, WorkflowValue> | undefined) ?? {}))
+            values(v, local, `${at}.input.${k}`);
+          const outputs = (st['outputs'] as Record<string, keyof typeof FORM_FIELD_ENGINE_TYPE> | undefined) ?? {};
+          local[s.id] = {
+            record: {
+              status: 'number',
+              ok: 'bool',
+              ...Object.fromEntries(Object.entries(outputs).map(([k, t]) => [k, FORM_FIELD_ENGINE_TYPE[t]])),
+            },
+          };
+          break;
+        }
+        case 'aiAgent':
+          values(st['instructions'] as WorkflowValue, local, `${at}.instructions`);
+          values(st['input'] as WorkflowValue | undefined, local, `${at}.input`);
+          local[s.id] = { record: { text: 'text' } };
+          break;
         case 'sendEmail':
           for (const k of ['to', 'cc', 'subject', 'text', 'html'] as const) values(st[k] as WorkflowValue | undefined, local, `${at}.${k}`);
           local[s.id] = { record: { messageId: 'text' } };

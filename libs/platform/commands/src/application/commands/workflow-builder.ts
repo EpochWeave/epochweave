@@ -4,6 +4,20 @@ import { DomainError } from '@ew/shared/utils';
 import { defineCommand, type AnyCommand } from '../../domain/command';
 import type { MetadataPipeline } from './ports';
 
+/** A workflow as written, or a validation error saying where it is wrong. */
+function parseWorkflow(raw: unknown): ReturnType<typeof workflowPropsSchema.parse> {
+  const w = workflowPropsSchema.safeParse(raw);
+  if (!w.success)
+    throw new DomainError(
+      'VALIDATION_FAILED',
+      w.error.issues
+        .slice(0, 5)
+        .map((x) => `${x.path.join('.')}: ${x.message}`)
+        .join('; '),
+    );
+  return w.data;
+}
+
 const keySchema = z.string().regex(/^[a-z][a-zA-Z0-9]{1,59}$/, 'A camelCase key such as weeklySalesSummary');
 
 /**
@@ -34,20 +48,9 @@ export function workflowBuilderCommands(deps: { pipeline: MetadataPipeline }): A
       ai: true,
       surfaces: { ui: 'Automations > Workflow editor > Save', ai: true },
       input: z.object({ key: keySchema, workflow: z.record(z.string(), z.unknown()) }),
-      preview: (_ctx, i) => {
-        const w = workflowPropsSchema.safeParse(i.workflow);
-        if (!w.success)
-          throw new DomainError(
-            'VALIDATION_FAILED',
-            w.error.issues
-              .slice(0, 5)
-              .map((x) => `${x.path.join('.')}: ${x.message}`)
-              .join('; '),
-          );
-        return Promise.resolve({ title: `Save the workflow "${w.data.name}"` });
-      },
+      preview: (_ctx, i) => Promise.resolve({ title: `Save the workflow "${parseWorkflow(i.workflow).name}"` }),
       handler: async (ctx, i) => {
-        const w = workflowPropsSchema.parse(i.workflow);
+        const w = parseWorkflow(i.workflow);
         const resolved = await deps.pipeline.resolved(ctx.tenantId);
         const id = `workflow:custom.${i.key}`;
         const existing = resolved.components.find((c) => c.id === id);

@@ -508,6 +508,24 @@ export interface EwUsers {
   sign_in_locked_until: Timestamp | null;
 }
 
+export interface EwWorkflowConnectorTriggers {
+  connection: string;
+  definition_hash: string;
+  failures: Generated<number>;
+  last_error: string | null;
+  metadata_version: number;
+  next_poll_at: Timestamp | null;
+  primed: Generated<boolean>;
+  run_as: Json;
+  settings: Generated<Json>;
+  state: Generated<Json>;
+  tenant_id: string;
+  token: string;
+  token_hash: string;
+  trigger: string;
+  workflow: string;
+}
+
 export interface EwWorkflowDeliveries {
   delivery: string;
   received_at: Timestamp;
@@ -672,6 +690,7 @@ export interface DB {
   "ew.user_mfa": EwUserMfa;
   "ew.user_preferences": EwUserPreferences;
   "ew.users": EwUsers;
+  "ew.workflow_connector_triggers": EwWorkflowConnectorTriggers;
   "ew.workflow_deliveries": EwWorkflowDeliveries;
   "ew.workflow_journal": EwWorkflowJournal;
   "ew.workflow_runs": EwWorkflowRuns;

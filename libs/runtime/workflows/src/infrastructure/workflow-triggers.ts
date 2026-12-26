@@ -12,6 +12,32 @@ import type { RunTrigger, WorkflowEngine } from './workflow-engine';
 export const WEBHOOK_TOLERANCE_MS = 5 * 60_000;
 export const WEBHOOK_MAX_BYTES = 256 * 1024;
 
+/** Connector triggers' requests and webhook checks (ADR 0038), from the connections library. */
+export interface ConnectorTriggerPort {
+  /** Minutes between polls, or undefined when the service sends its items (webhook). */
+  pollInterval(tenantId: string, connection: string, trigger: string): Promise<number | undefined>;
+  poll(
+    tenantId: string,
+    connection: string,
+    trigger: string,
+    settings: unknown,
+    state: { lastPolledAt?: string },
+  ): Promise<readonly { id?: string; payload: Record<string, unknown> }[]>;
+  webhook(
+    tenantId: string,
+    connection: string,
+    trigger: string,
+    req: { headers: Readonly<Record<string, string>>; body: string },
+  ): Promise<{ respond: unknown } | { items: readonly { id?: string; payload: Record<string, unknown> }[] }>;
+}
+
+/** Items kept per poll trigger to recognise ones already seen. */
+const SEEN = 1000;
+/** Runs one poll may start; more wait for the next poll. */
+const MAX_RUNS_PER_POLL = 50;
+/** How long a claimed poll stays with one worker before another may take it. */
+const POLL_LEASE_MS = 120_000;
+
 export interface TriggerDeps {
   readonly db: TenantDatabase;
   readonly engine: WorkflowEngine;
@@ -20,10 +46,23 @@ export interface TriggerDeps {
   /** Seals webhook secrets at rest. Without it webhook triggers are refused. */
   readonly secrets?: SecretBox;
   readonly clock?: Clock;
+  /** Connector triggers; without it they never fire. */
+  readonly connectors?: ConnectorTriggerPort;
 }
 
 const hash = (w: WorkflowProps): string => createHash('sha256').update(stableStringify(w)).digest('hex');
 const secretContext = (tenantId: string, workflow: string): string => `tenant/${tenantId}/webhook/${workflow}`;
+const tokenContext = (tenantId: string, workflow: string): string => `tenant/${tenantId}/connector-hook/${workflow}`;
+const tokenHash = (token: string): string => createHash('sha256').update(token).digest('hex');
+const sourceOf = (t: { connection: string; trigger: string; input?: unknown }): string =>
+  stableStringify({ connection: t.connection, trigger: t.trigger, input: t.input ?? {} });
+
+interface ConnectorState {
+  readonly seen?: readonly string[];
+  readonly lastPolledAt?: string;
+  /** Which connection, trigger and settings the state belongs to. */
+  readonly source?: string;
+}
 
 function enabledWorkflows(components: ReadonlyMap<string, ResolvedComponent>): { id: string; def: WorkflowProps }[] {
   const out: { id: string; def: WorkflowProps }[] = [];
@@ -60,8 +99,14 @@ export class WorkflowTriggers {
           r,
         ]),
       );
+      const connectorRows = new Map(
+        (await q.selectFrom('ew.workflow_connector_triggers').select(['workflow', 'definition_hash', 'run_as', 'state']).execute()).map(
+          (r) => [r.workflow, r],
+        ),
+      );
       const keepS = new Set<string>();
       const keepH = new Set<string>();
+      const keepC = new Set<string>();
       for (const { id, def } of workflows) {
         const t = def.trigger;
         const h = hash(def);
@@ -86,6 +131,46 @@ export class WorkflowTriggers {
             .values({ tenant_id: tenantId, workflow: id, ...schedule })
             .onConflict((oc) => oc.columns(['tenant_id', 'workflow']).doUpdateSet(schedule))
             .execute();
+        } else if (t.type === 'connector') {
+          keepC.add(id);
+          const old = connectorRows.get(id);
+          const source = sourceOf(t);
+          if (old) {
+            const same = (old.state as ConnectorState).source === source;
+            await q
+              .updateTable('ew.workflow_connector_triggers')
+              .set({
+                connection: t.connection,
+                trigger: t.trigger,
+                settings: jsonb(t.input ?? {}),
+                definition_hash: h,
+                run_as: jsonb(old.definition_hash === h ? old.run_as : actor),
+                metadata_version: version,
+                // Another connection, trigger or settings: start over, remembering what is there first.
+                ...(same ? {} : { state: jsonb({ source }), primed: false, failures: 0, last_error: null, next_poll_at: now }),
+              })
+              .where('workflow', '=', id)
+              .execute();
+          } else if (this.deps.secrets) {
+            const token = `ct_${randomBytes(24).toString('base64url')}`;
+            await q
+              .insertInto('ew.workflow_connector_triggers')
+              .values({
+                tenant_id: tenantId,
+                workflow: id,
+                connection: t.connection,
+                trigger: t.trigger,
+                settings: jsonb(t.input ?? {}),
+                definition_hash: h,
+                run_as: jsonb(actor),
+                token: this.deps.secrets.seal(token, tokenContext(tenantId, id)),
+                token_hash: tokenHash(token),
+                next_poll_at: now,
+                state: jsonb({ source }),
+                metadata_version: version,
+              })
+              .execute();
+          }
         } else if (t.type === 'webhook') {
           keepH.add(id);
           const old = hooks.get(id);
@@ -121,6 +206,8 @@ export class WorkflowTriggers {
       const goneH = [...hooks.keys()].filter((w) => !keepH.has(w));
       if (goneS.length > 0) await q.deleteFrom('ew.workflow_schedules').where('workflow', 'in', goneS).execute();
       if (goneH.length > 0) await q.deleteFrom('ew.workflow_webhooks').where('workflow', 'in', goneH).execute();
+      const goneC = [...connectorRows.keys()].filter((w) => !keepC.has(w));
+      if (goneC.length > 0) await q.deleteFrom('ew.workflow_connector_triggers').where('workflow', 'in', goneC).execute();
       // A slower sync of an older version never moves the mark back.
       await q
         .insertInto('ew.workflow_trigger_sync')
@@ -273,10 +360,198 @@ export class WorkflowTriggers {
     });
   }
 
+  /** Where a connector trigger's service sends items: a secret address for this workflow. */
+  async connectorHook(tenantId: string, workflow: string): Promise<{ path: string }> {
+    const box = this.box();
+    const r = await this.deps.db.tx(tenantId, (q) =>
+      q.selectFrom('ew.workflow_connector_triggers').select('token').where('workflow', '=', workflow).executeTakeFirst(),
+    );
+    if (!r) throw new DomainError('NOT_FOUND', `${workflow} has no connector trigger`);
+    return { path: `/v1/hooks/connectors/${tenantId}/${box.open(r.token, tokenContext(tenantId, workflow))}` };
+  }
+
+  /**
+   * Poll the connector triggers that are due. The first poll of a trigger only remembers what is
+   * there; later polls start one run per new item (by id), at most 50 per poll. Failures back off.
+   */
+  async pollConnectors(limit = 20): Promise<number> {
+    const port = this.deps.connectors;
+    if (!port) return 0;
+    const now = this.clock.now();
+    // Claim the due rows briefly, so the requests run outside any transaction.
+    const due = await this.deps.db.ownerTx(async (q) => {
+      const rows = await q
+        .selectFrom('ew.workflow_connector_triggers')
+        .selectAll()
+        .where('next_poll_at', '<=', now)
+        .orderBy('next_poll_at')
+        .limit(limit)
+        .forUpdate()
+        .skipLocked()
+        .execute();
+      for (const r of rows)
+        await q
+          .updateTable('ew.workflow_connector_triggers')
+          .set({ next_poll_at: new Date(now.getTime() + POLL_LEASE_MS) })
+          .where('tenant_id', '=', r.tenant_id)
+          .where('workflow', '=', r.workflow)
+          .execute();
+      return rows;
+    });
+    let started = 0;
+    for (const r of due) {
+      const at = (minutes: number | null): Date | null => (minutes === null ? null : new Date(now.getTime() + minutes * 60_000));
+      const save = (values: Record<string, unknown>): Promise<unknown> =>
+        this.deps.db.tx(r.tenant_id, (q) =>
+          q.updateTable('ew.workflow_connector_triggers').set(values).where('workflow', '=', r.workflow).execute(),
+        );
+      const def = enabledWorkflows(await this.deps.components(r.tenant_id)).find((w) => w.id === r.workflow)?.def;
+      if (def?.trigger.type !== 'connector') continue;
+      const trigger = def.trigger;
+      let interval: number | undefined;
+      try {
+        interval = await port.pollInterval(r.tenant_id, r.connection, r.trigger);
+      } catch (e) {
+        await save({ failures: r.failures + 1, last_error: messageOf(e), next_poll_at: at(backoff(5, r.failures + 1)) });
+        continue;
+      }
+      // The service sends this trigger's items; nothing to poll.
+      if (interval === undefined) {
+        await save({ next_poll_at: null, last_error: null, failures: 0 });
+        continue;
+      }
+      const state = r.state as ConnectorState;
+      try {
+        const items = await port.poll(r.tenant_id, r.connection, r.trigger, r.settings, {
+          ...(state.lastPolledAt !== undefined ? { lastPolledAt: state.lastPolledAt } : {}),
+        });
+        const seen = new Set(state.seen ?? []);
+        const fresh = items.filter((i): i is { id: string; payload: Record<string, unknown> } => i.id !== undefined && !seen.has(i.id));
+        const startNow = r.primed ? fresh.slice(0, MAX_RUNS_PER_POLL) : [];
+        const problems: string[] = [];
+        await this.deps.db.tx(r.tenant_id, async (q) => {
+          for (const item of startNow) {
+            let payload: Record<string, unknown>;
+            try {
+              payload = pick(item.payload, trigger.fields);
+            } catch (e) {
+              problems.push(`${item.id}: ${messageOf(e)}`);
+              continue;
+            }
+            if (trigger.condition !== undefined && !(await this.deps.engine.payloadHolds(trigger.condition, trigger.fields, payload)))
+              continue;
+            await this.deps.engine.start(
+              r.tenant_id,
+              {
+                workflow: r.workflow,
+                definition: def,
+                trigger: { type: 'connector', payload },
+                actor: r.run_as as unknown as Actor,
+                depth: 1,
+              },
+              q,
+            );
+            started++;
+          }
+          // Items over the per-poll limit stay unseen, so the next poll starts them.
+          const handled = r.primed ? startNow.map((i) => i.id) : items.flatMap((i) => (i.id !== undefined ? [i.id] : []));
+          const keep = [...(state.seen ?? []), ...handled].slice(-SEEN);
+          await q
+            .updateTable('ew.workflow_connector_triggers')
+            .set({
+              state: jsonb({ ...state, seen: keep, lastPolledAt: now.toISOString() }),
+              primed: true,
+              failures: 0,
+              last_error: problems.length > 0 ? problems.join('; ').slice(0, 1000) : null,
+              next_poll_at: at(fresh.length > startNow.length && r.primed ? 1 : interval),
+            })
+            .where('workflow', '=', r.workflow)
+            .execute();
+        });
+      } catch (e) {
+        await save({ failures: r.failures + 1, last_error: messageOf(e), next_poll_at: at(backoff(interval, r.failures + 1)) });
+      }
+    }
+    return started;
+  }
+
+  /**
+   * A delivery to a connector trigger's address. The connector checks it (signature, events) and
+   * may answer instead (a URL challenge); each new item starts one run; repeated items start none.
+   */
+  async receiveConnector(
+    tenantId: string,
+    token: string,
+    headers: Readonly<Record<string, string>>,
+    body: string,
+  ): Promise<{ respond?: unknown; started: number; repeated: number }> {
+    const port = this.deps.connectors;
+    if (!port) throw new DomainError('NOT_FOUND', 'No such webhook');
+    if (Buffer.byteLength(body) > WEBHOOK_MAX_BYTES)
+      throw new DomainError('VALIDATION_FAILED', `The body may be at most ${WEBHOOK_MAX_BYTES} bytes`);
+    const row = await this.deps.db.tx(tenantId, (q) =>
+      q.selectFrom('ew.workflow_connector_triggers').selectAll().where('token_hash', '=', tokenHash(token)).executeTakeFirst(),
+    );
+    if (!row) throw new DomainError('NOT_FOUND', 'No such webhook');
+    const def = enabledWorkflows(await this.deps.components(tenantId)).find((w) => w.id === row.workflow)?.def;
+    if (def?.trigger.type !== 'connector') throw new DomainError('NOT_FOUND', 'No such webhook');
+    const trigger = def.trigger;
+    const got = await port.webhook(tenantId, row.connection, row.trigger, { headers, body });
+    if ('respond' in got) return { respond: got.respond, started: 0, repeated: 0 };
+    let started = 0;
+    let repeated = 0;
+    await this.deps.db.tx(tenantId, async (q) => {
+      for (const item of got.items.slice(0, MAX_RUNS_PER_POLL)) {
+        const delivery = item.id !== undefined ? `item:${item.id.slice(0, 190)}` : undefined;
+        if (delivery) {
+          const seen = await q
+            .selectFrom('ew.workflow_deliveries')
+            .select('run_id')
+            .where('workflow', '=', row.workflow)
+            .where('delivery', '=', delivery)
+            .executeTakeFirst();
+          if (seen) {
+            repeated++;
+            continue;
+          }
+        }
+        const payload = pick(item.payload, trigger.fields);
+        if (trigger.condition !== undefined && !(await this.deps.engine.payloadHolds(trigger.condition, trigger.fields, payload))) continue;
+        const runId = await this.deps.engine.start(
+          tenantId,
+          {
+            workflow: row.workflow,
+            definition: def,
+            trigger: { type: 'connector', payload },
+            actor: row.run_as as unknown as Actor,
+            depth: 1,
+          },
+          q,
+        );
+        started++;
+        if (delivery)
+          await q
+            .insertInto('ew.workflow_deliveries')
+            .values({ tenant_id: tenantId, workflow: row.workflow, delivery, run_id: runId, received_at: this.clock.now() })
+            .execute();
+      }
+    });
+    return { started, repeated };
+  }
+
   private box(): SecretBox {
     if (!this.deps.secrets) throw new DomainError('NOT_CONFIGURED', 'Webhooks need SECRETS_KEYS to be configured');
     return this.deps.secrets;
   }
+}
+
+function messageOf(e: unknown): string {
+  return (e instanceof Error ? e.message : String(e)).slice(0, 1000);
+}
+
+/** Minutes until the next try after `failures` failures in a row: doubling, at most six hours. */
+function backoff(interval: number, failures: number): number {
+  return Math.min(interval * 2 ** Math.min(failures, 10), 360);
 }
 
 function newSecret(): string {

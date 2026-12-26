@@ -70,6 +70,19 @@ export interface WorkflowEngineDeps {
     assigned(tenantId: string, task: TaskView): Promise<void>;
     decided(tenantId: string, task: TaskView): Promise<void>;
   };
+  /**
+   * Runs an action of a connector connection (ADR 0038), retried with the same idempotency key.
+   * Without it connectorAction steps fail.
+   */
+  readonly connector?: (
+    tenantId: string,
+    connection: string,
+    action: string,
+    input: Record<string, unknown>,
+    idempotencyKey: string,
+  ) => Promise<{ ok: boolean; status: number; data: unknown; error?: string }>;
+  /** Writes text with the workspace's model, as the run's actor. Without it aiAgent steps fail. */
+  readonly write?: (tenantId: string, actor: Actor, request: { instructions: string; input: unknown; maxWords: number }) => Promise<string>;
   /** Sends email through an SMTP connection. Without it sendEmail steps fail. */
   readonly email?: (
     tenantId: string,
@@ -81,12 +94,12 @@ export interface WorkflowEngineDeps {
 export type RunStatus = 'running' | 'waiting' | 'completed' | 'failed' | 'cancelled';
 
 export interface RunTrigger {
-  readonly type: 'recordEvent' | 'manual' | 'schedule' | 'webhook' | 'moduleEvent';
+  readonly type: 'recordEvent' | 'manual' | 'schedule' | 'webhook' | 'moduleEvent' | 'connector';
   /** moduleEvent: the declared payload fields and their types. */
   readonly eventFields?: Readonly<Record<string, EventFieldType>>;
   /** schedule: the time the run was due. */
   readonly scheduledAt?: string;
-  /** webhook: the declared fields of the request body. */
+  /** webhook and connector: the declared fields of the request body or item. */
   readonly payload?: Record<string, unknown>;
   readonly event?: string;
   readonly object?: string;
@@ -348,6 +361,19 @@ export class WorkflowEngine {
     }));
   }
 
+  /** Whether a trigger condition holds for a payload of declared fields (connector triggers). */
+  async payloadHolds(
+    condition: string,
+    fields: Readonly<Record<string, keyof typeof FORM_FIELD_ENGINE_TYPE>>,
+    payload: Record<string, unknown>,
+  ): Promise<boolean> {
+    const scope = new Scope(
+      { today: 'date', payload: { record: Object.fromEntries(Object.entries(fields).map(([k, t]) => [k, FORM_FIELD_ENGINE_TYPE[t]])) } },
+      { today: this.today(), payload },
+    );
+    return (await this.evaluate(condition, scope)) === true;
+  }
+
   /**
    * Event handlers that start workflows listening to module events: one per event contract the
    * platform knows. A workspace's workflow starts only if it names that exact event and version.
@@ -440,7 +466,7 @@ export class WorkflowEngine {
     const recordType = t.object !== undefined ? recordEngineType(fieldsOf(components, t.object)) : undefined;
     const dt = run.definition.trigger;
     const payloadType: EngineType | undefined =
-      dt.type === 'webhook'
+      dt.type === 'webhook' || dt.type === 'connector'
         ? { record: Object.fromEntries(Object.entries(dt.fields).map(([k, ty]) => [k, FORM_FIELD_ENGINE_TYPE[ty]])) }
         : undefined;
     const eventType = t.type === 'moduleEvent' && t.eventFields ? eventEngineType(t.eventFields) : undefined;
@@ -1283,6 +1309,55 @@ class Execution {
         await this.done(path, out);
         return scope.with(step.id, this.outputType(st), out);
       }
+      case 'connectorAction': {
+        const run = this.w.internals.connector;
+        if (!run) throw new DomainError('NOT_CONFIGURED', 'Connector steps are not set up on this server');
+        const input: Record<string, unknown> = {};
+        for (const [k, v] of Object.entries((st['input'] as Record<string, WorkflowValue> | undefined) ?? {})) {
+          const value = await this.resolve(v, scope);
+          if (value !== null && value !== undefined) input[k] = value;
+        }
+        const connection = st['connection'] as string;
+        // A retried step sends the same key, so services that honour it do not act twice.
+        const res = await run(this.run.tenant_id, connection, st['action'] as string, input, stableUuid(this.run.id, path));
+        if (!res.ok && st['failOnError'] !== false)
+          throw new DomainError(
+            'UPSTREAM_FAILED',
+            `${connection} answered ${String(res.status)}${res.error !== undefined ? `: ${res.error}` : ''}`,
+            {
+              status: res.status,
+            },
+          );
+        const outputs = st['outputs'] as Record<string, keyof typeof FORM_FIELD_ENGINE_TYPE> | undefined;
+        let fields: Record<string, unknown> = Object.fromEntries(Object.keys(outputs ?? {}).map((k) => [k, null]));
+        if (outputs && res.ok && res.data !== null && typeof res.data === 'object' && !Array.isArray(res.data)) {
+          // Services often send ids as numbers; a text output takes them as text.
+          const data = Object.fromEntries(
+            Object.entries(res.data as Record<string, unknown>).map(([k, v]) => [
+              k,
+              outputs[k] === 'text' && (typeof v === 'number' || typeof v === 'boolean') ? String(v) : v,
+            ]),
+          );
+          fields = conform(data, outputs, path);
+        }
+        const out = { status: String(res.status), ok: res.ok, ...fields, ...(outputs ? {} : { data: res.data }) };
+        await this.done(path, out);
+        return scope.with(step.id, this.outputType(st), out);
+      }
+      case 'aiAgent': {
+        const write = this.w.internals.write;
+        if (!write) throw new DomainError('NOT_CONFIGURED', 'AI steps are not set up on this server');
+        const instructions = await this.resolve(st['instructions'] as WorkflowValue, scope);
+        const input = st['input'] !== undefined ? await this.resolve(st['input'] as WorkflowValue, scope) : null;
+        const text = await write(this.run.tenant_id, this.ctx().actor, {
+          instructions: typeof instructions === 'string' ? instructions : JSON.stringify(instructions),
+          input,
+          maxWords: (st['maxWords'] as number | undefined) ?? 200,
+        });
+        const out = { text };
+        await this.done(path, out);
+        return scope.with(step.id, this.outputType(st), out);
+      }
       case 'sendEmail': {
         const email = this.w.internals.email;
         if (!email) throw new DomainError('NOT_CONFIGURED', 'Email steps are not set up on this server');
@@ -1376,6 +1451,18 @@ class Execution {
           },
         };
       }
+      case 'connectorAction': {
+        const outputs = (st['outputs'] as Record<string, keyof typeof FORM_FIELD_ENGINE_TYPE> | undefined) ?? {};
+        return {
+          record: {
+            status: 'number',
+            ok: 'bool',
+            ...Object.fromEntries(Object.entries(outputs).map(([k, t]) => [k, FORM_FIELD_ENGINE_TYPE[t]])),
+          },
+        };
+      }
+      case 'aiAgent':
+        return { record: { text: 'text' } };
       case 'sendEmail':
         return { record: { messageId: 'text' } };
       case 'publishEvent':

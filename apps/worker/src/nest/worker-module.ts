@@ -5,6 +5,7 @@ import type { Platform } from '@ew/runtime/server';
 import type { WorkerConfig } from '../config';
 import { WorkerHealth } from '../health';
 import { AuthzFlushJob } from '../jobs/authz-flush.job';
+import { ConnectorPollJob } from '../jobs/connector-poll.job';
 import { ExchangeRatesJob } from '../jobs/exchange-rates.job';
 import { OutboxBacklogJob } from '../jobs/outbox-backlog.job';
 import { RelayJob } from '../jobs/relay.job';
@@ -21,6 +22,7 @@ export const WORKER_JOBS = [
   RelayJob,
   WorkflowsJob,
   SchedulesJob,
+  ConnectorPollJob,
   TriggerHealJob,
   AuthzFlushJob,
   ExchangeRatesJob,
