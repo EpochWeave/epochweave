@@ -117,8 +117,14 @@ export function importOpenApi(doc: unknown, opts: { select?: readonly string[] }
     servers.push({ name: 'API', url: `https://${doc['host']}${str(doc['basePath']) ?? ''}` });
   }
   const usable = servers.filter((s) => /^https:\/\//.test(s.url) && !/\{/.test(s.url));
-  if (servers.length > 0 && usable.length === 0) warnings.push('No server address is a full https address; set the base URL by hand');
-  if (servers.length === 0) warnings.push('The description has no server address; set the base URL by hand');
+  // Without a usable address, people enter it when connecting (self-hosted and local services).
+  const askServer = usable.length === 0;
+  if (askServer)
+    warnings.push(
+      servers.length > 0
+        ? 'No server address is a full https address, so people enter the address when they connect'
+        : 'The description has no server address, so people enter the address when they connect',
+    );
 
   // Sign-in and permissions.
   const schemes = (v3 ? (isObj(doc['components']) ? doc['components']['securitySchemes'] : undefined) : doc['securityDefinitions']) ?? {};
@@ -126,7 +132,9 @@ export function importOpenApi(doc: unknown, opts: { select?: readonly string[] }
   const globalSecurity = Array.isArray(doc['security']) ? doc['security'] : [];
   const firstUsed = globalSecurity.flatMap((s) => (isObj(s) ? Object.keys(s) : []))[0];
   const chosen = schemeEntries.find(([k]) => k === firstUsed) ?? schemeEntries[0];
-  const fields: ConnectorParam[] = [];
+  const fields: ConnectorParam[] = askServer
+    ? [{ key: 'server', label: 'Server address', type: 'text', required: true, placeholder: servers[0]?.url ?? 'https://api.example.com' }]
+    : [];
   const permissions: ConnectorPermission[] = [];
   const scopePermission = new Map<string, string>();
   let auth: ConnectorAuth = { type: 'none' };
@@ -408,7 +416,7 @@ export function importOpenApi(doc: unknown, opts: { select?: readonly string[] }
             .slice(0, 5)
             .map((s, i) => ({ key: toName(i === 0 ? 'primary' : `server_${String(i + 1)}`), name: s.name, baseUrl: s.url })),
         }
-      : { baseUrl: first?.url ?? 'https://example.com' }),
+      : { baseUrl: first?.url ?? '{{fields.server}}' }),
     fields,
     auth,
     permissions,

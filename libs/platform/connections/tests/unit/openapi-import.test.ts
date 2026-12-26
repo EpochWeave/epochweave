@@ -166,7 +166,12 @@ describe('importing an OpenAPI description', () => {
   it('refuses what is not an API description and warns about missing servers', () => {
     expect(() => importOpenApi({ hello: 1 })).toThrow(ImportError);
     expect(() => importOpenApi('x')).toThrow(ImportError);
-    const r = importOpenApi({ openapi: '3.1.0', info: { title: 'X' }, paths: {} });
-    expect(r.warnings).toContain('The description has no server address; set the base URL by hand');
+    const r = importOpenApi({ openapi: '3.1.0', info: { title: 'X' }, servers: [{ url: 'http://localhost:8080' }], paths: {} });
+    expect(r.warnings).toContain('No server address is a full https address, so people enter the address when they connect');
+    expect(r.definition).toMatchObject({
+      baseUrl: '{{fields.server}}',
+      fields: [{ key: 'server', required: true, placeholder: 'http://localhost:8080' }],
+    });
+    expect(checkConnectorDefinition(r.definition).issues).toEqual([]);
   });
 });

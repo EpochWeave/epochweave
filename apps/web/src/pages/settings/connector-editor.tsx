@@ -217,7 +217,7 @@ export function ConnectorEditor({
             </FormField>
             {text1('version', 'Version', 'Raise it when actions change, such as 1.1.0', { mono: true })}
           </div>
-          <div className="flex flex-wrap items-end gap-4">
+          <div className="grid items-start gap-4 sm:grid-cols-2">
             <FormField label="Logo" hint="PNG, JPEG, WebP or SVG, up to 150 KB">
               {(p) => (
                 <Input
@@ -242,28 +242,32 @@ export function ConnectorEditor({
             </FormField>
             <FormField label="Colour" hint="Behind its initial when there is no logo">
               {(p) => (
-                <Input
-                  {...p}
-                  type="color"
-                  className="h-9 w-16 p-1"
-                  value={str(draft['accent']) || '#4b5563'}
-                  onChange={(e) => {
-                    update({ ...draft, accent: e.target.value });
-                  }}
-                />
+                <span className="flex items-center gap-3">
+                  <span className="w-16 shrink-0">
+                    <Input
+                      {...p}
+                      type="color"
+                      className="h-9 cursor-pointer p-1"
+                      value={str(draft['accent']) || '#4b5563'}
+                      onChange={(e) => {
+                        update({ ...draft, accent: e.target.value });
+                      }}
+                    />
+                  </span>
+                  {typeof draft['logo'] === 'string' ? (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => {
+                        update(withValue(draft, 'logo', undefined));
+                      }}
+                    >
+                      Remove the logo
+                    </Button>
+                  ) : null}
+                </span>
               )}
             </FormField>
-            {typeof draft['logo'] === 'string' ? (
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => {
-                  update(withValue(draft, 'logo', undefined));
-                }}
-              >
-                Remove the logo
-              </Button>
-            ) : null}
           </div>
           <div className="grid gap-4 sm:grid-cols-2">
             {text1('website', 'Website')}
@@ -370,7 +374,7 @@ export function ConnectorEditor({
 
         <TabsContent value="json" className="pt-4">
           <FormField
-            label="Definition"
+            label="Definition as JSON"
             error={jsonError}
             hint="Every value a request sends can use {{ fields.x }}, {{ input.x }} and functions such as base64()"
           >

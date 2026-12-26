@@ -298,10 +298,10 @@ export function ConnectorDialog({
           </label>
         ) : null}
         {useOwn && signsIn ? (
-          <p className="rounded-md bg-muted px-3 py-2 text-xs text-ink-muted">
-            In your app’s settings at {def.name}, allow this return address:{' '}
-            <span className="font-mono break-all text-ink">{`${location.origin}/oauth/callback`}</span>
-          </p>
+          <div className="rounded-md bg-muted px-3 py-2 text-xs text-ink-muted">
+            <p>In your app’s settings at {def.name}, allow this return address:</p>
+            <p className="mt-1 overflow-x-auto font-mono whitespace-nowrap text-ink select-all">{`${location.origin}/oauth/callback`}</p>
+          </div>
         ) : null}
         {params.map((p) => (
           <ParamInput
