@@ -3,7 +3,27 @@
 Last updated: 2026-12-26. Branch: `build/connectors` (on `main`).
 Status of every package, with notes: [work-packages.json](work-packages.json).
 
-## Latest session (2026-12-26, afternoon): connector steps like n8n's nodes (WP-42)
+## Latest session (2026-12-26, midday): workflow editor actions and autosave
+
+The owner asked to remove JSON editing from the workflow editor and give it proper actions: save
+with autosave, publish, deactivate and the rest, in a button with a menu.
+
+- Drafts are saved on the server (`ew.workflow_drafts`, one per workflow per workspace, under
+  RLS) with `workflows.draft`, `workflows.saveDraft`, `workflows.discardDraft` and
+  `workflows.drafts` (manage metadata). They used to live in one browser.
+- The editor saves a second after each change, with Ctrl+S, and when you leave. The header says
+  "Unsaved changes", "Saving…", "Draft saved 11:20", "Published" or "Not saved: try again". A new
+  workflow gets its id from its name on the first save. Being on or off is live state, never part
+  of a draft.
+- Actions: Publish, with a menu for Save now, Discard changes, Turn off or on, Duplicate (a new
+  draft), Remove workflow, and Delete draft for one never published. "Edit as JSON" is gone.
+  Test run asks you to publish first.
+- The workflow list shows "Unpublished changes" and a "Not published yet" list of new drafts.
+- Tests: drafts on Postgres (save, read, list, discard, isolation, refusals) 2; web editor 3
+  (autosave and keeping drafts, Ctrl+S, publish drops the draft, turn off, a new workflow's id,
+  the list, duplicate). Checked in the browser.
+
+## Earlier session (2026-12-26, afternoon): connector steps like n8n's nodes (WP-42)
 
 The owner asked for connectors used the way n8n uses nodes: listed in a side panel with logos,
 triggers and actions, grouped by domain (Message: send, read, delete; Call: start, end), searchable,
