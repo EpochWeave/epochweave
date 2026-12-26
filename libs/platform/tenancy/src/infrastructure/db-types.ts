@@ -111,6 +111,26 @@ export interface EwConnections {
   secrets: string | null;
   secrets_set: Generated<string[]>;
   tenant_id: string;
+  token_info: Generated<Json>;
+  tokens: string | null;
+  updated_at: Timestamp;
+  updated_by: Json;
+  version: Generated<number>;
+}
+
+export interface EwConnectionSignIns {
+  connection: string;
+  expires_at: Timestamp;
+  state_hash: string;
+  tenant_id: string;
+  user_id: string;
+  verifier: string;
+}
+
+export interface EwConnectors {
+  definition: Json;
+  key: string;
+  tenant_id: string;
   updated_at: Timestamp;
   updated_by: Json;
   version: Generated<number>;
@@ -611,7 +631,9 @@ export interface DB {
   "ew.assistant_threads": EwAssistantThreads;
   "ew.audit_log": EwAuditLog;
   "ew.authz_changes": EwAuthzChanges;
+  "ew.connection_sign_ins": EwConnectionSignIns;
   "ew.connections": EwConnections;
+  "ew.connectors": EwConnectors;
   "ew.event_failures": EwEventFailures;
   "ew.exchange_rates": EwExchangeRates;
   "ew.inbox": EwInbox;

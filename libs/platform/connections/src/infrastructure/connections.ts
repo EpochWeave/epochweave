@@ -6,10 +6,12 @@ import type { Actor } from '@ew/shared/contracts';
 import { DomainError, systemClock, type Clock } from '@ew/shared/utils';
 import {
   connectionInputSchema,
+  connectorConfigSchema,
   httpConfigSchema,
   smtpConfigSchema,
   type Connection,
   type ConnectionInput,
+  type ConnectorConfig,
   type HttpConfig,
   type SmtpConfig,
 } from '../domain/connection';
@@ -54,20 +56,40 @@ const MAX_RESPONSE = 1_000_000;
 const MAX_RECIPIENTS = 50;
 const EMAIL = /^[^\s@<>]{1,64}@[^\s@<>]{1,255}\.[^\s@<>]{2,}$/;
 const context = (tenantId: string, key: string): string => `tenant/${tenantId}/connection/${key}`;
+const tokenContext = (tenantId: string, key: string): string => `tenant/${tenantId}/connection/${key}/tokens`;
+
+/** Sign-in tokens of a connector connection (sealed at rest, never returned by commands). */
+export interface ConnectorTokens {
+  readonly accessToken: string;
+  readonly refreshToken?: string;
+  /** ISO time the access token stops working, if known. */
+  readonly expiresAt?: string;
+}
+/** What may be shown about a sign-in. */
+export interface TokenInfo {
+  readonly signedInAt?: string;
+  readonly expiresAt?: string;
+  readonly scope?: string;
+  readonly by?: string;
+}
 /** Headers the connection owns; callers may not set them. */
 const RESERVED = new Set(['authorization', 'cookie', 'host', 'content-length', 'idempotency-key', 'x-api-key']);
 
 type Row = TableRow<'ew.connections'>;
 
-const toConnection = (r: Row): Connection => ({
-  key: r.key,
-  kind: r.kind as Connection['kind'],
-  name: r.name,
-  config: r.config as unknown as HttpConfig | SmtpConfig,
-  secretsSet: r.secrets_set,
-  version: r.version,
-  updatedAt: new Date(r.updated_at).toISOString(),
-});
+const toConnection = (r: Row): Connection => {
+  const info = r.token_info as TokenInfo;
+  return {
+    key: r.key,
+    kind: r.kind as Connection['kind'],
+    name: r.name,
+    config: r.config as unknown as HttpConfig | SmtpConfig | ConnectorConfig,
+    secretsSet: r.secrets_set,
+    version: r.version,
+    updatedAt: new Date(r.updated_at).toISOString(),
+    ...(r.kind === 'connector' && info.signedInAt !== undefined ? { signIn: info } : {}),
+  };
+};
 
 /**
  * Workspace connections to outside systems, and the only way platform code calls them. Secrets
@@ -107,6 +129,11 @@ export class Connections {
       const cur = await q.selectFrom('ew.connections').selectAll().where('key', '=', c.key).forUpdate().executeTakeFirst();
       if (cur && cur.kind !== c.kind)
         throw new DomainError('CONFLICT', `${c.key} is a ${cur.kind} connection; remove it first to change its kind`);
+      if (cur && c.kind === 'connector') {
+        const old = connectorConfigSchema.parse(cur.config);
+        if (old.connector !== c.config.connector || old.source !== c.config.source)
+          throw new DomainError('CONFLICT', `${c.key} connects to ${old.connector}; remove it first to connect something else`);
+      }
       if (cur && expectedVersion !== cur.version)
         throw new DomainError('CONFLICT', `${c.key} changed since you read it (now version ${String(cur.version)})`);
       if (!cur && expectedVersion !== undefined) throw new DomainError('NOT_FOUND', `No connection ${c.key}`);
@@ -122,7 +149,20 @@ export class Connections {
         secrets = this.box.seal(JSON.stringify(merged), context(tenantId, c.key));
         set = Object.keys(merged).sort();
       }
-      const values = { name: c.name, config: jsonb(c.config), secrets, secrets_set: set, updated_at: now, updated_by: jsonb(actor) };
+      // A new environment, app, permissions or secret makes the old tokens wrong: sign in again.
+      const resetTokens =
+        cur !== undefined &&
+        c.kind === 'connector' &&
+        (Object.keys(given).length > 0 || signInChanged(connectorConfigSchema.parse(cur.config), c.config));
+      const values = {
+        name: c.name,
+        config: jsonb(c.config),
+        secrets,
+        secrets_set: set,
+        updated_at: now,
+        updated_by: jsonb(actor),
+        ...(resetTokens ? { tokens: null, token_info: jsonb({}) } : {}),
+      };
       const row = cur
         ? await q
             .updateTable('ew.connections')
@@ -145,7 +185,7 @@ export class Connections {
     if (r.numDeletedRows === 0n) throw new DomainError('NOT_FOUND', `No connection ${key}`);
   }
 
-  private async load(tenantId: string, key: string, kind: 'http' | 'smtp'): Promise<{ row: Row; secrets: Record<string, string> }> {
+  private async load(tenantId: string, key: string, kind: Connection['kind']): Promise<{ row: Row; secrets: Record<string, string> }> {
     const row = await this.db.tx(tenantId, (q) => q.selectFrom('ew.connections').selectAll().where('key', '=', key).executeTakeFirst());
     if (!row) throw new DomainError('NOT_FOUND', `No connection ${key}`);
     if (row.kind !== kind) throw new DomainError('VALIDATION_FAILED', `${key} is a ${row.kind} connection, not ${kind}`);
@@ -157,9 +197,71 @@ export class Connections {
     return { row, secrets };
   }
 
-  /** Call a web API connection. Only paths under its base URL can be reached. */
+  /**
+   * A connector connection with its secrets and tokens opened, for the connector runtime only.
+   * Never pass what this returns to a command result.
+   */
+  async connector(
+    tenantId: string,
+    key: string,
+  ): Promise<{ connection: Connection; config: ConnectorConfig; secrets: Record<string, string>; tokens?: ConnectorTokens }> {
+    const { row, secrets } = await this.load(tenantId, key, 'connector');
+    return {
+      connection: toConnection(row),
+      config: connectorConfigSchema.parse(row.config),
+      secrets,
+      ...(row.tokens ? { tokens: this.openTokens(tenantId, key, row.tokens) } : {}),
+    };
+  }
+
+  /**
+   * Change a connection's tokens under a row lock, so two requests never refresh at once: `fn` gets
+   * the tokens as they are now and returns new ones (or undefined to keep them). Tokens never
+   * change the connection's version.
+   */
+  async withTokens<T>(
+    tenantId: string,
+    key: string,
+    fn: (current: ConnectorTokens | undefined) => Promise<{ tokens: ConnectorTokens | null; info: TokenInfo; result: T } | { result: T }>,
+  ): Promise<T> {
+    if (!this.box) throw new DomainError('NOT_CONFIGURED', 'Connections with secrets need SECRETS_KEYS to be configured');
+    const box = this.box;
+    return this.db.tx(tenantId, async (q) => {
+      const row = await q.selectFrom('ew.connections').select(['tokens', 'kind']).where('key', '=', key).forUpdate().executeTakeFirst();
+      if (row?.kind !== 'connector') throw new DomainError('NOT_FOUND', `No connector connection ${key}`);
+      const out = await fn(row.tokens ? this.openTokens(tenantId, key, row.tokens) : undefined);
+      if ('tokens' in out)
+        await q
+          .updateTable('ew.connections')
+          .set({
+            tokens: out.tokens ? box.seal(JSON.stringify(out.tokens), tokenContext(tenantId, key)) : null,
+            token_info: jsonb(out.info),
+          })
+          .where('tenant_id', '=', tenantId)
+          .where('key', '=', key)
+          .execute();
+      return out.result;
+    });
+  }
+
+  private openTokens(tenantId: string, key: string, sealed: string): ConnectorTokens {
+    if (!this.box) throw new DomainError('NOT_CONFIGURED', 'SECRETS_KEYS is not configured');
+    return JSON.parse(this.box.open(sealed, tokenContext(tenantId, key))) as ConnectorTokens;
+  }
+
+  /** Seal a value for this workspace and purpose (OAuth sign-ins in progress). */
+  seal(tenantId: string, purpose: string, value: string): string {
+    if (!this.box) throw new DomainError('NOT_CONFIGURED', 'Connections with secrets need SECRETS_KEYS to be configured');
+    return this.box.seal(value, `tenant/${tenantId}/${purpose}`);
+  }
+
+  open(tenantId: string, purpose: string, sealed: string): string {
+    if (!this.box) throw new DomainError('NOT_CONFIGURED', 'SECRETS_KEYS is not configured');
+    return this.box.open(sealed, `tenant/${tenantId}/${purpose}`);
+  }
+
   /** Sandboxes try things; they never call outside services (ADR 0029). */
-  private async refuseInSandbox(tenantId: string): Promise<void> {
+  async refuseInSandbox(tenantId: string): Promise<void> {
     const sandbox = await this.db.tx(tenantId, (q) =>
       q.selectFrom('ew.sandboxes').select('tenant_id').where('tenant_id', '=', tenantId).executeTakeFirst(),
     );
@@ -167,6 +269,7 @@ export class Connections {
       throw new DomainError('FORBIDDEN', 'Sandboxes do not call outside services; promote the change to the workspace to use it for real');
   }
 
+  /** Call a web API connection. Only paths under its base URL can be reached. */
   async http(tenantId: string, key: string, call: HttpCall): Promise<HttpResult> {
     await this.refuseInSandbox(tenantId);
     const { row, secrets } = await this.load(tenantId, key, 'http');
@@ -267,6 +370,7 @@ export class Connections {
     await this.refuseInSandbox(tenantId);
     const conn = (await this.list(tenantId)).find((c) => c.key === key);
     if (!conn) throw new DomainError('NOT_FOUND', `No connection ${key}`);
+    if (conn.kind === 'connector') throw new DomainError('VALIDATION_FAILED', `${key} is tested by its connector`);
     try {
       if (conn.kind === 'http') {
         const r = await this.http(tenantId, key, { method: 'GET', path: '/' });
@@ -293,6 +397,10 @@ export class Connections {
       return { ok: false, detail: e instanceof Error ? e.message : String(e) };
     }
   }
+}
+
+function signInChanged(a: ConnectorConfig, b: ConnectorConfig): boolean {
+  return a.environment !== b.environment || a.ownApp !== b.ownApp || [...a.permissions].sort().join() !== [...b.permissions].sort().join();
 }
 
 function need(secrets: Record<string, string>, name: string, key: string): string {

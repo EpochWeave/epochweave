@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { connectorKeySchema, connectorNameSchema } from '@ew/shared/contracts';
 
 export const connectionKeySchema = z
   .string()
@@ -51,6 +52,25 @@ export const smtpSecretsSchema = z
   .object({ username: z.string().max(500).optional(), password: z.string().max(10_000).optional() })
   .strict();
 
+/**
+ * A connection to a connector (ADR 0038): which connector, the environment, what the person entered
+ * (secret fields go in the secrets) and the permissions they chose.
+ */
+export const connectorConfigSchema = z
+  .object({
+    connector: connectorKeySchema,
+    /** Where the definition comes from: the platform's catalog or the workspace's own connectors. */
+    source: z.enum(['platform', 'workspace']),
+    environment: connectorNameSchema.optional(),
+    fields: z.record(connectorNameSchema, z.union([z.string().max(10_000), z.number(), z.boolean()])).default({}),
+    permissions: z.array(connectorNameSchema).max(50).default([]),
+    /** OAuth with the workspace's own app (client id in fields, secret in secrets) instead of the platform's. */
+    ownApp: z.boolean().default(false),
+  })
+  .strict();
+export const connectorSecretsSchema = z.record(connectorNameSchema, z.string().max(10_000));
+export type ConnectorConfig = z.infer<typeof connectorConfigSchema>;
+
 export const connectionInputSchema = z.discriminatedUnion('kind', [
   z
     .object({
@@ -70,6 +90,15 @@ export const connectionInputSchema = z.discriminatedUnion('kind', [
       secrets: smtpSecretsSchema.optional(),
     })
     .strict(),
+  z
+    .object({
+      key: connectionKeySchema,
+      kind: z.literal('connector'),
+      name: z.string().trim().min(1).max(120),
+      config: connectorConfigSchema,
+      secrets: connectorSecretsSchema.optional(),
+    })
+    .strict(),
 ]);
 /** What callers send (defaults may be left out). */
 export type ConnectionInput = z.input<typeof connectionInputSchema>;
@@ -79,10 +108,12 @@ export type SmtpConfig = z.infer<typeof smtpConfigSchema>;
 /** A connection as anyone sees it: configuration and which secrets are set, never their values. */
 export interface Connection {
   readonly key: string;
-  readonly kind: 'http' | 'smtp';
+  readonly kind: 'http' | 'smtp' | 'connector';
   readonly name: string;
-  readonly config: HttpConfig | SmtpConfig;
+  readonly config: HttpConfig | SmtpConfig | ConnectorConfig;
   readonly secretsSet: readonly string[];
+  /** Connectors: when the person signed in and until when the token holds (never the token). */
+  readonly signIn?: { readonly signedInAt?: string; readonly expiresAt?: string; readonly scope?: string; readonly by?: string };
   readonly version: number;
   readonly updatedAt: string;
 }
