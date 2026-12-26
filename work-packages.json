@@ -14,7 +14,9 @@
     {
       "id": "WP-02",
       "title": "Local infra: PostgreSQL, Valkey, OpenFGA, PowerSync, ClickHouse",
-      "deps": ["WP-01"],
+      "deps": [
+        "WP-01"
+      ],
       "status": "done",
       "review": "approved",
       "test": "pnpm infra:up",
@@ -23,7 +25,9 @@
     {
       "id": "WP-03",
       "title": "Reference study notes (prose only)",
-      "deps": ["WP-01"],
+      "deps": [
+        "WP-01"
+      ],
       "status": "dropped",
       "review": "none",
       "test": "",
@@ -32,7 +36,10 @@
     {
       "id": "WP-04",
       "title": "Identity and workspaces: sign-up, users, invitations, sessions, OIDC SSO",
-      "deps": ["WP-01", "WP-02"],
+      "deps": [
+        "WP-01",
+        "WP-02"
+      ],
       "status": "done",
       "review": "approved",
       "test": "pnpm nx test platform-identity",
@@ -41,7 +48,10 @@
     {
       "id": "WP-05",
       "title": "Layered metadata registry: layers, component IDs, resolution, merge for views and forms, ownership per property",
-      "deps": ["WP-01", "WP-03"],
+      "deps": [
+        "WP-01",
+        "WP-03"
+      ],
       "status": "done",
       "review": "approved",
       "test": "pnpm nx test platform-layering",
@@ -50,7 +60,10 @@
     {
       "id": "WP-06",
       "title": "Change pipeline: change sets, static checks, Atlas plan and lint, sandbox copy, versioning, rollback",
-      "deps": ["WP-02", "WP-05"],
+      "deps": [
+        "WP-02",
+        "WP-05"
+      ],
       "status": "done",
       "review": "approved",
       "test": "pnpm nx test platform-change-pipeline runtime-module-host",
@@ -59,7 +72,9 @@
     {
       "id": "WP-07",
       "title": "Hybrid tenancy and data layer: tenant_id + RLS, per-tenant schemas, dynamic DDL, query builder",
-      "deps": ["WP-05"],
+      "deps": [
+        "WP-05"
+      ],
       "status": "done",
       "review": "approved",
       "test": "pnpm nx test platform-tenancy platform-data",
@@ -68,7 +83,10 @@
     {
       "id": "WP-08",
       "title": "Command layer and API generation: GraphQL, REST and MCP from resolved metadata, parity check",
-      "deps": ["WP-05", "WP-07"],
+      "deps": [
+        "WP-05",
+        "WP-07"
+      ],
       "status": "done",
       "review": "approved",
       "test": "pnpm nx test platform-commands platform-api-gen api worker",
@@ -77,7 +95,10 @@
     {
       "id": "WP-09",
       "title": "Permissions on OpenFGA: tenant roles, record sharing, agent scopes",
-      "deps": ["WP-04", "WP-07"],
+      "deps": [
+        "WP-04",
+        "WP-07"
+      ],
       "status": "done",
       "review": "approved",
       "test": "pnpm nx test platform-authz platform-commands api",
@@ -86,7 +107,9 @@
     {
       "id": "WP-10",
       "title": "Events: outbox, relay, inbox, versioned event contracts",
-      "deps": ["WP-07"],
+      "deps": [
+        "WP-07"
+      ],
       "status": "done",
       "review": "approved",
       "test": "pnpm nx test platform-events",
@@ -95,7 +118,9 @@
     {
       "id": "WP-11",
       "title": "Calculation models in the platform: validation at save, routing, model editor support",
-      "deps": ["WP-05"],
+      "deps": [
+        "WP-05"
+      ],
       "status": "partial",
       "review": "approved",
       "test": "pnpm nx test runtime-module-host module-fixture-calc-extension",
@@ -104,7 +129,9 @@
     {
       "id": "WP-12",
       "title": "Logic engine: typed formula language, calculation models, exact numbers, one WebAssembly build",
-      "deps": ["WP-01"],
+      "deps": [
+        "WP-01"
+      ],
       "status": "done",
       "review": "approved",
       "test": "pnpm nx test kernel-rs kernel-ts && pnpm check:kernel-purity",
@@ -113,7 +140,10 @@
     {
       "id": "WP-13",
       "title": "Status flows: flows as data (XState-compatible), guards from validation models, permission-checked transitions",
-      "deps": ["WP-09", "WP-11"],
+      "deps": [
+        "WP-09",
+        "WP-11"
+      ],
       "status": "done",
       "review": "approved",
       "test": "pnpm nx test runtime-flows platform-change-pipeline api",
@@ -122,7 +152,10 @@
     {
       "id": "WP-14",
       "title": "Workflows: durable runs on Postgres, triggers, waits, approvals and forms",
-      "deps": ["WP-10", "WP-13"],
+      "deps": [
+        "WP-10",
+        "WP-13"
+      ],
       "status": "done",
       "review": "approved",
       "test": "pnpm nx test runtime-workflows runtime-server platform-change-pipeline",
@@ -131,7 +164,9 @@
     {
       "id": "WP-14b",
       "title": "Workflow triggers: schedules in the workspace time zone, signed webhooks",
-      "deps": ["WP-14"],
+      "deps": [
+        "WP-14"
+      ],
       "status": "done",
       "review": "approved",
       "test": "pnpm nx test runtime-server api platform-secrets platform-change-pipeline",
@@ -140,7 +175,10 @@
     {
       "id": "WP-15",
       "title": "Sandboxed code: Extism plugins at extension points, QuickJS code steps, limits, scoped host functions",
-      "deps": ["WP-05", "WP-09"],
+      "deps": [
+        "WP-05",
+        "WP-09"
+      ],
       "status": "done",
       "review": "approved",
       "test": "pnpm nx test runtime-wasm-host runtime-server module-fixture-wasm",
@@ -149,7 +187,11 @@
     {
       "id": "WP-16",
       "title": "Module system and SDK: manifests, dependencies, contracts, install planner, upgrade merge, uninstall",
-      "deps": ["WP-06", "WP-10", "WP-15"],
+      "deps": [
+        "WP-06",
+        "WP-10",
+        "WP-15"
+      ],
       "status": "done",
       "review": "none",
       "test": "pnpm nx run-many -t test -p runtime-module-host sdk runtime-server module-fixture-events module-accounting module-cli",
@@ -158,7 +200,9 @@
     {
       "id": "WP-17",
       "title": "Core objects module: Party, Item, Account, Document, Payment, Location, Person, Asset",
-      "deps": ["WP-16"],
+      "deps": [
+        "WP-16"
+      ],
       "status": "marketplace",
       "review": "none",
       "test": "(marketplace package)",
@@ -167,7 +211,10 @@
     {
       "id": "WP-18",
       "title": "Ledger module: double entry, periods, statements",
-      "deps": ["WP-12", "WP-17"],
+      "deps": [
+        "WP-12",
+        "WP-17"
+      ],
       "status": "marketplace",
       "review": "none",
       "test": "(marketplace package)",
@@ -176,7 +223,9 @@
     {
       "id": "WP-19",
       "title": "Stock module: movements, FIFO and average cost, locations",
-      "deps": ["WP-18"],
+      "deps": [
+        "WP-18"
+      ],
       "status": "marketplace",
       "review": "none",
       "test": "(marketplace package)",
@@ -185,7 +234,9 @@
     {
       "id": "WP-20",
       "title": "Billing and payments module",
-      "deps": ["WP-18"],
+      "deps": [
+        "WP-18"
+      ],
       "status": "marketplace",
       "review": "none",
       "test": "(marketplace package)",
@@ -194,7 +245,11 @@
     {
       "id": "WP-21",
       "title": "People and payroll, approvals, documents modules",
-      "deps": ["WP-13", "WP-14", "WP-17"],
+      "deps": [
+        "WP-13",
+        "WP-14",
+        "WP-17"
+      ],
       "status": "marketplace",
       "review": "none",
       "test": "(marketplace package)",
@@ -203,7 +258,10 @@
     {
       "id": "WP-22",
       "title": "Compliance and messaging: eTIMS, M-Pesa Daraja, WhatsApp and SMS (sandbox only)",
-      "deps": ["WP-14", "WP-20"],
+      "deps": [
+        "WP-14",
+        "WP-20"
+      ],
       "status": "marketplace",
       "review": "none",
       "test": "(marketplace package)",
@@ -212,7 +270,9 @@
     {
       "id": "WP-23",
       "title": "Design system: tokens and components on Radix",
-      "deps": ["WP-01"],
+      "deps": [
+        "WP-01"
+      ],
       "status": "done",
       "review": "none",
       "test": "pnpm nx run-many -t test -p ui-tokens ui-components",
@@ -221,7 +281,13 @@
     {
       "id": "WP-24",
       "title": "Web app: views, forms, portals, command menu, layer-aware editors",
-      "deps": ["WP-08", "WP-11", "WP-13", "WP-16", "WP-23"],
+      "deps": [
+        "WP-08",
+        "WP-11",
+        "WP-13",
+        "WP-16",
+        "WP-23"
+      ],
       "status": "done",
       "review": "none",
       "test": "pnpm nx test web",
@@ -230,7 +296,9 @@
     {
       "id": "WP-24b",
       "title": "Views: saved views (workspace and personal), view bar with filters, sorts, grouping and columns, editing in the table, kanban",
-      "deps": ["WP-24"],
+      "deps": [
+        "WP-24"
+      ],
       "status": "done",
       "review": "none",
       "test": "pnpm nx test web platform-data api",
@@ -239,7 +307,12 @@
     {
       "id": "WP-24c",
       "title": "Record layouts, edit mode, navigation and screens: one record frame for every kind of record, editing on the page itself, custom screens, calculated fields",
-      "deps": ["WP-24", "WP-24b", "WP-13", "WP-06"],
+      "deps": [
+        "WP-24",
+        "WP-24b",
+        "WP-13",
+        "WP-06"
+      ],
       "status": "done",
       "review": "approved",
       "test": "pnpm nx test web platform-commands platform-change-pipeline runtime-flows runtime-server module-fixture-showcase",
@@ -248,7 +321,13 @@
     {
       "id": "WP-25",
       "title": "Mobile offline: Expo, PowerSync, the logic engine and models on device",
-      "deps": ["WP-11", "WP-12", "WP-19", "WP-20", "WP-23"],
+      "deps": [
+        "WP-11",
+        "WP-12",
+        "WP-19",
+        "WP-20",
+        "WP-23"
+      ],
       "status": "todo",
       "review": "none",
       "test": "",
@@ -257,7 +336,11 @@
     {
       "id": "WP-26",
       "title": "AI composer: interview, blueprint, change sets, schema matching, scenario tests",
-      "deps": ["WP-06", "WP-16", "WP-24"],
+      "deps": [
+        "WP-06",
+        "WP-16",
+        "WP-24"
+      ],
       "status": "done",
       "review": "approved",
       "test": "pnpm nx run-many -t test -p platform-ai-gateway composer-blueprint composer-matching composer-scenario-gen runtime-flows api web",
@@ -266,7 +349,9 @@
     {
       "id": "WP-27",
       "title": "Marketplace: publishing, review (free modules; no billing or payouts)",
-      "deps": ["WP-16"],
+      "deps": [
+        "WP-16"
+      ],
       "status": "done",
       "review": "none",
       "test": "pnpm nx run-many -t test -p runtime-server api web",
@@ -275,7 +360,9 @@
     {
       "id": "WP-28",
       "title": "Reporting: ClickHouse fed from the outbox, dashboards",
-      "deps": ["WP-10"],
+      "deps": [
+        "WP-10"
+      ],
       "status": "partial",
       "review": "approved",
       "test": "pnpm nx test platform-data platform-commands platform-change-pipeline runtime-server web",
@@ -284,7 +371,14 @@
     {
       "id": "WP-29",
       "title": "Six starter templates",
-      "deps": ["WP-18", "WP-19", "WP-20", "WP-21", "WP-22", "WP-26"],
+      "deps": [
+        "WP-18",
+        "WP-19",
+        "WP-20",
+        "WP-21",
+        "WP-22",
+        "WP-26"
+      ],
       "status": "marketplace",
       "review": "none",
       "test": "(marketplace package)",
@@ -293,7 +387,9 @@
     {
       "id": "WP-30",
       "title": "Eval harness for 100 business descriptions, nightly",
-      "deps": ["WP-26"],
+      "deps": [
+        "WP-26"
+      ],
       "status": "done",
       "review": "none",
       "test": "pnpm nx test composer-evals",
@@ -311,7 +407,10 @@
     {
       "id": "WP-32",
       "title": "Connections and messaging: secrets vault, outbound HTTP with SSRF protection, email and SMS/WhatsApp providers as workspace connections, workflow steps for them",
-      "deps": ["WP-09", "WP-14"],
+      "deps": [
+        "WP-09",
+        "WP-14"
+      ],
       "status": "done",
       "review": "approved",
       "test": "pnpm nx test platform-connections platform-secrets runtime-server",
@@ -320,7 +419,13 @@
     {
       "id": "WP-33",
       "title": "Accounting module, built as a real module (with module tooling, locked states and sequences)",
-      "deps": ["WP-07", "WP-12", "WP-13", "WP-14", "WP-16"],
+      "deps": [
+        "WP-07",
+        "WP-12",
+        "WP-13",
+        "WP-14",
+        "WP-16"
+      ],
       "status": "partial",
       "review": "approved",
       "test": "pnpm nx test module-accounting runtime-server platform-data",
@@ -329,7 +434,12 @@
     {
       "id": "WP-34",
       "title": "Settings in three scopes, currencies and exchange rates, report colours",
-      "deps": ["WP-05", "WP-07", "WP-28", "WP-33"],
+      "deps": [
+        "WP-05",
+        "WP-07",
+        "WP-28",
+        "WP-33"
+      ],
       "status": "done",
       "review": "approved",
       "test": "pnpm nx test runtime-server module-accounting web ui-components",
@@ -338,7 +448,10 @@
     {
       "id": "WP-35",
       "title": "Operator console: staff accounts, clients, support access, module review, action log",
-      "deps": ["WP-04", "WP-27"],
+      "deps": [
+        "WP-04",
+        "WP-27"
+      ],
       "status": "done",
       "review": "pending",
       "test": "pnpm nx run-many -t test -p platform-staff runtime-server api admin-api admin web",
@@ -347,7 +460,9 @@
     {
       "id": "WP-37",
       "title": "Data layer clean-up: typed queries (Kysely) for fixed tables, generated table types, the worker on NestJS",
-      "deps": ["WP-31"],
+      "deps": [
+        "WP-31"
+      ],
       "status": "done",
       "review": "pending",
       "test": "pnpm db:types --verify && pnpm nx run-many -t test",
@@ -356,7 +471,10 @@
     {
       "id": "WP-36",
       "title": "Least-privilege database logins: a DDL service, so the worker and console drop the owner login",
-      "deps": ["WP-31", "WP-35"],
+      "deps": [
+        "WP-31",
+        "WP-35"
+      ],
       "status": "todo",
       "review": "none",
       "test": "",
@@ -365,7 +483,9 @@
     {
       "id": "WP-38",
       "title": "Workspace start: onboarding with the assistant or the catalog, approvals with notifications, the start page, pinned dashboards",
-      "deps": ["WP-37"],
+      "deps": [
+        "WP-37"
+      ],
       "status": "done",
       "review": "pending",
       "test": "pnpm nx run-many -t test",
@@ -374,11 +494,25 @@
     {
       "id": "WP-39",
       "title": "The assistant: questions and setup changes from any page",
-      "deps": ["WP-38"],
+      "deps": [
+        "WP-38"
+      ],
       "status": "done",
       "review": "pending",
       "test": "pnpm nx run-many -t test",
       "notes": "Owner's direction 2026-12-25 (spec docs/specs/assistant.md; ADR 0037). One assistant panel on every page for every member: questions answered by reading the workspace as the person (read-only commands offered to AI only, enforced on the server; links kept only to records it read; 8 steps at most; the page on screen goes with each question), setup changes drafted by composer.draft as proposals reviewed and applied in Build with AI, which is now the onboarding studio (the old step-by-step page is removed). Private conversations per person (ew.assistant_threads) with history. Browser walk with a stand-in model passes. Owner approved 2026-12-26 except commands, then asked for an ai flag per command with confirmation for changes: done (ai required on every command, destructive mark, proposed actions run once by assistant.confirm as the person). Review pending: the ai and destructive marks."
+    },
+    {
+      "id": "WP-40",
+      "title": "Connectors: services as JSON definitions, connections with sign-in, actions and triggers in workflows and the assistant, API import",
+      "deps": [
+        "WP-32",
+        "WP-39"
+      ],
+      "status": "in-progress",
+      "review": "pending",
+      "test": "pnpm nx run-many -t test",
+      "notes": "Owner's direction 2026-12-26 (spec docs/specs/connectors.md; ADR 0038). Build the block, not individual connectors."
     }
   ]
 }
