@@ -1,6 +1,6 @@
 # Connectors
 
-Work package: WP-40. ADR: docs/adr/0038-connectors.md. Status: built, pending human review
+Work package: WP-40. ADRs: docs/adr/0038-connectors.md, docs/adr/0039-published-connectors.md. Status: built, pending human review
 (it touches secrets, outbound network access and permissions).
 
 ## Why
@@ -19,9 +19,11 @@ workflow steps and triggers, and used by the assistant.
 
 ## Words
 
-- **Connector**: the description of a service (definition, JSON). Platform connectors ship with
-  the platform (`connectors/*.json` at the repository root, none yet); workspace connectors are
-  written or imported by a workspace for its own use (`ew.connectors`).
+- **Connector**: the description of a service (definition, JSON). Published connectors come from
+  the connector registry: written by EpochWeave staff in the console or uploaded by marketplace
+  publishers, tested and approved in the console (ADR 0039). Installs without a console can also
+  load `connectors/*.json`. Workspace connectors (`ew.connectors`) are written by a workspace for
+  its own use, only where staff turned on the `workspaceConnectors` switch.
 - **Connection**: a workspace's own connected account for a connector (`ew.connections`, kind
   `connector`), such as "Sales team Slack" or "M-Pesa till 123456". It holds the values the
   person entered, the chosen environment and permissions, and the sign-in tokens.
@@ -77,6 +79,26 @@ path, query and header parameters and from the JSON body's top-level properties 
 resolved), and outputs from the success response's top-level properties. The person picks which
 operations to keep (up to 300), then edits the draft like any connector.
 
+## Publishing (ADR 0039)
+
+- **Staff** (`connectors.manage`: owner and reviewer roles) open Connectors in the console: write a
+  connector, import an API description, or add a connector file, as a draft version. The editor
+  checks it as they type. They set the connector's OAuth app (client id and a sealed secret).
+- **Testing**: the console runs the draft's test, or one of its actions, against the real service
+  with credentials typed for that test only (sign-in connectors take a pasted access token).
+  Nothing but the result, the time and who ran it is kept.
+- **Publishing**: a staff draft with a passing test of that exact version is published: the
+  registry signs it and every workspace can connect it. Changing a draft clears its test.
+- **Developers**: a marketplace publisher's member signs a package with `ew connector pack` and
+  uploads it with `ew connector publish` (their publishing token). It waits in the console's
+  queue; staff test it and approve or reject it with a reason. Approved and pulled versions work
+  like modules': pulled ones keep working for connections that use them.
+- **Versions**: a connection records its connector's version. A newer published version shows as
+  "Update available" and is applied with `connections.upgrade`.
+- Every staff action takes a reason and is written to the staff log.
+- **Self-hosting**: the console ships with the platform. Operators add connector files, test and
+  publish them with their own registry key, and set their own OAuth apps.
+
 ## Connecting
 
 1. Settings > Connections > Add connection lists platform and workspace connectors (and the
@@ -95,9 +117,9 @@ operations to keep (up to 300), then edits the draft like any connector.
    it expires.
 6. Test runs the definition's test.
 
-The platform's own OAuth apps come from the environment (`CONNECTOR_OAUTH_APPS`, JSON keyed by
-connector key with `clientId` and `clientSecret`), never from code or the database. Without one,
-the connect form asks for the workspace's own app.
+The platform's OAuth apps are set in the console (sealed in the database), or for installs without
+a console in `CONNECTOR_OAUTH_APPS` (JSON keyed by connector key with `clientId` and
+`clientSecret`); never in code. Without one, the connect form asks for the workspace's own app.
 
 ## Using a connection
 
@@ -134,8 +156,10 @@ person like every other step. Sandboxes never call outside services.
 
 ## Not in this package
 
-- Platform connectors themselves (Slack, Google, M-Pesa...): each is one JSON file and its own
-  small change.
+- The connectors themselves (Slack, Google, M-Pesa...): each is written and published in the
+  console.
+- Fetching published connectors from EpochWeave's registry into a self-hosted install
+  automatically (operators add the files).
 - Registering webhooks with the service automatically on save.
 - A visual editor for actions and triggers (the definition is edited as JSON with live checks;
   details have a form).
@@ -162,5 +186,9 @@ person like every other step. Sandboxes never call outside services.
    webhook trigger checks the signature, filters events, ignores repeats and answers a challenge.
 9. The assistant reads through `connections.read`, and a write through `connections.act` waits for
    confirmation, titled with the action.
-10. In the browser: add a workspace connector by importing an API, connect it, test it, try an
-    action, and use it in a workflow.
+10. In the browser: staff import an API in the console, set the OAuth app, test and publish it; a
+    workspace connects it with sign-in, tries an action and uses it in a workflow.
+11. A developer's signed upload waits for review; it cannot be approved before a passing test;
+    approved, it is offered to workspaces; pulled, existing connections keep working.
+12. Workspace connector commands are refused unless the `workspaceConnectors` switch is on for the
+    platform or that workspace.
