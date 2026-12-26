@@ -116,6 +116,7 @@ class FakeConsole {
       updatedAt: null,
       updatedBy: null,
       offIn: [],
+      onIn: [],
     },
     {
       key: 'ai',
@@ -126,6 +127,7 @@ class FakeConsole {
       updatedAt: null,
       updatedBy: null,
       offIn: [],
+      onIn: [],
     },
   ];
 

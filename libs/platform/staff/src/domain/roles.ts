@@ -10,6 +10,8 @@ export const CAPABILITIES = {
   'log.readAll': ['owner'],
   'modules.review': ['owner', 'reviewer'],
   'publishers.manage': ['owner', 'reviewer'],
+  /** Write, test and publish connectors, review uploads and set OAuth apps (ADR 0039). */
+  'connectors.manage': ['owner', 'reviewer'],
   'clients.read': ['owner', 'support', 'operations'],
   'clients.suspend': ['owner', 'operations'],
   'clients.notes': ['owner', 'support'],

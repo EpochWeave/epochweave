@@ -12,6 +12,8 @@ export interface ConnectorsPort {
   import(tenantId: string, source: { text: string } | { url: string }, select?: readonly string[]): Promise<unknown>;
   save(tenantId: string, definition: unknown, actor: CommandContext['actor'], version?: number): Promise<unknown>;
   remove(tenantId: string, key: string): Promise<void>;
+  /** Whether this workspace may write its own connectors (the workspaceConnectors switch, ADR 0039). */
+  customAllowed(tenantId: string): Promise<boolean>;
 }
 
 /**
@@ -41,6 +43,17 @@ export function connectorCommands(deps: { connectors: ConnectorsPort }): AnyComm
           category: c.definition.category,
         }));
       },
+    }),
+    defineCommand({
+      name: 'connectors.custom',
+      title: 'Own connectors allowed',
+      description: 'Whether this workspace may write and import its own connectors. Most connect published ones only.',
+      requires: 'member',
+      readOnly: true,
+      ai: false,
+      surfaces: { ui: 'Settings > Connectors', ai: true },
+      input: z.object({}),
+      handler: async (ctx) => ({ allowed: await deps.connectors.customAllowed(ctx.tenantId) }),
     }),
     defineCommand({
       name: 'connectors.get',

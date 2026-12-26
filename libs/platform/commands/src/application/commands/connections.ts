@@ -13,6 +13,7 @@ export interface ConnectionsPort {
     startSignIn(tenantId: string, key: string, actor: CommandContext['actor']): Promise<{ url: string }>;
     finishSignIn(tenantId: string, state: string, code: string, actor: CommandContext['actor']): Promise<{ connection: string }>;
     signOut(tenantId: string, key: string): Promise<void>;
+    upgrade(tenantId: string, key: string, actor: CommandContext['actor']): Promise<{ from?: string; to: string }>;
     abilities(tenantId: string, connection?: string): Promise<unknown[]>;
     run(tenantId: string, key: string, action: string, input: unknown, opts: { readOnly?: boolean }): Promise<unknown>;
     describe(tenantId: string, key: string, action: string, input: unknown): Promise<{ title: string; destructive: boolean; kind: string }>;
@@ -120,6 +121,17 @@ export function connectionCommands(deps: { connections: ConnectionsPort }): AnyC
         await connectors().signOut(ctx.tenantId, i.key);
         return { signedOut: true };
       },
+    }),
+    defineCommand({
+      name: 'connections.upgrade',
+      title: 'Update a connection',
+      description: 'Move a connection to the newest published version of its connector. Its fields and permissions are checked again.',
+      requires: 'manageConnections',
+      readOnly: false,
+      ai: false,
+      surfaces: { ui: 'Settings > Connections > Update', ai: true },
+      input: z.object({ key }),
+      handler: (ctx, i) => connectors().upgrade(ctx.tenantId, i.key, ctx.actor),
     }),
     defineCommand({
       name: 'connections.actions',

@@ -17,3 +17,4 @@ export type { Announcement, AnnouncementRecord, AnnouncementInput } from './oper
 export type { PlatformHealth } from './operations/health';
 export type { DeletionStatus } from './operations/lifecycle';
 export type { AccountSummary, AccountDetail } from './console/accounts';
+export type { ConnectorListing, ConnectorTest, ConnectorVersionInfo, ConnectorVersionStatus } from './registry/connector-registry';

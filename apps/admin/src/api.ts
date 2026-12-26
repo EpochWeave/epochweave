@@ -99,6 +99,7 @@ export interface Switch {
   readonly updatedAt: string | null;
   readonly updatedBy: string | null;
   readonly offIn: readonly { readonly tenantId: string; readonly name: string }[];
+  readonly onIn: readonly { readonly tenantId: string; readonly name: string }[];
 }
 
 export interface Announcement {

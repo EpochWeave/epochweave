@@ -69,13 +69,18 @@ import { TenantDatabase, WorkspaceSettingsStore } from '@ew/platform/tenancy';
 import type { SecretBox } from '@ew/platform/secrets';
 import {
   Connections,
+  ConnectorEngine,
   ConnectorRuntime,
   ConnectorStore,
   checkConnectorDefinition,
+  combinedConnectors,
+  folderConnectors,
   importApiDescription,
   loadConnectorDir,
   type OAuthApp,
 } from '@ew/platform/connections';
+import { ConnectorRegistry } from './registry/connector-registry';
+import { ConsoleConnectors } from './console/connectors';
 import { settingReader, RecordRules, ScenarioRunner, dayIn, sameValue, sequenceFormat, type LinkedRecords } from '@ew/runtime/flows';
 import { AiGateway, AiStore, type DirectModel } from '@ew/platform/ai-gateway';
 import { WorkflowEngine, WorkflowTriggers } from '@ew/runtime/workflows';
@@ -122,6 +127,10 @@ export interface Platform {
   readonly triggers: WorkflowTriggers;
   /** Connectors (ADR 0038): connections to described services, their actions and triggers. */
   readonly connectors: ConnectorRuntime;
+  /** The connector registry (ADR 0039): drafts, uploads, tests, review and OAuth apps. */
+  readonly connectorRegistry: ConnectorRegistry;
+  /** Connectors in the operator console (ADR 0039). */
+  readonly consoleConnectors: ConsoleConnectors;
   readonly settings: WorkspaceSettingsStore;
   /** Exchange rates: lookups, workspace rates, and the shared rates the worker fetches. */
   readonly rates: ExchangeRates;
@@ -288,19 +297,30 @@ export async function createPlatform(params: PlatformParams): Promise<Platform> 
     clock,
     ...(params.allowPrivateNetworks ? { allowPrivateNetworks: true } : {}),
   });
-  const oauthApps = params.oauthApps ?? {};
+  // Connectors (ADR 0038, 0039): published ones from the registry (then the folder, for installs
+  // without a console), OAuth apps set in the console (then the environment).
+  const envApps = params.oauthApps ?? {};
+  const network = params.allowPrivateNetworks ? { allowPrivateNetworks: true } : {};
+  const redirectUri = `${(params.webUrl ?? 'http://localhost:5173').replace(/\/$/, '')}/oauth/callback`;
+  const oauthApp = async (key: string): Promise<OAuthApp | undefined> => (await connectorRegistry.oauthApp(key)) ?? envApps[key];
+  const connectorRegistry: ConnectorRegistry = new ConnectorRegistry({
+    db,
+    clock,
+    engine: new ConnectorEngine({ clock, oauthApp, redirectUri, ...network }),
+    ...(params.secrets ? { box: params.secrets } : {}),
+    ...(params.registrySigningKey !== undefined ? { signingKey: params.registrySigningKey } : {}),
+    ...(params.registryPublicKey !== undefined ? { publicKey: params.registryPublicKey } : {}),
+  });
   const connectorStore = new ConnectorStore(
     db,
-    params.connectorsDir ? loadConnectorDir(params.connectorsDir) : [],
-    (key) => oauthApps[key] !== undefined,
+    combinedConnectors([
+      connectorRegistry.published(),
+      folderConnectors(params.connectorsDir ? loadConnectorDir(params.connectorsDir) : []),
+    ]),
+    async (key) => (await oauthApp(key)) !== undefined,
     clock,
   );
-  const connectors = new ConnectorRuntime(db, connections, connectorStore, {
-    clock,
-    oauthApps,
-    redirectUri: `${(params.webUrl ?? 'http://localhost:5173').replace(/\/$/, '')}/oauth/callback`,
-    ...(params.allowPrivateNetworks ? { allowPrivateNetworks: true } : {}),
-  });
+  const connectors = new ConnectorRuntime(db, connections, connectorStore, { clock, oauthApp, redirectUri, ...network });
   const followers: { triggers?: WorkflowTriggers } = {};
   const pipeline = new ChangePipeline({
     store,
@@ -1072,6 +1092,7 @@ export async function createPlatform(params: PlatformParams): Promise<Platform> 
           startSignIn: (tenantId, key, actor) => connectors.startSignIn(tenantId, key, actor),
           finishSignIn: (tenantId, state, code, actor) => connectors.finishSignIn(tenantId, state, code, actor),
           signOut: (tenantId, key) => connectors.signOut(tenantId, key),
+          upgrade: (tenantId, key, actor) => connectors.upgrade(tenantId, key, actor),
           abilities: (tenantId, connection) => connectors.abilities(tenantId, connection),
           run: (tenantId, key, action, input, opts) => connectors.run(tenantId, key, action, input, opts),
           describe: (tenantId, key, action, input) => connectors.describe(tenantId, key, action, input),
@@ -1092,6 +1113,7 @@ export async function createPlatform(params: PlatformParams): Promise<Platform> 
         },
         save: (tenantId, definition, actor, version) => connectorStore.save(tenantId, definition, actor, version),
         remove: (tenantId, key) => connectorStore.remove(tenantId, key),
+        customAllowed: (tenantId) => switches.enabled('workspaceConnectors', tenantId),
       },
     }),
     ...workflowBuilderCommands({ pipeline }),
@@ -1152,6 +1174,7 @@ export async function createPlatform(params: PlatformParams): Promise<Platform> 
     workflows,
     triggers,
     connectors,
+    connectorRegistry,
     settings,
     rates,
     refreshRates: async () => (rateProvider ? refreshRates(rates, rateProvider) : { stored: 0, failed: [] }),
@@ -1181,6 +1204,7 @@ export async function createPlatform(params: PlatformParams): Promise<Platform> 
       webUrl: params.webUrl ?? 'http://localhost:5173',
     }),
     operations: new PlatformOperations({ db, clock, staff, switches, announcements }),
+    consoleConnectors: new ConsoleConnectors({ staff, registry: connectorRegistry, network }),
     switches,
     announcements,
     lifecycle,
