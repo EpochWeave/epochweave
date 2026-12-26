@@ -27,8 +27,14 @@ by installs without a console, so dropping definitions there would publish them 
    A draft staff edited, or any key with a published or reviewed version, is left alone.
 5. **No secrets in the library.** Keys, tokens and passkeys are fields a workspace fills in when
    it connects. OAuth client ids and secrets are set per connector in the console (sealed) or in
-   `CONNECTOR_OAUTH_APPS`, never in the files. Library files carry no logos, only an accent colour.
-6. **Checked in CI.** A test runs every library file through `checkConnectorDefinition`.
+   `CONNECTOR_OAUTH_APPS`, never in the files.
+6. **Real logos, kept in the repo.** Official connectors show the service's own logo, not an
+   initial. Each is an SVG in `connectors/library/logos/` (under 20 KB, no scripts or outside
+   references; all 28 come to under 50 KB), built into the definition as a data URI when the
+   console adds it. The logo then travels inside the signed package, and workspaces load nothing
+   from outside, which works for closed self-hosted networks and avoids linking to sites that
+   move. Sources are recorded in `logos/SOURCES.md`.
+7. **Checked in CI.** A test runs every library file through `checkConnectorDefinition` and checks its logo.
 
 ## Consequences
 

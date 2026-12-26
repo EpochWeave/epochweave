@@ -15,6 +15,10 @@ The owner asked for common connectors in the console, not published, with creden
   alone, and an untouched one follows its file when the file changes. Nothing is published.
 - OAuth apps (Slack, Google, Microsoft, QuickBooks) are set in each connector's Sign-in app tab;
   the others take keys or tokens a workspace enters when it connects.
+- Real logos: each connector shows its service's own SVG logo (`connectors/library/logos/`, 46 KB
+  for all 28), built into the definition when the console adds it, so nothing loads from outside.
+  Sources are in `logos/SOURCES.md`; the library test refuses logos with scripts, outside
+  references or over 20 KB.
 - Not yet run against the real services: written from their public API documentation, so each
   needs a test in the console with real credentials before publishing. Raw request bodies are not
   supported, so file uploads (Drive) are left out.
