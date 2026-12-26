@@ -4,6 +4,7 @@
   "key": "sendgrid",
   "name": "SendGrid",
   "category": "email",
+  "logo": "logos/sendgrid.svg",
   "accent": "#1A82E2",
   "summary": "Send transactional email and keep marketing contacts",
   "website": "https://sendgrid.com",

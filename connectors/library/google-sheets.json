@@ -4,6 +4,7 @@
   "key": "google-sheets",
   "name": "Google Sheets",
   "category": "productivity",
+  "logo": "logos/google-sheets.svg",
   "accent": "#0F9D58",
   "summary": "Add, read and update rows in spreadsheets",
   "website": "https://sheets.google.com",

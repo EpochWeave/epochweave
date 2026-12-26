@@ -4,6 +4,7 @@
   "key": "whatsapp",
   "name": "WhatsApp Business",
   "category": "messaging",
+  "logo": "logos/whatsapp.svg",
   "accent": "#25D366",
   "summary": "Send WhatsApp text and template messages from your business number (Cloud API)",
   "description": "Uses a WhatsApp Business account in Meta for Developers. Outside the 24 hours after a customer writes to you, only approved templates can be sent.",

@@ -4,6 +4,7 @@
   "key": "slack",
   "name": "Slack",
   "category": "messaging",
+  "logo": "logos/slack.svg",
   "accent": "#4A154B",
   "summary": "Post and read messages, manage channels and find people",
   "website": "https://slack.com",

@@ -4,6 +4,7 @@
   "key": "hubspot",
   "name": "HubSpot",
   "category": "crm",
+  "logo": "logos/hubspot.svg",
   "accent": "#FF7A59",
   "summary": "Contacts, companies and deals in HubSpot CRM",
   "website": "https://www.hubspot.com",

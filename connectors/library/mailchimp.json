@@ -4,6 +4,7 @@
   "key": "mailchimp",
   "name": "Mailchimp",
   "category": "marketing",
+  "logo": "logos/mailchimp.svg",
   "accent": "#FFE01B",
   "summary": "Add subscribers to audiences, tag them and see campaigns",
   "website": "https://mailchimp.com",

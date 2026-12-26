@@ -4,6 +4,7 @@
   "key": "paystack",
   "name": "Paystack",
   "category": "payments",
+  "logo": "logos/paystack.svg",
   "accent": "#0BA4DB",
   "summary": "Accept card, M-Pesa and bank payments, verify them and refund",
   "description": "Amounts are in the smallest unit of the currency (cents): KES 100 is 10000.",

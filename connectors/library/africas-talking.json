@@ -4,6 +4,7 @@
   "key": "africas-talking",
   "name": "Africa's Talking",
   "category": "messaging",
+  "logo": "logos/africas-talking.svg",
   "accent": "#F7931E",
   "summary": "Send SMS and airtime across Africa, and read replies",
   "website": "https://africastalking.com",

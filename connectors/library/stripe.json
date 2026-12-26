@@ -4,6 +4,7 @@
   "key": "stripe",
   "name": "Stripe",
   "category": "payments",
+  "logo": "logos/stripe.svg",
   "accent": "#635BFF",
   "summary": "Checkout pages, customers, products, payments and refunds",
   "description": "Amounts are in the smallest unit of the currency (cents).",

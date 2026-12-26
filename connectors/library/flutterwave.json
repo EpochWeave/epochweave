@@ -4,6 +4,7 @@
   "key": "flutterwave",
   "name": "Flutterwave",
   "category": "payments",
+  "logo": "logos/flutterwave.svg",
   "accent": "#F5A623",
   "summary": "Payment links, M-Pesa and card charges, verification and transfers across Africa",
   "website": "https://flutterwave.com",

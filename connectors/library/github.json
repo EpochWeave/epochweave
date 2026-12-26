@@ -4,6 +4,7 @@
   "key": "github",
   "name": "GitHub",
   "category": "developer",
+  "logo": "logos/github.svg",
   "accent": "#24292F",
   "summary": "Issues, comments, pull requests and releases",
   "website": "https://github.com",

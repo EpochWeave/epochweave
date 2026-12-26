@@ -4,6 +4,7 @@
   "key": "quickbooks",
   "name": "QuickBooks Online",
   "category": "accounting",
+  "logo": "logos/quickbooks.svg",
   "accent": "#2CA01C",
   "summary": "Customers, invoices and queries in QuickBooks Online",
   "website": "https://quickbooks.intuit.com",

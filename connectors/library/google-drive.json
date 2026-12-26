@@ -4,6 +4,7 @@
   "key": "google-drive",
   "name": "Google Drive",
   "category": "storage",
+  "logo": "logos/google-drive.svg",
   "accent": "#1FA463",
   "summary": "Find, create, share and move files and folders",
   "website": "https://drive.google.com",

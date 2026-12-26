@@ -4,6 +4,7 @@
   "key": "jira",
   "name": "Jira",
   "category": "projects",
+  "logo": "logos/jira.svg",
   "accent": "#0052CC",
   "summary": "Make, find, comment on and move issues in Jira Cloud",
   "website": "https://www.atlassian.com/software/jira",

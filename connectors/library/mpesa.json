@@ -4,6 +4,7 @@
   "key": "mpesa",
   "name": "M-Pesa",
   "category": "payments",
+  "logo": "logos/mpesa.svg",
   "accent": "#43B02A",
   "summary": "Take payments by phone with M-Pesa Express, pay out, and check transactions (Safaricom Daraja)",
   "description": "Uses your Daraja app. M-Pesa Express (STK push) asks the customer to approve on their phone; results arrive at your callback address, which can be a workflow webhook. Pay-outs, balance and transaction status need an initiator and its security credential from the M-Pesa portal.",

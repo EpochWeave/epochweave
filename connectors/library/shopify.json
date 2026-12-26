@@ -4,6 +4,7 @@
   "key": "shopify",
   "name": "Shopify",
   "category": "commerce",
+  "logo": "logos/shopify.svg",
   "accent": "#95BF47",
   "summary": "Orders, customers and products in your Shopify store",
   "description": "Make a custom app in your store admin (Settings > Apps > Develop apps), give it the scopes it needs and paste its Admin API token.",

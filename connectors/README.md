@@ -21,5 +21,8 @@ console as a draft (`CONNECTOR_LIBRARY_DIR`), once per key. Staff then set the O
 there is one, test with a real account and publish as usual. A draft staff delete is not added
 again; an untouched draft follows its file when the file changes.
 
-To add one to the library, drop the definition in `library/` with version `1.0.0`, no secret values
-and no logo (an `accent` colour instead). The library test checks every file.
+To add one to the library, drop the definition in `library/` with version `1.0.0` and no secret values.
+Put its logo in `library/logos/<key>.svg` (SVG only, under 20 KB, no scripts or outside references),
+set `"logo": "logos/<key>.svg"`, and note where it came from in `logos/SOURCES.md`. The console
+builds the logo into the connector, so nothing is loaded from outside. The library test checks
+every file.

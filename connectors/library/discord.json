@@ -4,6 +4,7 @@
   "key": "discord",
   "name": "Discord",
   "category": "messaging",
+  "logo": "logos/discord.svg",
   "accent": "#5865F2",
   "summary": "A Discord bot that posts and reads messages in your server",
   "description": "Make an application in the Discord developer portal, add a bot, invite it to your server and paste its token.",

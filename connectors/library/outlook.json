@@ -4,6 +4,7 @@
   "key": "outlook",
   "name": "Outlook",
   "category": "email",
+  "logo": "logos/outlook.svg",
   "accent": "#0078D4",
   "summary": "Send and read Microsoft 365 or Outlook.com email",
   "website": "https://outlook.com",

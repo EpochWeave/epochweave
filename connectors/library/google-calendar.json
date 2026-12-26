@@ -4,6 +4,7 @@
   "key": "google-calendar",
   "name": "Google Calendar",
   "category": "productivity",
+  "logo": "logos/google-calendar.svg",
   "accent": "#4285F4",
   "summary": "Make, change and find calendar events",
   "website": "https://calendar.google.com",

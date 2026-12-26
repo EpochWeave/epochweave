@@ -4,6 +4,7 @@
   "key": "airtable",
   "name": "Airtable",
   "category": "productivity",
+  "logo": "logos/airtable.svg",
   "accent": "#18BFFF",
   "summary": "Add, find, update and delete records in bases",
   "website": "https://airtable.com",

@@ -4,6 +4,7 @@
   "key": "trello",
   "name": "Trello",
   "category": "projects",
+  "logo": "logos/trello.svg",
   "accent": "#0079BF",
   "summary": "Make, move and comment on cards",
   "website": "https://trello.com",

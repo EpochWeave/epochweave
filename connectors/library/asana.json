@@ -4,6 +4,7 @@
   "key": "asana",
   "name": "Asana",
   "category": "projects",
+  "logo": "logos/asana.svg",
   "accent": "#F06A6A",
   "summary": "Make, complete and comment on tasks",
   "website": "https://asana.com",

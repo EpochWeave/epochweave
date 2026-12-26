@@ -4,6 +4,7 @@
   "key": "notion",
   "name": "Notion",
   "category": "productivity",
+  "logo": "logos/notion.svg",
   "accent": "#000000",
   "summary": "Add and update database rows, make pages and search",
   "description": "Make an internal integration at notion.so/my-integrations, paste its secret, then share the pages or databases with it in Notion.",

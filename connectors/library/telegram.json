@@ -4,6 +4,7 @@
   "key": "telegram",
   "name": "Telegram",
   "category": "messaging",
+  "logo": "logos/telegram.svg",
   "accent": "#26A5E4",
   "summary": "A Telegram bot that sends messages, photos and documents, and reads what people send it",
   "description": "Make a bot with @BotFather in Telegram and paste its token. People must message the bot first before it can write to them.",

@@ -4,6 +4,7 @@
   "key": "microsoft-teams",
   "name": "Microsoft Teams",
   "category": "messaging",
+  "logo": "logos/microsoft-teams.svg",
   "accent": "#5059C9",
   "summary": "Post to channels and chats, and read channel messages",
   "website": "https://www.microsoft.com/microsoft-teams",

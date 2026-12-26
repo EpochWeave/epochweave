@@ -4,6 +4,7 @@
   "key": "twilio",
   "name": "Twilio",
   "category": "messaging",
+  "logo": "logos/twilio.svg",
   "accent": "#F22F46",
   "summary": "Send SMS and WhatsApp messages and start voice calls",
   "website": "https://www.twilio.com",

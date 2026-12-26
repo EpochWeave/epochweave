@@ -4,6 +4,7 @@
   "key": "gmail",
   "name": "Gmail",
   "category": "email",
+  "logo": "logos/gmail.svg",
   "accent": "#EA4335",
   "summary": "Send email, make drafts, search and label messages",
   "website": "https://mail.google.com",

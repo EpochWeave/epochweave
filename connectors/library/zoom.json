@@ -4,6 +4,7 @@
   "key": "zoom",
   "name": "Zoom",
   "category": "productivity",
+  "logo": "logos/zoom.svg",
   "accent": "#0B5CFF",
   "summary": "Schedule, list and cancel Zoom meetings",
   "description": "Uses a Server-to-Server OAuth app made in the Zoom App Marketplace, with meeting:write and meeting:read scopes.",
