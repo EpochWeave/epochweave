@@ -98,6 +98,7 @@ export interface Switch {
   readonly enabled: boolean;
   readonly updatedAt: string | null;
   readonly updatedBy: string | null;
+  readonly optIn: boolean;
   readonly offIn: readonly { readonly tenantId: string; readonly name: string }[];
   readonly onIn: readonly { readonly tenantId: string; readonly name: string }[];
 }
