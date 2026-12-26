@@ -529,6 +529,17 @@ export const UNAVAILABLE_STEP_TYPES = {
 const connectionKey = z.string().regex(/^[a-z][a-zA-Z0-9]{1,39}$/);
 /** Names of connector actions, triggers, inputs and fields (snake case allowed, as imported APIs use it). */
 const connectorName = z.string().regex(/^[a-zA-Z][a-zA-Z0-9_]{0,59}$/);
+/** The connector and version a step or trigger was made with (ADR 0040); runs keep using that version. */
+const connectorPin = {
+  connector: z
+    .string()
+    .regex(/^[a-z][a-z0-9-]{1,39}$/)
+    .optional(),
+  version: z
+    .string()
+    .regex(/^\d{1,4}\.\d{1,4}\.\d{1,4}$/, 'A version such as 1.0.0')
+    .optional(),
+};
 
 export const workflowStepSchema: z.ZodType<WorkflowStep> = z.lazy(() =>
   z.discriminatedUnion('type', [
@@ -742,6 +753,7 @@ export const workflowStepSchema: z.ZodType<WorkflowStep> = z.lazy(() =>
         type: z.literal('connectorAction'),
         /** A connector connection of the workspace (its key) (ADR 0038). */
         connection: connectionKey,
+        ...connectorPin,
         /** The connector's action. */
         action: connectorName,
         input: z.record(connectorName, workflowValueSchema).optional(),
@@ -804,6 +816,7 @@ export const workflowTriggerSchema = z.discriminatedUnion('type', [
       type: z.literal('connector'),
       /** A connector connection of the workspace (its key) (ADR 0038). */
       connection: connectionKey,
+      ...connectorPin,
       /** The connector's trigger: polled by the platform or sent by the service to the workflow's own address. */
       trigger: connectorName,
       /** The trigger's settings (such as which channel or board). */

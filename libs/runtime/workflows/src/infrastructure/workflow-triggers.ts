@@ -15,20 +15,33 @@ export const WEBHOOK_MAX_BYTES = 256 * 1024;
 /** Connector triggers' requests and webhook checks (ADR 0038), from the connections library. */
 export interface ConnectorTriggerPort {
   /** Minutes between polls, or undefined when the service sends its items (webhook). */
-  pollInterval(tenantId: string, connection: string, trigger: string): Promise<number | undefined>;
+  pollInterval(tenantId: string, connection: string, trigger: string, pin?: TriggerPin): Promise<number | undefined>;
   poll(
     tenantId: string,
     connection: string,
     trigger: string,
     settings: unknown,
     state: { lastPolledAt?: string },
+    pin?: TriggerPin,
   ): Promise<readonly { id?: string; payload: Record<string, unknown> }[]>;
   webhook(
     tenantId: string,
     connection: string,
     trigger: string,
     req: { headers: Readonly<Record<string, string>>; body: string },
+    pin?: TriggerPin,
   ): Promise<{ respond: unknown } | { items: readonly { id?: string; payload: Record<string, unknown> }[] }>;
+}
+
+/** The connector and version a connector trigger was saved with (ADR 0040). */
+export interface TriggerPin {
+  connector?: string;
+  version?: string;
+}
+
+/** The version a connector trigger was saved with: polls and deliveries read that definition. */
+function pinOf(t: { connector?: string | undefined; version?: string | undefined }): TriggerPin {
+  return { ...(t.connector !== undefined ? { connector: t.connector } : {}), ...(t.version !== undefined ? { version: t.version } : {}) };
 }
 
 /** Items kept per poll trigger to recognise ones already seen. */
@@ -408,9 +421,10 @@ export class WorkflowTriggers {
       const def = enabledWorkflows(await this.deps.components(r.tenant_id)).find((w) => w.id === r.workflow)?.def;
       if (def?.trigger.type !== 'connector') continue;
       const trigger = def.trigger;
+      const pin = pinOf(trigger);
       let interval: number | undefined;
       try {
-        interval = await port.pollInterval(r.tenant_id, r.connection, r.trigger);
+        interval = await port.pollInterval(r.tenant_id, r.connection, r.trigger, pin);
       } catch (e) {
         await save({ failures: r.failures + 1, last_error: messageOf(e), next_poll_at: at(backoff(5, r.failures + 1)) });
         continue;
@@ -422,9 +436,14 @@ export class WorkflowTriggers {
       }
       const state = r.state as ConnectorState;
       try {
-        const items = await port.poll(r.tenant_id, r.connection, r.trigger, r.settings, {
-          ...(state.lastPolledAt !== undefined ? { lastPolledAt: state.lastPolledAt } : {}),
-        });
+        const items = await port.poll(
+          r.tenant_id,
+          r.connection,
+          r.trigger,
+          r.settings,
+          { ...(state.lastPolledAt !== undefined ? { lastPolledAt: state.lastPolledAt } : {}) },
+          pin,
+        );
         const seen = new Set(state.seen ?? []);
         const fresh = items.filter((i): i is { id: string; payload: Record<string, unknown> } => i.id !== undefined && !seen.has(i.id));
         const startNow = r.primed ? fresh.slice(0, MAX_RUNS_PER_POLL) : [];
@@ -496,7 +515,7 @@ export class WorkflowTriggers {
     const def = enabledWorkflows(await this.deps.components(tenantId)).find((w) => w.id === row.workflow)?.def;
     if (def?.trigger.type !== 'connector') throw new DomainError('NOT_FOUND', 'No such webhook');
     const trigger = def.trigger;
-    const got = await port.webhook(tenantId, row.connection, row.trigger, { headers, body });
+    const got = await port.webhook(tenantId, row.connection, row.trigger, { headers, body }, pinOf(trigger));
     if ('respond' in got) return { respond: got.respond, started: 0, repeated: 0 };
     let started = 0;
     let repeated = 0;

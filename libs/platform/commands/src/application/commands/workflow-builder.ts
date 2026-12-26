@@ -24,7 +24,40 @@ const keySchema = z.string().regex(/^[a-z][a-zA-Z0-9]{1,59}$/, 'A camelCase key 
  * Building workflows from one request (ADR 0038): the shape of a workflow, and saving one through
  * the change pipeline. The assistant proposes `workflows.save`; it runs when the person confirms.
  */
-export function workflowBuilderCommands(deps: { pipeline: MetadataPipeline }): AnyCommand[] {
+/**
+ * Steps and triggers that use a connection but name no version get the connector's newest one, so
+ * the saved workflow says which connector and version each uses (ADR 0040).
+ */
+async function pinConnectors(
+  w: Record<string, unknown>,
+  pin: (connection: string) => Promise<{ connector: string; version: string }>,
+): Promise<void> {
+  const visit = async (v: unknown): Promise<void> => {
+    if (Array.isArray(v)) {
+      for (const x of v) await visit(x);
+      return;
+    }
+    if (v === null || typeof v !== 'object') return;
+    const o = v as Record<string, unknown>;
+    if (
+      (o['type'] === 'connectorAction' || o['type'] === 'connector') &&
+      typeof o['connection'] === 'string' &&
+      o['version'] === undefined
+    ) {
+      const p = await pin(o['connection']);
+      if (o['connector'] === undefined) o['connector'] = p.connector;
+      if (o['connector'] === p.connector) o['version'] = p.version;
+    }
+    for (const x of Object.values(o)) await visit(x);
+  };
+  await visit(w);
+}
+
+export function workflowBuilderCommands(deps: {
+  pipeline: MetadataPipeline;
+  /** The connector and newest version behind a connection. */
+  pin?: (tenantId: string, connection: string) => Promise<{ connector: string; version: string }>;
+}): AnyCommand[] {
   return [
     defineCommand({
       name: 'workflows.schema',
@@ -51,6 +84,8 @@ export function workflowBuilderCommands(deps: { pipeline: MetadataPipeline }): A
       preview: (_ctx, i) => Promise.resolve({ title: `Save the workflow "${parseWorkflow(i.workflow).name}"` }),
       handler: async (ctx, i) => {
         const w = parseWorkflow(i.workflow);
+        const pin = deps.pin;
+        if (pin) await pinConnectors(w, (connection) => pin(ctx.tenantId, connection));
         const resolved = await deps.pipeline.resolved(ctx.tenantId);
         const id = `workflow:custom.${i.key}`;
         const existing = resolved.components.find((c) => c.id === id);

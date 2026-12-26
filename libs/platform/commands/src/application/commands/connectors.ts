@@ -7,7 +7,7 @@ export interface ConnectorsPort {
   list(
     tenantId: string,
   ): Promise<readonly { source: string; definition: { key: string; name: string; summary: string; category: string } }[]>;
-  get(tenantId: string, source: 'platform' | 'workspace', key: string): Promise<unknown>;
+  get(tenantId: string, source: 'platform' | 'workspace', key: string, version?: string): Promise<unknown>;
   check(definition: unknown): { issues: readonly { path: string; message: string }[]; definition?: unknown };
   import(tenantId: string, source: { text: string } | { url: string }, select?: readonly string[]): Promise<unknown>;
   save(tenantId: string, definition: unknown, actor: CommandContext['actor'], version?: number): Promise<unknown>;
@@ -58,13 +58,21 @@ export function connectorCommands(deps: { connectors: ConnectorsPort }): AnyComm
     defineCommand({
       name: 'connectors.get',
       title: 'A connector',
-      description: 'One connector’s full definition: details, sign-in, permissions, actions and triggers.',
+      description:
+        'One connector’s full definition: details, sign-in, permissions, actions and triggers. Give a version to read an older published one (what a workflow step was made with).',
       requires: 'member',
       readOnly: true,
       ai: false,
       surfaces: { ui: 'Settings > Connectors > Connector', ai: true },
-      input: z.object({ source: z.enum(['platform', 'workspace']), key: connectorKeySchema }),
-      handler: (ctx, i) => deps.connectors.get(ctx.tenantId, i.source, i.key),
+      input: z.object({
+        source: z.enum(['platform', 'workspace']),
+        key: connectorKeySchema,
+        version: z
+          .string()
+          .regex(/^\d{1,4}\.\d{1,4}\.\d{1,4}$/)
+          .optional(),
+      }),
+      handler: (ctx, i) => deps.connectors.get(ctx.tenantId, i.source, i.key, i.version),
     }),
     defineCommand({
       name: 'connectors.check',

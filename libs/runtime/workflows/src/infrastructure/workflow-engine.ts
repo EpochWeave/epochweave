@@ -80,6 +80,8 @@ export interface WorkflowEngineDeps {
     action: string,
     input: Record<string, unknown>,
     idempotencyKey: string,
+    /** The connector and version the step was made with (ADR 0040); without it the newest. */
+    pin?: { connector?: string; version?: string },
   ) => Promise<{ ok: boolean; status: number; data: unknown; error?: string }>;
   /** Writes text with the workspace's model, as the run's actor. Without it aiAgent steps fail. */
   readonly write?: (tenantId: string, actor: Actor, request: { instructions: string; input: unknown; maxWords: number }) => Promise<string>;
@@ -1319,7 +1321,11 @@ class Execution {
         }
         const connection = st['connection'] as string;
         // A retried step sends the same key, so services that honour it do not act twice.
-        const res = await run(this.run.tenant_id, connection, st['action'] as string, input, stableUuid(this.run.id, path));
+        const pin = {
+          ...(typeof st['connector'] === 'string' ? { connector: st['connector'] } : {}),
+          ...(typeof st['version'] === 'string' ? { version: st['version'] } : {}),
+        };
+        const res = await run(this.run.tenant_id, connection, st['action'] as string, input, stableUuid(this.run.id, path), pin);
         if (!res.ok && st['failOnError'] !== false)
           throw new DomainError(
             'UPSTREAM_FAILED',

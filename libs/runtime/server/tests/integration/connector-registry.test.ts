@@ -35,7 +35,7 @@ let dev: string;
 let devToken = '';
 let server: http.Server;
 let base = '';
-const sent: { auth: string | undefined; body: string }[] = [];
+const sent: { auth: string | undefined; body: string; path: string | undefined }[] = [];
 
 const ctx = (tenantId: string, id: string): CommandContext => ({
   tenantId,
@@ -93,7 +93,7 @@ beforeAll(async () => {
         res.writeHead(401, { 'content-type': 'application/json' }).end('{"message":"Bad key"}');
         return;
       }
-      sent.push({ auth, body });
+      sent.push({ auth, body, path: req.url });
       res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ id: `m${String(sent.length)}`, ok: true }));
     });
   });
@@ -221,14 +221,27 @@ describe('connectors in the console', () => {
         secrets: { apiKey: 'live-key' },
       },
     });
-    const conn = (await run<{ key: string; config: { version?: string } }[]>('connections.list')).find((c) => c.key === 'sms');
-    expect(conn?.config.version).toBe('1.0.0');
     expect(await run('connections.act', { connection: 'sms', action: 'send', input: { to: '+2547', text: 'Hi' } })).toMatchObject({
       ok: true,
     });
 
-    // 1.1.0 renames the action's output; the connection keeps 1.0.0 until it is updated.
-    await p.consoleConnectors.saveDraft(reviewer, SMS('1.1.0', { summary: 'Texts, now with ids' }), 'New version');
+    // A workflow step made now records 1.0.0 (ADR 0040).
+    expect(await run('connections.pin', { key: 'sms' })).toEqual({ connector: 'local-sms', version: '1.0.0' });
+    await run('workflows.save', {
+      key: 'textOld',
+      workflow: {
+        name: 'Text with the first version',
+        trigger: { type: 'manual' },
+        steps: [{ id: 'send', type: 'connectorAction', connection: 'sms', action: 'send', input: { to: '+2547', text: 'Old' } }],
+      },
+    });
+
+    // 1.1.0 sends to a new address. The saved step keeps 1.0.0; new steps and direct use get 1.1.0.
+    const v2 = SMS('1.1.0', { summary: 'Texts, now with ids' });
+    const send = v2.actions?.[0];
+    if (!send) throw new Error('no action');
+    v2.actions = [{ ...send, request: { ...send.request, path: '/sms/v2' } }];
+    await p.consoleConnectors.saveDraft(reviewer, v2, 'New version');
     await p.consoleConnectors.test(
       reviewer,
       'local-sms',
@@ -239,10 +252,32 @@ describe('connectors in the console', () => {
     await p.consoleConnectors.publish(reviewer, 'local-sms', '1.1.0', 'Ship the new version');
     const [latest] = await run<{ definition: { version: string } }[]>('connectors.catalog');
     expect(latest?.definition.version).toBe('1.1.0');
+    expect(await run('connections.pin', { key: 'sms' })).toEqual({ connector: 'local-sms', version: '1.1.0' });
     expect(
-      (await run<{ key: string; config: { version?: string } }[]>('connections.list')).find((c) => c.key === 'sms')?.config.version,
-    ).toBe('1.0.0');
-    expect(await run('connections.upgrade', { key: 'sms' })).toEqual({ from: '1.0.0', to: '1.1.0' });
+      await run<{ definition: { version: string; actions: { request: { path: string } }[] } }>('connectors.get', {
+        source: 'platform',
+        key: 'local-sms',
+        version: '1.0.0',
+      }),
+    ).toMatchObject({ definition: { version: '1.0.0', actions: [{ request: { path: '/sms' } }] } });
+    await run('workflows.save', {
+      key: 'textNew',
+      workflow: {
+        name: 'Text with the newest version',
+        trigger: { type: 'manual' },
+        steps: [{ id: 'send', type: 'connectorAction', connection: 'sms', action: 'send', input: { to: '+2547', text: 'New' } }],
+      },
+    });
+    const ranAt = async (workflow: string): Promise<string | undefined> => {
+      const before = sent.length;
+      await run('workflows.start', { workflow });
+      await p.workflows.tick();
+      return sent.slice(before).at(-1)?.path;
+    };
+    expect(await ranAt('workflow:custom.textOld')).toBe('/sms');
+    expect(await ranAt('workflow:custom.textNew')).toBe('/sms/v2');
+    await run('connections.act', { connection: 'sms', action: 'send', input: { to: '+2547', text: 'Direct' } });
+    expect(sent.at(-1)?.path).toBe('/sms/v2');
 
     // A pulled version is offered to nobody new but keeps working for connections on it.
     expect(await code(p.consoleConnectors.pull(reviewer, 'local-sms', '1.1.0', 'Found a problem', '000000'))).toMatch(
@@ -254,6 +289,9 @@ describe('connectors in the console', () => {
     expect(await run('connections.act', { connection: 'sms', action: 'send', input: { to: '+2547', text: 'Still works' } })).toMatchObject({
       ok: true,
     });
+    // The step saved on 1.1.0 keeps running it after it is pulled.
+    expect(await ranAt('workflow:custom.textNew')).toBe('/sms/v2');
+    expect(await ranAt('workflow:custom.textOld')).toBe('/sms');
   });
 
   it('keeps OAuth app secrets sealed, set and replaced only by staff', async () => {

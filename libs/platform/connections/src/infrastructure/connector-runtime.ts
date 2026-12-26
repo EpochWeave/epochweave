@@ -33,6 +33,12 @@ export interface ConnectorRuntimeOptions extends NetworkOptions {
   readonly redirectUri: string;
 }
 
+/** The connector and version a workflow step or trigger was made with (ADR 0040). */
+export interface StepPin {
+  readonly connector: string;
+  readonly version: string;
+}
+
 /** What running an action gives back. `data` is the action's result, or the service's error message. */
 export interface ActionRun {
   readonly ok: boolean;
@@ -583,10 +589,8 @@ export class ConnectorRuntime extends ConnectorEngine {
     const input = connectionInputSchema.parse(raw);
     if (input.kind !== 'connector') return raw;
     const c = input.config;
-    // Editing a connection keeps its version; only connections.upgrade moves it.
-    const kept = existing?.kind === 'connector' ? (existing.config as ConnectorConfig).version : undefined;
-    const pinned = c.version ?? kept;
-    const { definition: def, platformApp } = await this.store.get(tenantId, c.source, c.connector, pinned);
+    // A connection holds the sign-in; workflow steps keep their own versions (ADR 0040).
+    const { definition: def, platformApp } = await this.store.get(tenantId, c.source, c.connector);
     const problems: string[] = [];
     if (def.environments) {
       if (c.environment === undefined || !def.environments.some((e) => e.key === c.environment))
@@ -619,8 +623,7 @@ export class ConnectorRuntime extends ConnectorEngine {
     for (const p of c.permissions) if (!known.has(p)) problems.push(`${def.name} has no permission ${p}`);
     if (problems.length > 0) throw new DomainError('VALIDATION_FAILED', problems.join('; '), { problems });
     const permissions = [...new Set([...c.permissions, ...def.permissions.filter((p) => p.required === true).map((p) => p.key)])];
-    // A connection stays on the version it was made with until someone upgrades it.
-    return { ...input, config: { ...c, ownApp, permissions, version: pinned ?? def.version } };
+    return { ...input, config: { ...c, ownApp, permissions } };
   }
 
   /** The OAuth address to send the person to; the state is bound to the workspace, connection and person. */
@@ -696,18 +699,11 @@ export class ConnectorRuntime extends ConnectorEngine {
     return { connection: row.connection };
   }
 
-  /**
-   * Move a connection to its connector's newest published version. The version's fields and
-   * permissions are checked again; tokens stay unless sign-in settings change.
-   */
-  async upgrade(tenantId: string, key: string, actor: Actor): Promise<{ from?: string; to: string }> {
+  /** The connector and newest version behind a connection: what a new workflow step records (ADR 0040). */
+  async pin(tenantId: string, key: string): Promise<StepPin> {
     const c = await this.connections.connector(tenantId, key);
-    const found = await this.store.get(tenantId, c.config.source, c.config.connector);
-    const to = found.definition.version;
-    const next = { key, kind: 'connector' as const, name: c.connection.name, config: { ...c.config, version: to } };
-    const checked = await this.checkConnection(tenantId, next, c.connection);
-    await this.connections.define(tenantId, checked as never, actor, c.connection.version);
-    return { ...(c.config.version !== undefined ? { from: c.config.version } : {}), to };
+    const { definition } = await this.store.get(tenantId, c.config.source, c.config.connector);
+    return { connector: definition.key, version: definition.version };
   }
 
   /** Forget a connection's tokens (people sign in again; token exchanges fetch a new one). */
@@ -789,10 +785,10 @@ export class ConnectorRuntime extends ConnectorEngine {
     key: string,
     actionKey: string,
     rawInput: unknown,
-    opts: { readonly readOnly?: boolean; readonly idempotencyKey?: string } = {},
+    opts: { readonly readOnly?: boolean; readonly idempotencyKey?: string; readonly pin?: Partial<StepPin> } = {},
   ): Promise<ActionRun> {
     await this.connections.refuseInSandbox(tenantId);
-    return this.runSession(await this.load(tenantId, key), actionKey, rawInput, opts);
+    return this.runSession(await this.load(tenantId, key, opts.pin), actionKey, rawInput, opts);
   }
 
   // ---- Triggers ------------------------------------------------------------------------------
@@ -804,9 +800,10 @@ export class ConnectorRuntime extends ConnectorEngine {
     triggerKey: string,
     settings: unknown,
     state: { lastPolledAt?: string },
+    pin?: Partial<StepPin>,
   ): Promise<TriggerItem[]> {
     await this.connections.refuseInSandbox(tenantId);
-    const l = await this.load(tenantId, key);
+    const l = await this.load(tenantId, key, pin);
     const t = this.trigger(l, triggerKey);
     if (t.kind !== 'poll') throw new DomainError('VALIDATION_FAILED', `${t.name} is sent by ${l.def.name}; it is not polled`);
     const input = this.input(t.input, settings);
@@ -825,8 +822,8 @@ export class ConnectorRuntime extends ConnectorEngine {
   }
 
   /** The poll interval of a trigger, in minutes, or undefined for webhook triggers. */
-  async pollInterval(tenantId: string, key: string, triggerKey: string): Promise<number | undefined> {
-    const l = await this.load(tenantId, key);
+  async pollInterval(tenantId: string, key: string, triggerKey: string, pin?: Partial<StepPin>): Promise<number | undefined> {
+    const l = await this.load(tenantId, key, pin);
     const t = this.trigger(l, triggerKey);
     return t.kind === 'poll' ? t.intervalMinutes : undefined;
   }
@@ -840,8 +837,9 @@ export class ConnectorRuntime extends ConnectorEngine {
     key: string,
     triggerKey: string,
     req: { readonly headers: Readonly<Record<string, string>>; readonly body: string },
+    pin?: Partial<StepPin>,
   ): Promise<{ respond: unknown } | { items: TriggerItem[] }> {
-    const l = await this.load(tenantId, key);
+    const l = await this.load(tenantId, key, pin);
     const t = this.trigger(l, triggerKey);
     if (t.kind !== 'webhook') throw new DomainError('NOT_FOUND', 'No such webhook');
     const headers = Object.fromEntries(Object.entries(req.headers).map(([k, v]) => [k.toLowerCase(), v]));
@@ -889,9 +887,15 @@ export class ConnectorRuntime extends ConnectorEngine {
     };
   }
 
-  private async load(tenantId: string, key: string): Promise<Loaded> {
+  /** A connection with its connector's definition: the version a step was made with, else the newest. */
+  private async load(tenantId: string, key: string, pin?: Partial<StepPin>): Promise<Loaded> {
     const c = await this.connections.connector(tenantId, key);
-    const { definition: def } = await this.store.get(tenantId, c.config.source, c.config.connector, c.config.version);
+    if (pin?.connector !== undefined && pin.connector !== c.config.connector)
+      throw new DomainError(
+        'VALIDATION_FAILED',
+        `The connection ${key} is for ${c.config.connector}, but this step was made for ${pin.connector}; choose a ${pin.connector} connection`,
+      );
+    const { definition: def } = await this.store.get(tenantId, c.config.source, c.config.connector, pin?.version);
     const store: TokenStore = { withTokens: (fn) => this.connections.withTokens(tenantId, key, fn) };
     return this.session(def, c.config, c.secrets, c.tokens, c.connection.name, store, c.connection.signIn);
   }

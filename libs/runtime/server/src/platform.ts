@@ -807,8 +807,8 @@ export async function createPlatform(params: PlatformParams): Promise<Platform> 
     extension: (ctx, ref, input) => extensions.step(ctx, ref, input),
     http: (tenantId, connection, call) => connections.http(tenantId, connection, call),
     email: (tenantId, connection, msg) => connections.email(tenantId, connection, msg),
-    connector: (tenantId, connection, action, input, idempotencyKey) =>
-      connectors.run(tenantId, connection, action, input, { idempotencyKey }),
+    connector: (tenantId, connection, action, input, idempotencyKey, pin) =>
+      connectors.run(tenantId, connection, action, input, { idempotencyKey, ...(pin ? { pin } : {}) }),
     write: (tenantId, actor, request) => writeText(tenantId, actor, request),
     access: (tenantId, actor) => access.for(tenantId, actor),
     components: async (tenantId) => (await workspace(tenantId)).components,
@@ -828,9 +828,9 @@ export async function createPlatform(params: PlatformParams): Promise<Platform> 
     ...(params.secrets ? { secrets: params.secrets } : {}),
     clock,
     connectors: {
-      pollInterval: (tenantId, connection, trigger) => connectors.pollInterval(tenantId, connection, trigger),
-      poll: (tenantId, connection, trigger, settings, state) => connectors.poll(tenantId, connection, trigger, settings, state),
-      webhook: (tenantId, connection, trigger, req) => connectors.webhook(tenantId, connection, trigger, req),
+      pollInterval: (tenantId, connection, trigger, pin) => connectors.pollInterval(tenantId, connection, trigger, pin),
+      poll: (tenantId, connection, trigger, settings, state, pin) => connectors.poll(tenantId, connection, trigger, settings, state, pin),
+      webhook: (tenantId, connection, trigger, req, pin) => connectors.webhook(tenantId, connection, trigger, req, pin),
     },
   });
   followers.triggers = triggers;
@@ -1092,7 +1092,7 @@ export async function createPlatform(params: PlatformParams): Promise<Platform> 
           startSignIn: (tenantId, key, actor) => connectors.startSignIn(tenantId, key, actor),
           finishSignIn: (tenantId, state, code, actor) => connectors.finishSignIn(tenantId, state, code, actor),
           signOut: (tenantId, key) => connectors.signOut(tenantId, key),
-          upgrade: (tenantId, key, actor) => connectors.upgrade(tenantId, key, actor),
+          pin: (tenantId, key) => connectors.pin(tenantId, key),
           abilities: (tenantId, connection) => connectors.abilities(tenantId, connection),
           run: (tenantId, key, action, input, opts) => connectors.run(tenantId, key, action, input, opts),
           describe: (tenantId, key, action, input) => connectors.describe(tenantId, key, action, input),
@@ -1102,7 +1102,7 @@ export async function createPlatform(params: PlatformParams): Promise<Platform> 
     ...connectorCommands({
       connectors: {
         list: (tenantId) => connectorStore.list(tenantId),
-        get: (tenantId, source, key) => connectorStore.get(tenantId, source, key),
+        get: (tenantId, source, key, version) => connectorStore.get(tenantId, source, key, version),
         check: (definition) => checkConnectorDefinition(definition),
         import: async (_tenantId, source, select) => {
           const r = await importApiDescription(source, {
@@ -1116,7 +1116,7 @@ export async function createPlatform(params: PlatformParams): Promise<Platform> 
         customAllowed: (tenantId) => switches.enabled('workspaceConnectors', tenantId),
       },
     }),
-    ...workflowBuilderCommands({ pipeline }),
+    ...workflowBuilderCommands({ pipeline, pin: (tenantId, key) => connectors.pin(tenantId, key) }),
     ...aiCommands({
       ai: {
         settings: (tenantId) => aiStore.settings(tenantId),

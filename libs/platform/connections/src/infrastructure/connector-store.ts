@@ -195,7 +195,13 @@ export class ConnectorStore {
             .returningAll()
             .executeTakeFirstOrThrow();
     });
-    return { source: 'workspace', definition: d, version: row.version, updatedAt: new Date(row.updated_at).toISOString(), platformApp: false };
+    return {
+      source: 'workspace',
+      definition: d,
+      version: row.version,
+      updatedAt: new Date(row.updated_at).toISOString(),
+      platformApp: false,
+    };
   }
 
   /** Remove a workspace connector no connection uses. */

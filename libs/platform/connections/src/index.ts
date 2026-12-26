@@ -9,7 +9,13 @@ export type { ConnectorIssue } from './domain/connector-check';
 export { importOpenApi, ImportError } from './domain/openapi-import';
 export type { ImportedOperation, ImportResult } from './domain/openapi-import';
 export { ConnectorStore, combinedConnectors, folderConnectors, loadConnectorDir } from './infrastructure/connector-store';
-export type { AvailableConnector, ConnectorLabel, ConnectorSource, PublishedConnector, PublishedConnectors } from './infrastructure/connector-store';
+export type {
+  AvailableConnector,
+  ConnectorLabel,
+  ConnectorSource,
+  PublishedConnector,
+  PublishedConnectors,
+} from './infrastructure/connector-store';
 export { ConnectorEngine, ConnectorRuntime } from './infrastructure/connector-runtime';
 export type {
   ActionRun,
@@ -17,6 +23,7 @@ export type {
   ConnectorRuntimeOptions,
   ConnectorSession,
   OAuthApp,
+  StepPin,
   TokenStore,
   TrialRun,
   TrialSettings,
