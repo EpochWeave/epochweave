@@ -6,6 +6,7 @@
  *   type team       member: [user, agent]
  *   type role       assignee: [user, agent, team#member]
  *   type workspace  metadata_manager, member_manager, role_manager, connection_manager, view_manager,
+ *                   connection_user: [role#assignee] or connection_manager
  *                   reader, creator, editor, deleter: [role#assignee]
  *                   own_reader: [role#assignee] or reader      (likewise own_editor, own_deleter)
  *   type object     workspace: [workspace]
@@ -55,6 +56,7 @@ const workspaceRelations = {
   member_manager: { def: direct, direct: [ROLE] },
   role_manager: { def: direct, direct: [ROLE] },
   connection_manager: { def: direct, direct: [ROLE] },
+  connection_user: { def: anyOf(direct, rel('connection_manager')), direct: [ROLE] },
   view_manager: { def: direct, direct: [ROLE] },
   creator: { def: direct, direct: [ROLE] },
   ...Object.fromEntries(

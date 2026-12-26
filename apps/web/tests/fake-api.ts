@@ -247,6 +247,21 @@ export class FakeApi {
   announcements: { id: string; title: string; body: string; tone: 'info' | 'attention'; startsAt: string; endsAt: string | null }[] = [];
   /** Set when an owner asked to delete the workspace (ADR 0034). */
   deletion: { requestedAt: string; dueAt: string; requestedBy: string } | null = null;
+  /** Connectors on offer (connectors.catalog) and the workspace's connections (connections.list). */
+  connectorCatalog: Record<string, unknown>[] = [];
+  connections: Record<string, unknown>[] = [];
+  /** Whether EpochWeave lets this workspace write its own connectors (connectors.custom). */
+  customConnectors = true;
+  /** Workflow runs with their journal (workflows.runs, workflows.run). */
+  runs: Record<string, unknown>[] = [];
+  /** Workflow drafts saved by the editor, keyed by workflow id. */
+  workflowDrafts: Record<string, { props: Record<string, unknown>; savedAt: string }> = {};
+  /** What the workspace's connections can do (connections.actions). */
+  abilities: Record<string, unknown>[] = [];
+  /** Older published connector versions (connectors.get with a version), keyed key@version. */
+  olderConnectors: Record<string, unknown> = {};
+  /** What connectors.import reads from any description. */
+  imported: Record<string, unknown> = { definition: {}, operations: [], warnings: [] };
 
   private handle(name: string, i: Record<string, unknown>): unknown {
     const now = '2026-12-23T10:00:00.000Z';
@@ -633,9 +648,55 @@ export class FakeApi {
       case 'members.list':
       case 'metadata.history':
       case 'workflows.runs':
+        return this.runs.map(({ steps: _s, definition: _d, ...r }) => r);
+      case 'workflows.run': {
+        const found = this.runs.find((r) => r['id'] === i['runId']);
+        if (!found) return json(404, { code: 'NOT_FOUND', message: 'No run' });
+        return found;
+      }
       case 'roles.list':
-      case 'connections.list':
         return [];
+      case 'connections.list':
+        return this.connections;
+      case 'connections.actions':
+        return this.abilities;
+      case 'connections.define':
+        return { ...(i['connection'] as Record<string, unknown>), secretsSet: [], version: 1 };
+      case 'connections.startSignIn':
+        return { url: 'https://service.test/authorize?state=x' };
+      case 'connectors.catalog':
+        return this.connectorCatalog;
+      case 'workflows.drafts':
+        return Object.entries(this.workflowDrafts).map(([workflow, d]) => ({
+          workflow,
+          name: typeof d.props['name'] === 'string' ? d.props['name'] : workflow,
+          savedAt: d.savedAt,
+        }));
+      case 'workflows.draft':
+        return this.workflowDrafts[String(i['workflow'])] ?? null;
+      case 'workflows.saveDraft':
+        this.workflowDrafts[String(i['workflow'])] = { props: i['props'] as Record<string, unknown>, savedAt: now };
+        return { savedAt: now };
+      case 'workflows.discardDraft':
+        this.workflowDrafts = Object.fromEntries(Object.entries(this.workflowDrafts).filter(([k]) => k !== i['workflow']));
+        return { discarded: true };
+      case 'connectors.custom':
+        return { allowed: this.customConnectors };
+      case 'connectors.get': {
+        const found = this.connectorCatalog.find((x) => (x['definition'] as { key: string }).key === i['key']);
+        const old = typeof i['version'] === 'string' ? this.olderConnectors[`${String(i['key'])}@${i['version']}`] : undefined;
+        return old !== undefined ? { ...found, definition: old } : found;
+      }
+      case 'connectors.check':
+        return { issues: [] };
+      case 'connectors.import': {
+        const select = i['select'] as string[] | undefined;
+        if (!select) return this.imported;
+        const d = this.imported['definition'] as { actions?: { key: string }[] };
+        return { ...this.imported, definition: { ...d, actions: (d.actions ?? []).filter((a) => select.includes(a.key)) } };
+      }
+      case 'connectors.save':
+        return { source: 'workspace', definition: i['definition'], version: 1, platformApp: false };
       case 'metadata.apply': {
         // Module operations change the installed list, as the pipeline would.
         const ops = (i['changeSet'] as { ops?: { op: string; module?: string; version?: string }[] } | undefined)?.ops ?? [];

@@ -10,6 +10,8 @@ export * from './workflows';
 export * from './settings';
 export * from './rates';
 export * from './connections';
+export * from './connectors';
+export * from './workflow-builder';
 export * from './views';
 export * from './ai';
 export * from './setup';

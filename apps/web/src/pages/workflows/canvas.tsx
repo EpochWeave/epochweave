@@ -1,21 +1,26 @@
 import type { WorkflowProps, WorkflowStep } from '@ew/shared/contracts';
-import { ActionMenu, Button, cn, StatusBadge } from '@ew/ui/components';
+import { Button, cn, StatusBadge } from '@ew/ui/components';
 import { Plus, Zap } from 'lucide-react';
 import { Fragment, type ReactElement } from 'react';
 import { useWorkspace } from '../../app/workspace';
-import { FORM_STEPS, STEP_LABEL, stepText, triggerText, type FormStep } from '../../domain/workflows';
+import { connectorLook, type AvailableConnector } from '../../domain/connectors';
+import { STEP_STATUS_LABEL, type StepStatus } from '../../domain/run-inspect';
+import { newerVersion } from '../../domain/step-panel';
+import { STEP_LABEL, stepText, triggerText } from '../../domain/workflows';
+import { ModuleTile } from '../settings/module-art';
 
 /** What the canvas has selected: the trigger, or a step by its place. */
 export type Selection = { kind: 'trigger' } | { kind: 'step'; index: number };
 
 /** How a step went in the run being looked at. */
-export type StepOutcome = 'done' | 'waiting' | 'failed';
-
-const OUTCOME = {
-  done: { tone: 'settled', label: 'Done' },
-  waiting: { tone: 'attention', label: 'Waiting' },
-  failed: { tone: 'refused', label: 'Failed' },
-} as const;
+/** How a step went in the run being shown (ADR 0041): green, red, yellow, or grey. */
+const STATUS_LOOK: Readonly<Record<StepStatus, { tone: 'settled' | 'refused' | 'attention' | 'neutral'; node: string }>> = {
+  success: { tone: 'settled', node: 'border-settled bg-settled-soft' },
+  failed: { tone: 'refused', node: 'border-refused bg-refused-soft' },
+  pending: { tone: 'attention', node: 'border-attention bg-attention-soft' },
+  notStarted: { tone: 'neutral', node: 'border-dashed border-rule opacity-70' },
+  skipped: { tone: 'neutral', node: 'border-dashed border-rule opacity-60' },
+};
 
 /**
  * The workflow drawn top to bottom: its trigger, then its steps, joined by lines with a place to
@@ -26,45 +31,54 @@ export function WorkflowCanvas({
   selected,
   onSelect,
   onAdd,
-  outcomes,
+  statuses,
   readOnly,
+  apps,
 }: {
   workflow: WorkflowProps;
   selected: Selection | undefined;
   onSelect: (s: Selection) => void;
-  onAdd: (index: number, type: FormStep | 'branch') => void;
-  outcomes?: ReadonlyMap<string, StepOutcome>;
+  /** Opens the step panel to add a step at this place (ADR 0040). */
+  onAdd: (index: number) => void;
+  /** The run being shown: each step's status by path, and the trigger's (ADR 0041). */
+  statuses?: ReadonlyMap<string, StepStatus>;
   readOnly?: boolean;
+  /** The apps on offer, for logos and newer versions of connector steps. */
+  apps?: readonly AvailableConnector[];
 }): ReactElement {
   const { meta } = useWorkspace();
+  // A connector step or trigger reads as its app: logo, "App: Action", and its version.
+  const appLook = (o: Record<string, unknown>, kind: 'action' | 'trigger') => {
+    const key = typeof o['connector'] === 'string' ? o['connector'] : undefined;
+    const app = apps?.find((a) => a.definition.key === key && a.source === 'platform') ?? apps?.find((a) => a.definition.key === key);
+    if (!app) return undefined;
+    const version = typeof o['version'] === 'string' ? o['version'] : undefined;
+    const d = app.definition;
+    const name =
+      kind === 'action' ? d.actions.find((a) => a.key === o['action'])?.name : d.triggers.find((t) => t.key === o['trigger'])?.name;
+    const newer = newerVersion(app, version);
+    return {
+      icon: <ModuleTile m={connectorLook(d)} size="sm" />,
+      text: `${d.name}: ${name ?? (kind === 'action' ? 'choose an action' : 'choose a trigger')}`,
+      detail: `${version !== undefined ? `Version ${version}` : 'Newest version'}${newer !== undefined ? `, ${newer} available` : ''}`,
+      newer: newer !== undefined,
+    };
+  };
   const adder = (index: number): ReactElement => (
     <div className="flex flex-col items-center">
       <span className="h-4 w-px bg-rule" aria-hidden />
       {readOnly === true ? null : (
-        <ActionMenu
-          label={`Add a step ${index === 0 ? 'first' : `after step ${String(index)}`}`}
-          align="start"
-          trigger={
-            <Button variant="outline" size="icon-sm" className="rounded-full bg-background">
-              <Plus aria-hidden />
-            </Button>
-          }
-          items={[
-            ...FORM_STEPS.map((t) => ({
-              label: STEP_LABEL[t],
-              onSelect: () => {
-                onAdd(index, t);
-              },
-            })),
-            {
-              label: STEP_LABEL.branch,
-              separated: true,
-              onSelect: () => {
-                onAdd(index, 'branch');
-              },
-            },
-          ]}
-        />
+        <Button
+          variant="outline"
+          size="icon-sm"
+          className="rounded-full bg-background"
+          aria-label={`Add a step ${index === 0 ? 'first' : `after step ${String(index)}`}`}
+          onClick={() => {
+            onAdd(index);
+          }}
+        >
+          <Plus aria-hidden />
+        </Button>
       )}
       <span className="h-4 w-px bg-rule" aria-hidden />
     </div>
@@ -77,8 +91,14 @@ export function WorkflowCanvas({
       <Node
         title="Trigger"
         icon={<Zap aria-hidden className="size-4 text-thread" />}
-        text={triggerText(meta, workflow.trigger)}
+        {...(() => {
+          const look = workflow.trigger.type === 'connector' ? appLook(workflow.trigger, 'trigger') : undefined;
+          return look
+            ? { text: look.text, detail: look.detail, logo: look.icon, newer: look.newer }
+            : { text: triggerText(meta, workflow.trigger) };
+        })()}
         active={selected?.kind === 'trigger'}
+        {...(statuses !== undefined ? { status: 'success' as const } : {})}
         onClick={() => {
           onSelect({ kind: 'trigger' });
         }}
@@ -88,9 +108,13 @@ export function WorkflowCanvas({
           {adder(i)}
           <Node
             title={STEP_LABEL[s.type]}
-            text={stepText(meta, s)}
-            detail={inner(s)}
-            outcome={outcomes?.get(s.id)}
+            {...(() => {
+              const look = s.type === 'connectorAction' ? appLook(s, 'action') : undefined;
+              return look
+                ? { text: look.text, detail: look.detail, logo: look.icon, newer: look.newer }
+                : { text: stepText(meta, s), detail: inner(s) };
+            })()}
+            status={statuses?.get(s.id)}
             active={selected?.kind === 'step' && selected.index === i}
             onClick={() => {
               onSelect({ kind: 'step', index: i });
@@ -119,16 +143,22 @@ function Node({
   text,
   detail,
   icon,
+  logo,
+  newer,
   active,
-  outcome,
+  status,
   onClick,
 }: {
   title: string;
   text: string;
   detail?: string | undefined;
   icon?: ReactElement;
+  /** An app's logo beside the text (connector steps). */
+  logo?: ReactElement;
+  /** A newer version of the step's app is out. */
+  newer?: boolean;
   active: boolean;
-  outcome?: StepOutcome | undefined;
+  status?: StepStatus | undefined;
   onClick: () => void;
 }): ReactElement {
   return (
@@ -139,7 +169,8 @@ function Node({
       className={cn(
         'flex w-80 flex-col gap-1 rounded-lg border bg-background px-4 py-3 text-left shadow-sm transition-colors',
         'hover:border-ink-muted focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none',
-        active ? 'border-thread ring-1 ring-thread' : 'border-rule',
+        status !== undefined ? STATUS_LOOK[status].node : 'border-rule',
+        active ? (status !== undefined ? 'ring-2 ring-thread' : 'border-thread ring-1 ring-thread') : '',
       )}
     >
       <span className="flex items-center justify-between gap-2">
@@ -147,10 +178,17 @@ function Node({
           {icon}
           {title}
         </span>
-        {outcome !== undefined ? <StatusBadge tone={OUTCOME[outcome].tone}>{OUTCOME[outcome].label}</StatusBadge> : null}
+        {status !== undefined ? <StatusBadge tone={STATUS_LOOK[status].tone}>{STEP_STATUS_LABEL[status]}</StatusBadge> : null}
       </span>
-      <span className="text-sm text-ink">{text}</span>
-      {detail !== undefined ? <span className="text-xs text-ink-muted">{detail}</span> : null}
+      <span className="flex items-center gap-2.5">
+        {logo}
+        <span className="flex min-w-0 flex-col gap-0.5">
+          <span className="text-sm text-ink">{text}</span>
+          {detail !== undefined ? (
+            <span className={cn('text-xs', newer === true ? 'text-attention' : 'text-ink-muted')}>{detail}</span>
+          ) : null}
+        </span>
+      </span>
     </button>
   );
 }

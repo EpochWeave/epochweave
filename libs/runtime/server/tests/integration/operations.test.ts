@@ -171,6 +171,7 @@ describe('platform switches', () => {
       ['signups', true],
       ['ai', true],
       ['publishing', true],
+      ['workspaceConnectors', false],
     ]);
     expect(await code(p.operations.setSwitch(ops, 'signups', false, 'Abuse wave from bots'))).toBe('FORBIDDEN');
     expect(await code(p.operations.setSwitch(owner, 'signups', false, 'Abuse wave from bots', '000000'))).toBe('VALIDATION_FAILED');

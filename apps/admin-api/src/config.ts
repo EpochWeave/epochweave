@@ -28,6 +28,8 @@ const schema = z.object({
   /** Mail for customers (reset links, ownership and deletion notices). Unset: logged; refused in production. */
   SMTP_URL: z.url().optional(),
   MAIL_FROM: z.string().min(3).max(320).default('EpochWeave <no-reply@localhost>'),
+  /** Development only: connector tests may call private addresses and plain http. Refused in production. */
+  ALLOW_PRIVATE_NETWORKS: z.enum(['true', 'false']).default('false'),
   /** Sign-in attempts per minute per address. */
   SIGN_IN_RATE_LIMIT: z.coerce.number().int().min(1).max(1000).default(10),
 });
@@ -44,6 +46,8 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     throw new Error('SMTP_URL is needed in production: staff send customers reset links and notices by email');
   if (r.data.NODE_ENV === 'production' && !r.data.CUSTOMER_WEB_URL.startsWith('https://'))
     throw new Error('CUSTOMER_WEB_URL must be https in production');
+  if (r.data.NODE_ENV === 'production' && r.data.ALLOW_PRIVATE_NETWORKS === 'true')
+    throw new Error('ALLOW_PRIVATE_NETWORKS must not be set in production');
   return r.data;
 }
 

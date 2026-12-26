@@ -53,15 +53,21 @@ export interface CommandDefinition<I = unknown, O = unknown> {
    * assistant's confirmation names every record and says it may not be undone.
    */
   readonly destructive?: boolean;
+  /**
+   * How a proposed run reads on the assistant's confirmation card, when that depends on the input
+   * (such as which connector action it runs). Throws a DomainError when the input would not run.
+   */
+  preview?(ctx: CommandContext, input: I): Promise<{ readonly title?: string; readonly destructive?: boolean }>;
   /** Where people reach it in the UI, and whether AI agents and MCP clients can call it. Both are required. */
   readonly surfaces: { readonly ui: string; readonly ai: boolean };
   handler(ctx: CommandContext, input: I): Promise<O>;
 }
 
 /** A command of any input and output, as the registry holds it. */
-export interface AnyCommand extends Omit<CommandDefinition, 'input' | 'handler'> {
+export interface AnyCommand extends Omit<CommandDefinition, 'input' | 'handler' | 'preview'> {
   readonly input: z.ZodType;
   handler(ctx: CommandContext, input: never): Promise<unknown>;
+  preview?(ctx: CommandContext, input: never): Promise<{ readonly title?: string; readonly destructive?: boolean }>;
 }
 
 export function defineCommand<I, O>(def: CommandDefinition<I, O>): CommandDefinition<I, O> {

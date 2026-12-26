@@ -39,6 +39,10 @@
 | 0035 | [Typed queries for fixed tables (Kysely), generated table types, the worker on NestJS](0035-typed-queries-and-the-worker-on-nest.md)              | Accepted                        |
 | 0036 | [Workspace start: platform pages in the sidebar, onboarding state, approvals with notifications, dashboards as reports](0036-workspace-start.md)  | Accepted, pending human review  |
 | 0037 | [The assistant: one panel for questions and changes; changes run only when the person confirms](0037-assistant.md)  | Accepted, pending human review  |
+| 0038 | [Connectors: services described as JSON, connected per workspace, used by workflows and the assistant](0038-connectors.md)  | Accepted, pending human review  |
+| 0039 | [Connectors are written, tested and published in the console; workspaces connect](0039-published-connectors.md)  | Accepted, pending human review  |
+| 0040 | [Connector actions in a side panel, grouped by domain; each step keeps its connector version](0040-connector-steps-panel.md) | Accepted, pending human review |
+| 0041 | [Workflow runs are inspected on the canvas: each step's status, input and output](0041-workflow-run-inspector.md) | Accepted |
 
 Statuses: Proposed, Accepted, Superseded by NNNN. "Pending human review" means an agent made the
 decision under the owner's standing "proceed and flag" instruction (2026-12-20); a human confirms it.

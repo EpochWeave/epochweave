@@ -1,9 +1,170 @@
 # Progress
 
-Last updated: 2026-12-25. Branch: `build/assistant` (on `build/workspace-start`, PR #18).
+Last updated: 2026-12-26. Branch: `build/connectors` (on `main`).
 Status of every package, with notes: [work-packages.json](work-packages.json).
 
-## Latest session (2026-12-25): the assistant (WP-39)
+## Latest session (2026-12-26, early afternoon): workflow run inspector (ADR 0041)
+
+The owner asked for runs debugged the way the reference CRM does: a run shown with successful
+steps green, failed red, pending yellow, and each step's input and output.
+
+- The journal keeps each step's input (its settings with formulas worked out, recorded before it
+  acts, capped at 64 KB), its error (code, message, details) and when it started. The step that
+  ends a run in failure gets a `failed` entry, also when retries run out (that error now names the
+  step too). `workflows.run` returns the workflow as it ran.
+- The run view: choosing a run (Runs tab, Test run, the runs page, or `?run=` in the address) draws
+  the run's own copy of the workflow, read-only, each step green, red, yellow or grey, with a bar
+  saying when it ran and how it ended. A step opens on This run with Step, Input (what it was given,
+  then what it could use: the trigger and earlier outputs) and Output (what it gave, or the error).
+  Blocks list the steps inside them, each loop pass on its own. Live runs refresh every two
+  seconds and move to the failed step when one fails.
+- Tests: server (inputs, timing and the failed step's input and error) and web (the run view).
+  Checked in the browser with a run that waits and then fails.
+
+## Earlier session (2026-12-26, midday): workflow editor actions and autosave
+
+The owner asked to remove JSON editing from the workflow editor and give it proper actions: save
+with autosave, publish, deactivate and the rest, in a button with a menu.
+
+- Drafts are saved on the server (`ew.workflow_drafts`, one per workflow per workspace, under
+  RLS) with `workflows.draft`, `workflows.saveDraft`, `workflows.discardDraft` and
+  `workflows.drafts` (manage metadata). They used to live in one browser.
+- The editor saves a second after each change, with Ctrl+S, and when you leave. The header says
+  "Unsaved changes", "Saving…", "Draft saved 11:20", "Published" or "Not saved: try again". A new
+  workflow gets its id from its name on the first save. Being on or off is live state, never part
+  of a draft.
+- Actions: Publish, with a menu for Save now, Discard changes, Turn off or on, Duplicate (a new
+  draft), Remove workflow, and Delete draft for one never published. "Edit as JSON" is gone.
+  Test run asks you to publish first.
+- The workflow list shows "Unpublished changes" and a "Not published yet" list of new drafts.
+- Tests: drafts on Postgres (save, read, list, discard, isolation, refusals) 2; web editor 3
+  (autosave and keeping drafts, Ctrl+S, publish drops the draft, turn off, a new workflow's id,
+  the list, duplicate). Checked in the browser.
+
+## Earlier session (2026-12-26, afternoon): connector steps like n8n's nodes (WP-42)
+
+The owner asked for connectors used the way n8n uses nodes: listed in a side panel with logos,
+triggers and actions, grouped by domain (Message: send, read, delete; Call: start, end), searchable,
+and each workflow step keeping the version it was made with. Decisions in ADR 0040.
+
+- Definitions gain `groups` (key, name, description) and a `group` on each action and trigger,
+  checked like every other reference. Importing an API description makes one group per tag.
+- The workflow editor's "+" and the trigger's Change open the step panel: search, built-in steps by
+  purpose (records, people, logic and timing, AI and email, web) or built-in triggers, and apps with
+  logos (connected ones first). An app shows its triggers, then its actions by group. Search finds
+  "send message" as App › Message › Send. Apps not yet connected can still be picked; the step
+  then offers to connect them.
+- A `connectorAction` step and a `connector` trigger record `connector` and `version`. Runs, polls
+  and deliveries use that version (pulled ones too); `workflows.save` fills it in when missing.
+  Connections no longer hold a version; `connections.upgrade` is gone, `connections.pin` gives the
+  version a new step records, and `connectors.get` reads an older version.
+- The step shows its app, logo and version; with a newer one, "Update this step" lists new and
+  dropped inputs and results, keeps the values that still apply and says what to fill in. The
+  canvas shows "App: Action" with the version, and the workflow list marks "steps to update".
+- Published definitions are read with today's defaults, so ones signed before groups existed work.
+- Tests: groups in the check and the import; registry suite (a saved step keeps 1.0.0 after 1.1.0
+  and after a pull, new steps and direct use get the newest); web (panel, grouping, search, adding
+  on the newest version, triggers from the panel, keeping and updating a step, the list flag). A
+  browser walk (console import and publish, connect, add a step from the panel, publish 1.1.0, the
+  list flag and the update) passes with no console errors. All gates pass.
+
+Needs human approval: none beyond WP-41's; runs now read older published versions by the step's
+pin (the same signed packages).
+
+## Earlier session (2026-12-26, later): connectors published in the console (WP-41)
+
+The owner (2026-12-26): staff create, configure and test connectors before they reach the
+marketplace; developers publish connectors like modules and staff approve; everyday users only
+connect; self-hosted installs need the same on their side; workspace custom connectors are not a
+priority. Decisions in ADR 0039; guide in [docs/connectors.md](docs/connectors.md).
+
+- The connector registry (`ew.registry_connectors`, `ew.registry_connector_versions`,
+  `ew.connector_oauth_apps`): signed `ewconn/1` packages on the same Ed25519 helpers as modules
+  (now generic). Staff drafts and developer uploads; a version is published or approved only after
+  a passing console test of that exact digest; the registry signs it; reject and pull (with a
+  code) as for modules. A pulled version keeps working for connections on it.
+- Tests run through a new `ConnectorEngine.trial` (no storage, through the network guard) with
+  values typed for that test; only the result and the tester are kept. A refused typed token is
+  said as such.
+- OAuth apps are set in the console and sealed; the environment variable stays as a fallback.
+- Connections pin the version they were made with (`config.version`); `connections.upgrade` moves
+  them to the newest published one.
+- Workspace connectors sit behind the new `workspaceConnectors` switch, off by default; switches
+  gained defaults and per-workspace "on" overrides. `connectors.custom` tells the web app.
+- Staff capability `connectors.manage` (owner, reviewer). Console API `v1/connectors/*`; developer
+  upload `POST /v1/registry/connectors`; `ew-module connector validate|test|pack|publish`.
+- Console: Connectors list (all, waiting, drafts), a connector page (definition with live check,
+  import, connector files, test, versions, sign-in app), the switch's "on for" list and a client's
+  "Let them write their own connectors". Workspace: "By EpochWeave" or the publisher in the
+  catalog, featured first; "Update available" with Update; Settings > Connectors only where
+  allowed. The console API may test local services when `ALLOW_PRIVATE_NETWORKS=true`
+  (development only, refused in production).
+- Tests: registry and console on Postgres 8; console API 1; developer upload over HTTP 1; CLI 3;
+  console web 1; workspace web 2. A browser walk (console import, failed and passing tests,
+  publish, sign-in app; a new workspace connects with one click and signs in; 1.1.0 published and
+  offered as an update) passes with no console errors. All gates pass.
+
+Needs human approval: the registry signing connector versions; sealed OAuth app secrets and who
+reads them (the API process opens them to sign people in); the new staff capability; the switch
+default (off); trial requests the console makes to services with typed credentials.
+
+## Earlier session (2026-12-26): connectors (WP-40)
+
+The owner asked for the block that services are described with, not individual connectors:
+connectors as JSON (or "whichever way you figure it out"), details and logos, people entering
+their own details and testing them, APIs converted into connectors, actions usable in workflows
+and by the assistant, and permissions people choose. Security reviews by providers wait until
+there is money (owner, 2026-12-26). Decisions in ADR 0038; spec in
+[docs/specs/connectors.md](docs/specs/connectors.md).
+
+- A connector is one JSON definition (`connectorDefinitionSchema`, `@ew/shared/contracts`):
+  details, logo (data URL or https), accent, environments (such as Sandbox and Production), the
+  fields people enter (secrets sealed), sign-in (none, API key, bearer, basic, OAuth 2 with PKCE or
+  client credentials, token exchange as mobile-money APIs use), permissions with descriptions and
+  OAuth scopes, actions (inputs, `vars`, request, output fields, pages, error message path),
+  triggers (poll, or webhook with event filter, signature check and challenge reply) and a test.
+  Not a module: platform connectors are JSON files in `connectors/` (none yet); workspaces write or
+  import their own (`ew.connectors`).
+- Values are `{{ expression }}` templates: paths, `+`, `??` and fixed functions (base64, dates in a
+  time zone, encoding, uuid). No code runs. `connectors.check` reads every template and refuses
+  unknown names with their place, so a typo is an error before anything runs.
+- `connectors.import` turns OpenAPI 3 or Swagger 2 (JSON or YAML, pasted or from an address through
+  the network guard) into a draft: sign-in and permissions from security schemes, one action per
+  operation, inputs from parameters and the JSON body, typed outputs from the success answer. An
+  API without an https server asks for the server address when connecting.
+- Connections of kind `connector` keep the fields, environment and chosen permissions; secrets and
+  tokens are sealed (tokens in their own column, refreshed under a row lock, once more after a
+  401). OAuth sign-in returns to the web app (`/oauth/callback`), which finishes with
+  `connections.finishSignIn`; the state is one-time, ten minutes, and bound to the workspace,
+  connection and person. Platform OAuth apps come only from `CONNECTOR_OAUTH_APPS`.
+- Use: the `connectorAction` workflow step (typed outputs, idempotency key, carry on or stop on
+  errors), the `connector` trigger (polled by the worker's connector-poll job, the first poll only
+  remembers what is there; or received at `/v1/hooks/connectors/<workspace>/<token>`, repeats
+  ignored), and an `aiAgent` step that writes text with the workspace's model. The assistant reads
+  with `connections.read`, proposes `connections.act` (its card is titled by the action through a
+  new command `preview` hook, red when destructive) and can propose a whole workflow with
+  `workflows.save` (`workflows.schema` explains the shape). Running actions directly needs the new
+  `useConnections` capability (Member has it; managers of connections too).
+- Web: Settings > Connections has a searchable catalog, a connect form generated from the connector
+  (environment, fields, secrets, permissions, own OAuth app with the return address), sign-in
+  status and a removal check. Settings > Connectors lists the workspace's connectors and edits one:
+  details with logo and colour, connecting, actions with Try, triggers, and the definition as JSON
+  checked as you type; import from an address or pasted text with an operation picker. The workflow
+  editor has "Use a connection", "Write text with AI" and the connector trigger with its address.
+- Also fixed: the API and worker now pass `WEB_URL` to the platform, so links in notification
+  emails point at the real web app (they used the development address).
+- Tests: definitions, templates and requests 11; import 4; runtime on Postgres with a fake service
+  23 (token exchange, OAuth with PKCE, state, refresh and 401 retry, permissions, pages, triggers,
+  isolation); platform 8 (import, connections, cards, an AI summary posted by a workflow, poll and
+  webhook triggers, isolation); API 1 (deliveries over HTTP, form bodies); web 3. A browser walk
+  against a stand-in chat service (import from its address, edit the definition, connect with OAuth
+  and sign in, test, try an action, a workflow that posts) passes with no errors.
+
+Needs human approval: sealed secrets and tokens and their refresh; OAuth state handling; the new
+`useConnections` capability and its OpenFGA relation; outbound requests built from templates (they
+go through the same network guard); the webhook address as a bearer secret.
+
+## Earlier session (2026-12-25): the assistant (WP-39)
 
 The owner asked for "one assistant, not modes", implemented all the way. Decisions in ADR 0037;
 spec in [docs/specs/assistant.md](docs/specs/assistant.md).

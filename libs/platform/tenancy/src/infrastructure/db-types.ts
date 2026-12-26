@@ -111,6 +111,34 @@ export interface EwConnections {
   secrets: string | null;
   secrets_set: Generated<string[]>;
   tenant_id: string;
+  token_info: Generated<Json>;
+  tokens: string | null;
+  updated_at: Timestamp;
+  updated_by: Json;
+  version: Generated<number>;
+}
+
+export interface EwConnectionSignIns {
+  connection: string;
+  expires_at: Timestamp;
+  state_hash: string;
+  tenant_id: string;
+  user_id: string;
+  verifier: string;
+}
+
+export interface EwConnectorOauthApps {
+  client_id: string;
+  client_secret: string;
+  connector: string;
+  updated_at: Timestamp;
+  updated_by: string | null;
+}
+
+export interface EwConnectors {
+  definition: Json;
+  key: string;
+  tenant_id: string;
   updated_at: Timestamp;
   updated_by: Json;
   version: Generated<number>;
@@ -249,6 +277,32 @@ export interface EwRateLimits {
   key: string;
   prev_count: Generated<number>;
   window_start: Timestamp;
+}
+
+export interface EwRegistryConnectors {
+  created_at: Generated<Timestamp>;
+  featured: Generated<boolean>;
+  key: string;
+  publisher_id: string | null;
+}
+
+export interface EwRegistryConnectorVersions {
+  digest: string;
+  key: string;
+  package: Json;
+  reason: string | null;
+  reviewed_at: Timestamp | null;
+  reviewed_by: string | null;
+  status: string;
+  test_result: Json | null;
+  tested_at: Timestamp | null;
+  tested_by: string | null;
+  tested_digest: string | null;
+  updated_at: Timestamp;
+  uploaded_at: Timestamp;
+  uploaded_by_staff: string | null;
+  uploaded_by_user: string | null;
+  version: string;
 }
 
 export interface EwRegistryEndorsements {
@@ -488,6 +542,24 @@ export interface EwUsers {
   sign_in_locked_until: Timestamp | null;
 }
 
+export interface EwWorkflowConnectorTriggers {
+  connection: string;
+  definition_hash: string;
+  failures: Generated<number>;
+  last_error: string | null;
+  metadata_version: number;
+  next_poll_at: Timestamp | null;
+  primed: Generated<boolean>;
+  run_as: Json;
+  settings: Generated<Json>;
+  state: Generated<Json>;
+  tenant_id: string;
+  token: string;
+  token_hash: string;
+  trigger: string;
+  workflow: string;
+}
+
 export interface EwWorkflowDeliveries {
   delivery: string;
   received_at: Timestamp;
@@ -496,11 +568,22 @@ export interface EwWorkflowDeliveries {
   workflow: string;
 }
 
+export interface EwWorkflowDrafts {
+  props: Json;
+  saved_at: Timestamp;
+  saved_by: Json;
+  tenant_id: string;
+  workflow: string;
+}
+
 export interface EwWorkflowJournal {
   at: Timestamp;
+  error: Json | null;
+  input: Json | null;
   output: Json | null;
   path: string;
   run_id: string;
+  started_at: Timestamp | null;
   status: string;
   tenant_id: string;
   wake_at: Timestamp | null;
@@ -611,7 +694,10 @@ export interface DB {
   "ew.assistant_threads": EwAssistantThreads;
   "ew.audit_log": EwAuditLog;
   "ew.authz_changes": EwAuthzChanges;
+  "ew.connection_sign_ins": EwConnectionSignIns;
   "ew.connections": EwConnections;
+  "ew.connector_oauth_apps": EwConnectorOauthApps;
+  "ew.connectors": EwConnectors;
   "ew.event_failures": EwEventFailures;
   "ew.exchange_rates": EwExchangeRates;
   "ew.inbox": EwInbox;
@@ -627,6 +713,8 @@ export interface DB {
   "ew.personal_views": EwPersonalViews;
   "ew.platform_switches": EwPlatformSwitches;
   "ew.rate_limits": EwRateLimits;
+  "ew.registry_connector_versions": EwRegistryConnectorVersions;
+  "ew.registry_connectors": EwRegistryConnectors;
   "ew.registry_endorsements": EwRegistryEndorsements;
   "ew.registry_keys": EwRegistryKeys;
   "ew.registry_modules": EwRegistryModules;
@@ -650,7 +738,9 @@ export interface DB {
   "ew.user_mfa": EwUserMfa;
   "ew.user_preferences": EwUserPreferences;
   "ew.users": EwUsers;
+  "ew.workflow_connector_triggers": EwWorkflowConnectorTriggers;
   "ew.workflow_deliveries": EwWorkflowDeliveries;
+  "ew.workflow_drafts": EwWorkflowDrafts;
   "ew.workflow_journal": EwWorkflowJournal;
   "ew.workflow_runs": EwWorkflowRuns;
   "ew.workflow_schedules": EwWorkflowSchedules;

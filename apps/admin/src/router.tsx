@@ -2,6 +2,7 @@ import { createBrowserRouter, type RouteObject } from 'react-router';
 import { AccountPage, Accounts } from './pages/accounts';
 import { Invite, SignIn } from './pages/auth';
 import { ClientPage, Clients, MyAccess } from './pages/clients';
+import { ConnectorPage, Connectors } from './pages/connectors';
 import { Log } from './pages/log';
 import { Review, VersionPage } from './pages/modules';
 import { PublisherPage, Publishers } from './pages/publishers';
@@ -28,6 +29,8 @@ export const routes: RouteObject[] = [
           { path: '/platform', element: <Platform /> },
           { path: '/modules', element: <Review /> },
           { path: '/modules/:key/:version', element: <VersionPage /> },
+          { path: '/connectors', element: <Connectors /> },
+          { path: '/connectors/:key', element: <ConnectorPage /> },
           { path: '/publishers', element: <Publishers /> },
           { path: '/publishers/:id', element: <PublisherPage /> },
           { path: '/staff', element: <Staff /> },

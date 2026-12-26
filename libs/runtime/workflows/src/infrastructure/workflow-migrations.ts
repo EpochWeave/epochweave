@@ -127,4 +127,72 @@ DO $$ DECLARE t text; BEGIN
 END $$;
 `,
   },
+  {
+    // ADR 0038: connector triggers. Poll rows are checked by the worker; webhook rows are found by
+    // their token's hash. `state` keeps the last item ids seen and the last poll time.
+    id: '0007_workflow_connector_triggers',
+    sql: `
+CREATE TABLE ew.workflow_connector_triggers (
+  tenant_id uuid NOT NULL REFERENCES ew.tenants(id),
+  workflow text NOT NULL,
+  connection text NOT NULL,
+  trigger text NOT NULL,
+  settings jsonb NOT NULL DEFAULT '{}',
+  definition_hash text NOT NULL,
+  run_as jsonb NOT NULL,
+  token text NOT NULL,
+  token_hash text NOT NULL,
+  next_poll_at timestamptz,
+  state jsonb NOT NULL DEFAULT '{}',
+  primed boolean NOT NULL DEFAULT false,
+  failures integer NOT NULL DEFAULT 0,
+  last_error text,
+  metadata_version integer NOT NULL,
+  PRIMARY KEY (tenant_id, workflow),
+  UNIQUE (tenant_id, token_hash)
+);
+CREATE INDEX workflow_connector_triggers_due ON ew.workflow_connector_triggers (next_poll_at) WHERE next_poll_at IS NOT NULL;
+ALTER TABLE ew.workflow_connector_triggers ENABLE ROW LEVEL SECURITY;
+ALTER TABLE ew.workflow_connector_triggers FORCE ROW LEVEL SECURITY;
+CREATE POLICY tenant_isolation ON ew.workflow_connector_triggers
+  USING (tenant_id = nullif(current_setting('app.tenant_id', true), '')::uuid)
+  WITH CHECK (tenant_id = nullif(current_setting('app.tenant_id', true), '')::uuid);
+GRANT SELECT, INSERT, UPDATE, DELETE ON ew.workflow_connector_triggers TO ew_app;
+`,
+  },
+  {
+    // Drafts of workflows, saved as people edit (autosave) and kept until published or discarded.
+    // One per workflow per workspace, shared by everyone who edits it; a new workflow's draft has
+    // the id it will get when published.
+    id: '0008_workflow_drafts',
+    sql: `
+CREATE TABLE ew.workflow_drafts (
+  tenant_id uuid NOT NULL REFERENCES ew.tenants(id),
+  workflow text NOT NULL,
+  props jsonb NOT NULL,
+  saved_by jsonb NOT NULL,
+  saved_at timestamptz NOT NULL,
+  PRIMARY KEY (tenant_id, workflow)
+);
+ALTER TABLE ew.workflow_drafts ENABLE ROW LEVEL SECURITY;
+ALTER TABLE ew.workflow_drafts FORCE ROW LEVEL SECURITY;
+CREATE POLICY tenant_isolation ON ew.workflow_drafts
+  USING (tenant_id = nullif(current_setting('app.tenant_id', true), '')::uuid)
+  WITH CHECK (tenant_id = nullif(current_setting('app.tenant_id', true), '')::uuid);
+GRANT SELECT, INSERT, UPDATE, DELETE ON ew.workflow_drafts TO ew_app;
+`,
+  },
+  {
+    // The run inspector (ADR 0041): what each step was given, how it failed, and when it started.
+    id: '0009_workflow_journal_inspect',
+    sql: `
+ALTER TABLE ew.workflow_journal
+  ADD COLUMN input jsonb,
+  ADD COLUMN error jsonb,
+  ADD COLUMN started_at timestamptz;
+ALTER TABLE ew.workflow_journal DROP CONSTRAINT workflow_journal_status_check;
+ALTER TABLE ew.workflow_journal ADD CONSTRAINT workflow_journal_status_check
+  CHECK (status IN ('started', 'waiting', 'done', 'failed'));
+`,
+  },
 ];

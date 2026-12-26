@@ -21,6 +21,8 @@ export interface WorkflowsPort {
   cancel(tenantId: string, runId: string): Promise<void>;
   webhookSecret(tenantId: string, workflow: string): Promise<{ path: string; secret: string; rotatedAt: string }>;
   rotateWebhookSecret(tenantId: string, workflow: string): Promise<{ path: string; secret: string; rotatedAt: string }>;
+  /** The secret address a connector trigger's service sends to (ADR 0038). */
+  connectorHook?(tenantId: string, workflow: string): Promise<{ path: string }>;
 }
 
 /**
@@ -116,6 +118,20 @@ export function workflowCommands(deps: { workflows: WorkflowsPort }): AnyCommand
       surfaces: { ui: 'Automations > Workflow > Webhook > Rotate', ai: true },
       input: z.object({ workflow: z.string().regex(/^workflow:[a-zA-Z0-9._-]{3,160}$/) }),
       handler: (ctx, i) => deps.workflows.rotateWebhookSecret(ctx.tenantId, i.workflow),
+    }),
+    defineCommand({
+      name: 'workflows.connectorHook',
+      title: 'Connector trigger address',
+      description: 'The secret address a service sends a connector trigger’s items to; give it to the service.',
+      requires: 'manageMetadata',
+      readOnly: true,
+      ai: false,
+      surfaces: { ui: 'Automations > Workflow > Trigger', ai: true },
+      input: z.object({ workflow: z.string().regex(/^workflow:[a-zA-Z0-9._-]{3,160}$/) }),
+      handler: (ctx, i) => {
+        if (!deps.workflows.connectorHook) throw new DomainError('NOT_CONFIGURED', 'Connector triggers are not set up on this server');
+        return deps.workflows.connectorHook(ctx.tenantId, i.workflow);
+      },
     }),
     defineCommand({
       name: 'workflows.tasks',

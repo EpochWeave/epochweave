@@ -159,6 +159,10 @@ human review) -> Wasm at an extension point. Module code only maps inputs and ou
   branches, iterator, AI agent, delay, form. Runs panel with step inputs/outputs.
 - Workflows run durably on Postgres (ADR 0012) and only orchestrate. Business rules never live
   in steps; they live in models that steps and flows use.
+- Connectors (ADR 0038): an outside service is a JSON definition (`connectors/` for the platform,
+  `ew.connectors` for a workspace), never code. Its actions are workflow steps and assistant
+  commands; requests go through the network guard; platform OAuth app secrets come only from
+  `CONNECTOR_OAUTH_APPS`.
 - AI chatbot with page context and an "Ask AI" permission. Agents get roles.
   Skills are reusable instructions. MCP at /mcp (OAuth or API key). Model choice
   per workspace through the model gateway (@ew/platform/ai-gateway): the workspace

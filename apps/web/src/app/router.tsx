@@ -30,6 +30,9 @@ const reports = async (): Promise<{ Component: () => ReactElement }> => ({
 const dashboard = async (): Promise<{ Component: () => ReactElement }> => ({
   Component: (await import('../pages/dashboard')).DashboardPage,
 });
+const oauthCallback = async (): Promise<{ Component: () => ReactElement }> => ({
+  Component: (await import('../pages/oauth-callback')).OAuthCallback,
+});
 const settings = async (): Promise<{ Component: () => ReactElement }> => ({
   Component: (await import('../pages/settings/settings')).Settings,
 });
@@ -50,6 +53,8 @@ export const routes: RouteObject[] = [
     element: <RequireSession />,
     children: [
       { path: '/', element: <Home /> },
+      // Services send people back here after they sign a connection in.
+      { path: '/oauth/callback', lazy: oauthCallback },
       {
         path: '/w/:workspaceId',
         element: <WorkspaceShell />,

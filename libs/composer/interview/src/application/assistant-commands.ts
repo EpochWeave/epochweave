@@ -101,6 +101,8 @@ export interface AssistantServices {
     catalog(): readonly CatalogCommand[];
     run(ctx: CommandContext, name: string, input: unknown): Promise<unknown>;
     check(name: string, input: unknown): string | undefined;
+    /** The card's title and red mark for this input; throws a DomainError when it would not run. */
+    preview(ctx: CommandContext, name: string, input: unknown): Promise<{ title: string; destructive: boolean }>;
     act(ctx: CommandContext, name: string, input: unknown): Promise<unknown>;
   };
   readonly newId: () => string;
@@ -271,14 +273,23 @@ export function assistantCommands(services: AssistantServices): AnyCommand[] {
           messages.push({ role: 'user', content: `That input for ${command} is not valid: ${problem}. Fix it and propose again.` });
           continue;
         }
+        // What the card says depends on the input for some commands (which service action, which workflow).
+        let card: { title: string; destructive: boolean };
+        try {
+          card = await services.commands.preview(ctx, command, input);
+        } catch (e) {
+          if (!(e instanceof DomainError)) throw e;
+          messages.push({ role: 'user', content: `That ${command} would not run: ${e.message}. Fix it and propose again.` });
+          continue;
+        }
         // Nothing runs here: the change waits for the person's confirmation.
         const action: AssistantAction = {
           id: services.newId(),
           command,
-          title: tool.title,
+          title: card.title,
           input,
           text: (step.text ?? '').trim(),
-          destructive: tool.destructive,
+          destructive: card.destructive,
           records: await named(ctx, input),
           status: 'waiting',
           expiresAt: new Date(services.now().getTime() + ACTION_MINUTES * 60_000).toISOString(),

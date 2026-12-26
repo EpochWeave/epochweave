@@ -283,6 +283,36 @@ export class HookController {
     @Inject(AUTH_LIMITER) private readonly limiter: RateLimiter,
   ) {}
 
+  /**
+   * Connector triggers (ADR 0038): the address is the secret; the connector may also check a
+   * signature. A check such as a URL challenge is answered with what the connector says.
+   */
+  @Post('connectors/:workspaceId/:token')
+  async connector(
+    @Param('workspaceId') workspaceId: string,
+    @Param('token') token: string,
+    @Req() req: FastifyRequest,
+    @Res({ passthrough: true }) reply: FastifyReply,
+    @Ip() ip: string,
+  ): Promise<unknown> {
+    if (!isUuid(workspaceId) || !/^ct_[A-Za-z0-9_-]{20,64}$/.test(token)) throw new DomainError('NOT_FOUND', 'No such webhook');
+    const headers = Object.fromEntries(
+      Object.entries(req.headers).flatMap(([k, v]) => (typeof v === 'string' ? [[k, v]] : Array.isArray(v) ? [[k, v.join(', ')]] : [])),
+    );
+    try {
+      const r = await this.p.triggers.receiveConnector(workspaceId, token, headers, (req as { rawBody?: string }).rawBody ?? '');
+      if (r.respond !== undefined) {
+        void reply.status(200);
+        return r.respond;
+      }
+      void reply.status(202);
+      return { started: r.started, repeated: r.repeated };
+    } catch (e) {
+      if (e instanceof DomainError && (e.code === 'UNAUTHENTICATED' || e.code === 'NOT_FOUND')) await this.limiter.hit(`hook:${ip}`);
+      throw e;
+    }
+  }
+
   @Post(':workspaceId/:path')
   @HttpCode(202)
   async receive(

@@ -19,7 +19,23 @@ export const PLATFORM_SWITCHES = {
     perWorkspace: false,
     commands: [],
   },
-} as const satisfies Record<string, { label: string; description: string; perWorkspace: boolean; commands: readonly string[] }>;
+  workspaceConnectors: {
+    label: 'Workspace connectors',
+    description: 'Workspaces can write and import their own connectors (ADR 0039). Off unless turned on.',
+    perWorkspace: true,
+    commands: ['connectors.save', 'connectors.remove', 'connectors.import', 'connectors.check'],
+    defaultEnabled: false,
+  },
+} as const satisfies Record<
+  string,
+  { label: string; description: string; perWorkspace: boolean; commands: readonly string[]; defaultEnabled?: boolean }
+>;
+
+/** Whether a switch is on when staff never set it (most are on; some are opt-in). */
+export function switchDefault(key: SwitchKey): boolean {
+  const def = PLATFORM_SWITCHES[key];
+  return 'defaultEnabled' in def ? def.defaultEnabled : true;
+}
 export type SwitchKey = keyof typeof PLATFORM_SWITCHES;
 
 export function isSwitchKey(key: string): key is SwitchKey {
@@ -58,6 +74,8 @@ export interface SwitchState {
   readonly updatedBy: string | null;
   /** Workspaces where this switch is off although the platform has it on. */
   readonly offIn: readonly { readonly tenantId: string; readonly name: string }[];
+  /** Workspaces where this switch is on although the platform has it off by default. */
+  readonly onIn: readonly { readonly tenantId: string; readonly name: string }[];
 }
 
 /** How long a process trusts what it read; a change reaches every instance within this time. */
@@ -82,11 +100,16 @@ export class PlatformSwitches {
     return this.cache;
   }
 
-  /** On unless staff turned it off for the platform, or for this workspace. */
+  /**
+   * Off when staff turned it off for the platform. Otherwise a workspace's own setting wins, then
+   * the platform's, then the switch's default (most are on; opt-in ones are off).
+   */
   async enabled(key: SwitchKey, tenantId?: string): Promise<boolean> {
     const c = await this.load();
-    if (c.platform.get(key) === false) return false;
-    return tenantId === undefined || c.workspaces.get(`${tenantId}:${key}`) !== false;
+    const platform = c.platform.get(key);
+    if (platform === false) return false;
+    const own = tenantId === undefined ? undefined : c.workspaces.get(`${tenantId}:${key}`);
+    return own ?? platform ?? switchDefault(key);
   }
 
   async require(key: SwitchKey, tenantId?: string): Promise<void> {
@@ -111,11 +134,10 @@ export class PlatformSwitches {
       .leftJoin('ew.staff as s', 's.id', 'p.updated_by')
       .select(['p.key', 'p.enabled', 'p.updated_at', 's.name'])
       .execute();
-    const off = await this.db.ownerDb
+    const own = await this.db.ownerDb
       .selectFrom('ew.workspace_switches as w')
       .innerJoin('ew.tenants as t', 't.id', 'w.tenant_id')
-      .select(['w.key', 'w.tenant_id', 't.name'])
-      .where('w.enabled', '=', false)
+      .select(['w.key', 'w.tenant_id', 't.name', 'w.enabled'])
       .orderBy('t.name')
       .execute();
     return (Object.keys(PLATFORM_SWITCHES) as SwitchKey[]).map((key) => {
@@ -126,10 +148,11 @@ export class PlatformSwitches {
         label,
         description,
         perWorkspace,
-        enabled: r?.enabled ?? true,
+        enabled: r?.enabled ?? switchDefault(key),
         updatedAt: r ? new Date(r.updated_at).toISOString() : null,
         updatedBy: r?.name ?? null,
-        offIn: off.filter((o) => o.key === key).map((o) => ({ tenantId: o.tenant_id, name: o.name })),
+        offIn: own.filter((o) => o.key === key && !o.enabled).map((o) => ({ tenantId: o.tenant_id, name: o.name })),
+        onIn: own.filter((o) => o.key === key && o.enabled).map((o) => ({ tenantId: o.tenant_id, name: o.name })),
       };
     });
   }

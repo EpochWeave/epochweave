@@ -241,6 +241,21 @@ describe('workflows', () => {
         'decide',
       ]),
     );
+    // The run inspector (ADR 0041): the workflow as it ran, and each step's input, output and timing.
+    const inspected = (await run(owner, 'workflows.run', { runId: r?.id })) as {
+      definition: { name: string };
+      steps: { path: string; status: string; input?: unknown; output: unknown; startedAt?: string }[];
+    };
+    expect(inspected.definition.name).toBe('Approve big requests');
+    const entry = (path: string) => inspected.steps.find((x) => x.path === path);
+    expect(entry('ok')).toMatchObject({ status: 'done', input: { title: 'Approve a purchase' }, output: { decision: 'approved' } });
+    expect(entry('decide/0/todo')).toMatchObject({
+      status: 'done',
+      input: { object: 'custom.task', values: { title: 'Buy Chairs', due: '2026-12-30', request: req.id } },
+    });
+    expect(entry('decide/0/cool')?.input).toEqual({ until: expect.any(String) as string });
+    expect(entry('decide/0/each[0]/mark')).toMatchObject({ input: { object: 'custom.task', values: { title: 'Buy Chairs (ordered)' } } });
+    expect(entry('decide/0/each[0]/mark')?.startedAt).toEqual(expect.any(String));
     const tasks = (await run(owner, 'records.list', { object: 'custom.task' })) as {
       records: { values: Record<string, unknown>; createdBy: Actor }[];
     };
@@ -344,6 +359,15 @@ describe('workflows', () => {
     const r = await finish();
     expect(r.status).toBe('failed');
     expect(r.error?.message).toMatch(/more than 2 groups/);
+    // The failed step keeps what it was given and why it failed.
+    const failed = (r as unknown as { steps: { path: string; status: string; input?: unknown; error?: unknown }[] }).steps.find(
+      (x) => x.path === 'costs',
+    );
+    expect(failed).toMatchObject({
+      status: 'failed',
+      input: { object: 'custom.task', groupBy: ['request', 'request.title'], sums: ['cost'], limit: 2 },
+      error: { code: 'VALIDATION_FAILED', message: expect.stringMatching(/more than 2 groups/) as string },
+    });
     expect(await note(chairs.id)).toBeNull();
   });
 

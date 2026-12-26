@@ -1,5 +1,5 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient, type UseQueryResult } from '@tanstack/react-query';
-import { createContext, useContext, useMemo, type ReactElement, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useMemo, type ReactElement, type ReactNode } from 'react';
 import { DEFAULT_WORKSPACE_SETTINGS, type UserPreferences, type WorkspaceSettingsDoc } from '@ew/shared/contracts';
 import { WorkspaceMeta, type ResolvedMetadata } from '../domain/metadata';
 import { Appearance } from './appearance';
@@ -29,7 +29,8 @@ const WorkspaceContext = createContext<WorkspaceValue | undefined>(undefined);
 export function useRead<T>(
   name: string,
   input: unknown = {},
-  options: { enabled?: boolean; keepPrevious?: boolean; every?: number } = {},
+  /** `every`: refresh this often (ms); a function decides from the latest data, false to stop. */
+  options: { enabled?: boolean; keepPrevious?: boolean; every?: number | ((data: T | undefined) => number | false) } = {},
 ): UseQueryResult<T> {
   const { api } = useSession();
   const id = useContext(WorkspaceIdContext);
@@ -40,7 +41,14 @@ export function useRead<T>(
     // Keep showing the last answer while a changed question loads (counts that follow filters).
     ...(options.keepPrevious === true ? { placeholderData: keepPreviousData } : {}),
     // Badges (approvals, notifications) look again now and then while the page is open.
-    ...(options.every !== undefined ? { refetchInterval: options.every } : {}),
+    ...(options.every !== undefined
+      ? {
+          refetchInterval:
+            typeof options.every === 'function'
+              ? (q: { state: { data: unknown } }) => (options.every as (d: T | undefined) => number | false)(q.state.data as T | undefined)
+              : options.every,
+        }
+      : {}),
   });
 }
 
@@ -66,6 +74,16 @@ export function useWrite<I, T = unknown>(name: string, options: { gone?: (input:
       });
     },
   });
+}
+
+/**
+ * Run a command without refreshing the workspace's reads afterwards: for frequent saves that change
+ * nothing else on screen, such as a workflow draft saved as someone types.
+ */
+export function useQuietCommand(): <T = unknown>(name: string, input: unknown) => Promise<T> {
+  const { api } = useSession();
+  const id = useContext(WorkspaceIdContext);
+  return useCallback(<T,>(name: string, input: unknown) => api.command<T>(id, name, input), [api, id]);
 }
 
 /** Whether a read's input asks about one record. */

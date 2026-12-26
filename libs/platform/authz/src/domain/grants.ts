@@ -7,7 +7,14 @@ import { z } from 'zod';
  */
 
 /** Workspace-wide abilities that are not about records. */
-export const CAPABILITIES = ['manageMetadata', 'manageMembers', 'manageRoles', 'manageConnections', 'manageViews'] as const;
+export const CAPABILITIES = [
+  'manageMetadata',
+  'manageMembers',
+  'manageRoles',
+  'manageConnections',
+  'manageViews',
+  'useConnections',
+] as const;
 export type Capability = (typeof CAPABILITIES)[number];
 
 /** Record actions. Read, update and delete can be granted on every record or only on records you own. */
@@ -69,9 +76,9 @@ export const STARTER_ROLES: readonly (RoleInput & { system: boolean })[] = [
   {
     key: 'member',
     label: 'Member',
-    description: 'Reads and edits all records; deletes their own.',
+    description: 'Reads and edits all records; deletes their own; uses connections.',
     system: false,
-    grants: { capabilities: [], objects: { '*': { read: 'all', create: true, update: 'all', delete: 'own' } } },
+    grants: { capabilities: ['useConnections'], objects: { '*': { read: 'all', create: true, update: 'all', delete: 'own' } } },
   },
   {
     key: 'viewer',

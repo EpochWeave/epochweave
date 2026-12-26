@@ -1,9 +1,11 @@
-import type { WorkflowProps, WorkflowStep, WorkflowTrigger, WorkflowValue } from '@ew/shared/contracts';
-import { FormField, Input, OptionSelect, Textarea } from '@ew/ui/components';
+import type { WorkflowStep, WorkflowTrigger, WorkflowValue } from '@ew/shared/contracts';
+import { Button, FormField, Input, OptionSelect, Textarea } from '@ew/ui/components';
 import { useState, type ReactElement } from 'react';
 import { useRead, useWorkspace } from '../../app/workspace';
 import { flowStates } from '../../domain/metadata';
-import { durationText, FORM_STEPS, newTrigger, TRIGGER_LABEL, type FormStep, type Variable } from '../../domain/workflows';
+import type { Abilities } from '../../domain/connectors';
+import { durationText, FORM_STEPS, TRIGGER_LABEL, type FormStep, type Variable } from '../../domain/workflows';
+import { ConnectorActionFields, ConnectorTriggerFields } from './connector-fields';
 import { FieldValues, ValueInput } from './fields';
 
 type Step = WorkflowStep & Record<string, unknown>;
@@ -15,28 +17,35 @@ const ANY = '__any__';
 const str = (v: unknown, fallback = ''): string => (typeof v === 'string' ? v : fallback);
 
 /** How the workflow starts. */
-export function TriggerForm({ trigger, onChange }: { trigger: WorkflowTrigger; onChange: (t: WorkflowTrigger) => void }): ReactElement {
-  const { meta } = useWorkspace();
+export function TriggerForm({
+  trigger,
+  onChange,
+  onChoose,
+}: {
+  trigger: WorkflowTrigger;
+  onChange: (t: WorkflowTrigger) => void;
+  /** Opens the step panel to choose what starts the workflow (ADR 0040). */
+  onChoose?: () => void;
+}): ReactElement {
+  const { meta, can } = useWorkspace();
+  const abilities = useRead<Abilities[]>('connections.actions', {}, { enabled: can('useConnections') });
   const objects = meta.objects().map((o) => ({ value: o.props.key, label: o.props.labelPlural }));
   const events = meta
     .events()
     .map((e) => ({ value: `${e.type}@${String(e.version)}`, label: e.description ?? `${e.type} (v${String(e.version)})` }));
   return (
     <div className="flex flex-col gap-4">
-      <FormField label="Starts">
-        {(p) => (
-          <OptionSelect
-            {...p}
-            value={trigger.type}
-            options={Object.entries(TRIGGER_LABEL)
-              .filter(([k]) => k !== 'moduleEvent' || events.length > 0)
-              .map(([value, label]) => ({ value, label }))}
-            onValueChange={(v) => {
-              onChange(newTrigger(meta, v as WorkflowTrigger['type']));
-            }}
-          />
-        )}
-      </FormField>
+      <div className="flex items-center justify-between gap-3 rounded-lg border border-rule px-3 py-2">
+        <div className="min-w-0">
+          <p className="text-xs text-ink-muted">Starts</p>
+          <p className="truncate text-sm font-medium">{TRIGGER_LABEL[trigger.type]}</p>
+        </div>
+        {onChoose ? (
+          <Button variant="outline" size="sm" onClick={onChoose}>
+            Change
+          </Button>
+        ) : null}
+      </div>
       {trigger.type === 'recordEvent' ? (
         <>
           <FormField label="Object">
@@ -178,6 +187,23 @@ export function TriggerForm({ trigger, onChange }: { trigger: WorkflowTrigger; o
           </FormField>
         </>
       ) : null}
+      {trigger.type === 'connector' ? (
+        <ConnectorTriggerFields
+          trigger={trigger}
+          abilities={abilities.data ?? []}
+          onChange={onChange}
+          condition={(t) => (
+            <ConditionInput
+              value={t.condition}
+              hint="A formula over payload, such as payload.amount > 1000"
+              onChange={(condition) => {
+                const { condition: _c, ...rest } = t;
+                onChange(condition === undefined ? rest : { ...rest, condition });
+              }}
+            />
+          )}
+        />
+      ) : null}
       {trigger.type === 'moduleEvent' ? (
         <>
           <FormField label="Event">
@@ -237,7 +263,7 @@ interface Role {
 }
 interface Connection {
   readonly key: string;
-  readonly kind: 'http' | 'smtp';
+  readonly kind: 'http' | 'smtp' | 'connector';
   readonly name: string;
 }
 
@@ -267,8 +293,9 @@ function FormStepFields({
   onChange: (s: WorkflowStep) => void;
   variables: readonly Variable[];
 }): ReactElement {
-  const { meta } = useWorkspace();
+  const { meta, can } = useWorkspace();
   const roles = useRead<Role[]>('roles.list', {}, { enabled: type === 'approval' });
+  const abilities = useRead<Abilities[]>('connections.actions', {}, { enabled: type === 'connectorAction' && can('useConnections') });
   const connections = useRead<Connection[]>('connections.list', {}, { enabled: type === 'sendEmail' || type === 'httpRequest' });
   const set = (patch: Record<string, unknown>): void => {
     onChange({ ...st, ...patch });
@@ -456,6 +483,48 @@ function FormStepFields({
         </div>
       );
     }
+    case 'connectorAction':
+      return <ConnectorActionFields st={st} abilities={abilities.data ?? []} onChange={onChange} variables={variables} />;
+    case 'aiAgent':
+      return (
+        <div className="flex flex-col gap-4">
+          <ValueInput
+            label="What to write"
+            multiline
+            value={st['instructions'] as WorkflowValue}
+            variables={variables}
+            placeholder="Summarise this week's sales for the team in five lines"
+            onChange={(v) => {
+              set({ instructions: v ?? '' });
+            }}
+          />
+          <ValueInput
+            label="Data to use"
+            value={st['input'] as WorkflowValue}
+            variables={variables}
+            placeholder="Insert the results of an earlier step"
+            onChange={(v) => {
+              const { input: _i, ...rest } = st;
+              onChange(v === undefined ? rest : { ...rest, input: v });
+            }}
+          />
+          <FormField label="About how many words" hint="The workspace's AI model writes it; it counts toward the month's AI use">
+            {(p) => (
+              <Input
+                {...p}
+                inputMode="numeric"
+                className="w-28"
+                value={typeof st['maxWords'] === 'number' ? String(st['maxWords']) : ''}
+                onChange={(e) => {
+                  const n = Number(e.target.value);
+                  const { maxWords: _m, ...rest } = st;
+                  onChange(Number.isInteger(n) && n >= 10 && n <= 2000 ? { ...rest, maxWords: n } : rest);
+                }}
+              />
+            )}
+          </FormField>
+        </div>
+      );
     case 'sendEmail':
     case 'httpRequest': {
       const kind = type === 'sendEmail' ? 'smtp' : 'http';
@@ -604,18 +673,6 @@ export function JsonStep({ step, onChange }: { step: WorkflowStep; onChange: (s:
 }
 
 /** The whole workflow as JSON, for what the forms do not cover. */
-export function JsonWorkflow({ workflow, onChange }: { workflow: WorkflowProps; onChange: (w: WorkflowProps) => void }): ReactElement {
-  return (
-    <JsonEditor
-      label="Workflow as JSON"
-      rows={24}
-      value={workflow}
-      onChange={(v) => {
-        onChange(v as WorkflowProps);
-      }}
-    />
-  );
-}
 
 function JsonEditor({
   label,

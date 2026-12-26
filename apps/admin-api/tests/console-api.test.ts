@@ -28,7 +28,7 @@ interface Res {
   headers: Record<string, unknown>;
 }
 async function call(
-  method: 'GET' | 'POST',
+  method: 'GET' | 'POST' | 'PUT' | 'DELETE',
   url: string,
   opts: { body?: unknown; cookie?: string; staffHeader?: boolean; origin?: string; on?: NestFastifyApplication; ip?: string } = {},
 ): Promise<Res> {
@@ -226,5 +226,49 @@ describe('the console API', () => {
     expect((made.json['announcements'] as { state: string }[])[0]?.state).toBe('showing');
     const health = await call('GET', '/v1/platform/health', { cookie: owner });
     expect(health.json).toMatchObject({ database: { ok: true } });
+  });
+  it('connectors: check, draft, test, the publish gate, the queue and OAuth apps (ADR 0039)', async () => {
+    const def = {
+      schema: 1,
+      key: 'pay-local',
+      version: '1.0.0',
+      name: 'Pay Local',
+      summary: 'Payments by phone',
+      category: 'payments',
+      baseUrl: 'https://127.0.0.1:9',
+      auth: { type: 'none' },
+      actions: [{ key: 'balance', name: 'Balance', kind: 'read', request: { method: 'GET', path: '/balance' } }],
+      test: { request: { method: 'GET', path: '/balance' } },
+    };
+    const checked = await call('POST', '/v1/connectors/check', { cookie: owner, body: { definition: { ...def, key: 'Bad Key' } } });
+    expect((checked.json['issues'] as { path: string }[]).map((i) => i.path)).toContain('key');
+    const saved = await call('POST', '/v1/connectors/drafts', {
+      cookie: owner,
+      body: { definition: def, reason: 'M-Pesa style payments' },
+    });
+    expect(saved.json).toMatchObject({ key: 'pay-local', version: '1.0.0', status: 'draft' });
+    // The network guard keeps trials off private addresses; the failed test is recorded.
+    const tried = await call('POST', '/v1/connectors/pay-local/1.0.0/test', {
+      cookie: owner,
+      body: { settings: {}, run: { kind: 'test' } },
+    });
+    expect(tried.json).toMatchObject({ ok: false });
+    const refused = await call('POST', '/v1/connectors/pay-local/1.0.0/publish', { cookie: owner, body: { reason: 'Ship it now' } });
+    expect(refused.status).toBe(422);
+    expect(JSON.stringify(refused.json)).toMatch(/see it pass/);
+    const pulled = await call('POST', '/v1/connectors/pay-local/1.0.0/pull', { cookie: owner, body: { reason: 'Not ready yet' } });
+    expect(pulled.status).toBe(422);
+    const app = await call('PUT', '/v1/connectors/pay-local/oauth-app', {
+      cookie: owner,
+      body: { clientId: 'client-1', clientSecret: 'shh-secret', reason: 'Our app at the service' },
+    });
+    expect(app.status).toBe(204);
+    const one = await call('GET', '/v1/connectors/pay-local', { cookie: owner });
+    expect(one.json).toMatchObject({ listing: { key: 'pay-local', oauthApp: { clientId: 'client-1' } }, versions: [{ status: 'draft' }] });
+    expect(JSON.stringify(one.json)).not.toContain('shh-secret');
+    expect((await call('GET', '/v1/connectors/review?status=draft', { cookie: owner })).json['versions']).toHaveLength(1);
+    expect((await call('GET', '/v1/connectors/review?status=nope', { cookie: owner })).status).toBe(422);
+    const gone = await call('DELETE', '/v1/connectors/pay-local/1.0.0', { cookie: owner, body: { reason: 'Starting over' } });
+    expect(gone.status).toBe(204);
   });
 });

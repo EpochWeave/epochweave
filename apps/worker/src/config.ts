@@ -13,6 +13,12 @@ const schema = z.object({
   AUTHZ_FLUSH_EVERY_MS: z.coerce.number().int().min(100).max(600_000).default(5_000),
   /** Directory of the development module registry (packages in production). */
   MODULE_REGISTRY: z.string().min(1),
+  /** Platform connectors: a folder of connector JSON files (ADR 0038). */
+  CONNECTORS_DIR: z.string().min(1).default('connectors'),
+  /** The platform's OAuth apps for connectors, JSON: {"<connector>":{"clientId":"…","clientSecret":"…"}}. */
+  CONNECTOR_OAUTH_APPS: z.string().optional(),
+  /** Where the web app is served, for links in the notifications workflows send. */
+  WEB_URL: z.url().default('http://localhost:5173'),
   SECRETS_KEYS: z.string().min(1).optional(),
   /** Fetch published exchange rates daily (ADR 0026). "off": workspaces type their rates. */
   FX_FETCH: z.enum(['on', 'off']).default('on'),
@@ -25,6 +31,8 @@ const schema = z.object({
   NODE_ENV: z.string().default('development'),
   /** How often due schedules fire. */
   SCHEDULE_TICK_MS: z.coerce.number().int().min(1000).max(300_000).default(15_000),
+  /** How often connector triggers are checked for being due (each has its own interval, at least a minute). */
+  CONNECTOR_POLL_TICK_MS: z.coerce.number().int().min(1000).max(300_000).default(20_000),
   /** How often workspaces whose triggers missed a metadata change are synced again. */
   TRIGGER_HEAL_MS: z.coerce.number().int().min(10_000).max(3_600_000).default(300_000),
   /** How often due workflow runs are picked up. */

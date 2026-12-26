@@ -7,7 +7,8 @@ import { useSession } from '../app/session';
 import { Mark } from '../app/mark';
 import { ErrorNote } from '../app/ui';
 
-function AuthFrame({ title, children, footer }: { title: string; children: ReactNode; footer: ReactNode }): ReactElement {
+/** The frame of the sign-in pages: a centred card with a title and a footer link. */
+export function AuthFrame({ title, children, footer }: { title: string; children: ReactNode; footer: ReactNode }): ReactElement {
   return (
     <main className="grid min-h-dvh bg-paper lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
       {/* The brand side: the same night as the app's rail, so signing in feels like the app. */}

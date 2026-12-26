@@ -25,6 +25,7 @@ const CAPABILITY_LABEL: Record<string, string> = {
   manageRoles: 'Define roles',
   manageConnections: 'Manage connections to other services',
   manageViews: 'Save views for everyone',
+  useConnections: 'Use connections (the assistant, trying actions)',
 };
 
 const scopeText = (s: Scope | undefined): string => (s === 'all' ? 'all' : s === 'own' ? 'own' : 'none');

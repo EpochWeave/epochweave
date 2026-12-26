@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import type { Client, Me, Version } from '../src/api';
+import type { Client, ConnectorVersion, Me, Version } from '../src/api';
 import { Providers } from '../src/providers';
 import { routes } from '../src/router';
 
@@ -44,6 +44,7 @@ class FakeConsole {
       'platform.switches',
       'announcements.manage',
       'health.read',
+      'connectors.manage',
     ],
     roles: ['owner', 'reviewer', 'support', 'operations'],
     grantHours: [1, 24, 72],
@@ -116,6 +117,7 @@ class FakeConsole {
       updatedAt: null,
       updatedBy: null,
       offIn: [],
+      onIn: [],
     },
     {
       key: 'ai',
@@ -126,8 +128,28 @@ class FakeConsole {
       updatedAt: null,
       updatedBy: null,
       offIn: [],
+      onIn: [],
     },
   ];
+
+  sms: ConnectorVersion | undefined;
+  private smsListing() {
+    const v = this.sms;
+    if (v === undefined) return undefined;
+    return {
+      key: v.key,
+      name: v.definition.name,
+      summary: v.definition.summary,
+      category: 'messaging',
+      publisher: 'EpochWeave',
+      official: true,
+      featured: false,
+      published: v.status === 'approved' ? v.version : null,
+      newest: { version: v.version, status: v.status },
+      signIn: v.definition.auth.type,
+      oauthApp: null,
+    };
+  }
 
   private routes(method: string, path: string, body: Record<string, unknown>): [number, unknown] {
     const p = path.split('?')[0] ?? '';
@@ -237,6 +259,44 @@ class FakeConsole {
         ];
       case 'GET /v1/log':
         return [200, { entries: [] }];
+      case 'GET /v1/connectors':
+        return [200, { connectors: this.sms ? [this.smsListing()] : [] }];
+      case 'GET /v1/connectors/review':
+        return [200, { versions: this.sms && path.includes(this.sms.status) ? [this.sms] : [] }];
+      case 'POST /v1/connectors/check': {
+        const d = body['definition'] as { key?: string };
+        return [200, { issues: /^[a-z][a-z0-9-]+$/.test(d.key ?? '') ? [] : [{ path: 'key', message: 'Use lowercase letters' }] }];
+      }
+      case 'POST /v1/connectors/drafts': {
+        const definition = body['definition'] as ConnectorVersion['definition'];
+        this.sms = {
+          key: definition.key,
+          version: definition.version,
+          status: 'draft',
+          digest: `sha256:${'b'.repeat(64)}`,
+          publisher: 'EpochWeave',
+          uploadedAt: '2026-12-26T08:00:00Z',
+          updatedAt: '2026-12-26T08:00:00Z',
+          reviewedAt: null,
+          reason: null,
+          test: null,
+          definition,
+        };
+        return [200, this.sms];
+      }
+      case 'GET /v1/connectors/local-sms':
+        return this.sms
+          ? [200, { listing: this.smsListing(), versions: [this.sms] }]
+          : [404, { code: 'NOT_FOUND', message: 'No such connector' }];
+      case 'POST /v1/connectors/local-sms/1.0.0/test': {
+        const ok = (body['settings'] as { secrets?: Record<string, string> }).secrets?.['apiKey'] === 'live-key';
+        const detail = ok ? 'Local SMS answered 200' : 'Local SMS answered 401: Bad key';
+        if (this.sms) this.sms = { ...this.sms, test: { ok, detail, at: '2026-12-26T08:01:00Z', by: 'Amina', current: true } };
+        return [200, { ok, detail, status: ok ? 200 : 401, data: ok ? { balance: 120 } : { message: 'Bad key' } }];
+      }
+      case 'POST /v1/connectors/local-sms/1.0.0/publish':
+        if (this.sms) this.sms = { ...this.sms, status: 'approved', reviewedAt: '2026-12-26T08:02:00Z' };
+        return [204, undefined];
       default:
         return [404, { code: 'NOT_FOUND', message: `No route ${key}` }];
     }
@@ -387,5 +447,53 @@ describe('the operator console', () => {
       reason: 'Bot sign-ups this morning',
       code: '654321',
     });
+  });
+
+  it('staff write a connector, test it against the service and publish it only after a passing test', async () => {
+    open('/connectors/new');
+    const editor = await screen.findByLabelText('Connector definition');
+    await screen.findByText(/^Checks:/);
+    const def = {
+      schema: 1,
+      key: 'local-sms',
+      version: '1.0.0',
+      name: 'Local SMS',
+      summary: 'Texts to phones',
+      baseUrl: 'https://sms.example.com',
+      fields: [{ key: 'apiKey', label: 'API key', type: 'secret', required: true }],
+      auth: { type: 'apiKey', in: 'header', name: 'X-Api-Key', value: '{{fields.apiKey}}' },
+      actions: [{ key: 'balance', name: 'Balance', kind: 'read', request: { method: 'GET', path: '/balance' } }],
+      test: { request: { method: 'GET', path: '/balance' } },
+    };
+    fireEvent.change(editor, { target: { value: JSON.stringify({ ...def, key: 'Bad Key' }) } });
+    expect(await screen.findByText('Use lowercase letters')).toBeTruthy();
+    fireEvent.change(editor, { target: { value: JSON.stringify(def) } });
+    await screen.findByText(/^Checks:/);
+    fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
+    let dialog = await screen.findByRole('dialog');
+    fireEvent.change(within(dialog).getByLabelText(/Reason/), { target: { value: 'SMS for Kenyan shops' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Save draft' }));
+    expect(await screen.findByText('Draft')).toBeTruthy();
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Publish' }).disabled).toBe(true);
+
+    fireEvent.mouseDown(screen.getByRole('tab', { name: 'Test' }));
+    fireEvent.change(await screen.findByLabelText(/API key/), { target: { value: 'live-key' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Run' }));
+    expect(await screen.findByText('Local SMS answered 200')).toBeTruthy();
+    expect(api.calls.find((c) => c.path.endsWith('/test'))?.body).toEqual({
+      settings: { fields: {}, secrets: { apiKey: 'live-key' } },
+      run: { kind: 'test' },
+    });
+    await waitFor(() => {
+      expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Publish' }).disabled).toBe(false);
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Publish' }));
+    dialog = await screen.findByRole('dialog');
+    fireEvent.change(within(dialog).getByLabelText(/Reason/), { target: { value: 'Tested against the sandbox' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Publish' }));
+    await waitFor(() => {
+      expect(api.calls.find((c) => c.path.endsWith('/publish'))?.body).toEqual({ reason: 'Tested against the sandbox' });
+    });
+    expect(await screen.findByText('Published and signed')).toBeTruthy();
   });
 });

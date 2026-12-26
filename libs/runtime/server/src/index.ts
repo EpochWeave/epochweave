@@ -2,6 +2,7 @@
  * Public API of @ew/runtime/server: the platform wired once for the API and the worker.
  */
 export { createPlatform } from './platform';
+export { connectorOauthApps } from './composition/connector-apps';
 export { ALL_MIGRATIONS } from './composition/migrations';
 export type { Platform, PlatformParams, PlatformServices, WorkspaceView } from './platform';
 export { smtpMailer, logMailer, passwordResetMail } from './mailer';
@@ -16,3 +17,4 @@ export type { Announcement, AnnouncementRecord, AnnouncementInput } from './oper
 export type { PlatformHealth } from './operations/health';
 export type { DeletionStatus } from './operations/lifecycle';
 export type { AccountSummary, AccountDetail } from './console/accounts';
+export type { ConnectorListing, ConnectorTest, ConnectorVersionInfo, ConnectorVersionStatus } from './registry/connector-registry';

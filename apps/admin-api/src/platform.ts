@@ -20,6 +20,7 @@ export function adminPlatform(config: AdminConfig, mailer?: Mailer): Promise<Pla
     ...(config.REGISTRY_SIGNING_KEY !== undefined && config.REGISTRY_SIGNING_KEY.trim() !== ''
       ? { registrySigningKey: config.REGISTRY_SIGNING_KEY.replace(/\\n/g, '\n') }
       : {}),
+    ...(config.ALLOW_PRIVATE_NETWORKS === 'true' ? { allowPrivateNetworks: true } : {}),
     // The console never fetches exchange rates; the worker does.
     rateProvider: null,
   });

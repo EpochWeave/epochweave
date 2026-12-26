@@ -4,7 +4,7 @@ import pino from 'pino';
 import { SecretBox } from '@ew/platform/secrets';
 import { FrankfurterProvider } from '@ew/platform/data';
 import { REDACTED_LOG_PATHS } from '@ew/runtime/http';
-import { createPlatform } from '@ew/runtime/server';
+import { connectorOauthApps, createPlatform } from '@ew/runtime/server';
 import { loadConfig } from './config';
 import { createWorker } from './nest/create-worker';
 
@@ -21,6 +21,9 @@ const platform = await createPlatform({
     ...(config.OPENFGA_TOKEN ? { apiToken: config.OPENFGA_TOKEN } : {}),
   },
   registryDir: fileURLToPath(new URL(config.MODULE_REGISTRY, `file://${process.cwd()}/`)),
+  connectorsDir: fileURLToPath(new URL(config.CONNECTORS_DIR, `file://${process.cwd()}/`)),
+  oauthApps: connectorOauthApps(config.CONNECTOR_OAUTH_APPS),
+  webUrl: config.WEB_URL,
   ...(config.REGISTRY_PUBLIC_KEY !== undefined && config.REGISTRY_PUBLIC_KEY.trim() !== ''
     ? { registryPublicKey: config.REGISTRY_PUBLIC_KEY.replace(/\\n/g, '\n') }
     : {}),
