@@ -29,10 +29,10 @@ want one built for them.
    - WP-49: calculated fields in the Builder, through the change pipeline.
    - WP-50: the client-facing screens work on a phone.
    - WP-51: a first demo built and timed (equipment hire as a normal module, a test case only).
-   After WP-51, work stops and reports to Vincent. Phase 2 (private modules, reusable blocks,
-   M-Pesa matching, one messaging provider, client accounts in the console, a composer that builds
-   more) starts only when he says so, normally after a client has paid a deposit, in the order he
-   chooses from what clients ask for.
+     After WP-51, work stops and reports to Vincent. Phase 2 (private modules, reusable blocks,
+     M-Pesa matching, one messaging provider, client accounts in the console, a composer that builds
+     more) starts only when he says so, normally after a client has paid a deposit, in the order he
+     chooses from what clients ask for.
 4. **Frozen, not deleted.** The following stays in place and working, but is not extended:
    self-serve onboarding (sign-up keeps its `signups` switch); developer publishing, public
    marketplace pages and the SDK (the module system stays as Vincent's private library); the
