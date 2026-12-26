@@ -182,4 +182,17 @@ CREATE POLICY tenant_isolation ON ew.workflow_drafts
 GRANT SELECT, INSERT, UPDATE, DELETE ON ew.workflow_drafts TO ew_app;
 `,
   },
+  {
+    // The run inspector (ADR 0041): what each step was given, how it failed, and when it started.
+    id: '0009_workflow_journal_inspect',
+    sql: `
+ALTER TABLE ew.workflow_journal
+  ADD COLUMN input jsonb,
+  ADD COLUMN error jsonb,
+  ADD COLUMN started_at timestamptz;
+ALTER TABLE ew.workflow_journal DROP CONSTRAINT workflow_journal_status_check;
+ALTER TABLE ew.workflow_journal ADD CONSTRAINT workflow_journal_status_check
+  CHECK (status IN ('started', 'waiting', 'done', 'failed'));
+`,
+  },
 ];

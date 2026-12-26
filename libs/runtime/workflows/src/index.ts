@@ -6,6 +6,7 @@
 export { WorkflowEngine, MAX_DEPTH } from './infrastructure/workflow-engine';
 export type {
   WorkflowEngineDeps,
+  RunStep,
   WorkflowRun,
   WorkflowTask,
   RunStatus,

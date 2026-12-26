@@ -578,9 +578,12 @@ export interface EwWorkflowDrafts {
 
 export interface EwWorkflowJournal {
   at: Timestamp;
+  error: Json | null;
+  input: Json | null;
   output: Json | null;
   path: string;
   run_id: string;
+  started_at: Timestamp | null;
   status: string;
   tenant_id: string;
   wake_at: Timestamp | null;

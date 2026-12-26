@@ -123,6 +123,26 @@ export interface WorkflowRun {
   readonly error?: { readonly step?: string; readonly code: string; readonly message: string };
 }
 
+/** One journal entry of a run, as the run inspector shows it (ADR 0041). */
+export interface RunStep {
+  /** The step's id; inside a branch `branch/1/step`, inside a loop `loop[2]/step`. */
+  readonly path: string;
+  readonly status: 'started' | 'waiting' | 'done' | 'failed';
+  readonly output: unknown;
+  /** What the step was given, its formulas worked out (runs before ADR 0041 have none). */
+  readonly input?: unknown;
+  readonly error?: { readonly code: string; readonly message: string; readonly details?: unknown };
+  readonly startedAt?: string;
+  readonly at: string;
+}
+
+/** Inputs larger than this are kept as a note, so one step cannot fill the journal. */
+const MAX_INPUT_BYTES = 64 * 1024;
+function capped(input: unknown): unknown {
+  const text = JSON.stringify(input ?? null);
+  return text.length > MAX_INPUT_BYTES ? { truncated: true, size: text.length, start: text.slice(0, 2000) } : input;
+}
+
 export interface WorkflowTask {
   readonly id: string;
   readonly runId: string;
@@ -171,7 +191,7 @@ interface RunRow {
 }
 
 interface JournalEntry {
-  status: 'started' | 'waiting' | 'done';
+  status: 'started' | 'waiting' | 'done' | 'failed';
   output: unknown;
   wake_at: Date | null;
 }
@@ -496,13 +516,18 @@ export class WorkflowEngine {
       await this.finish(run, 'completed');
     } catch (e) {
       if (e instanceof Wait) await this.pause(run, e.until);
-      else if (isDomainError(e))
+      else if (isDomainError(e)) {
+        await exec.failed({
+          code: e.code,
+          message: e.message,
+          ...(Object.keys(e.details).length > 0 ? { details: e.details } : {}),
+        });
         await this.finish(run, 'failed', {
           ...(exec.current !== undefined ? { step: exec.current } : {}),
           code: e.code,
           message: e.message,
         });
-      else await this.retry(run, e);
+      } else await this.retry(run, e, exec);
     }
   }
 
@@ -538,11 +563,13 @@ export class WorkflowEngine {
     );
   }
 
-  private async retry(run: RunRow, e: unknown): Promise<void> {
+  private async retry(run: RunRow, e: unknown, exec?: Execution): Promise<void> {
     const attempts = run.attempts + 1;
     const message = e instanceof Error ? e.message : String(e);
     if (attempts >= MAX_ATTEMPTS) {
-      await this.finish(run, 'failed', { code: 'INTERNAL', message: `Gave up after ${attempts} attempts: ${message}` });
+      const error = { code: 'INTERNAL', message: `Gave up after ${attempts} attempts: ${message}` };
+      await exec?.failed(error);
+      await this.finish(run, 'failed', { ...(exec?.current !== undefined ? { step: exec.current } : {}), ...error });
       return;
     }
     const wake = new Date(this.clock.now().getTime() + Math.min(2 ** attempts * 1000, 600_000));
@@ -781,16 +808,13 @@ export class WorkflowEngine {
   }
 
   /** A run with its journal: which steps ran, what they gave, what it waits for. */
-  async run(
-    tenantId: string,
-    runId: string,
-  ): Promise<WorkflowRun & { steps: { path: string; status: string; output: unknown; at: string }[]; tasks: WorkflowTask[] }> {
+  async run(tenantId: string, runId: string): Promise<WorkflowRun & { steps: RunStep[]; tasks: WorkflowTask[] }> {
     return this.deps.db.tx(tenantId, async (q) => {
       const r = await q.selectFrom('ew.workflow_runs').selectAll().where('id', '=', runId).executeTakeFirst();
       if (!r) throw new DomainError('NOT_FOUND', `No run ${runId}`);
       const steps = await q
         .selectFrom('ew.workflow_journal')
-        .select(['path', 'status', 'output', 'at'])
+        .select(['path', 'status', 'output', 'input', 'error', 'started_at', 'at'])
         .where('run_id', '=', runId)
         .orderBy('at')
         .orderBy('path')
@@ -798,7 +822,21 @@ export class WorkflowEngine {
       const tasks = (await q.selectFrom('ew.workflow_tasks').selectAll().where('run_id', '=', runId).orderBy('created_at').execute()).map(
         (t) => toTask(asTask(t)),
       );
-      return { ...toRun(asRun(r)), steps: steps.map((s) => ({ ...s, at: new Date(s.at).toISOString() })), tasks };
+      return {
+        ...toRun(asRun(r)),
+        // The trigger and steps as they were when it ran (ADR 0041).
+        definition: r.definition as unknown as WorkflowProps,
+        steps: steps.map((s) => ({
+          path: s.path,
+          status: s.status as JournalEntry['status'],
+          output: s.output,
+          ...(s.input !== null ? { input: s.input } : {}),
+          ...(s.error !== null ? { error: s.error as RunStep['error'] } : {}),
+          ...(s.started_at !== null ? { startedAt: new Date(s.started_at).toISOString() } : {}),
+          at: new Date(s.at).toISOString(),
+        })),
+        tasks,
+      };
     });
   }
 
@@ -823,14 +861,33 @@ export class WorkflowEngine {
 
   // ---------------------------------------------------------------- journal (used by Execution)
 
-  /** @internal */
-  async record(run: RunRow, path: string, status: JournalEntry['status'], output: unknown, wakeAt?: Date): Promise<void> {
-    const entry = { status, output: jsonb(output ?? null), wake_at: wakeAt ?? null, at: this.clock.now() };
+  /**
+   * @internal Write a journal entry. The input and when the step started are kept from the first
+   * write unless given again (ADR 0041).
+   */
+  async record(
+    run: RunRow,
+    path: string,
+    status: JournalEntry['status'],
+    output: unknown,
+    wakeAt?: Date,
+    seen: { input?: unknown; error?: unknown } = {},
+  ): Promise<void> {
+    const at = this.clock.now();
+    const input = seen.input === undefined ? null : jsonb(capped(seen.input));
+    const error = seen.error === undefined ? null : jsonb(seen.error);
+    const entry = { status, output: jsonb(output ?? null), wake_at: wakeAt ?? null, at };
     await this.deps.db.tx(run.tenant_id, (q) =>
       q
         .insertInto('ew.workflow_journal')
-        .values({ run_id: run.id, tenant_id: run.tenant_id, path, ...entry })
-        .onConflict((oc) => oc.columns(['run_id', 'path']).doUpdateSet(entry))
+        .values({ run_id: run.id, tenant_id: run.tenant_id, path, ...entry, input, error, started_at: at })
+        .onConflict((oc) =>
+          oc.columns(['run_id', 'path']).doUpdateSet({
+            ...entry,
+            input: sql`coalesce(excluded.input, ew.workflow_journal.input)`,
+            error: sql`excluded.error`,
+          }),
+        )
         .execute(),
     );
   }
@@ -1028,6 +1085,8 @@ function formValues(fields: NonNullable<TaskRow['fields']>, given: Record<string
 /** One replay of one run. */
 class Execution {
   current: string | undefined;
+  /** What each step was given this time, recorded with how it ended (ADR 0041). */
+  readonly inputs = new Map<string, unknown>();
 
   constructor(
     private readonly w: WorkflowEngine,
@@ -1048,8 +1107,22 @@ class Execution {
   }
 
   private async done(path: string, output: unknown): Promise<void> {
-    await this.w.record(this.run, path, 'done', output);
+    const input = this.inputs.get(path);
+    await this.w.record(this.run, path, 'done', output, undefined, input !== undefined ? { input } : {});
     this.journal.set(path, { status: 'done', output, wake_at: null });
+  }
+
+  /** Note what a step is given, before it acts; the value is what its formulas worked out to. */
+  private given<T>(path: string, input: T): T {
+    this.inputs.set(path, input);
+    return input;
+  }
+
+  /** The step that was running when the run failed: its input and the error (ADR 0041). */
+  async failed(error: { code: string; message: string; details?: unknown }): Promise<void> {
+    if (this.current === undefined) return;
+    const input = this.inputs.get(this.current);
+    await this.w.record(this.run, this.current, 'failed', null, undefined, { ...(input !== undefined ? { input } : {}), error });
   }
 
   private resolve(v: WorkflowValue | undefined, scope: Scope): Promise<unknown> {
@@ -1076,6 +1149,7 @@ class Execution {
     switch (step.type) {
       case 'recordCreate': {
         const values = (await this.resolve(st['values'] as WorkflowValue, scope)) as Record<string, unknown>;
+        this.given(path, { object, values });
         const id = stableUuid(this.run.id, path);
         let rec: unknown;
         try {
@@ -1100,15 +1174,15 @@ class Execution {
           await this.done(path, out);
           return scope.with(step.id, this.recordType(object ?? ''), out);
         }
-        await this.w.record(this.run, path, 'started', { version: current.version });
+        const values = step.type === 'recordUpdate' ? await this.resolve(st['values'] as WorkflowValue, scope) : undefined;
+        const input = this.given(
+          path,
+          step.type === 'recordUpdate' ? { object, record: id, values } : { object, record: id, event: st['event'] },
+        );
+        await this.w.record(this.run, path, 'started', { version: current.version }, undefined, { input });
         const rec =
           step.type === 'recordUpdate'
-            ? await this.exec('records.update', {
-                object,
-                id,
-                version: current.version,
-                values: await this.resolve(st['values'] as WorkflowValue, scope),
-              })
+            ? await this.exec('records.update', { object, id, version: current.version, values })
             : await this.exec('records.transition', { object, id, version: current.version, event: st['event'] });
         const out = asVariable(rec);
         await this.done(path, out);
@@ -1122,7 +1196,8 @@ class Execution {
             value: await this.resolve(f.value, scope),
           })),
         );
-        const page = (await this.exec('records.list', { object, filter, limit: (st['limit'] as number | undefined) ?? MAX_ITEMS })) as {
+        const listInput = this.given(path, { object, filter, limit: (st['limit'] as number | undefined) ?? MAX_ITEMS });
+        const page = (await this.exec('records.list', listInput)) as {
           records: unknown[];
         };
         const out = page.records.map(asVariable);
@@ -1140,6 +1215,7 @@ class Execution {
           (shape.filter ?? []).map(async (f) => ({ field: f.field, op: f.op, value: await this.resolve(f.value, scope) })),
         );
         const limit = shape.limit ?? MAX_ITEMS;
+        this.given(path, { object, groupBy: shape.groupBy.map((g) => g.field), sums: [...shape.sums], filter, limit });
         // One more than the limit is asked for, so a list that does not fit fails instead of being cut.
         const page = (await this.exec('records.groups', {
           object,
@@ -1157,7 +1233,9 @@ class Execution {
         return scope.with(step.id, typed.type, out);
       }
       case 'command': {
-        const out = await this.exec(st['command'] as string, await this.resolve(st['input'] as WorkflowValue, scope));
+        const commandInput = await this.resolve(st['input'] as WorkflowValue, scope);
+        this.given(path, { command: st['command'], input: commandInput });
+        const out = await this.exec(st['command'] as string, commandInput);
         await this.done(path, out ?? null);
         return scope;
       }
@@ -1176,6 +1254,7 @@ class Execution {
           }
           await this.w.record(this.run, `${path}#choice`, 'done', choice);
         }
+        this.given(path, { conditions: (st['branches'] as { when: string; label?: string }[]).map((b) => b.label ?? b.when) });
         const steps =
           choice >= 0 ? (st['branches'] as { steps: WorkflowStep[] }[])[choice]?.steps : (st['otherwise'] as WorkflowStep[] | undefined);
         await this.steps(steps ?? [], `${path}/${choice}/`, scope);
@@ -1193,6 +1272,7 @@ class Execution {
           items = v;
           await this.w.record(this.run, `${path}#items`, 'done', items);
         }
+        this.given(path, { items });
         const overType = this.w.typeOf((st['over'] as { $formula: string }).$formula, scope);
         const itemType = overType !== undefined && typeof overType === 'object' && 'list' in overType ? overType.list : undefined;
         for (const [i, item] of items.entries())
@@ -1201,7 +1281,7 @@ class Execution {
         return scope;
       }
       case 'fail': {
-        const message = await this.resolve(st['message'] as WorkflowValue, scope);
+        const message = this.given(path, await this.resolve(st['message'] as WorkflowValue, scope));
         throw new DomainError('VALIDATION_FAILED', typeof message === 'string' && message.trim() !== '' ? message : 'The workflow stopped');
       }
       case 'delay': {
@@ -1214,7 +1294,7 @@ class Execution {
             if (typeof d !== 'string') throw new DomainError('VALIDATION_FAILED', `${path}: "until" gave no date`);
             wake = new Date(`${d}T00:00:00Z`);
           }
-          await this.w.record(this.run, path, 'waiting', null, wake);
+          await this.w.record(this.run, path, 'waiting', null, wake, { input: this.given(path, { until: wake.toISOString() }) });
         }
         if (wake > now) throw new Wait(wake);
         await this.done(path, { waitedUntil: wake.toISOString() });
@@ -1228,7 +1308,7 @@ class Execution {
             ((st['assignees'] as { users?: { $formula: string }[] }).users ?? []).map((u) => this.w.evaluate(u.$formula, scope)),
           );
           const due = st['timeout'] !== undefined ? addDuration(this.w.now(), st['timeout'] as string) : null;
-          await this.w.createTask(this.run, path, {
+          const task = {
             kind: step.type,
             title: st['title'] as string,
             description: st['description'] !== undefined ? await this.resolve(st['description'] as WorkflowValue, scope) : undefined,
@@ -1236,8 +1316,16 @@ class Execution {
             users: users.filter((u): u is string => typeof u === 'string' && /^[0-9a-f-]{36}$/.test(u)),
             fields: (st['fields'] as TaskRow['fields'] | undefined) ?? null,
             due_at: due,
+          };
+          await this.w.createTask(this.run, path, task);
+          const input = this.given(path, {
+            title: task.title,
+            ...(task.description !== undefined ? { description: task.description } : {}),
+            roles: task.roles,
+            users: task.users,
+            ...(due ? { due: due.toISOString() } : {}),
           });
-          await this.w.record(this.run, path, 'waiting', null, due ?? undefined);
+          await this.w.record(this.run, path, 'waiting', null, due ?? undefined, { input });
           throw new Wait(due ?? undefined);
         }
         let out: Record<string, unknown>;
@@ -1259,7 +1347,7 @@ class Execution {
       }
       case 'code':
       case 'extension': {
-        const input = await this.resolve(st['input'] as WorkflowValue | undefined, scope);
+        const input = this.given(path, await this.resolve(st['input'] as WorkflowValue | undefined, scope));
         let raw: unknown;
         if (step.type === 'code') {
           const runner = this.w.internals.code;
@@ -1290,12 +1378,16 @@ class Execution {
         };
         const query = await strings(st['query'], 'query');
         const headers = await strings(st['headers'], 'headers');
-        const res = await http(this.run.tenant_id, st['connection'] as string, {
+        const request = {
           method: st['method'] as 'GET',
           path: text(await this.resolve(st['path'] as WorkflowValue, scope), 'path'),
           ...(query ? { query } : {}),
           ...(headers ? { headers } : {}),
           ...(st['body'] !== undefined ? { body: await this.resolve(st['body'] as WorkflowValue, scope) } : {}),
+        };
+        this.given(path, { connection: st['connection'], ...request });
+        const res = await http(this.run.tenant_id, st['connection'] as string, {
+          ...request,
           // A retried step sends the same key, so APIs that honour it do not act twice.
           idempotencyKey: stableUuid(this.run.id, path),
         });
@@ -1325,6 +1417,7 @@ class Execution {
           ...(typeof st['connector'] === 'string' ? { connector: st['connector'] } : {}),
           ...(typeof st['version'] === 'string' ? { version: st['version'] } : {}),
         };
+        this.given(path, { connection, action: st['action'], ...(pin.version !== undefined ? { version: pin.version } : {}), input });
         const res = await run(this.run.tenant_id, connection, st['action'] as string, input, stableUuid(this.run.id, path), pin);
         if (!res.ok && st['failOnError'] !== false)
           throw new DomainError(
@@ -1355,6 +1448,7 @@ class Execution {
         if (!write) throw new DomainError('NOT_CONFIGURED', 'AI steps are not set up on this server');
         const instructions = await this.resolve(st['instructions'] as WorkflowValue, scope);
         const input = st['input'] !== undefined ? await this.resolve(st['input'] as WorkflowValue, scope) : null;
+        this.given(path, { instructions, input });
         const text = await write(this.run.tenant_id, this.ctx().actor, {
           instructions: typeof instructions === 'string' ? instructions : JSON.stringify(instructions),
           input,
@@ -1379,14 +1473,15 @@ class Execution {
           return typeof r === 'string' ? r : r === null ? '' : JSON.stringify(r);
         };
         const cc = st['cc'] !== undefined ? await list(st['cc']) : [];
-        const sent = await email(this.run.tenant_id, st['connection'] as string, {
+        const message = {
           to: await list(st['to']),
           ...(cc.length > 0 ? { cc } : {}),
           subject: await textOf(st['subject']),
           text: await textOf(st['text']),
           ...(st['html'] !== undefined ? { html: await textOf(st['html']) } : {}),
-          messageId: stableUuid(this.run.id, path),
-        });
+        };
+        this.given(path, { connection: st['connection'], ...message });
+        const sent = await email(this.run.tenant_id, st['connection'] as string, { ...message, messageId: stableUuid(this.run.id, path) });
         const out = { messageId: sent.messageId };
         await this.done(path, out);
         return scope.with(step.id, this.outputType(st), out);
@@ -1401,6 +1496,7 @@ class Execution {
           throw new DomainError('FORBIDDEN', `${path}: this workflow may not publish ${ref}`);
         const given = (await this.resolve(st['payload'] as WorkflowValue, scope)) as Record<string, unknown>;
         const payload = Object.fromEntries(Object.keys(contract.payload).map((k) => [k, given[k] ?? null]));
+        this.given(path, { event: ref, payload });
         const id = stableUuid(this.run.id, path);
         const actor = this.ctx().actor;
         // Same transaction rules as record events: the outbox row is the event; replays write it once.
