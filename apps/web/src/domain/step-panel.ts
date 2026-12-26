@@ -55,7 +55,8 @@ type Trigger = ConnectorDefinition['triggers'][number];
 
 /** A connector's groups; definitions published before groups existed have none. */
 export function groupsOf(def: ConnectorDefinition): ConnectorDefinition['groups'] {
-  return (def.groups as ConnectorDefinition['groups'] | undefined) ?? [];
+  const groups: unknown = def.groups;
+  return Array.isArray(groups) ? def.groups : [];
 }
 
 export interface Grouped<T> {
