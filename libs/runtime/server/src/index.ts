@@ -2,6 +2,7 @@
  * Public API of @ew/runtime/server: the platform wired once for the API and the worker.
  */
 export { createPlatform } from './platform';
+export { connectorOauthApps } from './composition/connector-apps';
 export { ALL_MIGRATIONS } from './composition/migrations';
 export type { Platform, PlatformParams, PlatformServices, WorkspaceView } from './platform';
 export { smtpMailer, logMailer, passwordResetMail } from './mailer';

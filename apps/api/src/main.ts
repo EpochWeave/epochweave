@@ -4,7 +4,7 @@ import { REDACTED_LOG_PATHS } from '@ew/runtime/http';
 import { loadConfig, oidcProviders } from './config';
 import { createApp } from './http/create-app';
 import { SecretBox } from '@ew/platform/secrets';
-import { createPlatform, logMailer, smtpMailer } from '@ew/runtime/server';
+import { connectorOauthApps, createPlatform, logMailer, smtpMailer } from '@ew/runtime/server';
 import { FrankfurterProvider } from '@ew/platform/data';
 import { assistantCommands, composerCommands } from '@ew/composer/interview';
 
@@ -21,6 +21,10 @@ const platform = await createPlatform({
     ...(config.OPENFGA_TOKEN ? { apiToken: config.OPENFGA_TOKEN } : {}),
   },
   registryDir: fileURLToPath(new URL(config.MODULE_REGISTRY, `file://${process.cwd()}/`)),
+  connectorsDir: fileURLToPath(new URL(config.CONNECTORS_DIR, `file://${process.cwd()}/`)),
+  oauthApps: connectorOauthApps(config.CONNECTOR_OAUTH_APPS),
+  // Links in notifications and the address services send people back to after signing in.
+  webUrl: config.WEB_URL,
   oidc: { providers: oidcProviders(config.OIDC_PROVIDERS), redirectBase: `${config.WEB_URL.replace(/\/$/, '')}/sign-in/sso` },
   mailer: config.SMTP_URL
     ? smtpMailer(config.SMTP_URL, config.MAIL_FROM)

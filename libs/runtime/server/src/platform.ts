@@ -24,6 +24,8 @@ import {
   recordCommands,
   roleCommands,
   workflowCommands,
+  connectorCommands,
+  workflowBuilderCommands,
   workspaceCommands,
   settingsCommands,
   ratesCommands,
@@ -63,7 +65,15 @@ import { EventBus, EventRegistry, PLATFORM_EVENTS, moduleEventContract } from '@
 import { resolveLayers } from '@ew/platform/layering';
 import { TenantDatabase, WorkspaceSettingsStore } from '@ew/platform/tenancy';
 import type { SecretBox } from '@ew/platform/secrets';
-import { Connections } from '@ew/platform/connections';
+import {
+  Connections,
+  ConnectorRuntime,
+  ConnectorStore,
+  checkConnectorDefinition,
+  importApiDescription,
+  loadConnectorDir,
+  type OAuthApp,
+} from '@ew/platform/connections';
 import { settingReader, RecordRules, ScenarioRunner, dayIn, sameValue, sequenceFormat, type LinkedRecords } from '@ew/runtime/flows';
 import { AiGateway, AiStore, type DirectModel } from '@ew/platform/ai-gateway';
 import { WorkflowEngine, WorkflowTriggers } from '@ew/runtime/workflows';
@@ -108,6 +118,8 @@ export interface Platform {
   readonly workflows: WorkflowEngine;
   /** Schedules and webhooks of workflows. */
   readonly triggers: WorkflowTriggers;
+  /** Connectors (ADR 0038): connections to described services, their actions and triggers. */
+  readonly connectors: ConnectorRuntime;
   readonly settings: WorkspaceSettingsStore;
   /** Exchange rates: lookups, workspace rates, and the shared rates the worker fetches. */
   readonly rates: ExchangeRates;
@@ -179,6 +191,10 @@ export interface PlatformParams {
   readonly mailer?: Mailer;
   /** Development and tests only: let connections reach private addresses and plain http. */
   readonly allowPrivateNetworks?: boolean;
+  /** Platform connectors: a folder of connector JSON files (ADR 0038). Default: none. */
+  readonly connectorsDir?: string;
+  /** The platform's own OAuth apps by connector key, from the environment (CONNECTOR_OAUTH_APPS). */
+  readonly oauthApps?: Readonly<Record<string, OAuthApp>>;
   /** Tests and evals: answer every model call with this instead of the workspace's provider. */
   readonly aiModel?: DirectModel;
   /** Where published exchange rates come from; null turns fetching off. Default: Frankfurter. */
@@ -218,6 +234,11 @@ export interface PlatformServices {
     }[];
     run(ctx: CommandContext, name: string, input: unknown): Promise<unknown>;
     check(name: string, input: unknown): string | undefined;
+    /**
+     * How a proposed change reads on its confirmation card: the command's title and mark, or what
+     * its preview says for this input. Throws a DomainError when the input would not run.
+     */
+    preview(ctx: CommandContext, name: string, input: unknown): Promise<{ title: string; destructive: boolean }>;
     act(ctx: CommandContext, name: string, input: unknown): Promise<unknown>;
   };
   readonly newId: () => string;
@@ -263,6 +284,19 @@ export async function createPlatform(params: PlatformParams): Promise<Platform> 
   const lastRefresh = new Map<string, number>();
   const connections = new Connections(db, params.secrets, {
     clock,
+    ...(params.allowPrivateNetworks ? { allowPrivateNetworks: true } : {}),
+  });
+  const oauthApps = params.oauthApps ?? {};
+  const connectorStore = new ConnectorStore(
+    db,
+    params.connectorsDir ? loadConnectorDir(params.connectorsDir) : [],
+    (key) => oauthApps[key] !== undefined,
+    clock,
+  );
+  const connectors = new ConnectorRuntime(db, connections, connectorStore, {
+    clock,
+    oauthApps,
+    redirectUri: `${(params.webUrl ?? 'http://localhost:5173').replace(/\/$/, '')}/oauth/callback`,
     ...(params.allowPrivateNetworks ? { allowPrivateNetworks: true } : {}),
   });
   const followers: { triggers?: WorkflowTriggers } = {};
@@ -823,6 +857,12 @@ export async function createPlatform(params: PlatformParams): Promise<Platform> 
               .map((x) => `${x.path.join('.') || '(input)'}: ${x.message}`)
               .join('; ');
       },
+      preview: async (ctx, name, input) => {
+        const c = late.registry?.get(name);
+        if (!c) throw new DomainError('NOT_FOUND', `There is no command ${name}`);
+        const own = c.preview ? await c.preview(ctx, c.input.parse(input) as never) : {};
+        return { title: own.title ?? c.title, destructive: own.destructive === true || c.destructive === true };
+      },
       // A change the person confirmed: only commands marked for the assistant, run as that person.
       act: async (ctx, name, input) => {
         const c = late.registry?.get(name);
@@ -982,12 +1022,45 @@ export async function createPlatform(params: PlatformParams): Promise<Platform> 
     ...connectionCommands({
       connections: {
         list: (tenantId) => connections.list(tenantId),
-        define: (tenantId, input, actor, version) =>
-          connections.define(tenantId, input as Parameters<Connections['define']>[1], actor, version),
+        define: async (tenantId, input, actor, version) => {
+          const existing = (await connections.list(tenantId)).find(
+            (c) => typeof input === 'object' && input !== null && c.key === (input as { key?: unknown }).key,
+          );
+          const checked = await connectors.checkConnection(tenantId, input, existing);
+          return connections.define(tenantId, checked as Parameters<Connections['define']>[1], actor, version);
+        },
         remove: (tenantId, key) => connections.remove(tenantId, key),
-        test: (tenantId, key) => connections.test(tenantId, key),
+        test: async (tenantId, key) =>
+          (await connections.list(tenantId)).find((c) => c.key === key)?.kind === 'connector'
+            ? connectors.test(tenantId, key)
+            : connections.test(tenantId, key),
+        connectors: {
+          startSignIn: (tenantId, key, actor) => connectors.startSignIn(tenantId, key, actor),
+          finishSignIn: (tenantId, state, code, actor) => connectors.finishSignIn(tenantId, state, code, actor),
+          signOut: (tenantId, key) => connectors.signOut(tenantId, key),
+          abilities: (tenantId, connection) => connectors.abilities(tenantId, connection),
+          run: (tenantId, key, action, input, opts) => connectors.run(tenantId, key, action, input, opts),
+          describe: (tenantId, key, action, input) => connectors.describe(tenantId, key, action, input),
+        },
       },
     }),
+    ...connectorCommands({
+      connectors: {
+        list: (tenantId) => connectorStore.list(tenantId),
+        get: (tenantId, source, key) => connectorStore.get(tenantId, source, key),
+        check: (definition) => checkConnectorDefinition(definition),
+        import: async (_tenantId, source, select) => {
+          const r = await importApiDescription(source, {
+            ...(params.allowPrivateNetworks ? { allowPrivateNetworks: true } : {}),
+            ...(select ? { select } : {}),
+          });
+          return { ...r, issues: checkConnectorDefinition(r.definition).issues };
+        },
+        save: (tenantId, definition, actor, version) => connectorStore.save(tenantId, definition, actor, version),
+        remove: (tenantId, key) => connectorStore.remove(tenantId, key),
+      },
+    }),
+    ...workflowBuilderCommands({ pipeline }),
     ...aiCommands({
       ai: {
         settings: (tenantId) => aiStore.settings(tenantId),
@@ -1044,6 +1117,7 @@ export async function createPlatform(params: PlatformParams): Promise<Platform> 
     events,
     workflows,
     triggers,
+    connectors,
     settings,
     rates,
     refreshRates: async () => (rateProvider ? refreshRates(rates, rateProvider) : { stored: 0, failed: [] }),

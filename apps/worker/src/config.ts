@@ -13,6 +13,12 @@ const schema = z.object({
   AUTHZ_FLUSH_EVERY_MS: z.coerce.number().int().min(100).max(600_000).default(5_000),
   /** Directory of the development module registry (packages in production). */
   MODULE_REGISTRY: z.string().min(1),
+  /** Platform connectors: a folder of connector JSON files (ADR 0038). */
+  CONNECTORS_DIR: z.string().min(1).default('connectors'),
+  /** The platform's OAuth apps for connectors, JSON: {"<connector>":{"clientId":"…","clientSecret":"…"}}. */
+  CONNECTOR_OAUTH_APPS: z.string().optional(),
+  /** Where the web app is served, for links in the notifications workflows send. */
+  WEB_URL: z.url().default('http://localhost:5173'),
   SECRETS_KEYS: z.string().min(1).optional(),
   /** Fetch published exchange rates daily (ADR 0026). "off": workspaces type their rates. */
   FX_FETCH: z.enum(['on', 'off']).default('on'),

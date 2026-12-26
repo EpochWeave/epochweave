@@ -30,6 +30,8 @@ export const CAPABILITY_RELATION: Readonly<Record<Capability, string>> = {
   manageConnections: 'connection_manager',
   /** Save and change views everyone in the workspace sees. */
   manageViews: 'view_manager',
+  /** Run actions of the workspace's connections directly (the assistant, Try); managers have it too. */
+  useConnections: 'connection_user',
 };
 
 /** The object-level relation for each action and scope. */

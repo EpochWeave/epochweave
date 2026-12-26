@@ -22,6 +22,10 @@ const schema = z.object({
   NODE_ENV: z.string().default('development'),
   /** Directory of the development module registry (packages in production). */
   MODULE_REGISTRY: z.string().min(1),
+  /** Platform connectors: a folder of connector JSON files (ADR 0038). */
+  CONNECTORS_DIR: z.string().min(1).default('connectors'),
+  /** The platform's OAuth apps for connectors, JSON: {"<connector>":{"clientId":"…","clientSecret":"…"}}. */
+  CONNECTOR_OAUTH_APPS: z.string().optional(),
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
   /** Where the web app is served; links in account emails and sign-on returns point here. */
   WEB_URL: z.url().default('http://localhost:5173'),
