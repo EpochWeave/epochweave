@@ -85,8 +85,14 @@ export function RunStepPanel({
           <p className="text-xs font-medium text-ink-muted">Trigger</p>
           <p className="text-sm font-medium">{run.definition ? triggerText(meta, run.definition.trigger) : 'Trigger'}</p>
         </div>
-        <p className="text-xs text-ink-muted">What the run started with; later steps use it by these names.</p>
-        <JsonView value={triggerData(run)} label="trigger" onCopy={copy} />
+        {Object.keys(triggerData(run)).length > 0 ? (
+          <>
+            <p className="text-xs text-ink-muted">What the run started with; later steps use it by these names.</p>
+            <JsonView value={triggerData(run)} label="trigger" onCopy={copy} />
+          </>
+        ) : (
+          <p className="text-sm text-ink-muted">Started by hand, with nothing passed in.</p>
+        )}
       </div>
     );
   const step = stepAt(run, path);

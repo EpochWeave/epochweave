@@ -3,7 +3,25 @@
 Last updated: 2026-12-26. Branch: `build/connectors` (on `main`).
 Status of every package, with notes: [work-packages.json](work-packages.json).
 
-## Latest session (2026-12-26, midday): workflow editor actions and autosave
+## Latest session (2026-12-26, early afternoon): workflow run inspector (ADR 0041)
+
+The owner asked for runs debugged the way the reference CRM does: a run shown with successful
+steps green, failed red, pending yellow, and each step's input and output.
+
+- The journal keeps each step's input (its settings with formulas worked out, recorded before it
+  acts, capped at 64 KB), its error (code, message, details) and when it started. The step that
+  ends a run in failure gets a `failed` entry, also when retries run out (that error now names the
+  step too). `workflows.run` returns the workflow as it ran.
+- The run view: choosing a run (Runs tab, Test run, the runs page, or `?run=` in the address) draws
+  the run's own copy of the workflow, read-only, each step green, red, yellow or grey, with a bar
+  saying when it ran and how it ended. A step opens on This run with Step, Input (what it was given,
+  then what it could use: the trigger and earlier outputs) and Output (what it gave, or the error).
+  Blocks list the steps inside them, each loop pass on its own. Live runs refresh every two
+  seconds and move to the failed step when one fails.
+- Tests: server (inputs, timing and the failed step's input and error) and web (the run view).
+  Checked in the browser with a run that waits and then fails.
+
+## Earlier session (2026-12-26, midday): workflow editor actions and autosave
 
 The owner asked to remove JSON editing from the workflow editor and give it proper actions: save
 with autosave, publish, deactivate and the rest, in a button with a menu.

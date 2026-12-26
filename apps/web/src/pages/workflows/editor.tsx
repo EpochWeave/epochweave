@@ -206,6 +206,12 @@ function Editor({ workflowId, saved }: { workflowId: string | undefined; saved: 
     setRunPath(shown.error?.step ?? 'trigger');
     setTab('run');
   }
+  // A run watched live that fails moves to the failed step, unless you have picked another.
+  const [failedSeen, setFailedSeen] = useState<string | undefined>(undefined);
+  if (shown?.error?.step !== undefined && failedSeen !== shown.id) {
+    setFailedSeen(shown.id);
+    if (runPath === 'trigger') setRunPath(shown.error.step);
+  }
   const statuses = useMemo(() => (shown ? stepStatuses(shown) : undefined), [shown]);
   const runWorkflow = shown?.definition;
   // The canvas shows top-level steps; a nested step lights up its block.
