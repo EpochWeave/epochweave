@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { Providers } from '../src/app/providers';
@@ -137,5 +137,97 @@ describe('the workflow editor', () => {
       expect(screen.getByLabelText<HTMLInputElement>('Workflow name').value).toBe('Copy of Welcome deals');
     });
     expect(screen.getByText('Not published')).toBeTruthy();
+  });
+
+  it('shows a run on its own copy of the workflow: green, red and grey steps, each with its input and output', async () => {
+    const definition = {
+      name: 'Welcome deals (as it ran)',
+      trigger: { type: 'manual' },
+      steps: [
+        { id: 'note', type: 'recordCreate', object: 'crm.deal', values: { name: { $formula: '"Welcome"' } } },
+        {
+          id: 'check',
+          type: 'branch',
+          branches: [
+            {
+              when: 'TRUE',
+              label: 'Big deals',
+              steps: [
+                { id: 'wait', type: 'delay', for: 'PT1M' },
+                { id: 'post', type: 'httpRequest', connection: 'chat', method: 'POST', path: '/messages', body: { text: 'Hello' } },
+              ],
+            },
+          ],
+        },
+        { id: 'later', type: 'delay', for: 'PT1H' },
+      ],
+    };
+    api.runs = [
+      {
+        id: 'run-1',
+        workflow: 'workflow:custom.welcome',
+        status: 'failed',
+        startedAt: '2026-12-26T09:00:00Z',
+        finishedAt: '2026-12-26T09:01:05Z',
+        trigger: { type: 'manual' },
+        error: { step: 'check/0/post', code: 'UPSTREAM_FAILED', message: 'chat answered 500' },
+        definition,
+        steps: [
+          {
+            path: 'note',
+            status: 'done',
+            input: { object: 'crm.deal', values: { name: 'Welcome' } },
+            output: { id: 'd1', name: 'Welcome' },
+            startedAt: '2026-12-26T09:00:00.000Z',
+            at: '2026-12-26T09:00:00.120Z',
+          },
+          { path: 'check#choice', status: 'done', output: 0, at: '2026-12-26T09:00:01Z' },
+          {
+            path: 'check/0/wait',
+            status: 'done',
+            input: { until: '2026-12-26T09:01:00Z' },
+            output: { waitedUntil: 'x' },
+            at: '2026-12-26T09:01:00Z',
+          },
+          {
+            path: 'check/0/post',
+            status: 'failed',
+            input: { connection: 'chat', method: 'POST', path: '/messages', body: { text: 'Hello' } },
+            output: null,
+            error: { code: 'UPSTREAM_FAILED', message: 'chat answered 500', details: { status: 500 } },
+            at: '2026-12-26T09:01:05Z',
+          },
+        ],
+      },
+    ];
+    open(`/w/${WS}/builder/workflow/workflow:custom.welcome?run=run-1`);
+    const bar = await screen.findByRole('region', { name: 'Run' });
+    expect(within(bar).getByText('Failed')).toBeTruthy();
+    expect(within(bar).getByText(/Call a web API \(post\) failed: chat answered 500/)).toBeTruthy();
+    // The canvas is the run's own copy, each step marked.
+    expect(screen.getByRole('button', { name: /Create a record.*Succeeded/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Choose a path.*Failed/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Wait.*Skipped/ })).toBeTruthy();
+    // It opens at the step that failed: the error, then what it was given.
+    const panel = screen.getByRole('tabpanel', { name: 'This run' });
+    expect(await within(panel).findByText('chat answered 500')).toBeTruthy();
+    fireEvent.mouseDown(within(panel).getByRole('tab', { name: 'Input' }));
+    expect(await within(panel).findByText('What it was given')).toBeTruthy();
+    expect(within(panel).getAllByText('"/messages"').length).toBeGreaterThan(0);
+    expect(within(panel).getByText('Trigger:')).toBeTruthy();
+    expect(within(panel).getByText('note:')).toBeTruthy();
+    // Up to the block: what ran inside it.
+    fireEvent.click(within(panel).getByRole('button', { name: /Choose a path \(check\)/ }));
+    expect(await within(panel).findByText('Big deals')).toBeTruthy();
+    fireEvent.click(within(panel).getByRole('button', { name: /Wait:.*Succeeded/ }));
+    expect(await within(screen.getByRole('tabpanel', { name: 'This run' })).findByText(/Wait \(wait\)/)).toBeTruthy();
+    // The first step's output, picked on the canvas.
+    fireEvent.click(screen.getByRole('button', { name: /Create a record.*Succeeded/ }));
+    expect(await within(screen.getByRole('tabpanel', { name: 'This run' })).findByText('Took 120 ms')).toBeTruthy();
+    expect(within(screen.getByRole('tabpanel', { name: 'This run' })).getByText('"d1"')).toBeTruthy();
+    fireEvent.click(within(bar).getByRole('button', { name: 'Back to editing' }));
+    await waitFor(() => {
+      expect(screen.queryByRole('region', { name: 'Run' })).toBeNull();
+    });
   });
 });

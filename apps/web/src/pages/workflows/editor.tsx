@@ -15,15 +15,17 @@ import {
 } from '@ew/ui/components';
 import { ChevronDown } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from 'react';
-import { useLocation, useNavigate, useParams } from 'react-router';
+import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
 import { useApply } from '../../app/apply';
 import { ErrorNote, Loading, PageHeader } from '../../app/ui';
 import { useQuietCommand, useRead, useWorkspace, useWrite } from '../../app/workspace';
 import { keyFromLabel, type ChangeOp } from '../../domain/changes';
 import type { WorkflowInfo } from '../../domain/metadata';
 import { outputTypes, type Abilities, type AvailableConnector } from '../../domain/connectors';
+import { stepStatuses, type InspectedRun } from '../../domain/run-inspect';
 import { newStep, newStepId, newTrigger, newWorkflow, newWorkflowId, STEP_LABEL, variablesAt, type FormStep } from '../../domain/workflows';
-import { WorkflowCanvas, type Selection, type StepOutcome } from './canvas';
+import { WorkflowCanvas, type Selection } from './canvas';
+import { RunBar, RunStepPanel, parentOf } from './run-view';
 import { StepForm, TriggerForm } from './forms';
 import { StepPanel, type PanelPick } from './step-panel';
 
@@ -33,9 +35,6 @@ interface Run {
   readonly status: 'running' | 'waiting' | 'completed' | 'failed' | 'cancelled';
   readonly startedAt: string;
   readonly error?: { step?: string; code: string; message: string };
-}
-interface RunDetail extends Run {
-  readonly steps: readonly { path: string; status: string; output: unknown; at: string }[];
 }
 interface Version {
   readonly version: number;
@@ -100,7 +99,14 @@ function Editor({ workflowId, saved }: { workflowId: string | undefined; saved: 
   const [draft, setDraft] = useState<WorkflowProps>(() => (start ? { ...start.props, enabled: published.enabled } : published));
   const [selected, setSelected] = useState<Selection | undefined>({ kind: 'trigger' });
   const [tab, setTab] = useState('settings');
-  const [runId, setRunId] = useState<string>();
+  // The run being looked at is in the address (?run=), so it can be shared (ADR 0041).
+  const [params, setParams] = useSearchParams();
+  const here = useLocation();
+  const runId = params.get('run') ?? undefined;
+  const setRunId = (id: string | undefined): void => {
+    setParams(id !== undefined ? { run: id } : {}, { replace: true, state: here.state as unknown });
+  };
+  const [runPath, setRunPath] = useState<string>('trigger');
   // The step panel: where a picked step goes, or the trigger (ADR 0040).
   const [panel, setPanel] = useState<{ mode: 'step'; index: number } | { mode: 'trigger' } | undefined>(undefined);
   const catalog = useRead<AvailableConnector[]>('connectors.catalog');
@@ -186,17 +192,34 @@ function Editor({ workflowId, saved }: { workflowId: string | undefined; saved: 
     };
   }, [save]);
 
-  const detail = useRead<RunDetail>('workflows.run', { runId }, { enabled: runId !== undefined });
-  const outcomes = useMemo(() => {
-    const m = new Map<string, StepOutcome>();
-    for (const s of detail.data?.steps ?? []) {
-      const top = s.path.split('.')[0] ?? s.path;
-      m.set(top, s.status === 'done' ? 'done' : 'waiting');
-    }
-    const failed = detail.data?.error?.step?.split('.')[0];
-    if (failed !== undefined) m.set(failed, 'failed');
-    return m;
-  }, [detail.data]);
+  // Running and waiting runs refresh on their own; finished ones stop asking.
+  const detail = useRead<InspectedRun>(
+    'workflows.run',
+    { runId },
+    { enabled: runId !== undefined, every: (r) => (r === undefined || r.status === 'running' || r.status === 'waiting' ? 2000 : false) },
+  );
+  const shown = runId !== undefined && detail.data?.id === runId ? detail.data : undefined;
+  // Opening a run starts at the step that failed, else at the trigger.
+  const [openedRun, setOpenedRun] = useState<string | undefined>(undefined);
+  if (shown && openedRun !== shown.id) {
+    setOpenedRun(shown.id);
+    setRunPath(shown.error?.step ?? 'trigger');
+    setTab('run');
+  }
+  const statuses = useMemo(() => (shown ? stepStatuses(shown) : undefined), [shown]);
+  const runWorkflow = shown?.definition;
+  // The canvas shows top-level steps; a nested step lights up its block.
+  const runTop = (path: string): string => {
+    let p = path;
+    for (let up = parentOf(p); up !== undefined; up = parentOf(p)) p = up;
+    return p;
+  };
+  const runSelection: Selection | undefined =
+    shown && runWorkflow
+      ? runPath === 'trigger'
+        ? { kind: 'trigger' }
+        : { kind: 'step', index: runWorkflow.steps.findIndex((x) => x.id === runTop(runPath)) }
+      : undefined;
 
   if (workflowId !== undefined && !existing && saved === undefined)
     return <ErrorNote error={new Error(`There is no workflow ${workflowId}`)} />;
@@ -398,7 +421,7 @@ function Editor({ workflowId, saved }: { workflowId: string | undefined; saved: 
                       onSuccess: (r) => {
                         toast({ tone: 'settled', message: 'Test run started' });
                         setRunId(r.runId);
-                        setTab('runs');
+                        setTab('run');
                       },
                     },
                   );
@@ -444,12 +467,25 @@ function Editor({ workflowId, saved }: { workflowId: string | undefined; saved: 
       />
       <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_26rem] border-t border-rule">
         <div className="min-h-0 overflow-auto">
+          {shown ? (
+            <RunBar
+              run={shown}
+              onClose={() => {
+                setRunId(undefined);
+              }}
+            />
+          ) : null}
           <WorkflowCanvas
-            workflow={draft}
-            selected={selected}
-            readOnly={!editable}
-            outcomes={runId !== undefined ? outcomes : undefined}
+            workflow={runWorkflow ?? draft}
+            selected={runSelection ?? selected}
+            readOnly={!editable || runWorkflow !== undefined}
+            {...(statuses ? { statuses } : {})}
             onSelect={(s) => {
+              if (shown && runWorkflow) {
+                setRunPath(s.kind === 'trigger' ? 'trigger' : (runWorkflow.steps[s.index]?.id ?? 'trigger'));
+                setTab('run');
+                return;
+              }
               setSelected(s);
               setTab('settings');
             }}
@@ -462,6 +498,7 @@ function Editor({ workflowId, saved }: { workflowId: string | undefined; saved: 
         <aside className="min-h-0 overflow-auto border-l border-rule bg-background">
           <Tabs value={tab} onValueChange={setTab} className="px-4 pt-3">
             <TabsList variant="line" aria-label="Workflow panel">
+              {shown ? <TabsTrigger value="run">This run</TabsTrigger> : null}
               <TabsTrigger value="settings">Settings</TabsTrigger>
               <TabsTrigger value="runs" disabled={!existing}>
                 Runs
@@ -470,6 +507,11 @@ function Editor({ workflowId, saved }: { workflowId: string | undefined; saved: 
                 Versions
               </TabsTrigger>
             </TabsList>
+            {shown && statuses ? (
+              <TabsContent value="run">
+                <RunStepPanel run={shown} path={runPath} statuses={statuses} onSelect={setRunPath} />
+              </TabsContent>
+            ) : null}
             <TabsContent value="settings" className="py-4">
               {selected?.kind === 'trigger' ? (
                 <div className="flex flex-col gap-6">
@@ -516,7 +558,16 @@ function Editor({ workflowId, saved }: { workflowId: string | undefined; saved: 
               )}
             </TabsContent>
             <TabsContent value="runs" className="py-4">
-              {existing ? <RunsPanel workflow={existing.id} selected={runId} onSelect={setRunId} /> : null}
+              {existing ? (
+                <RunsPanel
+                  workflow={existing.id}
+                  selected={runId}
+                  onSelect={(id) => {
+                    setRunId(id);
+                    if (id !== undefined) setTab('run');
+                  }}
+                />
+              ) : null}
             </TabsContent>
             <TabsContent value="versions" className="py-4">
               {existing ? (

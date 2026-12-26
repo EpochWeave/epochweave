@@ -29,7 +29,8 @@ const WorkspaceContext = createContext<WorkspaceValue | undefined>(undefined);
 export function useRead<T>(
   name: string,
   input: unknown = {},
-  options: { enabled?: boolean; keepPrevious?: boolean; every?: number } = {},
+  /** `every`: refresh this often (ms); a function decides from the latest data, false to stop. */
+  options: { enabled?: boolean; keepPrevious?: boolean; every?: number | ((data: T | undefined) => number | false) } = {},
 ): UseQueryResult<T> {
   const { api } = useSession();
   const id = useContext(WorkspaceIdContext);
@@ -40,7 +41,14 @@ export function useRead<T>(
     // Keep showing the last answer while a changed question loads (counts that follow filters).
     ...(options.keepPrevious === true ? { placeholderData: keepPreviousData } : {}),
     // Badges (approvals, notifications) look again now and then while the page is open.
-    ...(options.every !== undefined ? { refetchInterval: options.every } : {}),
+    ...(options.every !== undefined
+      ? {
+          refetchInterval:
+            typeof options.every === 'function'
+              ? (q: { state: { data: unknown } }) => (options.every as (d: T | undefined) => number | false)(q.state.data as T | undefined)
+              : options.every,
+        }
+      : {}),
   });
 }
 

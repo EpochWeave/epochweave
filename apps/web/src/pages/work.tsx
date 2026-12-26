@@ -1,5 +1,6 @@
 import { LedgerTable, StatusBadge } from '@ew/ui/components';
 import type { ReactElement } from 'react';
+import { Link } from 'react-router';
 import { ErrorNote, PageHeader } from '../app/ui';
 import { useRead, useWorkspace } from '../app/workspace';
 
@@ -20,7 +21,7 @@ const STATUS_LABEL = { running: 'Running', waiting: 'Waiting', completed: 'Compl
 
 /** Recent workflow runs and how they ended. */
 export function Runs(): ReactElement {
-  const { meta, settings } = useWorkspace();
+  const { id, meta, settings } = useWorkspace();
   const runs = useRead<Run[]>('workflows.runs', { limit: 200 });
   const nameOf = (id: string): string => {
     const c = meta.component(id);
@@ -39,7 +40,15 @@ export function Runs(): ReactElement {
           loading={runs.isLoading}
           empty="No workflow has run yet."
           columns={[
-            { key: 'workflow', label: 'Workflow', render: (r) => nameOf(r.workflow) },
+            {
+              key: 'workflow',
+              label: 'Workflow',
+              render: (r) => (
+                <Link className="underline-offset-2 hover:underline" to={`/w/${id}/builder/workflow/${r.workflow}?run=${r.id}`}>
+                  {nameOf(r.workflow)}
+                </Link>
+              ),
+            },
             {
               key: 'status',
               label: 'Status',

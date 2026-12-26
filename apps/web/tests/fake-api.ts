@@ -252,6 +252,8 @@ export class FakeApi {
   connections: Record<string, unknown>[] = [];
   /** Whether EpochWeave lets this workspace write its own connectors (connectors.custom). */
   customConnectors = true;
+  /** Workflow runs with their journal (workflows.runs, workflows.run). */
+  runs: Record<string, unknown>[] = [];
   /** Workflow drafts saved by the editor, keyed by workflow id. */
   workflowDrafts: Record<string, { props: Record<string, unknown>; savedAt: string }> = {};
   /** What the workspace's connections can do (connections.actions). */
@@ -646,6 +648,12 @@ export class FakeApi {
       case 'members.list':
       case 'metadata.history':
       case 'workflows.runs':
+        return this.runs.map(({ steps: _s, definition: _d, ...r }) => r);
+      case 'workflows.run': {
+        const found = this.runs.find((r) => r['id'] === i['runId']);
+        if (!found) return json(404, { code: 'NOT_FOUND', message: 'No run' });
+        return found;
+      }
       case 'roles.list':
         return [];
       case 'connections.list':
