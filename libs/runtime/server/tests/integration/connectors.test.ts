@@ -130,6 +130,11 @@ beforeAll(async () => {
   const s = await p.identity.signUp({ email: 'owner@connectors.test', password: PASS, displayName: 'Owner', workspaceName: 'Connectors' });
   tenant = s.tenantId;
   owner = s.session.user.id;
+  // This workspace writes its own connectors, which EpochWeave turns on per workspace (ADR 0039).
+  await p.db.ownerDb
+    .insertInto('ew.workspace_switches')
+    .values({ tenant_id: tenant, key: 'workspaceConnectors', enabled: true, updated_at: new Date(), updated_by: null })
+    .execute();
   await p.access.flush();
 });
 afterAll(async () => {
