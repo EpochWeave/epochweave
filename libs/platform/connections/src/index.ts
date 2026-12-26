@@ -8,10 +8,20 @@ export { checkConnectorDefinition, OAUTH_APP_FIELDS } from './domain/connector-c
 export type { ConnectorIssue } from './domain/connector-check';
 export { importOpenApi, ImportError } from './domain/openapi-import';
 export type { ImportedOperation, ImportResult } from './domain/openapi-import';
-export { ConnectorStore, loadConnectorDir } from './infrastructure/connector-store';
-export type { AvailableConnector, ConnectorSource } from './infrastructure/connector-store';
-export { ConnectorRuntime } from './infrastructure/connector-runtime';
-export type { ActionRun, ConnectionAbilities, ConnectorRuntimeOptions, OAuthApp, TriggerItem } from './infrastructure/connector-runtime';
+export { ConnectorStore, combinedConnectors, folderConnectors, loadConnectorDir } from './infrastructure/connector-store';
+export type { AvailableConnector, ConnectorLabel, ConnectorSource, PublishedConnector, PublishedConnectors } from './infrastructure/connector-store';
+export { ConnectorEngine, ConnectorRuntime } from './infrastructure/connector-runtime';
+export type {
+  ActionRun,
+  ConnectionAbilities,
+  ConnectorRuntimeOptions,
+  ConnectorSession,
+  OAuthApp,
+  TokenStore,
+  TrialRun,
+  TrialSettings,
+  TriggerItem,
+} from './infrastructure/connector-runtime';
 export { isForbiddenAddress } from './domain/network-policy';
 export { safeRequest, vetHost, vetAddresses } from './infrastructure/safe-http';
 export type { NetworkOptions, SafeRequest, SafeResponse } from './infrastructure/safe-http';

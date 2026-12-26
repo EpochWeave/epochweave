@@ -32,5 +32,12 @@ export {
   CombinedModuleSource,
 } from './infrastructure/packages';
 export type { PackageContents, PackageSignature, SignedPackage, SignerRole, Verification } from './infrastructure/packages';
+export {
+  CONNECTOR_PACKAGE_FORMAT,
+  MAX_CONNECTOR_PACKAGE_BYTES,
+  packConnector,
+  parseConnectorPackage,
+} from './infrastructure/connector-packages';
+export type { ConnectorPackageContents, SignedConnectorPackage } from './infrastructure/connector-packages';
 export { modulePermissions } from './domain/permissions';
 export type { ModulePermissions } from './domain/permissions';

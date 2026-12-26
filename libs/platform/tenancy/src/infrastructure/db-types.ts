@@ -127,6 +127,14 @@ export interface EwConnectionSignIns {
   verifier: string;
 }
 
+export interface EwConnectorOauthApps {
+  client_id: string;
+  client_secret: string;
+  connector: string;
+  updated_at: Timestamp;
+  updated_by: string | null;
+}
+
 export interface EwConnectors {
   definition: Json;
   key: string;
@@ -269,6 +277,32 @@ export interface EwRateLimits {
   key: string;
   prev_count: Generated<number>;
   window_start: Timestamp;
+}
+
+export interface EwRegistryConnectors {
+  created_at: Generated<Timestamp>;
+  featured: Generated<boolean>;
+  key: string;
+  publisher_id: string | null;
+}
+
+export interface EwRegistryConnectorVersions {
+  digest: string;
+  key: string;
+  package: Json;
+  reason: string | null;
+  reviewed_at: Timestamp | null;
+  reviewed_by: string | null;
+  status: string;
+  test_result: Json | null;
+  tested_at: Timestamp | null;
+  tested_by: string | null;
+  tested_digest: string | null;
+  updated_at: Timestamp;
+  uploaded_at: Timestamp;
+  uploaded_by_staff: string | null;
+  uploaded_by_user: string | null;
+  version: string;
 }
 
 export interface EwRegistryEndorsements {
@@ -651,6 +685,7 @@ export interface DB {
   "ew.authz_changes": EwAuthzChanges;
   "ew.connection_sign_ins": EwConnectionSignIns;
   "ew.connections": EwConnections;
+  "ew.connector_oauth_apps": EwConnectorOauthApps;
   "ew.connectors": EwConnectors;
   "ew.event_failures": EwEventFailures;
   "ew.exchange_rates": EwExchangeRates;
@@ -667,6 +702,8 @@ export interface DB {
   "ew.personal_views": EwPersonalViews;
   "ew.platform_switches": EwPlatformSwitches;
   "ew.rate_limits": EwRateLimits;
+  "ew.registry_connector_versions": EwRegistryConnectorVersions;
+  "ew.registry_connectors": EwRegistryConnectors;
   "ew.registry_endorsements": EwRegistryEndorsements;
   "ew.registry_keys": EwRegistryKeys;
   "ew.registry_modules": EwRegistryModules;

@@ -62,6 +62,11 @@ export const connectorConfigSchema = z
     /** Where the definition comes from: the platform's catalog or the workspace's own connectors. */
     source: z.enum(['platform', 'workspace']),
     environment: connectorNameSchema.optional(),
+    /** The connector version this connection uses; a newer published version is an upgrade (ADR 0039). */
+    version: z
+      .string()
+      .regex(/^\d{1,4}\.\d{1,4}\.\d{1,4}$/)
+      .optional(),
     fields: z.record(connectorNameSchema, z.union([z.string().max(10_000), z.number(), z.boolean()])).default({}),
     permissions: z.array(connectorNameSchema).max(50).default([]),
     /** OAuth with the workspace's own app (client id in fields, secret in secrets) instead of the platform's. */

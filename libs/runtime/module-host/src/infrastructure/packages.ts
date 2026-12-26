@@ -29,9 +29,12 @@ export interface PackageSignature {
   readonly signature: string;
 }
 
-/** The file a publisher uploads: the contents, their digest and the signatures over it. */
-export interface SignedPackage {
-  readonly package: PackageContents;
+/**
+ * The file a publisher uploads: the contents, their digest and the signatures over it. Module
+ * packages hold a module; connector packages (ADR 0039) hold a connector definition.
+ */
+export interface SignedPackage<C extends object = PackageContents> {
+  readonly package: C;
   readonly digest: string;
   readonly signatures: readonly PackageSignature[];
 }
@@ -67,7 +70,7 @@ const signedPackageSchema = z
   .strict();
 
 /** The digest of a package's contents: SHA-256 over their canonical JSON. */
-export function digestOf(contents: PackageContents): string {
+export function digestOf(contents: object): string {
   return `sha256:${createHash('sha256').update(stableStringify(contents)).digest('hex')}`;
 }
 
@@ -109,7 +112,7 @@ export function packModule(mod: ModulePackage, readFile: (path: string) => Uint8
 }
 
 /** Add (or replace) the signature of a role, with that role's private key. */
-export function signPackage(pkg: SignedPackage, role: SignerRole, privateKeyPem: string): SignedPackage {
+export function signPackage<C extends object>(pkg: SignedPackage<C>, role: SignerRole, privateKeyPem: string): SignedPackage<C> {
   const actual = digestOf(pkg.package);
   if (actual !== pkg.digest) throw new Error('The package does not match its digest; it was changed after packing');
   const key = createPrivateKey(privateKeyPem);
@@ -149,8 +152,8 @@ export interface Verification {
  * Check a package: its digest matches its contents, and each required role has a valid signature
  * from one of the keys trusted for that role.
  */
-export function verifyPackage(
-  pkg: SignedPackage,
+export function verifyPackage<C extends object>(
+  pkg: SignedPackage<C>,
   trust: Partial<Record<SignerRole, readonly string[]>>,
   require: readonly SignerRole[],
 ): Verification {

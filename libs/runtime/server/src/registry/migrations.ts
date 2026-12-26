@@ -102,4 +102,49 @@ CREATE TABLE ew.registry_endorsements (
 GRANT SELECT ON ew.registry_endorsements TO ew_app;
 `,
   },
+  {
+    id: '0003_registry_connectors',
+    sql: `
+-- Connectors in the marketplace (ADR 0039). publisher_id is null for EpochWeave's own, written by
+-- staff in the console; otherwise the publisher that first uploaded the key.
+CREATE TABLE ew.registry_connectors (
+  key text PRIMARY KEY,
+  publisher_id uuid REFERENCES ew.registry_publishers(id),
+  featured boolean NOT NULL DEFAULT false,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+-- Every version: staff drafts (changeable until published), uploads waiting for review, and
+-- reviewed ones. A test counts only for the digest it ran on.
+CREATE TABLE ew.registry_connector_versions (
+  key text NOT NULL REFERENCES ew.registry_connectors(key),
+  version text NOT NULL,
+  digest text NOT NULL,
+  package jsonb NOT NULL,
+  status text NOT NULL CHECK (status IN ('draft', 'waiting', 'approved', 'rejected', 'pulled')),
+  uploaded_by_user uuid REFERENCES ew.users(id),
+  uploaded_by_staff uuid REFERENCES ew.staff(id),
+  uploaded_at timestamptz NOT NULL,
+  updated_at timestamptz NOT NULL,
+  tested_digest text,
+  tested_at timestamptz,
+  tested_by uuid REFERENCES ew.staff(id),
+  test_result jsonb,
+  reviewed_by uuid REFERENCES ew.staff(id),
+  reviewed_at timestamptz,
+  reason text,
+  PRIMARY KEY (key, version)
+);
+CREATE INDEX registry_connector_versions_status ON ew.registry_connector_versions (status);
+-- The platform's OAuth app per connector; the secret is sealed with the platform's secret keys.
+CREATE TABLE ew.connector_oauth_apps (
+  connector text PRIMARY KEY,
+  client_id text NOT NULL,
+  client_secret text NOT NULL,
+  updated_at timestamptz NOT NULL,
+  updated_by uuid REFERENCES ew.staff(id)
+);
+GRANT SELECT, INSERT ON ew.registry_connectors, ew.registry_connector_versions TO ew_app;
+GRANT SELECT ON ew.connector_oauth_apps TO ew_app;
+`,
+  },
 ];

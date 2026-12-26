@@ -10,7 +10,15 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { SecretBox } from '@ew/platform/secrets';
 import { createTestDatabase, PLATFORM_MIGRATIONS, type TestDatabase } from '@ew/platform/tenancy';
 import type { ConnectorDefinitionInput } from '@ew/shared/contracts';
-import { CONNECTIONS_MIGRATIONS, ConnectorRuntime, ConnectorStore, Connections, type Connection } from '../../src';
+import {
+  checkConnectorDefinition,
+  CONNECTIONS_MIGRATIONS,
+  ConnectorRuntime,
+  ConnectorStore,
+  Connections,
+  folderConnectors,
+  type Connection,
+} from '../../src';
 import { PAYMENTS } from '../unit/connector-definition.test';
 
 const T = '00000000-0000-7000-8000-0000000000d1';
@@ -176,7 +184,7 @@ beforeAll(async () => {
   await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
   base = `http://127.0.0.1:${String((server.address() as AddressInfo).port)}`;
   connections = new Connections(t.db, box, { allowPrivateNetworks: true, clock });
-  store = new ConnectorStore(t.db, [], () => false, clock);
+  store = new ConnectorStore(t.db, folderConnectors([]), () => Promise.resolve(false), clock);
   runtime = new ConnectorRuntime(t.db, connections, store, {
     allowPrivateNetworks: true,
     clock,
@@ -196,18 +204,10 @@ const define = async (input: Record<string, unknown>, existing?: Connection): Pr
 describe('workspace connectors', () => {
   it('saves with versions, refuses platform keys and problems, and lists platform connectors first', async () => {
     const platformDef = { ...TASKS, key: 'platform-one' };
-    const withPlatform = new ConnectorStore(
-      t.db,
-      [
-        (await import('../../src')).checkConnectorDefinition(platformDef).definition ??
-          (() => {
-            throw new Error('bad');
-          })(),
-      ],
-      () => true,
-      clock,
-    );
-    expect(await code(withPlatform.save(T, platformDef, person))).toMatch(/CONFLICT: platform-one is a platform connector/);
+    const checked = checkConnectorDefinition(platformDef).definition;
+    if (!checked) throw new Error('fixture does not check');
+    const withPlatform = new ConnectorStore(t.db, folderConnectors([checked]), () => Promise.resolve(true), clock);
+    expect(await code(withPlatform.save(T, platformDef, person))).toMatch(/CONFLICT: platform-one is a published connector/);
     const list = await withPlatform.list(T);
     expect(list.map((c) => [c.source, c.definition.key, c.platformApp])).toEqual([
       ['platform', 'platform-one', true],
