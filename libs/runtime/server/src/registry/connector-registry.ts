@@ -335,7 +335,7 @@ export class ConnectorRegistry {
    * Save a staff draft of an EpochWeave connector: a new version above every reviewed one, or
    * the same draft changed (which clears its test). Returns the draft.
    */
-  async saveDraft(q: Query, staffId: string, definition: unknown): Promise<ConnectorVersionInfo> {
+  async saveDraft(q: Query, staffId: string | null, definition: unknown): Promise<ConnectorVersionInfo> {
     let pkg: SignedConnectorPackage;
     try {
       pkg = packConnector(definition);
@@ -414,6 +414,54 @@ export class ConnectorRegistry {
   }
 
   /** Delete a draft that was never published. */
+  /**
+   * Add the connector library to the console as drafts (ADR 0042). A key is added once; a key the
+   * registry already has is only recorded. An untouched draft that was added follows its library
+   * file when the file changes; drafts staff edited or deleted, and published keys, are left alone.
+   * Returns the keys added or refreshed.
+   */
+  async seedLibrary(definitions: readonly unknown[]): Promise<{ added: string[]; refreshed: string[] }> {
+    const added: string[] = [];
+    const refreshed: string[] = [];
+    for (const definition of definitions) {
+      const pkg = packConnector(definition);
+      const d = pkg.package.definition;
+      await this.deps.db.ownerTx(async (q) => {
+        const now = this.deps.clock.now();
+        const seeded = await q
+          .selectFrom('ew.registry_library_seeded')
+          .select('digest')
+          .where('key', '=', d.key)
+          .forUpdate()
+          .executeTakeFirst();
+        const versions = await q
+          .selectFrom('ew.registry_connector_versions')
+          .select(['version', 'status', 'digest', 'uploaded_by_staff'])
+          .where('key', '=', d.key)
+          .execute();
+        const owner = await q.selectFrom('ew.registry_connectors').select('publisher_id').where('key', '=', d.key).executeTakeFirst();
+        if (!seeded) {
+          if (!owner) {
+            await this.saveDraft(q, null, definition);
+            added.push(d.key);
+          }
+          await q.insertInto('ew.registry_library_seeded').values({ key: d.key, digest: pkg.digest, seeded_at: now }).execute();
+          return;
+        }
+        if (seeded.digest === pkg.digest) return;
+        const only = versions.length === 1 ? versions[0] : undefined;
+        const untouched = only !== undefined && only.status === 'draft' && only.digest === seeded.digest && only.uploaded_by_staff === null;
+        if (!untouched || (owner && owner.publisher_id !== null)) return;
+        if (only.version !== d.version) await this.deleteDraft(q, d.key, only.version);
+        await this.saveDraft(q, null, definition);
+        await q.updateTable('ew.registry_library_seeded').set({ digest: pkg.digest, seeded_at: now }).where('key', '=', d.key).execute();
+        refreshed.push(d.key);
+      });
+    }
+    if (added.length > 0 || refreshed.length > 0) this.changed();
+    return { added, refreshed };
+  }
+
   async deleteDraft(q: Query, key: string, version: string): Promise<void> {
     const r = await q
       .deleteFrom('ew.registry_connector_versions')
