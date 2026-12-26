@@ -1,4 +1,11 @@
-import { importApiDescription, type ImportResult, type NetworkOptions, type TrialRun, type TrialSettings } from '@ew/platform/connections';
+import {
+  checkConnectorDefinition,
+  importApiDescription,
+  type ImportResult,
+  type NetworkOptions,
+  type TrialRun,
+  type TrialSettings,
+} from '@ew/platform/connections';
 import { checkReason, requireCapability, type StaffActor, type StaffService } from '@ew/platform/staff';
 import { parseConnectorPackage } from '@ew/runtime/module-host';
 import { DomainError } from '@ew/shared/utils';
@@ -69,6 +76,12 @@ export class ConsoleConnectors {
   async import(actor: StaffActor, source: { text: string } | { url: string }, select?: readonly string[]): Promise<ImportResult> {
     this.can(actor);
     return importApiDescription(source, { ...this.deps.network, ...(select ? { select } : {}) });
+  }
+
+  /** Every problem with a definition and where it is, without saving it. */
+  check(actor: StaffActor, definition: unknown): ReturnType<typeof checkConnectorDefinition> {
+    this.can(actor);
+    return checkConnectorDefinition(definition);
   }
 
   /** A connector file: a definition, or a signed connector package (such as one EpochWeave published). */

@@ -47,6 +47,19 @@ export class RegistryController {
     return this.p.marketplace.publish(bearer(auth), (req as { rawBody?: string }).rawBody ?? '');
   }
 
+  /** Upload a signed connector package (`ew connector publish`), with a publishing token (ADR 0039). */
+  @Post('connectors')
+  @HttpCode(201)
+  async publishConnector(
+    @Headers('authorization') auth: string | undefined,
+    @Req() req: FastifyRequest,
+    @Ip() ip: string,
+  ): Promise<unknown> {
+    await this.limiter.hit(`publish:${ip}`);
+    await this.p.switches.require('publishing');
+    return this.p.connectorRegistry.publish(bearer(auth), (req as { rawBody?: string }).rawBody ?? '');
+  }
+
   @Get('versions/mine')
   async myVersions(@Headers('authorization') auth: string | undefined): Promise<unknown> {
     return { versions: await this.p.marketplace.myVersions(await this.user(auth)) };

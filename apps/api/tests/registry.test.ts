@@ -15,7 +15,7 @@ import { base32Decode, hotp, totpStep } from '@ew/platform/identity';
 import { SecretBox } from '@ew/platform/secrets';
 import type { StaffActor } from '@ew/platform/staff';
 import { FixedClock } from '@ew/shared/utils';
-import { generateSigningKey, packModule, signPackage, type ModulePackage } from '@ew/runtime/module-host';
+import { generateSigningKey, packConnector, packModule, signPackage, type ModulePackage } from '@ew/runtime/module-host';
 import { createTestDatabase, type TestDatabase } from '@ew/platform/tenancy';
 import { createPlatform, type Platform } from '@ew/runtime/server';
 import { createApp } from '../src/http/create-app';
@@ -52,13 +52,13 @@ async function call(method: 'GET' | 'POST', url: string, body?: unknown, token?:
   return { status: res.statusCode, json: res.body === '' ? {} : (JSON.parse(res.body) as Record<string, unknown>) };
 }
 /** What `ew-module publish` sends: the package file's text, with a publishing token. */
-async function publish(file: string, token: string) {
+async function publish(file: string, token: string, url = '/v1/registry/packages') {
   const res = await app
     .getHttpAdapter()
     .getInstance()
     .inject({
       method: 'POST',
-      url: '/v1/registry/packages',
+      url,
       headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
       payload: readFileSync(file, 'utf8'),
     });
@@ -179,5 +179,25 @@ describe('the registry over HTTP', () => {
     expect(refused).toMatchObject({ status: 423, json: { code: 'WORKSPACE_SUSPENDED' } });
     await platform.console.restore(staff, dev.ws, 'Done testing');
     expect((await call('POST', `/v1/workspaces/${dev.ws}/commands/modules.available`, {}, dev.token)).status).toBe(200);
+
+    // The same publisher uploads a connector (`ew connector publish`); it waits for review (ADR 0039).
+    const conn = join(dir, 'acme-sms-1.0.0.ewconn');
+    const definition = {
+      schema: 1,
+      key: 'acme-sms',
+      version: '1.0.0',
+      name: 'Acme SMS',
+      summary: 'Texts',
+      category: 'messaging',
+      baseUrl: 'https://sms.acme.test',
+      auth: { type: 'none' },
+      actions: [{ key: 'send', name: 'Send', kind: 'write', request: { method: 'POST', path: '/send' } }],
+    };
+    writeFileSync(conn, JSON.stringify(signPackage(packConnector(definition), 'publisher', key.privateKey)));
+    expect(await publish(conn, publishing, '/v1/registry/connectors')).toEqual({
+      status: 201,
+      json: { key: 'acme-sms', version: '1.0.0', status: 'waiting' },
+    });
+    expect((await platform.consoleConnectors.queue(staff, 'waiting')).map((v) => v.key)).toEqual(['acme-sms']);
   });
 });
