@@ -93,8 +93,9 @@ operations to keep (up to 300), then edits the draft like any connector.
   uploads it with `ew-module connector publish` (their publishing token). It waits in the console's
   queue; staff test it and approve or reject it with a reason. Approved and pulled versions work
   like modules': pulled ones keep working for connections that use them.
-- **Versions**: a connection records its connector's version. A newer published version shows as
-  "Update available" and is applied with `connections.upgrade`.
+- **Versions** (ADR 0040): each workflow step and connector trigger records the connector version it
+  was made with and keeps running it; a newer version is offered per step ("Update this step").
+  Connections hold only the sign-in.
 - Every staff action takes a reason and is written to the staff log.
 - **Self-hosting**: the console ships with the platform. Operators add connector files, test and
   publish them with their own registry key, and set their own OAuth apps.
@@ -122,6 +123,11 @@ a console in `CONNECTOR_OAUTH_APPS` (JSON keyed by connector key with `clientId`
 `clientSecret`); never in code. Without one, the connect form asks for the workspace's own app.
 
 ## Using a connection
+
+- **The step panel** (ADR 0040): adding a step opens a side panel with search, built-in steps and
+  apps with their logos. An app shows its triggers first, then its actions grouped by the
+  definition's `groups` (such as Message: Send, Read, Delete; Call: Start, End). Apps not yet
+  connected are listed; their steps ask for a connection.
 
 - **Workflows**: a `connectorAction` step (connection, action, inputs as workflow values, typed
   outputs taken from the action) and a `connector` trigger (connection, trigger, settings, the
@@ -192,3 +198,7 @@ person like every other step. Sandboxes never call outside services.
     approved, it is offered to workspaces; pulled, existing connections keep working.
 12. Workspace connector commands are refused unless the `workspaceConnectors` switch is on for the
     platform or that workspace.
+13. The step panel lists an app's triggers, then its actions by group, and search finds an action
+    by its app, group or name; picking one adds the step with the newest version.
+14. After a newer version is published, a saved step keeps running its own version (also once that
+    version is pulled); "Update this step" moves it and says what changes.
