@@ -7,6 +7,10 @@ gets a working, tested system assembled from pre-built blocks. Original code, ou
 own design. Businesses trust it with their money: correctness beats speed, always.
 Target architecture: docs/architecture.md. Decisions: docs/adr/.
 
+Direction (ADR 0043, 2026-12-26): EpochWeave is first the tool the owner uses to build and hand over
+client systems. Phase 1 packages (WP-44 to WP-51) come first, in order; frozen areas are listed in
+the ADR and are kept working but not extended. After WP-51, stop and report to the owner.
+
 ## How the system runs
 
 - apps/api: NestJS (Fastify). Auth, tenant context (RLS), OpenFGA checks.

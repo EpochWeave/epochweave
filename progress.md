@@ -1,9 +1,25 @@
 # Progress
 
-Last updated: 2026-12-26. Branch: `fix/workspace-connectors-switch` (on `main`).
+Last updated: 2026-12-26. Branch: `plan/delivery-tool` (on `main`).
 Status of every package, with notes: [work-packages.json](work-packages.json).
 
-## Latest session (2026-12-26, late afternoon): workspace connectors switch, for everyone or one client
+## Latest session (2026-12-26, night): change of direction (ADR 0043)
+
+The owner's brief turns EpochWeave into his private tool for building and handing over client
+systems. Phase 1 is WP-44 to WP-51, in order, one per pull request; then stop and report.
+
+- Baseline on `main` (3c07f3d): `pnpm gates` green, 50 projects (typecheck, lint, test), run with the
+  development engine (`EW_ENGINE_DEV_CLI`) because the wasm32 target cannot be installed here; CI
+  builds the WebAssembly engine.
+- The brief's findings checked against the code, all still true: no Dockerfiles or production
+  deployment files (`infra/` holds only local services); `FIELD_TYPES` has no file or image type;
+  no sample data; report "PDF" is `window.print()`; the Builder cannot make a field calculated
+  (calculated fields exist only as calculation models in module code, ADR 0019).
+- ADR 0043 records the direction, the frozen areas and Phase 2. WP-44 to WP-51 added; WP-25 and
+  WP-36 deferred. WP-36 is an open risk on the go-live list (`docs/operations/launch-criteria.md`)
+  for the owner to decide before real client data goes in. AGENTS.md points to ADR 0043.
+
+## Earlier session (2026-12-26, late afternoon): workspace connectors switch, for everyone or one client
 
 The owner asked to check that workspaces can write connectors of their own, kept to that
 workspace and out of the marketplace, behind a console switch for everyone or one client.
