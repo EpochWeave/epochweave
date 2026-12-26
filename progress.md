@@ -1,9 +1,28 @@
 # Progress
 
-Last updated: 2026-12-26. Branch: `build/connectors` (on `main`).
+Last updated: 2026-12-26. Branch: `build/connector-library` (on `main`).
 Status of every package, with notes: [work-packages.json](work-packages.json).
 
-## Latest session (2026-12-26, early afternoon): workflow run inspector (ADR 0041)
+## Latest session (2026-12-26, afternoon): connector library in the console (ADR 0042)
+
+The owner asked for common connectors in the console, not published, with credentials set later.
+
+- 28 definitions in `connectors/library/`: Africa's Talking, Airtable, Asana, Discord, Flutterwave, GitHub, Gmail, Google Calendar, Google Drive, Google Sheets, HubSpot, Jira, M-Pesa, Mailchimp, Microsoft Teams, Notion, Outlook, Paystack, QuickBooks Online, SendGrid, Shopify, Slack, Stripe, Telegram, Trello, Twilio, WhatsApp Business, Zoom. Each has groups,
+  permissions (OAuth scopes where it signs in), a test request where the service has a cheap one,
+  and triggers where the service can be polled or sends webhooks.
+- admin-api adds them to the console as drafts when it starts (`CONNECTOR_LIBRARY_DIR`), once per
+  key (`ew.registry_library_seeded`). A draft staff delete is not added again, an edited one is left
+  alone, and an untouched one follows its file when the file changes. Nothing is published.
+- OAuth apps (Slack, Google, Microsoft, QuickBooks) are set in each connector's Sign-in app tab;
+  the others take keys or tokens a workspace enters when it connects.
+- Not yet run against the real services: written from their public API documentation, so each
+  needs a test in the console with real credentials before publishing. Raw request bodies are not
+  supported, so file uploads (Drive) are left out.
+- Tests: every library file checks (unit); seeding once, deleted and edited drafts left alone,
+  untouched ones refreshed (integration). The seeding logic was also run against Postgres here; the
+  full platform suites need the kernel build, which runs in CI.
+
+## Earlier session (2026-12-26, early afternoon): workflow run inspector (ADR 0041)
 
 The owner asked for runs debugged the way the reference CRM does: a run shown with successful
 steps green, failed red, pending yellow, and each step's input and output.
