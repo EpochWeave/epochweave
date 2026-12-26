@@ -4,7 +4,7 @@ import { useState, type ReactElement } from 'react';
 import { Link } from 'react-router';
 import { useRead, useWorkspace } from '../../app/workspace';
 import { connectorLook, outputTypes, type Abilities, type AvailableConnector } from '../../domain/connectors';
-import { newerVersion, shapeOf, stepChange, type StepChange } from '../../domain/step-panel';
+import { groupsOf, newerVersion, shapeOf, stepChange, type StepChange } from '../../domain/step-panel';
 import type { Variable } from '../../domain/workflows';
 import { ModuleTile } from '../settings/module-art';
 import { ValueInput } from './fields';
@@ -199,7 +199,7 @@ export function ConnectorActionFields({
   const action = def?.actions.find((a) => a.key === st['action']);
   const input = (st['input'] as Record<string, WorkflowValue> | undefined) ?? {};
   const latestAction = app?.definition.actions.find((a) => a.key === st['action']);
-  const groupName = (key: string | undefined) => def?.groups.find((g) => g.key === key)?.name;
+  const groupName = (key: string | undefined) => (def ? groupsOf(def) : []).find((g) => g.key === key)?.name;
   const pinned = { ...(connectorKey !== undefined ? { connector: connectorKey } : {}), ...(def ? { version: def.version } : {}) };
   return (
     <div className="flex flex-col gap-4">

@@ -89,7 +89,9 @@ export function StepPanel({
   const offered = apps.filter((a) => (mode === 'step' ? a.definition.actions.length > 0 : a.definition.triggers.length > 0));
   const app = offered.find((a) => `${a.source}:${a.definition.key}` === appKey);
   const connected = (a: AvailableConnector): number => abilities.filter((x) => x.connector.key === a.definition.key).length;
-  const hits = searchPanel(query, app ? [app] : offered, mode).filter((h) => !app || h.kind === 'action' || h.kind === 'trigger');
+  const hits = searchPanel(query, app ? [app] : offered, mode, (key) => abilities.some((x) => x.connector.key === key)).filter(
+    (h) => !app || h.kind === 'action' || h.kind === 'trigger',
+  );
   const title = mode === 'step' ? 'What happens next?' : 'What starts this workflow?';
 
   return (

@@ -19,7 +19,7 @@ import {
   verifyPackage,
   type SignedConnectorPackage,
 } from '@ew/runtime/module-host';
-import type { ConnectorDefinition } from '@ew/shared/contracts';
+import { connectorDefinitionSchema, type ConnectorDefinition } from '@ew/shared/contracts';
 import { DomainError, sha256, type Clock } from '@ew/shared/utils';
 
 export type ConnectorVersionStatus = 'draft' | 'waiting' | 'approved' | 'rejected' | 'pulled';
@@ -66,6 +66,11 @@ export interface ConnectorListing {
 }
 
 const OFFICIAL = 'EpochWeave';
+/** A stored definition with today's defaults filled in (packages signed before a field existed lack it). */
+function filled(d: ConnectorDefinition): ConnectorDefinition {
+  const r = connectorDefinitionSchema.safeParse(d);
+  return r.success ? r.data : d;
+}
 const appContext = (key: string): string => `platform/connector-app/${key}`;
 /** How long workspaces trust the list of published connectors before reading it again. */
 const CACHE_MS = 5000;
@@ -145,7 +150,7 @@ export class ConnectorRegistry {
           .where('status', 'in', ['approved', 'pulled'])
           .executeTakeFirst();
         const pkg = row?.package as unknown as SignedConnectorPackage | undefined;
-        return pkg && this.trusted(pkg) ? pkg.package.definition : undefined;
+        return pkg && this.trusted(pkg) ? filled(pkg.package.definition) : undefined;
       },
     };
   }
@@ -174,7 +179,7 @@ export class ConnectorRegistry {
       const pkg = r.package as unknown as SignedConnectorPackage;
       if (!this.trusted(pkg)) continue;
       latest.push({
-        definition: pkg.package.definition,
+        definition: filled(pkg.package.definition),
         label: r.publisher === null ? 'official' : r.verified === true ? 'verified' : 'community',
         publisher: r.publisher ?? OFFICIAL,
         featured: r.featured,
@@ -261,7 +266,7 @@ export class ConnectorRegistry {
         result && r.tested_at
           ? { ok: result.ok, detail: result.detail, at: iso(r.tested_at), by: r.tester ?? 'staff', current: r.tested_digest === r.digest }
           : null,
-      definition: pkg.package.definition,
+      definition: filled(pkg.package.definition),
     };
   }
 

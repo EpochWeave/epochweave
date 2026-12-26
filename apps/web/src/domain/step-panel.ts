@@ -53,6 +53,11 @@ export const BUILTIN_TRIGGERS: readonly { readonly type: Exclude<WorkflowTrigger
 type Action = ConnectorDefinition['actions'][number];
 type Trigger = ConnectorDefinition['triggers'][number];
 
+/** A connector's groups; definitions published before groups existed have none. */
+export function groupsOf(def: ConnectorDefinition): ConnectorDefinition['groups'] {
+  return (def.groups as ConnectorDefinition['groups'] | undefined) ?? [];
+}
+
 export interface Grouped<T> {
   readonly key: string;
   readonly name: string;
@@ -61,7 +66,7 @@ export interface Grouped<T> {
 
 /** Items in the connector's group order; ungrouped ones last, under "Other" (or alone, unnamed). */
 export function grouped<T extends { group?: string | undefined }>(def: ConnectorDefinition, items: readonly T[]): Grouped<T>[] {
-  const groups = def.groups;
+  const groups = groupsOf(def);
   const out: Grouped<T>[] = groups
     .map((g) => ({ key: g.key, name: g.name, items: items.filter((i) => i.group === g.key) }))
     .filter((g) => g.items.length > 0);
@@ -91,7 +96,13 @@ function matches(q: readonly string[], ...parts: (string | undefined)[]): boolea
 }
 
 /** Search apps, their groups and actions or triggers, and the built-in steps or triggers. */
-export function searchPanel(query: string, apps: readonly AvailableConnector[], mode: 'step' | 'trigger'): PanelHit[] {
+export function searchPanel(
+  query: string,
+  apps: readonly AvailableConnector[],
+  mode: 'step' | 'trigger',
+  /** Apps the workspace has connected come first. */
+  connected: (key: string) => boolean = () => false,
+): PanelHit[] {
   const q = words(query);
   if (q.length === 0) return [];
   const hits: PanelHit[] = [];
@@ -101,7 +112,7 @@ export function searchPanel(query: string, apps: readonly AvailableConnector[], 
   } else for (const t of BUILTIN_TRIGGERS) if (matches(q, t.label)) hits.push({ kind: 'builtinTrigger', type: t.type, label: t.label });
   for (const app of apps) {
     const d = app.definition;
-    const groupName = (key: string | undefined) => d.groups.find((g) => g.key === key)?.name;
+    const groupName = (key: string | undefined) => groupsOf(d).find((g) => g.key === key)?.name;
     for (const trigger of d.triggers) {
       const group = groupName(trigger.group);
       if (matches(q, d.name, d.category, group, trigger.name, trigger.description))
@@ -123,7 +134,8 @@ export function searchPanel(query: string, apps: readonly AvailableConnector[], 
       : h.kind === 'builtin' || h.kind === 'action'
         ? 0
         : 1;
-  return hits.sort((a, b) => rank(a) - rank(b)).slice(0, 60);
+  const mine = (h: PanelHit): number => ((h.kind === 'action' || h.kind === 'trigger') && connected(h.app.definition.key) ? 0 : 1);
+  return hits.sort((a, b) => rank(a) - rank(b) || mine(a) - mine(b)).slice(0, 60);
 }
 
 /** Order of two versions such as 1.2.0 and 1.10.0. */
