@@ -350,7 +350,6 @@ describe('the step panel', () => {
         input: { to: '+254700000001', text: 'Hello', priority: 'high' },
       });
     });
-
   });
 
   it('keeps a step on its version, marks the workflow, and updates the step saying what changes', async () => {

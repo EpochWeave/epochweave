@@ -252,6 +252,8 @@ export class FakeApi {
   connections: Record<string, unknown>[] = [];
   /** Whether EpochWeave lets this workspace write its own connectors (connectors.custom). */
   customConnectors = true;
+  /** Workflow drafts saved by the editor, keyed by workflow id. */
+  workflowDrafts: Record<string, { props: Record<string, unknown>; savedAt: string }> = {};
   /** What the workspace's connections can do (connections.actions). */
   abilities: Record<string, unknown>[] = [];
   /** Older published connector versions (connectors.get with a version), keyed key@version. */
@@ -656,6 +658,20 @@ export class FakeApi {
         return { url: 'https://service.test/authorize?state=x' };
       case 'connectors.catalog':
         return this.connectorCatalog;
+      case 'workflows.drafts':
+        return Object.entries(this.workflowDrafts).map(([workflow, d]) => ({
+          workflow,
+          name: typeof d.props['name'] === 'string' ? d.props['name'] : workflow,
+          savedAt: d.savedAt,
+        }));
+      case 'workflows.draft':
+        return this.workflowDrafts[String(i['workflow'])] ?? null;
+      case 'workflows.saveDraft':
+        this.workflowDrafts[String(i['workflow'])] = { props: i['props'] as Record<string, unknown>, savedAt: now };
+        return { savedAt: now };
+      case 'workflows.discardDraft':
+        this.workflowDrafts = Object.fromEntries(Object.entries(this.workflowDrafts).filter(([k]) => k !== i['workflow']));
+        return { discarded: true };
       case 'connectors.custom':
         return { allowed: this.customConnectors };
       case 'connectors.get': {

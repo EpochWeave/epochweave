@@ -1,4 +1,4 @@
-import type { WorkflowProps, WorkflowStep, WorkflowTrigger, WorkflowValue } from '@ew/shared/contracts';
+import type { WorkflowStep, WorkflowTrigger, WorkflowValue } from '@ew/shared/contracts';
 import { Button, FormField, Input, OptionSelect, Textarea } from '@ew/ui/components';
 import { useState, type ReactElement } from 'react';
 import { useRead, useWorkspace } from '../../app/workspace';
@@ -673,18 +673,6 @@ export function JsonStep({ step, onChange }: { step: WorkflowStep; onChange: (s:
 }
 
 /** The whole workflow as JSON, for what the forms do not cover. */
-export function JsonWorkflow({ workflow, onChange }: { workflow: WorkflowProps; onChange: (w: WorkflowProps) => void }): ReactElement {
-  return (
-    <JsonEditor
-      label="Workflow as JSON"
-      rows={24}
-      value={workflow}
-      onChange={(v) => {
-        onChange(v as WorkflowProps);
-      }}
-    />
-  );
-}
 
 function JsonEditor({
   label,
