@@ -1,0 +1,343 @@
+{
+  "schema": 1,
+  "version": "1.0.0",
+  "key": "paystack",
+  "name": "Paystack",
+  "category": "payments",
+  "accent": "#0BA4DB",
+  "summary": "Accept card, M-Pesa and bank payments, verify them and refund",
+  "description": "Amounts are in the smallest unit of the currency (cents): KES 100 is 10000.",
+  "website": "https://paystack.com",
+  "docs": "https://paystack.com/docs/api",
+  "baseUrl": "https://api.paystack.co",
+  "fields": [
+    {
+      "key": "secretKey",
+      "label": "Secret key",
+      "type": "secret",
+      "required": true,
+      "description": "sk_test_... or sk_live_... from Settings > API keys"
+    }
+  ],
+  "auth": {
+    "type": "bearer",
+    "token": "{{fields.secretKey}}"
+  },
+  "groups": [
+    {
+      "key": "transaction",
+      "name": "Transactions"
+    },
+    {
+      "key": "customer",
+      "name": "Customers"
+    },
+    {
+      "key": "refund",
+      "name": "Refunds"
+    }
+  ],
+  "actions": [
+    {
+      "key": "initializeTransaction",
+      "name": "Start a payment",
+      "kind": "write",
+      "description": "Gives a payment page address to send the customer to.",
+      "group": "transaction",
+      "input": [
+        {
+          "key": "email",
+          "label": "Customer email",
+          "required": true
+        },
+        {
+          "key": "amount",
+          "label": "Amount (in cents)",
+          "type": "integer",
+          "required": true
+        },
+        {
+          "key": "currency",
+          "label": "Currency",
+          "description": "Such as KES, NGN, GHS, ZAR"
+        },
+        {
+          "key": "reference",
+          "label": "Reference",
+          "description": "Your own; made for you if empty"
+        },
+        {
+          "key": "callbackUrl",
+          "label": "Return address"
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "path": "/transaction/initialize",
+        "body": {
+          "email": "{{input.email}}",
+          "amount": "{{input.amount}}",
+          "currency": "{{input.currency}}",
+          "reference": "{{input.reference}}",
+          "callback_url": "{{input.callbackUrl}}"
+        }
+      },
+      "output": {
+        "path": "data",
+        "fields": [
+          {
+            "key": "authorization_url",
+            "label": "Payment page"
+          },
+          {
+            "key": "reference",
+            "label": "Reference"
+          },
+          {
+            "key": "access_code",
+            "label": "Access code"
+          }
+        ]
+      },
+      "errors": {
+        "messagePath": "message"
+      }
+    },
+    {
+      "key": "verifyTransaction",
+      "name": "Check a payment",
+      "kind": "read",
+      "group": "transaction",
+      "input": [
+        {
+          "key": "reference",
+          "label": "Reference",
+          "required": true
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "path": "/transaction/verify/{{urlencode(input.reference)}}"
+      },
+      "output": {
+        "path": "data",
+        "fields": [
+          {
+            "key": "status",
+            "label": "Status",
+            "description": "success, failed or abandoned"
+          },
+          {
+            "key": "amount",
+            "label": "Amount",
+            "type": "integer"
+          },
+          {
+            "key": "currency",
+            "label": "Currency"
+          },
+          {
+            "key": "paid_at",
+            "label": "Paid at"
+          },
+          {
+            "key": "email",
+            "label": "Customer email",
+            "path": "customer.email"
+          }
+        ]
+      },
+      "errors": {
+        "messagePath": "message"
+      }
+    },
+    {
+      "key": "listTransactions",
+      "name": "List payments",
+      "kind": "read",
+      "group": "transaction",
+      "input": [
+        {
+          "key": "status",
+          "label": "Status",
+          "type": "select",
+          "options": [
+            {
+              "value": "success",
+              "label": "Successful"
+            },
+            {
+              "value": "failed",
+              "label": "Failed"
+            },
+            {
+              "value": "abandoned",
+              "label": "Abandoned"
+            }
+          ]
+        },
+        {
+          "key": "perPage",
+          "label": "How many",
+          "type": "integer",
+          "default": 20
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "path": "/transaction",
+        "query": {
+          "status": "{{input.status}}",
+          "perPage": "{{input.perPage ?? 20}}"
+        }
+      },
+      "output": {
+        "path": "data"
+      }
+    },
+    {
+      "key": "createCustomer",
+      "name": "Add a customer",
+      "kind": "write",
+      "group": "customer",
+      "input": [
+        {
+          "key": "email",
+          "label": "Email",
+          "required": true
+        },
+        {
+          "key": "firstName",
+          "label": "First name"
+        },
+        {
+          "key": "lastName",
+          "label": "Last name"
+        },
+        {
+          "key": "phone",
+          "label": "Phone"
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "path": "/customer",
+        "body": {
+          "email": "{{input.email}}",
+          "first_name": "{{input.firstName}}",
+          "last_name": "{{input.lastName}}",
+          "phone": "{{input.phone}}"
+        }
+      },
+      "output": {
+        "path": "data",
+        "fields": [
+          {
+            "key": "customer_code",
+            "label": "Customer code"
+          },
+          {
+            "key": "id",
+            "label": "Id"
+          }
+        ]
+      },
+      "errors": {
+        "messagePath": "message"
+      }
+    },
+    {
+      "key": "createRefund",
+      "name": "Refund a payment",
+      "kind": "write",
+      "destructive": true,
+      "group": "refund",
+      "input": [
+        {
+          "key": "reference",
+          "label": "Payment reference",
+          "required": true
+        },
+        {
+          "key": "amount",
+          "label": "Amount (in cents)",
+          "type": "integer",
+          "description": "Leave empty to refund all"
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "path": "/refund",
+        "body": {
+          "transaction": "{{input.reference}}",
+          "amount": "{{input.amount}}"
+        }
+      },
+      "output": {
+        "path": "data",
+        "fields": [
+          {
+            "key": "status",
+            "label": "Status"
+          }
+        ]
+      },
+      "errors": {
+        "messagePath": "message"
+      }
+    }
+  ],
+  "triggers": [
+    {
+      "key": "newPayment",
+      "name": "New successful payment",
+      "kind": "poll",
+      "group": "transaction",
+      "itemsPath": "data",
+      "output": [
+        {
+          "key": "reference",
+          "label": "Reference"
+        },
+        {
+          "key": "amount",
+          "label": "Amount",
+          "type": "integer"
+        },
+        {
+          "key": "currency",
+          "label": "Currency"
+        },
+        {
+          "key": "email",
+          "label": "Customer email",
+          "path": "customer.email"
+        },
+        {
+          "key": "paid_at",
+          "label": "Paid at"
+        }
+      ],
+      "vars": {
+        "since": "{{state.lastPolledAt ?? now()}}"
+      },
+      "request": {
+        "method": "GET",
+        "path": "/transaction",
+        "query": {
+          "status": "success",
+          "perPage": "50",
+          "from": "{{vars.since}}"
+        }
+      },
+      "idPath": "id",
+      "intervalMinutes": 5
+    }
+  ],
+  "test": {
+    "request": {
+      "method": "GET",
+      "path": "/balance"
+    }
+  }
+}

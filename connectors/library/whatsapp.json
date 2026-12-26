@@ -1,0 +1,239 @@
+{
+  "schema": 1,
+  "version": "1.0.0",
+  "key": "whatsapp",
+  "name": "WhatsApp Business",
+  "category": "messaging",
+  "accent": "#25D366",
+  "summary": "Send WhatsApp text and template messages from your business number (Cloud API)",
+  "description": "Uses a WhatsApp Business account in Meta for Developers. Outside the 24 hours after a customer writes to you, only approved templates can be sent.",
+  "website": "https://business.whatsapp.com",
+  "docs": "https://developers.facebook.com/docs/whatsapp/cloud-api",
+  "baseUrl": "https://graph.facebook.com/v21.0",
+  "fields": [
+    {
+      "key": "accessToken",
+      "label": "Access token",
+      "type": "secret",
+      "required": true,
+      "description": "A system user token with whatsapp_business_messaging"
+    },
+    {
+      "key": "phoneNumberId",
+      "label": "Phone number id",
+      "required": true,
+      "description": "From WhatsApp > API setup"
+    },
+    {
+      "key": "businessAccountId",
+      "label": "Business account id",
+      "description": "Needed to list templates"
+    }
+  ],
+  "auth": {
+    "type": "bearer",
+    "token": "{{fields.accessToken}}"
+  },
+  "groups": [
+    {
+      "key": "message",
+      "name": "Messages"
+    },
+    {
+      "key": "template",
+      "name": "Templates"
+    }
+  ],
+  "actions": [
+    {
+      "key": "sendText",
+      "name": "Send a text message",
+      "kind": "write",
+      "group": "message",
+      "input": [
+        {
+          "key": "to",
+          "label": "To",
+          "required": true,
+          "description": "Phone number with country code, digits only",
+          "placeholder": "2547XXXXXXXX"
+        },
+        {
+          "key": "text",
+          "label": "Message",
+          "type": "longText",
+          "required": true
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "path": "/{{fields.phoneNumberId}}/messages",
+        "body": {
+          "messaging_product": "whatsapp",
+          "to": "{{input.to}}",
+          "type": "text",
+          "text": {
+            "body": "{{input.text}}"
+          }
+        }
+      },
+      "output": {
+        "fields": [
+          {
+            "key": "id",
+            "label": "Message id",
+            "path": "messages[0].id"
+          }
+        ]
+      },
+      "errors": {
+        "messagePath": "error.message"
+      }
+    },
+    {
+      "key": "sendTemplate",
+      "name": "Send a template message",
+      "kind": "write",
+      "group": "template",
+      "input": [
+        {
+          "key": "to",
+          "label": "To",
+          "required": true,
+          "placeholder": "2547XXXXXXXX"
+        },
+        {
+          "key": "template",
+          "label": "Template name",
+          "required": true
+        },
+        {
+          "key": "language",
+          "label": "Language code",
+          "default": "en"
+        },
+        {
+          "key": "parameters",
+          "label": "Body values",
+          "type": "json",
+          "description": "A list such as [{\"type\":\"text\",\"text\":\"Jane\"}]"
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "path": "/{{fields.phoneNumberId}}/messages",
+        "body": {
+          "messaging_product": "whatsapp",
+          "to": "{{input.to}}",
+          "type": "template",
+          "template": {
+            "name": "{{input.template}}",
+            "language": {
+              "code": "{{input.language ?? 'en'}}"
+            },
+            "components": [
+              {
+                "type": "body",
+                "parameters": "{{input.parameters ?? json('[]')}}"
+              }
+            ]
+          }
+        }
+      },
+      "output": {
+        "fields": [
+          {
+            "key": "id",
+            "label": "Message id",
+            "path": "messages[0].id"
+          }
+        ]
+      },
+      "errors": {
+        "messagePath": "error.message"
+      }
+    },
+    {
+      "key": "markRead",
+      "name": "Mark a message read",
+      "kind": "write",
+      "group": "message",
+      "input": [
+        {
+          "key": "messageId",
+          "label": "Message id",
+          "required": true
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "path": "/{{fields.phoneNumberId}}/messages",
+        "body": {
+          "messaging_product": "whatsapp",
+          "status": "read",
+          "message_id": "{{input.messageId}}"
+        }
+      },
+      "errors": {
+        "messagePath": "error.message"
+      }
+    },
+    {
+      "key": "listTemplates",
+      "name": "List templates",
+      "kind": "read",
+      "group": "template",
+      "request": {
+        "method": "GET",
+        "path": "/{{fields.businessAccountId}}/message_templates",
+        "query": {
+          "limit": "100"
+        }
+      },
+      "output": {
+        "path": "data"
+      },
+      "errors": {
+        "messagePath": "error.message"
+      }
+    }
+  ],
+  "triggers": [
+    {
+      "key": "incoming",
+      "name": "Message received",
+      "kind": "webhook",
+      "group": "message",
+      "description": "Set this workflow's address as the webhook in your Meta app and subscribe to messages.",
+      "idPath": "entry[0].changes[0].value.messages[0].id",
+      "output": [
+        {
+          "key": "from",
+          "label": "From",
+          "path": "entry[0].changes[0].value.messages[0].from"
+        },
+        {
+          "key": "text",
+          "label": "Text",
+          "path": "entry[0].changes[0].value.messages[0].text.body"
+        },
+        {
+          "key": "name",
+          "label": "Name",
+          "path": "entry[0].changes[0].value.contacts[0].profile.name"
+        },
+        {
+          "key": "type",
+          "label": "Type",
+          "path": "entry[0].changes[0].value.messages[0].type"
+        }
+      ]
+    }
+  ],
+  "test": {
+    "request": {
+      "method": "GET",
+      "path": "/{{fields.phoneNumberId}}"
+    }
+  }
+}

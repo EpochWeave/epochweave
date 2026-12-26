@@ -1,0 +1,249 @@
+{
+  "schema": 1,
+  "version": "1.0.0",
+  "key": "africas-talking",
+  "name": "Africa's Talking",
+  "category": "messaging",
+  "accent": "#F7931E",
+  "summary": "Send SMS and airtime across Africa, and read replies",
+  "website": "https://africastalking.com",
+  "docs": "https://developers.africastalking.com",
+  "environments": [
+    {
+      "key": "sandbox",
+      "name": "Sandbox",
+      "baseUrl": "https://api.sandbox.africastalking.com"
+    },
+    {
+      "key": "live",
+      "name": "Live",
+      "baseUrl": "https://api.africastalking.com"
+    }
+  ],
+  "fields": [
+    {
+      "key": "username",
+      "label": "Username",
+      "required": true,
+      "description": "Your app's username; sandbox for the sandbox"
+    },
+    {
+      "key": "apiKey",
+      "label": "API key",
+      "type": "secret",
+      "required": true
+    },
+    {
+      "key": "senderId",
+      "label": "Sender id or short code",
+      "description": "Registered with Africa's Talking; leave empty for the default"
+    }
+  ],
+  "auth": {
+    "type": "apiKey",
+    "in": "header",
+    "name": "apiKey",
+    "value": "{{fields.apiKey}}"
+  },
+  "groups": [
+    {
+      "key": "sms",
+      "name": "SMS"
+    },
+    {
+      "key": "airtime",
+      "name": "Airtime"
+    }
+  ],
+  "actions": [
+    {
+      "key": "sendSms",
+      "name": "Send an SMS",
+      "kind": "write",
+      "group": "sms",
+      "input": [
+        {
+          "key": "to",
+          "label": "To",
+          "required": true,
+          "description": "Phone numbers with country code, separated by commas",
+          "placeholder": "+254711XXXYYY"
+        },
+        {
+          "key": "message",
+          "label": "Message",
+          "type": "longText",
+          "required": true
+        },
+        {
+          "key": "from",
+          "label": "Sender id",
+          "description": "Leave empty to use the connection's"
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "path": "/version1/messaging",
+        "headers": {
+          "Accept": "application/json"
+        },
+        "body": {
+          "username": "{{fields.username}}",
+          "to": "{{input.to}}",
+          "message": "{{input.message}}",
+          "from": "{{input.from ?? fields.senderId}}"
+        },
+        "bodyType": "form"
+      },
+      "output": {
+        "path": "SMSMessageData",
+        "fields": [
+          {
+            "key": "Message",
+            "label": "Summary"
+          }
+        ]
+      }
+    },
+    {
+      "key": "fetchMessages",
+      "name": "Read received SMS",
+      "kind": "read",
+      "group": "sms",
+      "input": [
+        {
+          "key": "lastReceivedId",
+          "label": "After message id",
+          "type": "integer",
+          "description": "Only messages after this one"
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "path": "/version1/messaging",
+        "query": {
+          "username": "{{fields.username}}",
+          "lastReceivedId": "{{input.lastReceivedId ?? 0}}"
+        },
+        "headers": {
+          "Accept": "application/json"
+        }
+      },
+      "output": {
+        "path": "SMSMessageData.Messages"
+      }
+    },
+    {
+      "key": "sendAirtime",
+      "name": "Send airtime",
+      "kind": "write",
+      "destructive": true,
+      "group": "airtime",
+      "input": [
+        {
+          "key": "phone",
+          "label": "Phone number",
+          "required": true,
+          "placeholder": "+254711XXXYYY"
+        },
+        {
+          "key": "amount",
+          "label": "Amount",
+          "type": "number",
+          "required": true
+        },
+        {
+          "key": "currency",
+          "label": "Currency",
+          "description": "Such as KES, UGX or NGN",
+          "default": "KES"
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "path": "/version1/airtime/send",
+        "headers": {
+          "Accept": "application/json"
+        },
+        "body": {
+          "username": "{{fields.username}}",
+          "recipients": "[{\"phoneNumber\":\"{{input.phone}}\",\"currencyCode\":\"{{input.currency ?? 'KES'}}\",\"amount\":{{input.amount}}}]"
+        },
+        "bodyType": "form"
+      },
+      "output": {
+        "fields": [
+          {
+            "key": "totalAmount",
+            "label": "Total"
+          },
+          {
+            "key": "numSent",
+            "label": "Sent",
+            "type": "integer"
+          },
+          {
+            "key": "errorMessage",
+            "label": "Error"
+          }
+        ]
+      }
+    }
+  ],
+  "triggers": [
+    {
+      "key": "newSms",
+      "name": "New SMS received",
+      "kind": "poll",
+      "group": "sms",
+      "itemsPath": "SMSMessageData.Messages",
+      "output": [
+        {
+          "key": "from",
+          "label": "From"
+        },
+        {
+          "key": "to",
+          "label": "To"
+        },
+        {
+          "key": "text",
+          "label": "Text"
+        },
+        {
+          "key": "date",
+          "label": "Date"
+        },
+        {
+          "key": "linkId",
+          "label": "Link id"
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "path": "/version1/messaging",
+        "query": {
+          "username": "{{fields.username}}",
+          "lastReceivedId": "0"
+        },
+        "headers": {
+          "Accept": "application/json"
+        }
+      },
+      "idPath": "id",
+      "intervalMinutes": 2
+    }
+  ],
+  "test": {
+    "request": {
+      "method": "GET",
+      "path": "/version1/user",
+      "query": {
+        "username": "{{fields.username}}"
+      },
+      "headers": {
+        "Accept": "application/json"
+      }
+    }
+  }
+}

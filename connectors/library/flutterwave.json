@@ -1,0 +1,393 @@
+{
+  "schema": 1,
+  "version": "1.0.0",
+  "key": "flutterwave",
+  "name": "Flutterwave",
+  "category": "payments",
+  "accent": "#F5A623",
+  "summary": "Payment links, M-Pesa and card charges, verification and transfers across Africa",
+  "website": "https://flutterwave.com",
+  "docs": "https://developer.flutterwave.com/docs",
+  "baseUrl": "https://api.flutterwave.com/v3",
+  "fields": [
+    {
+      "key": "secretKey",
+      "label": "Secret key",
+      "type": "secret",
+      "required": true,
+      "description": "FLWSECK-... from Settings > API keys"
+    }
+  ],
+  "auth": {
+    "type": "bearer",
+    "token": "{{fields.secretKey}}"
+  },
+  "groups": [
+    {
+      "key": "collect",
+      "name": "Collect payments"
+    },
+    {
+      "key": "transfer",
+      "name": "Transfers"
+    },
+    {
+      "key": "account",
+      "name": "Account"
+    }
+  ],
+  "actions": [
+    {
+      "key": "createPaymentLink",
+      "name": "Make a payment link",
+      "kind": "write",
+      "group": "collect",
+      "input": [
+        {
+          "key": "reference",
+          "label": "Your reference",
+          "required": true
+        },
+        {
+          "key": "amount",
+          "label": "Amount",
+          "type": "number",
+          "required": true
+        },
+        {
+          "key": "currency",
+          "label": "Currency",
+          "default": "KES"
+        },
+        {
+          "key": "email",
+          "label": "Customer email",
+          "required": true
+        },
+        {
+          "key": "name",
+          "label": "Customer name"
+        },
+        {
+          "key": "phone",
+          "label": "Customer phone"
+        },
+        {
+          "key": "redirectUrl",
+          "label": "Return address",
+          "required": true
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "path": "/payments",
+        "body": {
+          "tx_ref": "{{input.reference}}",
+          "amount": "{{input.amount}}",
+          "currency": "{{input.currency ?? 'KES'}}",
+          "redirect_url": "{{input.redirectUrl}}",
+          "customer": {
+            "email": "{{input.email}}",
+            "name": "{{input.name}}",
+            "phonenumber": "{{input.phone}}"
+          }
+        }
+      },
+      "output": {
+        "path": "data",
+        "fields": [
+          {
+            "key": "link",
+            "label": "Payment link"
+          }
+        ]
+      },
+      "errors": {
+        "messagePath": "message"
+      }
+    },
+    {
+      "key": "chargeMpesa",
+      "name": "Charge an M-Pesa number",
+      "kind": "write",
+      "description": "Sends an M-Pesa prompt to the customer (Kenya).",
+      "group": "collect",
+      "input": [
+        {
+          "key": "reference",
+          "label": "Your reference",
+          "required": true
+        },
+        {
+          "key": "amount",
+          "label": "Amount (KES)",
+          "type": "number",
+          "required": true
+        },
+        {
+          "key": "phone",
+          "label": "Phone number",
+          "required": true,
+          "placeholder": "2547XXXXXXXX"
+        },
+        {
+          "key": "email",
+          "label": "Customer email",
+          "required": true
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "path": "/charges",
+        "query": {
+          "type": "mpesa"
+        },
+        "body": {
+          "tx_ref": "{{input.reference}}",
+          "amount": "{{input.amount}}",
+          "currency": "KES",
+          "phone_number": "{{input.phone}}",
+          "email": "{{input.email}}"
+        }
+      },
+      "output": {
+        "path": "data",
+        "fields": [
+          {
+            "key": "id",
+            "label": "Transaction id"
+          },
+          {
+            "key": "status",
+            "label": "Status"
+          }
+        ]
+      },
+      "errors": {
+        "messagePath": "message"
+      }
+    },
+    {
+      "key": "verifyByReference",
+      "name": "Check a payment by reference",
+      "kind": "read",
+      "group": "collect",
+      "input": [
+        {
+          "key": "reference",
+          "label": "Your reference",
+          "required": true
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "path": "/transactions/verify_by_reference",
+        "query": {
+          "tx_ref": "{{input.reference}}"
+        }
+      },
+      "output": {
+        "path": "data",
+        "fields": [
+          {
+            "key": "status",
+            "label": "Status"
+          },
+          {
+            "key": "amount",
+            "label": "Amount",
+            "type": "number"
+          },
+          {
+            "key": "currency",
+            "label": "Currency"
+          },
+          {
+            "key": "id",
+            "label": "Transaction id"
+          }
+        ]
+      },
+      "errors": {
+        "messagePath": "message"
+      }
+    },
+    {
+      "key": "listTransactions",
+      "name": "List transactions",
+      "kind": "read",
+      "group": "collect",
+      "input": [
+        {
+          "key": "status",
+          "label": "Status",
+          "type": "select",
+          "options": [
+            {
+              "value": "successful",
+              "label": "Successful"
+            },
+            {
+              "value": "failed",
+              "label": "Failed"
+            },
+            {
+              "value": "pending",
+              "label": "Pending"
+            }
+          ]
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "path": "/transactions",
+        "query": {
+          "status": "{{input.status}}"
+        }
+      },
+      "output": {
+        "path": "data"
+      }
+    },
+    {
+      "key": "createTransfer",
+      "name": "Send a transfer",
+      "kind": "write",
+      "description": "Sends money to a bank account or mobile money wallet. It cannot be undone.",
+      "destructive": true,
+      "group": "transfer",
+      "input": [
+        {
+          "key": "bank",
+          "label": "Bank or wallet code",
+          "required": true,
+          "description": "Such as MPS for M-Pesa"
+        },
+        {
+          "key": "account",
+          "label": "Account or phone number",
+          "required": true
+        },
+        {
+          "key": "amount",
+          "label": "Amount",
+          "type": "number",
+          "required": true
+        },
+        {
+          "key": "currency",
+          "label": "Currency",
+          "default": "KES"
+        },
+        {
+          "key": "narration",
+          "label": "Narration"
+        },
+        {
+          "key": "reference",
+          "label": "Your reference",
+          "required": true
+        },
+        {
+          "key": "beneficiaryName",
+          "label": "Recipient name",
+          "description": "Needed for mobile money"
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "path": "/transfers",
+        "body": {
+          "account_bank": "{{input.bank}}",
+          "account_number": "{{input.account}}",
+          "amount": "{{input.amount}}",
+          "currency": "{{input.currency ?? 'KES'}}",
+          "narration": "{{input.narration}}",
+          "reference": "{{input.reference}}",
+          "beneficiary_name": "{{input.beneficiaryName}}"
+        }
+      },
+      "output": {
+        "path": "data",
+        "fields": [
+          {
+            "key": "id",
+            "label": "Transfer id"
+          },
+          {
+            "key": "status",
+            "label": "Status"
+          }
+        ]
+      },
+      "errors": {
+        "messagePath": "message"
+      }
+    },
+    {
+      "key": "getBalances",
+      "name": "Check balances",
+      "kind": "read",
+      "group": "account",
+      "request": {
+        "method": "GET",
+        "path": "/balances"
+      },
+      "output": {
+        "path": "data"
+      }
+    }
+  ],
+  "triggers": [
+    {
+      "key": "newPayment",
+      "name": "New successful payment",
+      "kind": "poll",
+      "group": "collect",
+      "itemsPath": "data",
+      "output": [
+        {
+          "key": "tx_ref",
+          "label": "Your reference"
+        },
+        {
+          "key": "amount",
+          "label": "Amount",
+          "type": "number"
+        },
+        {
+          "key": "currency",
+          "label": "Currency"
+        },
+        {
+          "key": "email",
+          "label": "Customer email",
+          "path": "customer.email"
+        },
+        {
+          "key": "created_at",
+          "label": "Paid at"
+        }
+      ],
+      "vars": {
+        "since": "{{state.lastPolledAt ?? now()}}"
+      },
+      "request": {
+        "method": "GET",
+        "path": "/transactions",
+        "query": {
+          "status": "successful",
+          "from": "{{formatDate(vars.since, 'yyyy-MM-dd')}}"
+        }
+      },
+      "idPath": "id",
+      "intervalMinutes": 5
+    }
+  ],
+  "test": {
+    "request": {
+      "method": "GET",
+      "path": "/balances"
+    }
+  }
+}

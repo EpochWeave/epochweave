@@ -1,0 +1,243 @@
+{
+  "schema": 1,
+  "version": "1.0.0",
+  "key": "microsoft-teams",
+  "name": "Microsoft Teams",
+  "category": "messaging",
+  "accent": "#5059C9",
+  "summary": "Post to channels and chats, and read channel messages",
+  "website": "https://www.microsoft.com/microsoft-teams",
+  "docs": "https://learn.microsoft.com/graph/api/resources/teams-api-overview",
+  "baseUrl": "https://graph.microsoft.com/v1.0",
+  "auth": {
+    "type": "oauth2",
+    "grant": "authorizationCode",
+    "authorizeUrl": "https://login.microsoftonline.com/common/oauth2/v2.0/authorize",
+    "tokenUrl": "https://login.microsoftonline.com/common/oauth2/v2.0/token"
+  },
+  "permissions": [
+    {
+      "key": "base",
+      "label": "Stay signed in",
+      "scopes": ["offline_access", "User.Read"],
+      "default": true,
+      "required": true
+    },
+    {
+      "key": "teams",
+      "label": "See your teams and channels",
+      "scopes": ["Team.ReadBasic.All", "Channel.ReadBasic.All"],
+      "default": true
+    },
+    {
+      "key": "post",
+      "label": "Post to channels",
+      "scopes": ["ChannelMessage.Send"],
+      "default": true
+    },
+    {
+      "key": "readChannel",
+      "label": "Read channel messages",
+      "scopes": ["ChannelMessage.Read.All"]
+    },
+    {
+      "key": "chat",
+      "label": "Send chat messages",
+      "scopes": ["Chat.ReadWrite"]
+    }
+  ],
+  "groups": [
+    {
+      "key": "channel",
+      "name": "Channels"
+    },
+    {
+      "key": "chat",
+      "name": "Chats"
+    }
+  ],
+  "actions": [
+    {
+      "key": "listTeams",
+      "name": "List my teams",
+      "kind": "read",
+      "permission": "teams",
+      "group": "channel",
+      "request": {
+        "method": "GET",
+        "path": "/me/joinedTeams"
+      },
+      "output": {
+        "path": "value"
+      },
+      "errors": {
+        "messagePath": "error.message"
+      }
+    },
+    {
+      "key": "listChannels",
+      "name": "List channels of a team",
+      "kind": "read",
+      "permission": "teams",
+      "group": "channel",
+      "input": [
+        {
+          "key": "teamId",
+          "label": "Team id",
+          "required": true
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "path": "/teams/{{urlencode(input.teamId)}}/channels"
+      },
+      "output": {
+        "path": "value"
+      },
+      "errors": {
+        "messagePath": "error.message"
+      }
+    },
+    {
+      "key": "postChannelMessage",
+      "name": "Post to a channel",
+      "kind": "write",
+      "permission": "post",
+      "group": "channel",
+      "input": [
+        {
+          "key": "teamId",
+          "label": "Team id",
+          "required": true
+        },
+        {
+          "key": "channelId",
+          "label": "Channel id",
+          "required": true
+        },
+        {
+          "key": "text",
+          "label": "Message",
+          "type": "longText",
+          "required": true
+        },
+        {
+          "key": "format",
+          "label": "Format",
+          "type": "select",
+          "default": "text",
+          "options": [
+            {
+              "value": "text",
+              "label": "Plain text"
+            },
+            {
+              "value": "html",
+              "label": "HTML"
+            }
+          ]
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "path": "/teams/{{urlencode(input.teamId)}}/channels/{{urlencode(input.channelId)}}/messages",
+        "body": {
+          "body": {
+            "contentType": "{{input.format ?? 'text'}}",
+            "content": "{{input.text}}"
+          }
+        }
+      },
+      "output": {
+        "fields": [
+          {
+            "key": "id",
+            "label": "Message id"
+          },
+          {
+            "key": "webUrl",
+            "label": "Link"
+          }
+        ]
+      },
+      "errors": {
+        "messagePath": "error.message"
+      }
+    },
+    {
+      "key": "channelMessages",
+      "name": "Read channel messages",
+      "kind": "read",
+      "permission": "readChannel",
+      "group": "channel",
+      "input": [
+        {
+          "key": "teamId",
+          "label": "Team id",
+          "required": true
+        },
+        {
+          "key": "channelId",
+          "label": "Channel id",
+          "required": true
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "path": "/teams/{{urlencode(input.teamId)}}/channels/{{urlencode(input.channelId)}}/messages"
+      },
+      "output": {
+        "path": "value"
+      },
+      "errors": {
+        "messagePath": "error.message"
+      }
+    },
+    {
+      "key": "postChatMessage",
+      "name": "Send a chat message",
+      "kind": "write",
+      "permission": "chat",
+      "group": "chat",
+      "input": [
+        {
+          "key": "chatId",
+          "label": "Chat id",
+          "required": true
+        },
+        {
+          "key": "text",
+          "label": "Message",
+          "type": "longText",
+          "required": true
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "path": "/chats/{{urlencode(input.chatId)}}/messages",
+        "body": {
+          "body": {
+            "content": "{{input.text}}"
+          }
+        }
+      },
+      "output": {
+        "fields": [
+          {
+            "key": "id",
+            "label": "Message id"
+          }
+        ]
+      },
+      "errors": {
+        "messagePath": "error.message"
+      }
+    }
+  ],
+  "test": {
+    "request": {
+      "method": "GET",
+      "path": "/me"
+    }
+  }
+}

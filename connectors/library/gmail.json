@@ -1,0 +1,377 @@
+{
+  "schema": 1,
+  "version": "1.0.0",
+  "key": "gmail",
+  "name": "Gmail",
+  "category": "email",
+  "accent": "#EA4335",
+  "summary": "Send email, make drafts, search and label messages",
+  "website": "https://mail.google.com",
+  "docs": "https://developers.google.com/gmail/api/reference/rest",
+  "baseUrl": "https://gmail.googleapis.com/gmail/v1/users/me",
+  "auth": {
+    "type": "oauth2",
+    "grant": "authorizationCode",
+    "authorizeUrl": "https://accounts.google.com/o/oauth2/v2/auth",
+    "tokenUrl": "https://oauth2.googleapis.com/token",
+    "authorizeParams": {
+      "access_type": "offline",
+      "prompt": "consent",
+      "include_granted_scopes": "true"
+    }
+  },
+  "permissions": [
+    {
+      "key": "send",
+      "label": "Send email as you",
+      "scopes": ["https://www.googleapis.com/auth/gmail.send"],
+      "default": true
+    },
+    {
+      "key": "read",
+      "label": "Read your email",
+      "scopes": ["https://www.googleapis.com/auth/gmail.readonly"],
+      "default": true
+    },
+    {
+      "key": "compose",
+      "label": "Make drafts",
+      "scopes": ["https://www.googleapis.com/auth/gmail.compose"]
+    },
+    {
+      "key": "modify",
+      "label": "Label and archive email",
+      "scopes": ["https://www.googleapis.com/auth/gmail.modify"]
+    }
+  ],
+  "groups": [
+    {
+      "key": "message",
+      "name": "Messages"
+    },
+    {
+      "key": "draft",
+      "name": "Drafts"
+    },
+    {
+      "key": "label",
+      "name": "Labels"
+    }
+  ],
+  "actions": [
+    {
+      "key": "send",
+      "name": "Send an email",
+      "kind": "write",
+      "permission": "send",
+      "group": "message",
+      "input": [
+        {
+          "key": "to",
+          "label": "To",
+          "required": true,
+          "description": "Addresses separated by commas"
+        },
+        {
+          "key": "cc",
+          "label": "Cc"
+        },
+        {
+          "key": "subject",
+          "label": "Subject",
+          "required": true
+        },
+        {
+          "key": "body",
+          "label": "Body",
+          "type": "longText",
+          "required": true
+        },
+        {
+          "key": "format",
+          "label": "Format",
+          "type": "select",
+          "default": "plain",
+          "options": [
+            {
+              "value": "plain",
+              "label": "Plain text"
+            },
+            {
+              "value": "html",
+              "label": "HTML"
+            }
+          ]
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "path": "/messages/send",
+        "body": {
+          "raw": "{{base64url('To: ' + input.to + '\r\n' + 'Cc: ' + (input.cc ?? '') + '\r\n' + 'Subject: ' + input.subject + '\r\n' + 'Content-Type: text/' + (input.format ?? 'plain') + '; charset=UTF-8\r\n\r\n' + input.body)}}"
+        }
+      },
+      "output": {
+        "fields": [
+          {
+            "key": "id",
+            "label": "Message id"
+          },
+          {
+            "key": "threadId",
+            "label": "Thread id"
+          }
+        ]
+      },
+      "errors": {
+        "messagePath": "error.message"
+      }
+    },
+    {
+      "key": "search",
+      "name": "Search email",
+      "kind": "read",
+      "permission": "read",
+      "group": "message",
+      "input": [
+        {
+          "key": "q",
+          "label": "Search",
+          "required": true,
+          "description": "Gmail search, like from:jane@example.com is:unread"
+        },
+        {
+          "key": "max",
+          "label": "How many",
+          "type": "integer",
+          "default": 20
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "path": "/messages",
+        "query": {
+          "q": "{{input.q}}",
+          "maxResults": "{{input.max ?? 20}}"
+        }
+      },
+      "output": {
+        "path": "messages"
+      },
+      "errors": {
+        "messagePath": "error.message"
+      }
+    },
+    {
+      "key": "get",
+      "name": "Read an email",
+      "kind": "read",
+      "permission": "read",
+      "group": "message",
+      "input": [
+        {
+          "key": "id",
+          "label": "Message id",
+          "required": true
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "path": "/messages/{{urlencode(input.id)}}",
+        "query": {
+          "format": "full"
+        }
+      },
+      "output": {
+        "fields": [
+          {
+            "key": "snippet",
+            "label": "Preview"
+          },
+          {
+            "key": "threadId",
+            "label": "Thread id"
+          },
+          {
+            "key": "labelIds",
+            "label": "Labels",
+            "type": "json"
+          },
+          {
+            "key": "payload",
+            "label": "Content",
+            "type": "json"
+          }
+        ]
+      },
+      "errors": {
+        "messagePath": "error.message"
+      }
+    },
+    {
+      "key": "createDraft",
+      "name": "Make a draft",
+      "kind": "write",
+      "permission": "compose",
+      "group": "draft",
+      "input": [
+        {
+          "key": "to",
+          "label": "To",
+          "required": true
+        },
+        {
+          "key": "cc",
+          "label": "Cc"
+        },
+        {
+          "key": "subject",
+          "label": "Subject",
+          "required": true
+        },
+        {
+          "key": "body",
+          "label": "Body",
+          "type": "longText",
+          "required": true
+        },
+        {
+          "key": "format",
+          "label": "Format",
+          "type": "select",
+          "default": "plain",
+          "options": [
+            {
+              "value": "plain",
+              "label": "Plain text"
+            },
+            {
+              "value": "html",
+              "label": "HTML"
+            }
+          ]
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "path": "/drafts",
+        "body": {
+          "message": {
+            "raw": "{{base64url('To: ' + input.to + '\r\n' + 'Cc: ' + (input.cc ?? '') + '\r\n' + 'Subject: ' + input.subject + '\r\n' + 'Content-Type: text/' + (input.format ?? 'plain') + '; charset=UTF-8\r\n\r\n' + input.body)}}"
+          }
+        }
+      },
+      "output": {
+        "fields": [
+          {
+            "key": "id",
+            "label": "Draft id"
+          }
+        ]
+      },
+      "errors": {
+        "messagePath": "error.message"
+      }
+    },
+    {
+      "key": "addLabels",
+      "name": "Label an email",
+      "kind": "write",
+      "permission": "modify",
+      "group": "label",
+      "input": [
+        {
+          "key": "id",
+          "label": "Message id",
+          "required": true
+        },
+        {
+          "key": "add",
+          "label": "Labels to add",
+          "type": "json",
+          "description": "Label ids, like [\"STARRED\"]"
+        },
+        {
+          "key": "remove",
+          "label": "Labels to remove",
+          "type": "json",
+          "description": "Like [\"UNREAD\"] or [\"INBOX\"] to archive"
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "path": "/messages/{{urlencode(input.id)}}/modify",
+        "body": {
+          "addLabelIds": "{{input.add}}",
+          "removeLabelIds": "{{input.remove}}"
+        }
+      },
+      "errors": {
+        "messagePath": "error.message"
+      }
+    },
+    {
+      "key": "listLabels",
+      "name": "List labels",
+      "kind": "read",
+      "permission": "read",
+      "group": "label",
+      "request": {
+        "method": "GET",
+        "path": "/labels"
+      },
+      "output": {
+        "path": "labels"
+      },
+      "errors": {
+        "messagePath": "error.message"
+      }
+    }
+  ],
+  "triggers": [
+    {
+      "key": "newEmail",
+      "name": "New email",
+      "kind": "poll",
+      "permission": "read",
+      "group": "message",
+      "input": [
+        {
+          "key": "q",
+          "label": "Only matching",
+          "description": "Gmail search, like label:invoices"
+        }
+      ],
+      "itemsPath": "messages",
+      "output": [
+        {
+          "key": "id",
+          "label": "Message id"
+        },
+        {
+          "key": "threadId",
+          "label": "Thread id"
+        }
+      ],
+      "vars": {
+        "since": "{{state.lastPolledAt ?? now()}}"
+      },
+      "request": {
+        "method": "GET",
+        "path": "/messages",
+        "query": {
+          "q": "{{(input.q ?? 'in:inbox') + ' after:' + formatDate(vars.since, 'unix')}}",
+          "maxResults": "50"
+        }
+      },
+      "idPath": "id",
+      "intervalMinutes": 2
+    }
+  ],
+  "test": {
+    "request": {
+      "method": "GET",
+      "path": "/profile"
+    }
+  }
+}

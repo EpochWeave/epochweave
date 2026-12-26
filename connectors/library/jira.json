@@ -1,0 +1,393 @@
+{
+  "schema": 1,
+  "version": "1.0.0",
+  "key": "jira",
+  "name": "Jira",
+  "category": "projects",
+  "accent": "#0052CC",
+  "summary": "Make, find, comment on and move issues in Jira Cloud",
+  "website": "https://www.atlassian.com/software/jira",
+  "docs": "https://developer.atlassian.com/cloud/jira/platform/rest/v3",
+  "baseUrl": "https://{{fields.site}}.atlassian.net/rest/api/3",
+  "fields": [
+    {
+      "key": "site",
+      "label": "Site",
+      "required": true,
+      "description": "The part before .atlassian.net",
+      "placeholder": "acme"
+    },
+    {
+      "key": "email",
+      "label": "Your email",
+      "required": true
+    },
+    {
+      "key": "apiToken",
+      "label": "API token",
+      "type": "secret",
+      "required": true,
+      "description": "From id.atlassian.com > Security > API tokens"
+    }
+  ],
+  "auth": {
+    "type": "basic",
+    "username": "{{fields.email}}",
+    "password": "{{fields.apiToken}}"
+  },
+  "groups": [
+    {
+      "key": "issue",
+      "name": "Issues"
+    },
+    {
+      "key": "project",
+      "name": "Projects"
+    }
+  ],
+  "actions": [
+    {
+      "key": "createIssue",
+      "name": "Make an issue",
+      "kind": "write",
+      "group": "issue",
+      "input": [
+        {
+          "key": "project",
+          "label": "Project key",
+          "required": true,
+          "placeholder": "OPS"
+        },
+        {
+          "key": "summary",
+          "label": "Summary",
+          "required": true
+        },
+        {
+          "key": "description",
+          "label": "Description",
+          "type": "longText"
+        },
+        {
+          "key": "type",
+          "label": "Type",
+          "description": "Task, Bug, Story...",
+          "default": "Task"
+        },
+        {
+          "key": "assigneeId",
+          "label": "Assignee account id"
+        },
+        {
+          "key": "labels",
+          "label": "Labels",
+          "type": "json",
+          "description": "Like [\"billing\"]"
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "path": "/issue",
+        "body": {
+          "fields": {
+            "project": {
+              "key": "{{input.project}}"
+            },
+            "summary": "{{input.summary}}",
+            "issuetype": {
+              "name": "{{input.type ?? 'Task'}}"
+            },
+            "description": {
+              "type": "doc",
+              "version": 1,
+              "content": [
+                {
+                  "type": "paragraph",
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "{{input.description ?? ' '}}"
+                    }
+                  ]
+                }
+              ]
+            },
+            "assignee": {
+              "accountId": "{{input.assigneeId}}"
+            },
+            "labels": "{{input.labels}}"
+          }
+        }
+      },
+      "output": {
+        "fields": [
+          {
+            "key": "key",
+            "label": "Issue key"
+          },
+          {
+            "key": "id",
+            "label": "Issue id"
+          }
+        ]
+      },
+      "errors": {
+        "messagePath": "errorMessages[0]"
+      }
+    },
+    {
+      "key": "search",
+      "name": "Find issues",
+      "kind": "read",
+      "group": "issue",
+      "input": [
+        {
+          "key": "jql",
+          "label": "JQL",
+          "required": true,
+          "placeholder": "project = OPS AND status != Done"
+        },
+        {
+          "key": "max",
+          "label": "How many",
+          "type": "integer",
+          "default": 50
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "path": "/search/jql",
+        "body": {
+          "jql": "{{input.jql}}",
+          "maxResults": "{{number(input.max ?? 50)}}",
+          "fields": ["summary", "status", "assignee", "priority", "created", "updated"]
+        }
+      },
+      "output": {
+        "path": "issues"
+      },
+      "errors": {
+        "messagePath": "errorMessages[0]"
+      }
+    },
+    {
+      "key": "getIssue",
+      "name": "Get an issue",
+      "kind": "read",
+      "group": "issue",
+      "input": [
+        {
+          "key": "key",
+          "label": "Issue key",
+          "required": true
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "path": "/issue/{{urlencode(input.key)}}"
+      },
+      "output": {
+        "fields": [
+          {
+            "key": "summary",
+            "label": "Summary",
+            "path": "fields.summary"
+          },
+          {
+            "key": "status",
+            "label": "Status",
+            "path": "fields.status.name"
+          },
+          {
+            "key": "assignee",
+            "label": "Assignee",
+            "path": "fields.assignee.displayName"
+          }
+        ]
+      },
+      "errors": {
+        "messagePath": "errorMessages[0]"
+      }
+    },
+    {
+      "key": "comment",
+      "name": "Comment on an issue",
+      "kind": "write",
+      "group": "issue",
+      "input": [
+        {
+          "key": "key",
+          "label": "Issue key",
+          "required": true
+        },
+        {
+          "key": "text",
+          "label": "Comment",
+          "type": "longText",
+          "required": true
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "path": "/issue/{{urlencode(input.key)}}/comment",
+        "body": {
+          "body": {
+            "type": "doc",
+            "version": 1,
+            "content": [
+              {
+                "type": "paragraph",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "{{input.text}}"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      },
+      "output": {
+        "fields": [
+          {
+            "key": "id",
+            "label": "Comment id"
+          }
+        ]
+      },
+      "errors": {
+        "messagePath": "errorMessages[0]"
+      }
+    },
+    {
+      "key": "transitions",
+      "name": "List the moves an issue can make",
+      "kind": "read",
+      "group": "issue",
+      "input": [
+        {
+          "key": "key",
+          "label": "Issue key",
+          "required": true
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "path": "/issue/{{urlencode(input.key)}}/transitions"
+      },
+      "output": {
+        "path": "transitions"
+      },
+      "errors": {
+        "messagePath": "errorMessages[0]"
+      }
+    },
+    {
+      "key": "transition",
+      "name": "Move an issue",
+      "kind": "write",
+      "group": "issue",
+      "input": [
+        {
+          "key": "key",
+          "label": "Issue key",
+          "required": true
+        },
+        {
+          "key": "transitionId",
+          "label": "Move id",
+          "required": true
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "path": "/issue/{{urlencode(input.key)}}/transitions",
+        "body": {
+          "transition": {
+            "id": "{{input.transitionId}}"
+          }
+        }
+      },
+      "errors": {
+        "messagePath": "errorMessages[0]"
+      }
+    },
+    {
+      "key": "listProjects",
+      "name": "List projects",
+      "kind": "read",
+      "group": "project",
+      "request": {
+        "method": "GET",
+        "path": "/project/search",
+        "query": {
+          "maxResults": "100"
+        }
+      },
+      "output": {
+        "path": "values"
+      },
+      "errors": {
+        "messagePath": "errorMessages[0]"
+      }
+    }
+  ],
+  "triggers": [
+    {
+      "key": "newIssue",
+      "name": "New issue",
+      "kind": "poll",
+      "group": "issue",
+      "input": [
+        {
+          "key": "jql",
+          "label": "Only matching",
+          "description": "JQL such as project = OPS"
+        }
+      ],
+      "itemsPath": "issues",
+      "output": [
+        {
+          "key": "key",
+          "label": "Issue key"
+        },
+        {
+          "key": "summary",
+          "label": "Summary",
+          "path": "fields.summary"
+        },
+        {
+          "key": "status",
+          "label": "Status",
+          "path": "fields.status.name"
+        },
+        {
+          "key": "reporter",
+          "label": "Reporter",
+          "path": "fields.reporter.displayName"
+        }
+      ],
+      "vars": {
+        "since": "{{state.lastPolledAt ?? now()}}"
+      },
+      "request": {
+        "method": "POST",
+        "path": "/search/jql",
+        "body": {
+          "jql": "{{(input.jql ?? 'project is not EMPTY') + ' AND created >= \"' + formatDate(vars.since, 'yyyy-MM-dd HH:mm') + '\" ORDER BY created DESC'}}",
+          "maxResults": 50,
+          "fields": ["summary", "status", "reporter", "created"]
+        }
+      },
+      "idPath": "key",
+      "intervalMinutes": 5
+    }
+  ],
+  "test": {
+    "request": {
+      "method": "GET",
+      "path": "/myself"
+    }
+  }
+}

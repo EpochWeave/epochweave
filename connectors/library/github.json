@@ -1,0 +1,437 @@
+{
+  "schema": 1,
+  "version": "1.0.0",
+  "key": "github",
+  "name": "GitHub",
+  "category": "developer",
+  "accent": "#24292F",
+  "summary": "Issues, comments, pull requests and releases",
+  "website": "https://github.com",
+  "docs": "https://docs.github.com/rest",
+  "baseUrl": "https://api.github.com",
+  "fields": [
+    {
+      "key": "token",
+      "label": "Access token",
+      "type": "secret",
+      "required": true,
+      "description": "A fine-grained personal access token with the repositories it should reach"
+    }
+  ],
+  "auth": {
+    "type": "bearer",
+    "token": "{{fields.token}}"
+  },
+  "groups": [
+    {
+      "key": "issue",
+      "name": "Issues"
+    },
+    {
+      "key": "pull",
+      "name": "Pull requests"
+    },
+    {
+      "key": "repo",
+      "name": "Repositories"
+    }
+  ],
+  "actions": [
+    {
+      "key": "createIssue",
+      "name": "Open an issue",
+      "kind": "write",
+      "group": "issue",
+      "input": [
+        {
+          "key": "owner",
+          "label": "Owner",
+          "required": true
+        },
+        {
+          "key": "repo",
+          "label": "Repository",
+          "required": true
+        },
+        {
+          "key": "title",
+          "label": "Title",
+          "required": true
+        },
+        {
+          "key": "body",
+          "label": "Body",
+          "type": "longText"
+        },
+        {
+          "key": "labels",
+          "label": "Labels",
+          "type": "json"
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "path": "/repos/{{urlencode(input.owner)}}/{{urlencode(input.repo)}}/issues",
+        "headers": {
+          "Accept": "application/vnd.github+json",
+          "X-GitHub-Api-Version": "2022-11-28"
+        },
+        "body": {
+          "title": "{{input.title}}",
+          "body": "{{input.body}}",
+          "labels": "{{input.labels}}"
+        }
+      },
+      "output": {
+        "fields": [
+          {
+            "key": "number",
+            "label": "Number",
+            "type": "integer"
+          },
+          {
+            "key": "html_url",
+            "label": "Link"
+          }
+        ]
+      },
+      "errors": {
+        "messagePath": "message"
+      }
+    },
+    {
+      "key": "comment",
+      "name": "Comment on an issue or pull request",
+      "kind": "write",
+      "group": "issue",
+      "input": [
+        {
+          "key": "owner",
+          "label": "Owner",
+          "required": true
+        },
+        {
+          "key": "repo",
+          "label": "Repository",
+          "required": true
+        },
+        {
+          "key": "number",
+          "label": "Number",
+          "type": "integer",
+          "required": true
+        },
+        {
+          "key": "body",
+          "label": "Comment",
+          "type": "longText",
+          "required": true
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "path": "/repos/{{urlencode(input.owner)}}/{{urlencode(input.repo)}}/issues/{{input.number}}/comments",
+        "headers": {
+          "Accept": "application/vnd.github+json",
+          "X-GitHub-Api-Version": "2022-11-28"
+        },
+        "body": {
+          "body": "{{input.body}}"
+        }
+      },
+      "output": {
+        "fields": [
+          {
+            "key": "html_url",
+            "label": "Link"
+          }
+        ]
+      },
+      "errors": {
+        "messagePath": "message"
+      }
+    },
+    {
+      "key": "closeIssue",
+      "name": "Close an issue",
+      "kind": "write",
+      "group": "issue",
+      "input": [
+        {
+          "key": "owner",
+          "label": "Owner",
+          "required": true
+        },
+        {
+          "key": "repo",
+          "label": "Repository",
+          "required": true
+        },
+        {
+          "key": "number",
+          "label": "Number",
+          "type": "integer",
+          "required": true
+        }
+      ],
+      "request": {
+        "method": "PATCH",
+        "path": "/repos/{{urlencode(input.owner)}}/{{urlencode(input.repo)}}/issues/{{input.number}}",
+        "headers": {
+          "Accept": "application/vnd.github+json",
+          "X-GitHub-Api-Version": "2022-11-28"
+        },
+        "body": {
+          "state": "closed"
+        }
+      },
+      "errors": {
+        "messagePath": "message"
+      }
+    },
+    {
+      "key": "listIssues",
+      "name": "List issues",
+      "kind": "read",
+      "group": "issue",
+      "input": [
+        {
+          "key": "owner",
+          "label": "Owner",
+          "required": true
+        },
+        {
+          "key": "repo",
+          "label": "Repository",
+          "required": true
+        },
+        {
+          "key": "state",
+          "label": "State",
+          "type": "select",
+          "default": "open",
+          "options": [
+            {
+              "value": "open",
+              "label": "Open"
+            },
+            {
+              "value": "closed",
+              "label": "Closed"
+            },
+            {
+              "value": "all",
+              "label": "All"
+            }
+          ]
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "path": "/repos/{{urlencode(input.owner)}}/{{urlencode(input.repo)}}/issues",
+        "query": {
+          "state": "{{input.state ?? 'open'}}",
+          "per_page": "50"
+        },
+        "headers": {
+          "Accept": "application/vnd.github+json",
+          "X-GitHub-Api-Version": "2022-11-28"
+        }
+      },
+      "errors": {
+        "messagePath": "message"
+      }
+    },
+    {
+      "key": "listPulls",
+      "name": "List pull requests",
+      "kind": "read",
+      "group": "pull",
+      "input": [
+        {
+          "key": "owner",
+          "label": "Owner",
+          "required": true
+        },
+        {
+          "key": "repo",
+          "label": "Repository",
+          "required": true
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "path": "/repos/{{urlencode(input.owner)}}/{{urlencode(input.repo)}}/pulls",
+        "query": {
+          "state": "open",
+          "per_page": "50"
+        },
+        "headers": {
+          "Accept": "application/vnd.github+json",
+          "X-GitHub-Api-Version": "2022-11-28"
+        }
+      },
+      "errors": {
+        "messagePath": "message"
+      }
+    },
+    {
+      "key": "createRelease",
+      "name": "Make a release",
+      "kind": "write",
+      "group": "repo",
+      "input": [
+        {
+          "key": "owner",
+          "label": "Owner",
+          "required": true
+        },
+        {
+          "key": "repo",
+          "label": "Repository",
+          "required": true
+        },
+        {
+          "key": "tag",
+          "label": "Tag",
+          "required": true
+        },
+        {
+          "key": "name",
+          "label": "Name"
+        },
+        {
+          "key": "body",
+          "label": "Notes",
+          "type": "longText"
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "path": "/repos/{{urlencode(input.owner)}}/{{urlencode(input.repo)}}/releases",
+        "headers": {
+          "Accept": "application/vnd.github+json",
+          "X-GitHub-Api-Version": "2022-11-28"
+        },
+        "body": {
+          "tag_name": "{{input.tag}}",
+          "name": "{{input.name}}",
+          "body": "{{input.body}}"
+        }
+      },
+      "output": {
+        "fields": [
+          {
+            "key": "html_url",
+            "label": "Link"
+          }
+        ]
+      },
+      "errors": {
+        "messagePath": "message"
+      }
+    },
+    {
+      "key": "getRepo",
+      "name": "Get repository details",
+      "kind": "read",
+      "group": "repo",
+      "input": [
+        {
+          "key": "owner",
+          "label": "Owner",
+          "required": true
+        },
+        {
+          "key": "repo",
+          "label": "Repository",
+          "required": true
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "path": "/repos/{{urlencode(input.owner)}}/{{urlencode(input.repo)}}",
+        "headers": {
+          "Accept": "application/vnd.github+json",
+          "X-GitHub-Api-Version": "2022-11-28"
+        }
+      },
+      "errors": {
+        "messagePath": "message"
+      }
+    }
+  ],
+  "triggers": [
+    {
+      "key": "newIssue",
+      "name": "New issue",
+      "kind": "poll",
+      "group": "issue",
+      "input": [
+        {
+          "key": "owner",
+          "label": "Owner",
+          "required": true
+        },
+        {
+          "key": "repo",
+          "label": "Repository",
+          "required": true
+        }
+      ],
+      "output": [
+        {
+          "key": "number",
+          "label": "Number",
+          "type": "integer"
+        },
+        {
+          "key": "title",
+          "label": "Title"
+        },
+        {
+          "key": "body",
+          "label": "Body"
+        },
+        {
+          "key": "user",
+          "label": "Opened by",
+          "path": "user.login"
+        },
+        {
+          "key": "html_url",
+          "label": "Link"
+        }
+      ],
+      "vars": {
+        "since": "{{state.lastPolledAt ?? now()}}"
+      },
+      "request": {
+        "method": "GET",
+        "path": "/repos/{{urlencode(input.owner)}}/{{urlencode(input.repo)}}/issues",
+        "query": {
+          "state": "open",
+          "since": "{{vars.since}}",
+          "sort": "created",
+          "per_page": "50"
+        },
+        "headers": {
+          "Accept": "application/vnd.github+json",
+          "X-GitHub-Api-Version": "2022-11-28"
+        }
+      },
+      "idPath": "id",
+      "intervalMinutes": 5
+    }
+  ],
+  "test": {
+    "request": {
+      "method": "GET",
+      "path": "/user",
+      "headers": {
+        "Accept": "application/vnd.github+json",
+        "X-GitHub-Api-Version": "2022-11-28"
+      }
+    }
+  }
+}

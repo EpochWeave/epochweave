@@ -1,0 +1,319 @@
+{
+  "schema": 1,
+  "version": "1.0.0",
+  "key": "outlook",
+  "name": "Outlook",
+  "category": "email",
+  "accent": "#0078D4",
+  "summary": "Send and read Microsoft 365 or Outlook.com email",
+  "website": "https://outlook.com",
+  "docs": "https://learn.microsoft.com/graph/api/resources/mail-api-overview",
+  "baseUrl": "https://graph.microsoft.com/v1.0",
+  "auth": {
+    "type": "oauth2",
+    "grant": "authorizationCode",
+    "authorizeUrl": "https://login.microsoftonline.com/common/oauth2/v2.0/authorize",
+    "tokenUrl": "https://login.microsoftonline.com/common/oauth2/v2.0/token"
+  },
+  "permissions": [
+    {
+      "key": "base",
+      "label": "Stay signed in",
+      "scopes": ["offline_access", "User.Read"],
+      "default": true,
+      "required": true
+    },
+    {
+      "key": "send",
+      "label": "Send email as you",
+      "scopes": ["Mail.Send"],
+      "default": true
+    },
+    {
+      "key": "read",
+      "label": "Read your email",
+      "scopes": ["Mail.Read"],
+      "default": true
+    },
+    {
+      "key": "modify",
+      "label": "Make drafts and move email",
+      "scopes": ["Mail.ReadWrite"]
+    }
+  ],
+  "groups": [
+    {
+      "key": "message",
+      "name": "Messages"
+    },
+    {
+      "key": "folder",
+      "name": "Folders"
+    }
+  ],
+  "actions": [
+    {
+      "key": "send",
+      "name": "Send an email",
+      "kind": "write",
+      "permission": "send",
+      "group": "message",
+      "input": [
+        {
+          "key": "to",
+          "label": "To",
+          "required": true,
+          "description": "One email address"
+        },
+        {
+          "key": "subject",
+          "label": "Subject",
+          "required": true
+        },
+        {
+          "key": "body",
+          "label": "Body",
+          "type": "longText",
+          "required": true
+        },
+        {
+          "key": "format",
+          "label": "Format",
+          "type": "select",
+          "default": "Text",
+          "options": [
+            {
+              "value": "Text",
+              "label": "Plain text"
+            },
+            {
+              "value": "HTML",
+              "label": "HTML"
+            }
+          ]
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "path": "/me/sendMail",
+        "body": {
+          "message": {
+            "subject": "{{input.subject}}",
+            "body": {
+              "contentType": "{{input.format ?? 'Text'}}",
+              "content": "{{input.body}}"
+            },
+            "toRecipients": [
+              {
+                "emailAddress": {
+                  "address": "{{input.to}}"
+                }
+              }
+            ]
+          },
+          "saveToSentItems": true
+        }
+      },
+      "errors": {
+        "messagePath": "error.message"
+      }
+    },
+    {
+      "key": "search",
+      "name": "Search email",
+      "kind": "read",
+      "permission": "read",
+      "group": "message",
+      "input": [
+        {
+          "key": "q",
+          "label": "Search",
+          "required": true,
+          "description": "Words to look for, like invoice"
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "path": "{{'/me/messages?$top=25&$search=' + urlencode('\"' + input.q + '\"')}}"
+      },
+      "output": {
+        "path": "value"
+      },
+      "errors": {
+        "messagePath": "error.message"
+      }
+    },
+    {
+      "key": "get",
+      "name": "Read an email",
+      "kind": "read",
+      "permission": "read",
+      "group": "message",
+      "input": [
+        {
+          "key": "id",
+          "label": "Message id",
+          "required": true
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "path": "/me/messages/{{urlencode(input.id)}}"
+      },
+      "output": {
+        "fields": [
+          {
+            "key": "subject",
+            "label": "Subject"
+          },
+          {
+            "key": "from",
+            "label": "From",
+            "path": "from.emailAddress.address"
+          },
+          {
+            "key": "bodyPreview",
+            "label": "Preview"
+          },
+          {
+            "key": "body",
+            "label": "Body",
+            "path": "body.content"
+          }
+        ]
+      },
+      "errors": {
+        "messagePath": "error.message"
+      }
+    },
+    {
+      "key": "reply",
+      "name": "Reply to an email",
+      "kind": "write",
+      "permission": "send",
+      "group": "message",
+      "input": [
+        {
+          "key": "id",
+          "label": "Message id",
+          "required": true
+        },
+        {
+          "key": "comment",
+          "label": "Reply",
+          "type": "longText",
+          "required": true
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "path": "/me/messages/{{urlencode(input.id)}}/reply",
+        "body": {
+          "comment": "{{input.comment}}"
+        }
+      },
+      "errors": {
+        "messagePath": "error.message"
+      }
+    },
+    {
+      "key": "move",
+      "name": "Move an email",
+      "kind": "write",
+      "permission": "modify",
+      "group": "folder",
+      "input": [
+        {
+          "key": "id",
+          "label": "Message id",
+          "required": true
+        },
+        {
+          "key": "folder",
+          "label": "To folder",
+          "required": true,
+          "description": "A folder id, or archive, deleteditems, inbox"
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "path": "/me/messages/{{urlencode(input.id)}}/move",
+        "body": {
+          "destinationId": "{{input.folder}}"
+        }
+      },
+      "output": {
+        "fields": [
+          {
+            "key": "id",
+            "label": "New message id"
+          }
+        ]
+      },
+      "errors": {
+        "messagePath": "error.message"
+      }
+    },
+    {
+      "key": "listFolders",
+      "name": "List folders",
+      "kind": "read",
+      "permission": "read",
+      "group": "folder",
+      "request": {
+        "method": "GET",
+        "path": "/me/mailFolders"
+      },
+      "output": {
+        "path": "value"
+      },
+      "errors": {
+        "messagePath": "error.message"
+      }
+    }
+  ],
+  "triggers": [
+    {
+      "key": "newEmail",
+      "name": "New email in the inbox",
+      "kind": "poll",
+      "permission": "read",
+      "group": "message",
+      "itemsPath": "value",
+      "output": [
+        {
+          "key": "subject",
+          "label": "Subject"
+        },
+        {
+          "key": "from",
+          "label": "From",
+          "path": "from.emailAddress.address"
+        },
+        {
+          "key": "bodyPreview",
+          "label": "Preview"
+        },
+        {
+          "key": "receivedDateTime",
+          "label": "Received"
+        }
+      ],
+      "vars": {
+        "since": "{{state.lastPolledAt ?? now()}}"
+      },
+      "request": {
+        "method": "GET",
+        "path": "{{'/me/mailFolders/inbox/messages?$top=50&$filter=' + urlencode('receivedDateTime ge ' + vars.since)}}"
+      },
+      "idPath": "id",
+      "intervalMinutes": 2
+    }
+  ],
+  "test": {
+    "request": {
+      "method": "GET",
+      "path": "/me"
+    }
+  }
+}

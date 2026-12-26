@@ -1,0 +1,307 @@
+{
+  "schema": 1,
+  "version": "1.0.0",
+  "key": "twilio",
+  "name": "Twilio",
+  "category": "messaging",
+  "accent": "#F22F46",
+  "summary": "Send SMS and WhatsApp messages and start voice calls",
+  "website": "https://www.twilio.com",
+  "docs": "https://www.twilio.com/docs/usage/api",
+  "baseUrl": "https://api.twilio.com",
+  "fields": [
+    {
+      "key": "accountSid",
+      "label": "Account SID",
+      "required": true,
+      "placeholder": "AC..."
+    },
+    {
+      "key": "authToken",
+      "label": "Auth token",
+      "type": "secret",
+      "required": true
+    },
+    {
+      "key": "from",
+      "label": "From number",
+      "description": "A Twilio number such as +15551234567, or whatsapp:+1..."
+    }
+  ],
+  "auth": {
+    "type": "basic",
+    "username": "{{fields.accountSid}}",
+    "password": "{{fields.authToken}}"
+  },
+  "groups": [
+    {
+      "key": "message",
+      "name": "Messages"
+    },
+    {
+      "key": "call",
+      "name": "Calls"
+    }
+  ],
+  "actions": [
+    {
+      "key": "sendSms",
+      "name": "Send an SMS",
+      "kind": "write",
+      "group": "message",
+      "input": [
+        {
+          "key": "to",
+          "label": "To",
+          "required": true,
+          "placeholder": "+2547XXXXXXXX"
+        },
+        {
+          "key": "body",
+          "label": "Message",
+          "type": "longText",
+          "required": true
+        },
+        {
+          "key": "from",
+          "label": "From",
+          "description": "Leave empty to use the connection's"
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "path": "/2010-04-01/Accounts/{{fields.accountSid}}/Messages.json",
+        "body": {
+          "To": "{{input.to}}",
+          "From": "{{input.from ?? fields.from}}",
+          "Body": "{{input.body}}"
+        },
+        "bodyType": "form"
+      },
+      "output": {
+        "fields": [
+          {
+            "key": "sid",
+            "label": "Message SID"
+          },
+          {
+            "key": "status",
+            "label": "Status"
+          }
+        ]
+      },
+      "errors": {
+        "messagePath": "message"
+      }
+    },
+    {
+      "key": "sendWhatsapp",
+      "name": "Send a WhatsApp message",
+      "kind": "write",
+      "group": "message",
+      "input": [
+        {
+          "key": "to",
+          "label": "To",
+          "required": true,
+          "placeholder": "+2547XXXXXXXX"
+        },
+        {
+          "key": "body",
+          "label": "Message",
+          "type": "longText",
+          "required": true
+        },
+        {
+          "key": "from",
+          "label": "From",
+          "description": "Your WhatsApp sender, like +14155238886"
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "path": "/2010-04-01/Accounts/{{fields.accountSid}}/Messages.json",
+        "body": {
+          "To": "{{'whatsapp:' + input.to}}",
+          "From": "{{'whatsapp:' + (input.from ?? fields.from)}}",
+          "Body": "{{input.body}}"
+        },
+        "bodyType": "form"
+      },
+      "output": {
+        "fields": [
+          {
+            "key": "sid",
+            "label": "Message SID"
+          },
+          {
+            "key": "status",
+            "label": "Status"
+          }
+        ]
+      },
+      "errors": {
+        "messagePath": "message"
+      }
+    },
+    {
+      "key": "getMessage",
+      "name": "Check a message",
+      "kind": "read",
+      "group": "message",
+      "input": [
+        {
+          "key": "sid",
+          "label": "Message SID",
+          "required": true
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "path": "/2010-04-01/Accounts/{{fields.accountSid}}/Messages/{{urlencode(input.sid)}}.json"
+      },
+      "output": {
+        "fields": [
+          {
+            "key": "status",
+            "label": "Status"
+          },
+          {
+            "key": "error_message",
+            "label": "Error"
+          }
+        ]
+      },
+      "errors": {
+        "messagePath": "message"
+      }
+    },
+    {
+      "key": "makeCall",
+      "name": "Start a call that reads a message",
+      "kind": "write",
+      "group": "call",
+      "input": [
+        {
+          "key": "to",
+          "label": "To",
+          "required": true,
+          "placeholder": "+2547XXXXXXXX"
+        },
+        {
+          "key": "say",
+          "label": "What to say",
+          "type": "longText",
+          "required": true
+        },
+        {
+          "key": "from",
+          "label": "From"
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "path": "/2010-04-01/Accounts/{{fields.accountSid}}/Calls.json",
+        "body": {
+          "To": "{{input.to}}",
+          "From": "{{input.from ?? fields.from}}",
+          "Twiml": "<Response><Say>{{input.say}}</Say></Response>"
+        },
+        "bodyType": "form"
+      },
+      "output": {
+        "fields": [
+          {
+            "key": "sid",
+            "label": "Call SID"
+          },
+          {
+            "key": "status",
+            "label": "Status"
+          }
+        ]
+      },
+      "errors": {
+        "messagePath": "message"
+      }
+    },
+    {
+      "key": "endCall",
+      "name": "End a call",
+      "kind": "write",
+      "group": "call",
+      "input": [
+        {
+          "key": "sid",
+          "label": "Call SID",
+          "required": true
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "path": "/2010-04-01/Accounts/{{fields.accountSid}}/Calls/{{urlencode(input.sid)}}.json",
+        "body": {
+          "Status": "completed"
+        },
+        "bodyType": "form"
+      },
+      "output": {
+        "fields": [
+          {
+            "key": "status",
+            "label": "Status"
+          }
+        ]
+      },
+      "errors": {
+        "messagePath": "message"
+      }
+    }
+  ],
+  "triggers": [
+    {
+      "key": "newSms",
+      "name": "New SMS received",
+      "kind": "poll",
+      "group": "message",
+      "input": [
+        {
+          "key": "number",
+          "label": "Your number",
+          "description": "Leave empty to use the connection's"
+        }
+      ],
+      "itemsPath": "messages",
+      "output": [
+        {
+          "key": "from",
+          "label": "From"
+        },
+        {
+          "key": "body",
+          "label": "Text"
+        },
+        {
+          "key": "date_sent",
+          "label": "Sent"
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "path": "/2010-04-01/Accounts/{{fields.accountSid}}/Messages.json",
+        "query": {
+          "To": "{{input.number ?? fields.from}}",
+          "PageSize": "50"
+        }
+      },
+      "idPath": "sid",
+      "intervalMinutes": 2
+    }
+  ],
+  "test": {
+    "request": {
+      "method": "GET",
+      "path": "/2010-04-01/Accounts/{{fields.accountSid}}.json"
+    }
+  }
+}

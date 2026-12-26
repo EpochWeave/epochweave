@@ -1,0 +1,269 @@
+{
+  "schema": 1,
+  "version": "1.0.0",
+  "key": "trello",
+  "name": "Trello",
+  "category": "projects",
+  "accent": "#0079BF",
+  "summary": "Make, move and comment on cards",
+  "website": "https://trello.com",
+  "docs": "https://developer.atlassian.com/cloud/trello/rest",
+  "baseUrl": "https://api.trello.com/1",
+  "fields": [
+    {
+      "key": "apiKey",
+      "label": "API key",
+      "required": true,
+      "description": "From your Power-Up at trello.com/power-ups/admin"
+    },
+    {
+      "key": "token",
+      "label": "Token",
+      "type": "secret",
+      "required": true
+    }
+  ],
+  "auth": {
+    "type": "apiKey",
+    "in": "header",
+    "name": "Authorization",
+    "value": "{{'OAuth oauth_consumer_key=\"' + fields.apiKey + '\", oauth_token=\"' + fields.token + '\"'}}"
+  },
+  "groups": [
+    {
+      "key": "card",
+      "name": "Cards"
+    },
+    {
+      "key": "board",
+      "name": "Boards"
+    }
+  ],
+  "actions": [
+    {
+      "key": "createCard",
+      "name": "Make a card",
+      "kind": "write",
+      "group": "card",
+      "input": [
+        {
+          "key": "listId",
+          "label": "List id",
+          "required": true
+        },
+        {
+          "key": "name",
+          "label": "Title",
+          "required": true
+        },
+        {
+          "key": "desc",
+          "label": "Description",
+          "type": "longText"
+        },
+        {
+          "key": "due",
+          "label": "Due",
+          "type": "datetime"
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "path": "/cards",
+        "query": {
+          "idList": "{{input.listId}}",
+          "name": "{{input.name}}",
+          "desc": "{{input.desc}}",
+          "due": "{{input.due}}"
+        }
+      },
+      "output": {
+        "fields": [
+          {
+            "key": "id",
+            "label": "Card id"
+          },
+          {
+            "key": "shortUrl",
+            "label": "Link"
+          }
+        ]
+      }
+    },
+    {
+      "key": "moveCard",
+      "name": "Move a card",
+      "kind": "write",
+      "group": "card",
+      "input": [
+        {
+          "key": "cardId",
+          "label": "Card id",
+          "required": true
+        },
+        {
+          "key": "listId",
+          "label": "To list id",
+          "required": true
+        }
+      ],
+      "request": {
+        "method": "PUT",
+        "path": "/cards/{{urlencode(input.cardId)}}",
+        "query": {
+          "idList": "{{input.listId}}"
+        }
+      },
+      "output": {
+        "fields": [
+          {
+            "key": "id",
+            "label": "Card id"
+          }
+        ]
+      }
+    },
+    {
+      "key": "comment",
+      "name": "Comment on a card",
+      "kind": "write",
+      "group": "card",
+      "input": [
+        {
+          "key": "cardId",
+          "label": "Card id",
+          "required": true
+        },
+        {
+          "key": "text",
+          "label": "Comment",
+          "type": "longText",
+          "required": true
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "path": "/cards/{{urlencode(input.cardId)}}/actions/comments",
+        "query": {
+          "text": "{{input.text}}"
+        }
+      }
+    },
+    {
+      "key": "archiveCard",
+      "name": "Archive a card",
+      "kind": "write",
+      "group": "card",
+      "input": [
+        {
+          "key": "cardId",
+          "label": "Card id",
+          "required": true
+        }
+      ],
+      "request": {
+        "method": "PUT",
+        "path": "/cards/{{urlencode(input.cardId)}}",
+        "query": {
+          "closed": "true"
+        }
+      }
+    },
+    {
+      "key": "listBoards",
+      "name": "List my boards",
+      "kind": "read",
+      "group": "board",
+      "request": {
+        "method": "GET",
+        "path": "/members/me/boards",
+        "query": {
+          "filter": "open",
+          "fields": "name,url"
+        }
+      }
+    },
+    {
+      "key": "listLists",
+      "name": "List the lists of a board",
+      "kind": "read",
+      "group": "board",
+      "input": [
+        {
+          "key": "boardId",
+          "label": "Board id",
+          "required": true
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "path": "/boards/{{urlencode(input.boardId)}}/lists"
+      }
+    },
+    {
+      "key": "listCards",
+      "name": "List the cards of a list",
+      "kind": "read",
+      "group": "board",
+      "input": [
+        {
+          "key": "listId",
+          "label": "List id",
+          "required": true
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "path": "/lists/{{urlencode(input.listId)}}/cards"
+      }
+    }
+  ],
+  "triggers": [
+    {
+      "key": "newCard",
+      "name": "New card on a board",
+      "kind": "poll",
+      "group": "board",
+      "input": [
+        {
+          "key": "boardId",
+          "label": "Board id",
+          "required": true
+        }
+      ],
+      "output": [
+        {
+          "key": "name",
+          "label": "Title"
+        },
+        {
+          "key": "desc",
+          "label": "Description"
+        },
+        {
+          "key": "idList",
+          "label": "List id"
+        },
+        {
+          "key": "shortUrl",
+          "label": "Link"
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "path": "/boards/{{urlencode(input.boardId)}}/cards",
+        "query": {
+          "filter": "open"
+        }
+      },
+      "idPath": "id",
+      "intervalMinutes": 5
+    }
+  ],
+  "test": {
+    "request": {
+      "method": "GET",
+      "path": "/members/me"
+    }
+  }
+}

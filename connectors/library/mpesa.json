@@ -1,0 +1,632 @@
+{
+  "schema": 1,
+  "version": "1.0.0",
+  "key": "mpesa",
+  "name": "M-Pesa",
+  "category": "payments",
+  "accent": "#43B02A",
+  "summary": "Take payments by phone with M-Pesa Express, pay out, and check transactions (Safaricom Daraja)",
+  "description": "Uses your Daraja app. M-Pesa Express (STK push) asks the customer to approve on their phone; results arrive at your callback address, which can be a workflow webhook. Pay-outs, balance and transaction status need an initiator and its security credential from the M-Pesa portal.",
+  "website": "https://developer.safaricom.co.ke",
+  "docs": "https://developer.safaricom.co.ke/APIs",
+  "environments": [
+    {
+      "key": "sandbox",
+      "name": "Sandbox",
+      "baseUrl": "https://sandbox.safaricom.co.ke"
+    },
+    {
+      "key": "production",
+      "name": "Production",
+      "baseUrl": "https://api.safaricom.co.ke"
+    }
+  ],
+  "fields": [
+    {
+      "key": "consumerKey",
+      "label": "Consumer key",
+      "required": true,
+      "description": "From your app on the Daraja portal"
+    },
+    {
+      "key": "consumerSecret",
+      "label": "Consumer secret",
+      "type": "secret",
+      "required": true
+    },
+    {
+      "key": "shortcode",
+      "label": "Business short code",
+      "required": true,
+      "description": "Paybill number, or the store number for Buy Goods",
+      "placeholder": "174379"
+    },
+    {
+      "key": "passkey",
+      "label": "M-Pesa Express passkey",
+      "type": "secret",
+      "description": "Needed for M-Pesa Express (STK push)"
+    },
+    {
+      "key": "callbackUrl",
+      "label": "Callback address",
+      "description": "An https address where M-Pesa sends results, such as a workflow webhook"
+    },
+    {
+      "key": "initiatorName",
+      "label": "Initiator name",
+      "description": "Needed for pay-outs, balance and transaction status"
+    },
+    {
+      "key": "securityCredential",
+      "label": "Security credential",
+      "type": "secret",
+      "description": "The initiator password encrypted with the M-Pesa certificate"
+    }
+  ],
+  "auth": {
+    "type": "tokenExchange",
+    "request": {
+      "method": "GET",
+      "path": "/oauth/v1/generate",
+      "query": {
+        "grant_type": "client_credentials"
+      },
+      "headers": {
+        "Authorization": "Basic {{base64(fields.consumerKey + ':' + fields.consumerSecret)}}"
+      }
+    },
+    "tokenPath": "access_token",
+    "expiresInPath": "expires_in"
+  },
+  "groups": [
+    {
+      "key": "collect",
+      "name": "Collect payments"
+    },
+    {
+      "key": "payout",
+      "name": "Pay out"
+    },
+    {
+      "key": "account",
+      "name": "Account"
+    }
+  ],
+  "actions": [
+    {
+      "key": "stkPush",
+      "name": "Ask a customer to pay (M-Pesa Express)",
+      "kind": "write",
+      "description": "Sends a payment prompt to the customer's phone. The result arrives later at the callback address.",
+      "group": "collect",
+      "input": [
+        {
+          "key": "phone",
+          "label": "Phone number",
+          "required": true,
+          "description": "In the form 2547XXXXXXXX",
+          "placeholder": "2547XXXXXXXX"
+        },
+        {
+          "key": "amount",
+          "label": "Amount (KES)",
+          "type": "integer",
+          "required": true
+        },
+        {
+          "key": "reference",
+          "label": "Account reference",
+          "required": true,
+          "description": "Shown to the customer, up to 12 characters"
+        },
+        {
+          "key": "description",
+          "label": "Description",
+          "description": "Up to 13 characters"
+        },
+        {
+          "key": "transactionType",
+          "label": "Type",
+          "type": "select",
+          "default": "CustomerPayBillOnline",
+          "options": [
+            {
+              "value": "CustomerPayBillOnline",
+              "label": "Paybill"
+            },
+            {
+              "value": "CustomerBuyGoodsOnline",
+              "label": "Buy Goods (till)"
+            }
+          ]
+        },
+        {
+          "key": "till",
+          "label": "Till number",
+          "description": "For Buy Goods: the till that receives the money"
+        },
+        {
+          "key": "callbackUrl",
+          "label": "Callback address",
+          "description": "Leave empty to use the connection's"
+        }
+      ],
+      "vars": {
+        "timestamp": "{{now('yyyyMMddHHmmss', 'Africa/Nairobi')}}"
+      },
+      "request": {
+        "method": "POST",
+        "path": "/mpesa/stkpush/v1/processrequest",
+        "body": {
+          "BusinessShortCode": "{{fields.shortcode}}",
+          "Password": "{{base64(fields.shortcode + fields.passkey + vars.timestamp)}}",
+          "Timestamp": "{{vars.timestamp}}",
+          "TransactionType": "{{input.transactionType ?? 'CustomerPayBillOnline'}}",
+          "Amount": "{{number(input.amount)}}",
+          "PartyA": "{{input.phone}}",
+          "PartyB": "{{input.till ?? fields.shortcode}}",
+          "PhoneNumber": "{{input.phone}}",
+          "CallBackURL": "{{input.callbackUrl ?? fields.callbackUrl}}",
+          "AccountReference": "{{input.reference}}",
+          "TransactionDesc": "{{input.description ?? 'Payment'}}"
+        }
+      },
+      "output": {
+        "fields": [
+          {
+            "key": "CheckoutRequestID",
+            "label": "Checkout request id"
+          },
+          {
+            "key": "MerchantRequestID",
+            "label": "Merchant request id"
+          },
+          {
+            "key": "ResponseCode",
+            "label": "Response code"
+          },
+          {
+            "key": "CustomerMessage",
+            "label": "Customer message"
+          }
+        ]
+      },
+      "errors": {
+        "messagePath": "errorMessage"
+      }
+    },
+    {
+      "key": "stkQuery",
+      "name": "Check an M-Pesa Express payment",
+      "kind": "read",
+      "group": "collect",
+      "input": [
+        {
+          "key": "checkoutRequestId",
+          "label": "Checkout request id",
+          "required": true
+        }
+      ],
+      "vars": {
+        "timestamp": "{{now('yyyyMMddHHmmss', 'Africa/Nairobi')}}"
+      },
+      "request": {
+        "method": "POST",
+        "path": "/mpesa/stkpushquery/v1/query",
+        "body": {
+          "BusinessShortCode": "{{fields.shortcode}}",
+          "Password": "{{base64(fields.shortcode + fields.passkey + vars.timestamp)}}",
+          "Timestamp": "{{vars.timestamp}}",
+          "CheckoutRequestID": "{{input.checkoutRequestId}}"
+        }
+      },
+      "output": {
+        "fields": [
+          {
+            "key": "ResultCode",
+            "label": "Result code",
+            "description": "0 means paid"
+          },
+          {
+            "key": "ResultDesc",
+            "label": "Result"
+          }
+        ]
+      },
+      "errors": {
+        "messagePath": "errorMessage"
+      }
+    },
+    {
+      "key": "registerC2bUrls",
+      "name": "Register payment notification addresses (C2B)",
+      "kind": "write",
+      "description": "Tells M-Pesa where to send customer payments made to your paybill or till.",
+      "group": "collect",
+      "input": [
+        {
+          "key": "confirmationUrl",
+          "label": "Confirmation address",
+          "required": true
+        },
+        {
+          "key": "validationUrl",
+          "label": "Validation address",
+          "required": true
+        },
+        {
+          "key": "responseType",
+          "label": "If validation does not answer",
+          "type": "select",
+          "default": "Completed",
+          "options": [
+            {
+              "value": "Completed",
+              "label": "Accept the payment"
+            },
+            {
+              "value": "Cancelled",
+              "label": "Cancel the payment"
+            }
+          ]
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "path": "/mpesa/c2b/v1/registerurl",
+        "body": {
+          "ShortCode": "{{fields.shortcode}}",
+          "ResponseType": "{{input.responseType ?? 'Completed'}}",
+          "ConfirmationURL": "{{input.confirmationUrl}}",
+          "ValidationURL": "{{input.validationUrl}}"
+        }
+      },
+      "output": {
+        "fields": [
+          {
+            "key": "ResponseDescription",
+            "label": "Response"
+          }
+        ]
+      },
+      "errors": {
+        "messagePath": "errorMessage"
+      }
+    },
+    {
+      "key": "qrCode",
+      "name": "Make a payment QR code",
+      "kind": "write",
+      "group": "collect",
+      "input": [
+        {
+          "key": "merchantName",
+          "label": "Merchant name",
+          "required": true
+        },
+        {
+          "key": "reference",
+          "label": "Reference",
+          "required": true
+        },
+        {
+          "key": "amount",
+          "label": "Amount (KES)",
+          "type": "integer",
+          "required": true
+        },
+        {
+          "key": "code",
+          "label": "Pays to",
+          "type": "select",
+          "default": "PB",
+          "options": [
+            {
+              "value": "PB",
+              "label": "Paybill"
+            },
+            {
+              "value": "BG",
+              "label": "Buy Goods"
+            },
+            {
+              "value": "SM",
+              "label": "Send money"
+            },
+            {
+              "value": "WA",
+              "label": "Agent withdrawal"
+            }
+          ]
+        },
+        {
+          "key": "cpi",
+          "label": "Paybill, till or phone number",
+          "required": true
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "path": "/mpesa/qrcode/v1/generate",
+        "body": {
+          "MerchantName": "{{input.merchantName}}",
+          "RefNo": "{{input.reference}}",
+          "Amount": "{{number(input.amount)}}",
+          "TrxCode": "{{input.code ?? 'PB'}}",
+          "CPI": "{{input.cpi}}",
+          "Size": "300"
+        }
+      },
+      "output": {
+        "fields": [
+          {
+            "key": "QRCode",
+            "label": "QR code image (base64)"
+          }
+        ]
+      },
+      "errors": {
+        "messagePath": "errorMessage"
+      }
+    },
+    {
+      "key": "b2cPayment",
+      "name": "Send money to a customer (B2C)",
+      "kind": "write",
+      "description": "Pays out from your short code to a phone. It cannot be undone; the result arrives at the result address.",
+      "destructive": true,
+      "group": "payout",
+      "input": [
+        {
+          "key": "phone",
+          "label": "Phone number",
+          "required": true,
+          "placeholder": "2547XXXXXXXX"
+        },
+        {
+          "key": "amount",
+          "label": "Amount (KES)",
+          "type": "integer",
+          "required": true
+        },
+        {
+          "key": "commandId",
+          "label": "Kind",
+          "type": "select",
+          "default": "BusinessPayment",
+          "options": [
+            {
+              "value": "BusinessPayment",
+              "label": "Business payment"
+            },
+            {
+              "value": "SalaryPayment",
+              "label": "Salary"
+            },
+            {
+              "value": "PromotionPayment",
+              "label": "Promotion"
+            }
+          ]
+        },
+        {
+          "key": "remarks",
+          "label": "Remarks",
+          "required": true
+        },
+        {
+          "key": "resultUrl",
+          "label": "Result address",
+          "description": "Leave empty to use the connection's callback address"
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "path": "/mpesa/b2c/v3/paymentrequest",
+        "body": {
+          "OriginatorConversationID": "{{uuid()}}",
+          "InitiatorName": "{{fields.initiatorName}}",
+          "SecurityCredential": "{{fields.securityCredential}}",
+          "CommandID": "{{input.commandId ?? 'BusinessPayment'}}",
+          "Amount": "{{number(input.amount)}}",
+          "PartyA": "{{fields.shortcode}}",
+          "PartyB": "{{input.phone}}",
+          "Remarks": "{{input.remarks}}",
+          "QueueTimeOutURL": "{{input.resultUrl ?? fields.callbackUrl}}",
+          "ResultURL": "{{input.resultUrl ?? fields.callbackUrl}}",
+          "Occassion": "{{input.remarks}}"
+        }
+      },
+      "output": {
+        "fields": [
+          {
+            "key": "ConversationID",
+            "label": "Conversation id"
+          },
+          {
+            "key": "ResponseDescription",
+            "label": "Response"
+          }
+        ]
+      },
+      "errors": {
+        "messagePath": "errorMessage"
+      }
+    },
+    {
+      "key": "transactionStatus",
+      "name": "Check a transaction",
+      "kind": "read",
+      "description": "Asks M-Pesa for a transaction's status; the answer arrives at the result address.",
+      "group": "account",
+      "input": [
+        {
+          "key": "transactionId",
+          "label": "M-Pesa receipt (transaction id)",
+          "required": true
+        },
+        {
+          "key": "resultUrl",
+          "label": "Result address"
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "path": "/mpesa/transactionstatus/v1/query",
+        "body": {
+          "Initiator": "{{fields.initiatorName}}",
+          "SecurityCredential": "{{fields.securityCredential}}",
+          "CommandID": "TransactionStatusQuery",
+          "TransactionID": "{{input.transactionId}}",
+          "PartyA": "{{fields.shortcode}}",
+          "IdentifierType": "4",
+          "ResultURL": "{{input.resultUrl ?? fields.callbackUrl}}",
+          "QueueTimeOutURL": "{{input.resultUrl ?? fields.callbackUrl}}",
+          "Remarks": "Status check",
+          "Occasion": "Status check"
+        }
+      },
+      "output": {
+        "fields": [
+          {
+            "key": "ConversationID",
+            "label": "Conversation id"
+          },
+          {
+            "key": "ResponseDescription",
+            "label": "Response"
+          }
+        ]
+      },
+      "errors": {
+        "messagePath": "errorMessage"
+      }
+    },
+    {
+      "key": "accountBalance",
+      "name": "Check the account balance",
+      "kind": "read",
+      "description": "The balance arrives at the result address.",
+      "group": "account",
+      "input": [
+        {
+          "key": "resultUrl",
+          "label": "Result address"
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "path": "/mpesa/accountbalance/v1/query",
+        "body": {
+          "Initiator": "{{fields.initiatorName}}",
+          "SecurityCredential": "{{fields.securityCredential}}",
+          "CommandID": "AccountBalance",
+          "PartyA": "{{fields.shortcode}}",
+          "IdentifierType": "4",
+          "Remarks": "Balance",
+          "QueueTimeOutURL": "{{input.resultUrl ?? fields.callbackUrl}}",
+          "ResultURL": "{{input.resultUrl ?? fields.callbackUrl}}"
+        }
+      },
+      "output": {
+        "fields": [
+          {
+            "key": "ConversationID",
+            "label": "Conversation id"
+          },
+          {
+            "key": "ResponseDescription",
+            "label": "Response"
+          }
+        ]
+      },
+      "errors": {
+        "messagePath": "errorMessage"
+      }
+    }
+  ],
+  "triggers": [
+    {
+      "key": "stkResult",
+      "name": "M-Pesa Express result",
+      "kind": "webhook",
+      "group": "collect",
+      "description": "Set the callback address to this workflow's address. A result code of 0 means the customer paid.",
+      "idPath": "Body.stkCallback.CheckoutRequestID",
+      "output": [
+        {
+          "key": "CheckoutRequestID",
+          "label": "Checkout request id",
+          "path": "Body.stkCallback.CheckoutRequestID"
+        },
+        {
+          "key": "ResultCode",
+          "label": "Result code",
+          "type": "integer",
+          "path": "Body.stkCallback.ResultCode"
+        },
+        {
+          "key": "ResultDesc",
+          "label": "Result",
+          "path": "Body.stkCallback.ResultDesc"
+        },
+        {
+          "key": "amount",
+          "label": "Amount",
+          "type": "number",
+          "path": "Body.stkCallback.CallbackMetadata.Item[0].Value"
+        },
+        {
+          "key": "receipt",
+          "label": "M-Pesa receipt",
+          "path": "Body.stkCallback.CallbackMetadata.Item[1].Value"
+        },
+        {
+          "key": "phone",
+          "label": "Phone number",
+          "path": "Body.stkCallback.CallbackMetadata.Item[4].Value"
+        }
+      ]
+    },
+    {
+      "key": "c2bConfirmation",
+      "name": "Payment received (C2B)",
+      "kind": "webhook",
+      "group": "collect",
+      "description": "Register this workflow's address as the confirmation address.",
+      "idPath": "TransID",
+      "output": [
+        {
+          "key": "TransID",
+          "label": "M-Pesa receipt"
+        },
+        {
+          "key": "TransAmount",
+          "label": "Amount",
+          "type": "number"
+        },
+        {
+          "key": "MSISDN",
+          "label": "Phone number"
+        },
+        {
+          "key": "BillRefNumber",
+          "label": "Account number"
+        },
+        {
+          "key": "FirstName",
+          "label": "First name"
+        },
+        {
+          "key": "TransTime",
+          "label": "Time"
+        },
+        {
+          "key": "BusinessShortCode",
+          "label": "Short code"
+        }
+      ]
+    }
+  ]
+}
