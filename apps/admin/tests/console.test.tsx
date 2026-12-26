@@ -113,6 +113,7 @@ class FakeConsole {
       label: 'Sign-up',
       description: 'New people can create an account and a workspace.',
       perWorkspace: false,
+      optIn: false,
       enabled: true,
       updatedAt: null,
       updatedBy: null,
@@ -124,11 +125,24 @@ class FakeConsole {
       label: 'AI composer',
       description: 'Workspaces can design with the AI composer.',
       perWorkspace: true,
+      optIn: false,
       enabled: true,
       updatedAt: null,
       updatedBy: null,
       offIn: [],
       onIn: [],
+    },
+    {
+      key: 'workspaceConnectors',
+      label: 'Workspace connectors',
+      description: 'Workspaces can write and import their own connectors.',
+      perWorkspace: true,
+      optIn: true,
+      enabled: true,
+      updatedAt: null,
+      updatedBy: null,
+      offIn: [] as { tenantId: string; name: string }[],
+      onIn: [] as { tenantId: string; name: string }[],
     },
   ];
 
@@ -240,6 +254,17 @@ class FakeConsole {
         this.account = { ...this.account, mfa: false };
         return [200, this.accountDetail()];
       case 'GET /v1/platform/switches':
+        return [200, { switches: this.switches }];
+      case `POST /v1/platform/switches/workspaceConnectors/workspaces/${WS}`:
+        this.switches = this.switches.map((x) =>
+          x.key === 'workspaceConnectors'
+            ? {
+                ...x,
+                offIn: body['enabled'] === false ? [{ tenantId: WS, name: 'Corner Shop' }] : [],
+                onIn: body['enabled'] === true ? [{ tenantId: WS, name: 'Corner Shop' }] : [],
+              }
+            : x,
+        );
         return [200, { switches: this.switches }];
       case 'POST /v1/platform/switches/signups':
         this.switches = this.switches.map((x) => (x.key === 'signups' ? { ...x, enabled: body['enabled'] === true } : x));
@@ -446,6 +471,37 @@ describe('the operator console', () => {
       enabled: false,
       reason: 'Bot sign-ups this morning',
       code: '654321',
+    });
+  });
+
+  it('turns workspace connectors off for one client while everyone else keeps them, and back', async () => {
+    open('/clients');
+    fireEvent.click(await screen.findByRole('link', { name: 'Corner Shop' }));
+    await screen.findByText('Africa/Nairobi');
+    fireEvent.pointerDown(screen.getByRole('button', { name: 'More actions' }), { button: 0, ctrlKey: false });
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Stop their own connectors' }));
+    let dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText(/although other workspaces keep it/)).toBeTruthy();
+    fireEvent.change(within(dialog).getByLabelText(/Reason/), { target: { value: 'Paused while we review their connectors' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Turn off here' }));
+    await waitFor(() => {
+      expect(api.calls.filter((c) => c.path.endsWith(`/workspaceConnectors/workspaces/${WS}`)).map((c) => c.body['enabled'])).toEqual([
+        false,
+      ]);
+    });
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).toBeNull();
+    });
+    fireEvent.pointerDown(screen.getByRole('button', { name: 'More actions' }), { button: 0, ctrlKey: false });
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Let them write their own connectors' }));
+    dialog = await screen.findByRole('dialog');
+    fireEvent.change(within(dialog).getByLabelText(/Reason/), { target: { value: 'Review finished, all good' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Turn on here' }));
+    await waitFor(() => {
+      expect(api.calls.filter((c) => c.path.endsWith(`/workspaceConnectors/workspaces/${WS}`)).map((c) => c.body['enabled'])).toEqual([
+        false,
+        null,
+      ]);
     });
   });
 

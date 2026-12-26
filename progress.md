@@ -1,9 +1,28 @@
 # Progress
 
-Last updated: 2026-12-26. Branch: `build/connector-library` (on `main`).
+Last updated: 2026-12-26. Branch: `fix/workspace-connectors-switch` (on `main`).
 Status of every package, with notes: [work-packages.json](work-packages.json).
 
-## Latest session (2026-12-26, afternoon): connector library in the console (ADR 0042)
+## Latest session (2026-12-26, late afternoon): workspace connectors switch, for everyone or one client
+
+The owner asked to check that workspaces can write connectors of their own, kept to that
+workspace and out of the marketplace, behind a console switch for everyone or one client.
+
+- Checked end to end in the browser: with the switch off, a workspace has no Connectors page and
+  the server refuses saves; turned on for one client in the console, that workspace writes its own
+  connector; another workspace, the console's list and the marketplace do not see it.
+- Fixed: once staff had turned the switch on for everyone and off again, turning it on for one
+  client did nothing (an explicit platform "off" beat every workspace). Opt-in switches now let a
+  workspace's own setting win either way; switches that start on keep the platform "off" as a
+  kill switch.
+- Console: a client's menu can now turn their connectors off while everyone else has them; the
+  switches page says "On, except below", and turning an opt-in switch off for everyone says that
+  clients turned on one by one keep it. The workspace's page labels its own connectors "Only in
+  this workspace".
+- Tests: server (the whole rule, including platform on then off), console (off for one client and
+  back), and the browser walk.
+
+## Earlier session (2026-12-26, afternoon): connector library in the console (ADR 0042)
 
 The owner asked for common connectors in the console, not published, with credentials set later.
 

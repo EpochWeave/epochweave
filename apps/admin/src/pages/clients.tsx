@@ -348,7 +348,13 @@ export function ClientPage(): ReactElement {
           },
     );
   const aiOff = switches.data?.find((x) => x.key === 'ai')?.offIn.some((w) => w.tenantId === c.id) === true;
-  const ownOn = switches.data?.find((x) => x.key === 'workspaceConnectors')?.onIn.some((w) => w.tenantId === c.id) === true;
+  // Their own connectors: on here when turned on for this workspace, or on for everyone and not
+  // turned off here. Changing it sets this workspace's own setting, or clears it to follow the platform.
+  const ownSwitch = switches.data?.find((x) => x.key === 'workspaceConnectors');
+  const ownForAll = ownSwitch?.enabled === true;
+  const ownOn =
+    ownSwitch?.onIn.some((w) => w.tenantId === c.id) === true || (ownForAll && !ownSwitch.offIn.some((w) => w.tenantId === c.id));
+  const ownNext: boolean | null = ownOn ? (ownForAll ? false : null) : ownForAll ? null : true;
   const more: Action[] = [
     {
       label: 'Copy workspace id',
@@ -669,14 +675,12 @@ export function ClientPage(): ReactElement {
         title={ownOn ? `Stop ${c.name} writing their own connectors?` : `Let ${c.name} write their own connectors?`}
         description={
           ownOn
-            ? 'It follows the platform again. Connectors they already made stay, but they cannot change them.'
+            ? `Settings > Connectors closes for them${ownForAll ? ', although other workspaces keep it' : ''}. Connectors they already made stay, but they cannot change them.`
             : 'Settings > Connectors opens for their admins: they can write and import connectors only their workspace uses.'
         }
-        confirm={ownOn ? 'Follow the platform' : 'Turn on here'}
+        confirm={ownOn ? 'Turn off here' : 'Turn on here'}
         confirmIcon={ownOn ? Unplug : Plug}
-        onConfirm={({ reason }) =>
-          api.setWorkspaceSwitch('workspaceConnectors', c.id, ownOn ? null : true, reason).then(() => switches.refetch())
-        }
+        onConfirm={({ reason }) => api.setWorkspaceSwitch('workspaceConnectors', c.id, ownNext, reason).then(() => switches.refetch())}
       />
       <ConfirmDialog
         open={dialog === 'restore'}

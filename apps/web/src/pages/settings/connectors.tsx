@@ -116,6 +116,7 @@ export function Connectors(): ReactElement {
           </p>
         </div>
       ) : null}
+      {own.length > 0 ? <h3 className="text-sm font-medium text-ink-muted">Only in this workspace</h3> : null}
       <ul>
         {own.map((c) => (
           <li key={c.definition.key} className="border-b border-rule">

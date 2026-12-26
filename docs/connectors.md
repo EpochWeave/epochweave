@@ -33,8 +33,14 @@ Developers' uploads wait under **Waiting for review**: test them the same way, t
 reject with a reason the publisher sees. **Pull version** (with an authenticator code) stops new
 connections to a version; connections already on it keep working.
 
-Workspaces cannot write their own connectors unless the **Workspace connectors** switch is turned
-on for the platform or for one workspace (Platform > Features, or a client's More menu).
+Workspaces cannot write their own connectors unless the **Workspace connectors** switch lets
+them. Turn it on for everyone under Platform > Switches, or for one client from its More menu
+(**Let them write their own connectors**). A client's own setting wins over the platform's either
+way: with it on for everyone, **Stop their own connectors** turns it off for that client alone, and
+turning it off for everyone leaves the clients turned on one by one. A workspace's connectors are
+only that workspace's: no other workspace, the console or the marketplace sees them, and they are
+written by members who manage connections. When it is turned off, connectors already made keep
+working but cannot be changed.
 
 Self-hosted installs run the same console with their own registry key. Without a console,
 connector files in `connectors/` and `CONNECTOR_OAUTH_APPS` still work.

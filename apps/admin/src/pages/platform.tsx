@@ -136,7 +136,13 @@ function Switches(): ReactElement {
                 ) : null}
               </div>
               <Pill tone={s.enabled ? 'settled' : 'refused'}>
-                {s.enabled ? 'On' : s.onIn.length > 0 ? 'Off, except below' : 'Off for everyone'}
+                {s.enabled
+                  ? s.offIn.length > 0
+                    ? 'On, except below'
+                    : 'On for everyone'
+                  : s.onIn.length > 0
+                    ? 'Off, except below'
+                    : 'Off for everyone'}
               </Pill>
               {manage ? (
                 <Button
@@ -213,8 +219,12 @@ function Switches(): ReactElement {
         title={dialog ? `${turningOff ? 'Turn off' : 'Turn on'} ${dialog.s.label.toLowerCase()} for everyone?` : ''}
         description={
           turningOff
-            ? 'Every workspace loses it at once (other servers within ten seconds). People see that it is turned off for now.'
-            : 'Every workspace gets it back.'
+            ? dialog.s.optIn
+              ? 'Workspaces lose it within ten seconds, except those turned on one by one, which keep it.'
+              : 'Every workspace loses it at once (other servers within ten seconds). People see that it is turned off for now.'
+            : dialog?.s.offIn.length
+              ? 'Every workspace gets it, except those turned off one by one.'
+              : 'Every workspace gets it.'
         }
         confirm={turningOff ? 'Turn off' : 'Turn on'}
         confirmIcon={turningOff ? PowerOff : Power}
