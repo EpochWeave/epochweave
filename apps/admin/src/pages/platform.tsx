@@ -135,7 +135,9 @@ function Switches(): ReactElement {
                   </p>
                 ) : null}
               </div>
-              <Pill tone={s.enabled ? 'settled' : 'refused'}>{s.enabled ? 'On' : 'Off for everyone'}</Pill>
+              <Pill tone={s.enabled ? 'settled' : 'refused'}>
+                {s.enabled ? 'On' : s.onIn.length > 0 ? 'Off, except below' : 'Off for everyone'}
+              </Pill>
               {manage ? (
                 <Button
                   variant="outline"
@@ -150,6 +152,31 @@ function Switches(): ReactElement {
                 </Button>
               ) : null}
             </div>
+            {s.onIn.length > 0 ? (
+              <ul className="flex flex-col gap-1 rounded-lg bg-sunken px-3 py-2 text-[13px]">
+                {s.onIn.map((w) => (
+                  <li key={w.tenantId} className="flex items-center gap-2">
+                    <span className="flex-1">
+                      On for{' '}
+                      <Link to={`/clients/${w.tenantId}`} className="font-medium text-ink hover:underline">
+                        {w.name}
+                      </Link>
+                    </span>
+                    {manage ? (
+                      <Button
+                        variant="ghost"
+                        className="h-7 rounded-md px-2 text-[13px] font-medium"
+                        onClick={() => {
+                          setDialog({ kind: 'workspace', s, tenantId: w.tenantId, name: w.name });
+                        }}
+                      >
+                        Follow the platform
+                      </Button>
+                    ) : null}
+                  </li>
+                ))}
+              </ul>
+            ) : null}
             {s.offIn.length > 0 ? (
               <ul className="flex flex-col gap-1 rounded-lg bg-sunken px-3 py-2 text-[13px]">
                 {s.offIn.map((w) => (

@@ -12,7 +12,7 @@ import {
   formatDateTime,
 } from '@ew/ui/components';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { BotOff, Copy, Crown, Download, Eye, LifeBuoy, Lock, Pause, Play, Sparkles, StickyNote } from 'lucide-react';
+import { BotOff, Copy, Crown, Download, Eye, LifeBuoy, Lock, Pause, Play, Plug, Sparkles, StickyNote, Unplug } from 'lucide-react';
 import { useDeferredValue, useMemo, useRef, useState, type ReactElement, type RefObject } from 'react';
 import { Link, useParams } from 'react-router';
 import { csvLine } from '@ew/shared/contracts';
@@ -279,7 +279,7 @@ export function ClientPage(): ReactElement {
   const qc = useQueryClient();
   const data = useQuery({ queryKey: ['client', id], queryFn: () => api.client(id) });
   const [tab, setTab] = useState<Tab>('overview');
-  const [dialog, setDialog] = useState<'suspend' | 'restore' | 'access' | 'owners' | 'ai' | undefined>(undefined);
+  const [dialog, setDialog] = useState<'suspend' | 'restore' | 'access' | 'owners' | 'ai' | 'own' | undefined>(undefined);
   const [opened, setOpened] = useState(false);
   const [newOwner, setNewOwner] = useState('');
   const [demote, setDemote] = useState(false);
@@ -348,6 +348,7 @@ export function ClientPage(): ReactElement {
           },
     );
   const aiOff = switches.data?.find((x) => x.key === 'ai')?.offIn.some((w) => w.tenantId === c.id) === true;
+  const ownOn = switches.data?.find((x) => x.key === 'workspaceConnectors')?.onIn.some((w) => w.tenantId === c.id) === true;
   const more: Action[] = [
     {
       label: 'Copy workspace id',
@@ -373,6 +374,14 @@ export function ClientPage(): ReactElement {
       icon: aiOff ? Sparkles : BotOff,
       onSelect: () => {
         setDialog('ai');
+      },
+    });
+  if (can('platform.switches'))
+    more.push({
+      label: ownOn ? 'Stop their own connectors' : 'Let them write their own connectors',
+      icon: ownOn ? Unplug : Plug,
+      onSelect: () => {
+        setDialog('own');
       },
     });
   const owner = c.ownerName ?? c.ownerEmail ?? 'The owner';
@@ -651,6 +660,23 @@ export function ClientPage(): ReactElement {
         confirm={aiOff ? 'Turn back on' : 'Turn off'}
         confirmIcon={aiOff ? Sparkles : BotOff}
         onConfirm={({ reason }) => api.setWorkspaceSwitch('ai', c.id, aiOff ? null : false, reason).then(() => switches.refetch())}
+      />
+      <ConfirmDialog
+        open={dialog === 'own'}
+        onOpenChange={(o) => {
+          setDialog(o ? 'own' : undefined);
+        }}
+        title={ownOn ? `Stop ${c.name} writing their own connectors?` : `Let ${c.name} write their own connectors?`}
+        description={
+          ownOn
+            ? 'It follows the platform again. Connectors they already made stay, but they cannot change them.'
+            : 'Settings > Connectors opens for their admins: they can write and import connectors only their workspace uses.'
+        }
+        confirm={ownOn ? 'Follow the platform' : 'Turn on here'}
+        confirmIcon={ownOn ? Unplug : Plug}
+        onConfirm={({ reason }) =>
+          api.setWorkspaceSwitch('workspaceConnectors', c.id, ownOn ? null : true, reason).then(() => switches.refetch())
+        }
       />
       <ConfirmDialog
         open={dialog === 'restore'}

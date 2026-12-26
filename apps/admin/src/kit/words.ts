@@ -50,6 +50,17 @@ export const VERBS: Record<string, string> = {
   'switch.workspaceDefault': 'set a feature back to the platform default for',
   'announcement.create': 'announced',
   'announcement.end': 'ended the notice',
+  'connector.draft': 'saved a connector draft of',
+  'connector.deleteDraft': 'deleted a connector draft of',
+  'connector.test': 'tested connector',
+  'connector.publish': 'published connector',
+  'connector.approve': 'approved connector',
+  'connector.reject': 'rejected connector',
+  'connector.pull': 'pulled connector',
+  'connector.feature': 'featured connector',
+  'connector.unfeature': 'stopped featuring connector',
+  'connector.oauthApp': 'set the sign-in app of connector',
+  'connector.removeOauthApp': 'removed the sign-in app of connector',
 };
 
 /** What a log entry is about, in a word. */
@@ -64,6 +75,7 @@ export function about(targetType: string, action: string): string {
       account: 'customer',
       switch: 'platform',
       announcement: 'notice',
+      connector: 'connector',
     }[targetType] ?? targetType
   );
 }

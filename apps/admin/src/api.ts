@@ -257,20 +257,95 @@ export interface Publisher {
   readonly members: readonly { readonly id: string; readonly email: string; readonly name: string }[];
 }
 
+/** A connector definition as the console handles it (the full shape is checked by the server). */
+export interface ConnectorParam {
+  readonly key: string;
+  readonly label: string;
+  readonly type?: string;
+  readonly required?: boolean;
+  readonly description?: string;
+  readonly placeholder?: string;
+}
+export interface ConnectorDefinition {
+  readonly key: string;
+  readonly version: string;
+  readonly name: string;
+  readonly summary: string;
+  readonly description?: string;
+  readonly category?: string;
+  readonly logo?: string;
+  readonly accent?: string;
+  readonly environments?: readonly { key: string; name: string }[];
+  readonly fields?: readonly ConnectorParam[];
+  readonly auth: { readonly type: string };
+  readonly permissions?: readonly { key: string; name: string; description?: string }[];
+  readonly actions?: readonly { key: string; name: string; kind?: string; description?: string; input?: readonly ConnectorParam[] }[];
+  readonly triggers?: readonly { key: string; name: string }[];
+  readonly test?: unknown;
+  readonly [more: string]: unknown;
+}
+export interface ConnectorIssue {
+  readonly path: string;
+  readonly message: string;
+}
+export type ConnectorStatus = 'draft' | 'waiting' | 'approved' | 'rejected' | 'pulled';
+export interface ConnectorVersion {
+  readonly key: string;
+  readonly version: string;
+  readonly status: ConnectorStatus;
+  readonly digest: string;
+  readonly publisher: string;
+  readonly uploadedAt: string;
+  readonly updatedAt: string;
+  readonly reviewedAt: string | null;
+  readonly reason: string | null;
+  readonly test: { ok: boolean; detail: string; at: string; by: string; current: boolean } | null;
+  readonly definition: ConnectorDefinition;
+}
+export interface ConnectorListing {
+  readonly key: string;
+  readonly name: string;
+  readonly summary: string;
+  readonly category: string;
+  readonly logo?: string;
+  readonly accent?: string;
+  readonly publisher: string;
+  readonly official: boolean;
+  readonly featured: boolean;
+  readonly published: string | null;
+  readonly newest: { readonly version: string; readonly status: ConnectorStatus };
+  readonly signIn: string;
+  readonly oauthApp: { readonly clientId: string; readonly updatedAt: string } | null;
+}
+export interface TrialSettings {
+  environment?: string;
+  fields?: Record<string, string>;
+  secrets?: Record<string, string>;
+  accessToken?: string;
+}
+export type TrialRun = { kind: 'test' } | { kind: 'action'; action: string; input: Record<string, unknown> };
+export interface TrialResult {
+  readonly ok: boolean;
+  readonly detail: string;
+  readonly status?: number;
+  readonly data?: unknown;
+}
+
 const enc = encodeURIComponent;
 
 export class ConsoleApi {
   constructor(private readonly fetchImpl: Fetch = (url, init) => fetch(url, init)) {}
 
-  private async request<T>(method: 'GET' | 'POST', path: string, body?: unknown): Promise<T> {
+  private async request<T>(method: 'GET' | 'POST' | 'PUT' | 'DELETE', path: string, body?: unknown): Promise<T> {
+    const writes = method !== 'GET';
     const res = await this.fetchImpl(path, {
       method,
       credentials: 'same-origin',
       headers: {
         accept: 'application/json',
-        ...(method === 'POST' ? { 'content-type': 'application/json', 'x-ew-staff': '1' } : {}),
+        ...(writes ? { 'content-type': 'application/json', 'x-ew-staff': '1' } : {}),
       },
-      ...(method === 'POST' ? { body: JSON.stringify(body ?? {}) } : {}),
+      ...(writes ? { body: JSON.stringify(body ?? {}) } : {}),
     });
     if (res.status === 204) return undefined as T;
     const text = await res.text();
@@ -374,6 +449,40 @@ export class ConsoleApi {
     this.request('POST', `/v1/modules/${enc(key)}/${enc(version)}/${action}`, { reason, ...(code !== undefined ? { code } : {}) });
   feature = (key: string, featured: boolean, reason: string): Promise<void> =>
     this.request('POST', `/v1/modules/${enc(key)}/feature`, { featured, reason });
+
+  // Connectors (ADR 0039)
+  connectors = async (): Promise<ConnectorListing[]> =>
+    (await this.request<{ connectors: ConnectorListing[] }>('GET', '/v1/connectors')).connectors;
+  connector = (key: string): Promise<{ listing: ConnectorListing; versions: ConnectorVersion[] }> =>
+    this.request('GET', `/v1/connectors/${enc(key)}`);
+  connectorQueue = async (status: ConnectorStatus): Promise<ConnectorVersion[]> =>
+    (await this.request<{ versions: ConnectorVersion[] }>('GET', `/v1/connectors/review?status=${status}`)).versions;
+  checkConnector = (definition: unknown): Promise<{ issues: ConnectorIssue[] }> =>
+    this.request('POST', '/v1/connectors/check', { definition });
+  importApi = (source: { text: string } | { url: string }): Promise<{ definition: ConnectorDefinition; operations: unknown[] }> =>
+    this.request('POST', '/v1/connectors/import', source);
+  readConnectorFile = async (text: string): Promise<ConnectorDefinition> =>
+    (await this.request<{ definition: ConnectorDefinition }>('POST', '/v1/connectors/file', { text })).definition;
+  saveConnectorDraft = (definition: unknown, reason: string): Promise<ConnectorVersion> =>
+    this.request('POST', '/v1/connectors/drafts', { definition, reason });
+  deleteConnectorDraft = (key: string, version: string, reason: string): Promise<void> =>
+    this.request('DELETE', `/v1/connectors/${enc(key)}/${enc(version)}`, { reason });
+  testConnector = (key: string, version: string, settings: TrialSettings, run: TrialRun): Promise<TrialResult> =>
+    this.request('POST', `/v1/connectors/${enc(key)}/${enc(version)}/test`, { settings, run });
+  connectorStep = (
+    key: string,
+    version: string,
+    step: 'publish' | 'approve' | 'reject' | 'pull',
+    reason: string,
+    code?: string,
+  ): Promise<void> =>
+    this.request('POST', `/v1/connectors/${enc(key)}/${enc(version)}/${step}`, { reason, ...(code !== undefined ? { code } : {}) });
+  featureConnector = (key: string, featured: boolean, reason: string): Promise<void> =>
+    this.request('POST', `/v1/connectors/${enc(key)}/feature`, { featured, reason });
+  setOauthApp = (key: string, clientId: string, clientSecret: string | undefined, reason: string): Promise<void> =>
+    this.request('PUT', `/v1/connectors/${enc(key)}/oauth-app`, { clientId, ...(clientSecret ? { clientSecret } : {}), reason });
+  removeOauthApp = (key: string, reason: string): Promise<void> =>
+    this.request('DELETE', `/v1/connectors/${enc(key)}/oauth-app`, { reason });
 
   // Publishers
   publishers = async (): Promise<Publisher[]> => (await this.request<{ publishers: Publisher[] }>('GET', '/v1/publishers')).publishers;
