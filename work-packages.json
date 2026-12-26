@@ -1,6 +1,6 @@
 {
   "$comment": "status: todo | partial | done | deferred. review: none | pending (agent decided under proceed-and-flag, human to confirm) | approved | blocked. Status \"marketplace\": a product module, built as a marketplace package outside this repository (owner decision 2026-12-20); listed for planning only.",
-  "updated": "2026-12-25",
+  "updated": "2026-12-26",
   "packages": [
     {
       "id": "WP-01",
@@ -509,10 +509,10 @@
         "WP-32",
         "WP-39"
       ],
-      "status": "in-progress",
+      "status": "done",
       "review": "pending",
       "test": "pnpm nx run-many -t test",
-      "notes": "Owner's direction 2026-12-26 (spec docs/specs/connectors.md; ADR 0038). Build the block, not individual connectors."
+      "notes": "Owner's direction 2026-12-26 (spec docs/specs/connectors.md; ADR 0038): the block, not individual connectors. Connector definitions as JSON with checked templates; workspace connectors and an OpenAPI/Swagger import; connector connections with sealed fields and tokens, OAuth 2 (PKCE, refresh) and token exchanges; permissions chosen when connecting; connectorAction and aiAgent steps; poll and webhook connector triggers; the assistant reads and proposes actions and whole workflows (workflows.save) with confirmation; useConnections capability. Browser walk with a stand-in service passes. Review pending: secrets, tokens, OAuth state, the capability, template-built requests, webhook addresses."
     }
   ]
 }

@@ -34,16 +34,16 @@ workflow steps and triggers, and used by the assistant.
 One JSON document, checked by `connectorDefinitionSchema` (`@ew/shared/contracts`). Format
 version `schema: 1`.
 
-| Part           | What it holds                                                                                                                                                                                |
-| -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Details        | `key`, `version` (semver), `name`, `summary`, `description`, `category`, `logo` (an image data URL up to 150 KB, or an https URL), `accent` colour, `website`, `docs`                        |
+| Part           | What it holds                                                                                                                                                                               |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Details        | `key`, `version` (semver), `name`, `summary`, `description`, `category`, `logo` (an image data URL up to 150 KB, or an https URL), `accent` colour, `website`, `docs`                       |
 | Where          | `baseUrl` (a template, so it can use what the person entered), or `environments` (such as Sandbox and Production, each with its base URL), plus `hosts`: other https hosts actions may call |
-| Fields         | What a person enters when connecting: text, number, select, boolean, or `secret` (sealed, never shown again)                                                                                 |
-| Sign-in (auth) | `none`, `apiKey` (header or query), `bearer`, `basic`, `oauth2` (authorization code with PKCE, or client credentials), `tokenExchange` (a request that returns a token, as M-Pesa does)      |
+| Fields         | What a person enters when connecting: text, number, select, boolean, or `secret` (sealed, never shown again)                                                                                |
+| Sign-in (auth) | `none`, `apiKey` (header or query), `bearer`, `basic`, `oauth2` (authorization code with PKCE, or client credentials), `tokenExchange` (a request that returns a token, as M-Pesa does)     |
 | Permissions    | What the connector may do, each with a label and description and, for OAuth, the scopes it needs. The person picks them when connecting; required ones are always on                        |
-| Actions        | Inputs, computed values (`vars`), the request (method, path, query, headers, body), how to read the answer (`output`), pages (`paginate`), and where error messages are                      |
+| Actions        | Inputs, computed values (`vars`), the request (method, path, query, headers, body), how to read the answer (`output`), pages (`paginate`), and where error messages are                     |
 | Triggers       | `poll` (a request, where the items are, their id, how often) or `webhook` (where the items are, an event filter, an optional signature check and an optional reply such as a challenge)     |
-| Test           | A request that proves the connection works; without it, a token exchange or a GET of the base URL                                                                                            |
+| Test           | A request that proves the connection works; without it, a token exchange or a GET of the base URL                                                                                           |
 
 ### Templates
 

@@ -1,9 +1,65 @@
 # Progress
 
-Last updated: 2026-12-25. Branch: `build/assistant` (on `build/workspace-start`, PR #18).
+Last updated: 2026-12-26. Branch: `build/connectors` (on `main`).
 Status of every package, with notes: [work-packages.json](work-packages.json).
 
-## Latest session (2026-12-25): the assistant (WP-39)
+## Latest session (2026-12-26): connectors (WP-40)
+
+The owner asked for the block that services are described with, not individual connectors:
+connectors as JSON (or "whichever way you figure it out"), details and logos, people entering
+their own details and testing them, APIs converted into connectors, actions usable in workflows
+and by the assistant, and permissions people choose. Security reviews by providers wait until
+there is money (owner, 2026-12-26). Decisions in ADR 0038; spec in
+[docs/specs/connectors.md](docs/specs/connectors.md).
+
+- A connector is one JSON definition (`connectorDefinitionSchema`, `@ew/shared/contracts`):
+  details, logo (data URL or https), accent, environments (such as Sandbox and Production), the
+  fields people enter (secrets sealed), sign-in (none, API key, bearer, basic, OAuth 2 with PKCE or
+  client credentials, token exchange as mobile-money APIs use), permissions with descriptions and
+  OAuth scopes, actions (inputs, `vars`, request, output fields, pages, error message path),
+  triggers (poll, or webhook with event filter, signature check and challenge reply) and a test.
+  Not a module: platform connectors are JSON files in `connectors/` (none yet); workspaces write or
+  import their own (`ew.connectors`).
+- Values are `{{ expression }}` templates: paths, `+`, `??` and fixed functions (base64, dates in a
+  time zone, encoding, uuid). No code runs. `connectors.check` reads every template and refuses
+  unknown names with their place, so a typo is an error before anything runs.
+- `connectors.import` turns OpenAPI 3 or Swagger 2 (JSON or YAML, pasted or from an address through
+  the network guard) into a draft: sign-in and permissions from security schemes, one action per
+  operation, inputs from parameters and the JSON body, typed outputs from the success answer. An
+  API without an https server asks for the server address when connecting.
+- Connections of kind `connector` keep the fields, environment and chosen permissions; secrets and
+  tokens are sealed (tokens in their own column, refreshed under a row lock, once more after a
+  401). OAuth sign-in returns to the web app (`/oauth/callback`), which finishes with
+  `connections.finishSignIn`; the state is one-time, ten minutes, and bound to the workspace,
+  connection and person. Platform OAuth apps come only from `CONNECTOR_OAUTH_APPS`.
+- Use: the `connectorAction` workflow step (typed outputs, idempotency key, carry on or stop on
+  errors), the `connector` trigger (polled by the worker's connector-poll job, the first poll only
+  remembers what is there; or received at `/v1/hooks/connectors/<workspace>/<token>`, repeats
+  ignored), and an `aiAgent` step that writes text with the workspace's model. The assistant reads
+  with `connections.read`, proposes `connections.act` (its card is titled by the action through a
+  new command `preview` hook, red when destructive) and can propose a whole workflow with
+  `workflows.save` (`workflows.schema` explains the shape). Running actions directly needs the new
+  `useConnections` capability (Member has it; managers of connections too).
+- Web: Settings > Connections has a searchable catalog, a connect form generated from the connector
+  (environment, fields, secrets, permissions, own OAuth app with the return address), sign-in
+  status and a removal check. Settings > Connectors lists the workspace's connectors and edits one:
+  details with logo and colour, connecting, actions with Try, triggers, and the definition as JSON
+  checked as you type; import from an address or pasted text with an operation picker. The workflow
+  editor has "Use a connection", "Write text with AI" and the connector trigger with its address.
+- Also fixed: the API and worker now pass `WEB_URL` to the platform, so links in notification
+  emails point at the real web app (they used the development address).
+- Tests: definitions, templates and requests 11; import 4; runtime on Postgres with a fake service
+  23 (token exchange, OAuth with PKCE, state, refresh and 401 retry, permissions, pages, triggers,
+  isolation); platform 8 (import, connections, cards, an AI summary posted by a workflow, poll and
+  webhook triggers, isolation); API 1 (deliveries over HTTP, form bodies); web 3. A browser walk
+  against a stand-in chat service (import from its address, edit the definition, connect with OAuth
+  and sign in, test, try an action, a workflow that posts) passes with no errors.
+
+Needs human approval: sealed secrets and tokens and their refresh; OAuth state handling; the new
+`useConnections` capability and its OpenFGA relation; outbound requests built from templates (they
+go through the same network guard); the webhook address as a bearer secret.
+
+## Earlier session (2026-12-25): the assistant (WP-39)
 
 The owner asked for "one assistant, not modes", implemented all the way. Decisions in ADR 0037;
 spec in [docs/specs/assistant.md](docs/specs/assistant.md).
