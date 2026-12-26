@@ -22,6 +22,14 @@ export {
   viewCommands,
   layoutCommands,
   aiCommands,
+  setupCommands,
+  SETUP_STEPS,
+  SETUP_ITEMS,
+  moduleContents,
+  notificationCommands,
+  dashboardCommands,
+  pinBlock,
+  removeBlock,
 } from './application/commands';
 export type {
   RecordStore,
@@ -39,6 +47,14 @@ export type {
   ConnectionsPort,
   PersonalViewsPort,
   AiSettingsPort,
+  SetupPort,
+  SetupFacts,
+  SetupStep,
+  SetupItem,
+  ModuleContents,
+  NotificationsPort,
+  PersonalDashboardsPort,
+  ReportDeps,
 } from './application/commands';
 export { runReport, previousPeriod, comparisonPeriod, bucketLabel, dec } from './application/report-runner';
 export { importRow, importDate, importNumber } from './application/import-values';

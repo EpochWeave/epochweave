@@ -19,6 +19,7 @@ export function existingObjects(components: readonly Component[]): ExistingObjec
         key: str(c.props['key']),
         label: str(c.props['label']),
         type: str(c.props['type']),
+        ...(c.props['required'] === true ? { required: true } : {}),
         ...(Array.isArray(c.props['options']) ? { options: c.props['options'] as { id: string; label: string }[] } : {}),
         ...(typeof c.props['currency'] === 'string' ? { currency: c.props['currency'] } : {}),
         ...(typeof c.props['target'] === 'string' ? { target: c.props['target'] } : {}),

@@ -12,6 +12,8 @@ export interface ExistingObject {
     key: string;
     label: string;
     type: string;
+    /** Records need it; generated tests fill it in when they create one. */
+    required?: boolean;
     options?: readonly { id: string; label: string }[];
     currency?: string;
     target?: string;
@@ -177,7 +179,7 @@ function compileObject(
       name: f.label,
       key: f.key,
       type: f.type,
-      required: false,
+      required: f.required === true,
       options: [...(f.options ?? [])],
       ...(f.currency ? { currency: f.currency } : {}),
       ...(f.target ? { target: f.target } : {}),

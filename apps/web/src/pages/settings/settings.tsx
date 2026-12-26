@@ -9,6 +9,7 @@ import {
   Globe,
   KeyRound,
   LifeBuoy,
+  House,
   Palette,
   Plug,
   ShieldCheck,
@@ -26,6 +27,7 @@ import { ModuleDetail, Modules, useListing } from './modules';
 import { Agents, Members } from './people';
 import { Roles } from './roles';
 import { Sandboxes } from './sandboxes';
+import { StartSettings } from './start';
 import { SupportAccess } from './support-access';
 import { DataSettings } from './data';
 
@@ -55,6 +57,7 @@ export function Settings(): ReactElement {
         { key: 'regional', label: 'Regional and currency', icon: Globe, page: <RegionalSettings /> },
         { key: 'currencies', label: 'Exchange rates', icon: ArrowLeftRight, page: <Currencies /> },
         { key: 'branding', label: 'Branding', icon: Palette, page: <BrandingSettings /> },
+        { key: 'start', label: 'Start page', icon: House, page: <StartSettings /> },
         { key: 'modules', label: 'Modules', icon: Blocks, page: <Modules /> },
         ...(sandboxes ? [{ key: 'sandboxes', label: 'Sandboxes', icon: FlaskConical, page: <Sandboxes /> }] : []),
         ...(can('manageMembers') ? [{ key: 'data', label: 'Data and deletion', icon: Archive, page: <DataSettings /> }] : []),

@@ -1,0 +1,803 @@
+import type { Blueprint, BlueprintObject } from '@ew/composer/blueprint';
+import { Button, Checkbox, SimpleDialog, Spinner, Textarea, cn, useToast } from '@ew/ui/components';
+import { ArrowLeft, ArrowUp, Bot, CircleAlert, CircleCheck, Eye, Plus } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState, type ReactElement } from 'react';
+import { useNavigate } from 'react-router';
+import { describeError } from '../../api/client';
+import { ErrorNote } from '../../app/ui';
+import { useRead, useWorkspace, useWrite } from '../../app/workspace';
+import type { Match } from '../compose/blueprint-editor';
+import { CatalogBrowser, installOrder, useOffer } from './catalog';
+import { ModuleDetail, ObjectDetail } from './details';
+import { SetupBar } from './setup';
+
+interface Question {
+  readonly id: string;
+  readonly question: string;
+  readonly why: string;
+  readonly suggestedAnswer: string;
+}
+/** A catalog module that covers some of the blueprint's records (`composer.suggestModules`). */
+interface Suggestion {
+  readonly key: string;
+  readonly name: string;
+  readonly version: string;
+  readonly summary?: string;
+  readonly covers: readonly { name: string; object: string; label: string }[];
+  readonly requires: readonly string[];
+}
+interface Preview {
+  readonly problems: readonly string[];
+  readonly results: readonly { name: string; ok: boolean; origin: string }[];
+  readonly passed: boolean;
+  readonly metadataVersion: number;
+  readonly changeSet: { ops: { op: string; entry?: { id: string; type: string } }[] };
+}
+interface Message {
+  readonly from: 'me' | 'assistant';
+  readonly text: string;
+  /** Records the message is about, offered as buttons that show them. */
+  readonly refs?: readonly string[];
+}
+type Selected = { kind: 'object'; name: string } | { kind: 'module'; key: string };
+
+/** Everything the studio holds, kept on this device so a reload or a break loses nothing. */
+interface Studio {
+  phase: 'describe' | 'questions' | 'draft';
+  description: string;
+  questions: Question[];
+  answers: Record<string, string>;
+  messages: Message[];
+  blueprint?: Blueprint;
+  matches: Match[];
+  suggestions: Suggestion[];
+  /** Modules added from the catalog after the assistant suggested a setup. */
+  extra: string[];
+  /** What people unticked: record names, "Record/Rule" names, module keys. */
+  off: { objects: string[]; rules: string[]; modules: string[] };
+  drafts: number;
+  selected?: Selected;
+}
+
+const EMPTY: Studio = {
+  phase: 'describe',
+  description: '',
+  questions: [],
+  answers: {},
+  messages: [],
+  matches: [],
+  suggestions: [],
+  extra: [],
+  off: { objects: [], rules: [], modules: [] },
+  drafts: 0,
+};
+const key = (ws: string): string => `ew.setup.assistant.${ws}`;
+function load(ws: string): Studio {
+  try {
+    const raw = localStorage.getItem(key(ws));
+    return raw ? { ...EMPTY, ...(JSON.parse(raw) as Partial<Studio>) } : EMPTY;
+  } catch {
+    return EMPTY;
+  }
+}
+function keep(ws: string, s: Studio): void {
+  try {
+    localStorage.setItem(key(ws), JSON.stringify(s));
+  } catch {
+    // Without storage the studio lasts as long as the page.
+  }
+}
+
+/** The blueprint as it will be built: without the records and rules people unticked. */
+export function chosenBlueprint(bp: Blueprint, off: Studio['off']): Blueprint {
+  const objects = bp.objects
+    .filter((o) => !off.objects.includes(o.name))
+    .map((o) => {
+      const rules = (o.rules ?? []).filter((r) => !off.rules.includes(`${o.name}/${r.name}`));
+      const { rules: _rules, ...rest } = o;
+      return rules.length > 0 ? { ...rest, rules } : rest;
+    });
+  // Scenarios about a record that was left out would fail; they go with it.
+  const names = new Set(objects.map((o) => o.name));
+  const scenarios = bp.scenarios.filter((sc) => sc.steps.every((st) => !('object' in st) || names.has(st.object)));
+  return { ...bp, objects, scenarios };
+}
+
+/** How a new blueprint differs from the last one, in a sentence. */
+function changesSaid(before: Blueprint | undefined, after: Blueprint): string {
+  const was = new Map((before?.objects ?? []).map((o) => [o.name, JSON.stringify(o)]));
+  const added = after.objects.filter((o) => !was.has(o.name)).map((o) => o.name);
+  const changed = after.objects.filter((o) => was.has(o.name) && was.get(o.name) !== JSON.stringify(o)).map((o) => o.name);
+  const removed = [...was.keys()].filter((n) => !after.objects.some((o) => o.name === n));
+  const parts = [
+    added.length > 0 ? `added ${added.join(', ')}` : undefined,
+    changed.length > 0 ? `changed ${changed.join(', ')}` : undefined,
+    removed.length > 0 ? `took out ${removed.join(', ')}` : undefined,
+  ].filter((x): x is string => x !== undefined);
+  return parts.length > 0 ? `Done: I ${parts.join('; ')}.` : 'Done. The records stay as they were; the details changed.';
+}
+
+/**
+ * The assistant studio (design "Onboarding: the assistant drafts the setup"): a tall chat, the
+ * suggested setup to tick, and the selected record or module in full. Nothing is added until Apply.
+ */
+export function Assistant({ onBack }: { onBack: () => void }): ReactElement {
+  const { id: ws, meta } = useWorkspace();
+  const [s, setState] = useState<Studio>(() => load(ws));
+  const set = (next: Studio): void => {
+    setState(next);
+    keep(ws, next);
+  };
+  const interview = useWrite<{ description: string }, { summary: string; questions: Question[] }>('composer.interview');
+  const draft = useWrite<
+    { description: string; answers: { question: string; answer: string }[] },
+    { blueprint: Blueprint; matches: Match[] }
+  >('composer.draft');
+  const revise = useWrite<{ blueprint: Blueprint; request: string }, { blueprint: Blueprint; matches: Match[] }>('composer.revise');
+  const suggest = useWrite<{ blueprint: Blueprint }, { modules: Suggestion[] }>('composer.suggestModules');
+  const apply = useWrite<
+    { blueprint: Blueprint; modules: string[]; expectedVersion: number; acceptFailedScenarios?: boolean },
+    { version: number; title: string }
+  >('composer.apply');
+  const confirm = useWrite<{ step: 'work' }>('setup.confirm');
+  const navigate = useNavigate();
+  const toast = useToast();
+  const { offer } = useOffer();
+  const [catalog, setCatalog] = useState(false);
+  const busy = interview.isPending || draft.isPending || revise.isPending || suggest.isPending;
+  const thinking = interview.isPending
+    ? 'Reading what you wrote'
+    : draft.isPending
+      ? 'Drafting your setup'
+      : revise.isPending
+        ? 'Making the change'
+        : suggest.isPending
+          ? 'Matching modules'
+          : undefined;
+  const error = interview.error ?? draft.error ?? revise.error ?? suggest.error;
+
+  const installed = useMemo(() => new Set(meta.resolved.modules.map((m) => m.key)), [meta]);
+  const moduleKeys = [...s.suggestions.map((m) => m.key), ...s.extra].filter((k) => !s.off.modules.includes(k));
+  const modules = installOrder(moduleKeys, offer, installed).map((m) => m.key);
+  const effective = s.blueprint ? chosenBlueprint(s.blueprint, s.off) : undefined;
+  const preview = useRead<Preview>(
+    'composer.preview',
+    { blueprint: effective, modules },
+    { enabled: s.phase === 'draft' && effective !== undefined && effective.objects.length > 0, keepPrevious: true },
+  );
+
+  /** After a draft or a change: which catalog modules fit, then the assistant says what it did. */
+  const landed = (bp: Blueprint, matches: Match[], said: string, from: Studio): void => {
+    suggest.mutate(
+      { blueprint: bp },
+      {
+        onSuccess: (r) => {
+          // Only modules that newly fit are worth saying again.
+          const fresh = r.modules.filter((m) => !from.suggestions.some((x) => x.key === m.key));
+          const fits =
+            fresh.length > 0
+              ? ` ${fresh.map((m) => m.name).join(' and ')} cover${fresh.length === 1 ? 's' : ''} part of it, so I added ${fresh.length === 1 ? 'it' : 'them'}.`
+              : '';
+          set({
+            ...from,
+            phase: 'draft',
+            blueprint: bp,
+            matches,
+            suggestions: r.modules,
+            drafts: from.drafts + 1,
+            selected: from.selected ?? (bp.objects[0] ? { kind: 'object', name: bp.objects[0].name } : undefined),
+            messages: [
+              ...from.messages,
+              {
+                from: 'assistant',
+                text: `${said}${fits}${from.drafts === 0 ? ' Select anything in the setup to see it in full, or tell me what to change.' : ''}`,
+                refs: bp.objects.map((o) => o.name).slice(0, 4),
+              },
+            ],
+          });
+        },
+      },
+    );
+  };
+
+  const start = (text: string): void => {
+    const next: Studio = { ...s, description: text, messages: [...s.messages, { from: 'me', text }] };
+    set(next);
+    interview.mutate(
+      { description: text },
+      {
+        onSuccess: (r) => {
+          if (r.questions.length === 0) {
+            writeDraft({ ...next, questions: [], answers: {} });
+            return;
+          }
+          set({
+            ...next,
+            phase: 'questions',
+            questions: r.questions,
+            answers: Object.fromEntries(r.questions.map((q) => [q.id, q.suggestedAnswer])),
+            messages: [
+              ...next.messages,
+              {
+                from: 'assistant',
+                text: `Thanks. ${String(r.questions.length)} quick question${r.questions.length === 1 ? '' : 's'} so the draft fits. Change any answer, then draft.`,
+              },
+            ],
+          });
+        },
+      },
+    );
+  };
+  const writeDraft = (from: Studio): void => {
+    const answers = from.questions.map((q) => ({ question: q.question, answer: from.answers[q.id] ?? q.suggestedAnswer }));
+    const said = answers.map((a) => a.answer).filter((a) => a.trim() !== '');
+    const withAnswers: Studio = said.length > 0 ? { ...from, messages: [...from.messages, { from: 'me', text: said.join(' ') }] } : from;
+    set(withAnswers);
+    draft.mutate(
+      { description: from.description, answers },
+      {
+        onSuccess: (r) => {
+          landed(
+            r.blueprint,
+            r.matches,
+            `Here’s a first draft: ${String(r.blueprint.objects.length)} record${r.blueprint.objects.length === 1 ? '' : 's'}.`,
+            withAnswers,
+          );
+        },
+      },
+    );
+  };
+  const ask = (text: string): void => {
+    if (!s.blueprint) return;
+    const before = s.blueprint;
+    const next: Studio = { ...s, messages: [...s.messages, { from: 'me', text }] };
+    set(next);
+    revise.mutate(
+      { blueprint: before, request: text },
+      {
+        onSuccess: (r) => {
+          landed(r.blueprint, r.matches, changesSaid(before, r.blueprint), next);
+        },
+      },
+    );
+  };
+  const finish = (accept: boolean): void => {
+    if (!effective || !preview.data) return;
+    apply.mutate(
+      { blueprint: effective, modules, expectedVersion: preview.data.metadataVersion, ...(accept ? { acceptFailedScenarios: true } : {}) },
+      {
+        onSuccess: () => {
+          confirm.mutate(
+            { step: 'work' },
+            {
+              onSuccess: () => {
+                set(EMPTY);
+                toast({ tone: 'settled', message: 'Your setup is in place' });
+                void navigate(`/w/${ws}`);
+              },
+            },
+          );
+        },
+      },
+    );
+  };
+
+  const toggle = (list: keyof Studio['off'], value: string, on: boolean): void => {
+    const now = s.off[list].filter((x) => x !== value);
+    set({ ...s, off: { ...s.off, [list]: on ? now : [...now, value] } });
+  };
+  const selectedObject =
+    s.selected?.kind === 'object' ? s.blueprint?.objects.find((o) => o.name === (s.selected as { name: string }).name) : undefined;
+  const selectedModule = s.selected?.kind === 'module' ? s.selected.key : undefined;
+  const p = preview.data;
+  const failedScenarios = p ? p.results.filter((r) => !r.ok) : [];
+  const ready = p !== undefined && p.problems.length === 0;
+  const counts = s.blueprint
+    ? {
+        on:
+          moduleKeys.length + (effective?.objects.length ?? 0) + (effective?.objects.reduce((n, o) => n + (o.rules ?? []).length, 0) ?? 0),
+        all:
+          s.suggestions.length +
+          s.extra.length +
+          s.blueprint.objects.length +
+          s.blueprint.objects.reduce((n, o) => n + (o.rules ?? []).length, 0),
+      }
+    : undefined;
+
+  return (
+    <div className="flex min-h-0 flex-1 flex-col bg-ground">
+      <SetupBar subtitle="Step 4 of 4, what you do" />
+      <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-auto px-3 lg:flex-row lg:overflow-hidden">
+        <Chat
+          studio={s}
+          thinking={thinking}
+          error={error}
+          busy={busy}
+          onStart={start}
+          onAnswers={(answers) => {
+            set({ ...s, answers });
+          }}
+          onDraft={() => {
+            writeDraft(s);
+          }}
+          onAsk={ask}
+          onShow={(name) => {
+            set({ ...s, selected: { kind: 'object', name } });
+          }}
+          onRestart={() => {
+            set(EMPTY);
+          }}
+        />
+        {s.blueprint ? (
+          <>
+            <nav
+              aria-label="Suggested setup"
+              className="flex min-h-0 min-w-56 flex-col rounded-2xl bg-paper shadow-sheet lg:w-[17rem] lg:shrink-0"
+            >
+              <div className="border-b border-rule px-4 py-3.5">
+                <b className="font-semibold text-ink">Suggested setup</b>
+                <span className="block text-[12.5px] text-ink-muted">Untick what you don’t want</span>
+              </div>
+              <div className="flex-1 overflow-auto px-1.5 py-1">
+                {s.suggestions.length + s.extra.length > 0 ? (
+                  <Group title="Modules">
+                    {[
+                      ...s.suggestions.map((m) => ({ key: m.key, name: m.name, extra: false })),
+                      ...s.extra.map((k) => ({ key: k, name: offer.find((o) => o.key === k)?.name ?? k, extra: true })),
+                    ].map((m) => (
+                      <Item
+                        key={m.key}
+                        label={m.name}
+                        on={!s.off.modules.includes(m.key)}
+                        tag={m.extra ? 'Added' : undefined}
+                        selected={selectedModule === m.key}
+                        onToggle={(on) => {
+                          toggle('modules', m.key, on);
+                        }}
+                        onSelect={() => {
+                          set({ ...s, selected: { kind: 'module', key: m.key } });
+                        }}
+                      />
+                    ))}
+                  </Group>
+                ) : null}
+                <Group title="Records">
+                  {s.blueprint.objects.map((o) => (
+                    <Item
+                      key={o.name}
+                      label={o.name}
+                      on={!s.off.objects.includes(o.name)}
+                      tag={tagFor(o, s, modules, meta)}
+                      selected={selectedObject?.name === o.name}
+                      onToggle={(on) => {
+                        toggle('objects', o.name, on);
+                      }}
+                      onSelect={() => {
+                        set({ ...s, selected: { kind: 'object', name: o.name } });
+                      }}
+                    />
+                  ))}
+                </Group>
+                {s.blueprint.objects.some((o) => (o.rules ?? []).length > 0) ? (
+                  <Group title="Rules">
+                    {s.blueprint.objects.flatMap((o) =>
+                      (o.rules ?? []).map((r) => (
+                        <Item
+                          key={`${o.name}/${r.name}`}
+                          label={r.name}
+                          on={!s.off.rules.includes(`${o.name}/${r.name}`) && !s.off.objects.includes(o.name)}
+                          disabled={s.off.objects.includes(o.name)}
+                          selected={false}
+                          onToggle={(on) => {
+                            toggle('rules', `${o.name}/${r.name}`, on);
+                          }}
+                          onSelect={() => {
+                            set({ ...s, selected: { kind: 'object', name: o.name } });
+                          }}
+                        />
+                      )),
+                    )}
+                  </Group>
+                ) : null}
+              </div>
+              <Button
+                variant="outline"
+                className="m-2 border-dashed"
+                onClick={() => {
+                  setCatalog(true);
+                }}
+              >
+                <Plus aria-hidden />
+                Add a module from the catalog
+              </Button>
+            </nav>
+            {selectedModule !== undefined ? (
+              <ModuleDetail key={selectedModule} moduleKey={selectedModule} />
+            ) : selectedObject ? (
+              <ObjectDetail key={selectedObject.name} object={selectedObject} {...usesFor(selectedObject, s, modules, meta)} />
+            ) : (
+              <section className="grid min-w-0 flex-[999_1_30rem] place-items-center rounded-2xl bg-paper p-6 text-sm text-ink-muted shadow-sheet">
+                Select a record or module to see it in full.
+              </section>
+            )}
+          </>
+        ) : (
+          <section className="hidden min-w-0 flex-1 flex-col justify-center gap-3 rounded-2xl border border-dashed border-rule-strong p-10 text-ink-muted lg:flex">
+            <h2 className="text-lg font-semibold text-ink">Your setup shows here</h2>
+            <p className="max-w-md leading-relaxed">
+              The records you keep, their fields and stages, the rules they follow and the modules that cover them. Select any of them to
+              see it in full before anything is added.
+            </p>
+          </section>
+        )}
+      </div>
+      <footer className="flex flex-wrap items-center gap-3 px-5 py-3">
+        <Button variant="outline" onClick={onBack}>
+          <ArrowLeft aria-hidden />
+          Back
+        </Button>
+        {s.phase === 'draft' ? (
+          preview.isFetching && !p ? (
+            <span className="inline-flex items-center gap-2 text-[13px] text-ink-muted">
+              <Spinner />
+              Checking the setup
+            </span>
+          ) : preview.error ? (
+            <span className="inline-flex max-w-xl items-center gap-2 text-[13px] text-refused">
+              <CircleAlert aria-hidden className="size-4" />
+              {describeError(preview.error)}
+            </span>
+          ) : p && p.problems.length > 0 ? (
+            <span className="inline-flex max-w-xl items-center gap-2 text-[13px] text-refused" title={p.problems.join('\n')}>
+              <CircleAlert aria-hidden className="size-4 shrink-0" />
+              <span className="truncate">{p.problems[0]}</span>
+            </span>
+          ) : p && failedScenarios.length > 0 ? (
+            <span className="inline-flex items-center gap-2 text-[13px] text-attention">
+              <CircleAlert aria-hidden className="size-4" />
+              {failedScenarios.length} check{failedScenarios.length === 1 ? '' : 's'} did not pass:{' '}
+              {failedScenarios
+                .map((r) => r.name)
+                .slice(0, 2)
+                .join(', ')}
+            </span>
+          ) : p ? (
+            <span className="inline-flex items-center gap-2 text-[13px] text-settled">
+              <CircleCheck aria-hidden className="size-4" />
+              Checked: nothing clashes{p.results.length > 0 ? ` and ${String(p.results.length)} tests pass` : ''}
+            </span>
+          ) : null
+        ) : null}
+        {(apply.error ?? confirm.error) ? <ErrorNote error={apply.error ?? confirm.error} /> : null}
+        <span className="flex-1" />
+        {counts ? (
+          <span className="text-[13px] text-ink-muted">
+            {counts.on} of {counts.all} selected
+          </span>
+        ) : null}
+        {failedScenarios.length > 0 && ready ? (
+          <Button
+            variant="outline"
+            disabled={apply.isPending || confirm.isPending}
+            onClick={() => {
+              finish(true);
+            }}
+          >
+            Apply anyway
+          </Button>
+        ) : null}
+        <Button
+          disabled={
+            !ready ||
+            failedScenarios.length > 0 ||
+            preview.isFetching ||
+            apply.isPending ||
+            confirm.isPending ||
+            (effective?.objects.length ?? 0) === 0
+          }
+          onClick={() => {
+            finish(false);
+          }}
+        >
+          {apply.isPending || confirm.isPending ? 'Applying' : 'Apply setup'}
+        </Button>
+      </footer>
+      <SimpleDialog
+        open={catalog}
+        onOpenChange={setCatalog}
+        title="Add a module from the catalog"
+        description="It joins the suggested setup; nothing is added until you apply."
+        wide
+        actions={
+          <Button
+            onClick={() => {
+              setCatalog(false);
+            }}
+          >
+            Done
+          </Button>
+        }
+      >
+        <div className="flex h-[60vh] flex-col">
+          <CatalogBrowser
+            chosen={[...moduleKeys]}
+            onChange={(keys) => {
+              const suggested = new Set(s.suggestions.map((m) => m.key));
+              set({
+                ...s,
+                extra: keys.filter((k) => !suggested.has(k)),
+                off: { ...s.off, modules: s.suggestions.map((m) => m.key).filter((k) => !keys.includes(k)) },
+              });
+            }}
+          />
+        </div>
+      </SimpleDialog>
+    </div>
+  );
+}
+
+type Meta = ReturnType<typeof useWorkspace>['meta'];
+
+/** What a blueprint record builds on: a chosen module's record, or one this workspace already has. */
+function usesFor(o: BlueprintObject, s: Studio, modules: readonly string[], meta: Meta): { uses?: { label: string; from: string } } {
+  for (const m of s.suggestions) {
+    if (!modules.includes(m.key)) continue;
+    const c = m.covers.find((x) => x.name === o.name);
+    if (c) return { uses: { label: c.label, from: `from ${m.name}` } };
+  }
+  const match = s.matches.find((x) => x.name === o.name);
+  if (match?.suggestion.action === 'reuse') {
+    const existing = meta.object(match.suggestion.object);
+    return { uses: { label: existing?.props.labelSingular ?? match.suggestion.object, from: 'already in this workspace' } };
+  }
+  return {};
+}
+
+function tagFor(o: BlueprintObject, s: Studio, modules: readonly string[], meta: Meta): string {
+  const u = usesFor(o, s, modules, meta).uses;
+  return u ? 'Adds to' : 'New';
+}
+
+function Group({ title, children }: { title: string; children: React.ReactNode }): ReactElement {
+  return (
+    <div className="flex flex-col gap-0.5">
+      <span className="px-2.5 pb-1 pt-2.5 text-[12.5px] font-semibold text-ink-muted">{title}</span>
+      <ul>{children}</ul>
+    </div>
+  );
+}
+
+function Item({
+  label,
+  on,
+  tag,
+  selected,
+  disabled,
+  onToggle,
+  onSelect,
+}: {
+  label: string;
+  on: boolean;
+  tag?: string | undefined;
+  selected: boolean;
+  disabled?: boolean;
+  onToggle: (on: boolean) => void;
+  onSelect: () => void;
+}): ReactElement {
+  return (
+    <li
+      className={cn(
+        'grid grid-cols-[16px_1fr_auto] items-center gap-2.5 rounded-[9px] px-2.5 py-2',
+        selected && 'bg-ground',
+      )}
+    >
+      <Checkbox
+        aria-label={`Include ${label}`}
+        checked={on}
+        disabled={disabled === true}
+        onCheckedChange={(v) => {
+          onToggle(v === true);
+        }}
+      />
+      <button
+        type="button"
+        className={cn('min-w-0 truncate text-left text-sm', on ? 'text-ink' : 'text-ink-muted line-through')}
+        aria-current={selected ? 'true' : undefined}
+        onClick={onSelect}
+      >
+        {label}
+      </button>
+      {tag !== undefined ? (
+        <span
+          className={cn(
+            'rounded-[5px] border px-1.5 text-[11.5px]',
+            tag === 'New' ? 'border-attention/30 bg-attention-soft text-ink' : 'border-rule text-ink-muted',
+          )}
+        >
+          {tag}
+        </span>
+      ) : (
+        <span />
+      )}
+    </li>
+  );
+}
+
+/** The conversation: describe, answer the questions, then ask for changes in your own words. */
+function Chat({
+  studio: s,
+  thinking,
+  error,
+  busy,
+  onStart,
+  onAnswers,
+  onDraft,
+  onAsk,
+  onShow,
+  onRestart,
+}: {
+  studio: Studio;
+  thinking: string | undefined;
+  error: unknown;
+  busy: boolean;
+  onStart: (text: string) => void;
+  onAnswers: (a: Record<string, string>) => void;
+  onDraft: () => void;
+  onAsk: (text: string) => void;
+  onShow: (name: string) => void;
+  onRestart: () => void;
+}): ReactElement {
+  const [text, setText] = useState('');
+  const end = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    end.current?.scrollIntoView?.({ block: 'end' });
+  }, [s.messages.length, s.phase, thinking]);
+  const describing = s.phase === 'describe';
+  const send = (): void => {
+    const t = text.trim();
+    if (t.length < (describing ? 10 : 2) || busy) return;
+    setText('');
+    if (describing) onStart(t);
+    else onAsk(t);
+  };
+  return (
+    <section
+      aria-label="Assistant"
+      className={cn(
+        'flex min-h-[28rem] min-w-0 flex-col rounded-2xl bg-paper shadow-sheet lg:min-h-0',
+        s.blueprint ? 'lg:w-[28rem] lg:shrink-0' : 'mx-auto w-full max-w-2xl lg:flex-1',
+      )}
+    >
+      <div className="flex items-center gap-2.5 border-b border-rule px-4 py-3.5">
+        <b className="flex-1 font-semibold text-ink">Assistant</b>
+        {s.drafts > 0 ? <span className="text-[12.5px] text-ink-muted">Draft {s.drafts}</span> : null}
+        {s.messages.length > 0 ? (
+          <Button variant="ghost" size="sm" disabled={busy} onClick={onRestart}>
+            Start over
+          </Button>
+        ) : null}
+      </div>
+      <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-auto p-4" aria-live="polite">
+        {s.messages.length === 0 ? (
+          <div className="flex flex-col gap-2 py-6">
+            <h2 className="text-[22px] font-semibold tracking-tight text-ink">What does your business do?</h2>
+            <p className="max-w-prose leading-relaxed text-ink-muted">
+              Tell it in your own words: what you sell or do, who pays you and how, and the steps work goes through. It asks a few
+              questions, then drafts a setup for you to check.
+            </p>
+          </div>
+        ) : null}
+        {s.messages.map((m, i) =>
+          m.from === 'me' ? (
+            <div key={i} className="flex justify-end">
+              <p className="max-w-[84%] whitespace-pre-line rounded-[14px_14px_4px_14px] bg-ground px-3.5 py-2.5 leading-relaxed text-ink">
+                {m.text}
+              </p>
+            </div>
+          ) : (
+            <div key={i} className="grid grid-cols-[28px_1fr] items-start gap-2.5">
+              <span aria-hidden className="grid size-7 place-items-center rounded-[9px] bg-night text-brand">
+                <Bot className="size-[15px]" strokeWidth={2} />
+              </span>
+              <div className="flex min-w-0 flex-col gap-2">
+                <p className="leading-relaxed text-ink">{m.text}</p>
+                {m.refs !== undefined && m.refs.length > 0 ? (
+                  <div className="flex flex-wrap gap-1.5">
+                    {m.refs.map((r) => (
+                      <Button
+                        key={r}
+                        variant="outline"
+                        size="sm"
+                        className="h-7 text-[12.5px]"
+                        onClick={() => {
+                          onShow(r);
+                        }}
+                      >
+                        <Eye aria-hidden />
+                        {r}
+                      </Button>
+                    ))}
+                  </div>
+                ) : null}
+              </div>
+            </div>
+          ),
+        )}
+        {s.phase === 'questions' ? (
+          <div className="flex flex-col gap-3 rounded-xl border border-rule p-3.5">
+            {s.questions.map((q) => (
+              <label key={q.id} className="flex flex-col gap-1.5">
+                <span className="font-medium text-ink">{q.question}</span>
+                <span className="text-[12.5px] text-ink-muted">{q.why}</span>
+                <Textarea
+                  rows={2}
+                  value={s.answers[q.id] ?? ''}
+                  onChange={(e) => {
+                    onAnswers({ ...s.answers, [q.id]: e.target.value });
+                  }}
+                />
+              </label>
+            ))}
+            <Button disabled={busy} onClick={onDraft}>
+              {busy ? <Spinner /> : null}
+              Draft my setup
+            </Button>
+          </div>
+        ) : null}
+        {thinking !== undefined ? (
+          <div className="flex items-center gap-2 text-sm text-ink-muted">
+            <Spinner />
+            {thinking}
+          </div>
+        ) : null}
+        {error ? <ErrorNote error={error} /> : null}
+        <div ref={end} />
+      </div>
+      {s.phase !== 'questions' ? (
+        <form
+          className="border-t border-rule p-3"
+          onSubmit={(e) => {
+            e.preventDefault();
+            send();
+          }}
+        >
+          <div className="flex flex-col gap-2 rounded-xl border border-rule px-3.5 py-2.5 focus-within:border-ink/40">
+            <Textarea
+              aria-label={describing ? 'Describe your business' : 'Ask for a change'}
+              rows={describing ? 5 : 2}
+              className="resize-none border-0 p-0 shadow-none focus-visible:ring-0"
+              placeholder={
+                describing
+                  ? 'We run three pharmacies. We sell over the counter and to clinics on credit…'
+                  : 'Ask for a change, in your own words'
+              }
+              value={text}
+              onChange={(e) => {
+                setText(e.target.value);
+              }}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
+                  e.preventDefault();
+                  send();
+                }
+              }}
+            />
+            <div className="flex items-center gap-2">
+              <span className="flex-1 text-xs text-ink-muted">
+                {describing ? 'Takes about a minute. It may ask a few questions.' : 'Changes show in the setup before anything is added.'}
+              </span>
+              <Button
+                type="submit"
+                size="icon"
+                aria-label={describing ? 'Draft my setup' : 'Send'}
+                disabled={busy || text.trim().length < (describing ? 10 : 2)}
+              >
+                <ArrowUp aria-hidden />
+              </Button>
+            </div>
+          </div>
+        </form>
+      ) : null}
+    </section>
+  );
+}

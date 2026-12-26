@@ -4,37 +4,11 @@ import { useEffect, useState, type ReactElement } from 'react';
 import { ErrorNote } from '../../app/ui';
 import { SettingRow, SettingsGroup, SettingsPage } from './rows';
 import { useRead, useWorkspace, useWrite, type WorkspaceSettings } from '../../app/workspace';
+import { COUNTRIES, countryName, currencyCodes, currencyName, timeZones } from '../../domain/countries';
 import { contrast, inkOn, isHex, PRESETS, presetModes, resolvePalette, weakContrast } from '../../reports/palette';
 
-const zones = (): string[] => {
-  try {
-    return Intl.supportedValuesOf('timeZone');
-  } catch {
-    return ['UTC'];
-  }
-};
-const currencies = (): string[] => {
-  try {
-    return Intl.supportedValuesOf('currency');
-  } catch {
-    return ['KES', 'USD', 'EUR', 'GBP'];
-  }
-};
-const currencyName = (code: string): string => {
-  try {
-    return new Intl.DisplayNames(['en'], { type: 'currency' }).of(code) ?? code;
-  } catch {
-    return code;
-  }
-};
-const COUNTRIES = ['KE', 'UG', 'TZ', 'RW', 'ET', 'NG', 'GH', 'ZA', 'EG', 'GB', 'US', 'CA', 'IN', 'AE', 'DE', 'FR', 'NL', 'AU'];
-const countryName = (code: string): string => {
-  try {
-    return new Intl.DisplayNames(['en'], { type: 'region' }).of(code) ?? code;
-  } catch {
-    return code;
-  }
-};
+const zones = timeZones;
+const currencies = currencyCodes;
 const MONTH_NAMES = [
   'January',
   'February',
@@ -623,7 +597,7 @@ export function SeriesColours({
 }
 
 /** The workspace logo: PNG, JPEG or WebP up to 256 KB. */
-function Logo({ disabled }: { disabled: boolean }): ReactElement {
+export function Logo({ disabled }: { disabled: boolean }): ReactElement {
   const logo = useRead<{ logo: string | null }>('workspace.logo');
   const set = useWrite<{ logo: string | null }>('workspace.setLogo');
   const toast = useToast();

@@ -49,6 +49,7 @@ const registry = new CommandRegistry().register(
     workflows: {
       startManually: unused,
       tasks: unused,
+      tasksFor: unused,
       answer: unused,
       runs: unused,
       run: unused,

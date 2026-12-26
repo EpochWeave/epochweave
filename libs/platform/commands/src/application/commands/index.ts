@@ -12,4 +12,7 @@ export * from './rates';
 export * from './connections';
 export * from './views';
 export * from './ai';
+export * from './setup';
+export * from './notifications';
+export * from './dashboards';
 export type { AgentDirectory, MemberDirectory, MetadataPipeline, RoleStore } from './ports';

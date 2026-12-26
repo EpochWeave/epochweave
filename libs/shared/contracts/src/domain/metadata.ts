@@ -238,7 +238,8 @@ export const navigationElementSchema = z.object({
   screen: z.string().max(200).optional(),
   /** report: the report id. */
   report: z.string().max(200).optional(),
-  page: z.enum(['home', 'inbox', 'workflows', 'builder', 'compose', 'settings']).optional(),
+  /** A platform page. "home" and "inbox" are from older sidebars: home is not drawn, inbox draws as approvals. */
+  page: z.enum(['approvals', 'reports', 'workflows', 'builder', 'compose', 'settings', 'home', 'inbox']).optional(),
   /** link: an https address. */
   url: z
     .url({ protocol: /^https$/ })
@@ -1010,6 +1011,10 @@ export const reportBlockSchema = z.object({
   width: z.union([z.literal(3), z.literal(4), z.literal(6), z.literal(8), z.literal(12)]).optional(),
   position: z.number().optional(),
   hidden: z.boolean().optional(),
+  /** On a dashboard: the report and block it was pinned from (ADR 0036). */
+  source: z
+    .object({ report: z.string().regex(/^report:[a-zA-Z0-9._-]{3,160}$/), block: z.string().min(1).max(80) })
+    .optional(),
   /** Measures or formulas of the dataset it shows (default: the first). */
   measures: z.array(identSchema).max(6).optional(),
   /**
@@ -1075,6 +1080,8 @@ export const REPORT_AS_OF_PRESETS = ['today', 'endOfLastMonth', 'endOfLastQuarte
  */
 export const reportPropsSchema = z.object({
   name: z.string().min(1).max(120),
+  /** dashboard: blocks pinned from other reports (ADR 0036). */
+  kind: z.enum(['report', 'dashboard']).optional(),
   description: z.string().max(2000).optional(),
   icon: z.string().max(40).optional(),
   period: z.enum(['range', 'asOf', 'none']),

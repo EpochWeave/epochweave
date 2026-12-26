@@ -31,16 +31,32 @@ import { useRead, useWorkspace } from '../app/workspace';
 import { addNav, moveNav, moveNavInto, navigationElements, navigationTree, removeNav, type NavEntry } from '../domain/navigation';
 import { RenameText } from './record/edit';
 
-function TaskCount(): ReactElement | null {
-  const tasks = useRead<{ status: string }[]>('workflows.tasks');
-  const open = (tasks.data ?? []).filter((t) => t.status === 'open').length;
-  return open > 0 ? <span className="sr-only">, {open} waiting</span> : null;
+/** How many approvals and forms wait on you: the Approvals badge. */
+export function useWaitingCount(): number {
+  return useRead<unknown[]>('workflows.tasks', { filter: 'open' }, { every: 60_000 }).data?.length ?? 0;
 }
-function TaskDot(): ReactElement | null {
-  const tasks = useRead<{ status: string }[]>('workflows.tasks');
-  const open = (tasks.data ?? []).some((t) => t.status === 'open');
-  return open ? <span aria-hidden className="absolute right-1.5 top-1.5 size-2 rounded-full bg-brand ring-2 ring-night" /> : null;
+
+function ApprovalsBadge({ inList }: { inList?: boolean }): ReactElement | null {
+  const n = useWaitingCount();
+  if (n === 0) return null;
+  const shown = n > 99 ? '99+' : String(n);
+  return (
+    <>
+      <span
+        aria-hidden
+        className={cn(
+          'ew-figures grid h-[18px] min-w-[18px] place-items-center rounded-full bg-brand px-1 text-[11px] font-semibold leading-none text-brand-ink',
+          inList === true ? 'ml-auto' : 'absolute -right-0.5 -top-0.5 ring-2 ring-night',
+        )}
+      >
+        {shown}
+      </span>
+      <span className="sr-only">, {n} waiting on you</span>
+    </>
+  );
 }
+
+const isApprovals = (e: NavEntry): boolean => e.kind === 'page' && e.to === '/approvals';
 
 /** The sidebar entries this workspace shows (its arrangement, or the default one). */
 export function useNavEntries(): NavEntry[] {
@@ -107,12 +123,7 @@ function RailLink({ entry, base }: { entry: NavEntry; base: string }): ReactElem
         )}
       >
         <IconByName name={entry.icon} className="size-[1.15rem]" strokeWidth={1.8} />
-        {entry.kind === 'page' && entry.to === '/inbox' ? (
-          <>
-            <TaskDot />
-            <TaskCount />
-          </>
-        ) : null}
+        {isApprovals(entry) ? <ApprovalsBadge /> : null}
       </EntryLink>
     </Hint>
   );
@@ -139,6 +150,7 @@ function EntryLink({
       <IconByName name={entry.icon} className="size-4 shrink-0 text-muted-foreground" strokeWidth={1.8} />
       <span className="flex-1 truncate">{entry.label}</span>
       {entry.external === true ? <ExternalLink aria-hidden className="size-3.5 text-muted-foreground" /> : null}
+      {isApprovals(entry) ? <ApprovalsBadge inList /> : null}
     </>
   );
   if (entry.external === true)

@@ -220,7 +220,8 @@ export function workspaceCommands(deps: {
       defineCommand({
         name: 'me.setPreferences',
         title: 'Change my preferences',
-        description: 'Change your theme or display formats; a format set to null follows the workspace again. Only changes what you see.',
+        description:
+          'Change your theme, display formats, or whether notifications are also emailed. A format set to null follows the workspace again. Only changes what you see.',
         requires: 'member',
         readOnly: false,
         surfaces: { ui: 'Settings > My preferences', ai: true },
@@ -230,6 +231,7 @@ export function workspaceCommands(deps: {
           timeFormat: z.enum(TIME_FORMATS).nullable().optional(),
           numberFormat: z.enum(NUMBER_FORMATS).nullable().optional(),
           weekStart: z.enum(WEEK_STARTS).nullable().optional(),
+          notifyByEmail: z.boolean().optional(),
         }),
         handler: (ctx, i) => prefs.set(personOf(ctx.actor), i),
       }),

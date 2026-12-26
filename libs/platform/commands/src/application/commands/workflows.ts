@@ -6,7 +6,8 @@ import { values } from './schemas';
 /** What the workflow commands need from the workflow runtime (implemented by @ew/runtime/workflows). */
 export interface WorkflowsPort {
   startManually(ctx: CommandContext, workflow: string, recordId?: string): Promise<string>;
-  tasks(ctx: CommandContext): Promise<unknown[]>;
+  tasks(ctx: CommandContext, filter: 'open' | 'waiting' | 'forms' | 'asked' | 'decided'): Promise<unknown[]>;
+  tasksFor(ctx: CommandContext, object: string, recordId: string): Promise<unknown[]>;
   answer(
     ctx: CommandContext,
     taskId: string,
@@ -111,13 +112,25 @@ export function workflowCommands(deps: { workflows: WorkflowsPort }): AnyCommand
     }),
     defineCommand({
       name: 'workflows.tasks',
-      title: 'My tasks',
-      description: 'Approvals and forms waiting for you.',
+      title: 'Approvals',
+      description:
+        'Approvals and forms from workflows, with the record each is about, the workflow and who asked. open (default): everything you can answer now; waiting: approvals you can decide; forms: forms you can fill in; asked: open ones on runs you started; decided: ones you answered or that were answered on your runs, newest first.',
       requires: 'member',
       readOnly: true,
-      surfaces: { ui: 'Inbox > Tasks', ai: true },
-      input: z.object({}),
-      handler: (ctx) => deps.workflows.tasks(ctx),
+      surfaces: { ui: 'Approvals', ai: true },
+      input: z.object({ filter: z.enum(['open', 'waiting', 'forms', 'asked', 'decided']).default('open') }),
+      handler: (ctx, i) => deps.workflows.tasks(ctx, i.filter),
+    }),
+    defineCommand({
+      name: 'workflows.tasksFor',
+      title: 'Approvals on a record',
+      description:
+        'Open approvals and forms on one record you can read, for its record page: canAnswer says which wait on you; the others show what the record waits on.',
+      requires: 'member',
+      readOnly: true,
+      surfaces: { ui: 'Record page > Waiting for your approval', ai: true },
+      input: z.object({ object: z.string().min(1).max(120), id: z.uuid() }),
+      handler: (ctx, i) => deps.workflows.tasksFor(ctx, i.object, i.id),
     }),
     defineCommand({
       name: 'workflows.answer',
@@ -125,7 +138,7 @@ export function workflowCommands(deps: { workflows: WorkflowsPort }): AnyCommand
       description: 'Approve or reject an approval (with a comment), or submit a form’s values. The workflow continues.',
       requires: 'member',
       readOnly: false,
-      surfaces: { ui: 'Inbox > Tasks > Answer', ai: true },
+      surfaces: { ui: 'Approvals > Approve, Reject or Submit', ai: true },
       input: z.object({
         taskId: z.uuid(),
         decision: z.enum(['approved', 'rejected']).optional(),

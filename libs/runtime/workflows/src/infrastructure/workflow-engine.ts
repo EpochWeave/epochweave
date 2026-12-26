@@ -62,6 +62,14 @@ export interface WorkflowEngineDeps {
       idempotencyKey?: string;
     },
   ) => Promise<{ status: number; ok: boolean; body: unknown }>;
+  /**
+   * Told when an approval or form is assigned (once, when the task is created) and when someone
+   * answers it, after the answer is saved. Failures are the listener's; they never fail a run.
+   */
+  readonly taskEvents?: {
+    assigned(tenantId: string, task: TaskView): Promise<void>;
+    decided(tenantId: string, task: TaskView): Promise<void>;
+  };
   /** Sends email through an SMTP connection. Without it sendEmail steps fail. */
   readonly email?: (
     tenantId: string,
@@ -114,6 +122,22 @@ export interface WorkflowTask {
   readonly createdAt: string;
   readonly dueAt?: string;
 }
+
+/** A task with what it is about, for Approvals and notifications. */
+export interface TaskView extends WorkflowTask {
+  readonly workflow: { readonly id: string; readonly name: string };
+  /** The record that started the run, when there is one. */
+  readonly about?: { readonly object: string; readonly id: string; readonly label: string };
+  /** The person whose run asked (the run's actor). */
+  readonly askedBy?: Actor;
+  readonly decidedBy?: Actor;
+  readonly decidedAt?: string;
+  /** The viewer may answer it now. */
+  readonly canAnswer: boolean;
+}
+
+/** Which tasks Approvals lists (spec workspace-start section 3). */
+export type TaskFilter = 'open' | 'waiting' | 'forms' | 'asked' | 'decided';
 
 interface RunRow {
   id: string;
@@ -554,16 +578,114 @@ export class WorkflowEngine {
 
   // ---------------------------------------------------------------- people
 
-  /** Open tasks the actor may answer. */
-  async tasks(ctx: CommandContext): Promise<WorkflowTask[]> {
-    const rows = (
-      await this.deps.db.tx(ctx.tenantId, (q) =>
-        q.selectFrom('ew.workflow_tasks').selectAll().where('status', '=', 'open').orderBy('created_at').limit(500).execute(),
-      )
-    ).map(asTask);
-    const out: WorkflowTask[] = [];
-    for (const r of rows) if (await this.mayAnswer(ctx, r)) out.push(toTask(r));
+  /**
+   * Tasks for Approvals. open: every open task the actor may answer (the badge). waiting: open
+   * approvals they may answer. forms: open forms they may answer. asked: open tasks on runs they
+   * started. decided: tasks they answered or that were answered on their runs, newest first.
+   */
+  async tasks(ctx: CommandContext, filter: TaskFilter = 'open'): Promise<TaskView[]> {
+    const person = personOf(ctx.actor);
+    const rows = await this.deps.db.tx(ctx.tenantId, (q) => {
+      let query = q
+        .selectFrom('ew.workflow_tasks as t')
+        .innerJoin('ew.workflow_runs as r', 'r.id', 't.run_id')
+        .selectAll('t')
+        .select(['r.workflow as run_workflow', 'r.definition as run_definition', 'r.trigger as run_trigger', 'r.actor as run_actor']);
+      const mineRun = sql<boolean>`((r.actor->>'type' = 'user' AND r.actor->>'id' = ${person ?? ''}) OR r.actor->>'onBehalfOf' = ${person ?? ''})`;
+      if (filter === 'decided') {
+        const mineAnswer = sql<boolean>`(t.decided_by->>'id' = ${person ?? ''} OR t.decided_by->>'onBehalfOf' = ${person ?? ''})`;
+        query = query.where('t.status', '=', 'done').where((eb) => eb.or([eb(mineAnswer, '=', true), eb(mineRun, '=', true)]));
+        return query.orderBy('t.decided_at', 'desc').limit(100).execute();
+      }
+      query = query.where('t.status', '=', 'open');
+      if (filter === 'waiting') query = query.where('t.kind', '=', 'approval');
+      if (filter === 'forms') query = query.where('t.kind', '=', 'form');
+      if (filter === 'asked') query = query.where(mineRun, '=', true);
+      return query.orderBy('t.created_at').limit(500).execute();
+    });
+    if (person === undefined) return [];
+    const components = await this.deps.components(ctx.tenantId);
+    const out: TaskView[] = [];
+    for (const r of rows) {
+      const task = asTask(r);
+      const canAnswer = task.status === 'open' && (await this.mayAnswer(ctx, task));
+      if ((filter === 'open' || filter === 'waiting' || filter === 'forms') && !canAnswer) continue;
+      out.push(this.view(task, r, components, canAnswer));
+    }
     return out;
+  }
+
+  /**
+   * Open tasks on one record, for its record page: those the actor may answer, and the others so
+   * readers see what the record waits on. The caller checks the actor may read the record.
+   */
+  async tasksFor(ctx: CommandContext, object: string, recordId: string): Promise<TaskView[]> {
+    const rows = await this.deps.db.tx(ctx.tenantId, (q) =>
+      q
+        .selectFrom('ew.workflow_tasks as t')
+        .innerJoin('ew.workflow_runs as r', 'r.id', 't.run_id')
+        .selectAll('t')
+        .select(['r.workflow as run_workflow', 'r.definition as run_definition', 'r.trigger as run_trigger', 'r.actor as run_actor'])
+        .where('t.status', '=', 'open')
+        .where(sql<string>`r.trigger->>'object'`, '=', object)
+        .where(sql<string>`r.trigger->'record'->>'id'`, '=', recordId)
+        .orderBy('t.created_at')
+        .limit(50)
+        .execute(),
+    );
+    const components = await this.deps.components(ctx.tenantId);
+    const out: TaskView[] = [];
+    for (const r of rows) {
+      const task = asTask(r);
+      out.push(this.view(task, r, components, await this.mayAnswer(ctx, task)));
+    }
+    return out;
+  }
+
+  private view(
+    task: TaskRow,
+    run: { run_workflow: string; run_definition: unknown; run_trigger: unknown; run_actor: unknown },
+    components: ReadonlyMap<string, ResolvedComponent>,
+    canAnswer: boolean,
+  ): TaskView {
+    const definition = run.run_definition as { name?: string } | null;
+    const trigger = run.run_trigger as RunTrigger | null;
+    const decided = task as unknown as { decided_by?: Actor | null; decided_at?: Date | string | null };
+    return {
+      ...toTask(task),
+      workflow: { id: run.run_workflow, name: definition?.name ?? run.run_workflow },
+      ...(trigger ? aboutOf(trigger, components) : {}),
+      askedBy: run.run_actor as Actor,
+      ...(decided.decided_by ? { decidedBy: decided.decided_by } : {}),
+      ...(decided.decided_at ? { decidedAt: new Date(decided.decided_at).toISOString() } : {}),
+      canAnswer,
+    };
+  }
+
+  /** The task as Approvals shows it, for listeners told after it changed. */
+  private async viewById(tenantId: string, taskId: string): Promise<TaskView | undefined> {
+    const r = await this.deps.db.tx(tenantId, (q) =>
+      q
+        .selectFrom('ew.workflow_tasks as t')
+        .innerJoin('ew.workflow_runs as r', 'r.id', 't.run_id')
+        .selectAll('t')
+        .select(['r.workflow as run_workflow', 'r.definition as run_definition', 'r.trigger as run_trigger', 'r.actor as run_actor'])
+        .where('t.id', '=', taskId)
+        .executeTakeFirst(),
+    );
+    return r ? this.view(asTask(r), r, await this.deps.components(tenantId), false) : undefined;
+  }
+
+  /** Tell the listener about a task; whatever it does wrong stays out of the run. */
+  private async tell(tenantId: string, taskId: string, what: 'assigned' | 'decided'): Promise<void> {
+    const listener = this.deps.taskEvents;
+    if (!listener) return;
+    try {
+      const view = await this.viewById(tenantId, taskId);
+      if (view) await listener[what](tenantId, view);
+    } catch {
+      // Notifying is best effort: the task itself is saved either way.
+    }
   }
 
   private async mayAnswer(ctx: CommandContext, t: Pick<TaskRow, 'roles' | 'users'>): Promise<boolean> {
@@ -594,7 +716,7 @@ export class WorkflowEngine {
       result = { ...formValues(task.fields ?? [], answer.values ?? {}), submittedBy: person };
     }
     const now = this.clock.now();
-    return this.deps.db.tx(ctx.tenantId, async (q) => {
+    const answered = await this.deps.db.tx(ctx.tenantId, async (q) => {
       const row = await q
         .updateTable('ew.workflow_tasks')
         .set({ status: 'done', result: jsonb(result), decided_by: jsonb(stripVia(ctx.actor)), decided_at: now })
@@ -611,6 +733,8 @@ export class WorkflowEngine {
         .execute();
       return toTask(asTask(row));
     });
+    await this.tell(ctx.tenantId, answered.id, 'decided');
+    return answered;
   }
 
   // ---------------------------------------------------------------- reading and stopping
@@ -697,11 +821,12 @@ export class WorkflowEngine {
     path: string,
     t: Omit<TaskRow, 'id' | 'run_id' | 'path' | 'status' | 'result' | 'created_at'>,
   ): Promise<void> {
-    await this.deps.db.tx(run.tenant_id, (q) =>
+    const id = stableUuid(run.id, path, 'task');
+    const created = await this.deps.db.tx(run.tenant_id, (q) =>
       q
         .insertInto('ew.workflow_tasks')
         .values({
-          id: stableUuid(run.id, path, 'task'),
+          id,
           tenant_id: run.tenant_id,
           run_id: run.id,
           path,
@@ -716,8 +841,10 @@ export class WorkflowEngine {
           due_at: t.due_at ?? null,
         })
         .onConflict((oc) => oc.columns(['run_id', 'path']).doNothing())
-        .execute(),
+        .executeTakeFirst(),
     );
+    // A replayed run finds the task already there: people were told the first time.
+    if (created.numInsertedOrUpdatedRows === 1n) await this.tell(run.tenant_id, id, 'assigned');
   }
 
   /** @internal */
@@ -744,6 +871,25 @@ class Scope {
     if (type === undefined) return this;
     return new Scope({ ...this.types, [name]: type }, { ...this.values, [name]: value });
   }
+}
+
+/** The record a run is about, named by its title field (or its first text field). */
+function aboutOf(trigger: RunTrigger, components: ReadonlyMap<string, ResolvedComponent>): Pick<TaskView, 'about'> {
+  const record = trigger.record ?? trigger.before;
+  if (trigger.object === undefined || !record || typeof record['id'] !== 'string') return {};
+  const object = components.get(`object:${trigger.object}`);
+  const titleField =
+    (typeof object?.props['titleField'] === 'string' ? object.props['titleField'] : undefined) ??
+    fieldsOf(components, trigger.object).find((f) => f.type === 'text')?.key;
+  const title = titleField !== undefined ? record[titleField] : undefined;
+  const singular = typeof object?.props['labelSingular'] === 'string' ? object.props['labelSingular'] : trigger.object;
+  return {
+    about: {
+      object: trigger.object,
+      id: record['id'],
+      label: typeof title === 'string' || typeof title === 'number' ? String(title) : singular,
+    },
+  };
 }
 
 function fieldsOf(components: ReadonlyMap<string, ResolvedComponent>, object: string): FieldProps[] {

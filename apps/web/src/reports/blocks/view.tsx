@@ -1,7 +1,7 @@
 import type { ReportBlock } from '@ew/shared/contracts';
 import { ToggleGroup, ToggleGroupItem, cn } from '@ew/ui/components';
 import { ChartLine, Table2 } from 'lucide-react';
-import { useState, type ReactElement } from 'react';
+import { useState, type ReactElement, type ReactNode } from 'react';
 import { useColourMode } from '../../app/appearance';
 import { useWorkspace } from '../../app/workspace';
 import { namedColour } from '../palette';
@@ -18,12 +18,15 @@ export function ReportBlockView({
   ws,
   compared,
   editing = false,
+  actions,
 }: {
   block: ReportBlock;
   data: DatasetResult | undefined;
   ws: string;
   compared: boolean;
   editing?: boolean;
+  /** Controls at the right of the block's title (pin to a dashboard, or edit-mode controls). */
+  actions?: ReactNode;
 }): ReactElement {
   const [asTable, setAsTable] = useState(false);
   const title =
@@ -54,7 +57,7 @@ export function ReportBlockView({
           bare && 'gap-1.5',
         )}
       >
-        {!bare || block.title !== undefined ? (
+        {!bare || block.title !== undefined || actions !== undefined ? (
           <div className="flex items-center gap-2">
             <h2 className={cn('flex-1 font-semibold', bare ? 'text-[13px] font-normal text-ink-muted' : 'text-[15px] text-ink')}>
               {title}
@@ -79,6 +82,7 @@ export function ReportBlockView({
                 </ToggleGroupItem>
               </ToggleGroup>
             ) : null}
+            {actions}
           </div>
         ) : null}
         {block.description !== undefined ? <p className="-mt-1 text-[13px] text-ink-muted">{block.description}</p> : null}

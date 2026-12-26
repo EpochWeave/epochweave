@@ -1,4 +1,4 @@
-import { OptionSelect, formatDateTime, formatMoney } from '@ew/ui/components';
+import { OptionSelect, Switch, formatDateTime, formatMoney } from '@ew/ui/components';
 import type { UserPreferences } from '@ew/shared/contracts';
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useState, type ReactElement } from 'react';
@@ -154,6 +154,25 @@ export function Profile(): ReactElement {
             </span>
           </div>
         </SettingsGroup>
+        <div id="notifications" className="scroll-mt-4">
+          <SettingsGroup
+            title="Notifications"
+            description="Approvals given to you and decisions on what you asked for always show under the bell."
+          >
+            <SettingRow label="Email them to me too" description={`To ${user?.email ?? 'your email'}`} saved={saved === 'notifyByEmail'}>
+              {(p) => (
+                <Switch
+                  {...p}
+                  checked={prefs.notifyByEmail}
+                  onCheckedChange={(v) => {
+                    save('notifyByEmail', { notifyByEmail: v });
+                  }}
+                />
+              )}
+            </SettingRow>
+          </SettingsGroup>
+        </div>
+
         {write.error ? <ErrorNote error={write.error} /> : null}
       </div>
     </div>

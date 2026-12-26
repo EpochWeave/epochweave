@@ -80,6 +80,31 @@ describe('scenario generation', () => {
     expect(ended?.steps[0]).toMatchObject({ object: 'custom.tenant', values: { fullName: 'Example' } });
   });
 
+  it('fills the required fields of an object it builds on, so linked records can be created', () => {
+    const contacts = {
+      key: 'accounting.contact',
+      labelSingular: 'Contact',
+      labelPlural: 'Contacts',
+      fields: [
+        { key: 'name', label: 'Name', type: 'text', required: true },
+        { key: 'phone', label: 'Phone', type: 'phone' },
+      ],
+    };
+    const deliveries = blueprintSchema.parse({
+      summary: 'Deliveries',
+      objects: [
+        { name: 'Contact', plural: 'Contacts', fields: [{ name: 'Name', type: 'text', required: true }] },
+        { name: 'Delivery', plural: 'Deliveries', fields: [{ name: 'Customer', type: 'relation', linksTo: 'Contact', required: true }] },
+      ],
+    });
+    const c = compileBlueprint(deliveries, [contacts], {
+      Contact: { action: 'reuse', object: 'accounting.contact' },
+      Delivery: { action: 'create' },
+    });
+    const first = generatedScenarios(c).find((s) => s.name === 'A delivery can be created with its required fields');
+    expect(first?.steps[0]).toMatchObject({ do: 'create', object: 'accounting.contact', values: { name: 'Example' } });
+  });
+
   it('creates linked records that need links of their own first, and skips cycles of required links', () => {
     const chain = compileBlueprint(
       blueprintSchema.parse({

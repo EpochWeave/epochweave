@@ -33,4 +33,6 @@ export type {
   GroupRow,
 } from './infrastructure/record-repository';
 export { PersonalViews, PERSONAL_VIEWS_MIGRATIONS } from './infrastructure/personal-views';
+export { PersonalDashboards, PERSONAL_DASHBOARDS_MIGRATIONS } from './infrastructure/personal-dashboards';
+export type { PersonalDashboard } from './infrastructure/personal-dashboards';
 export type { PersonalView } from './infrastructure/personal-views';

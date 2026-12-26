@@ -29,7 +29,7 @@ const WorkspaceContext = createContext<WorkspaceValue | undefined>(undefined);
 export function useRead<T>(
   name: string,
   input: unknown = {},
-  options: { enabled?: boolean; keepPrevious?: boolean } = {},
+  options: { enabled?: boolean; keepPrevious?: boolean; every?: number } = {},
 ): UseQueryResult<T> {
   const { api } = useSession();
   const id = useContext(WorkspaceIdContext);
@@ -39,6 +39,8 @@ export function useRead<T>(
     enabled: options.enabled ?? true,
     // Keep showing the last answer while a changed question loads (counts that follow filters).
     ...(options.keepPrevious === true ? { placeholderData: keepPreviousData } : {}),
+    // Badges (approvals, notifications) look again now and then while the page is open.
+    ...(options.every !== undefined ? { refetchInterval: options.every } : {}),
   });
 }
 
@@ -114,7 +116,7 @@ function WorkspaceLoader({
       meta: new WorkspaceMeta(meta.data),
       access: access.data,
       settings: withDefaults(settings.data),
-      prefs: prefs.data ?? { theme: 'system' },
+      prefs: prefs.data ?? { theme: 'system', notifyByEmail: true },
       can: (c) => caps.has(c),
     };
   }, [id, meta.data, access.data, settings.data, prefs.data]);
@@ -136,6 +138,7 @@ function withDefaults(s: WorkspaceSettings): WorkspaceSettings {
     business: { ...d.business, ...s.business },
     locale: { ...d.locale, ...s.locale, timeZone: s.locale?.timeZone ?? s.timeZone },
     branding: { ...d.branding, ...s.branding },
+    start: { ...d.start, ...s.start },
   };
 }
 
