@@ -613,10 +613,10 @@
       "deps": [
         "WP-44"
       ],
-      "status": "todo",
-      "review": "none",
-      "test": "",
-      "notes": "Finding (2026-12-26): the engine supports calculated fields (ADR 0019) but the Builder has no screen for them. Suggestions, plain-word errors, a preview on an example record, through the change pipeline with rollback. Examples: line total, document total, outstanding balance. Sensitive: calculation models that move money."
+      "status": "done",
+      "review": "pending",
+      "test": "libs/runtime/server/tests/integration/calculations.test.ts; libs/shared/contracts/tests/calculation.test.ts; libs/platform/commands/tests/unit/plain-formula.test.ts; apps/web/tests/calculations.test.tsx",
+      "notes": "Finding (2026-12-26): the engine supports calculated fields (ADR 0019) but the Builder has no screen for them. Suggestions, plain-word errors, a preview on an example record, through the change pipeline with rollback. Examples: line total, document total, outstanding balance. Sensitive: calculation models that move money. Done 2026-12-27 (ADR 0048, docs/specs/WP-49-calculations.md): the editor in the Builder, totals that follow across linked records in the same transaction as the save, circles refused by name, existing records worked out by the worker with progress."
     },
     {
       "id": "WP-50",
