@@ -78,9 +78,9 @@ export function flowStates(flow: FlowInfo): { key: string; label: string; color?
     seen.push(k);
     for (const t of Object.values(states[k]?.on ?? {})) queue.push(t.target);
   }
-  for (const k of Object.keys(states)) if (!seen.includes(k)) seen.push(k);
-  // Where a record ends comes last: nothing follows it, so nobody passes it.
-  const inOrder = [...seen.filter((k) => states[k]?.type !== 'final'), ...seen.filter((k) => states[k]?.type === 'final')];
+  // Where a record ends comes after every stage on the way: nothing follows it, so nobody passes it.
+  const ends = seen.filter((k) => states[k]?.type === 'final');
+  const inOrder = [...seen.filter((k) => !ends.includes(k)), ...ends, ...Object.keys(states).filter((k) => !seen.includes(k))];
   return inOrder.map((k) => {
     const st = states[k];
     return {
