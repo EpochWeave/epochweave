@@ -64,8 +64,14 @@ describe('sample checks', () => {
     [{ id: 'x', object: 't.job', values: { number: 'J-1' } }, '"x" fills "number", which the platform numbers'],
     [{ id: 'x', object: 't.job', values: { status: 'done' } }, '"x" sets "status"; use "events" for status changes'],
     [{ id: 'x', object: 't.job', values: { kind: 'sale' } }, '"x" chooses "sale", which is not an option in "kind"'],
-    [{ id: 'x', object: 't.job', values: { person: 'someone' } }, '"x" needs a reference to an earlier element ({ "$ref": "…" }) in "person"'],
-    [{ id: 'x', object: 't.job', values: { person: { $ref: 'later' } } }, '"x" refers to "later", which no earlier element makes in "person"'],
+    [
+      { id: 'x', object: 't.job', values: { person: 'someone' } },
+      '"x" needs a reference to an earlier element ({ "$ref": "…" }) in "person"',
+    ],
+    [
+      { id: 'x', object: 't.job', values: { person: { $ref: 'later' } } },
+      '"x" refers to "later", which no earlier element makes in "person"',
+    ],
     [{ id: 'x', object: 't.job', values: { day: { $day: 1, $time: '08:00' } } }, '"x" has a time, but it is only a date in "day"'],
     [{ id: 'x', object: 't.job', values: { start: { $day: 1 } } }, '"x" needs a time of day ("$time") in "start"'],
     [{ id: 'x', object: 't.job', events: ['finish', 'finish'] }, '"x" makes the status change "finish", which is not possible from done'],

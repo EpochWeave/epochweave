@@ -106,12 +106,17 @@ describe('loading', () => {
     expect(await status(w)).toMatchObject({ running: null, error: null });
     expect(await loadedRecords(w)).toBe(10);
 
-    const [amina] = (await records(w, `${NS}.person`)).filter((r) => String(r.values['name']).startsWith('Amina'));
+    const [amina] = (await records(w, `${NS}.person`)).filter((r) => r.values['name'] === 'Amina Otieno (sample)');
     const [lease] = await records(w, `${NS}.lease`);
     expect(lease?.values).toMatchObject({ tenant: amina?.id, status: 'signed', start: '2026-09-29', end: '2027-09-29' });
     const paid = (await records(w, `${NS}.invoice`)).find((r) => r.values['number'] === 'S-1');
     // One rent at 45,000 (its quantity is the form's default) and three times 350.50.
-    expect(paid?.values).toMatchObject({ status: 'paid', issued: '2026-12-08', lineCount: '2', total: { amount: '46051.5', currency: 'KES' } });
+    expect(paid?.values).toMatchObject({
+      status: 'paid',
+      issued: '2026-12-08',
+      lineCount: '2',
+      total: { amount: '46051.5', currency: 'KES' },
+    });
     const history = await run<{ action: string }[]>(w, 'records.history', { object: `${NS}.invoice`, id: paid?.id });
     expect(history.length).toBeGreaterThan(2);
 
@@ -227,7 +232,7 @@ describe('removing and resetting', () => {
   it('asks when a person’s record uses sample records, and keeps exactly what it needs', async () => {
     const w = await workspace('Keeps');
     await act(w, 'sampleData.load');
-    const amina = (await records(w, `${NS}.person`)).find((r) => String(r.values['name']).startsWith('Amina'));
+    const amina = (await records(w, `${NS}.person`)).find((r) => r.values['name'] === 'Amina Otieno (sample)');
     const mine = await run<RecordJson>(w, 'records.create', { object: `${NS}.ticket`, values: { subject: 'Mine', requester: amina?.id } });
     const alone = await run<RecordJson>(w, 'records.create', { object: `${NS}.company`, values: { name: 'My company' } });
 
@@ -282,7 +287,12 @@ describe('removing and resetting', () => {
     await act(w, 'sampleData.load');
     const lease = (await records(w, `${NS}.lease`))[0];
     const ticket = (await records(w, `${NS}.ticket`))[0];
-    await run(w, 'records.update', { object: `${NS}.lease`, id: lease?.id, version: lease?.version, values: { unit: 'Changed in a demo' } });
+    await run(w, 'records.update', {
+      object: `${NS}.lease`,
+      id: lease?.id,
+      version: lease?.version,
+      values: { unit: 'Changed in a demo' },
+    });
     await run(w, 'records.transition', { object: `${NS}.ticket`, id: ticket?.id, version: ticket?.version, event: 'solve' });
     expect(await run<SampleDataPreview>(w, 'sampleData.preview')).toMatchObject({ changed: 2, usedTotal: 0 });
     clock.advance(7 * 86_400_000);

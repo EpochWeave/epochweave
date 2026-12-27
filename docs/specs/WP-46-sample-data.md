@@ -20,13 +20,19 @@ workspace's own layer, through the change pipeline like any other component:
     // A record. Its values are what someone would type.
     { "id": "amina", "object": "hire.customer", "values": { "name": "Amina Otieno (sample)", "email": "amina@example.com" } },
     {
-      "id": "b1", "object": "hire.booking",
-      "values": { "customer": { "$ref": "amina" }, "start": { "$day": -3 }, "pickup": { "$day": -3, "$time": "09:30" }, "deposit": { "amount": "5000", "currency": "KES" } },
-      "events": ["confirm", "handOut"]            // then these status changes, in order
+      "id": "b1",
+      "object": "hire.booking",
+      "values": {
+        "customer": { "$ref": "amina" },
+        "start": { "$day": -3 },
+        "pickup": { "$day": -3, "$time": "09:30" },
+        "deposit": { "amount": "5000", "currency": "KES" },
+      },
+      "events": ["confirm", "handOut"], // then these status changes, in order
     },
     // A later change to an earlier record.
-    { "id": "b1-back", "change": "b1", "values": { "note": "One tent torn" }, "events": ["return"] }
-  ]
+    { "id": "b1-back", "change": "b1", "values": { "note": "One tent torn" }, "events": ["return"] },
+  ],
 }
 ```
 
@@ -97,14 +103,14 @@ up to 50 conflicts and says how many there are.
 
 ## Failure cases
 
-| Case                                                              | Result                                                             |
-| ----------------------------------------------------------------- | ------------------------------------------------------------------ |
-| A rule refuses element 40 of 60                                   | Nothing is loaded; the error names the element and the rule        |
-| The worker stops half way                                         | The transaction rolls back; the next worker starts again           |
-| Two people press Load                                             | One request; the other is told it is already running               |
-| A person links to a sample record between the preview and the job | The job refuses with the same explanation; nothing is removed      |
+| Case                                                              | Result                                                                |
+| ----------------------------------------------------------------- | --------------------------------------------------------------------- |
+| A rule refuses element 40 of 60                                   | Nothing is loaded; the error names the element and the rule           |
+| The worker stops half way                                         | The transaction rolls back; the next worker starts again              |
+| Two people press Load                                             | One request; the other is told it is already running                  |
+| A person links to a sample record between the preview and the job | The job refuses with the same explanation; nothing is removed         |
 | A module with sample records is uninstalled                       | Its records leave with it and are still known as sample if it returns |
-| An unexpected error                                               | Tried three times, then reported on the settings page              |
+| An unexpected error                                               | Tried three times, then reported on the settings page                 |
 
 ## Acceptance tests
 

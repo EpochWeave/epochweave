@@ -13,7 +13,10 @@ export async function readCatalog(c: PoolClient, schema: string): Promise<Actual
     "SELECT tablename, indexname FROM pg_indexes WHERE schemaname = $1 AND indexname LIKE 'uq\\_%'",
     [schema],
   );
-  const tables = new Map<string, ActualTable & { columns: { column: string; sqlType: string }[]; uniqueColumns: string[]; indexedColumns: string[] }>();
+  const tables = new Map<
+    string,
+    ActualTable & { columns: { column: string; sqlType: string }[]; uniqueColumns: string[]; indexedColumns: string[] }
+  >();
   for (const r of cols.rows) {
     const t = tables.get(r.table_name) ?? { table: r.table_name, columns: [], uniqueColumns: [], indexedColumns: [] };
     const sqlType =

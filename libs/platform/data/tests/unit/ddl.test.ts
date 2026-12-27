@@ -59,7 +59,8 @@ describe('storage from metadata', () => {
           { column: 'customer_name', sqlType: 'integer' },
           { column: 'old', sqlType: 'text' },
         ],
-        uniqueColumns: [], indexedColumns: [],
+        uniqueColumns: [],
+        indexedColumns: [],
       },
     ];
     const plan = planDdl('t_x', desiredTables([order], fields.slice(0, 1)), actual);

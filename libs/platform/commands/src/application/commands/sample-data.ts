@@ -45,9 +45,13 @@ export function sampleDataCommands(deps: { samples: SampleDataPort }): AnyComman
     const preview = await deps.samples.preview(ctx.tenantId);
     if (preview.records === 0) throw new DomainError('CONFLICT', 'This workspace holds no sample data');
     if (preview.usedTotal > 0 && !keepUsed)
-      throw new DomainError('CONFLICT', 'Records people entered are linked with sample records; change those links, or keep the sample records in use', {
-        used: preview.used,
-      });
+      throw new DomainError(
+        'CONFLICT',
+        'Records people entered are linked with sample records; change those links, or keep the sample records in use',
+        {
+          used: preview.used,
+        },
+      );
     await deps.samples.request(ctx, action, keepUsed);
     return deps.samples.status(ctx.tenantId);
   };

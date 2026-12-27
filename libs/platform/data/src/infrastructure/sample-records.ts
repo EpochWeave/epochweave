@@ -1,5 +1,5 @@
-import type { PoolClient } from 'pg';
-import { ident, tenantSchema, type TenantDatabase } from '@ew/platform/tenancy';
+import { sql, type RawBuilder } from 'kysely';
+import { tenantSchema, type Query, type TenantDatabase } from '@ew/platform/tenancy';
 import type { ObjectModel } from '../domain/object-model';
 import { closure, grouped, type SampleRow } from '../domain/sample-use';
 
@@ -37,10 +37,10 @@ const relationsOf = (m: ObjectModel): { column: string; target: string; parent: 
       : [];
   });
 
-const titleOf = (m: ObjectModel): string => {
+const titleOf = (m: ObjectModel): RawBuilder<string> => {
   const key = m.object.titleField ?? m.fields.find((f) => f.type === 'text')?.key;
   const column = m.table.columns.find((c) => c.field === key)?.column;
-  return column === undefined ? "''" : `coalesce(${ident(column)}::text, '')`;
+  return column === undefined ? sql<string>`''` : sql<string>`coalesce(${sql.id(column)}::text, '')`;
 };
 
 /** Which records are sample data (ADR 0045), and what else is linked with them. */
@@ -49,15 +49,12 @@ export class SampleRecords {
 
   /** List records just loaded, with the version they ended at. */
   async mark(tenantId: string, models: Models, records: ReadonlyMap<string, readonly string[]>): Promise<void> {
-    await this.db.withTenant(tenantId, async (c) => {
+    await this.db.tx(tenantId, async (q) => {
       for (const [object, ids] of records) {
         const m = models.get(object);
         if (!m) continue;
-        await c.query(
-          `INSERT INTO ew.sample_records (tenant_id, record_id, object, version)
-           SELECT $1, id, $2, version FROM ${this.table(tenantId, m)} WHERE id = ANY($3::uuid[])`,
-          [tenantId, object, ids],
-        );
+        await sql`INSERT INTO ew.sample_records (tenant_id, record_id, object, version)
+          SELECT ${tenantId}, id, ${object}, version FROM ${this.table(tenantId, m)} WHERE id = ANY(${ids}::uuid[])`.execute(q);
       }
     });
   }
@@ -81,12 +78,12 @@ export class SampleRecords {
    * workspace no longer has (an uninstalled module) are left out.
    */
   async plan(tenantId: string, models: Models): Promise<SamplePlan> {
-    return this.db.withTenant(tenantId, async (c) => {
-      const listed = (
-        await c.query<{ record_id: string; object: string; version: number }>(
-          'SELECT record_id, object, version FROM ew.sample_records WHERE NOT removed',
-        )
-      ).rows;
+    return this.db.tx(tenantId, async (q) => {
+      const listed = await q
+        .selectFrom('ew.sample_records')
+        .select(['record_id', 'object', 'version'])
+        .where('removed', '=', false)
+        .execute();
       const versions = new Map(listed.map((r) => [r.record_id, r.version]));
       const ids = grouped(
         listed.filter((r) => models.has(r.object)),
@@ -99,12 +96,15 @@ export class SampleRecords {
       for (const [object, mine] of ids) {
         const m = models.get(object);
         if (!m) continue;
-        for (const row of await this.sampleRows(c, tenantId, m, mine)) {
+        for (const row of await this.sampleRows(q, tenantId, m, mine)) {
           rows.set(row.id, row);
           if (row.version !== versions.get(row.id)) changed += 1;
         }
       }
-      const used = [...(await this.linkedFromOutside(c, tenantId, models, ids, rows)), ...(await this.linkedToOutside(c, tenantId, models, rows))];
+      const used = [
+        ...(await this.linkedFromOutside(q, tenantId, models, ids, rows)),
+        ...(await this.linkedToOutside(q, tenantId, models, rows)),
+      ];
       return {
         records: byObject(rows.values()),
         changed,
@@ -130,33 +130,39 @@ export class SampleRecords {
    * other record, deleted or not, was ever given one.
    */
   async removed(tenantId: string, models: Models, objects: readonly string[]): Promise<void> {
-    await this.db.withTenant(tenantId, async (c) => {
-      await c.query('UPDATE ew.sample_records SET removed = true WHERE object = ANY($1::text[]) AND NOT removed', [objects]);
+    await this.db.tx(tenantId, async (q) => {
+      await q
+        .updateTable('ew.sample_records')
+        .set({ removed: true })
+        .where('object', 'in', [...objects])
+        .where('removed', '=', false)
+        .execute();
       for (const object of objects) {
         const m = models.get(object);
         if (!m?.fields.some((f) => f.sequence !== undefined)) continue;
-        await c.query(
-          `DELETE FROM ew.sequences
-            WHERE starts_with(field, $1) AND NOT EXISTS (
-              SELECT 1 FROM ${this.table(tenantId, m)} r
-               WHERE NOT EXISTS (SELECT 1 FROM ew.sample_records s WHERE s.record_id = r.id AND s.removed))`,
-          [`field:${object}.`],
-        );
+        await sql`DELETE FROM ew.sequences
+          WHERE starts_with(field, ${`field:${object}.`}) AND NOT EXISTS (
+            SELECT 1 FROM ${this.table(tenantId, m)} r
+             WHERE NOT EXISTS (SELECT 1 FROM ew.sample_records s WHERE s.record_id = r.id AND s.removed))`.execute(q);
       }
     });
   }
 
-  private table(tenantId: string, m: ObjectModel): string {
-    return `${ident(tenantSchema(tenantId))}.${ident(m.table.table)}`;
+  private table(tenantId: string, m: ObjectModel): RawBuilder<unknown> {
+    return sql`${sql.id(tenantSchema(tenantId), m.table.table)}`;
   }
 
-  private async sampleRows(c: PoolClient, tenantId: string, m: ObjectModel, ids: readonly string[]): Promise<(SampleRow & { version: number })[]> {
+  private async sampleRows(
+    q: Query,
+    tenantId: string,
+    m: ObjectModel,
+    ids: readonly string[],
+  ): Promise<(SampleRow & { version: number })[]> {
     const links = relationsOf(m);
-    const picked = links.map((l, i) => `, ${ident(l.column)} AS l${String(i)}`).join('');
-    const { rows } = await c.query<Record<string, unknown>>(
-      `SELECT id, version, ${titleOf(m)} AS title${picked} FROM ${this.table(tenantId, m)} WHERE id = ANY($1::uuid[]) AND deleted_at IS NULL`,
-      [ids],
-    );
+    const picked = links.map((l, i) => sql`, ${sql.id(l.column)} AS ${sql.id(`l${String(i)}`)}`);
+    const { rows } = await sql<Record<string, unknown>>`
+      SELECT id, version, ${titleOf(m)} AS title${sql.join(picked, sql``)} FROM ${this.table(tenantId, m)}
+       WHERE id = ANY(${ids}::uuid[]) AND deleted_at IS NULL`.execute(q);
     return rows.map((r) => ({
       id: String(r['id']),
       object: m.object.key,
@@ -171,7 +177,7 @@ export class SampleRecords {
 
   /** One record per sample record is enough to explain a conflict. */
   private async linkedFromOutside(
-    c: PoolClient,
+    q: Query,
     tenantId: string,
     models: Models,
     ids: ReadonlyMap<string, readonly string[]>,
@@ -182,11 +188,11 @@ export class SampleRecords {
       for (const link of relationsOf(m)) {
         const targets = ids.get(link.target);
         if (!targets) continue;
-        const column = ident(link.column);
-        const found = await c.query<{ id: string; title: string; target: string }>(
-          `SELECT DISTINCT ON (${column}) id, ${titleOf(m)} AS title, ${column} AS target FROM ${this.table(tenantId, m)}
-            WHERE ${column} = ANY($1::uuid[]) AND deleted_at IS NULL AND NOT (id = ANY($2::uuid[]))`,
-          [targets, ids.get(m.object.key) ?? []],
+        const column = sql.id(link.column);
+        const found = await sql<{ id: string; title: string; target: string }>`
+          SELECT DISTINCT ON (${column}) id, ${titleOf(m)} AS title, ${column} AS target FROM ${this.table(tenantId, m)}
+           WHERE ${column} = ANY(${targets}::uuid[]) AND deleted_at IS NULL AND NOT (id = ANY(${ids.get(m.object.key) ?? []}::uuid[]))`.execute(
+          q,
         );
         for (const r of found.rows) {
           const sample = rows.get(r.target);
@@ -197,12 +203,7 @@ export class SampleRecords {
     return out;
   }
 
-  private async linkedToOutside(
-    c: PoolClient,
-    tenantId: string,
-    models: Models,
-    rows: ReadonlyMap<string, SampleRow>,
-  ): Promise<UsedSample[]> {
+  private async linkedToOutside(q: Query, tenantId: string, models: Models, rows: ReadonlyMap<string, SampleRow>): Promise<UsedSample[]> {
     const outside = [...rows.values()].flatMap((row) => row.links.filter((l) => !rows.has(l.id)).map((l) => ({ ...l, row })));
     const out: UsedSample[] = [];
     for (const [object, links] of grouped(
@@ -217,10 +218,9 @@ export class SampleRecords {
         (l) => l.id,
         (l) => l.row,
       );
-      const found = await c.query<{ id: string; title: string }>(
-        `SELECT id, ${titleOf(m)} AS title FROM ${this.table(tenantId, m)} WHERE id = ANY($1::uuid[]) AND deleted_at IS NULL`,
-        [[...by.keys()]],
-      );
+      const found = await sql<{ id: string; title: string }>`
+        SELECT id, ${titleOf(m)} AS title FROM ${this.table(tenantId, m)}
+         WHERE id = ANY(${[...by.keys()]}::uuid[]) AND deleted_at IS NULL`.execute(q);
       for (const r of found.rows)
         for (const sample of by.get(r.id) ?? []) out.push({ sample: named(sample), by: { object, id: r.id, title: r.title } });
     }

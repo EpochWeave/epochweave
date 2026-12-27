@@ -1,10 +1,4 @@
-import type {
-  CommandContext,
-  SampleAction,
-  SampleDataPort,
-  SampleDataPreview,
-  SampleDataStatus,
-} from '@ew/platform/commands';
+import type { CommandContext, SampleAction, SampleDataPort, SampleDataPreview, SampleDataStatus } from '@ew/platform/commands';
 import { SampleRecords, type ObjectModel, type RecordJson, type RecordRepository } from '@ew/platform/data';
 import type { ResolvedComponent } from '@ew/platform/layering';
 import { jsonb, type TenantDatabase } from '@ew/platform/tenancy';
@@ -143,7 +137,11 @@ export class SampleData implements SampleDataPort {
           unexpected = e;
           const attempts = request.attempts + 1;
           await mine
-            .set(attempts < MAX_ATTEMPTS ? { attempts } : { action: null, error: 'Something went wrong on our side and nothing was changed. Try again.' })
+            .set(
+              attempts < MAX_ATTEMPTS
+                ? { attempts }
+                : { action: null, error: 'Something went wrong on our side and nothing was changed. Try again.' },
+            )
             .execute();
         }
       }
@@ -273,7 +271,9 @@ function defaultsOf(m: ObjectModel | undefined, rules: RecordRules): Record<stri
   if (!m) return {};
   const calculated = new Set(rules.calculatedFields(m.object.key, m.fields));
   return Object.fromEntries(
-    m.fields.flatMap((f) => (f.defaultValue !== undefined && f.type !== 'status' && !calculated.has(f.key) ? [[f.key, f.defaultValue]] : [])),
+    m.fields.flatMap((f) =>
+      f.defaultValue !== undefined && f.type !== 'status' && !calculated.has(f.key) ? [[f.key, f.defaultValue]] : [],
+    ),
   );
 }
 

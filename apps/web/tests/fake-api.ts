@@ -253,6 +253,9 @@ export class FakeApi {
   connections: Record<string, unknown>[] = [];
   /** Whether EpochWeave lets this workspace write its own connectors (connectors.custom). */
   customConnectors = true;
+  /** Sample data the workspace defines and holds (sampleData.status), and what removing would do. */
+  sampleData: Record<string, unknown> = { defined: [], loaded: [], running: null, error: null };
+  samplePreview: Record<string, unknown> = { records: 0, changed: 0, used: [], usedTotal: 0, kept: 0 };
   /** Workflow runs with their journal (workflows.runs, workflows.run). */
   runs: Record<string, unknown>[] = [];
   /** Workflow drafts saved by the editor, keyed by workflow id. */
@@ -291,6 +294,15 @@ export class FakeApi {
         if (r) r.status = 'ended';
         return { request: r };
       }
+      case 'sampleData.status':
+        return this.sampleData;
+      case 'sampleData.preview':
+        return this.samplePreview;
+      case 'sampleData.load':
+      case 'sampleData.reset':
+      case 'sampleData.remove':
+        this.sampleData = { ...this.sampleData, running: name.split('.')[1] };
+        return this.sampleData;
       case 'sandboxes.current':
         return { sandbox: this.sandboxOf };
       case 'sandboxes.list':

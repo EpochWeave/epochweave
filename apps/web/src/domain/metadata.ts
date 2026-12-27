@@ -17,7 +17,7 @@ import type {
 /** A component after layering, as metadata.resolved returns it. */
 export interface Component<P = Record<string, unknown>> {
   readonly id: string;
-  readonly type: 'object' | 'field' | 'view' | 'model' | 'flow' | 'workflow' | 'layout' | 'navigation' | 'screen' | 'report';
+  readonly type: 'object' | 'field' | 'view' | 'model' | 'flow' | 'workflow' | 'layout' | 'navigation' | 'screen' | 'report' | 'sample';
   readonly props: P;
   readonly ownership: Readonly<Record<string, Ownership>>;
   /** "platform", "module:<key>" or "tenant". */

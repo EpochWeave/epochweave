@@ -49,7 +49,13 @@ export function sampleIssues(components: Components): Issue[] {
     const made = new Map<string, Made>();
     for (const el of sampleSteps(parsed.data.elements)) {
       const bad = (message: string): void => {
-        out.push({ severity: 'error', code: 'INVALID_PROPS', componentId: c.id, element: el.id, message: `${c.id}: "${el.id}" ${message}` });
+        out.push({
+          severity: 'error',
+          code: 'INVALID_PROPS',
+          componentId: c.id,
+          element: el.id,
+          message: `${c.id}: "${el.id}" ${message}`,
+        });
       };
       const earlier = el.change !== undefined ? made.get(el.change) : undefined;
       if (el.change !== undefined && !earlier) {
@@ -121,8 +127,7 @@ function checkValues(
   if (!creates) return;
   for (const f of setup.fields.values()) {
     const filledElsewhere = f.defaultValue !== undefined || f.sequence !== undefined || f.type === 'status' || setup.calculated.has(f.key);
-    if (f.required === true && !filledElsewhere && (el.values[f.key] === undefined || el.values[f.key] === null))
-      bad(`needs "${f.key}"`);
+    if (f.required === true && !filledElsewhere && (el.values[f.key] === undefined || el.values[f.key] === null)) bad(`needs "${f.key}"`);
   }
 }
 
@@ -144,7 +149,8 @@ function valueProblem(field: FieldProps, value: unknown, made: ReadonlyMap<strin
     if (field.type === 'date') return day.data.$time === undefined ? undefined : 'has a time, but it is only a date';
     return day.data.$time === undefined ? 'needs a time of day ("$time")' : undefined;
   }
-  if (field.type === 'email') return typeof value === 'string' && RESERVED_EMAIL.test(value) ? undefined : 'needs an address at example.com';
+  if (field.type === 'email')
+    return typeof value === 'string' && RESERVED_EMAIL.test(value) ? undefined : 'needs an address at example.com';
   if (field.type === 'select' || field.type === 'multiSelect') {
     const chosen: unknown[] = Array.isArray(value) ? value : [value];
     const unknown = chosen.find((v) => !(field.options ?? []).some((o) => o.id === v));
