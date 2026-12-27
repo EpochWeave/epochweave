@@ -4,6 +4,7 @@ import { KeyRound, Laptop, ShieldCheck, Smartphone } from 'lucide-react';
 import QRCode from 'qrcode';
 import { useEffect, useState, type ReactElement } from 'react';
 import type { AccountInfo, SessionRow } from '../api/client';
+import { saveFile } from '../app/save-file';
 import { useSession } from '../app/session';
 import { ErrorNote } from '../app/ui';
 import { useWorkspace } from '../app/workspace';
@@ -320,11 +321,7 @@ function TurnOnMfa({ email, onClose }: { email: string; onClose: () => void }): 
             <Button
               variant="outline"
               onClick={() => {
-                const a = document.createElement('a');
-                a.href = URL.createObjectURL(new Blob([text], { type: 'text/plain' }));
-                a.download = 'epochweave-recovery-codes.txt';
-                a.click();
-                URL.revokeObjectURL(a.href);
+                saveFile(new Blob([text], { type: 'text/plain' }), 'epochweave-recovery-codes.txt');
               }}
             >
               Download

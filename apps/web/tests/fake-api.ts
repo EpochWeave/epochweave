@@ -267,6 +267,8 @@ export class FakeApi {
   /** What files.links says of each file, and why files.finish refuses, if it does. */
   fileLinks: Record<string, FileLinks> = {};
   uploadRefusal: string | undefined;
+  /** Why documents.render and documents.preview refuse, if they do. */
+  documentRefusal: string | undefined;
   /** Workflow runs with their journal (workflows.runs, workflows.run). */
   runs: Record<string, unknown>[] = [];
   /** Workflow drafts saved by the editor, keyed by workflow id. */
@@ -536,6 +538,10 @@ export class FakeApi {
           for (const st of m.settings) if (m.module === i['module'] && st.id === i['setting']) st.effective = String(i['value']);
         return { version: this.metadata.version };
       }
+      case 'documents.render':
+      case 'documents.preview':
+        if (this.documentRefusal !== undefined) return json(422, { code: 'VALIDATION_FAILED', message: this.documentRefusal });
+        return { name: 'Quote Q-1.pdf', type: 'application/pdf', base64: btoa('%PDF-1.7') };
       case 'files.start':
         return { id: String(i['name']), upload: `https://storage.test/${String(i['name'])}` };
       case 'files.finish': {

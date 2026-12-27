@@ -16,6 +16,7 @@ import { describeError } from '../../api/client';
 import { shows } from '../../domain/layout';
 import { useWorkspace, useWrite } from '../../app/workspace';
 import type { RecordJson } from '../../domain/values';
+import { DocumentButton } from './documents';
 import { useTransitions, type TransitionOption } from './stage';
 
 /**
@@ -168,6 +169,7 @@ export function RecordActions({
           </DropdownMenuContent>
         </DropdownMenu>
       ) : null}
+      <DocumentButton record={record} size={size} />
       {onShare !== undefined ? (
         <Button size={size} variant="outline" className="px-3 font-medium" onClick={onShare}>
           <Share2 aria-hidden />

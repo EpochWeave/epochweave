@@ -6,6 +6,7 @@ import { isFileField } from '../../domain/files';
 import { flowStates } from '../../domain/metadata';
 import type { Abilities } from '../../domain/connectors';
 import { durationText, FORM_STEPS, TRIGGER_LABEL, type FormStep, type Variable } from '../../domain/workflows';
+import { Attachments, type Attachment } from './attachments';
 import { ConnectorActionFields, ConnectorTriggerFields } from './connector-fields';
 import { FieldValues, ValueInput } from './fields';
 
@@ -566,6 +567,14 @@ function FormStepFields({
                 variables={variables}
                 onChange={(v) => {
                   set({ text: v ?? '' });
+                }}
+              />
+              <Attachments
+                list={(st['attachments'] as Attachment[] | undefined) ?? []}
+                variables={variables}
+                onChange={(list) => {
+                  const { attachments: _a, ...rest } = st;
+                  onChange(list.length > 0 ? { ...rest, attachments: list } : rest);
                 }}
               />
             </>
