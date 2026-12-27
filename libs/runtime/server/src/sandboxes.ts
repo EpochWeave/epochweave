@@ -1,6 +1,7 @@
 import { sql } from 'kysely';
 import type { SandboxPort, SandboxSummary } from '@ew/platform/commands';
 import { promotionPlan, type ChangePipeline, type MetadataSide, type MetadataStore, type ModuleLayers } from '@ew/platform/change-pipeline';
+import type { FileService } from '@ew/platform/files';
 import type { IdentityService } from '@ew/platform/identity';
 import { jsonb, type TableRow, type TenantDatabase } from '@ew/platform/tenancy';
 import type { Actor, ChangeOp } from '@ew/shared/contracts';
@@ -28,6 +29,7 @@ export class Sandboxes implements SandboxPort {
       readonly pipeline: ChangePipeline;
       readonly store: MetadataStore;
       readonly modules: ModuleLayers;
+      readonly files: Pick<FileService, 'copied'>;
       /** Waits until permission changes (the new owner) are readable. */
       readonly settle: () => Promise<unknown>;
     },
@@ -146,9 +148,10 @@ export class Sandboxes implements SandboxPort {
         .execute();
       await this.deps.db.copyTenantRows(sourceId, id, {
         records: copyRecords,
-        ewTables: copyRecords ? ['tenant_rates', 'sequences', 'sample_records'] : ['tenant_rates'],
+        ewTables: copyRecords ? ['tenant_rates', 'sequences', 'sample_records', 'files'] : ['tenant_rates'],
         maxRecords: SANDBOX_MAX_RECORDS,
       });
+      if (copyRecords) await this.deps.files.copied(sourceId, id);
     } catch (e) {
       // Nothing half-made stays behind.
       await this.deps.db.dropTenant(id).catch(() => undefined);

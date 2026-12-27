@@ -7,7 +7,7 @@ import { defineModule, type LayerEntry } from '@ew/sdk';
  * - People and companies: generated person and company pages (no layout of their own).
  * - Leases: a standard layout with a stage list, stage checks and highlights.
  * - Invoices and quotes: one shared document layout; lines are calculated, totals sum the lines.
- * - Tickets: a work layout with a conversation of messages.
+ * - Tickets: a work layout with a conversation of messages, photos and files.
  * - Products and sales: a till screen built from tiles and a basket.
  * - Sample data: a few linked records of most objects, with dates around today.
  */
@@ -299,6 +299,8 @@ export default defineModule({
       'Stage',
       options(['open', 'Open', 'blue'], ['waiting', 'Waiting on customer', 'amber'], ['solved', 'Solved', 'green']),
     ),
+    field('ticket', 'photos', 'image', 'Photos', { maxFiles: 3 }),
+    field('ticket', 'papers', 'file', 'Papers'),
     define(`flow:${NS}.ticket`, 'flow', {
       object: `${NS}.ticket`,
       field: 'status',
@@ -321,6 +323,8 @@ export default defineModule({
         { id: 'details', kind: 'section', label: 'Details' },
         { id: 'requester', kind: 'field', parent: 'details', field: 'requester' },
         { id: 'priority', kind: 'field', parent: 'details', field: 'priority' },
+        { id: 'photos', kind: 'field', parent: 'details', field: 'photos' },
+        { id: 'papers', kind: 'field', parent: 'details', field: 'papers' },
         { id: 'talk', kind: 'tab', label: 'Conversation' },
         { id: 'conversation', kind: 'block', parent: 'talk', block: 'conversation' },
         { id: 'historyTab', kind: 'tab', label: 'History' },
@@ -456,7 +460,12 @@ export default defineModule({
         {
           id: 'ticket',
           object: `${NS}.ticket`,
-          values: { subject: 'Leaking tap (sample)', requester: { $ref: 'amina' }, priority: 'urgent' },
+          values: {
+            subject: 'Leaking tap (sample)',
+            requester: { $ref: 'amina' },
+            priority: 'urgent',
+            photos: { $file: 'samples/tap.jpg' },
+          },
         },
         { id: 'message', object: `${NS}.message`, values: { ticket: { $ref: 'ticket' }, body: 'The kitchen tap drips.' } },
       ],
