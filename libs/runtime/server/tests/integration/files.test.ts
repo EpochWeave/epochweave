@@ -106,7 +106,6 @@ const inStorage = async (who: Person, id: string): Promise<string[]> => {
 };
 
 beforeAll(async () => {
-  await s3.write('', new Uint8Array(), 'application/octet-stream'); // PUT on the bucket's own address makes it
   t = await createTestDatabase();
   p = await createPlatform({
     ownerUrl: (t.db.owner.options as { connectionString: string }).connectionString,
@@ -404,22 +403,44 @@ describe('copies', () => {
     expect(await inStorage(who, photo.id)).toContain('original');
   });
 
+  it('the export takes a picture as it is now, and fails for its reader when storage does', async () => {
+    const who = await owner('Pictures');
+    const photo = await add(who, 'photos', 'a.jpg', TAP);
+    const { id } = await ticket(who, { subject: 'Tap', photos: [{ id: photo.id }] });
+    await work();
+    const made = await s3.size(`${who.ws}/${photo.id}/original`);
+    expect(made).not.toBe(TAP.length);
+    expect(Object.keys(unzip(await exported(who)))).toEqual([`Tickets/Tap ${id.slice(-8)}/a.jpg`]);
+    const page: Platform['files']['page'] = (...a) => p.files.page(...a);
+    await expect(exported(who, { page, stream: () => Promise.reject(new Error('storage is away')) })).rejects.toThrow('storage is away');
+    const cut = new ReadableStream<Uint8Array>({
+      start: (c) => {
+        c.enqueue(PDF);
+        c.error(new Error('the line dropped'));
+      },
+    });
+    await expect(exported(who, { page, stream: () => Promise.resolve(cut) })).rejects.toThrow('the line dropped');
+  });
+
   it('the export holds every file of records that are there, in a folder each', async () => {
     const who = await owner('Export');
     const files = [await add(who, 'papers', 'note.pdf', PDF), await add(who, 'papers', 'note.pdf', PDF)];
     const saved = await ticket(who, { subject: 'Tap: kitchen / sink', papers: files.map((f) => ({ id: f.id })) });
     const gone = await ticket(who, { subject: 'Gone', papers: [{ id: (await add(who, 'papers', 'gone.pdf', PDF)).id }] });
     await run(who, 'records.delete', { object: TICKET, id: gone.id, version: gone.version });
-    const out = await exportFiles(
-      { files: p.files, records: p.records, models: async (id) => (await p.workspace(id)).models },
-      { tenantId: who.ws, actor: { type: 'user', id: who.id } },
-    );
-    const chunks: Buffer[] = [];
-    for await (const c of out) chunks.push(c as Buffer);
     const folder = `Tickets/Tap kitchen sink ${saved.id.slice(-8)}`;
-    expect(unzip(Buffer.concat(chunks))).toEqual({ [`${folder}/note.pdf`]: PDF.toString(), [`${folder}/note (2).pdf`]: PDF.toString() });
+    expect(unzip(await exported(who))).toEqual({ [`${folder}/note.pdf`]: PDF.toString(), [`${folder}/note (2).pdf`]: PDF.toString() });
   });
 });
+
+/** What the export sends, read to its end. */
+async function exported(who: Person, files: Pick<Platform['files'], 'page' | 'stream'> = p.files): Promise<Buffer> {
+  const models = async (id: string) => (await p.workspace(id)).models;
+  const out = await exportFiles({ files, records: p.records, models }, { tenantId: who.ws, actor: { type: 'user', id: who.id } });
+  const chunks: Buffer[] = [];
+  for await (const c of out) chunks.push(c as Buffer);
+  return Buffer.concat(chunks);
+}
 
 /** The entries of a ZIP, read from its central directory. */
 function unzip(zip: Buffer): Record<string, string> {

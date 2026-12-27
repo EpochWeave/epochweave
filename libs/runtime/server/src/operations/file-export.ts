@@ -1,4 +1,4 @@
-import { Readable } from 'node:stream';
+import { PassThrough, Readable, pipeline } from 'node:stream';
 import type { ReadableStream as WebStream } from 'node:stream/web';
 import { ZipFile } from 'yazl';
 import type { ObjectModel, RecordContext, RecordRepository } from '@ew/platform/data';
@@ -19,6 +19,11 @@ interface FileExportDeps {
 export async function exportFiles(deps: FileExportDeps, ctx: RecordContext): Promise<Readable> {
   const models = await deps.models(ctx.tenantId);
   const zip = new ZipFile();
+  const out = new PassThrough();
+  let reading: Readable | undefined;
+  // Whichever side stops first, a failed read or a reader who left, stops the other.
+  pipeline(zip.outputStream, out, () => reading?.destroy());
+  zip.on('error', (e: Error) => out.destroy(e));
   const taken = new Set<string>();
   let after: string | undefined;
   for (;;) {
@@ -37,10 +42,11 @@ export async function exportFiles(deps: FileExportDeps, ctx: RecordContext): Pro
         if (title === undefined) continue;
         const folder = `${plain(m.object.labelPlural)}/${plain(title) || 'Untitled'} ${f.recordId.slice(-8)}`;
         const path = freePath(taken, folder, f.name);
-        zip.addReadStreamLazy(path, { compress: false, size: f.size }, (give) => {
+        zip.addReadStreamLazy(path, { compress: false }, (give) => {
           deps.files.stream(ctx.tenantId, f.id).then(
             (body) => {
-              give(null, Readable.fromWeb(body as WebStream<Uint8Array>));
+              reading = Readable.fromWeb(body as WebStream<Uint8Array>).on('error', (e) => out.destroy(e));
+              give(null, reading);
             },
             (e: unknown) => {
               give(e, Readable.from([]));
@@ -53,8 +59,6 @@ export async function exportFiles(deps: FileExportDeps, ctx: RecordContext): Pro
     if (page.length < PAGE) break;
   }
   zip.end();
-  const out = Readable.from(zip.outputStream, { objectMode: false });
-  zip.on('error', (e: Error) => out.destroy(e));
   return out;
 }
 
