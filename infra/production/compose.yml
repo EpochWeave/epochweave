@@ -1,0 +1,185 @@
+# EpochWeave on one server (WP-45). From the repository root:
+#   cp infra/production/.env.example infra/production/.env   # then fill it in
+#   docker compose -f infra/production/compose.yml up -d --build --wait
+# See docs/operations/hosting.md.
+name: epochweave
+
+x-logging: &logging
+  driver: json-file
+  options: { max-size: '10m', max-file: '5' }
+
+x-server: &server
+  image: epochweave/server:${EW_VERSION:-local}
+  build: { context: ../.., dockerfile: infra/production/Dockerfile, target: server }
+  restart: unless-stopped
+  logging: *logging
+  depends_on:
+    postgres: { condition: service_healthy }
+    openfga: { condition: service_healthy }
+
+x-database: &database
+  DATABASE_OWNER_URL: postgres://ew_owner:${EW_OWNER_PASSWORD:?set EW_OWNER_PASSWORD}@postgres:5432/epochweave
+  DATABASE_APP_URL: postgres://ew_app:${EW_APP_PASSWORD:?set EW_APP_PASSWORD}@postgres:5432/epochweave
+  OPENFGA_URL: http://openfga:8080
+  OPENFGA_TOKEN: ${OPENFGA_TOKEN:?set OPENFGA_TOKEN}
+  SECRETS_KEYS: ${SECRETS_KEYS:?set SECRETS_KEYS}
+  LOG_LEVEL: ${LOG_LEVEL:-info}
+
+services:
+  postgres:
+    image: postgres:17-bookworm
+    restart: unless-stopped
+    logging: *logging
+    shm_size: 256mb
+    command: ['postgres', '-c', 'max_connections=200', '-c', 'shared_buffers=512MB', '-c', 'log_min_duration_statement=2000']
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
+      EW_OWNER_PASSWORD: ${EW_OWNER_PASSWORD}
+      EW_APP_PASSWORD: ${EW_APP_PASSWORD}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./postgres/init-roles.sh:/docker-entrypoint-initdb.d/10-roles.sh:ro
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U postgres -d epochweave']
+      interval: 5s
+      timeout: 3s
+      retries: 30
+
+  openfga-migrate:
+    image: openfga/openfga:v1.23.1
+    command: migrate
+    environment:
+      OPENFGA_DATASTORE_ENGINE: postgres
+      OPENFGA_DATASTORE_URI: postgres://ew_owner:${EW_OWNER_PASSWORD}@postgres:5432/openfga?sslmode=disable
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  openfga:
+    image: openfga/openfga:v1.23.1
+    command: run
+    restart: unless-stopped
+    logging: *logging
+    environment:
+      OPENFGA_DATASTORE_ENGINE: postgres
+      OPENFGA_DATASTORE_URI: postgres://ew_owner:${EW_OWNER_PASSWORD}@postgres:5432/openfga?sslmode=disable
+      OPENFGA_AUTHN_METHOD: preshared
+      OPENFGA_AUTHN_PRESHARED_KEYS: ${OPENFGA_TOKEN}
+      OPENFGA_PLAYGROUND_ENABLED: 'false'
+      OPENFGA_LOG_FORMAT: json
+    depends_on:
+      openfga-migrate: { condition: service_completed_successfully }
+    healthcheck:
+      test: ['CMD', '/usr/local/bin/grpc_health_probe', '-addr=openfga:8081']
+      interval: 5s
+      timeout: 3s
+      retries: 30
+
+  # Runs the database migrations when it starts (they wait on a lock, so several services may start
+  # together). Take a backup before every upgrade.
+  api:
+    <<: *server
+    command: ['node', 'dist/apps/api/main.mjs']
+    environment:
+      <<: *database
+      PORT: '3000'
+      WEB_URL: https://${APP_DOMAIN:?set APP_DOMAIN}
+      SMTP_URL: ${SMTP_URL:?set SMTP_URL}
+      MAIL_FROM: ${MAIL_FROM:?set MAIL_FROM}
+      METRICS_TOKEN: ${METRICS_TOKEN:-}
+      REGISTRY_PUBLIC_KEY: ${REGISTRY_PUBLIC_KEY:-}
+      CONNECTOR_OAUTH_APPS: ${CONNECTOR_OAUTH_APPS:-}
+    healthcheck:
+      test:
+        ['CMD', 'node', '-e', "fetch('http://127.0.0.1:3000/health/ready').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      start_period: 60s
+      retries: 6
+
+  worker:
+    <<: *server
+    command: ['node', 'dist/apps/worker/main.mjs']
+    stop_grace_period: 35s
+    environment:
+      <<: *database
+      HEALTH_PORT: '3001'
+      WEB_URL: https://${APP_DOMAIN}
+      METRICS_TOKEN: ${METRICS_TOKEN:-}
+      REGISTRY_PUBLIC_KEY: ${REGISTRY_PUBLIC_KEY:-}
+      CONNECTOR_OAUTH_APPS: ${CONNECTOR_OAUTH_APPS:-}
+    healthcheck:
+      test:
+        ['CMD', 'node', '-e', "fetch('http://127.0.0.1:3001/health/ready').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      start_period: 60s
+      retries: 6
+
+  admin-api:
+    <<: *server
+    command: ['node', 'dist/apps/admin-api/main.mjs']
+    environment:
+      <<: *database
+      HOST: 0.0.0.0
+      PORT: '3100'
+      ADMIN_WEB_URL: https://${CONSOLE_DOMAIN:?set CONSOLE_DOMAIN}
+      CUSTOMER_WEB_URL: https://${APP_DOMAIN}
+      ADMIN_ALLOWED_IPS: ${CONSOLE_ALLOWED_IPS:-}
+      SMTP_URL: ${SMTP_URL}
+      MAIL_FROM: ${MAIL_FROM}
+      REGISTRY_SIGNING_KEY: ${REGISTRY_SIGNING_KEY:-}
+    healthcheck:
+      test: ['CMD', 'node', '-e', "fetch('http://127.0.0.1:3100/health').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      start_period: 60s
+      retries: 6
+
+  proxy:
+    image: epochweave/proxy:${EW_VERSION:-local}
+    build: { context: ../.., dockerfile: infra/production/Dockerfile, target: proxy }
+    restart: unless-stopped
+    logging: *logging
+    ports: ['80:80', '443:443', '443:443/udp']
+    environment:
+      APP_DOMAIN: ${APP_DOMAIN}
+      CONSOLE_DOMAIN: ${CONSOLE_DOMAIN}
+      ACME_EMAIL: ${ACME_EMAIL:?set ACME_EMAIL}
+    volumes:
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      api: { condition: service_healthy }
+      admin-api: { condition: service_healthy }
+
+  backup:
+    image: epochweave/backup:${EW_VERSION:-local}
+    build: { context: ../.., dockerfile: infra/production/Dockerfile, target: backup }
+    restart: unless-stopped
+    logging: *logging
+    environment:
+      PGHOST: postgres
+      PGUSER: postgres
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      PGDATABASE: epochweave
+      TZ: ${TZ:-Africa/Nairobi}
+      BACKUP_AT: ${BACKUP_AT:-02:30}
+      BACKUP_KEEP_DAYS: ${BACKUP_KEEP_DAYS:-60}
+      BACKUP_PING_URL: ${BACKUP_PING_URL:-}
+      BACKUP_REMOTE: ${BACKUP_REMOTE:-}
+      RCLONE_CONFIG_OFFSITE_TYPE: ${RCLONE_TYPE:-s3}
+      RCLONE_CONFIG_OFFSITE_PROVIDER: ${RCLONE_PROVIDER:-Other}
+      RCLONE_CONFIG_OFFSITE_ENDPOINT: ${RCLONE_ENDPOINT:-}
+      RCLONE_CONFIG_OFFSITE_ACCESS_KEY_ID: ${RCLONE_ACCESS_KEY_ID:-}
+      RCLONE_CONFIG_OFFSITE_SECRET_ACCESS_KEY: ${RCLONE_SECRET_ACCESS_KEY:-}
+      RCLONE_CONFIG_OFFSITE_REGION: ${RCLONE_REGION:-}
+      RCLONE_CONFIG_OFFSITE_NO_CHECK_BUCKET: 'true'
+    volumes:
+      - ${BACKUP_HOST_DIR:-./backups}:/backups
+    depends_on:
+      postgres: { condition: service_healthy }
+
+volumes:
+  pgdata:
+  caddy_data:
+  caddy_config:
