@@ -69,6 +69,21 @@ export function useReads<T>(name: string, inputs: readonly unknown[], options: R
   );
 }
 
+/** Ask every read of the workspace again, leaving alone those `except` names. */
+export function useRefresh(): (except?: (input: unknown) => boolean) => void {
+  const id = useContext(WorkspaceIdContext);
+  const qc = useQueryClient();
+  return useCallback(
+    (except) => {
+      const reads: QueryFilters = { queryKey: [id], ...(except !== undefined ? { predicate: (q) => !except(q.queryKey[2]) } : {}) };
+      // A first read still under way may have been answered before the write, and refreshing alone would
+      // keep that answer: stop it, so that it is asked again.
+      void qc.cancelQueries(reads).then(() => qc.invalidateQueries(reads));
+    },
+    [id, qc],
+  );
+}
+
 /**
  * Run a write command. Afterwards every cached read of the workspace is refreshed: a write can
  * change what many screens show (lists, counts, access), and reads are cheap. A write that deletes a
@@ -78,20 +93,14 @@ export function useReads<T>(name: string, inputs: readonly unknown[], options: R
 export function useWrite<I, T = unknown>(name: string, options: { gone?: (input: I) => string } = {}) {
   const { api } = useSession();
   const id = useContext(WorkspaceIdContext);
-  const qc = useQueryClient();
+  const refresh = useRefresh();
   return useMutation({
     mutationFn: (input: I) => api.command<T>(id, name, input),
     // Refresh in the background: waiting would let the refresh remount the page before the
     // caller's own success handling (a confirmation, a navigation) runs.
     onSuccess: (_result, input) => {
       const gone = options.gone?.(input);
-      const reads: QueryFilters = {
-        queryKey: [id],
-        ...(gone !== undefined ? { predicate: (q) => !about(q.queryKey[2], gone) } : {}),
-      };
-      // A first read still under way may have been answered before the write, and refreshing alone would
-      // keep that answer: stop it, so that it is asked again.
-      void qc.cancelQueries(reads).then(() => qc.invalidateQueries(reads));
+      refresh(gone !== undefined ? (asked) => about(asked, gone) : undefined);
     },
   });
 }

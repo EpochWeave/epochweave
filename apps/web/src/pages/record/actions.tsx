@@ -15,10 +15,17 @@ import type { ReactElement } from 'react';
 import { describeError } from '../../api/client';
 import { shows } from '../../domain/layout';
 import { usePhone } from '../../app/phone';
+import { useWorkflowRun, type RunOutcome } from '../../app/workflow-run';
 import { useWorkspace, useWrite } from '../../app/workspace';
 import type { RecordJson } from '../../domain/values';
 import { DocumentButton } from './documents';
 import { useTransitions, type TransitionOption } from './stage';
+
+const OUTCOME: Readonly<Record<RunOutcome, string>> = {
+  done: 'done',
+  waiting: 'waiting for someone',
+  working: 'still at work',
+};
 
 /**
  * A record's actions as one group of icon buttons: the next stage move first (amber when it is
@@ -50,7 +57,7 @@ export function RecordActions({
   const toast = useToast();
   const moves = useTransitions(record);
   const move = useWrite<{ object: string; id: string; version: number; event: string; field: string }, RecordJson>('records.transition');
-  const start = useWrite<{ workflow: string; recordId: string }, { runId: string }>('workflows.start');
+  const start = useWorkflowRun();
   const manual = meta
     .workflows()
     .filter((w) => w.props.enabled !== false && w.props.trigger.type === 'manual' && w.props.trigger.object === record.object);
@@ -75,6 +82,8 @@ export function RecordActions({
   const phone = usePhone();
   const beside = phone ? [] : others.slice(0, 1);
   const inMenu = others.slice(beside.length);
+  const runsBeside = phone ? [] : shownRuns;
+  const runsInMenu = phone ? shownRuns : [];
 
   const doMove = (m: TransitionOption): void => {
     move.mutate(
@@ -96,11 +105,11 @@ export function RecordActions({
     start.mutate(
       { workflow: id, recordId: record.id },
       {
-        onSuccess: () => {
-          toast({ tone: 'settled', message: `${name} started` });
+        onSuccess: (outcome) => {
+          toast({ tone: 'settled', message: `${name}: ${OUTCOME[outcome]}` });
         },
         onError: (e) => {
-          toast({ tone: 'refused', message: describeError(e) });
+          toast({ tone: 'refused', message: `${name}: ${describeError(e)}` });
         },
       },
     );
@@ -139,29 +148,29 @@ export function RecordActions({
           {m.label ?? m.event}
         </Button>
       ))}
-      {shownRuns.length === 1 && shownRuns[0] !== undefined ? (
+      {runsBeside.length === 1 && runsBeside[0] !== undefined ? (
         <Button
           size={size}
           variant="outline"
           disabled={start.isPending}
           onClick={() => {
-            const w = shownRuns[0];
+            const w = runsBeside[0];
             if (w) run(w.id, w.props.name);
           }}
         >
           <Play aria-hidden />
-          {shownRuns[0].props.name}
+          {runsBeside[0].props.name}
         </Button>
-      ) : shownRuns.length > 1 ? (
+      ) : runsBeside.length > 1 ? (
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button size={size} variant="outline">
+            <Button size={size} variant="outline" disabled={start.isPending}>
               <Play aria-hidden />
               Run workflow
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
-            {shownRuns.map((w) => (
+            {runsBeside.map((w) => (
               <DropdownMenuItem
                 key={w.id}
                 onSelect={() => {
@@ -181,7 +190,11 @@ export function RecordActions({
           Share
         </Button>
       ) : null}
-      {inMenu.length > 0 || (phone && onShare !== undefined) || onEditLayout !== undefined || onDelete !== undefined ? (
+      {inMenu.length > 0 ||
+      runsInMenu.length > 0 ||
+      (phone && onShare !== undefined) ||
+      onEditLayout !== undefined ||
+      onDelete !== undefined ? (
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button
@@ -212,6 +225,18 @@ export function RecordActions({
                 <DropdownMenuSeparator />
               </>
             ) : null}
+            {runsInMenu.map((w) => (
+              <DropdownMenuItem
+                key={w.id}
+                disabled={start.isPending}
+                onSelect={() => {
+                  run(w.id, w.props.name);
+                }}
+              >
+                <Play aria-hidden />
+                {w.props.name}
+              </DropdownMenuItem>
+            ))}
             {phone && onShare !== undefined ? (
               <DropdownMenuItem onSelect={onShare}>
                 <Share2 aria-hidden />
