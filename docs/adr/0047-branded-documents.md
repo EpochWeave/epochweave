@@ -11,15 +11,15 @@ could only be printed from the browser.
 
 Measured on this machine (Node 24, one A4 table with an embedded font, after a first run):
 
-|                       | pdfkit 0.21.0 | pdfmake 0.3.16         | @react-pdf/renderer 4.9.2 |
-| --------------------- | ------------- | ---------------------- | ------------------------- |
-| Licence               | MIT           | MIT (one BlueOak part) | MIT                       |
-| Installed size        | 12 MB         | 24 MB                  | 27 MB                     |
-| Packages              | 12            | 16                     | 57                        |
-| 20 lines              | 26 ms         | 31 ms                  | 48 ms                     |
-| 500 lines             | 66 ms         | 148 ms                 | 750 ms                    |
-| Peak memory, 500 lines| 129 MB        | 181 MB                 | 240 MB                    |
-| Repeated headings     | own code      | built in               | by position on the page   |
+|                        | pdfkit 0.21.0 | pdfmake 0.3.16         | @react-pdf/renderer 4.9.2 |
+| ---------------------- | ------------- | ---------------------- | ------------------------- |
+| Licence                | MIT           | MIT (one BlueOak part) | MIT                       |
+| Installed size         | 12 MB         | 24 MB                  | 27 MB                     |
+| Packages               | 12            | 16                     | 57                        |
+| 20 lines               | 26 ms         | 31 ms                  | 48 ms                     |
+| 500 lines              | 66 ms         | 148 ms                 | 750 ms                    |
+| Peak memory, 500 lines | 129 MB        | 181 MB                 | 240 MB                    |
+| Repeated headings      | own code      | built in               | by position on the page   |
 
 A headless browser was not measured: it adds hundreds of megabytes to the image and a process that can
 reach the network.

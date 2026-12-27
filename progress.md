@@ -1,10 +1,35 @@
 # Progress
 
-Last updated: 2026-12-27. Branch: `build/wp-47-files` (on `build/wp-46-sample-data`, on
-`build/wp-45-ready-to-host`).
+Last updated: 2026-12-27. Branch: `build/wp-48-documents`, on `build/wp-47-files`, on
+`build/wp-46-sample-data`, on `build/wp-45-ready-to-host`.
 Status of every package, with notes: [work-packages.json](work-packages.json).
 
-## Latest session (2026-12-27, night): WP-47, files and photos
+## Latest session (2026-12-27, late): WP-48, branded documents
+
+ADR 0047, docs/specs/WP-48-documents.md. A record becomes a PDF with the business's logo, from a layout
+that is data. People write layouts in the Builder, download the PDF from a record, and attach it to an
+email in a workflow.
+
+- pdfmake was chosen after measuring three renderers (licence, size, speed and memory in the ADR).
+- The PDF prints stored values with the same formatting code as the screen, and adds nothing up. An
+  amount with more digits than its currency is now shown whole everywhere; it was rounded before.
+- A document is whole or refused: never a line left out because its reader may not see it.
+- **Found while testing as a client, and fixed:** members got only objects, fields, views and stages, so
+  the page layouts, sidebar, screens and reports made for them were not used, and calculated fields
+  looked editable. They now get those, and still no formulas or workflow steps.
+- Checks: 9 integration tests that read the PDFs back, 5 of the drawing, 3 in the web app; a document in
+  the production smoke test; walked in a browser as Vincent and as a client at 390 px. First load of
+  the web app +0.3 %. No load test: record reads and writes were not touched.
+- Not done: Arabic, Chinese and emoji (they need another font).
+
+Needs human approval:
+
+- **Permissions:** who may read a record may make its documents; members see layouts, the sidebar,
+  screens, reports, documents, the names of calculated fields and of workflows started by hand.
+- **Change pipeline:** a new component type, checked like the others.
+- **Money:** amounts on documents, and amounts with extra digits shown without rounding.
+
+## Earlier session (2026-12-27, night): WP-47, files and photos
 
 ADR 0046, docs/specs/WP-47-files.md. Two field types, `file` and `image`, hold several files each. The
 browser sends them straight to private S3-compatible storage; the worker writes every picture again

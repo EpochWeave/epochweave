@@ -113,6 +113,25 @@ List it in `module.ts`: `layer: [...visit]`. Rules belong in models, flows and w
 code you run yourself. Logic that a formula cannot express runs as WebAssembly at an extension point
 (`docs/extensions.md`).
 
+### Documents to print or send
+
+A `document` component is a PDF of a record: a quote, a receipt, a delivery note (ADR 0047). It names
+what is printed; the logo, business details and record number are always at the top.
+
+```ts
+define(`document:${NS}.receipt`, 'document', {
+  name: 'Receipt',
+  object: `${NS}.payment`,
+  party: { field: 'visit.site', label: 'Received from', fields: ['phone'] }, // follows up to two links
+  fields: [{ field: 'paidOn', label: 'Date' }],
+  totals: [{ field: 'amount', label: 'Paid' }], // stored amounts; a document adds nothing up
+  notes: [{ text: 'Thank you.' }],
+}),
+```
+
+`lines` prints the records that are part of this one as a table: `{ object, via, columns }`. `stages`
+offers the document only then, and `signatures` prints lines to sign on.
+
 ### Sample data for a demo
 
 A `sample` component describes records the way someone would type them. People who manage the setup

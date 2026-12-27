@@ -11,17 +11,17 @@ is downloaded from the record, or attached to an email a workflow sends.
 A `document` component describes one document of one object. It changes through the change pipeline,
 like any other part of the setup, from the Builder or a module.
 
-| Part         | What it prints                                                                             |
-| ------------ | ------------------------------------------------------------------------------------------ |
-| `name`       | Its name in menus ("Quote"), and the heading unless `heading` is set                       |
-| `stages`     | The stages it is offered in, such as a receipt only once paid. Every stage unless set      |
-| `party`      | Who it is for: a linked record, by its name, and some of its fields under it               |
-| `fields`     | Details with their labels, such as dates and references                                    |
-| `lines`      | A table of the records that are part of this one: which columns, in the order entered      |
-| `totals`     | Amounts of the record under the table; the last one stands out                             |
-| `notes`      | Fixed text (terms) or a text field of the record                                           |
-| `signatures` | Up to three lines to sign, such as "Received by"                                           |
-| `footer`     | One line at the bottom of every page                                                       |
+| Part         | What it prints                                                                        |
+| ------------ | ------------------------------------------------------------------------------------- |
+| `name`       | Its name in menus ("Quote"), and the heading unless `heading` is set                  |
+| `stages`     | The stages it is offered in, such as a receipt only once paid. Every stage unless set |
+| `party`      | Who it is for: a linked record, by its name, and some of its fields under it          |
+| `fields`     | Details with their labels, such as dates and references                               |
+| `lines`      | A table of the records that are part of this one: which columns, in the order entered |
+| `totals`     | Amounts of the record under the table; the last one stands out                        |
+| `notes`      | Fixed text (terms) or a text field of the record                                      |
+| `signatures` | Up to three lines to sign, such as "Received by"                                      |
+| `footer`     | One line at the bottom of every page                                                  |
 
 `party` and `fields` may follow links: `booking.customer` is the customer of the payment's booking.
 The top always shows the logo, the business's name, address, contacts and tax number from
@@ -59,14 +59,14 @@ a layout or record is read as a link, an image or a file.
 
 ## Failure cases
 
-| Case                                                | Result                                                    |
-| --------------------------------------------------- | --------------------------------------------------------- |
-| A layout names a field, object or stage that is not there | The pipeline refuses the change and says what          |
-| A field a layout uses is removed                    | The same: change the layout first                         |
-| The record is not in one of the document's stages   | Refused with the stages it needs                          |
-| More than 500 lines                                 | Refused, saying so                                        |
-| The logo cannot be read                             | The business's name is printed in its place               |
-| A document cannot be made for an email              | The step fails with the reason; no email goes out         |
+| Case                                                      | Result                                            |
+| --------------------------------------------------------- | ------------------------------------------------- |
+| A layout names a field, object or stage that is not there | The pipeline refuses the change and says what     |
+| A field a layout uses is removed                          | The same: change the layout first                 |
+| The record is not in one of the document's stages         | Refused with the stages it needs                  |
+| More than 500 lines                                       | Refused, saying so                                |
+| The logo cannot be read                                   | The business's name is printed in its place       |
+| A document cannot be made for an email                    | The step fails with the reason; no email goes out |
 
 ## Acceptance tests
 

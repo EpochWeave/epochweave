@@ -30,6 +30,11 @@ Anything marked _later_ arrives with a Phase 1 package and is not there yet.
       Settings > Sandboxes > New sandbox, change it, then **Promote**.
 - [ ] Where the client works with photos or signed papers, add a **Photos** or **Files** field in the
       Builder. On a phone, a photo field offers the camera.
+- [ ] Fill in the business's name, address, tax number, logo and colour in Settings > General and Branding.
+      Every document prints them.
+- [ ] Add the papers the client hands out: **Builder** > an object > **New document**. It starts from the
+      object's fields; try it on a record with **Preview**. To send one by email, attach it in a
+      workflow's email step.
 - [ ] Load demo records: Settings > Sample data > **Load sample data**. A module brings its own; for
       the workspace's own objects, add a sample to its setup ([modules.md](../modules.md)). Loading
       sends nothing to anyone.

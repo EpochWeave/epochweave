@@ -125,6 +125,7 @@ const taskObject = [
     props: { object: TASK, key: 'title', type: 'text', label: 'Title', required: true },
   },
   { op: 'define', id: `field:${TASK}.papers`, type: 'field', props: { object: TASK, key: 'papers', type: 'file', label: 'Papers' } },
+  { op: 'define', id: `document:${TASK}`, type: 'document', props: { name: 'Task sheet', object: TASK, signatures: ['Done by'] } },
 ].map((entry) => ({ op: 'upsertEntry', entry }));
 
 /** One request to a signed storage link. Its name means this machine only inside the stack. */
@@ -178,6 +179,9 @@ async function use() {
   const record = await command(owner, 'records.create', { object: TASK, values: { title: 'Kept by the backup' } });
   ok('sign-up, a change to the system and a record');
   await addPaper(owner, record);
+  const pdf = await command(owner, 'documents.render', { document: `document:${TASK}`, id: record.id });
+  assert.match(Buffer.from(pdf.base64, 'base64').toString('latin1'), /^%PDF-[\s\S]*Roboto/, 'a document is a PDF with its font');
+  ok('a record becomes a PDF');
 
   const { modules } = await command(owner, 'modules.available', {});
   assert.ok(

@@ -602,10 +602,10 @@
       "deps": [
         "WP-47"
       ],
-      "status": "todo",
-      "review": "none",
-      "test": "",
-      "notes": "Finding (2026-12-26): report PDF is the browser's print dialog; records have no document output. Amounts match the record exactly; long documents break across pages correctly."
+      "status": "done",
+      "review": "pending",
+      "test": "libs/runtime/server/tests/integration/documents.test.ts; libs/platform/documents/tests; apps/web/tests/documents.test.tsx",
+      "notes": "Finding (2026-12-26): report PDF is the browser's print dialog; records have no document output. Amounts match the record exactly; long documents break across pages correctly. Done 2026-12-27 (ADR 0047, docs/specs/WP-48-documents.md): the document component, drawn by pdfmake; an editor with preview in the Builder; download from a record; attachments in the email step. Members now also get the layouts, sidebar, screens and reports made for them."
     },
     {
       "id": "WP-49",
