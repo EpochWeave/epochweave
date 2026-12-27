@@ -39,8 +39,9 @@ services:
     volumes:
       - pgdata:/var/lib/postgresql/data
       - ./postgres/init-roles.sh:/docker-entrypoint-initdb.d/10-roles.sh:ro
+    # Over TCP: while the first start runs the setup script, the server answers only on its socket.
     healthcheck:
-      test: ['CMD-SHELL', 'pg_isready -U postgres -d epochweave']
+      test: ['CMD-SHELL', 'pg_isready -h 127.0.0.1 -U postgres -d epochweave']
       interval: 5s
       timeout: 3s
       retries: 30
@@ -124,7 +125,8 @@ services:
       PORT: '3100'
       ADMIN_WEB_URL: https://${CONSOLE_DOMAIN:?set CONSOLE_DOMAIN}
       CUSTOMER_WEB_URL: https://${APP_DOMAIN}
-      ADMIN_ALLOWED_IPS: ${CONSOLE_ALLOWED_IPS:-}
+      # The container's own health check calls from 127.0.0.1.
+      ADMIN_ALLOWED_IPS: ${CONSOLE_ALLOWED_IPS:+127.0.0.1,}${CONSOLE_ALLOWED_IPS:-}
       SMTP_URL: ${SMTP_URL}
       MAIL_FROM: ${MAIL_FROM}
       REGISTRY_SIGNING_KEY: ${REGISTRY_SIGNING_KEY:-}
