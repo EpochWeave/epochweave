@@ -18,6 +18,7 @@ export * from './setup';
 export * from './notifications';
 export * from './dashboards';
 export * from './sample-data';
+export * from './capacity';
 export * from './files';
 export * from './documents';
 export * from './calculations';

@@ -12,6 +12,7 @@ import { EngineError, type Engine, type ModelDefinition, type ModelElement } fro
 import { DomainError, stableStringify, type Clock } from '@ew/shared/utils';
 import { circleIssues, objectsToRecalculate } from '../domain/calculation-checks';
 import { documentIssues } from '../domain/document-checks';
+import { linkIssues } from '../domain/link-checks';
 import { sampleIssues } from '../domain/sample-checks';
 import { workflowIssues } from './workflow-checks';
 import { reportFormulaIssues } from './report-checks';
@@ -375,6 +376,7 @@ export class ChangePipeline {
       ...candidate.issues,
       ...propsIssues(candidate.components),
       ...referenceIssues(candidate.components),
+      ...linkIssues(candidate.components),
       ...flowIssues(candidate.components),
       ...recordModelIssues(candidate.components),
       ...sampleIssues(candidate.components),

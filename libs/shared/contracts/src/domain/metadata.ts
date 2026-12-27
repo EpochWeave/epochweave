@@ -71,6 +71,7 @@ export const fieldPropsSchema = z.object({
   description: z.string().max(500).optional(),
   required: z.boolean().optional(),
   unique: z.boolean().optional(),
+  /** What a new record starts with. In a date, "today" is the day it is made. */
   defaultValue: z.unknown().optional(),
   options: z.array(selectOptionSchema).optional(),
   /** relation target object key (many-to-one). */
@@ -105,8 +106,48 @@ export const fieldPropsSchema = z.object({
    * state of a flow on the object, entered for the first time.
    */
   sequence: sequenceSchema.optional(),
+  /**
+   * Left empty on save, the value is copied from the record a link points to ("item.price"), and copied
+   * again when the link changes; from then on it is the record's own value (ADR 0050).
+   */
+  fillFrom: z
+    .string()
+    .regex(/^[a-z][a-zA-Z0-9]{0,62}\.[a-z][a-zA-Z0-9]{0,62}$/)
+    .optional(),
 });
 export type FieldProps = z.infer<typeof fieldPropsSchema>;
+
+/** What a new record starts with in a field, on a day in the workspace's time zone. */
+export function startingValue(field: Pick<FieldProps, 'type' | 'defaultValue'>, today: string): unknown {
+  return field.type === 'date' && field.defaultValue === 'today' ? today : field.defaultValue;
+}
+
+/** A field of the record, or of the record it is linked to ("startsOn", "booking.startsOn"). */
+const ownOrLinkedFieldSchema = z.string().regex(/^[a-z][a-zA-Z0-9]{0,62}(\.[a-z][a-zA-Z0-9]{0,62})?$/);
+
+/**
+ * Records of the object take some of what a linked record has, over a period (ADR 0049): two chairs of
+ * two hundred, the one meeting room. The platform refuses a save that would take more than there is at
+ * any moment. Fields one link away all go through the same link.
+ */
+export const capacitySchema = z
+  .object({
+    /** The link to what is taken. */
+    resource: identSchema,
+    /** How much of it: a number field. One when left out. */
+    quantity: identSchema.optional(),
+    /** The period: two dates (the last day included) or two date-times. */
+    from: ownOrLinkedFieldSchema,
+    to: ownOrLinkedFieldSchema,
+    /** How much there is: a number field of the linked record. */
+    limit: identSchema,
+    /** The record counts while this status is one of these; always when left out. */
+    while: z.object({ field: ownOrLinkedFieldSchema, in: z.array(z.string().min(1).max(60)).min(1).max(20) }).optional(),
+    /** Of those, the ones in which it still counts after its period has ended: it is not back yet. */
+    openWhile: z.array(z.string().min(1).max(60)).min(1).max(20).optional(),
+  })
+  .strict();
+export type Capacity = z.infer<typeof capacitySchema>;
 
 export const objectPropsSchema = z.object({
   key: objectKeySchema,
@@ -120,6 +161,7 @@ export const objectPropsSchema = z.object({
   managedStorage: z.boolean().optional(),
   /** Records of this object are people or companies: they show a picture (or initials). */
   picture: z.object({ kind: z.enum(['person', 'company']), field: identSchema.optional() }).optional(),
+  capacity: capacitySchema.optional(),
   /** The layout of its record pages (a layout component id). Without one, a page is generated. */
   layout: z
     .string()
