@@ -13,6 +13,11 @@
       "outputs": ["{workspaceRoot}/dist/apps/web"],
       "options": { "command": "vite build apps/web" }
     },
+    "e2e": {
+      "executor": "nx:run-commands",
+      "dependsOn": ["build"],
+      "options": { "command": "playwright test", "cwd": "apps/web" }
+    },
     "serve": {
       "executor": "nx:run-commands",
       "dependsOn": [],
