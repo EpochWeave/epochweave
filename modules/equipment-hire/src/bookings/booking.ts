@@ -4,7 +4,7 @@ const STATUS = options(
   ['quote', 'Quote', 'gray'],
   ['confirmed', 'Confirmed', 'blue'],
   ['out', 'Out', 'amber'],
-  ['returned', 'Returned', 'violet'],
+  ['returned', 'Returned', 'amber'],
   ['settled', 'Settled', 'green'],
   ['cancelled', 'Cancelled', 'red'],
 );
@@ -72,7 +72,7 @@ export const booking: Entry[] = [
       },
       returned: {
         label: 'Returned',
-        color: 'violet',
+        color: 'amber',
         lock: true,
         on: { settle: { target: 'settled', label: 'Settle', guard: `model:${NS}.nothingOwed` } },
       },
