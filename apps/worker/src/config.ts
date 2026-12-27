@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { optionalSecret } from '@ew/runtime/http';
 
 const schema = z.object({
   DATABASE_OWNER_URL: z.url(),
@@ -42,8 +43,8 @@ const schema = z.object({
   /** Port for /health/live, /health/ready and /metrics. Unset: no HTTP server. */
   HEALTH_PORT: z.coerce.number().int().min(1).max(65535).optional(),
   HEALTH_HOST: z.string().default('0.0.0.0'),
-  /** Bearer secret for /metrics (Prometheus). Unset: no metrics endpoint. */
-  METRICS_TOKEN: z.string().min(24).optional(),
+  /** Bearer secret for /metrics (Prometheus). Unset or empty: no metrics endpoint. */
+  METRICS_TOKEN: optionalSecret(24),
   /** How often workspaces past their deletion date are deleted. */
   PURGE_EVERY_MS: z.coerce.number().int().min(60_000).max(86_400_000).default(3_600_000),
   /** How often the outbox backlog is measured for metrics. */
