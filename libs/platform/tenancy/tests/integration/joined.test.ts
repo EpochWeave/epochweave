@@ -1,7 +1,7 @@
 /** One transaction for several (ADR 0045): all of it or nothing, for one workspace, with events held back. */
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { createTestDatabase, type TestDatabase } from '../../src';
+import { createTestDatabase, WorkspaceSettingsStore, type TestDatabase } from '../../src';
 
 let t: TestDatabase;
 const A = randomUUID();
@@ -49,5 +49,22 @@ describe('joined transactions', () => {
     await expect(failed).rejects.toThrow('stop');
     expect(await fields(B)).toEqual(['of B']);
     expect(t.db.holdsEvents(A)).toBe(false);
+  });
+
+  it('read the settings of the workspace on their own connection, so that as many as there are never wait for each other', async () => {
+    const settings = new WorkspaceSettingsStore(t.db);
+    const all = t.db.app.options.max;
+    let holding = 0;
+    let everyone = (): void => undefined;
+    const full = new Promise<void>((done) => (everyone = done));
+    const saves = Array.from({ length: all }, () =>
+      t.db.joined(A, { holdEvents: false }, async () => {
+        holding += 1;
+        if (holding === all) everyone();
+        await full;
+        return (await settings.get(A)).name;
+      }),
+    );
+    expect(await Promise.all(saves)).toEqual(Array.from({ length: all }, () => 'W'));
   });
 });
