@@ -60,7 +60,7 @@ COPY --from=build /src/dist/apps/admin /srv/admin
 
 FROM postgres:17-bookworm AS backup
 RUN apt-get update && apt-get install -y --no-install-recommends rclone curl ca-certificates && rm -rf /var/lib/apt/lists/*
-COPY tools/ops/backup.sh tools/ops/restore.sh tools/ops/backup-loop.sh /opt/ew/
+COPY tools/ops/backup.sh tools/ops/restore.sh tools/ops/restore-files.sh tools/ops/backup-loop.sh /opt/ew/
 RUN chmod +x /opt/ew/*.sh
 ENTRYPOINT []
 CMD ["/opt/ew/backup-loop.sh", "loop"]

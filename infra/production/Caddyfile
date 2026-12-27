@@ -4,6 +4,7 @@
 	email {$ACME_EMAIL}
 }
 
+# The argument: another address the pages may send to, if any.
 (common) {
 	encode zstd gzip
 	header {
@@ -12,7 +13,7 @@
 		Referrer-Policy "strict-origin-when-cross-origin"
 		X-Frame-Options "DENY"
 		Permissions-Policy "camera=(self), microphone=(), geolocation=()"
-		Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+		Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' {args[0]}; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
 		-Server
 	}
 	log {
@@ -21,9 +22,10 @@
 	}
 }
 
-# The web app and its API on one origin: the session cookie is same-site strict.
+# The web app and its API on one origin: the session cookie is same-site strict. Pages send files
+# straight to storage, which is the one other address they may talk to.
 {$APP_DOMAIN} {
-	import common
+	import common {$FILES_ENDPOINT}
 	handle /v1/* {
 		reverse_proxy api:3000
 	}
@@ -41,7 +43,7 @@
 
 # The operator console and its API. Its API also refuses addresses outside ADMIN_ALLOWED_IPS.
 {$CONSOLE_DOMAIN} {
-	import common
+	import common ""
 	handle /v1/* {
 		reverse_proxy admin-api:3100
 	}

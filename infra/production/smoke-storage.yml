@@ -1,0 +1,16 @@
+# Added to compose.yml by smoke.sh only: storage on this machine for the files of records and for
+# the off-site copies. In production both are buckets at a storage provider.
+services:
+  storage:
+    image: chrislusf/seaweedfs:4.05
+    entrypoint:
+      ['weed', 'server', '-dir=/data', '-ip=storage', '-ip.bind=0.0.0.0', '-s3', '-volume.max=100', '-master.volumeSizeLimitMB=256']
+    environment:
+      AWS_ACCESS_KEY_ID: ${FILES_ACCESS_KEY_ID}
+      AWS_SECRET_ACCESS_KEY: ${FILES_SECRET_ACCESS_KEY}
+    ports: ['127.0.0.1:8333:8333']
+    healthcheck:
+      test: ['CMD', 'wget', '-qO-', 'http://127.0.0.1:8333/healthz']
+      interval: 3s
+      timeout: 3s
+      retries: 40
