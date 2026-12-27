@@ -23,6 +23,9 @@ const KINDS: Readonly<Record<string, string>> = {
 const kind = (type: string | undefined): string => KINDS[type ?? ''] ?? type ?? '';
 const VERBS: Readonly<Record<string, string>> = { '+': 'added to', '-': 'taken from', '*': 'multiplied with', '/': 'divided by' };
 
+/** Signs from a phone or a spreadsheet, as formulas write them. */
+const SIGNS: Readonly<Record<string, string>> = { '×': '*', '÷': '/', '–': '-', '−': '-' };
+
 const simple = (s: string): string => s.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
 
 /** The name that was probably meant: the same letters, a label, or one letter off. */
@@ -87,7 +90,7 @@ const TELL: readonly {
   {
     when: /^unexpected character '(.*)'$/,
     say: ([, c = '']) => {
-      const instead = ({ '×': '*', x: '*', '÷': '/', '–': '-', '−': '-' } as Readonly<Record<string, string>>)[c];
+      const instead = SIGNS[c];
       return { message: `“${c}” cannot be used here${instead !== undefined ? `; write ${instead}` : ''}`, instead };
     },
   },

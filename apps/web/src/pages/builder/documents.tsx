@@ -1,6 +1,5 @@
 import {
   Button,
-  Checkbox,
   FormField,
   Input,
   LedgerTable,
@@ -14,7 +13,7 @@ import {
 } from '@ew/ui/components';
 import type { DocumentProps } from '@ew/shared/contracts';
 import { ArrowDown, ArrowUp, X } from 'lucide-react';
-import { useState, type ReactElement, type ReactNode } from 'react';
+import { useState, type ReactElement } from 'react';
 import { useApply } from '../../app/apply';
 import { ErrorNote, Section } from '../../app/ui';
 import { useRead, useWorkspace } from '../../app/workspace';

@@ -381,7 +381,7 @@ describe('existing records', () => {
     await workThrough();
     await calculate(who, 'line', 'Total', LINE_TOTAL);
     const events = async (): Promise<number> =>
-      Number((await t.db.owner.query('select count(*)::int as n from ew.outbox where tenant_id = $1', [who.ws])).rows[0]?.n);
+      Number((await t.db.owner.query<{ n: number }>('select count(*)::int as n from ew.outbox where tenant_id = $1', [who.ws])).rows[0]?.n);
     const before = await events();
     expect(await p.recalculations.runNext()).toBe(true);
     expect(await status(who)).toContainEqual({ object: 'custom.line', done: 50, total: 60, running: true, failed: 0, error: null });
