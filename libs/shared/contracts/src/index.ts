@@ -9,3 +9,5 @@ export * from './domain/scenario';
 export * from './domain/settings';
 export * from './domain/csv';
 export * from './domain/connector';
+export * from './domain/display';
+export * from './domain/document';
