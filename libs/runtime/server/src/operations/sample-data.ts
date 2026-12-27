@@ -163,8 +163,8 @@ export class SampleData implements SampleDataPort {
     const plan = await this.samples.plan(tenantId, models);
     if (plan.used.length > 0 && !keepUsed)
       throw new DomainError('CONFLICT', 'Someone linked a record to a sample record meanwhile; look at what is in use and decide again');
-    await this.samples.release(tenantId, [...plan.keep.values()].flat());
     const kept = new Set([...plan.keep.values()].flat());
+    await this.samples.release(tenantId, [...kept]);
     for (const [object, ids] of plan.records) {
       const m = models.get(object);
       const gone = ids.filter((id) => !kept.has(id));
@@ -174,9 +174,10 @@ export class SampleData implements SampleDataPort {
   }
 
   private async load(tenantId: string, actor: Actor): Promise<void> {
-    // A request that was carried out just before its worker stopped starts again, and finds its records.
-    if ((await this.samples.counts(tenantId)).size > 0) return;
     const { components, models, rules } = await this.deps.workspace(tenantId);
+    // A request that was carried out just before its worker stopped starts again, and finds its records.
+    const there = await this.samples.counts(tenantId);
+    if ([...there.keys()].some((object) => models.has(object))) return;
     const timeZone = await this.deps.timeZone(tenantId);
     const day = (n: number, time?: string): string => {
       const date = addDays(isoDateInZone(this.deps.clock.now(), timeZone), n);

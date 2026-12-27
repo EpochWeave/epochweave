@@ -307,6 +307,25 @@ describe('removing and resetting', () => {
   });
 });
 
+describe('a module that leaves', () => {
+  it('takes its sample records with it, does not stop others from loading, and knows them when it returns', async () => {
+    const w = await workspace('Module leaves');
+    await act(w, 'sampleData.load');
+    await apply(w, [{ op: 'uninstallModule', module: 'fixture-showcase' }]);
+    expect(await status(w)).toMatchObject({ defined: [], loaded: [] });
+    await apply(w, [
+      define('object', 'custom.item', { key: 'custom.item', labelSingular: 'Item', labelPlural: 'Items' }),
+      define('field', 'custom.item.name', { object: 'custom.item', key: 'name', type: 'text', label: 'Name' }),
+      define('sample', 'custom.items', { name: 'Items', elements: [{ id: 'a', object: 'custom.item', values: { name: 'A' } }] }),
+    ]);
+    expect((await act(w, 'sampleData.load')).loaded).toEqual([{ object: 'custom.item', label: 'Items', records: 1 }]);
+    await apply(w, [{ op: 'installModule', module: 'fixture-showcase', version: '1.0.0' }]);
+    expect(await loadedRecords(w)).toBe(11);
+    await act(w, 'sampleData.remove');
+    expect(await records(w, `${NS}.person`)).toEqual([]);
+  });
+});
+
 describe('who may, and whose', () => {
   it('only people who manage the setup load, reset, remove or preview; everyone sees that there is sample data', async () => {
     const w = await workspace('Roles');

@@ -1,9 +1,36 @@
 # Progress
 
-Last updated: 2026-12-27. Branch: `build/wp-45-ready-to-host` (from `main`).
+Last updated: 2026-12-27. Branch: `build/wp-46-sample-data` (on `build/wp-45-ready-to-host`).
 Status of every package, with notes: [work-packages.json](work-packages.json).
 
-## Latest session (2026-12-27, afternoon): merges, and WP-45 up to the container check
+## Latest session (2026-12-27, evening): WP-46, sample data
+
+ADR 0045, docs/specs/WP-46-sample-data.md. A module or workspace describes demo records as a `sample`
+component; Settings > Sample data loads, resets and removes them with one action each, and every page
+says when they are there.
+
+- Loading runs the normal commands as the person who asked, in one transaction, in the worker. It
+  writes no events, so no workflow, message or webhook starts. A refused element leaves nothing and
+  is named.
+- Removing takes only what was loaded. When a record someone entered is linked with a sample record,
+  nothing happens until they decide: change the link, or keep the sample records in use.
+- Found on the way and fixed: every command read the workspace's whole setup from the database, even
+  when the cached copy was current; it now reads the version first. Relation columns had no index.
+- Measured here with the development engine: 410 records load in 17 s (23 s before the fix above) and
+  are removed in 0.05 s; the preview takes about 40 ms beside 120,000 invoices, by index. Load test
+  against the WP-45 branch on the same machine: p95 within 1 to 3 % for reads and writes. Both
+  branches are slower on this 2-core machine than the recorded baseline.
+- Not done: no screen to write a sample by hand (it is written in a module or a change set).
+
+Needs human approval:
+
+- **Tenant isolation:** joined transactions (`TenantDatabase.joined`), two new tenant tables, and the
+  runtime login may now delete rows of `ew.sequences`, so numbers start again after a demo.
+- **Permissions:** sample data may make status changes that are limited to certain roles.
+- **Change pipeline and storage:** a new component type, and an index added to every relation column
+  with a workspace's next change.
+
+## Earlier session (2026-12-27, afternoon): merges, and WP-45 up to the container check
 
 - **Merges, approved by the owner in his Phase 1 brief** (these three pull requests only, with the
   changes they list under "Needs human approval"): #23 into `main` (CI green after), then #24 with

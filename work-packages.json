@@ -580,10 +580,10 @@
       "deps": [
         "WP-44"
       ],
-      "status": "todo",
-      "review": "none",
-      "test": "",
-      "notes": "Finding (2026-12-26): no way to fill a workspace with sample data. Linked records, dates relative to today, statuses and money; removal never touches records people entered; loading cannot send email, messages or payments; the workspace says on screen that it holds sample data."
+      "status": "done",
+      "review": "pending",
+      "test": "libs/runtime/server/tests/integration/sample-data.test.ts; apps/web/tests/sample-data.test.tsx",
+      "notes": "Finding (2026-12-26): no way to fill a workspace with sample data. Linked records, dates relative to today, statuses and money; removal never touches records people entered; loading cannot send email, messages or payments; the workspace says on screen that it holds sample data. Done 2026-12-27 (ADR 0045, docs/specs/WP-46-sample-data.md): the sample component, checked by the change pipeline; load, reset and remove run by the worker in one joined transaction that writes no events; conflicts with records people entered are explained and decided; an index on every relation."
     },
     {
       "id": "WP-47",
