@@ -7,12 +7,12 @@ Modules are free for now. Design: ADR 0030; spec: `docs/specs/marketplace.md`.
 
 Today you build modules in a checkout of this repository: the SDK (`@ew/sdk`), its test harness
 (`@ew/sdk/testing`) and the `ew-module` command live here. You need Node 22+, pnpm and the local
-stack (`pnpm infra:up`: Postgres and OpenFGA) for scenario tests.
+stack (`pnpm infra:up`: Postgres, OpenFGA and file storage) for scenario tests.
 
 ## 1. Create it
 
 ```sh
-pnpm nx g @ew/tools:module site-visits --description "Visits to customer sites"
+pnpm new-module site-visits "Visits to customer sites"
 ```
 
 You get `modules/site-visits`:
@@ -118,6 +118,38 @@ again when one of those changes. List inputs in `emptyIsZero` to count an empty 
 records, as 0. The Builder writes the same models under New calculated field (ADR 0048), so making one
 there and reading it back with `metadata.resolved` is a quick way to see the shape.
 
+### Prices, names and dates that start filled in
+
+```ts
+field('line', 'price', 'money', 'Price', { fillFrom: 'item.price' }), // copied when left empty, then its own (ADR 0050)
+field('payment', 'paidOn', 'date', 'Date', { required: true, defaultValue: 'today' }),
+```
+
+An object is named after one of its own text fields, never after a link. To name a line after its item,
+give it a hidden text field with `fillFrom: 'item.name'` and make that the `titleField`.
+
+### Things that can run out
+
+Rooms, tents, vehicles, places in a class: the object that takes them declares its `capacity`, and the
+platform refuses a save that would take more than there is at any moment, also when two people save at
+once (ADR 0049).
+
+```ts
+object('night', 'Night', 'Nights', {
+  capacity: {
+    resource: 'room', // the link to what is taken
+    quantity: 'beds', // how much; one when left out
+    from: 'stay.start', // the period, here or one link away; two dates include the last day
+    to: 'stay.end',
+    limit: 'beds', // how much there is: a number field of the room
+    while: { field: 'stay.status', in: ['booked', 'in'] }, // when it counts
+    openWhile: ['in'], // still counts after the last day, until it moves on
+  },
+}),
+```
+
+The lines of a record show how many are free in its period, and `capacity.free` answers the same.
+
 ### Documents to print or send
 
 A `document` component is a PDF of a record: a quote, a receipt, a delivery note (ADR 0047). It names
@@ -177,6 +209,7 @@ const v = await s.create('sitevisits.visit', { place: 'Westlands', hours: '2.5',
 expect(v.values['charge']).toEqual({ amount: '2500', currency: 'KES' });
 expect((await s.refusal(s.create('sitevisits.visit', { place: 'X' }, 'viewer'))).code).toBe('FORBIDDEN');
 await s.transition('sitevisits.visit', v.id, 'finish');
+await s.loadSample(); // the sample data of the modules, as Settings loads it
 await s.close();
 ```
 

@@ -12,6 +12,7 @@
     "gates": "nx run-many -t typecheck lint test",
     "gates:all": "nx run-many -t typecheck lint test e2e",
     "check:licenses": "node tools/scripts/check-licenses.mjs",
+    "new-module": "node tools/scripts/new-module.mjs",
     "ew-module": "tsx apps/module-cli/src/main.ts",
     "infra:up": "docker compose -f infra/compose.yml up -d --wait",
     "infra:down": "docker compose -f infra/compose.yml down",

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Same output as `nx g @ew/tools:module`, usable without the Nx daemon.
+// Same output as the Nx generator in tools/generators/module.
 // Usage: node tools/scripts/new-module.mjs <key> "<description>" [official|partner]
 import { createRequire } from 'node:module';
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';

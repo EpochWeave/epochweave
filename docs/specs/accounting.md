@@ -58,7 +58,7 @@ When the module needs something the platform cannot yet do, the platform gains a
 
 | Block          | What it does (generic)                                                                                                                     |
 | -------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| Module tooling | `pnpm nx g @ew/tools:module`; `modules.available`; Settings → Modules to install, upgrade and remove                                       |
+| Module tooling | `pnpm new-module`; `modules.available`; Settings → Modules to install, upgrade and remove                                                  |
 | Locked states  | A flow state with `lock: true` refuses edits and deletes of the record and of its lines; fields marked `editableWhenLocked` stay editable  |
 | Sequences      | A text field with `sequence` gets a gap-free number (pattern, per-scope counter, yearly reset) on create or on entering a state            |
 | Lookups        | A calculation model reads a field of a record linked by a relation field, at save time (`lookups`)                                         |
