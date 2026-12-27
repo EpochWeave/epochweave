@@ -40,4 +40,6 @@ and finds the busiest moment of the period. More than there is refuses the whole
 ## Consequences
 
 - Saves that take from the same thing at the same moment wait for each other, for the length of a save.
+- Totals that follow from a save are not checked again: taking back a return that was entered by mistake
+  makes a booking hold more than before, and the save goes through. It shows as a shortage.
 - One capacity per object. It is written in a module or a change set; the Builder has no form for it.
