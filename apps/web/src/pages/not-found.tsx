@@ -2,6 +2,8 @@ import { Button } from '@ew/ui/components';
 import type { ReactElement } from 'react';
 import { Link, isRouteErrorResponse, useParams, useRouteError } from 'react-router';
 import { Mark } from '../app/mark';
+import { useWorkspace } from '../app/workspace';
+import { changesSetup } from '../domain/setup';
 
 /** An address that leads nowhere: say so, and offer the way back. */
 export function NotFound(): ReactElement {
@@ -10,6 +12,20 @@ export function NotFound(): ReactElement {
     <Plain
       title="This page does not exist"
       text="The address may be mistyped, or what it showed was removed or renamed."
+      home={workspaceId !== undefined ? `/w/${workspaceId}` : '/'}
+    />
+  );
+}
+
+/** A setup page (Builder, Build with AI) opened by someone whose role does not change setup (ADR 0043). */
+export function SetupOnly({ children }: { children: ReactElement }): ReactElement {
+  const { workspaceId } = useParams();
+  const { can } = useWorkspace();
+  if (changesSetup(can)) return children;
+  return (
+    <Plain
+      title="This page is for setting the system up"
+      text="Your role uses the system but does not change how it is set up. Ask whoever set it up if something should change."
       home={workspaceId !== undefined ? `/w/${workspaceId}` : '/'}
     />
   );

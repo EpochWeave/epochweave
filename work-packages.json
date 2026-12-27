@@ -557,10 +557,10 @@
         "WP-06",
         "WP-35"
       ],
-      "status": "todo",
-      "review": "none",
-      "test": "",
-      "notes": "Walk the whole journey in a browser as Vincent and as a client, including the signups switch off. Done when every step works with blockers fixed by tests, a client role uses the system without the Builder, module, connector or AI setup, and docs/operations/client-delivery.md is a short checklist from first call to handover."
+      "status": "done",
+      "review": "pending",
+      "test": "pnpm nx run-many -t test (apps/api account.test.ts, apps/web delivery.test.tsx)",
+      "notes": "Walk the whole journey in a browser as Vincent and as a client, including the signups switch off. Done when every step works with blockers fixed by tests, a client role uses the system without the Builder, module, connector or AI setup, and docs/operations/client-delivery.md is a short checklist from first call to handover. Done 2026-12-27 (docs/specs/WP-44-delivery-path.md): join by invitation without sign-up (works with signups off), workspace menu opens other workspaces and makes new ones, sign-in and sign-up say when sign-up is closed, a Client starter role, setup screens shown only to people whose role changes setup, docs/operations/client-delivery.md. Review pending: identity (new login from an invitation) and what roles see."
     },
     {
       "id": "WP-45",

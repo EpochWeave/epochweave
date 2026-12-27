@@ -111,6 +111,7 @@ export class FakeApi {
   auth: Record<string, (input: Record<string, unknown>) => unknown> = {
     me: () => ({ user: { id: 'u1', email: 'amina@shop.test', displayName: 'Amina Otieno' }, workspaces: [] }),
     'oidc/providers': () => ({ providers: [] }),
+    'sign-up': () => ({ open: true }),
     account: () => ({
       user: { id: 'u1', email: 'amina@shop.test', displayName: 'Amina Otieno' },
       hasPassword: true,

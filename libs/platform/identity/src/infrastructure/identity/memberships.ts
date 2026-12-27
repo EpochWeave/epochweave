@@ -65,8 +65,8 @@ export class Memberships {
     return { invitationId: id, token, expiresAt: expires.toISOString() };
   }
 
-  /** Accept an invitation as the signed-in user, whose email must match it. */
-  async accept(token: string, user: User): Promise<Membership> {
+  /** A valid invitation by its token, or NOT_FOUND when it is unknown, used or expired. */
+  async invitation(token: string): Promise<{ id: string; tenantId: string; email: string; role: string }> {
     // A security-definer function: the invitation's workspace is not known until it is found.
     const inv = await this.db.appDb
       .selectFrom((eb) =>
@@ -81,6 +81,23 @@ export class Memberships {
       .executeTakeFirst();
     if (!inv || inv.accepted_at !== null || new Date(inv.expires_at) <= this.now())
       throw new DomainError('NOT_FOUND', 'This invitation is not valid any more');
+    return { id: inv.id, tenantId: inv.tenant_id, email: inv.email, role: inv.role };
+  }
+
+  /**
+   * What the invitation page shows before anyone signs in: the workspace and the address it was
+   * sent to. Only the holder of the link's token can ask.
+   */
+  async previewInvitation(token: string): Promise<{ workspaceName: string; email: string }> {
+    const inv = await this.invitation(token);
+    const t = await this.db.appDb.selectFrom('ew.tenants').select('name').where('id', '=', inv.tenantId).executeTakeFirst();
+    return { workspaceName: t?.name ?? '', email: inv.email };
+  }
+
+  /** Accept an invitation as the signed-in user, whose email must match it. */
+  async accept(token: string, user: User): Promise<Membership> {
+    const found = await this.invitation(token);
+    const inv = { id: found.id, tenant_id: found.tenantId, email: found.email, role: found.role };
     if (inv.email !== user.email) throw new DomainError('FORBIDDEN', 'This invitation was sent to a different email address');
     await this.db.tx(inv.tenant_id, async (q) => {
       await q.updateTable('ew.invitations').set({ accepted_at: this.now() }).where('id', '=', inv.id).execute();

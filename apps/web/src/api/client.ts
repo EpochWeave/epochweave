@@ -191,6 +191,11 @@ export class ApiClient {
     return this.request('POST', '/v1/auth/mfa/disable', { password, code });
   }
 
+  /** Whether public sign-up is open (EpochWeave can turn it off; invitations still work). */
+  async signUpOpen(): Promise<boolean> {
+    return (await this.request<{ open: boolean }>('GET', '/v1/auth/sign-up')).open;
+  }
+
   async ssoProviders(): Promise<{ id: string; name: string }[]> {
     return (await this.request<{ providers: { id: string; name: string }[] }>('GET', '/v1/auth/oidc/providers')).providers;
   }
@@ -256,6 +261,16 @@ export class ApiClient {
       throw new ApiError(e.code ?? 'INTERNAL', e.message ?? `The server answered ${String(res.status)}`, res.status, {});
     }
     return res.blob();
+  }
+
+  /** The workspace and invited address of a valid invitation; anyone holding the link may ask. */
+  previewInvitation(token: string): Promise<{ workspaceName: string; email: string }> {
+    return this.request('GET', `/v1/auth/invitations/${encodeURIComponent(token)}`);
+  }
+
+  /** Join from an invitation with a new login for the invited address (works with sign-up off). */
+  joinByInvitation(input: { token: string; displayName: string; password: string }): Promise<SessionInfo> {
+    return this.request('POST', '/v1/auth/invitations/join', input);
   }
 
   acceptInvitation(token: string): Promise<unknown> {

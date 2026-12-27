@@ -142,6 +142,12 @@ export class AccountController {
     await this.p.identity.disableMfa(s.user.id, b.password, b.code);
   }
 
+  /** Whether anyone may create an account and workspace; invitations work either way (ADR 0043). */
+  @Get('sign-up')
+  async signUpOpen(): Promise<unknown> {
+    return { open: await this.p.switches.enabled('signups') };
+  }
+
   @Get('oidc/providers')
   providers(): unknown {
     return { providers: this.p.oidc?.providers() ?? [] };

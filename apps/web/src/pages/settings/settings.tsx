@@ -32,6 +32,7 @@ import { Sandboxes } from './sandboxes';
 import { StartSettings } from './start';
 import { SupportAccess } from './support-access';
 import { DataSettings } from './data';
+import { changesSetup } from '../../domain/setup';
 
 interface Page {
   readonly key: string;
@@ -53,16 +54,22 @@ export function Settings(): ReactElement {
   const sandboxes = can('manageMetadata') && current.data?.sandbox === null;
   // Workspaces write their own connectors only where EpochWeave turned that on (ADR 0039).
   const custom = useRead<{ allowed: boolean }>('connectors.custom');
+  // Each page shows only to people whose role can change what it holds (ADR 0043).
+  const setup = changesSetup(can);
   const groups: { title: string; pages: Page[] }[] = [
     {
       title: 'Workspace',
       pages: [
-        { key: 'general', label: 'General', icon: Building2, page: <GeneralSettings /> },
-        { key: 'regional', label: 'Regional and currency', icon: Globe, page: <RegionalSettings /> },
-        { key: 'currencies', label: 'Exchange rates', icon: ArrowLeftRight, page: <Currencies /> },
-        { key: 'branding', label: 'Branding', icon: Palette, page: <BrandingSettings /> },
-        { key: 'start', label: 'Start page', icon: House, page: <StartSettings /> },
-        { key: 'modules', label: 'Modules', icon: Blocks, page: <Modules /> },
+        ...(setup
+          ? [
+              { key: 'general', label: 'General', icon: Building2, page: <GeneralSettings /> },
+              { key: 'regional', label: 'Regional and currency', icon: Globe, page: <RegionalSettings /> },
+              { key: 'currencies', label: 'Exchange rates', icon: ArrowLeftRight, page: <Currencies /> },
+              { key: 'branding', label: 'Branding', icon: Palette, page: <BrandingSettings /> },
+              { key: 'start', label: 'Start page', icon: House, page: <StartSettings /> },
+              { key: 'modules', label: 'Modules', icon: Blocks, page: <Modules /> },
+            ]
+          : []),
         ...(sandboxes ? [{ key: 'sandboxes', label: 'Sandboxes', icon: FlaskConical, page: <Sandboxes /> }] : []),
         ...(can('manageMembers') ? [{ key: 'data', label: 'Data and deletion', icon: Archive, page: <DataSettings /> }] : []),
       ],
@@ -70,9 +77,9 @@ export function Settings(): ReactElement {
     {
       title: 'People',
       pages: [
-        { key: 'members', label: 'Members', icon: Users, page: <Members /> },
-        { key: 'roles', label: 'Roles', icon: ShieldCheck, page: <Roles /> },
-        { key: 'agents', label: 'Agents', icon: KeyRound, page: <Agents /> },
+        ...(can('manageMembers') ? [{ key: 'members', label: 'Members', icon: Users, page: <Members /> }] : []),
+        ...(can('manageRoles') ? [{ key: 'roles', label: 'Roles', icon: ShieldCheck, page: <Roles /> }] : []),
+        ...(can('manageMembers') ? [{ key: 'agents', label: 'Agents', icon: KeyRound, page: <Agents /> }] : []),
         // Owners decide who from EpochWeave may look inside (ADR 0031); the page says so to others.
         ...(can('manageMembers') ? [{ key: 'support', label: 'Support access', icon: LifeBuoy, page: <SupportAccess /> }] : []),
       ],
@@ -90,7 +97,8 @@ export function Settings(): ReactElement {
         ]
       : []),
   ];
-  const all = groups.flatMap((g) => g.pages);
+  const shown = groups.filter((g) => g.pages.length > 0);
+  const all = shown.flatMap((g) => g.pages);
   // A module's own page opens from Modules, which stays the one place modules are found.
   const ns = tab.startsWith('module-') ? tab.slice('module-'.length) : undefined;
   const listing = useListing(ns ?? '');
@@ -123,11 +131,11 @@ export function Settings(): ReactElement {
             aria-label="Settings page"
             value={page?.key ?? 'general'}
             onValueChange={(k) => void navigate(`/w/${id}/settings/${k}`)}
-            options={groups.flatMap((g) => g.pages.map((p) => ({ value: p.key, label: `${g.title} · ${p.label}` })))}
+            options={shown.flatMap((g) => g.pages.map((p) => ({ value: p.key, label: `${g.title} · ${p.label}` })))}
           />
         </div>
         <nav aria-label="Settings" className="hidden shrink-0 border-hairline px-3.5 py-4 md:block md:w-60 md:border-r">
-          {groups.map((g) => (
+          {shown.map((g) => (
             <div key={g.title} className="mt-4 first:mt-0">
               <h2 className="mx-2.5 mb-1 text-[12.5px] font-medium text-ink-muted">{g.title}</h2>
               <ul className="flex flex-col gap-px">
@@ -150,7 +158,17 @@ export function Settings(): ReactElement {
             </div>
           ))}
         </nav>
-        <div className="min-w-0 flex-1 px-6 pt-6 pb-16 md:px-10">{ns !== undefined ? <ModuleDetail ns={ns} /> : page?.page}</div>
+        <div className="min-w-0 flex-1 px-6 pt-6 pb-16 md:px-10">
+          {ns !== undefined && setup ? (
+            <ModuleDetail ns={ns} />
+          ) : page ? (
+            page.page
+          ) : (
+            <p className="max-w-prose text-ink-muted">
+              Your role has no workspace settings to change. Your own preferences are in your profile.
+            </p>
+          )}
+        </div>
       </div>
     </div>
   );
