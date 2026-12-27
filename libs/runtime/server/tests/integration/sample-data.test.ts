@@ -7,6 +7,7 @@ import type { RecordJson } from '@ew/platform/data';
 import { createTestDatabase, type TestDatabase } from '@ew/platform/tenancy';
 import { DomainError, FixedClock } from '@ew/shared/utils';
 import { createPlatform, type Platform } from '../../src';
+import { s3 } from './storage';
 
 const PASS = 'a long and memorable passphrase';
 const NS = 'fixtureshowcase';
@@ -74,6 +75,7 @@ beforeAll(async () => {
       apiUrl: process.env['EW_TEST_OPENFGA_URL'] ?? 'http://localhost:58080',
       storeName: `ew-sample-test-${randomBytes(6).toString('hex')}`,
     },
+    files: { store: s3 },
     clock,
   });
 }, 120_000);

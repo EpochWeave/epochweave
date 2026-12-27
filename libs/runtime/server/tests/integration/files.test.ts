@@ -6,10 +6,11 @@ import { fileURLToPath } from 'node:url';
 import { Transformer } from '@napi-rs/image';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { RecordJson } from '@ew/platform/data';
-import { S3Store, type FileLinks, type ObjectStore, type StoredFile } from '@ew/platform/files';
+import type { FileLinks, ObjectStore, StoredFile } from '@ew/platform/files';
 import { createTestDatabase, type TestDatabase } from '@ew/platform/tenancy';
 import { DomainError, FixedClock } from '@ew/shared/utils';
 import { createPlatform, exportFiles, type Platform } from '../../src';
+import { s3, s3Settings } from './storage';
 
 const PASS = 'a long and memorable passphrase';
 const NS = 'fixtureshowcase';
@@ -19,14 +20,6 @@ const modules = fileURLToPath(new URL('../../../../../modules/', import.meta.url
 const TAP = readFileSync(`${modules}fixture-showcase/samples/tap.jpg`);
 const PDF = Buffer.from('%PDF-1.4\nA delivery note\n%%EOF');
 
-const settings = {
-  endpoint: process.env['EW_TEST_S3_URL'] ?? 'http://localhost:58333',
-  bucket: 'ew-test',
-  region: 'auto',
-  accessKeyId: 'ew_dev',
-  secretAccessKey: 'ew_dev_secret',
-};
-const s3 = new S3Store(settings);
 /** The real store, with a switch to make changes fail. */
 let broken = false;
 const away = (): Promise<never> => Promise.reject(new DomainError('UPSTREAM_FAILED', 'storage is away'));
@@ -188,10 +181,10 @@ describe('adding and opening', () => {
     const saved = await ticket(who, { papers: [{ id: file.id }] });
     const url = new URL((await links(who, saved.id))[file.id]?.download ?? '');
     expect(url.searchParams.get('X-Amz-Expires')).toBe('600');
-    expect(url.pathname).toBe(`/${settings.bucket}/${who.ws}/${file.id}/original`);
-    url.pathname = `/${settings.bucket}/${who.ws}/${file.id}/upload`;
+    expect(url.pathname).toBe(`/${s3Settings.bucket}/${who.ws}/${file.id}/original`);
+    url.pathname = `/${s3Settings.bucket}/${who.ws}/${file.id}/upload`;
     expect((await fetch(url)).status).toBe(403);
-    expect((await fetch(`${settings.endpoint}/${settings.bucket}/${who.ws}/${file.id}/original`)).status).toBe(403);
+    expect((await fetch(`${s3Settings.endpoint}/${s3Settings.bucket}/${who.ws}/${file.id}/original`)).status).toBe(403);
   });
 });
 
