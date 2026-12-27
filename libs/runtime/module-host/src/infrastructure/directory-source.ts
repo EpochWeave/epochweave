@@ -15,9 +15,11 @@ function isPackage(value: unknown): value is ModulePackage {
 }
 
 /**
- * The development module registry: a directory holding one package per module
+ * The module registry on disk: a directory holding one package per module
  * (`<root>/<module>/src/module.ts`, default export from defineModule). Packages are loaded at
- * runtime by path, never imported at build time. Production uses the signed marketplace registry.
+ * runtime by path, never imported at build time. Without its source, a package's built
+ * `src/module.mjs` (tools/build/modules.mjs) is loaded: production images build every module and
+ * drop the TypeScript, so servers run plain JavaScript and a stale build never hides source edits.
  */
 export class DirectoryModuleSource implements ModuleSource {
   private cache: Map<string, ModulePackage> | undefined;
@@ -29,12 +31,8 @@ export class DirectoryModuleSource implements ModuleSource {
     if (this.cache) return this.cache;
     const found = new Map<string, ModulePackage>();
     for (const dir of (await readdir(this.root)).sort()) {
-      const entry = join(this.root, dir, 'src', 'module.ts');
-      try {
-        if (!(await stat(entry)).isFile()) continue;
-      } catch {
-        continue;
-      }
+      const entry = await firstFile([join(this.root, dir, 'src', 'module.ts'), join(this.root, dir, 'src', 'module.mjs')]);
+      if (entry === undefined) continue;
       const mod: unknown = await import(/* @vite-ignore */ pathToFileURL(entry).href);
       const pkg = typeof mod === 'object' && mod !== null && 'default' in mod ? mod.default : undefined;
       if (!isPackage(pkg)) throw new Error(`${entry} must default-export a module (defineModule)`);
@@ -65,6 +63,17 @@ export class DirectoryModuleSource implements ModuleSource {
     if (relative(dir, path).startsWith('..') || isAbsolute(relative(dir, path))) throw new Error(`${file} is outside the module package`);
     return new Uint8Array(await readFile(path));
   }
+}
+
+async function firstFile(paths: readonly string[]): Promise<string | undefined> {
+  for (const path of paths) {
+    try {
+      if ((await stat(path)).isFile()) return path;
+    } catch {
+      // not there: try the next
+    }
+  }
+  return undefined;
 }
 
 /** A registry held in memory: for tests of the host itself, and for packages fetched elsewhere. */
