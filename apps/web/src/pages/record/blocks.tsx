@@ -172,7 +172,7 @@ function Related({ element, record }: { element: LayoutElement; record: RecordJs
         </p>
       ) : (
         <div className="relative overflow-x-auto rounded-[10px] border border-hairline">
-          <table className="w-full text-sm">
+          <table className="cards-on-phone w-full text-sm">
             <thead>
               <tr className="border-b border-hairline bg-head-band text-left text-xs text-ink-muted">
                 {columns.map((c) => (
@@ -186,7 +186,11 @@ function Related({ element, record }: { element: LayoutElement; record: RecordJs
               {rows.map((r) => (
                 <tr key={r.id} className="border-b border-neutral-soft last:border-b-0 hover:bg-sunken">
                   {columns.map((c, i) => (
-                    <td key={c.id} className={cn('px-3 py-2', c.props.type === 'money' && 'ew-figures text-right')}>
+                    <td
+                      key={c.id}
+                      data-label={i > 0 ? c.props.label : undefined}
+                      className={cn('px-3 py-2', c.props.type === 'money' && 'ew-figures text-right')}
+                    >
                       {i === 0 ? (
                         <Link to={`/w/${ws}/o/${other}/${r.id}`} className="font-medium text-ink hover:underline">
                           {displayValue(c.props, r.values[c.props.key], { timeZone: settings.timeZone, relationTitle: titles }) ||
@@ -204,7 +208,11 @@ function Related({ element, record }: { element: LayoutElement; record: RecordJs
               <tfoot>
                 <tr className="border-t border-hairline bg-head-band font-semibold">
                   {columns.map((c, i) => (
-                    <td key={c.id} className={cn('px-3 py-2', c.props.type === 'money' && 'ew-figures text-right')}>
+                    <td
+                      key={c.id}
+                      data-label={c.props.type === 'money' ? c.props.label : undefined}
+                      className={cn('px-3 py-2', c.props.type === 'money' && 'ew-figures text-right')}
+                    >
                       {i === 0
                         ? 'Total'
                         : c.props.type === 'money'
@@ -319,7 +327,7 @@ function LinesTable({
   const right = (f: FieldInfo): boolean => f.props.type === 'money' || f.props.type === 'integer' || f.props.type === 'decimal';
   return (
     <div className={cn('relative min-w-0 overflow-x-auto', paper !== true && 'rounded-xl border border-rule')}>
-      <table className="w-full text-sm">
+      <table className="cards-on-phone w-full text-sm">
         <thead>
           <tr
             className={cn(
@@ -353,8 +361,12 @@ function LinesTable({
               />
             ) : (
               <tr key={r.id} className="group border-b border-rule last:border-b-0">
-                {columns.map((c) => (
-                  <td key={c.id} className={cn('py-2', paper === true ? 'px-1' : 'px-3', right(c) && 'ew-figures text-right')}>
+                {columns.map((c, i) => (
+                  <td
+                    key={c.id}
+                    data-label={i > 0 ? c.props.label : undefined}
+                    className={cn('py-2', paper === true ? 'px-1' : 'px-3', right(c) && 'ew-figures text-right')}
+                  >
                     {displayValue(c.props, r.values[c.props.key], { timeZone: settings.timeZone, relationTitle: titles }) || (
                       <span className="text-ink-faint">—</span>
                     )}
@@ -366,7 +378,7 @@ function LinesTable({
                       variant="ghost"
                       size="icon-xs"
                       aria-label={`Change line ${recordTitle(meta, r)}`}
-                      className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100 pointer-coarse:size-9 pointer-coarse:opacity-100"
+                      className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100"
                       onClick={() => {
                         setEditing(r.id);
                       }}
@@ -400,7 +412,10 @@ function LinesTable({
         {totalFields.length > 0 ? (
           <tfoot>
             {totalFields.map((f) => (
-              <tr key={f.id} className={cn(paper === true ? '' : 'border-t border-rule bg-sunken/40')}>
+              <tr
+                key={f.id}
+                className={cn('max-sm:flex! max-sm:justify-between', paper === true ? '' : 'border-t border-rule bg-sunken/40')}
+              >
                 <td
                   colSpan={Math.max(1, columns.length - 1)}
                   className={cn('py-2 text-right font-semibold', paper === true ? 'px-1' : 'px-3')}
@@ -492,7 +507,7 @@ function LineEditor({
         }}
       >
         {columns.map((c, i) => (
-          <td key={c.id} className="px-1.5 py-1.5 align-top">
+          <td key={c.id} data-label={c.props.label} className="px-1.5 py-1.5 align-top">
             {calculated.has(c.props.key) || c.props.readOnly === true ? (
               <span className="block px-1.5 pt-1.5 text-right text-xs text-ink-faint">Calculated</span>
             ) : (

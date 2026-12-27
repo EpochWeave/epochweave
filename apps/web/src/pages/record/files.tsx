@@ -100,7 +100,7 @@ function FileRow({
         <span className="flex min-w-0 flex-1 items-center gap-2.5">{body}</span>
       )}
       {link?.view !== undefined ? (
-        <Button asChild variant="ghost" size="icon" className="pointer-coarse:size-11">
+        <Button asChild variant="ghost" size="icon">
           <a href={link.download} aria-label={`Download ${file.name}`}>
             <Download aria-hidden />
           </a>
@@ -284,7 +284,7 @@ export function FileInput({
                 type="button"
                 variant="ghost"
                 size="icon"
-                className="pointer-coarse:size-11"
+
                 aria-label={`Remove ${file.name}`}
                 disabled={disabled}
                 onClick={() => {
@@ -311,7 +311,7 @@ export function FileInput({
                 <Button
                   type="button"
                   variant="outline"
-                  className="pointer-coarse:h-11"
+
                   onClick={() => {
                     update(s.key, { error: undefined });
                     enqueue(s.key, s.file);
@@ -325,7 +325,7 @@ export function FileInput({
                 type="button"
                 variant="ghost"
                 size="icon"
-                className="pointer-coarse:size-11"
+
                 aria-label={`Do not add ${s.file.name}`}
                 onClick={() => {
                   drop(s.key);
@@ -343,7 +343,7 @@ export function FileInput({
           <Button
             type="button"
             variant="outline"
-            className="pointer-coarse:h-11"
+
             disabled={disabled}
             id={control.id}
             aria-label={`Add ${control['aria-label'] ?? f.label}`}
@@ -358,7 +358,7 @@ export function FileInput({
             <Button
               type="button"
               variant="outline"
-              className="hidden pointer-coarse:inline-flex pointer-coarse:h-11"
+              className="hidden pointer-coarse:inline-flex"
               disabled={disabled}
               onClick={() => camera.current?.click()}
             >

@@ -303,7 +303,7 @@ function Basket({
       {rows.length === 0 ? (
         <div className="flex flex-1 flex-col items-center justify-center gap-2 text-center text-ink-muted">
           <ShoppingBasket aria-hidden className="size-8 text-ink-faint" />
-          <p>Choose items on the left to start.</p>
+          <p>Choose items to start.</p>
         </div>
       ) : (
         <ul className="flex flex-1 flex-col overflow-y-auto">

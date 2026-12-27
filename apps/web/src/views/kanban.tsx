@@ -316,13 +316,13 @@ function Card({
           type="button"
           ref={setActivatorNodeRef}
           aria-label={`Drag ${title}`}
-          className="-ml-1 cursor-grab rounded-sm text-muted-foreground/50 hover:text-foreground focus-visible:text-foreground"
+          className="-ml-1 cursor-grab pointer-coarse:hidden rounded-sm text-muted-foreground/50 hover:text-foreground focus-visible:text-foreground"
           {...attributes}
           {...listeners}
         >
           <GripVertical className="size-3.5" aria-hidden />
         </button>
-        <button type="button" className="flex-1 text-left font-medium hover:underline" onClick={() => void navigate(href)}>
+        <button type="button" className="touch flex-1 text-left font-medium hover:underline" onClick={() => void navigate(href)}>
           {title}
         </button>
         <DropdownMenu>
@@ -331,7 +331,7 @@ function Card({
               variant="ghost"
               size="icon-xs"
               aria-label={`Move ${title}`}
-              className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100 pointer-coarse:size-9 pointer-coarse:opacity-100"
+              className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100"
               onPointerDown={(e) => {
                 e.stopPropagation();
               }}

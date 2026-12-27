@@ -16,9 +16,22 @@ import { Link } from 'react-router';
 import { formatValue, num, type GroupsResult, type Measure, type RecordsResult, type StatementResult, type StatementRow } from '../result';
 import { Delta } from './figures';
 
-function Cell2({ children, className, strong }: { children: ReactNode; className?: string; strong?: boolean }): ReactElement {
+function Cell2({
+  children,
+  className,
+  strong,
+  label,
+}: {
+  children: ReactNode;
+  className?: string;
+  strong?: boolean;
+  /** Its column, shown beside it on a phone. */
+  label: string;
+}): ReactElement {
   return (
-    <TableCell className={cn('whitespace-nowrap pr-4 text-right tabular-nums', strong && 'font-semibold', className)}>{children}</TableCell>
+    <TableCell data-label={label} className={cn('whitespace-nowrap pr-4 text-right tabular-nums', strong && 'font-semibold', className)}>
+      {children}
+    </TableCell>
   );
 }
 
@@ -40,7 +53,7 @@ export function GroupsTable({
   const withPrev = compared && result.rows.some((r) => r.previous);
   return (
     <div className="overflow-x-auto rounded-lg border border-hairline">
-      <Table aria-label={title}>
+      <Table aria-label={title} className="cards-on-phone max-sm:[&_td]:pl-4">
         <TableHeader>
           <TableRow className="bg-head-band hover:bg-head-band">
             {result.dimensions.map((d) => (
@@ -69,7 +82,7 @@ export function GroupsTable({
           {result.rows.map((r) => (
             <TableRow key={r.keys.join('|')}>
               {r.labels.map((l, i) => (
-                <TableCell key={i} className="pl-4">
+                <TableCell key={i} data-label={i > 0 ? result.dimensions[i]?.label : undefined} className="pl-4">
                   {i === 0 && r.record ? (
                     <Link
                       to={`/w/${ws}/o/${r.record.object}/${r.record.id}`}
@@ -83,13 +96,15 @@ export function GroupsTable({
                 </TableCell>
               ))}
               {measures.flatMap((m) => [
-                <Cell2 key={m.id}>{formatValue(r.values[m.id], m)}</Cell2>,
+                <Cell2 key={m.id} label={m.label}>
+                  {formatValue(r.values[m.id], m)}
+                </Cell2>,
                 ...(withPrev
                   ? [
-                      <Cell2 key={`${m.id}:p`} className="text-ink-muted">
+                      <Cell2 key={`${m.id}:p`} label="Before" className="text-ink-muted">
                         {formatValue(r.previous?.[m.id], m)}
                       </Cell2>,
-                      <Cell2 key={`${m.id}:c`}>
+                      <Cell2 key={`${m.id}:c`} label="Change">
                         <Delta now={r.values[m.id]} before={r.previous?.[m.id]} />
                       </Cell2>,
                     ]
@@ -107,15 +122,15 @@ export function GroupsTable({
                 </TableCell>
               ))}
               {measures.flatMap((m) => [
-                <Cell2 key={m.id} strong>
+                <Cell2 key={m.id} label={m.label} strong>
                   {formatValue(result.total.values[m.id], m)}
                 </Cell2>,
                 ...(withPrev
                   ? [
-                      <Cell2 key={`${m.id}:p`} className="text-ink-muted">
+                      <Cell2 key={`${m.id}:p`} label="Before" className="text-ink-muted">
                         {formatValue(result.total.previous?.[m.id], m)}
                       </Cell2>,
-                      <Cell2 key={`${m.id}:c`}>
+                      <Cell2 key={`${m.id}:c`} label="Change">
                         <Delta now={result.total.values[m.id]} before={result.total.previous?.[m.id]} />
                       </Cell2>,
                     ]
@@ -140,7 +155,7 @@ export function Pivot({ result, measure, title }: { result: GroupsResult; measur
   const fmt = (n: number) => formatValue(String(n), measure);
   return (
     <div className="overflow-x-auto rounded-lg border border-hairline">
-      <Table aria-label={title}>
+      <Table aria-label={title} className="cards-on-phone max-sm:[&_td]:pl-4">
         <TableHeader>
           <TableRow className="bg-head-band hover:bg-head-band">
             <TableHead className="pl-4">{result.dimensions[0]?.label}</TableHead>
@@ -156,22 +171,28 @@ export function Pivot({ result, measure, title }: { result: GroupsResult; measur
           {rowsK.map(([rk, rl]) => (
             <TableRow key={rk}>
               <TableCell className="pl-4">{rl}</TableCell>
-              {colsK.map(([ck]) => (
-                <Cell2 key={ck}>{formatValue(cell.get(`${rk}|${ck}`) ?? null, measure)}</Cell2>
+              {colsK.map(([ck, cl]) => (
+                <Cell2 key={ck} label={cl}>
+                  {formatValue(cell.get(`${rk}|${ck}`) ?? null, measure)}
+                </Cell2>
               ))}
-              <Cell2 strong>{fmt(add(colsK.map(([ck]) => cell.get(`${rk}|${ck}`) ?? null)))}</Cell2>
+              <Cell2 strong label="Total">
+                {fmt(add(colsK.map(([ck]) => cell.get(`${rk}|${ck}`) ?? null)))}
+              </Cell2>
             </TableRow>
           ))}
         </TableBody>
         <TableFooter>
           <TableRow>
             <TableCell className="pl-4 font-semibold">Total</TableCell>
-            {colsK.map(([ck]) => (
-              <Cell2 key={ck} strong>
+            {colsK.map(([ck, cl]) => (
+              <Cell2 key={ck} label={cl} strong>
                 {fmt(add(rowsK.map(([rk]) => cell.get(`${rk}|${ck}`) ?? null)))}
               </Cell2>
             ))}
-            <Cell2 strong>{formatValue(result.total.values[measure.id], measure)}</Cell2>
+            <Cell2 strong label="Total">
+              {formatValue(result.total.values[measure.id], measure)}
+            </Cell2>
           </TableRow>
         </TableFooter>
       </Table>
@@ -191,7 +212,7 @@ export function RecordsTable({ result, ws, title }: { result: RecordsResult; ws:
   const right = (type: string) => ['money', 'integer', 'decimal'].includes(type);
   return (
     <div className="overflow-x-auto rounded-lg border border-hairline">
-      <Table aria-label={title}>
+      <Table aria-label={title} className="cards-on-phone max-sm:[&_td]:pl-4">
         <TableHeader>
           <TableRow className="bg-head-band hover:bg-head-band">
             {result.columns.map((c) => (
@@ -212,7 +233,11 @@ export function RecordsTable({ result, ws, title }: { result: RecordsResult; ws:
           {result.records.map((r) => (
             <TableRow key={r.id}>
               {result.columns.map((c, i) => (
-                <TableCell key={c.key} className={cn('pl-4', right(c.type) && 'pr-4 text-right tabular-nums')}>
+                <TableCell
+                  key={c.key}
+                  data-label={i > 0 ? c.label : undefined}
+                  className={cn('pl-4', right(c.type) && 'pr-4 text-right tabular-nums')}
+                >
                   {i === 0 ? (
                     <Link to={`/w/${ws}/o/${result.object}/${r.id}`} className="font-medium hover:underline">
                       {show(r.values[c.key], c.type, r.labels[c.key])}
@@ -238,7 +263,7 @@ export function Statement({ result, ws, title }: { result: StatementResult; ws: 
     columns.map((c) => {
       const v = values[c.id] ?? null;
       return (
-        <Cell2 key={c.id} strong={strong} className={cn(v === null && 'text-ink-faint')}>
+        <Cell2 key={c.id} label={c.label} strong={strong} className={cn(v === null && 'text-ink-faint')}>
           {money(v)}
         </Cell2>
       );
@@ -300,7 +325,7 @@ export function Statement({ result, ws, title }: { result: StatementResult; ws: 
     return <p className="rounded-lg border border-dashed border-rule px-3 py-3 text-sm text-ink-muted">Nothing posted in this period.</p>;
   return (
     <div className="overflow-x-auto rounded-lg border border-hairline">
-      <Table aria-label={title}>
+      <Table aria-label={title} className="cards-on-phone max-sm:[&_td]:pl-4">
         <TableHeader>
           <TableRow className="bg-head-band hover:bg-head-band">
             <TableHead className="w-full pl-4">

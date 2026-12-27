@@ -168,7 +168,7 @@ function WorkspaceMenu({ name, onSignOut, onFind }: { name: string; onSignOut: (
           <button
             type="button"
             aria-label={`${name}: workspace menu`}
-            className="grid size-8 place-items-center rounded-full bg-night-raised text-xs font-semibold text-night-ink ring-brand/60 hover:ring-2"
+            className="touch grid size-8 place-items-center rounded-full bg-night-raised text-xs font-semibold text-night-ink ring-brand/60 hover:ring-2"
           >
             {initials(person) || 'W'}
           </button>
@@ -300,7 +300,8 @@ function FrameInside(): ReactElement {
   const navigate = useNavigate();
   const entries = useNavEntries();
   const [finding, setFinding] = useState(false);
-  const [menu, setMenu] = useState(false);
+  // The address the phone's menu was opened at: going anywhere closes it.
+  const [menuAt, setMenuAt] = useState<string>();
   const [asking, setAsking] = useState(false);
   useCommandShortcut(setFinding);
   const base = `/w/${id}`;
@@ -345,6 +346,10 @@ function FrameInside(): ReactElement {
   }, [entries, creatable, base, navigate, can, edit, meta, signOut]);
 
   const loc = useLocation();
+  const menu = menuAt === loc.key;
+  const setMenu = (open: boolean): void => {
+    setMenuAt(open ? loc.key : undefined);
+  };
   const railButton =
     'grid size-10 place-items-center rounded-[11px] text-night-muted transition-colors hover:bg-night-raised hover:text-white';
   // A custom screen (a till) and onboarding fill the window with their own bar; the frame steps aside.
@@ -453,12 +458,12 @@ function FrameInside(): ReactElement {
       <Sheet open={menu} onOpenChange={setMenu}>
         <SheetContent side="left" className="w-72 gap-0 p-0">
           <SheetHeader className="border-b border-rule">
-            <SheetTitle className="flex items-center gap-2">
+            <SheetTitle className="flex items-center gap-2 pr-10">
               <Mark className="size-6" />
               {settings.name}
             </SheetTitle>
           </SheetHeader>
-          <div className="flex flex-col gap-4 overflow-y-auto p-3">
+          <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-3">
             <NavList
               base={base}
               onPick={() => {
@@ -474,6 +479,17 @@ function FrameInside(): ReactElement {
                 fixed
               />
             </div>
+          </div>
+          <div className="flex items-center justify-between bg-night px-4 py-2">
+            <WorkspaceMenu
+              name={settings.name}
+              onSignOut={signOut}
+              onFind={() => {
+                setMenu(false);
+                setFinding(true);
+              }}
+            />
+            <NotificationBell />
           </div>
         </SheetContent>
       </Sheet>

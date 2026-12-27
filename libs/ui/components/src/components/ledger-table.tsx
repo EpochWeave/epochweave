@@ -42,7 +42,7 @@ export function LedgerTable<R>({
 }: LedgerTableProps<R>): ReactElement {
   return (
     <div className="rounded-md border bg-card">
-      <Table>
+      <Table className="cards-on-phone">
         <TableCaption className="sr-only">{caption}</TableCaption>
         <TableHeader>
           <TableRow className="hover:bg-transparent">
@@ -95,7 +95,11 @@ export function LedgerTable<R>({
               }
             >
               {columns.map((c, i) => (
-                <TableCell key={c.key} className={cn('h-9 px-3', c.align === 'end' && 'text-right')}>
+                <TableCell
+                  key={c.key}
+                  data-label={i > 0 && c.label !== '' ? c.label : undefined}
+                  className={cn('h-9 px-3', c.align === 'end' && 'text-right')}
+                >
                   {i === 0 && onOpen ? (
                     <button
                       type="button"

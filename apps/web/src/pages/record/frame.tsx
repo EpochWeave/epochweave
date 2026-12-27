@@ -8,6 +8,7 @@ import { useId, useState, type ReactElement } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { describeError } from '../../api/client';
 import { useEditMode } from '../../app/edit-mode';
+import { usePhone } from '../../app/phone';
 import { useSession } from '../../app/session';
 import { ErrorNote } from '../../app/ui';
 import { useWorkspace, useWrite } from '../../app/workspace';
@@ -23,6 +24,7 @@ import { AddBlock, EditBlock, EditFieldPanel, EditTabs } from './edit';
 import { InlineField } from './inline-field';
 import { canEditField, RecordRightsProvider, useRecordEditor, useRecordRights, useRightsFor, type RecordEditor } from './use-record';
 import { StageList } from './stage';
+import { SaveHint } from './save-hint';
 import { ShareDialog } from './share';
 
 /** Where the record sits in the list it was opened from, for previous and next. */
@@ -246,7 +248,7 @@ export function RecordFrame({
         </header>
         <RecordApprovals object={record.object} id={record.id} />
         <div className="flex min-h-0 flex-1 flex-wrap content-start gap-6 px-6 pb-5 pt-4">
-          <aside aria-label="Details" className="flex min-w-0 max-w-[320px] flex-[1_1_280px] flex-col gap-3.5">
+          <aside aria-label="Details" className="flex min-w-0 flex-[1_1_280px] sm:max-w-[320px] flex-col gap-3.5">
             {editing ? <EditFieldPanel object={record.object} /> : <FieldPanel record={record} editor={editor} elements={elements} />}
           </aside>
           <div className="min-w-0 flex-[1_1_480px]">
@@ -280,7 +282,7 @@ function TitleHeading({
   const [draft, setDraft] = useState<string>();
   const [error, setError] = useState<string>();
   const hintId = useId();
-  const heading = cn('min-w-0 truncate font-semibold tracking-tight text-ink', size);
+  const heading = cn('min-w-0 font-semibold max-sm:[overflow-wrap:anywhere] sm:truncate tracking-tight text-ink', size);
   if (!rights.update || field?.props.type !== 'text' || field.props.readOnly === true) return <h1 className={heading}>{title}</h1>;
   const label = field.props.label;
   const save = async (): Promise<void> => {
@@ -298,6 +300,10 @@ function TitleHeading({
       setDraft(undefined);
       setError(undefined);
     } else setError(problem);
+  };
+  const cancel = (): void => {
+    setDraft(undefined);
+    setError(undefined);
   };
   if (draft !== undefined)
     return (
@@ -319,8 +325,7 @@ function TitleHeading({
               void save();
             } else if (e.key === 'Escape') {
               e.preventDefault();
-              setDraft(undefined);
-              setError(undefined);
+              cancel();
             }
           }}
         />
@@ -329,6 +334,7 @@ function TitleHeading({
             {error}
           </p>
         ) : null}
+        <SaveHint keys="Enter" busy={false} onSave={() => void save()} onCancel={cancel} />
       </div>
     );
   // The heading keeps the record's name; the button says how to change it as a description.
@@ -338,7 +344,7 @@ function TitleHeading({
         <button
           type="button"
           aria-describedby={hintId}
-          className="max-w-full truncate rounded-sm text-left hover:bg-sunken hover:shadow-[0_0_0_6px_var(--color-sunken)]"
+          className="touch max-w-full rounded-sm text-left sm:truncate hover:bg-sunken hover:shadow-[0_0_0_6px_var(--color-sunken)]"
           onClick={() => {
             setDraft(asText(record.values[field.props.key]));
           }}
@@ -440,7 +446,7 @@ function MainArea({
   const { meta } = useWorkspace();
   const edit = useEditMode();
   const at = stageOf(meta, record);
-  const phone = typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(max-width: 640px)').matches;
+  const phone = usePhone();
   const tabs = childrenOf(elements, 'tab').filter((t) => editing || shows(t, { ...at, phone }));
   const [active, setActive] = useState<string>();
   const current = tabs.find((t) => t.id === active)?.id ?? tabs[0]?.id;
@@ -485,7 +491,7 @@ function MainArea({
           <TabsTrigger
             key={t.id}
             value={t.id}
-            className="h-auto flex-none rounded-none px-3 py-[9px] text-sm font-normal text-ink-muted data-active:font-semibold data-active:text-ink pointer-coarse:min-h-10"
+            className="h-auto flex-none rounded-none px-3 py-[9px] text-sm font-normal text-ink-muted data-active:font-semibold data-active:text-ink"
           >
             {t.label ?? 'Tab'}
           </TabsTrigger>

@@ -45,7 +45,7 @@ export function NotificationBell(): ReactElement {
             type="button"
             aria-label={unread > 0 ? `Notifications, ${String(unread)} unread` : 'Notifications'}
             className={cn(
-              'relative grid size-10 place-items-center rounded-[11px] transition-colors hover:bg-night-raised hover:text-white',
+              'touch relative grid size-10 place-items-center rounded-[11px] transition-colors hover:bg-night-raised hover:text-white',
               open ? 'bg-night-raised text-white' : 'text-night-muted',
             )}
           >
@@ -54,7 +54,7 @@ export function NotificationBell(): ReactElement {
           </button>
         </PopoverTrigger>
       </Hint>
-      <PopoverContent side="right" align="end" className="w-[22rem] p-0">
+      <PopoverContent side="right" align="end" className="w-[22rem] max-w-[calc(100vw-1rem)] p-0">
         <div className="flex items-center gap-2 border-b border-rule px-4 py-3">
           <h2 className="flex-1 text-sm font-semibold text-ink">Notifications</h2>
           {unread > 0 ? (

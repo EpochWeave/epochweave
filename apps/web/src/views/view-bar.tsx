@@ -382,7 +382,7 @@ export function ViewBar({ object, views, search, onSearchChange }: ViewBarProps)
       </div>
 
       <div className="flex flex-wrap items-center gap-2 px-6 py-2.5">
-        <InputGroup className="h-[34px] w-[260px] rounded-[9px]">
+        <InputGroup className="h-[34px] w-full rounded-[9px] sm:w-[260px]">
           <InputGroupAddon>
             <Search aria-hidden />
           </InputGroupAddon>
@@ -768,7 +768,7 @@ function ViewTab({
             type="button"
             aria-current={on ? 'page' : undefined}
             onClick={onSelect}
-            className={`flex h-full items-center gap-1.5 pl-3 pr-1 text-sm transition-colors ${on ? 'font-semibold text-ink' : 'text-ink-muted hover:text-ink'}`}
+            className={`touch flex h-full items-center gap-1.5 pl-3 pr-1 text-sm transition-colors ${on ? 'font-semibold text-ink' : 'text-ink-muted hover:text-ink'}`}
           >
             <KindIcon kind={kind} className={`size-4 shrink-0 ${on ? 'text-ink' : 'text-ink-faint'}`} />
             <span>{view.name}</span>
