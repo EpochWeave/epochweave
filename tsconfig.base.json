@@ -152,6 +152,9 @@
       ],
       "@ew/platform/staff": [
         "./libs/platform/staff/src/index.ts"
+      ],
+      "@ew/platform/files": [
+        "./libs/platform/files/src/index.ts"
       ]
     },
     "allowImportingTsExtensions": true
