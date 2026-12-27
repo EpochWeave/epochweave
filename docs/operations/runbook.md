@@ -130,7 +130,11 @@ row-level security policies and triggers, including the append-only record histo
 3. Run `tools/ops/restore.sh ew-YYYY-MM-DD.dump "$NEW_SUPERUSER_URL"`, connected to the new
    database as the superuser. It checks the checksum and restores in one transaction: all or
    nothing.
-4. Point the services at the new database and start them. Migrations already applied are skipped.
+4. Give OpenFGA an empty database, point the services at the new databases, and start the worker
+   first. Permissions are not in the backup: the restore queues every permission change again and
+   the worker applies them. Start the rest when `ew.authz_changes` has no row with `applied_at` null.
+   Migrations already applied are skipped. On the one-server setup, `infra/production/restore.sh`
+   does all of this.
 5. Check:
    - `/health/ready` on the API and the worker.
    - The staff console's log page shows "Intact".

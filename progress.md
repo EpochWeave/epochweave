@@ -1,9 +1,37 @@
 # Progress
 
-Last updated: 2026-12-27. Branch: `build/wp-45-ready-to-host` (on `build/wp-44-delivery-path`).
+Last updated: 2026-12-27. Branch: `build/wp-45-ready-to-host` (from `main`).
 Status of every package, with notes: [work-packages.json](work-packages.json).
 
-## Latest session (2026-12-27): WP-45, ready to host (partial)
+## Latest session (2026-12-27, afternoon): merges, and WP-45 up to the container check
+
+- **Merges, approved by the owner in his Phase 1 brief** (these three pull requests only, with the
+  changes they list under "Needs human approval"): #23 into `main` (CI green after), then #24 with
+  its base changed to `main` (diff only WP-44, CI green on its commit). #25 follows when WP-45 is
+  complete and its CI passes.
+- **Baseline** on 202c210 plus WP-45: every typecheck, lint and test task passes (147), and
+  `pnpm check`. Run natively with Postgres 16, OpenFGA 1.23.1 and the development engine: Docker Hub
+  and the wasm32 target cannot be reached from this session. CI uses Postgres 17 and WebAssembly.
+- **Added:** `infra/production/smoke.sh` with its checks in `smoke.mjs`, run on every pull request by
+  `.github/workflows/images.yml` (read-only permission, secrets made during the run), and
+  `infra/production/restore.sh`, one command to restore a backup and switch to it.
+- **Found and fixed:**
+  - The stack did not start with `METRICS_TOKEN` empty, which the settings file calls optional.
+  - The console never became healthy with `CONSOLE_ALLOWED_IPS` set: its own health check was refused.
+  - A backup restored onto a new server had no permissions, so nobody could open anything. A restore
+    now queues every permission change again and the worker rebuilds the permission store.
+  - Postgres could report healthy during its first setup, before the databases existed.
+- **Proved natively** against the production bundles behind Caddy: every check in `smoke.mjs`,
+  including the restore into an empty permission store.
+- **Not met yet:** CI building the images and running the smoke test. GitHub refuses to start any CI
+  job since 16:22 Nairobi time ("recent account payments have failed or your spending limit needs
+  to be increased"). The same block stopped the CI run on `main` after #24; `main` is identical to
+  the commit of #24 that passed.
+
+Needs human approval: nothing new for WP-45 beyond what the brief approved. The restore change is
+part of the approved backup work.
+
+## Earlier session (2026-12-27): WP-45, ready to host (partial)
 
 ADR 0044. One server with Docker Compose: `infra/production/` holds the Dockerfile (server, proxy
 and backup images), the compose file, the Caddyfile, the database setup script and the settings

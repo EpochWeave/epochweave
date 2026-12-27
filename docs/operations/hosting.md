@@ -104,7 +104,9 @@ Check it by asking for a password reset for your own account.
 Three alerts cover the first clients; all have free plans (see [go-live.md](go-live.md)):
 
 1. **Down**: an uptime monitor that checks `https://app.example.co.ke/health/ready` and
-   `https://console.example.co.ke/health` every few minutes and emails you when either fails.
+   `https://console.example.co.ke/health` every few minutes and emails you when either fails. With
+   `CONSOLE_ALLOWED_IPS` set, the console answers only those addresses: check only the app, or add
+   the monitor's addresses.
 2. **Backups**: make a check on healthchecks.io with a one-day period and an hour's grace, and put
    its ping URL in `BACKUP_PING_URL`. You hear about it if a backup fails, the off-site copy fails,
    the disk is over 85 % full, or no backup runs at all.
@@ -124,26 +126,25 @@ is lost with the server. Any S3-compatible storage works; fill in the `RCLONE_*`
 
 ## Restoring
 
-Restores need the database superuser, because workspace tables enforce row-level security even
-for their owner.
-
 ```sh
-# 1. An empty database for the restore, owned by the owner login.
-ew exec postgres psql -U postgres -c 'CREATE DATABASE restored OWNER ew_owner' \
-  -c 'GRANT CONNECT ON DATABASE restored TO ew_app'
-# 2. Restore a backup into it (all or nothing; the checksum is checked first).
-ew exec backup /opt/ew/restore.sh /backups/ew-YYYY-MM-DD-HHMM.dump postgresql:///restored
-# 3. Switch over: stop the services, swap the databases, start again.
-ew stop api worker admin-api
-ew exec postgres psql -U postgres -c 'ALTER DATABASE epochweave RENAME TO epochweave_old' \
-  -c 'ALTER DATABASE restored RENAME TO epochweave'
-ew up -d --wait
+infra/production/restore.sh ew-YYYY-MM-DD-HHMM.dump
 ```
 
-Then check `/health/ready`, sign in, and open a workspace you know. On a new server, install as
-above, copy the backup file into `infra/production/backups/`, and restore it before anyone uses the
-new server. A backup file copied from off site carries its `.sha256` file; keep them together.
+The name is a file in `infra/production/backups/`, with its `.sha256` file beside it. The script:
 
-Tested: a backup made by `backup.sh` was restored into a fresh database, owned by an ordinary owner
-login, with the same users, workspaces, tables and owners; the API in production mode then started
-on it and signed in to the restored workspace (2026-12-27).
+1. Checks the file and restores it into a new database, all or nothing, as the database superuser
+   (workspace tables enforce row-level security even for their owner).
+2. Stops the services, keeps the current database under another name, and switches to the restored
+   one.
+3. Starts an empty permission store and waits until the worker has rebuilt it. Permissions are not in
+   the backup; the database holds the full list of changes to them, and the restore queues it again.
+4. Starts everything and waits for the health checks.
+
+Then sign in and open a workspace you know. When you are sure, drop the kept database (the script
+prints its name): `ew exec postgres psql -U postgres -c 'DROP DATABASE <name>'`.
+
+On a new server, install as above with the same `.env`, copy the backup and its `.sha256` file from
+off site into `infra/production/backups/`, and run the script before anyone uses the server.
+
+`infra/production/smoke.sh` tests this on every pull request with the production images, along with
+HTTPS, headers, sign-up, invitations and the console owner.

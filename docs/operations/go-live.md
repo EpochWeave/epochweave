@@ -8,10 +8,10 @@ targets are in [launch-criteria.md](launch-criteria.md).
 
 - [x] Production images for the API, worker, console API, web app and console
       (`infra/production/Dockerfile`), started together by `infra/production/compose.yml`.
-- [ ] The images built and the whole stack started in CI. The smoke test that does this
-      (`infra/production/smoke.sh` and a CI workflow) is waiting for the owner's approval; until it
-      runs, the server build has been proved piece by piece (the bundles, the module build, the
-      settings, the database setup script, backups and restores) but not as containers.
+- [ ] The images built and the whole stack started and used in CI (`infra/production/smoke.sh`, run
+      by `.github/workflows/images.yml`): HTTPS, headers, health, sign-up, joining by invitation,
+      the console owner, and a backup restored into a fresh database. The same checks pass against
+      the production bundles without containers; tick this when the workflow is green.
 - [x] HTTPS for both names, with certificates got and renewed by Caddy; security headers (HSTS,
       content security policy, no framing, no sniffing). The content security policy was checked
       against the built web app: no page was blocked.
@@ -22,7 +22,8 @@ targets are in [launch-criteria.md](launch-criteria.md).
 - [x] Health checks on every container, restarts when they fail, JSON logs with rotation.
 - [x] A checked backup every night, kept 60 days, copied off site, with an alert when one fails
       or does not happen, and a disk-space warning.
-- [x] A restore tested from a real backup file into a fresh database, with the API started on it.
+- [x] A restore tested from a real backup file into a fresh database with an empty permission store:
+      the same people, permissions and records come back (`infra/production/restore.sh`).
 - [x] Modules run as built JavaScript in production; test modules are left out of the images.
 
 ## Your steps
@@ -35,7 +36,7 @@ targets are in [launch-criteria.md](launch-criteria.md).
 - [ ] Make the healthchecks.io check (`BACKUP_PING_URL`) and the uptime monitor.
 - [ ] Fill in `.env`, start the stack, make your console login, turn sign-up off.
 - [ ] Set `CONSOLE_ALLOWED_IPS` to your own address or VPN, if you have a fixed one.
-- [ ] Run one backup and one restore on the server yourself (both commands are in hosting.md),
+- [ ] Run one backup and one restore on the server yourself (one command each, in hosting.md),
       and time the restore.
 - [ ] Ask for a password reset for your own account to see that mail arrives.
 - [ ] Publish terms, a privacy notice and a data processing agreement for clients (see
