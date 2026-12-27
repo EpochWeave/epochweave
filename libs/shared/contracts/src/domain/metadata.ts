@@ -1197,6 +1197,8 @@ export const reportPropsSchema = z.object({
   name: z.string().min(1).max(120),
   /** dashboard: blocks pinned from other reports (ADR 0036). */
   kind: z.enum(['report', 'dashboard']).optional(),
+  /** The first screen of its module: above the module's records in the sidebar. */
+  front: z.boolean().optional(),
   description: z.string().max(2000).optional(),
   icon: z.string().max(40).optional(),
   period: z.enum(['range', 'asOf', 'none']),
