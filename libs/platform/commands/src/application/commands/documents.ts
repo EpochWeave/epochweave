@@ -19,7 +19,7 @@ export function documentCommands(deps: {
       name: 'documents.render',
       title: 'Make a document',
       description:
-        'A PDF of a record, such as a quote or a receipt, from one of the workspace\'s document layouts. Answers with the file\'s name and its content in base64.',
+        "A PDF of a record, such as a quote or a receipt, from one of the workspace's document layouts. Answers with the file's name and its content in base64.",
       requires: 'member',
       readOnly: true,
       ai: false,

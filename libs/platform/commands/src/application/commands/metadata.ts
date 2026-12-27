@@ -1,19 +1,18 @@
 import { z } from 'zod';
 import { changeSetInputSchema } from '@ew/shared/contracts';
 import { CAPABILITIES } from '@ew/platform/authz';
+import { memberMetadata } from '../../domain/member-metadata';
 import { defineCommand, type AnyCommand } from '../../domain/command';
 import type { MetadataPipeline } from './ports';
 
 /** Metadata commands: every customization, by a person or the AI, goes through the change pipeline. */
 export function metadataCommands(deps: { pipeline: MetadataPipeline }): AnyCommand[] {
-  /** Components every member may see to use the workspace; models and workflows are builder material. */
-  const MEMBER_TYPES = new Set(['object', 'field', 'view', 'flow']);
   return [
     defineCommand({
       name: 'metadata.resolved',
       title: 'Workspace metadata',
       description:
-        'The objects, fields, views and status flows of this workspace after layering, with the layer behind each property. People who manage metadata also get models, workflows and the workspace’s own layer.',
+        'The objects, fields, views, status flows and pages of this workspace after layering, with the layer behind each property. People who manage metadata also get formulas, workflow steps and the workspace’s own layer.',
       requires: 'member',
       readOnly: true,
       ai: true,
@@ -25,7 +24,7 @@ export function metadataCommands(deps: { pipeline: MetadataPipeline }): AnyComma
         return {
           version: r.version,
           modules: r.modules,
-          components: r.components.filter((c) => MEMBER_TYPES.has(c.type)),
+          components: memberMetadata(r.components),
           tenantEntries: [],
         };
       },

@@ -122,7 +122,7 @@ function DocumentEditor({
         if (!open) onClose();
       }}
     >
-      <SheetContent side="right" className="flex w-full flex-col gap-0 p-0 sm:max-w-xl">
+      <SheetContent side="right" className="flex w-full flex-col gap-0 p-0 data-[side=right]:w-full data-[side=right]:sm:max-w-xl">
         <SheetHeader className="border-b border-hairline px-6 py-4">
           <SheetTitle>{document ? `Document: ${document.props.name}` : 'New document'}</SheetTitle>
           <SheetDescription>
