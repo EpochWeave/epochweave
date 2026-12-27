@@ -220,13 +220,6 @@ export const booking: Entry[] = [
     groupBy: 'status',
     elements: ['number', 'customer', 'event', 'startsOn', 'balance'].map((key) => ({ id: key, field: key })),
   }),
-  define(`view:${NS}.bookingCalendar`, 'view', {
-    object: `${NS}.booking`,
-    name: 'Calendar',
-    kind: 'calendar',
-    dateField: 'startsOn',
-    elements: ['event', 'customer'].map((key) => ({ id: key, field: key })),
-  }),
   define(`layout:${NS}.booking`, 'layout', {
     name: 'Booking',
     template: 'document',
