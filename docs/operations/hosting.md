@@ -6,17 +6,18 @@ day-to-day runbook (metrics, incidents, rotating keys) is [runbook.md](runbook.m
 
 ## What runs
 
-| Container   | What it is                                                                |
-| ----------- | ------------------------------------------------------------------------- |
-| `proxy`     | Caddy: HTTPS certificates, the web app and the console, `/v1` to the APIs |
-| `api`       | The customer API. Runs database migrations when it starts                 |
-| `worker`    | Events, workflows, schedules and exchange rates                           |
-| `admin-api` | The operator console's API                                                |
-| `postgres`  | PostgreSQL 17, all data                                                   |
-| `openfga`   | Permission checks, stored in Postgres                                     |
-| `backup`    | A checked database backup every night, kept 60 days, copied off site      |
+| Container   | What it is                                                                          |
+| ----------- | ----------------------------------------------------------------------------------- |
+| `proxy`     | Caddy: HTTPS certificates, the web app and the console, `/v1` to the APIs           |
+| `api`       | The customer API. Runs database migrations when it starts                           |
+| `worker`    | Events, workflows, schedules and exchange rates                                     |
+| `admin-api` | The operator console's API                                                          |
+| `postgres`  | PostgreSQL 17, all data                                                             |
+| `openfga`   | Permission checks, stored in Postgres                                               |
+| `backup`    | A checked database backup every night, kept 60 days, copied off site with the files |
 
-The API, worker and console API share one image. Only the proxy is reachable from outside (ports
+Files and photos of records are not on the server: they are in a private bucket at a storage
+provider (see [Files](#files)). The API, worker and console API share one image. Only the proxy is reachable from outside (ports
 80 and 443). The console API also refuses addresses outside `CONSOLE_ALLOWED_IPS` when it is set.
 
 ## First install
@@ -28,10 +29,12 @@ The API, worker and console API share one image. Only the proxy is reachable fro
 3. **Docker**: install Docker Engine with the Compose plugin
    ([docs.docker.com/engine/install/ubuntu](https://docs.docker.com/engine/install/ubuntu/)).
 4. **The code**: `git clone` the repository to `/opt/epochweave` and check out the release to run.
-5. **Settings**: `cp infra/production/.env.example infra/production/.env`, fill in every value (the
+5. **The bucket for files**: make it as described under [Files](#files), and keep its keys for the
+   next step.
+6. **Settings**: `cp infra/production/.env.example infra/production/.env`, fill in every value (the
    file explains each one), then `chmod 600 infra/production/.env`. Keep a copy of the file in your
    password manager: without `SECRETS_KEYS` saved connection secrets cannot be read.
-6. **Start**, from `/opt/epochweave`:
+7. **Start**, from `/opt/epochweave`:
 
    ```sh
    docker compose -f infra/production/compose.yml up -d --build --wait
@@ -41,7 +44,7 @@ The API, worker and console API share one image. Only the proxy is reachable fro
    server. `--wait` returns once every health check passes. Caddy then gets the certificates
    (ports 80 and 443 must be open).
 
-7. **Your console login**, once:
+8. **Your console login**, once:
 
    ```sh
    docker compose -f infra/production/compose.yml exec admin-api \
@@ -50,11 +53,13 @@ The API, worker and console API share one image. Only the proxy is reachable fro
 
    It prints a one-time link (24 hours) to set your password and authenticator.
 
-8. **Your own account** on the app: create your workspace at `https://app.example.co.ke/sign-up`.
-9. **Turn public sign-up off** in the console: Platform > Switches > Sign-up. You keep making
-   workspaces from your workspace menu; clients join by invitation
-   ([client-delivery.md](client-delivery.md)).
-10. **Alerts**: set them up as below, then follow the go-live checklist.
+9. **Your own account** on the app: create your workspace at `https://app.example.co.ke/sign-up`.
+10. **Turn public sign-up off** in the console: Platform > Switches > Sign-up. You keep making
+    workspaces from your workspace menu; clients join by invitation
+    ([client-delivery.md](client-delivery.md)).
+11. **Try a photo** from your phone: add an object with a photo field, take a picture, and open it. This
+    proves the bucket's keys and its rule for browsers.
+12. **Alerts**: set them up as below, then follow the go-live checklist.
 
 All later commands are run from `/opt/epochweave`. To shorten them:
 
@@ -83,6 +88,35 @@ the previous release.
   security). They are made the first time the database starts.
 - Rotating `SECRETS_KEYS`: put the new key first and keep the old one after it, restart, then
   re-save connections and two-factor setups. See [runbook.md](runbook.md).
+
+## Files
+
+Browsers send files straight to the bucket and open them from it, with links the API signs for a few
+minutes. Any S3-compatible storage with signed links and CORS should do; the smoke test uses
+SeaweedFS. With Cloudflare R2:
+
+1. Make a bucket, such as `epochweave-files`. Leave public access **off**.
+2. Make an API token with **Object Read & Write** for that bucket only. It gives the two keys, and the
+   endpoint `https://<account id>.r2.cloudflarestorage.com`.
+3. In the bucket's settings, add this CORS rule with your own address, so that only your app's pages
+   may send to it:
+
+   ```json
+   [
+     {
+       "AllowedOrigins": ["https://app.example.co.ke"],
+       "AllowedMethods": ["PUT"],
+       "AllowedHeaders": ["content-type"],
+       "MaxAgeSeconds": 3600
+     }
+   ]
+   ```
+
+4. Fill in the `FILES_` settings. Do not add a rule that deletes old objects.
+
+What people delete is deleted from the bucket within seconds, uploads nobody saved after a day, and
+all files of a workspace when it is deleted. Uploads fail when the bucket is unreachable; everything
+else keeps working.
 
 ## Email
 
@@ -119,7 +153,14 @@ For more, scrape `/metrics` with `METRICS_TOKEN` and set the alerts listed in th
 The `backup` container takes a full, checksummed backup every night at `BACKUP_AT` (02:30
 Nairobi time by default) into `infra/production/backups/` on the server, deletes copies older than
 60 days, and copies new ones to `BACKUP_REMOTE` when it is set. Set it: a backup on the same server
-is lost with the server. Any S3-compatible storage works; fill in the `RCLONE_*` settings.
+is lost with the server. Any S3-compatible storage works; fill in the `RCLONE_*` settings. Use
+another provider than the one with the files, so one lost account never takes both.
+
+The same run mirrors the files to `BACKUP_REMOTE/files`. A file deleted since the last run moves to
+`files-deleted/<time of the run>` there and is kept for 60 days too, so every backup you still have can
+get its files back. Without `BACKUP_REMOTE` the files have no backup, and the log says so. The keys need
+to list, write and delete there. Do not set a rule at the provider that deletes old objects: the newest
+copy of a file can be years old.
 
 - Run one now: `ew exec backup /opt/ew/backup-loop.sh once`.
 - See them: `ls -l infra/production/backups/`.
@@ -134,11 +175,13 @@ The name is a file in `infra/production/backups/`, with its `.sha256` file besid
 
 1. Checks the file and restores it into a new database, all or nothing, as the database superuser
    (workspace tables enforce row-level security even for their owner).
-2. Stops the services, keeps the current database under another name, and switches to the restored
+2. Brings back the files that database names and storage no longer has, from the off-site copy. Files
+   added since are left alone.
+3. Stops the services, keeps the current database under another name, and switches to the restored
    one.
-3. Starts an empty permission store and waits until the worker has rebuilt it. Permissions are not in
+4. Starts an empty permission store and waits until the worker has rebuilt it. Permissions are not in
    the backup; the database holds the full list of changes to them, and the restore queues it again.
-4. Starts everything and waits for the health checks.
+5. Starts everything and waits for the health checks.
 
 Then sign in and open a workspace you know. When you are sure, drop the kept database (the script
 prints its name): `ew exec postgres psql -U postgres -c 'DROP DATABASE <name>'`.
@@ -146,5 +189,6 @@ prints its name): `ew exec postgres psql -U postgres -c 'DROP DATABASE <name>'`.
 On a new server, install as above with the same `.env`, copy the backup and its `.sha256` file from
 off site into `infra/production/backups/`, and run the script before anyone uses the server.
 
-`infra/production/smoke.sh` tests this on every pull request with the production images, along with
-HTTPS, headers, sign-up, invitations and the console owner.
+`infra/production/smoke.sh` tests this on every pull request with the production images, including a
+file that was deleted since the backup, along with HTTPS, headers, sign-up, invitations and the
+console owner.

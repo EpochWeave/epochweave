@@ -34,5 +34,8 @@ stateless, and a file someone uploads must never be able to act as part of the a
 - Any S3-compatible provider works if it supports signed PUT with a fixed length, CORS and
   CopyObject; the smoke test proves the calls against SeaweedFS.
 - Files are not scanned for viruses. Documents are only ever sent as downloads.
-- A database restored from an old backup can miss files deleted since, unless the off-site copy
-  still has them; both are kept for the same number of days.
+- The nightly backup mirrors the bucket off site and keeps deleted files as long as the database
+  backups. A restore brings back the files its database names. Files added after that backup stay in
+  the bucket without a record, because the database before the restore is kept too.
+- Links are the same for five minutes, so a browser loads a picture once; they work for ten at most.
+- Storage that is away delays pictures and deletions; it never marks a file as lost.

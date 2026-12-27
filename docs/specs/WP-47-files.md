@@ -77,9 +77,9 @@ the entry, and tries again if it stops half way.
   shared, so deleting on one side never affects the other.
 - **Sample data:** a value `{ "$file": "samples/tent.jpg" }` names a file in the module's package. It is
   stored like an upload.
-- **Backup:** after the database, the nightly job copies new files to the off-site storage. Files
-  deleted meanwhile are kept there as long as the database backups. Restoring brings back files
-  that are missing.
+- **Backup:** the nightly job copies new files to the off-site storage, then backs up the database,
+  then mirrors deletions. Deleted files are kept there as long as the database backups. Restoring
+  brings back the files the restored database names and storage no longer has.
 
 ## Failure cases
 

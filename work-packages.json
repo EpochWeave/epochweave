@@ -591,10 +591,10 @@
       "deps": [
         "WP-44"
       ],
-      "status": "todo",
-      "review": "none",
-      "test": "",
-      "notes": "Finding (2026-12-26): FIELD_TYPES has no file or image type; the workspace logo is a small data URL. Covered by export, workspace deletion, backup and sandbox copies; tests prove one workspace cannot read another's files. Sensitive: tenant isolation."
+      "status": "done",
+      "review": "pending",
+      "test": "libs/runtime/server/tests/integration/files.test.ts; libs/platform/files/tests; apps/web/tests/files.test.tsx; apps/web/tests/upload.test.ts; infra/production/smoke.sh",
+      "notes": "Finding (2026-12-26): FIELD_TYPES has no file or image type; the workspace logo is a small data URL. Covered by export, workspace deletion, backup and sandbox copies; tests prove one workspace cannot read another's files. Sensitive: tenant isolation. Done 2026-12-27 (ADR 0046, docs/specs/WP-47-files.md): file and image fields; uploads straight to a private bucket with signed links; types from content; pictures written again without metadata, with previews; removal queue; ZIP export; sandbox, sample data, backup and restore cover files. Not checked against the real storage provider."
     },
     {
       "id": "WP-48",

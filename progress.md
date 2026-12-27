@@ -1,9 +1,39 @@
 # Progress
 
-Last updated: 2026-12-27. Branch: `build/wp-46-sample-data` (on `build/wp-45-ready-to-host`).
+Last updated: 2026-12-27. Branch: `build/wp-47-files` (on `build/wp-46-sample-data`, on
+`build/wp-45-ready-to-host`).
 Status of every package, with notes: [work-packages.json](work-packages.json).
 
-## Latest session (2026-12-27, evening): WP-46, sample data
+## Latest session (2026-12-27, night): WP-47, files and photos
+
+ADR 0046, docs/specs/WP-47-files.md. Two field types, `file` and `image`, hold several files each. The
+browser sends them straight to private S3-compatible storage; the worker writes every picture again
+without its location and makes a preview.
+
+- On a phone a photo field opens the camera, shows progress and goes on by itself after a dropped
+  connection. Walked in a browser as Vincent and as a client at 390 px, with a 4.7 MB photo and two drops.
+- Files follow their record: its permissions, deletion and restore, workspace deletion, sandbox copies,
+  sample data, a ZIP export, and the nightly backup. A restore brings back files deleted since.
+- Found while testing and fixed: the ZIP export never ended when a picture had changed size; five
+  seconds without storage would have marked waiting photos as unreadable; the restore drill now
+  covers files.
+- Checks: 19 integration tests against a real S3 server (SeaweedFS 4.05); the production bundles
+  behind Caddy pass every check in `smoke.mjs`, including a deleted file coming back. Load test
+  against WP-46, same machine, two rounds: p95 lower by 8 to 18 % (noise; nothing slower). First load
+  of the web app 443 KB to 448 KB compressed (+1.1 %). Query plans at 200,000 files use indexes.
+- Not checked: the real provider (no account exists yet); the containers (CI is blocked, see WP-45).
+- Follow-ups: verify the email address of invited accounts before clients can invite people
+  themselves; no virus scan of documents (in go-live's open risks).
+
+Needs human approval:
+
+- **Tenant isolation:** `ew.files` and `ew.file_removals`, and that every storage key starts with the
+  workspace's id. The worker deletes from storage by prefix.
+- **Permissions:** signed links work for anyone who has them for 5 to 10 minutes.
+- **Sandbox:** copying a workspace with its records now copies their files.
+- **Backups:** the backup container can read, and the restore write, the bucket of files.
+
+## Earlier session (2026-12-27, evening): WP-46, sample data
 
 ADR 0045, docs/specs/WP-46-sample-data.md. A module or workspace describes demo records as a `sample`
 component; Settings > Sample data loads, resets and removes them with one action each, and every page
