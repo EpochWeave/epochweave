@@ -6,6 +6,7 @@ import {
   useQueryClient,
   type UseQueryOptions,
   type UseQueryResult,
+  type QueryFilters,
 } from '@tanstack/react-query';
 import { createContext, useCallback, useContext, useMemo, type ReactElement, type ReactNode } from 'react';
 import { DEFAULT_WORKSPACE_SETTINGS, type UserPreferences, type WorkspaceSettingsDoc } from '@ew/shared/contracts';
@@ -84,10 +85,13 @@ export function useWrite<I, T = unknown>(name: string, options: { gone?: (input:
     // caller's own success handling (a confirmation, a navigation) runs.
     onSuccess: (_result, input) => {
       const gone = options.gone?.(input);
-      void qc.invalidateQueries({
+      const reads: QueryFilters = {
         queryKey: [id],
         ...(gone !== undefined ? { predicate: (q) => !about(q.queryKey[2], gone) } : {}),
-      });
+      };
+      // A first read still under way may have been answered before the write, and refreshing alone would
+      // keep that answer: stop it, so that it is asked again.
+      void qc.cancelQueries(reads).then(() => qc.invalidateQueries(reads));
     },
   });
 }
