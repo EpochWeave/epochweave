@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { startingValue } from '@ew/shared/contracts';
+import { flowPropsSchema, startingValue } from '@ew/shared/contracts';
 import { freeQuestion, takesNow } from '../src/domain/free';
 import { stagesOf, type FlowInfo } from '../src/domain/metadata';
 import { blockSpan } from '../src/reports/result';
@@ -41,9 +41,13 @@ describe('asking what is free for the lines of a record', () => {
 });
 
 describe('the stages of a record', () => {
-  const flow = {
+  const flow: FlowInfo = {
     id: 'flow:t.stay',
-    props: {
+    type: 'flow',
+    ownership: {},
+    definedBy: 'test',
+    propSources: {},
+    props: flowPropsSchema.parse({
       object: 't.stay',
       field: 'status',
       name: 'Stay',
@@ -55,8 +59,8 @@ describe('the stages of a record', () => {
         left: { type: 'final' },
         dropped: { type: 'final' },
       },
-    },
-  } as unknown as FlowInfo;
+    }),
+  };
   it.each([
     ['asked', ['asked', 'booked', 'in', 'dropped', 'left']],
     ['in', ['asked', 'booked', 'in', 'left']],
