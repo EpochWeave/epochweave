@@ -1,6 +1,9 @@
 import { FormField } from '@ew/ui/components';
 import { useState, type ReactElement } from 'react';
+import { startingValue } from '@ew/shared/contracts';
+import { useWorkspace } from '../app/workspace';
 import type { FieldInfo } from '../domain/metadata';
+import { todayIn } from '../domain/periods';
 import { fromDraft, toDraft, type Draft } from '../domain/values';
 import { FieldInput } from './field-input';
 
@@ -23,11 +26,13 @@ export function useRecordForm(
   initial?: Readonly<Record<string, unknown>>,
   defaults?: Readonly<Record<string, unknown>>,
 ): FormState {
+  const { settings } = useWorkspace();
+  const today = todayIn(settings.timeZone);
   const start = (): Record<string, Draft> =>
     Object.fromEntries(
       fields.map((f) => [
         f.props.key,
-        toDraft(f.props, initial ? initial[f.props.key] : (defaults?.[f.props.key] ?? f.props.defaultValue)),
+        toDraft(f.props, initial ? initial[f.props.key] : (defaults?.[f.props.key] ?? startingValue(f.props, today))),
       ]),
     );
   const [drafts, setDrafts] = useState<Record<string, Draft>>(start);

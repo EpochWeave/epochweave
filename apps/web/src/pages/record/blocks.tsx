@@ -1,5 +1,5 @@
 import { Button, Textarea, cn, formatMoney, useToast } from '@ew/ui/components';
-import type { LayoutElement } from '@ew/shared/contracts';
+import { startingValue, type LayoutElement } from '@ew/shared/contracts';
 import { ArrowRight, Check, CircleDot, MessageSquare, Pencil, Plus, Sparkles, Trash2, Upload, X } from 'lucide-react';
 import { useState, type ReactElement, type ReactNode } from 'react';
 import { Link } from 'react-router';
@@ -7,6 +7,8 @@ import { describeError } from '../../api/client';
 import { useRead, useWorkspace, useWrite } from '../../app/workspace';
 import { BLOCK_LABEL, pictureKind } from '../../domain/layout';
 import type { FieldInfo } from '../../domain/metadata';
+import { todayIn } from '../../domain/periods';
+import { useFreeNote } from './free-note';
 import { useRecordRights } from './use-record';
 import { asText, displayValue, fromDraft, sumAmounts, toDraft, type Draft, type RecordJson } from '../../domain/values';
 import { ImportSheet } from '../../views/import-sheet';
@@ -308,8 +310,10 @@ function LinesTable({
   totals?: readonly string[] | undefined;
   paper?: boolean;
 }): ReactElement {
-  const { meta, settings, access } = useWorkspace();
+  const { id: ws, meta, settings, access } = useWorkspace();
   const calculated = meta.calculatedFields(object);
+  // A line with parts of its own (what came back of it) has a page worth opening.
+  const opens = paper !== true && meta.children(object).length > 0;
   const columns = (chosen ?? meta.fields(object).map((f) => f.props.key))
     .map((k) => meta.field(object, k))
     .filter((f): f is FieldInfo => f !== undefined && f.props.key !== via && f.props.type !== 'json');
@@ -323,7 +327,13 @@ function LinesTable({
   // Lines belong to the record: changing them needs rights on it as well as on the lines.
   const rights = useRecordRights();
   const canAdd = access.canCreate.includes(object) && rights.update;
+  const capacity = meta.object(object)?.props.capacity;
+  const [picking, setPicking] = useState<string>();
+  const freeNote = useFreeNote(object, via, record, [...rows.map((r) => r.values[capacity?.resource ?? '']), picking]);
+  const wanted = (r: RecordJson): number => (capacity?.quantity === undefined ? 1 : Number(r.values[capacity.quantity] ?? 0));
   const totalFields = (totals ?? []).map((k) => meta.field(record.object, k)).filter((f): f is FieldInfo => f !== undefined);
+  const shown = (c: FieldInfo, r: RecordJson): string =>
+    displayValue(c.props, r.values[c.props.key], { timeZone: settings.timeZone, relationTitle: titles });
   const right = (f: FieldInfo): boolean => f.props.type === 'money' || f.props.type === 'integer' || f.props.type === 'decimal';
   return (
     <div className={cn('relative min-w-0 overflow-x-auto', paper !== true && 'rounded-xl border border-rule')}>
@@ -355,6 +365,8 @@ function LinesTable({
                 calculated={calculated}
                 record={r}
                 values={{}}
+                note={freeNote}
+                onPick={setPicking}
                 onDone={() => {
                   setEditing(undefined);
                 }}
@@ -367,9 +379,14 @@ function LinesTable({
                     data-label={i > 0 ? c.props.label : undefined}
                     className={cn('py-2', paper === true ? 'px-1' : 'px-3', right(c) && 'ew-figures text-right')}
                   >
-                    {displayValue(c.props, r.values[c.props.key], { timeZone: settings.timeZone, relationTitle: titles }) || (
-                      <span className="text-ink-faint">—</span>
+                    {opens && i === 0 ? (
+                      <Link to={`/w/${ws}/o/${object}/${r.id}`} className="font-medium text-ink hover:underline">
+                        {shown(c, r) || recordTitle(meta, r)}
+                      </Link>
+                    ) : (
+                      shown(c, r) || <span className="text-ink-faint">—</span>
                     )}
+                    {freeNote(c.props.key, r.values[c.props.key], wanted(r))}
                   </td>
                 ))}
                 <td className="px-2 py-1 text-right">
@@ -396,6 +413,8 @@ function LinesTable({
               columns={columns}
               calculated={calculated}
               values={{ [via]: record.id }}
+              note={freeNote}
+              onPick={setPicking}
               onDone={() => {
                 setEditing(undefined);
               }}
@@ -455,6 +474,8 @@ function LineEditor({
   calculated,
   record,
   values,
+  note,
+  onPick,
   onDone,
 }: {
   object: string;
@@ -462,11 +483,18 @@ function LineEditor({
   calculated: ReadonlySet<string>;
   record?: RecordJson;
   values: Record<string, unknown>;
+  /** What to say under a picked record, such as how many are free. */
+  note: (field: string, picked: unknown) => ReactElement | undefined;
+  onPick: (id: string) => void;
   onDone: () => void;
 }): ReactElement {
+  const { settings } = useWorkspace();
+  const today = todayIn(settings.timeZone);
   const typed = columns.filter((c) => !calculated.has(c.props.key) && c.props.readOnly !== true);
   const [drafts, setDrafts] = useState<Record<string, Draft>>(() =>
-    Object.fromEntries(typed.map((c) => [c.props.key, toDraft(c.props, record ? record.values[c.props.key] : c.props.defaultValue)])),
+    Object.fromEntries(
+      typed.map((c) => [c.props.key, toDraft(c.props, record ? record.values[c.props.key] : startingValue(c.props, today))]),
+    ),
   );
   const [error, setError] = useState<string>();
   const create = useWrite<{ object: string; values: Record<string, unknown> }, RecordJson>('records.create');
@@ -519,9 +547,11 @@ function LineEditor({
                 onChange={(d) => {
                   setDrafts((x) => ({ ...x, [c.props.key]: d }));
                   setError(undefined);
+                  if (c.props.type === 'relation' && typeof d === 'string') onPick(d);
                 }}
               />
             )}
+            {note(c.props.key, drafts[c.props.key])}
           </td>
         ))}
         <td className="px-1 py-1.5 align-top">
