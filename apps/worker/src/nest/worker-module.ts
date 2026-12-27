@@ -10,6 +10,7 @@ import { ExchangeRatesJob } from '../jobs/exchange-rates.job';
 import { FilesJob } from '../jobs/files.job';
 import { OutboxBacklogJob } from '../jobs/outbox-backlog.job';
 import { RelayJob } from '../jobs/relay.job';
+import { RecalculationsJob } from '../jobs/recalculations.job';
 import { SampleDataJob } from '../jobs/sample-data.job';
 import { SchedulesJob } from '../jobs/schedules.job';
 import { TriggerHealJob } from '../jobs/trigger-heal.job';
@@ -29,6 +30,7 @@ export const WORKER_JOBS = [
   AuthzFlushJob,
   ExchangeRatesJob,
   WorkspacePurgeJob,
+  RecalculationsJob,
   SampleDataJob,
   FilesJob,
   OutboxBacklogJob,

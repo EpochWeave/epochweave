@@ -30,6 +30,7 @@ function fakePlatform() {
     lifecycle: { purgeDue: note('purge', []) },
     sampleData: { runNext: note('sampleData', false) },
     files: { tick: note('files', { handled: 0 }) },
+    recalculations: { runNext: note('recalculations', false) },
     db: { owner: pool, app: pool, ownerDb: { selectFrom: () => backlogQuery } },
     close: note('close', undefined),
   };
@@ -49,7 +50,19 @@ describe('WorkerModule', () => {
     const { platform, calls } = fakePlatform();
     const app = await createWorker({ platform, config, log: pino({ level: 'silent' }) });
     await new Promise((r) => setTimeout(r, 50));
-    for (const job of ['relay', 'workflows', 'schedules', 'heal', 'authz', 'fx', 'purge', 'sampleData', 'files', 'backlog'])
+    for (const job of [
+      'relay',
+      'workflows',
+      'schedules',
+      'heal',
+      'authz',
+      'fx',
+      'purge',
+      'sampleData',
+      'files',
+      'recalculations',
+      'backlog',
+    ])
       expect(calls).toContain(job);
     expect(calls).not.toContain('close');
 
