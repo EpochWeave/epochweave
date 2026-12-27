@@ -41,7 +41,8 @@ their name says.
 ## Opening a file
 
 `files.links` `{ object, records }` answers with links for every file of those records (at most 100
-records), for records the person may read. A link is signed, works for 5 minutes, and names one key.
+records), for records the person may read. A link is signed, names one key, and works for
+5 to 10 minutes: within five minutes the same link is given again, so a browser does not load a picture twice.
 
 - Links lead to the storage's own address, never the app's, so a file cannot run as a page of the app.
 - Documents are sent as downloads. Only images made by the worker are shown in the page.

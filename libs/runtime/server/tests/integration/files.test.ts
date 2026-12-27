@@ -172,7 +172,7 @@ describe('adding and opening', () => {
     const file = await add(who, 'papers', 'a.pdf', PDF);
     const saved = await ticket(who, { papers: [{ id: file.id }] });
     const url = new URL((await links(who, saved.id))[file.id]?.download ?? '');
-    expect(url.searchParams.get('X-Amz-Expires')).toBe('300');
+    expect(url.searchParams.get('X-Amz-Expires')).toBe('600');
     expect(url.pathname).toBe(`/${settings.bucket}/${who.ws}/${file.id}/original`);
     url.pathname = `/${settings.bucket}/${who.ws}/${file.id}/upload`;
     expect((await fetch(url)).status).toBe(403);

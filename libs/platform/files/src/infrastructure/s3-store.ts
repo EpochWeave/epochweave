@@ -38,14 +38,18 @@ export class S3Store implements ObjectStore {
     return (await this.client.sign(url, { method: 'PUT', headers, aws: { signQuery: true, allHeaders: true } })).url;
   }
 
+  /** Signed from the start of the current window, so asking again soon gives the same link and browsers keep what they loaded. */
   async downloadLink(key: string, as: { type: string; name: string; show: boolean }, seconds: number): Promise<string> {
+    const start = new Date(Math.floor(Date.now() / (seconds * 1000)) * seconds * 1000);
+    const datetime = `${start.toISOString().slice(0, 19).replace(/[-:]/g, '')}Z`;
     const name = encodeURIComponent(as.name).replace(/['()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
     const url = this.url(key, {
-      'X-Amz-Expires': String(seconds),
+      'X-Amz-Expires': String(2 * seconds),
+      'response-cache-control': `private, max-age=${String(seconds)}, immutable`,
       'response-content-type': as.type,
       'response-content-disposition': `${as.show ? 'inline' : 'attachment'}; filename*=UTF-8''${name}`,
     });
-    return (await this.client.sign(url, { method: 'GET', aws: { signQuery: true } })).url;
+    return (await this.client.sign(url, { method: 'GET', aws: { signQuery: true, datetime } })).url;
   }
 
   async size(key: string): Promise<number | undefined> {

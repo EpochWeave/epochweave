@@ -74,7 +74,7 @@ export function fileCommands(deps: {
       name: 'files.links',
       title: 'Open files',
       description:
-        'Links to the files of the given records, by file id, for records you may read. Each works for five minutes. Pictures also have one to show and one to a small preview.',
+        'Links to the files of the given records, by file id, for records you may read. Each works for at least five minutes. Pictures also have one to show and one to a small preview.',
       requires: 'member',
       readOnly: true,
       ai: true,
