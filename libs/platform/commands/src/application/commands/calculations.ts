@@ -1,9 +1,11 @@
 import { z } from 'zod';
 import {
+  calculationId,
   calculationModel,
   FIELD_ENGINE_TYPE,
   MAX_FORMULA,
   MAX_SUMS,
+  namesIn,
   resultFieldType,
   type Calculation,
   type FieldProps,
@@ -60,11 +62,8 @@ export interface CalculationsPort {
     model: ModelProps,
     field: FieldProps,
   ): Promise<{ readonly result: unknown; readonly used: Readonly<Record<string, unknown>> } | { readonly problem: string }>;
-  status(tenantId: string): Promise<readonly { readonly object: string }[]>;
+  status(tenantId: string): Promise<readonly { readonly object: string; readonly error: string | null }[]>;
 }
-
-/** The id of the model behind a field calculated in the Builder. */
-const modelId = (object: string, field: string): string => `model:custom.${object.replace('.', '_')}_${field}`;
 
 /** Calculated fields made in the Builder (ADR 0048). */
 export function calculationCommands(deps: {
@@ -112,10 +111,16 @@ export function calculationCommands(deps: {
         if (type !== undefined && existing && FIELD_ENGINE_TYPE[existing.type] !== FIELD_ENGINE_TYPE[type])
           problems.push({ message: `“${existing.label}” cannot hold this kind of result. Make a new field for it` });
         if (type === undefined || problems.length > 0) return { problems };
-        const field: FieldProps = existing ?? { object: i.object, key: c.field, label: i.label, type };
+        const field: FieldProps = existing ?? {
+          object: i.object,
+          key: c.field,
+          label: i.label,
+          type,
+          ...(type === 'money' ? currencyOf(c, i.object, fieldsOf) : {}),
+        };
         const round = c.round && (type === 'money' || type === 'decimal');
         const model = calculationModel({ ...c, round }, i.object, i.label, fieldsOf);
-        const id = modelId(i.object, c.field);
+        const id = calculationId(i.object, c.field);
         const circles = await deps.calculations.circles(ctx.tenantId, id, model, field);
         if (circles.length > 0) return { problems: circles.map((message) => ({ message })) };
         return {
@@ -136,7 +141,12 @@ export function calculationCommands(deps: {
       ai: true,
       surfaces: { ui: 'Builder > an object', ai: true },
       input: z.object({}),
-      handler: async (ctx) => ({ objects: await deps.calculations.status(ctx.tenantId) }),
+      handler: async (ctx) => ({
+        objects: (await deps.calculations.status(ctx.tenantId)).map((o) => ({
+          ...o,
+          error: o.error === null ? null : plainProblem(o.error, []).message,
+        })),
+      }),
     }),
   ];
 
@@ -148,6 +158,15 @@ export function calculationCommands(deps: {
     const made = await deps.calculations.example(ctx, m, record, model, field);
     return 'problem' in made ? { problem: plainProblem(made.problem, names).message } : made;
   }
+}
+
+/** The one currency of all amounts it uses, so that a total over nothing reads as 0 of it. */
+function currencyOf(c: Calculation, object: string, fieldsOf: (object: string) => readonly FieldProps[]): { currency?: string } {
+  const own = fieldsOf(object).filter((f) => namesIn(c.formula).includes(f.key));
+  const summed = Object.values(c.sums).flatMap((s) => fieldsOf(s.object).filter((f) => f.key === s.field));
+  const amounts = [...own, ...summed].filter((f) => f.type === 'money');
+  const [currency, ...others] = new Set(amounts.map((f) => f.currency));
+  return currency !== undefined && others.length === 0 ? { currency } : {};
 }
 
 /** Sums that name records, links or fields that are not there. */

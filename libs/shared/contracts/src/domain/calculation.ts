@@ -26,6 +26,9 @@ export interface Calculation {
   readonly round: boolean;
 }
 
+/** The model behind a field calculated in the Builder. */
+export const calculationId = (object: string, field: string): string => `model:custom.${object.replace('.', '_')}_${field}`;
+
 export const MAX_FORMULA = 2000;
 export const MAX_SUMS = 10;
 
@@ -41,6 +44,15 @@ const KEYWORDS: ReadonlySet<string> = new Set(['AND', 'OR', 'NOT', 'TRUE', 'FALS
 /** Half up to two decimals. The engine rounds to a multiple, so 0.01 and not 2. */
 const ROUNDED = /^ROUND\(([\s\S]*), 0\.01\)$/;
 const rounded = (formula: string): string => `ROUND(${formula}, 0.01)`;
+
+/** What the editor writes to leave a result empty when a field it uses is. */
+const NOTHING = 'NULL';
+const BLANKS = /^ISBLANK\(\w+\)( OR ISBLANK\(\w+\))*$/;
+const leavesEmpty = (exceptions: unknown): boolean => {
+  if (exceptions === undefined) return true;
+  const [one, ...more] = Array.isArray(exceptions) ? (exceptions as readonly { when?: unknown; then?: unknown }[]) : [];
+  return more.length === 0 && one?.then === NOTHING && typeof one.when === 'string' && BLANKS.test(one.when);
+};
 
 const engineType = (f: Pick<FieldProps, 'type'>): EngineType | undefined => FIELD_ENGINE_TYPE[f.type] as EngineType | undefined;
 
@@ -80,7 +92,7 @@ export function calculationModel(c: Calculation, object: string, label: string, 
         kind: 'value' as const,
         name: c.field,
         formula: c.round ? rounded(c.formula) : c.formula,
-        ...(guarded.length > 0 ? { exceptions: [{ when: guarded.map((f) => `ISBLANK(${f.name})`).join(' OR '), then: 'NULL' }] } : {}),
+        ...(guarded.length > 0 ? { exceptions: [{ when: guarded.map((f) => `ISBLANK(${f.name})`).join(' OR '), then: NOTHING }] } : {}),
       },
     ],
   };
@@ -107,21 +119,21 @@ export function readCalculation(model: unknown): Calculation | undefined {
   if (purpose !== 'calculation' || on !== 'save' || days || settings || rates) return undefined;
   if (values.length !== 1 || value?.kind !== 'value' || typeof formula !== 'string' || outputs?.length !== 1 || outputs[0] !== value.name)
     return undefined;
+  if (!leavesEmpty(value['exceptions'])) return undefined;
   const sums: Record<string, LinkedSum> = {};
   for (const [name, a] of Object.entries(aggregates)) {
     const sum = readSum(a);
-    if (!sum) return undefined;
+    if (!sum || !emptyIsZero.includes(name)) return undefined;
     sums[name] = sum;
   }
   const inner = ROUNDED.exec(formula)?.[1];
-  const calculation: Calculation = {
+  return {
     field: value.name,
     formula: inner ?? formula,
     sums,
     empty: emptyIsZero.some((name) => !(name in sums)) ? 'zero' : 'blank',
     round: inner !== undefined,
   };
-  return calculation;
 }
 
 function readSum(a: ModelAggregate): LinkedSum | undefined {

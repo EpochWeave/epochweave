@@ -80,6 +80,7 @@ describe('a calculation as a model', () => {
     for (const other of [
       { ...m, elements: [...m.elements, more] },
       { ...m, purpose: 'validation' },
+      { ...m, elements: m.elements.map((e) => (e.kind === 'value' ? { ...e, exceptions: [{ when: 'qty > 5', then: 'price' }] } : e)) },
       { ...m, days: { a: 'b' } },
       { ...m, outputs: undefined },
     ])
