@@ -1,7 +1,6 @@
-import { Button } from '@ew/ui/components';
+import { Button, Mark } from '@ew/ui/components';
 import type { ReactElement } from 'react';
 import { Link, isRouteErrorResponse, useParams, useRouteError } from 'react-router';
-import { Mark } from '../app/mark';
 import { useWorkspace } from '../app/workspace';
 import { changesSetup } from '../domain/setup';
 

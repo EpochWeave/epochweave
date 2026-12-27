@@ -1,9 +1,8 @@
-import { Button, FormField, Input, OptionSelect, cn } from '@ew/ui/components';
+import { Button, FormField, Input, OptionSelect, cn, Mark } from '@ew/ui/components';
 import type { WorkspaceSettingsChange } from '@ew/shared/contracts';
 import { ArrowLeft, Bot, Check, Lock, Package, Plus, X } from 'lucide-react';
 import { useState, type ReactElement, type ReactNode } from 'react';
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router';
-import { Mark } from '../../app/mark';
 import { ErrorNote, Loading } from '../../app/ui';
 import { useRead, useWorkspace, useWrite } from '../../app/workspace';
 import { COUNTRIES, COUNTRY_DEFAULTS, countryName, currencyCodes, currencyName, timeZones } from '../../domain/countries';
@@ -98,7 +97,7 @@ export function SetupBar({ subtitle, children }: { subtitle?: string; children?:
   return (
     <header className="flex flex-wrap items-center gap-3.5 px-5 py-3 md:px-7">
       <span className="grid size-10 place-items-center rounded-[11px] bg-night">
-        {logo ? <img src={logo} alt="" className="size-7 rounded-[6px] object-contain" /> : <Mark className="size-7" />}
+        {logo ? <img src={logo} alt="" className="size-7 rounded-[6px] object-contain" /> : <Mark className="w-7 text-night-ink" />}
       </span>
       <span className="flex flex-col">
         <span className="font-semibold text-ink">Setting up {settings.name}</span>

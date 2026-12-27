@@ -11,6 +11,7 @@ import {
   SheetContent,
   SheetTitle,
   cn,
+  Mark,
 } from '@ew/ui/components';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -30,7 +31,7 @@ import {
 } from 'lucide-react';
 import { useState, type ReactElement } from 'react';
 import { Link, Navigate, Outlet, useLocation, useNavigate } from 'react-router';
-import { Mark, initials } from '../kit';
+import { initials } from '../kit';
 import { useApi, useCan, useMe } from '../session';
 
 interface Item {
@@ -94,7 +95,7 @@ export function Shell(): ReactElement {
       <div className="flex min-h-0 flex-1">
         <aside className="hidden w-16 shrink-0 flex-col items-center gap-1.5 overflow-y-auto bg-night py-3.5 md:flex">
           <Link to="/" aria-label="Console home" className="grid size-10 place-items-center">
-            <Mark className="size-[30px]" />
+            <Mark className="size-[30px] text-night-ink" />
           </Link>
           <Hint content="Staff console" side="right">
             <span
