@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { RecordJson } from '@ew/platform/data';
 import { SecretBox } from '@ew/platform/secrets';
-import { createTestDatabase, type TestDatabase } from '@ew/platform/tenancy';
+import { createTestDatabase, tenantSchema, type TestDatabase } from '@ew/platform/tenancy';
 import type { Calculation } from '@ew/shared/contracts';
 import { DomainError } from '@ew/shared/utils';
 import { createPlatform, type Platform, type RecalculationStatus } from '../../src';
@@ -229,6 +229,57 @@ describe('line total, document total and outstanding balance', () => {
     expect((await get(who, 'customer', customer.id)).values['balance']).toEqual(KES('600'));
   });
 
+  it('hold when payments are moved between customers in both directions at once', async () => {
+    const who = await shop();
+    const [a, b] = [await create(who, 'customer', { name: 'A' }), await create(who, 'customer', { name: 'B' })];
+    const [from, to] = [[] as string[], [] as string[]];
+    for (let i = 0; i < 5; i += 1) {
+      from.push((await create(who, 'payment', { name: 'a', customer: a.id, amount: KES('100') })).id);
+      to.push((await create(who, 'payment', { name: 'b', customer: b.id, amount: KES('10') })).id);
+    }
+    await Promise.all([
+      ...from.map((id) => update(who, 'payment', id, { customer: b.id })),
+      ...to.map((id) => update(who, 'payment', id, { customer: a.id })),
+    ]);
+    const balance = async (id: string) => (await get(who, 'customer', id)).values['balance'];
+    expect([await balance(a.id), await balance(b.id)]).toEqual([KES('-50'), KES('-500')]);
+  });
+
+  it('are saved by a second try when the database undoes the first to end a deadlock', async () => {
+    const who = await shop();
+    const customer = await create(who, 'customer', { name: 'A' });
+    const payment = await create(who, 'payment', { name: 'a', customer: customer.id, amount: KES('100') });
+    const schema = tenantSchema(who.ws);
+    const other = await t.db.owner.connect();
+    try {
+      await other.query('BEGIN');
+      await other.query(`SELECT 1 FROM ${schema}.custom__customer WHERE id = $1 FOR UPDATE`, [customer.id]);
+      const saving = update(who, 'payment', payment.id, { amount: KES('70') });
+      // The save holds the payment and waits for the customer; now the other one wants the payment.
+      await expect
+        .poll(
+          async () =>
+            (await other.query("SELECT 1 FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND datname = current_database()")).rowCount,
+        )
+        .toBe(1);
+      await other.query(`SELECT 1 FROM ${schema}.custom__payment WHERE id = $1 FOR UPDATE`, [payment.id]);
+      await other.query('ROLLBACK');
+      expect((await saving).values['amount']).toEqual(KES('70'));
+    } finally {
+      other.release();
+    }
+    expect((await get(who, 'customer', customer.id)).values['balance']).toEqual(KES('-70'));
+  });
+
+  it('follow an import, for every record its rows link to', async () => {
+    const who = await shop();
+    const customers = await Promise.all(['A', 'B', 'C'].map((name) => create(who, 'customer', { name })));
+    const rows = customers.flatMap((c, i) => [1, 2].map((n) => ({ name: 'x', customer: c.id, amount: `${String(n * 10 ** i)} KES` })));
+    expect(await run(who, 'records.import', { object: 'custom.payment', rows })).toMatchObject({ ok: true, created: 6 });
+    const balances = await Promise.all(customers.map(async (c) => (await get(who, 'customer', c.id)).values['balance']));
+    expect(balances).toEqual([KES('-3'), KES('-30'), KES('-300')]);
+  });
+
   it('refuses a save that cannot be worked out, and says why', async () => {
     const who = await shop();
     const invoice = await create(who, 'invoice', { name: 'I-1' });
@@ -236,6 +287,9 @@ describe('line total, document total and outstanding balance', () => {
     const e = await failure(create(who, 'line', { name: 'b', invoice: invoice.id, qty: 1, price: { amount: '5', currency: 'USD' } }));
     expect(e.message).toMatch(/KES|USD|currenc/);
     expect((await get(who, 'invoice', invoice.id)).values['total']).toEqual(KES('5'));
+    // Refused means nothing of it stayed.
+    const lines = await run<{ records: RecordJson[] }>(who, 'records.list', { object: 'custom.line' });
+    expect(lines.records.map((r) => r.values['name'])).toEqual(['a']);
   });
 });
 

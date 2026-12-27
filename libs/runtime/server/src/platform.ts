@@ -133,8 +133,15 @@ const definitionOf = (model: ModelProps): ModelDefinition => ({
   elements: model.elements as unknown as ModelElement[],
 });
 
-/** Tries to save a total that others are changing too. */
-const REFRESH_ATTEMPTS = 10;
+/** Tries to save a change that others are in the way of. */
+const SAVE_ATTEMPTS = 3;
+const isDeadlock = (e: unknown): boolean => typeof e === 'object' && e !== null && 'code' in e && e.code === '40P01';
+
+/** How many levels of records sum an object: a line below an invoice below a customer has two. */
+function levelsAbove(object: string, rules: RecordRules, models: ReadonlyMap<string, ObjectModel>, below: readonly string[] = []): number {
+  const above = rules.summedBy(object, models.get(object)?.fields ?? []).filter((s) => s.target !== object && !below.includes(s.target));
+  return above.reduce((most, s) => Math.max(most, 1 + levelsAbove(s.target, rules, models, [...below, object])), 0);
+}
 
 export interface WorkspaceView {
   readonly version: number;
@@ -694,30 +701,45 @@ export async function createPlatform(params: PlatformParams): Promise<Platform> 
     return repo.update({ tenantId: ctx.tenantId, actor: ctx.actor }, m, r.id, r.version, changes);
   };
   /**
-   * A record changed: work out the records that sum it or that it is part of, and then what sums those
-   * (ADR 0048). Runs after the record is saved, so the sums see it. The change pipeline refuses circles,
-   * so it ends.
+   * Records changed: work out the records that sum them or that they are part of, and then what sums those
+   * (ADR 0048). Each is worked out once per round, on what is saved by then. Lines come before documents
+   * and documents before customers, always, so two saves wait for each other instead of getting stuck. The
+   * change pipeline refuses circles, so it ends.
    */
-  const afterChange: NonNullable<RecordRulesPort['afterChange']> = async (ctx, m, values, before) => {
-    const view = await workspace(ctx.tenantId);
-    for (const { via, target } of view.rules.summedBy(m.object.key, m.fields)) {
-      const tm = view.models.get(target);
-      if (!tm) continue;
-      const ids = new Set([values?.[via], before?.[via]].filter((x): x is string => typeof x === 'string'));
-      for (const id of ids) await refresh(ctx, tm, id);
+  const afterChange: NonNullable<RecordRulesPort['afterChange']> = async (ctx, changed, held) => {
+    const { rules, models } = await workspace(ctx.tenantId);
+    const waiting = new Map<string, Set<string>>();
+    const follow = (m: ObjectModel, versions: typeof held): void => {
+      for (const { via, target } of rules.summedBy(m.object.key, m.fields))
+        for (const values of versions) {
+          const id = values?.[via];
+          if (typeof id === 'string') waiting.set(target, (waiting.get(target) ?? new Set()).add(id));
+        }
+    };
+    follow(changed, held);
+    while (waiting.size > 0) {
+      const [object = ''] = [...waiting.keys()].sort(
+        (a, b) => levelsAbove(b, rules, models) - levelsAbove(a, rules, models) || (a < b ? -1 : 1),
+      );
+      const ids = [...(waiting.get(object) ?? [])].sort();
+      waiting.delete(object);
+      const m = models.get(object);
+      if (!m) continue;
+      for (const id of ids) {
+        const r = await repo.hold({ tenantId: ctx.tenantId, actor: ctx.actor }, m, id);
+        const saved = r && (await workOut(ctx, m, r));
+        if (saved) follow(m, [saved.values, r.values]);
+      }
     }
   };
-  const refresh = async (ctx: CommandContext, m: ObjectModel, id: string): Promise<void> => {
+  const together: NonNullable<RecordRulesPort['together']> = async (ctx, save) => {
     for (let attempt = 1; ; attempt += 1) {
-      const r = await repo.get({ tenantId: ctx.tenantId, actor: ctx.actor }, m, id);
-      if (!r) return;
+      const part = db.joins(ctx.tenantId);
       try {
-        const saved = await workOut(ctx, m, r);
-        if (saved) await afterChange(ctx, m, saved.values, r.values);
-        return;
+        return await db.joined(ctx.tenantId, { holdEvents: false }, save);
       } catch (e) {
-        // Someone saved it meanwhile: once more on the fresh record.
-        if (!(e instanceof DomainError && e.code === 'VERSION_CONFLICT') || attempt === REFRESH_ATTEMPTS) throw e;
+        // Two saves held what the other needed, and the database undid this one: run it again.
+        if (part || attempt === SAVE_ATTEMPTS || !isDeadlock(e)) throw e;
       }
     }
   };
@@ -783,6 +805,7 @@ export async function createPlatform(params: PlatformParams): Promise<Platform> 
     afterMove: async (ctx, m, r, field) =>
       (await rulesOf(ctx.tenantId)).calculatesWith(m.object.key, field) ? ((await workOut(ctx, m, r)) ?? r) : r,
     afterChange,
+    together,
     // ADR 0021: locked records and their lines, numbers from sequences.
     guards: async (ctx, m, kind, values, before) => {
       const view = await workspace(ctx.tenantId);
