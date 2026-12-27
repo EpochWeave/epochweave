@@ -99,6 +99,8 @@ export function publicKeyOf(privateKeyPem: string): string {
 export function packModule(mod: ModulePackage, readFile: (path: string) => Uint8Array): SignedPackage {
   if (mod.server !== undefined) throw new Error('This module has server code; packages carry data and WebAssembly only');
   const { manifest, layer } = validateModule({ manifest: mod.manifest, layer: mod.layer, hasServer: false });
+  if (JSON.stringify(layer).includes('"$file":'))
+    throw new Error('A package cannot carry sample files: take the "$file" values out of its samples first');
   const files: Record<string, string> = {};
   const wasm = manifest.extensions?.file;
   if (wasm !== undefined) {

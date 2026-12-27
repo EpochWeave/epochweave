@@ -101,6 +101,9 @@ describe('module packages', () => {
     expect(Buffer.from(pkg.package.files['src/plugin.wasm'] ?? '', 'base64').equals(wasm)).toBe(true);
     expect(() => packModule(withPlugin, () => new Uint8Array([0, 1, 2]))).toThrow(/does not match the sha256/);
     expect(() => packModule({ ...notes, server: () => ({}) }, noFiles)).toThrow(/server code/);
+    const elements = [{ id: 'a', object: 'notes.note', values: { scan: { $file: 'samples/a.pdf' } } }];
+    const sample = { op: 'define' as const, id: 'sample:notes.demo', type: 'sample' as const, props: { name: 'Demo', elements } };
+    expect(() => packModule({ ...notes, layer: [...notes.layer, sample] }, noFiles)).toThrow(/cannot carry sample files/);
   });
 
   it('refuses files that are not packages', () => {
