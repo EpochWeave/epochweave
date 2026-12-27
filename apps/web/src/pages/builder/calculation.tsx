@@ -481,7 +481,16 @@ export function RecalculationNote({ object }: { object: string }): ReactElement 
               ? `Working out the existing ${many}…`
               : `Working out the existing ${many}: ${at.done.toLocaleString('en')} of ${at.total.toLocaleString('en')}`}
           </p>
-          <progress aria-label="Progress" className="h-1.5 w-64" max={at.total ?? 1} value={at.total === null ? 0 : at.done} />
+          <div
+            role="progressbar"
+            aria-label="Progress"
+            aria-valuemin={0}
+            aria-valuemax={at.total ?? undefined}
+            aria-valuenow={at.done}
+            className="h-1.5 w-64 overflow-hidden rounded-full bg-hairline"
+          >
+            <div className="h-full bg-ink" style={{ width: `${String(at.total ? Math.min(100, (at.done / at.total) * 100) : 0)}%` }} />
+          </div>
         </>
       ) : null}
       {at.error !== null ? (

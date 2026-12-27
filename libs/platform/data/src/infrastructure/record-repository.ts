@@ -1061,6 +1061,18 @@ export class RecordRepository {
     });
   }
 
+  /**
+   * The next records in the order of their ids: for work that goes through all of them, where a page must
+   * not cost more as the object grows.
+   */
+  async walk(ctx: RecordContext, m: ObjectModel, limit: number, after?: string): Promise<RecordJson[]> {
+    const more = after !== undefined ? ' AND id > $2::uuid' : '';
+    const sql = `SELECT * FROM ${this.table(ctx, m)} WHERE deleted_at IS NULL${more} ORDER BY id LIMIT $1`;
+    return this.db.withTenant(ctx.tenantId, async (c) =>
+      (await c.query<Record<string, unknown>>(sql, after !== undefined ? [limit, after] : [limit])).rows.map((r) => this.toJson(m, r)),
+    );
+  }
+
   /** The audit trail of one record, oldest first. */
   async history(
     ctx: RecordContext,

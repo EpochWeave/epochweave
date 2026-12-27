@@ -6,7 +6,10 @@ import { WorkerHealth } from '../health';
 import { PeriodicJob } from '../nest/periodic-job';
 import { CONFIG, LOG, PLATFORM } from '../nest/tokens';
 
-/** Calculations: existing records worked out again after one was added or changed (ADR 0048), a batch each time. */
+// So long at a stretch, so that stopping the worker does not wait for all records.
+const STRETCH_MS = 5_000;
+
+/** Calculations: existing records worked out again after one was added or changed (ADR 0048), in batches. */
 @Injectable()
 export class RecalculationsJob extends PeriodicJob {
   constructor(
@@ -19,6 +22,7 @@ export class RecalculationsJob extends PeriodicJob {
   }
 
   protected async run(): Promise<void> {
-    if (await this.platform.recalculations.runNext()) this.log.debug('a batch of records was worked out again');
+    const until = Date.now() + STRETCH_MS;
+    while (Date.now() < until && (await this.platform.recalculations.runNext()));
   }
 }

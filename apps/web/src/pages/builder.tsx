@@ -354,7 +354,7 @@ function ObjectBuilder({ objectKey }: { objectKey: string }): ReactElement {
         <Section
           title="Fields"
           actions={
-            <>
+            <div className="flex gap-2">
               <Button
                 size="sm"
                 variant="outline"
@@ -372,7 +372,7 @@ function ObjectBuilder({ objectKey }: { objectKey: string }): ReactElement {
               >
                 New field
               </Button>
-            </>
+            </div>
           }
         >
           <RecalculationNote object={objectKey} />

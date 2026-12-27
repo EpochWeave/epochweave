@@ -21,7 +21,7 @@ export interface RecalculationStatus {
 interface Deps {
   readonly db: TenantDatabase;
   readonly clock: Clock;
-  readonly records: Pick<RecordRepository, 'list' | 'count'>;
+  readonly records: Pick<RecordRepository, 'walk' | 'count'>;
   readonly models: (tenantId: string) => Promise<ReadonlyMap<string, ObjectModel>>;
   readonly access: (tenantId: string, actor: Actor) => CommandContext['access'];
   /** Work one record out again, and say whether that changed it. */
@@ -124,11 +124,12 @@ export class Recalculations {
     const rc: RecordContext = { tenantId, actor };
     const ctx: CommandContext = { ...rc, access: this.deps.access(tenantId, actor) };
     const total = request.total ?? (await this.deps.records.count(rc, m)).total;
-    const page = await this.deps.records.list(rc, m, { limit: BATCH, ...(request.after !== null ? { after: request.after } : {}) });
+    const page = await this.deps.records.walk(rc, m, BATCH, request.after ?? undefined);
+    const last = page.length === BATCH ? page.at(-1) : undefined;
     let failed = 0;
     let changed = false;
     let error: string | undefined;
-    for (const r of page.records) {
+    for (const r of page) {
       try {
         changed = (await this.one(ctx, m, r)) || changed;
       } catch (e) {
@@ -140,9 +141,9 @@ export class Recalculations {
       }
     }
     return {
-      ...(page.next !== undefined ? { next: page.next } : {}),
+      ...(last ? { next: last.id } : {}),
       total,
-      done: page.records.length,
+      done: page.length,
       failed,
       changed,
       ...(error !== undefined ? { error } : {}),
