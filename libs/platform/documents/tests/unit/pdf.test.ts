@@ -1,7 +1,7 @@
 import { Transformer } from '@napi-rs/image';
 import { describe, expect, it } from 'vitest';
 import { drawPdf, type PrintedDocument } from '../../src';
-import { readPdf } from '../../../../../tools/read-pdf.ts';
+import { readPdf } from '../../src/testing';
 
 const QUOTE: PrintedDocument = {
   heading: 'Quote',

@@ -8,7 +8,7 @@ import type { RecordJson } from '@ew/platform/data';
 import { SecretBox } from '@ew/platform/secrets';
 import { createTestDatabase, tenantSchema, type TestDatabase } from '@ew/platform/tenancy';
 import { DomainError } from '@ew/shared/utils';
-import { readPdf } from '../../../../../tools/read-pdf.ts';
+import { readPdf } from '@ew/platform/documents/testing';
 import { createPlatform, type Platform } from '../../src';
 
 const PASS = 'a long and memorable passphrase';
