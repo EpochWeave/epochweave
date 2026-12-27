@@ -21,7 +21,9 @@ export default defineConfig({
     ...(chrome !== undefined ? { launchOptions: { executablePath: chrome } } : {}),
   },
   webServer: {
-    command: `tsx --tsconfig ../../tsconfig.base.json e2e/stack.ts ${String(PORT)}`,
+    // Without a shell or tsx's own process in between, so that it hears when to stop and can tidy up.
+    command: `exec node --import tsx e2e/stack.ts ${String(PORT)}`,
+    env: { TSX_TSCONFIG_PATH: '../../tsconfig.base.json' },
     url: `http://localhost:${String(PORT)}/`,
     timeout: 120_000,
     gracefulShutdown: { signal: 'SIGTERM', timeout: 20_000 },
