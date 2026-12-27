@@ -331,4 +331,51 @@ GRANT SELECT, INSERT, UPDATE ON ew.sample_requests TO ew_app;
 GRANT DELETE ON ew.sequences TO ew_app;
 `,
   },
+  {
+    id: '0010_files',
+    sql: `
+-- Files of records (ADR 0046). The bytes are in object storage under <tenant_id>/<id>/.
+CREATE TABLE ew.files (
+  tenant_id uuid NOT NULL REFERENCES ew.tenants(id),
+  id uuid NOT NULL,
+  object text NOT NULL,
+  field text NOT NULL,
+  -- Null: uploaded, not saved in a record yet.
+  record_id uuid,
+  name text NOT NULL,
+  -- Null until the content was checked.
+  type text,
+  size bigint NOT NULL,
+  -- waiting: for its bytes. processing: an image the worker has not written again. failed: unreadable.
+  status text NOT NULL DEFAULT 'waiting' CHECK (status IN ('waiting', 'processing', 'ready', 'failed')),
+  -- Set until the worker has copied the bytes from this workspace (a sandbox's source).
+  copy_from uuid,
+  attempts integer NOT NULL DEFAULT 0,
+  created_by jsonb NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (tenant_id, id)
+);
+CREATE INDEX files_record ON ew.files (tenant_id, record_id) WHERE record_id IS NOT NULL;
+CREATE INDEX files_unattached ON ew.files (created_at) WHERE record_id IS NULL;
+CREATE INDEX files_work ON ew.files (created_at) WHERE status = 'processing' OR copy_from IS NOT NULL;
+ALTER TABLE ew.files ENABLE ROW LEVEL SECURITY;
+ALTER TABLE ew.files FORCE ROW LEVEL SECURITY;
+CREATE POLICY tenant_isolation ON ew.files
+  USING (tenant_id = nullif(current_setting('app.tenant_id', true), '')::uuid)
+  WITH CHECK (tenant_id = nullif(current_setting('app.tenant_id', true), '')::uuid);
+GRANT SELECT, INSERT, UPDATE, DELETE ON ew.files TO ew_app;
+-- What the worker still has to delete from object storage. It outlives the workspace it is about, so
+-- it has no tenant_id; the runtime login may only add keys of the workspace it works in.
+CREATE TABLE ew.file_removals (
+  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  prefix text NOT NULL CHECK (prefix ~ '^[0-9a-f-]{36}/'),
+  due_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX file_removals_due ON ew.file_removals (due_at);
+ALTER TABLE ew.file_removals ENABLE ROW LEVEL SECURITY;
+CREATE POLICY own_prefix ON ew.file_removals FOR INSERT TO ew_app
+  WITH CHECK (starts_with(prefix, nullif(current_setting('app.tenant_id', true), '') || '/'));
+GRANT INSERT ON ew.file_removals TO ew_app;
+`,
+  },
 ];

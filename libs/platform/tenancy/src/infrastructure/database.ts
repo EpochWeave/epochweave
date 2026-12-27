@@ -239,6 +239,9 @@ export class TenantDatabase {
         )
       ).rows.map((r) => r.table_name);
       await c.query("SELECT set_config('ew.dropping_tenant', $1, true)", [tenantId]);
+      // Its files go from object storage once this commits (ADR 0046).
+      // Not before the last upload link it gave out has expired.
+      await c.query("INSERT INTO ew.file_removals (prefix, due_at) VALUES ($1, now() + interval '20 minutes')", [`${tenantId}/`]);
       for (let pass = 0; pending.length > 0; pass++) {
         if (pass > pending.length + 2) throw new Error(`Could not delete the rows of ${pending.join(', ')}`);
         const left: string[] = [];
@@ -328,6 +331,11 @@ export class TenantDatabase {
       if (joined.failure) throw joined.failure.error;
       return out;
     });
+  }
+
+  /** Run `fn` outside the joined transaction it is called in, for writes that must last if that one is undone. */
+  apart<T>(fn: () => Promise<T>): Promise<T> {
+    return this.current.exit(fn);
   }
 
   /** Whether writes in the workspace must not leave events now (see `joined`). */
