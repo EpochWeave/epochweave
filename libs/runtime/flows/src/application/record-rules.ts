@@ -370,6 +370,22 @@ export class RecordRules {
     );
   }
 
+  /** One model's result for a record, with the values it was given. Throws an EngineError when there is none. */
+  tryOut(
+    id: string,
+    fields: readonly FieldProps[],
+    values: Values,
+    linked: LinkedRecords,
+  ): { result: unknown; used: Record<string, unknown> } {
+    const m = this.models.get(id);
+    const [output = ''] = m ? this.outputsOf(m) : [];
+    const field = fields.find((f) => f.key === output);
+    if (!m || !field) throw new DomainError('NOT_FOUND', `No calculation ${id}`);
+    const used = this.inputOf(m, fields, values, linked);
+    const { outputs } = this.engine.evaluate(m.definition, used, { asOf: this.clock.now().toISOString().slice(0, 10) });
+    return { result: fromEngine(field, outputs[output] ?? null), used };
+  }
+
   /** Whether a calculation of the object reads this field. */
   calculatesWith(object: string, field: string): boolean {
     return this.calculationsFor(object).some((m) => m.inputs.includes(field));

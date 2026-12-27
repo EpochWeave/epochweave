@@ -6,6 +6,7 @@ import {
   type Actor,
   type DocumentProps,
   type FieldProps,
+  type ModelProps,
   type Layer,
   type LayerEntry,
   type ModuleManifest,
@@ -15,7 +16,7 @@ import {
   type ScenarioResult,
 } from '@ew/shared/contracts';
 import type { ResolvedComponent } from '@ew/platform/layering';
-import { ChangePipeline, documentSetup, PgMetadataStore } from '@ew/platform/change-pipeline';
+import { ChangePipeline, circleIssues, documentSetup, PgMetadataStore } from '@ew/platform/change-pipeline';
 import { AccessControl, OpenFgaStore, type RelationshipStore } from '@ew/platform/authz';
 import {
   agentCommands,
@@ -44,6 +45,7 @@ import {
   sampleDataCommands,
   fileCommands,
   documentCommands,
+  calculationCommands,
   type ReportDeps,
   type AnyCommand,
   type CommandContext,
@@ -113,8 +115,23 @@ import { SampleData } from './operations/sample-data';
 import { ALL_MIGRATIONS } from './composition/migrations';
 import { moduleSources } from './composition/module-sources';
 import { suspensionCheck } from './composition/suspension';
-import { createNodeEngine, type Engine, type ModelDefinition, type ValueJson } from '@ew/kernel';
+import { createNodeEngine, EngineError, type Engine, type ModelDefinition, type ModelElement, type ValueJson } from '@ew/kernel';
 import { currencyExponent, DomainError, isoDateInZone, multiplyRound, systemClock, uuidv7, type Clock } from '@ew/shared/utils';
+
+/** A component of the workspace's own that is not saved yet. */
+const drafted = (id: string, type: 'model' | 'field', props: ModelProps | FieldProps): ResolvedComponent => ({
+  id,
+  type,
+  props: { ...props },
+  ownership: {},
+  definedBy: 'tenant',
+  propSources: {},
+});
+
+const definitionOf = (model: ModelProps): ModelDefinition => ({
+  ...(model.outputs ? { outputs: model.outputs } : {}),
+  elements: model.elements as unknown as ModelElement[],
+});
 
 /** Tries to save a total that others are changing too. */
 const REFRESH_ATTEMPTS = 10;
@@ -471,24 +488,27 @@ export async function createPlatform(params: PlatformParams): Promise<Platform> 
     id?: string,
     // Inside a write's transaction, aggregates are read on its connection (ADR 0021).
     tx?: TxReader,
+    /** Rules that are not saved yet, to try them. */
+    draft?: RecordRules,
   ): Promise<LinkedRecords> => {
     const view = await workspace(ctx.tenantId);
+    const rules = draft ?? view.rules;
     const out: Record<string, unknown> = {};
-    const wanted = view.rules.settingsFor(m.object.key);
-    const rateInputs = view.rules.ratesFor(m.object.key);
+    const wanted = rules.settingsFor(m.object.key);
+    const rateInputs = rules.ratesFor(m.object.key);
     if (wanted.length > 0 || rateInputs.length > 0) {
       const ws = await settings.get(ctx.tenantId);
       const read = settingReader(view.components, ws);
       for (const st of wanted) out[st.name] = read(st.setting);
       for (const r of rateInputs) out[r.name] = await rateInput(ctx, m, r, values, ws.locale.baseCurrency, ws.timeZone);
     }
-    const days = view.rules.daysFor(m.object.key);
+    const days = rules.daysFor(m.object.key);
     if (days.length > 0) {
       // A date-time's calendar day, as the workspace sees it.
       const timeZone = (await settings.get(ctx.tenantId)).timeZone;
       for (const d of days) out[d.name] = dayIn(values[d.field], timeZone);
     }
-    for (const { name, spec } of view.rules.aggregatesFor(m.object.key)) {
+    for (const { name, spec } of rules.aggregatesFor(m.object.key)) {
       const tm = view.models.get(spec.object);
       if (!tm) {
         out[name] = null;
@@ -532,7 +552,7 @@ export async function createPlatform(params: PlatformParams): Promise<Platform> 
       };
       out[name] = tx ? await tx.aggregate(tm, query) : await repo.aggregate({ tenantId: ctx.tenantId, actor: ctx.actor }, tm, query);
     }
-    for (const k of view.rules.linkedFields(m.object.key)) {
+    for (const k of rules.linkedFields(m.object.key)) {
       const target = m.fields.find((f) => f.key === k)?.target;
       const tm = target !== undefined ? view.models.get(target) : undefined;
       const id = values[k];
@@ -548,7 +568,7 @@ export async function createPlatform(params: PlatformParams): Promise<Platform> 
       }
     }
     // Two links deep ("Loan.Member"): the second record is loaded the same way, with the caller's access.
-    for (const { link, sub } of view.rules.deepLinks(m.object.key)) {
+    for (const { link, sub } of rules.deepLinks(m.object.key)) {
       const first = out[link] as Record<string, unknown> | null | undefined;
       if (!first) continue;
       const linkTargetKey = m.fields.find((f) => f.key === link)?.target;
@@ -700,6 +720,20 @@ export async function createPlatform(params: PlatformParams): Promise<Platform> 
         if (!(e instanceof DomainError && e.code === 'VERSION_CONFLICT') || attempt === REFRESH_ATTEMPTS) throw e;
       }
     }
+  };
+  /** The workspace's components as they would be with this calculated field. */
+  const withCalculation = async (
+    tenantId: string,
+    id: string,
+    model: ModelProps,
+    field: FieldProps,
+  ): Promise<ReadonlyMap<string, ResolvedComponent>> => {
+    const fieldId = `field:${field.object}.${field.key}`;
+    return new Map([
+      ...(await workspace(tenantId)).components,
+      [id, drafted(id, 'model', model)],
+      [fieldId, drafted(fieldId, 'field', field)],
+    ]);
   };
   const recalculations = new Recalculations({
     db,
@@ -1056,6 +1090,34 @@ export async function createPlatform(params: PlatformParams): Promise<Platform> 
   });
   const registry = new CommandRegistry().register(
     ...recordCommands({ repo, models: async (tenantId) => (await workspace(tenantId)).models, rules: rulesPort, files }),
+    ...calculationCommands({
+      repo,
+      models: async (tenantId) => (await workspace(tenantId)).models,
+      calculations: {
+        check: (model, output) => {
+          const checked = engine.check(definitionOf(model));
+          return {
+            type: checked.types?.[output],
+            // Without a formula the engine can read, its complaint about the missing output says nothing more.
+            problems: checked.diagnostics.filter((d) => d.element !== undefined).map((d) => ({ message: d.message, span: d.span })),
+          };
+        },
+        circles: async (tenantId, id, model, field) =>
+          circleIssues(await withCalculation(tenantId, id, model, field)).map((i) => i.message),
+        example: async (ctx, m, record, model, field) => {
+          const id = 'model:draft';
+          const rules = new RecordRules(new Map([[id, drafted(id, 'model', model)]]), engine, clock);
+          const fields = [...m.fields.filter((f) => f.key !== field.key), field];
+          try {
+            return rules.tryOut(id, fields, record.values, await linkedFor(ctx, m, record.values, record.id, undefined, rules));
+          } catch (e) {
+            if (e instanceof EngineError || e instanceof DomainError) return { problem: e.message };
+            throw e;
+          }
+        },
+        status: (tenantId) => recalculations.status(tenantId),
+      },
+    }),
     ...documentCommands({
       documents,
       layout: documentLayout,

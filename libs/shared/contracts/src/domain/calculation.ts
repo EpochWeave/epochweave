@@ -40,8 +40,7 @@ const KEYWORDS: ReadonlySet<string> = new Set(['AND', 'OR', 'NOT', 'TRUE', 'FALS
 
 /** Half up to two decimals. The engine rounds to a multiple, so 0.01 and not 2. */
 const ROUNDED = /^ROUND\(([\s\S]*), 0\.01\)$/;
-export const ROUND_PREFIX = 'ROUND(';
-const rounded = (formula: string): string => `${ROUND_PREFIX}${formula}, 0.01)`;
+const rounded = (formula: string): string => `ROUND(${formula}, 0.01)`;
 
 const engineType = (f: Pick<FieldProps, 'type'>): EngineType | undefined => FIELD_ENGINE_TYPE[f.type] as EngineType | undefined;
 
