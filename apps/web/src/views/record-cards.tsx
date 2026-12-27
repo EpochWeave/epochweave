@@ -5,10 +5,11 @@ import type { FileLinks } from '../domain/files';
 import { displayValue, type RecordJson } from '../domain/values';
 import { CellValue } from './cell-value';
 
-/** Values on a card under its title; the record's page has the rest. */
-const SHOWN = 4;
+/** Smaller values at the foot of a card; the record's page has the rest. */
+const SHOWN = 3;
+const isLink = (f: FieldInfo): boolean => f.props.type === 'relation';
 
-/** Records on a phone: a card each, with the view's first column as its title, its stage, and the next few that hold something. */
+/** Records on a phone, a card each: its name and amount, who it is about and its stage, then a few smaller values. */
 export function RecordCards({
   label,
   groups,
@@ -27,7 +28,11 @@ export function RecordCards({
 }): ReactElement {
   const { meta, settings } = useWorkspace();
   const [title, ...others] = fields;
-  const status = others.find((f) => f.props.type === 'status');
+  // The stage always shows, also when the view leaves its column out.
+  const object = groups[0]?.rows[0]?.r.object ?? '';
+  const status = meta.fields(object).find((f) => f.props.type === 'status');
+  // The total comes after the amounts it is made of.
+  const amount = others.findLast((f) => f.props.type === 'money');
   const textOf = (f: FieldInfo, r: RecordJson): string =>
     displayValue(f.props, r.values[f.props.key], { timeZone: settings.timeZone, relationTitle });
   return (
@@ -37,33 +42,42 @@ export function RecordCards({
           {g.label !== '' ? <h2 className="bg-head-band px-6 py-2 text-xs font-medium text-ink-muted">{g.label}</h2> : null}
           <ul>
             {g.rows.map(({ r }) => {
-              const values = others.filter((f) => f !== status && textOf(f, r) !== '').slice(0, SHOWN);
+              const filled = others.filter((f) => f.id !== status?.id && f !== amount && textOf(f, r) !== '');
+              const [about, ...rest] = filled.sort((a, b) => Number(isLink(b)) - Number(isLink(a)));
               const name = (title ? textOf(title, r) : '') || 'Untitled';
               return (
-                <li key={r.id} className="relative border-b border-hairline px-6 py-3 active:bg-sunken">
-                  <div className="flex items-start justify-between gap-3">
+                <li key={r.id} className="relative flex flex-col gap-1 border-b border-hairline px-6 py-3.5 active:bg-sunken">
+                  <div className="flex items-baseline justify-between gap-4">
                     <button
                       type="button"
                       // The whole card opens the record.
-                      className="min-w-0 text-left font-semibold text-ink [overflow-wrap:anywhere] after:absolute after:inset-0"
+                      className="min-w-0 text-left text-[15px] font-semibold text-ink [overflow-wrap:anywhere] after:absolute after:inset-0"
                       onClick={() => {
                         onOpen(r.id);
                       }}
                     >
                       {name}
                     </button>
+                    {amount ? <span className="ew-figures shrink-0 text-[15px] font-semibold text-ink">{textOf(amount, r)}</span> : null}
+                  </div>
+                  <div className="flex items-center justify-between gap-4 text-sm">
+                    <span className="min-w-0 truncate text-ink">
+                      {about ? (
+                        <CellValue meta={meta} field={about} value={r.values[about.props.key]} text={textOf(about, r)} links={links} />
+                      ) : null}
+                    </span>
                     {status ? (
                       <span className="shrink-0">
                         <CellValue meta={meta} field={status} value={r.values[status.props.key]} text={textOf(status, r)} links={links} />
                       </span>
                     ) : null}
                   </div>
-                  {values.length > 0 ? (
-                    <dl className="mt-1 flex flex-col gap-0.5 text-sm">
-                      {values.map((f) => (
-                        <div key={f.id} className="flex items-baseline justify-between gap-4">
+                  {rest.length > 0 ? (
+                    <dl className="flex flex-wrap gap-x-4 gap-y-0.5 text-[13px]">
+                      {rest.slice(0, SHOWN).map((f) => (
+                        <div key={f.id} className="flex min-w-0 items-baseline gap-1.5">
                           <dt className="shrink-0 text-ink-muted">{f.props.label}</dt>
-                          <dd className="min-w-0 truncate text-right text-ink">
+                          <dd className="min-w-0 truncate text-ink">
                             <CellValue meta={meta} field={f} value={r.values[f.props.key]} text={textOf(f, r)} links={links} />
                           </dd>
                         </div>

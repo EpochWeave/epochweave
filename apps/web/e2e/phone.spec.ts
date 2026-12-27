@@ -53,6 +53,41 @@ for (const width of [360, 390])
     await expectToFit(page, 'a new record');
   });
 
+test('the owner can show and set up the system on a phone', async ({ page, request }) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize({ width: 360, height: 800 });
+  const vincent = await owner(request);
+  const made = await records(request, vincent);
+  await signIn(page, vincent);
+  const at = `/w/${vincent.workspace}`;
+  await page.goto(`${at}/o/${NS}.ticket/${made.ticket.id}`);
+  await expect(page.getByRole('button', { name: 'Wait for customer' })).toBeVisible();
+  await expectToFit(page, 'a record with every action');
+  await page.getByRole('button', { name: 'More actions' }).tap();
+  await expect(page.getByRole('menuitem', { name: 'Share' })).toBeVisible();
+
+  await page.goto(`${at}/settings/sample-data`);
+  await expect(page.getByRole('button', { name: 'Load sample data' })).toBeVisible();
+  await expectToFit(page, 'sample data');
+
+  await page.goto(`${at}/builder/${NS}.quote`);
+  await page.getByRole('button', { name: 'New document' }).tap();
+  const editor = page.getByRole('dialog', { name: 'New document' });
+  await expectToFit(page, 'a document');
+  await editor.getByRole('tab', { name: 'Page' }).tap();
+  await expect(editor.getByRole('article', { name: 'Quote Q-2026-0042' })).toContainText('KES 33,751.00');
+  await expectToFit(page, 'the page of a document');
+
+  await page.goto(`${at}/builder/${NS}.quote`);
+  await page.getByRole('button', { name: 'New calculated field' }).tap();
+  const sheet = page.getByRole('dialog', { name: 'New calculated field' });
+  await sheet.getByRole('button', { name: 'Insert Total' }).tap();
+  await sheet.getByRole('button', { name: 'Insert times' }).tap();
+  await sheet.getByLabel('Formula').pressSequentially('0.5');
+  await expect(sheet.getByText('KES 16,875.50').filter({ visible: true })).toBeVisible();
+  await expectToFit(page, 'a calculated field');
+});
+
 test('joins by invitation, signs out and signs in again', async ({ page, request }) => {
   const { email, token } = await invite(request, await owner(request));
   await page.goto(`/invite/${token}`);

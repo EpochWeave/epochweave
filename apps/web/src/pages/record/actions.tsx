@@ -14,6 +14,7 @@ import { Flag, LayoutTemplate, MoreHorizontal, Play, Share2, Trash2 } from 'luci
 import type { ReactElement } from 'react';
 import { describeError } from '../../api/client';
 import { shows } from '../../domain/layout';
+import { usePhone } from '../../app/phone';
 import { useWorkspace, useWrite } from '../../app/workspace';
 import type { RecordJson } from '../../domain/values';
 import { DocumentButton } from './documents';
@@ -70,6 +71,10 @@ export function RecordActions({
   const label = meta.object(record.object)?.props.labelSingular.toLowerCase() ?? 'record';
   const primary = shownMoves.find((m) => m.allowed) ?? shownMoves[0];
   const others = shownMoves.filter((m) => m !== primary);
+  // A phone has room for the next move and the document; the rest goes in the menu.
+  const phone = usePhone();
+  const beside = phone ? [] : others.slice(0, 1);
+  const inMenu = others.slice(beside.length);
 
   const doMove = (m: TransitionOption): void => {
     move.mutate(
@@ -118,7 +123,7 @@ export function RecordActions({
           {primary.label ?? primary.event}
         </Button>
       ) : null}
-      {others.slice(0, 1).map((m) => (
+      {beside.map((m) => (
         <Button
           key={m.event}
           size={size}
@@ -170,13 +175,13 @@ export function RecordActions({
         </DropdownMenu>
       ) : null}
       <DocumentButton record={record} size={size} />
-      {onShare !== undefined ? (
+      {onShare !== undefined && !phone ? (
         <Button size={size} variant="outline" className="px-3 font-medium" onClick={onShare}>
           <Share2 aria-hidden />
           Share
         </Button>
       ) : null}
-      {others.length > 1 || onEditLayout !== undefined || onDelete !== undefined ? (
+      {inMenu.length > 0 || (phone && onShare !== undefined) || onEditLayout !== undefined || onDelete !== undefined ? (
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button
@@ -189,10 +194,10 @@ export function RecordActions({
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-60">
-            {others.length > 1 ? (
+            {inMenu.length > 0 ? (
               <>
                 <DropdownMenuLabel>Move to</DropdownMenuLabel>
-                {others.slice(1).map((m) => (
+                {inMenu.map((m) => (
                   <DropdownMenuItem
                     key={m.event}
                     disabled={!m.allowed}
@@ -206,6 +211,12 @@ export function RecordActions({
                 ))}
                 <DropdownMenuSeparator />
               </>
+            ) : null}
+            {phone && onShare !== undefined ? (
+              <DropdownMenuItem onSelect={onShare}>
+                <Share2 aria-hidden />
+                Share
+              </DropdownMenuItem>
             ) : null}
             {onEditLayout !== undefined ? (
               <DropdownMenuItem onSelect={onEditLayout}>

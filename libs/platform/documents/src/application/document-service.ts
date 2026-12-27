@@ -4,13 +4,14 @@ import {
   type DocumentProps,
   type FieldProps,
   type FieldTextContext,
+  type PrintedDocument,
   type WorkspaceSettingsDoc,
 } from '@ew/shared/contracts';
 import type { Access } from '@ew/platform/authz';
 import type { ObjectModel, RecordContext, RecordJson, RecordRepository } from '@ew/platform/data';
 import { cleanName } from '@ew/platform/files';
 import { DomainError } from '@ew/shared/utils';
-import { printed, type PrintedDocument, type PrintedValues } from '../domain/printed';
+import { printed, type PrintedValues } from '../domain/printed';
 
 /** As many as one read returns, and as drawing keeps the server busy for about a quarter of a second. */
 const MAX_LINES = 500;
@@ -41,15 +42,16 @@ export class DocumentService {
   constructor(private readonly deps: DocumentDeps) {}
 
   async make(ctx: RecordContext, access: DocumentAccess, layout: DocumentProps, recordId: string): Promise<MadeDocument> {
-    const [models, settings, logo] = await Promise.all([
-      this.deps.models(ctx.tenantId),
-      this.deps.settings(ctx.tenantId),
-      this.deps.logo(ctx.tenantId),
-    ]);
-    const values = await new Reading(this.deps.records, models, settings, ctx, access, layout).read(recordId);
-    const document = printed(layout, values, settings);
-    const name = `${layout.name} ${values.number}`.replace(/[/\\]/g, '-');
+    const [document, logo] = await Promise.all([this.print(ctx, access, layout, recordId), this.deps.logo(ctx.tenantId)]);
+    const name = `${layout.name} ${document.number}`.replace(/[/\\]/g, '-');
     return { name: cleanName(`${name}.pdf`, 'pdf'), bytes: await this.deps.draw(document, logo) };
+  }
+
+  /** What the document says, before it is drawn. */
+  async print(ctx: RecordContext, access: DocumentAccess, layout: DocumentProps, recordId: string): Promise<PrintedDocument> {
+    const [models, settings] = await Promise.all([this.deps.models(ctx.tenantId), this.deps.settings(ctx.tenantId)]);
+    const values = await new Reading(this.deps.records, models, settings, ctx, access, layout).read(recordId);
+    return printed(layout, values, settings);
   }
 }
 

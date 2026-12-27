@@ -3,7 +3,7 @@ import { dirname, join } from 'node:path';
 import { ResizeFit, Transformer } from '@napi-rs/image';
 import pdfmake from 'pdfmake';
 import type { Column, Content, CustomTableLayout, TDocumentDefinitions } from 'pdfmake/interfaces';
-import type { Labelled, PrintedDocument } from '../domain/printed';
+import type { Labelled, PrintedDocument } from '@ew/shared/contracts';
 
 const fonts = join(dirname(createRequire(import.meta.url).resolve('roboto-fontface/package.json')), 'fonts/roboto');
 const REGULAR = join(fonts, 'Roboto-Regular.woff');

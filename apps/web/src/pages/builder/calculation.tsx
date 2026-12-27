@@ -1,18 +1,18 @@
 import {
   Button,
   Checkbox,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
   FormField,
   Input,
   OptionSelect,
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetHeader,
-  SheetTitle,
   Textarea,
+  cn,
 } from '@ew/ui/components';
 import { MAX_FORMULA, MAX_SUMS, type Calculation, type LinkedSum } from '@ew/shared/contracts';
-import { X } from 'lucide-react';
+import { ChevronDown, Plus, X } from 'lucide-react';
 import { useMemo, useRef, useState, type ReactElement } from 'react';
 import { useApply } from '../../app/apply';
 import { useSettled } from '../../app/settled';
@@ -33,11 +33,12 @@ import {
   type TriedCalculation,
 } from '../../domain/calculations';
 import { removeComponent } from '../../domain/changes';
-import type { FieldInfo } from '../../domain/metadata';
+import type { FieldInfo, WorkspaceMeta } from '../../domain/metadata';
 import { countOf } from '../../domain/sample-data';
 import { displayValue, type RecordJson } from '../../domain/values';
 import { recordTitle } from '../records';
 import { Part, Ticks } from './parts';
+import { ProofSheet } from './proof-sheet';
 
 /** Make or change a calculated field: its formula, checked and tried on a record while it is written. */
 export function CalculationEditor({
@@ -103,133 +104,52 @@ export function CalculationEditor({
         onClose,
       );
   };
+  const values = list.find((r) => r.id === id)?.values ?? {};
+  const answer = <Answer tried={checked} />;
   return (
-    <Sheet
-      open
-      onOpenChange={(open) => {
-        if (!open) onClose();
-      }}
-    >
-      <SheetContent side="right" className="flex w-full flex-col gap-0 p-0 data-[side=right]:w-full data-[side=right]:sm:max-w-xl">
-        <SheetHeader className="border-b border-hairline px-6 py-4">
-          <SheetTitle>{field ? `Calculated field: ${field.props.label}` : 'New calculated field'}</SheetTitle>
-          <SheetDescription>Worked out whenever a {one}, or a record it adds up, is saved. Nobody types into it.</SheetDescription>
-        </SheetHeader>
-        <div className="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto px-6 py-5">
-          <FormField label="Label">
-            {(p) => (
-              <Input
-                {...p}
-                maxLength={120}
-                value={label}
-                onChange={(e) => {
-                  setLabel(e.target.value);
-                }}
+    <ProofSheet
+      title={field ? `Calculated field: ${field.props.label}` : 'New calculated field'}
+      description={`Worked out whenever a ${one}, or a record it adds up, is saved. Nobody types into it.`}
+      proofName="Example"
+      onClose={onClose}
+      proof={
+        id === undefined ? (
+          <p className="text-ink-muted">Add a {one} to see a result here before you save.</p>
+        ) : (
+          <>
+            <div className="w-full max-w-[520px] sm:w-64">
+              <OptionSelect
+                aria-label="Record to try it on"
+                value={id}
+                options={list.map((r) => ({ value: r.id, label: recordTitle(meta, r) }))}
+                onValueChange={setRecord}
               />
-            )}
-          </FormField>
-          <LinkedSums
-            object={object}
-            sums={draft.sums}
-            onAdd={(name, sum) => {
-              setDraft((d) => ({ ...d, sums: { ...d.sums, [name]: sum } }));
-              insert(name);
-            }}
-            onInsert={insert}
-            onRemove={(name) => {
-              setDraft((d) => ({ ...d, sums: Object.fromEntries(Object.entries(d.sums).filter(([n]) => n !== name)) }));
-            }}
-          />
-          <div className="flex flex-col gap-2">
-            <FormField label="Formula" hint="Fields by name, numbers, + - * / and brackets.">
-              {(p) => (
-                <Textarea
-                  {...p}
-                  ref={box}
-                  className="font-mono text-sm"
-                  spellCheck={false}
-                  maxLength={MAX_FORMULA}
-                  value={draft.formula}
-                  onChange={(e) => {
-                    setDraft((d) => ({ ...d, formula: e.target.value }));
-                  }}
-                />
-              )}
-            </FormField>
-            <div className="flex flex-wrap gap-2">
-              <Insert what="field" choices={fieldChoices(meta, object, key)} onInsert={insert} />
-              <Insert what="function" choices={FORMULA_HELP} onInsert={insert} />
             </div>
-            <div role="status" className="flex flex-col gap-1 text-sm">
-              {(checked?.problems ?? []).map((x) => (
-                <p key={`${String(x.start)}${x.message}`} className="flex flex-wrap items-center gap-2 text-refused">
-                  {x.message}
-                  {x.instead !== undefined && x.start !== undefined && x.end !== undefined && current ? (
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => {
-                        replace(x.start ?? 0, x.end ?? 0, x.instead ?? '');
-                      }}
-                    >
-                      Use {x.instead}
-                    </Button>
-                  ) : null}
-                </p>
-              ))}
-            </div>
-            {tried.error && written ? <ErrorNote error={tried.error} /> : null}
-          </div>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <FormField label="When a field it uses is empty">
-              {(p) => (
-                <OptionSelect
-                  {...p}
-                  value={draft.empty}
-                  options={[
-                    { value: 'blank', label: 'Leave the result empty' },
-                    { value: 'zero', label: 'Count it as 0' },
-                  ]}
-                  onValueChange={(v) => {
-                    setDraft((d) => ({ ...d, empty: v === 'zero' ? 'zero' : 'blank' }));
-                  }}
-                />
-              )}
-            </FormField>
-            <label className="inline-flex items-center gap-2 self-end pb-2 text-sm">
-              <Checkbox
-                checked={draft.round}
-                onCheckedChange={(v) => {
-                  setDraft((d) => ({ ...d, round: v === true }));
-                }}
-              />
-              Round to two decimals
-            </label>
-          </div>
-          <Part title="Try it">
-            {id === undefined ? (
-              <p className="text-sm text-ink-muted">Add a {one} first to see a result here.</p>
-            ) : (
-              <>
-                <div className="w-64">
-                  <OptionSelect
-                    aria-label="Record to try it on"
-                    value={id}
-                    options={list.map((r) => ({ value: r.id, label: recordTitle(meta, r) }))}
-                    onValueChange={setRecord}
-                  />
-                </div>
-                <Example tried={checked} sums={draft.sums} object={object} />
-              </>
-            )}
-          </Part>
-          {error ? <ErrorNote error={error} /> : null}
-        </div>
-        <div className="flex flex-wrap items-center gap-2 border-t border-hairline px-6 py-3.5">
+            <Example
+              tried={checked}
+              label={label.trim() || 'Result'}
+              calculation={{ ...draft, field: key }}
+              object={object}
+              stale={!current}
+            />
+          </>
+        )
+      }
+      brief={
+        id === undefined ? undefined : (
+          <p className="flex items-baseline justify-between gap-4">
+            <span className="truncate text-ink-muted">{recordTitleOf(meta, list, id)}</span>
+            <span className="ew-figures shrink-0 font-semibold text-ink">{answer}</span>
+          </p>
+        )
+      }
+      footer={
+        <>
           {field && saved ? (
             <>
               <Button
                 variant="destructive"
+                className="mr-auto"
                 disabled={busy}
                 onClick={() => {
                   run(`Delete field ${field.props.label}`, [removeComponent(meta, saved.model), removeComponent(meta, field)], onClose);
@@ -247,123 +167,262 @@ export function CalculationEditor({
               </Button>
             </>
           ) : null}
-          <span className="flex-1" />
           <Button disabled={busy || !ready} onClick={save}>
             {field ? 'Save calculation' : 'Add field'}
           </Button>
+        </>
+      }
+    >
+      <FormField label="Label">
+        {(p) => (
+          <Input
+            {...p}
+            maxLength={120}
+            value={label}
+            onChange={(e) => {
+              setLabel(e.target.value);
+            }}
+          />
+        )}
+      </FormField>
+      <div className="flex flex-col gap-2.5">
+        <FormField label="Formula">
+          {(p) => (
+            <Textarea
+              {...p}
+              ref={box}
+              rows={3}
+              className="min-h-20 font-mono text-[15px] leading-relaxed"
+              spellCheck={false}
+              autoCapitalize="off"
+              autoCorrect="off"
+              placeholder="Tap what to use below, or type"
+              maxLength={MAX_FORMULA}
+              value={draft.formula}
+              onChange={(e) => {
+                setDraft((d) => ({ ...d, formula: e.target.value }));
+              }}
+            />
+          )}
+        </FormField>
+        <div role="status" className="flex flex-col gap-1.5 text-sm empty:hidden">
+          {(checked?.problems ?? []).map((x) => (
+            <div
+              key={`${String(x.start)}${x.message}`}
+              className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-refused-soft px-3 py-2 text-refused"
+            >
+              <span>{x.message}</span>
+              {x.instead !== undefined && x.start !== undefined && x.end !== undefined && current ? (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    replace(x.start ?? 0, x.end ?? 0, x.instead ?? '');
+                  }}
+                >
+                  Use {x.instead}
+                </Button>
+              ) : null}
+            </div>
+          ))}
         </div>
-        {confirm}
-      </SheetContent>
-    </Sheet>
-  );
-}
-
-const Insert = ({
-  what,
-  choices,
-  onInsert,
-}: {
-  what: string;
-  choices: readonly { value: string; label: string }[];
-  onInsert: (text: string) => void;
-}): ReactElement => (
-  <div className="w-44">
-    <OptionSelect
-      aria-label={`Insert a ${what}`}
-      placeholder={`Insert a ${what}`}
-      // Nothing stays chosen, so the same one can be inserted again.
-      value=""
-      options={choices}
-      onValueChange={onInsert}
-    />
-  </div>
-);
-
-/** The result for the chosen record, and the values it came from. */
-function Example({
-  tried,
-  sums,
-  object,
-}: {
-  tried: TriedCalculation | undefined;
-  sums: Calculation['sums'];
-  object: string;
-}): ReactElement | null {
-  const { meta, settings } = useWorkspace();
-  const example = tried?.example;
-  if (!example) return null;
-  if (example.problem !== undefined) return <p className="text-sm text-refused">{example.problem}</p>;
-  const shown = (f: FieldInfo['props'] | undefined, v: unknown): string =>
-    (f ? displayValue({ ...f, type: f.type === 'integer' ? 'decimal' : f.type }, v, { timeZone: settings.timeZone }) : '') || 'empty';
-  return (
-    <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-1 text-sm">
-      {Object.entries(example.used ?? {}).map(([name, v]) => {
-        const sum = sums[name];
-        const f = sum ? (meta.field(sum.object, sum.field ?? '')?.props ?? COUNT) : meta.field(object, name)?.props;
-        return (
-          <div key={name} className="contents">
-            <dt className="text-ink-muted">{sum ? sumLabel(meta, sum) : (f?.label ?? name)}</dt>
-            <dd className="text-right tabular-nums">{shown(f, v)}</dd>
-          </div>
-        );
-      })}
-      <div className="contents font-medium">
-        <dt>Result</dt>
-        <dd className="text-right tabular-nums">{shown(tried.field, example.result)}</dd>
+        {tried.error && written ? <ErrorNote error={tried.error} /> : null}
+        <Palette
+          object={object}
+          result={key}
+          values={values}
+          sums={draft.sums}
+          used={checked?.example?.used ?? {}}
+          onInsert={insert}
+          onAddSum={(name, sum) => {
+            setDraft((d) => ({ ...d, sums: { ...d.sums, [name]: sum } }));
+            insert(name);
+          }}
+          onRemoveSum={(name) => {
+            setDraft((d) => ({ ...d, sums: Object.fromEntries(Object.entries(d.sums).filter(([n]) => n !== name)) }));
+          }}
+        />
       </div>
-    </dl>
+      <div className="flex flex-col gap-3">
+        <FormField label="When a field it uses is empty">
+          {(p) => (
+            <OptionSelect
+              {...p}
+              value={draft.empty}
+              options={[
+                { value: 'blank', label: 'Leave the result empty' },
+                { value: 'zero', label: 'Count it as 0' },
+              ]}
+              onValueChange={(v) => {
+                setDraft((d) => ({ ...d, empty: v === 'zero' ? 'zero' : 'blank' }));
+              }}
+            />
+          )}
+        </FormField>
+        <label className="inline-flex items-center gap-2 text-sm">
+          <Checkbox
+            checked={draft.round}
+            onCheckedChange={(v) => {
+              setDraft((d) => ({ ...d, round: v === true }));
+            }}
+          />
+          Round to two decimals
+        </label>
+      </div>
+      {error ? <ErrorNote error={error} /> : null}
+      {confirm}
+    </ProofSheet>
   );
 }
-const COUNT: FieldInfo['props'] = { object: '', key: '', label: '', type: 'decimal' };
 
-/** Sums and counts of the records that link to this one, to use in the formula. */
-function LinkedSums({
+const recordTitleOf = (meta: WorkspaceMeta, list: readonly RecordJson[], id: string): string => {
+  const r = list.find((x) => x.id === id);
+  return r ? `For ${recordTitle(meta, r)}` : '';
+};
+
+/** A value in a calculation as a person reads it. */
+function useShown(): (f: FieldInfo['props'] | undefined, v: unknown) => string {
+  const { settings } = useWorkspace();
+  return (f, v) =>
+    (f ? displayValue({ ...f, type: f.type === 'integer' ? 'decimal' : f.type }, v, { timeZone: settings.timeZone }) : '') || 'empty';
+}
+
+/** The result alone, for a small screen. */
+function Answer({ tried }: { tried: TriedCalculation | undefined }): ReactElement {
+  const shown = useShown();
+  if (!tried?.example) return <>—</>;
+  return <>{tried.example.problem ?? shown(tried.field, tried.example.result)}</>;
+}
+
+const OPERATORS: readonly (readonly [string, string, string])[] = [
+  ['+', ' + ', 'plus'],
+  ['−', ' - ', 'minus'],
+  ['×', ' * ', 'times'],
+  ['÷', ' / ', 'divided by'],
+  ['(', '(', 'opening bracket'],
+  [')', ')', 'closing bracket'],
+];
+const CHIP =
+  'touch inline-flex max-w-full pointer-fine:min-h-8 items-center gap-2 rounded-lg border border-rule bg-surface px-2.5 text-left text-sm text-ink transition-colors hover:border-rule-strong hover:bg-sunken focus-visible:outline-2 focus-visible:outline-ring';
+
+/** What a formula can use, each with its value in the example, to put in with a tap. */
+function Palette({
   object,
+  result,
+  values,
   sums,
-  onAdd,
+  used,
   onInsert,
-  onRemove,
+  onAddSum,
+  onRemoveSum,
 }: {
   object: string;
+  result: string;
+  values: Readonly<Record<string, unknown>>;
   sums: Calculation['sums'];
-  onAdd: (name: string, sum: LinkedSum) => void;
-  onInsert: (name: string) => void;
-  onRemove: (name: string) => void;
-}): ReactElement | null {
+  used: Readonly<Record<string, unknown>>;
+  onInsert: (text: string) => void;
+  onAddSum: (name: string, sum: LinkedSum) => void;
+  onRemoveSum: (name: string) => void;
+}): ReactElement {
   const { meta } = useWorkspace();
+  const shown = useShown();
   const [adding, setAdding] = useState(false);
-  const links = linkedChoices(meta, object);
-  if (links.length === 0) return null;
   const names = Object.keys(sums);
   return (
-    <Part title="From linked records" hint="Add up an amount of the records that link here, or count them.">
-      {Object.entries(sums).map(([name, s]) => (
-        <div key={name} className="flex items-center gap-2 text-sm">
-          <span className="flex-1">
-            {sumLabel(meta, s)} <span className="font-mono text-ink-muted">{name}</span>
-          </span>
-          <Button
-            variant="outline"
-            size="sm"
+    <div className="flex flex-col gap-2.5">
+      <div className="flex flex-wrap gap-1.5">
+        {OPERATORS.map(([sign, text, name]) => (
+          <button
+            key={sign}
+            type="button"
             aria-label={`Insert ${name}`}
+            className={cn(CHIP, 'w-9 justify-center px-0 font-mono text-base')}
             onClick={() => {
-              onInsert(name);
+              onInsert(text);
             }}
           >
-            Insert
-          </Button>
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            aria-label={`Remove ${name}`}
+            {sign}
+          </button>
+        ))}
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <button type="button" className={CHIP}>
+              Function
+              <ChevronDown aria-hidden className="size-3.5 text-ink-muted" />
+            </button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="start" className="w-72 max-w-[calc(100vw-2rem)]">
+            {FORMULA_HELP.map((f) => (
+              <DropdownMenuItem
+                key={f.value}
+                onSelect={() => {
+                  onInsert(f.value);
+                }}
+              >
+                {f.label}
+              </DropdownMenuItem>
+            ))}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </div>
+      <div className="flex flex-wrap gap-1.5">
+        {fieldChoices(meta, object, result).map((c) => (
+          <button
+            key={c.value}
+            type="button"
+            title={c.value}
+            aria-label={`Insert ${c.label}`}
+            className={CHIP}
             onClick={() => {
-              onRemove(name);
+              onInsert(c.value);
             }}
           >
-            <X aria-hidden />
-          </Button>
-        </div>
-      ))}
+            <span className="truncate">{c.label}</span>
+            <span className="ew-figures max-w-28 truncate text-ink-muted">
+              {shown(meta.field(object, c.value)?.props, values[c.value])}
+            </span>
+          </button>
+        ))}
+        {Object.entries(sums).map(([name, s]) => (
+          <span key={name} className="inline-flex max-w-full">
+            <button
+              type="button"
+              title={name}
+              aria-label={`Insert ${name}`}
+              className={cn(CHIP, 'rounded-r-none border-r-0 bg-thread-soft')}
+              onClick={() => {
+                onInsert(name);
+              }}
+            >
+              <span className="truncate">{sumLabel(meta, s)}</span>
+              {name in used ? <span className="ew-figures shrink-0 text-ink-muted">{shown(sumField(meta, s), used[name])}</span> : null}
+            </button>
+            <button
+              type="button"
+              aria-label={`Remove ${name}`}
+              className={cn(CHIP, 'justify-center rounded-l-none bg-thread-soft px-1.5 text-ink-muted')}
+              onClick={() => {
+                onRemoveSum(name);
+              }}
+            >
+              <X aria-hidden className="size-3.5" />
+            </button>
+          </span>
+        ))}
+        {!adding && linkedChoices(meta, object).length > 0 && names.length < MAX_SUMS ? (
+          <button
+            type="button"
+            className={cn(CHIP, 'border-dashed border-rule-strong')}
+            onClick={() => {
+              setAdding(true);
+            }}
+          >
+            <Plus aria-hidden className="size-3.5" />
+            Add a sum or count
+          </button>
+        ) : null}
+      </div>
       {adding ? (
         <NewSum
           object={object}
@@ -372,24 +431,96 @@ function LinkedSums({
           }}
           onAdd={(s) => {
             setAdding(false);
-            onAdd(sumName(meta, object, s, names), s);
+            onAddSum(sumName(meta, object, s, names), s);
           }}
         />
-      ) : names.length < MAX_SUMS ? (
-        <Button
-          variant="outline"
-          size="sm"
-          className="self-start"
-          onClick={() => {
-            setAdding(true);
-          }}
-        >
-          Add a sum or count
-        </Button>
       ) : null}
-    </Part>
+    </div>
   );
 }
+
+const SIGN: Readonly<Record<string, string>> = { '*': '×', '/': '÷', '-': '−' };
+/** Names, texts and single signs of a formula, in order. */
+const PIECES = /"(?:[^"]|"")*"|[A-Za-z_][A-Za-z0-9_]*|[\d.]+|\S/g;
+
+/** The calculation worked out for one record: the formula with its real values in place, then the result. */
+function Example({
+  tried,
+  label,
+  calculation,
+  object,
+  stale,
+}: {
+  tried: TriedCalculation | undefined;
+  label: string;
+  calculation: Calculation;
+  object: string;
+  /** The result is of an earlier formula; the next one is on its way. */
+  stale: boolean;
+}): ReactElement {
+  const { meta } = useWorkspace();
+  const shown = useShown();
+  const { sums, formula } = calculation;
+  const example = tried?.example;
+  const used = example?.used ?? {};
+  const fieldOf = (name: string): FieldInfo['props'] | undefined => {
+    const sum = sums[name];
+    return sum ? sumField(meta, sum) : meta.field(object, name)?.props;
+  };
+  const nameOf = (name: string): string => {
+    const sum = sums[name];
+    return sum ? sumLabel(meta, sum) : (fieldOf(name)?.label ?? name);
+  };
+  const names = Object.keys(used);
+  if (!example)
+    return (
+      <p className="max-w-[520px] rounded-xl border border-dashed border-rule-strong px-5 py-6 text-ink-muted">
+        Write a formula, and its result for this record shows here.
+      </p>
+    );
+  return (
+    <section
+      aria-busy={stale}
+      className={cn(
+        'w-full max-w-[520px] rounded-xl bg-surface shadow-sheet transition-opacity motion-reduce:transition-none',
+        stale && 'opacity-60',
+      )}
+    >
+      {names.length > 0 ? (
+        <dl className="flex flex-col gap-2 px-5 py-4">
+          {names.map((name) => (
+            <div key={name} className="flex items-baseline justify-between gap-6">
+              <dt className="text-ink-muted">{nameOf(name)}</dt>
+              <dd className="ew-figures shrink-0 text-ink">{shown(fieldOf(name), used[name])}</dd>
+            </div>
+          ))}
+        </dl>
+      ) : null}
+      <p className="flex flex-wrap items-baseline gap-x-1.5 gap-y-1 border-t border-hairline px-5 py-3 text-ink-muted">
+        {(formula.match(PIECES) ?? []).map((piece, i) =>
+          piece in used ? (
+            <span key={i} className="ew-figures rounded bg-brand-soft px-1 text-ink" title={nameOf(piece)}>
+              {shown(fieldOf(piece), used[piece])}
+            </span>
+          ) : (
+            <span key={i}>{SIGN[piece] ?? piece}</span>
+          ),
+        )}
+      </p>
+      <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1 border-t-2 border-ink px-5 py-4">
+        <span className="font-semibold text-ink">{label}</span>
+        {example.problem !== undefined ? (
+          <span className="text-refused">{example.problem}</span>
+        ) : (
+          <output className="ew-figures text-2xl font-semibold tracking-tight text-ink">{shown(tried.field, example.result)}</output>
+        )}
+      </div>
+    </section>
+  );
+}
+const COUNT: FieldInfo['props'] = { object: '', key: '', label: '', type: 'decimal' };
+/** The field whose kind a sum has: what it adds up, or a plain number for a count. */
+const sumField = (meta: WorkspaceMeta, s: LinkedSum): FieldInfo['props'] => meta.field(s.object, s.field ?? '')?.props ?? COUNT;
 
 function NewSum({ object, onAdd, onCancel }: { object: string; onAdd: (s: LinkedSum) => void; onCancel: () => void }): ReactElement {
   const { meta } = useWorkspace();
@@ -403,7 +534,7 @@ function NewSum({ object, onAdd, onCancel }: { object: string; onAdd: (s: Linked
   // The amount most likely wanted is the total, which comes last.
   const chosen = what ?? amounts.at(-1)?.value ?? HOW_MANY;
   return (
-    <div className="flex flex-col gap-3 rounded-md border border-hairline p-3">
+    <div className="flex flex-col gap-3 rounded-xl border border-hairline bg-sunken p-4">
       <div className="grid gap-3 sm:grid-cols-2">
         <FormField label="Records">
           {(p) => (
