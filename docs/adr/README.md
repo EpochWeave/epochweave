@@ -50,6 +50,8 @@
 | 0046 | [Files go straight to S3-compatible storage; the database decides who may touch them](0046-files.md) | Accepted, pending human review |
 | 0047 | [Documents are data, rendered to PDF by pdfmake in the server](0047-branded-documents.md)           | Accepted, pending human review |
 | 0048 | [Calculated fields made in the Builder, kept right across records](0048-calculations-without-code.md) | Accepted, pending human review |
+| 0049 | [Things that can run out are counted by the platform, under a lock](0049-capacity.md) | Accepted, pending human review |
+| 0050 | [A field can take its value from the linked record, and keep it](0050-values-taken-from-a-link.md) | Accepted, pending human review |
 
 Statuses: Proposed, Accepted, Superseded by NNNN. "Pending human review" means an agent made the
 decision under the owner's standing "proceed and flag" instruction (2026-12-20); a human confirms it.
