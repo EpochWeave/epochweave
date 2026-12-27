@@ -79,7 +79,9 @@ export function flowStates(flow: FlowInfo): { key: string; label: string; color?
     for (const t of Object.values(states[k]?.on ?? {})) queue.push(t.target);
   }
   for (const k of Object.keys(states)) if (!seen.includes(k)) seen.push(k);
-  return seen.map((k) => {
+  // Where a record ends comes last: nothing follows it, so nobody passes it.
+  const inOrder = [...seen.filter((k) => states[k]?.type !== 'final'), ...seen.filter((k) => states[k]?.type === 'final')];
+  return inOrder.map((k) => {
     const st = states[k];
     return {
       key: k,
@@ -88,6 +90,18 @@ export function flowStates(flow: FlowInfo): { key: string; label: string; color?
       final: st?.type === 'final',
     };
   });
+}
+
+/** The stages worth showing of a record: not the ways to end that it can no longer take. */
+export function stagesOf(flow: FlowInfo, current: unknown): ReturnType<typeof flowStates> {
+  const ahead = new Set<string>();
+  const queue = typeof current === 'string' && current in flow.props.states ? [current] : [flow.props.initial];
+  for (let k = queue.pop(); k !== undefined; k = queue.pop()) {
+    if (ahead.has(k)) continue;
+    ahead.add(k);
+    queue.push(...Object.values(flow.props.states[k]?.on ?? {}).map((t) => t.target));
+  }
+  return flowStates(flow).filter((s) => !s.final || ahead.has(s.key));
 }
 
 /** Fields whose values move only through status transitions, or that people never type. */

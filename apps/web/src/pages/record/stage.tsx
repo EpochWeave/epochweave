@@ -2,7 +2,7 @@ import { cn } from '@ew/ui/components';
 import { Check, Circle } from 'lucide-react';
 import type { ReactElement } from 'react';
 import { useRead, useWorkspace } from '../../app/workspace';
-import { flowStates, type FlowInfo } from '../../domain/metadata';
+import { stagesOf, type FlowInfo } from '../../domain/metadata';
 import type { RecordJson } from '../../domain/values';
 
 interface HistoryEntry {
@@ -56,7 +56,7 @@ export function StageList({ record, flow }: { record: RecordJson; flow: FlowInfo
   const field = flow.props.field;
   const value = record.values[field];
   const current = typeof value === 'string' ? value : flow.props.initial;
-  const states = flowStates(flow);
+  const states = stagesOf(flow, current);
   const history = useRead<HistoryEntry[]>('records.history', { object: record.object, id: record.id, v: record.version });
   const who = useWho();
   const options = useTransitions(record).filter((o) => o.field === field);
@@ -88,7 +88,8 @@ export function StageList({ record, flow }: { record: RecordJson; flow: FlowInfo
   return (
     <ol aria-label={flow.props.name} className="flex flex-col px-2.5 pt-1">
       {states.map((s, i) => {
-        const done = i < at;
+        // A stage it went around (cancelled before it was handed out) is not ticked.
+        const done = i < at && (history.data === undefined || reached.has(s.key));
         const here = i === at;
         const r = reached.get(s.key);
         return (

@@ -3,7 +3,7 @@ import { Check } from 'lucide-react';
 import type { ReactElement } from 'react';
 import { describeError } from '../api/client';
 import { useRead, useWrite } from '../app/workspace';
-import { flowStates, type FlowInfo } from '../domain/metadata';
+import { stagesOf, type FlowInfo } from '../domain/metadata';
 import { asText, type RecordJson } from '../domain/values';
 
 interface TransitionOption {
@@ -25,8 +25,8 @@ export function StagePath({ flow, record, compact }: { flow: FlowInfo; record: R
   const move = useWrite<{ object: string; id: string; version: number; event: string; field: string }, RecordJson>('records.transition');
   const toast = useToast();
   const field = flow.props.field ?? 'status';
-  const states = flowStates(flow);
   const current = record.values[field];
+  const states = stagesOf(flow, current);
   const at = states.findIndex((s) => s.key === current);
   const moves = (options.data ?? []).filter((m) => m.field === field);
   const blocked = moves.filter((m) => !m.allowed).flatMap((m) => m.reasons.map((r) => ({ move: m.label ?? m.event, reason: r })));
