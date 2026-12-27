@@ -44,6 +44,7 @@
 | 0040 | [Connector actions in a side panel, grouped by domain; each step keeps its connector version](0040-connector-steps-panel.md) | Accepted, pending human review |
 | 0041 | [Workflow runs are inspected on the canvas: each step's status, input and output](0041-workflow-run-inspector.md) | Accepted |
 | 0042 | [A library of common connectors arrives in the console as drafts](0042-connector-library.md) | Accepted |
+| 0043 | [EpochWeave is the tool Vincent uses to deliver client systems](0043-a-tool-for-delivering-client-systems.md) | Accepted |
 
 Statuses: Proposed, Accepted, Superseded by NNNN. "Pending human review" means an agent made the
 decision under the owner's standing "proceed and flag" instruction (2026-12-20); a human confirms it.

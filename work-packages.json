@@ -328,10 +328,10 @@
         "WP-20",
         "WP-23"
       ],
-      "status": "todo",
+      "status": "deferred",
       "review": "none",
       "test": "",
-      "notes": "Parked 2026-12-25 (owner): offline comes back when clients ask for it; no native app. If it returns, it is offline screens in the web app (ADR 0036 context)."
+      "notes": "Parked 2026-12-25 (owner): offline comes back when clients ask for it; no native app. If it returns, it is offline screens in the web app (ADR 0036 context). Deferred 2026-12-26 (ADR 0043): not part of Phase 1; returns only if a client needs offline use."
     },
     {
       "id": "WP-26",
@@ -475,10 +475,10 @@
         "WP-31",
         "WP-35"
       ],
-      "status": "todo",
+      "status": "deferred",
       "review": "none",
       "test": "",
-      "notes": "Found in WP-31 part B and WP-35 part B (ADR 0033, ADR 0034): the worker needs the owner login because workflow steps can change metadata (DDL), and the console reads across workspaces with it. A small service owns migrations, workspace schemas and metadata DDL; the API, worker and console then use logins limited to the tables they touch, with tests that each login is refused elsewhere."
+      "notes": "Found in WP-31 part B and WP-35 part B (ADR 0033, ADR 0034): the worker needs the owner login because workflow steps can change metadata (DDL), and the console reads across workspaces with it. A small service owns migrations, workspace schemas and metadata DDL; the API, worker and console then use logins limited to the tables they touch, with tests that each login is refused elsewhere. Deferred 2026-12-26 (ADR 0043): not part of Phase 1. Listed as an open risk on the go-live checklist (docs/operations/launch-criteria.md) so the owner decides on it before real client data goes in."
     },
     {
       "id": "WP-38",
@@ -548,6 +548,102 @@
       "review": "pending",
       "test": "pnpm nx run-many -t test",
       "notes": "Owner's direction 2026-12-26 (ADR 0042): common connectors in connectors/library, added to the console as unpublished drafts at admin-api start, once per key (ew.registry_library_seeded); deleted or edited drafts left alone, untouched ones follow the file. 28 connectors: Africa's Talking, Airtable, Asana, Discord, Flutterwave, GitHub, Gmail, Google Calendar, Google Drive, Google Sheets, HubSpot, Jira, M-Pesa, Mailchimp, Microsoft Teams, Notion, Outlook, Paystack, QuickBooks Online, SendGrid, Shopify, Slack, Stripe, Telegram, Trello, Twilio, WhatsApp Business, Zoom. Written from public API documentation, not yet run against the real services: each needs a console test with real credentials before publishing."
+    },
+    {
+      "id": "WP-44",
+      "title": "Prove the delivery path: workspace, build, sandbox and promote, invite a client, client role, export; also with sign-up off",
+      "deps": [
+        "WP-04",
+        "WP-06",
+        "WP-35"
+      ],
+      "status": "todo",
+      "review": "none",
+      "test": "",
+      "notes": "Walk the whole journey in a browser as Vincent and as a client, including the signups switch off. Done when every step works with blockers fixed by tests, a client role uses the system without the Builder, module, connector or AI setup, and docs/operations/client-delivery.md is a short checklist from first call to handover."
+    },
+    {
+      "id": "WP-45",
+      "title": "Ready to host: production builds, HTTPS, secrets, migrations, email, health, logs, alerts, scheduled backups with a tested restore, go-live checklist and cost",
+      "deps": [
+        "WP-31",
+        "WP-44"
+      ],
+      "status": "todo",
+      "review": "none",
+      "test": "",
+      "notes": "Finding (2026-12-26): infra/compose.yml runs local services; there are no Dockerfiles or production deployment files. One modest server preferred. The go-live checklist carries WP-36 as an open risk."
+    },
+    {
+      "id": "WP-46",
+      "title": "Sample data for demos: defined as data, loaded, reset and removed with one action each through the normal write path",
+      "deps": [
+        "WP-44"
+      ],
+      "status": "todo",
+      "review": "none",
+      "test": "",
+      "notes": "Finding (2026-12-26): no way to fill a workspace with sample data. Linked records, dates relative to today, statuses and money; removal never touches records people entered; loading cannot send email, messages or payments; the workspace says on screen that it holds sample data."
+    },
+    {
+      "id": "WP-47",
+      "title": "File and photo fields: S3-compatible storage per workspace, record permissions, expiring links, content-checked types, phone camera",
+      "deps": [
+        "WP-44"
+      ],
+      "status": "todo",
+      "review": "none",
+      "test": "",
+      "notes": "Finding (2026-12-26): FIELD_TYPES has no file or image type; the workspace logo is a small data URL. Covered by export, workspace deletion, backup and sandbox copies; tests prove one workspace cannot read another's files. Sensitive: tenant isolation."
+    },
+    {
+      "id": "WP-48",
+      "title": "Branded documents: real PDFs from records (quote, invoice, receipt, delivery note) with layouts as data, attachable from workflows",
+      "deps": [
+        "WP-47"
+      ],
+      "status": "todo",
+      "review": "none",
+      "test": "",
+      "notes": "Finding (2026-12-26): report PDF is the browser's print dialog; records have no document output. Amounts match the record exactly; long documents break across pages correctly."
+    },
+    {
+      "id": "WP-49",
+      "title": "Calculations without code: calculated fields in the Builder from fields and sums or counts of linked records",
+      "deps": [
+        "WP-44"
+      ],
+      "status": "todo",
+      "review": "none",
+      "test": "",
+      "notes": "Finding (2026-12-26): the engine supports calculated fields (ADR 0019) but the Builder has no screen for them. Suggestions, plain-word errors, a preview on an example record, through the change pipeline with rollback. Examples: line total, document total, outstanding balance. Sensitive: calculation models that move money."
+    },
+    {
+      "id": "WP-50",
+      "title": "Works on a phone: client-facing screens at 360 and 390 px, phone layouts for wide tables, phone-size browser tests",
+      "deps": [
+        "WP-46",
+        "WP-47"
+      ],
+      "status": "todo",
+      "review": "none",
+      "test": "",
+      "notes": "Sign-in, lists, search, a record, create and edit, status changes, approvals, dashboards and the photo field, with no sideways scrolling and no hidden buttons."
+    },
+    {
+      "id": "WP-51",
+      "title": "First demo, timed: an equipment hire system as a normal module, with a time report, a ranked list of platform gaps and a 5-minute demo script",
+      "deps": [
+        "WP-46",
+        "WP-47",
+        "WP-48",
+        "WP-49",
+        "WP-50"
+      ],
+      "status": "todo",
+      "review": "none",
+      "test": "",
+      "notes": "Equipment hire is a test case, not the product: no hire concept enters the platform or engine. After WP-51, stop and report to the owner; Phase 2 starts only when he says so (ADR 0043)."
     }
   ]
 }
