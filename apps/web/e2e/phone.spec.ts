@@ -105,7 +105,7 @@ test('joins by invitation, signs out and signs in again', async ({ page, request
   await expect(page.getByRole('button', { name: 'Open navigation' })).toBeVisible();
 
   await page.getByRole('button', { name: 'Open navigation' }).tap();
-  await page.getByRole('button', { name: /workspace menu$/ }).tap();
+  await page.getByRole('button', { name: /your account$/ }).tap();
   await page.getByRole('menuitem', { name: 'Sign out' }).tap();
   await signIn(page, { email });
   await expect(page.getByRole('button', { name: 'Open navigation' })).toBeVisible();
@@ -209,4 +209,37 @@ test('adds a photo and downloads a document', async ({ page, request }) => {
       .subarray(0, 5)
       .toString(),
   ).toBe('%PDF-');
+});
+
+test('groups entries of the sidebar for everyone, by touch', async ({ page, request }) => {
+  const boss = await owner(request);
+  const amina = await client(request, boss);
+  await signIn(page, boss);
+  await page.goto(`/w/${boss.workspace}/reports`);
+  await page.getByRole('button', { name: 'Open navigation' }).tap();
+  await page.getByRole('button', { name: /workspace menu$/ }).tap();
+  await page.getByRole('menuitem', { name: 'Edit sidebar' }).tap();
+  await page.getByRole('button', { name: 'New group' }).tap();
+  await expectToFit(page, 'editing the sidebar');
+  await page.getByRole('button', { name: 'Rename New group' }).tap();
+  await page.keyboard.press('ControlOrMeta+a');
+  await page.keyboard.type('Front desk');
+  await page.keyboard.press('Enter');
+  const first = page
+    .getByRole('list', { name: 'Your entries' })
+    .getByRole('button', { name: /^More about/ })
+    .first();
+  const moved = ((await first.getAttribute('aria-label')) ?? '').replace('More about ', '');
+  await first.tap();
+  await page.getByRole('menuitem', { name: 'Move to group' }).tap();
+  await page.getByRole('menuitem', { name: 'Front desk' }).tap();
+  await page.getByRole('button', { name: 'Save sidebar' }).tap();
+  await expect(page.getByRole('button', { name: 'Open navigation' })).toBeVisible();
+
+  await page.evaluate(() => {
+    window.localStorage.clear();
+  });
+  await signIn(page, amina);
+  await page.getByRole('button', { name: 'Open navigation' }).tap();
+  await expect(page.getByRole('group', { name: 'Front desk' }).getByRole('link', { name: moved })).toBeVisible();
 });

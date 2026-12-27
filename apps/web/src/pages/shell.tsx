@@ -5,7 +5,7 @@ import {
   Input,
   type CommandMenuItem,
   CommandMenu,
-  Hint,
+  Mark,
   Sheet,
   SheetContent,
   SimpleDialog,
@@ -15,9 +15,9 @@ import {
   useCommandShortcut,
 } from '@ew/ui/components';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Menu as MenuIcon, Search, Sparkles, FlaskConical } from 'lucide-react';
+import { ChevronsUpDown, Menu as MenuIcon, Search, Sparkles, FlaskConical } from 'lucide-react';
 import { useCallback, useMemo, useState, type ReactElement } from 'react';
-import { Link, NavLink, Navigate, Outlet, useLocation, useNavigate, useParams } from 'react-router';
+import { Link, Navigate, Outlet, useLocation, useNavigate, useParams } from 'react-router';
 import { ApiError } from '../api/client';
 import { useSession } from '../app/session';
 import { ErrorNote, Loading } from '../app/ui';
@@ -26,8 +26,9 @@ import { EditModeProvider, useEditMode } from '../app/edit-mode';
 import { WorkspaceProvider, useRead, useWorkspace } from '../app/workspace';
 import { initials } from '../domain/layout';
 import { navigationElements } from '../domain/navigation';
-import { Mark } from '../app/mark';
-import { NavEditor, NavList, RailEntries, useNavEntries } from './nav';
+import { useSidebarOpen } from '../app/sidebar-state';
+import { Sidebar, useNavEntries } from './sidebar';
+import { SidebarEditor } from './sidebar-editor';
 import { AnnouncementBanners, ClosingBanner, SampleDataBanner } from './banners';
 import { changesSetup, seesSettings } from '../domain/setup';
 import { AssistantPanel } from './assistant/panel';
@@ -143,86 +144,125 @@ function Suspended({ message }: { message: string }): ReactElement {
   );
 }
 
-/** Your tile, opening the menu: your profile, finding, the builder, settings, the sidebar, signing out. */
-function WorkspaceMenu({ name, onSignOut, onFind }: { name: string; onSignOut: () => void; onFind: () => void }): ReactElement {
+/** You, at the bottom of the sidebar: your profile, signing out, and what is new for you beside it. */
+function Account({ onSignOut, narrow }: { onSignOut: () => void; narrow: boolean }): ReactElement {
+  const { id, settings } = useWorkspace();
+  const navigate = useNavigate();
+  const { api } = useSession();
+  const me = useQuery({ queryKey: ['me'], queryFn: () => api.me() });
+  const person = me.data?.user.displayName ?? '';
+  // Publishers reach Publishing from here; nobody else sees it. Review is in the operator console.
+  const registry = useQuery({ queryKey: ['registry-me'], queryFn: () => api.registryMe(), retry: false });
+  const publishes = registry.data !== undefined && registry.data.publishers.length > 0;
+  return (
+    <div
+      className={cn(
+        'flex shrink-0 items-center gap-1 border-t border-white/[0.07] py-2 text-night-ink',
+        narrow ? 'flex-col-reverse px-3' : 'pl-2.5 pr-2',
+      )}
+    >
+      <ActionMenu
+        label="Your account"
+        align="start"
+        trigger={
+          <button
+            type="button"
+            aria-label={`${person || 'You'}: your account`}
+            className={cn(
+              'touch flex items-center gap-2.5 rounded-lg text-left text-[13.5px] outline-none hover:bg-white/[0.06] focus-visible:ring-2 focus-visible:ring-brand/70',
+              narrow ? 'size-10 justify-center' : 'h-10 min-w-0 flex-1 px-1.5',
+            )}
+          >
+            <span aria-hidden className="grid size-7 shrink-0 place-items-center rounded-full bg-night-raised text-[11px] font-semibold">
+              {initials(person || settings.name) || 'W'}
+            </span>
+            {narrow ? null : <span className="truncate">{person}</span>}
+          </button>
+        }
+        items={[
+          { label: person || settings.name, disabled: true, onSelect: () => undefined },
+          { label: 'Your profile', separated: true, onSelect: () => void navigate(`/w/${id}/profile`) },
+          ...(publishes ? [{ label: 'Publishing', onSelect: () => void navigate(`/w/${id}/publishing`) }] : []),
+          { label: 'Sign out', separated: true, onSelect: onSignOut },
+        ]}
+      />
+      <NotificationBell />
+    </div>
+  );
+}
+
+/**
+ * The menu beside the workspace's name: your other workspaces, making one, and how this one is set up.
+ * Each client has a workspace of its own: whoever owns a workspace moves between theirs and makes new
+ * ones from here (ADR 0043). Clients, who own none, have nothing to choose and see no menu.
+ */
+function useWorkspaceMenu(
+  name: string,
+  onAct: () => void,
+): { readonly button: ReactElement | undefined; readonly dialog: ReactElement | null } {
   const { id, can, meta } = useWorkspace();
   const edit = useEditMode();
   const navigate = useNavigate();
   const { api } = useSession();
   const me = useQuery({ queryKey: ['me'], queryFn: () => api.me() });
-  const person = me.data?.user.displayName ?? name;
-  // Publishers reach Publishing from here; nobody else sees it. Review is in the operator console.
-  const registry = useQuery({ queryKey: ['registry-me'], queryFn: () => api.registryMe(), retry: false });
-  const publishes = registry.data !== undefined && registry.data.publishers.length > 0;
-  // Each client has a workspace of its own: whoever owns a workspace moves between theirs and
-  // makes new ones from here (ADR 0043). Clients, who own none, see only their own workspace.
   const others = (me.data?.workspaces ?? []).filter((w) => w.tenantId !== id);
   const ownsOne = (me.data?.workspaces ?? []).some((w) => w.role === 'owner');
   const [making, setMaking] = useState(false);
-  return (
-    <>
-      <ActionMenu
-        label="Workspace menu"
-        align="start"
-        trigger={
-          <button
-            type="button"
-            aria-label={`${name}: workspace menu`}
-            className="touch grid size-8 place-items-center rounded-full bg-night-raised text-xs font-semibold text-night-ink ring-brand/60 hover:ring-2"
-          >
-            {initials(person) || 'W'}
-          </button>
-        }
-        items={[
-          { label: `${person}, ${name}`, disabled: true, onSelect: () => undefined },
-          { label: 'Your profile', separated: true, onSelect: () => void navigate(`/w/${id}/profile`) },
-          ...(publishes ? [{ label: 'Publishing', onSelect: () => void navigate(`/w/${id}/publishing`) }] : []),
-          { label: 'Find (Ctrl K)', onSelect: onFind },
-          ...(can('manageMetadata')
-            ? [
-                { label: 'Build with AI', onSelect: () => void navigate(`/w/${id}/compose`) },
-                { label: 'Builder', onSelect: () => void navigate(`/w/${id}/builder`) },
-              ]
-            : []),
-          ...(seesSettings(can) ? [{ label: 'Settings', onSelect: () => void navigate(`/w/${id}/settings`) }] : []),
-          ...(can('manageViews')
-            ? [
-                {
-                  label: 'Edit sidebar',
-                  onSelect: () => {
-                    edit.start({ kind: 'navigation', elements: navigationElements(meta) });
-                  },
-                },
-              ]
-            : []),
-          ...others.map((w, i) => ({
-            label: `Open ${w.workspaceName}`,
-            separated: i === 0,
-            onSelect: () => void navigate(`/w/${w.tenantId}`),
-          })),
-          ...(ownsOne
-            ? [
-                {
-                  label: 'New workspace',
-                  separated: others.length === 0,
-                  onSelect: () => {
-                    setMaking(true);
-                  },
-                },
-              ]
-            : []),
-          { label: 'Sign out', separated: true, onSelect: onSignOut },
-        ]}
-      />
-      {making ? (
-        <NewWorkspaceDialog
-          onClose={() => {
-            setMaking(false);
-          }}
+  const here = [
+    ...(can('manageViews')
+      ? [
+          {
+            label: 'Edit sidebar',
+            onSelect: () => {
+              onAct();
+              edit.start({ kind: 'navigation', elements: navigationElements(meta) });
+            },
+          },
+        ]
+      : []),
+    ...(can('manageMetadata') ? [{ label: 'Build with AI', onSelect: () => void navigate(`/w/${id}/compose`) }] : []),
+  ];
+  const elsewhere = [
+    ...others.map((w) => ({ label: `Open ${w.workspaceName}`, onSelect: () => void navigate(`/w/${w.tenantId}`) })),
+    ...(ownsOne
+      ? [
+          {
+            label: 'New workspace',
+            onSelect: () => {
+              onAct();
+              setMaking(true);
+            },
+          },
+        ]
+      : []),
+  ].map((item, i) => ({ ...item, separated: i === 0 && here.length > 0 }));
+  const items = [...here, ...elsewhere];
+  return {
+    button:
+      items.length === 0 ? undefined : (
+        <ActionMenu
+          label="Workspace menu"
+          align="start"
+          trigger={
+            <button
+              type="button"
+              aria-label={`${name}: workspace menu`}
+              className="touch grid size-8 shrink-0 place-items-center rounded-lg text-night-muted outline-none hover:bg-white/[0.06] hover:text-white focus-visible:ring-2 focus-visible:ring-brand/70"
+            >
+              <ChevronsUpDown aria-hidden className="size-4" />
+            </button>
+          }
+          items={items}
         />
-      ) : null}
-    </>
-  );
+      ),
+    dialog: making ? (
+      <NewWorkspaceDialog
+        onClose={() => {
+          setMaking(false);
+        }}
+      />
+    ) : null,
+  };
 }
 
 /** Make another workspace, such as one for a new client, and open it. */
@@ -303,6 +343,7 @@ function FrameInside(): ReactElement {
   // The address the phone's menu was opened at: going anywhere closes it.
   const [menuAt, setMenuAt] = useState<string>();
   const [asking, setAsking] = useState(false);
+  const sidebar = useSidebarOpen();
   useCommandShortcut(setFinding);
   const base = `/w/${id}`;
   const creatable = meta.objects().filter((o) => access.canCreate.includes(o.props.key));
@@ -341,17 +382,38 @@ function FrameInside(): ReactElement {
           },
         ]
       : [];
+    const view = [
+      {
+        id: 'fold:sidebar',
+        label: sidebar.open ? 'Fold the sidebar' : 'Open the sidebar',
+        group: 'Edit',
+        keywords: ['navigation', 'menu', 'collapse', 'expand'],
+        run: sidebar.toggle,
+      },
+    ];
     const account = [{ id: 'sign-out', label: 'Sign out', group: 'Account', run: signOut }];
-    return [...go, ...fixed, ...create, ...editing, ...account];
-  }, [entries, creatable, base, navigate, can, edit, meta, signOut]);
+    return [...go, ...fixed, ...create, ...editing, ...view, ...account];
+  }, [entries, creatable, base, navigate, can, edit, meta, signOut, sidebar.open, sidebar.toggle]);
 
+  const shownLogo = logo ? <img src={logo} alt="" className="size-7 rounded-[6px] object-contain" /> : <Mark className="w-7" />;
+  const workspaceMenu = useWorkspaceMenu(settings.name, () => {
+    setMenuAt(undefined);
+  });
+  const assistant = {
+    open: asking,
+    show: () => {
+      setMenuAt(undefined);
+      setAsking(true);
+    },
+  };
+
+  // A phone has no room for the page beside the sidebar being edited.
+  const onlySidebar = edit.target?.kind === 'navigation';
   const loc = useLocation();
   const menu = menuAt === loc.key;
   const setMenu = (open: boolean): void => {
     setMenuAt(open ? loc.key : undefined);
   };
-  const railButton =
-    'grid size-10 place-items-center rounded-[11px] text-night-muted transition-colors hover:bg-night-raised hover:text-white';
   // A custom screen (a till) and onboarding fill the window with their own bar; the frame steps aside.
   if (loc.pathname.startsWith(`${base}/s/`) || loc.pathname.startsWith(`${base}/setup`))
     return (
@@ -366,44 +428,36 @@ function FrameInside(): ReactElement {
       <div className="flex min-h-0 flex-1 print:block">
         {/* Edit mode opens the sidebar for editing too, for people who may change it. */}
         {edit.target !== undefined && can('manageViews') ? (
-          <aside className="hidden shrink-0 md:block print:hidden">
-            <NavEditor />
+          <aside className={cn('shrink-0 md:block md:w-72 print:hidden', onlySidebar ? 'w-full' : 'hidden')}>
+            <SidebarEditor />
           </aside>
         ) : (
-          <aside className="hidden w-16 shrink-0 flex-col items-center gap-1.5 overflow-y-auto bg-night py-3.5 md:flex print:hidden">
-            <NavLink to={base} end aria-label={`${settings.name}: start page`} className="mb-4 grid size-10 place-items-center">
-              {logo ? <img src={logo} alt="" className="size-[30px] rounded-[6px] object-contain" /> : <Mark className="size-[30px]" />}
-            </NavLink>
-            <RailEntries base={base} />
-            <span className="flex-1" />
-            {changesSetup(can) ? (
-              <Hint content="Assistant" side="right">
-                <button
-                  type="button"
-                  aria-label="Assistant"
-                  aria-expanded={asking}
-                  className={cn(railButton, asking ? 'bg-brand text-brand-ink' : 'text-brand')}
-                  onClick={() => {
-                    setAsking(true);
-                  }}
-                >
-                  <Sparkles aria-hidden className="size-[1.15rem]" strokeWidth={1.8} />
-                </button>
-              </Hint>
-            ) : null}
-            <NotificationBell />
-            <div className="mt-1.5">
-              <WorkspaceMenu
-                name={settings.name}
-                onSignOut={signOut}
-                onFind={() => {
-                  setFinding(true);
-                }}
-              />
-            </div>
+          <aside
+            className={cn(
+              'hidden shrink-0 flex-col bg-night transition-[width] duration-200 ease-out motion-reduce:transition-none md:flex print:hidden',
+              sidebar.open ? 'w-60' : 'w-16',
+            )}
+          >
+            <Sidebar
+              name={settings.name}
+              logo={shownLogo}
+              switcher={workspaceMenu.button}
+              account={<Account onSignOut={signOut} narrow={!sidebar.open} />}
+              look={{ base, narrow: !sidebar.open }}
+              onToggle={sidebar.toggle}
+              onFind={() => {
+                setFinding(true);
+              }}
+              assistant={assistant}
+            />
           </aside>
         )}
-        <div className="flex min-w-0 flex-1 flex-col overflow-hidden md:p-3 print:block print:overflow-visible print:p-0">
+        <div
+          className={cn(
+            'flex min-w-0 flex-1 flex-col overflow-hidden md:p-3 print:block print:overflow-visible print:p-0',
+            onlySidebar && 'max-md:hidden',
+          )}
+        >
           <div className="flex h-12 shrink-0 items-center gap-2 border-b border-rule bg-paper px-3 md:hidden print:hidden">
             <Button
               variant="ghost"
@@ -415,7 +469,7 @@ function FrameInside(): ReactElement {
             >
               <MenuIcon aria-hidden />
             </Button>
-            {logo ? <img src={logo} alt="" className="size-6 rounded object-contain" /> : <Mark className="size-6" />}
+            <span className="grid size-7 place-items-center">{shownLogo}</span>
             <p className="flex-1 truncate font-semibold">{settings.name}</p>
             <Button
               variant="ghost"
@@ -454,43 +508,31 @@ function FrameInside(): ReactElement {
         </div>
       </div>
       <CommandMenu open={finding} onOpenChange={setFinding} commands={commands} />
+      {workspaceMenu.dialog}
       <AssistantPanel open={asking} onOpenChange={setAsking} />
       <Sheet open={menu} onOpenChange={setMenu}>
-        <SheetContent side="left" className="w-72 gap-0 p-0">
-          <SheetHeader className="border-b border-rule">
-            <SheetTitle className="flex items-center gap-2 pr-10">
-              <Mark className="size-6" />
-              {settings.name}
-            </SheetTitle>
+        <SheetContent side="left" className="w-72 gap-0 border-white/10 bg-night p-0 text-night-ink">
+          <SheetHeader className="sr-only">
+            <SheetTitle>{settings.name}</SheetTitle>
           </SheetHeader>
-          <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-3">
-            <NavList
-              base={base}
-              onPick={() => {
+          <Sidebar
+            name={settings.name}
+            logo={shownLogo}
+            switcher={workspaceMenu.button}
+            account={<Account onSignOut={signOut} narrow={false} />}
+            look={{
+              base,
+              narrow: false,
+              onPick: () => {
                 setMenu(false);
-              }}
-            />
-            <div className="border-t border-rule pt-3">
-              <NavList
-                base={base}
-                onPick={() => {
-                  setMenu(false);
-                }}
-                fixed
-              />
-            </div>
-          </div>
-          <div className="flex items-center justify-between bg-night px-4 py-2">
-            <WorkspaceMenu
-              name={settings.name}
-              onSignOut={signOut}
-              onFind={() => {
-                setMenu(false);
-                setFinding(true);
-              }}
-            />
-            <NotificationBell />
-          </div>
+              },
+            }}
+            onFind={() => {
+              setMenu(false);
+              setFinding(true);
+            }}
+            assistant={assistant}
+          />
         </SheetContent>
       </Sheet>
     </div>

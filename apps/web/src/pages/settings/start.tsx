@@ -5,7 +5,7 @@ import { IconByName } from '../../app/icons';
 import { ErrorNote } from '../../app/ui';
 import { useWorkspace, useWrite } from '../../app/workspace';
 import { entryTarget, startPath } from '../../domain/start';
-import { useNavEntries } from '../nav';
+import { useNavEntries } from '../sidebar';
 
 interface Choice {
   readonly value: string;

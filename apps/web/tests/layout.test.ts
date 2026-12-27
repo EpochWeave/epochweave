@@ -16,7 +16,7 @@ import {
   templateFor,
 } from '../src/domain/layout';
 import { WorkspaceMeta, type Component } from '../src/domain/metadata';
-import { addNav, defaultNavigation, moveNav, moveNavInto, navigationElements, navigationTree, removeNav } from '../src/domain/navigation';
+import { addNav, defaultNavigation, navigationElements, navigationTree, removeNav } from '../src/domain/navigation';
 
 const c = (id: string, type: Component['type'], props: Record<string, unknown>, definedBy = 'module:shop'): Component => ({
   id,
@@ -285,18 +285,16 @@ describe('the sidebar', () => {
     expect(tree[2]).toMatchObject({ external: true, to: 'https://example.com' });
   });
 
-  it('moves, files, adds and removes entries', () => {
-    let els = defaultNavigation(meta);
-    els = moveNav(els, 'runs', 0);
-    expect(navigationTree(meta, els)[0]?.id).toBe('runs');
-    els = addNav(els, { kind: 'folder', label: 'Sales' }, 'folder');
-    els = moveNavInto(els, 'o_shop_quote', 'folder');
-    expect(
+  it('adds and removes entries; a removed group leaves its entries', () => {
+    const start = defaultNavigation(meta).map((e) => (e.id === 'o_shop_quote' ? { ...e, parent: 'folder' } : e));
+    let els = addNav(start, { kind: 'folder', label: 'Sales' }, 'folder');
+    const sales = (): string[] | undefined =>
       navigationTree(meta, els)
         .find((e) => e.id === 'folder')
-        ?.children.map((e) => e.id),
-    ).toEqual(['o_shop_quote']);
+        ?.children.map((e) => e.id);
+    expect(sales()).toEqual(['o_shop_quote']);
     els = removeNav(els, 'folder');
+    expect(sales()).toBeUndefined();
     expect(els.find((e) => e.id === 'o_shop_quote')?.parent).toBeUndefined();
   });
 });
