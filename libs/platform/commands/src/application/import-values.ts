@@ -1,3 +1,4 @@
+import { isFileField } from '@ew/platform/files';
 import type { FieldProps } from '@ew/shared/contracts';
 
 /** How dates are written in the file: day first, month first, or year first. */
@@ -66,6 +67,10 @@ export function importRow(
       continue;
     }
     if (raw === null || raw === undefined || (typeof raw === 'string' && raw.trim() === '')) continue;
+    if (isFileField(f)) {
+      errors.push(`${f.label}: files cannot be imported; add them on the record`);
+      continue;
+    }
     if (typeof raw !== 'string') {
       values[key] = raw;
       continue;
