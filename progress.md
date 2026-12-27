@@ -1,9 +1,36 @@
 # Progress
 
-Last updated: 2026-12-27. Branch: `build/wp-44-delivery-path` (on `plan/delivery-tool`).
+Last updated: 2026-12-27. Branch: `build/wp-45-ready-to-host` (on `build/wp-44-delivery-path`).
 Status of every package, with notes: [work-packages.json](work-packages.json).
 
-## Latest session (2026-12-27): WP-44, the delivery path
+## Latest session (2026-12-27): WP-45, ready to host (partial)
+
+ADR 0044. One server with Docker Compose: `infra/production/` holds the Dockerfile (server, proxy
+and backup images), the compose file, the Caddyfile, the database setup script and the settings
+template. Guides: docs/operations/hosting.md and go-live.md (checklist, open risks, cost).
+
+- Found and fixed: production could not load modules (the registry imported TypeScript). The image
+  now builds each module to `src/module.mjs`, used only when the source is absent; test modules are
+  left out.
+- Found and fixed in the docs: backups must run as the database superuser (workspace tables force
+  row-level security); the scripts said "owner login", which only worked because CI's owner is a
+  superuser.
+- Proved locally: the built bundles start in production mode from the image's layout; Accounting
+  installs from its built file (260 components); a fresh database migrates with an owner that is
+  not a superuser; the database setup script makes the logins (passwords with quotes and spaces);
+  the nightly backup job writes a checked backup, prunes old ones and reports start, success and
+  failure; a real backup file restored into a fresh database matches the original, and the API
+  signed in to the restored workspace; the content security policy blocks nothing on nine pages.
+- Cost: Hetzner CPX22 (2 vCPUs, 4 GB) at €16.99 a month, free mail, alert and off-site tiers at
+  first, a `.co.ke` domain at about $1 a month (prices checked 2026-12-26).
+- Not done: the images have not been built or started as containers. Docker Hub is blocked in this
+  session, and adding the CI smoke test (`infra/production/smoke.sh` and a workflow) was blocked by
+  auto mode and needs the owner's approval.
+
+Needs human approval: the CI workflow that builds the images and runs the smoke test; changes to
+backups and database logins (who can read every workspace).
+
+## Earlier session (2026-12-27): WP-44, the delivery path
 
 Walked the whole journey in a browser as Vincent and as a client, with sign-up on and then off
 (docs/specs/WP-44-delivery-path.md).

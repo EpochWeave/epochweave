@@ -569,10 +569,10 @@
         "WP-31",
         "WP-44"
       ],
-      "status": "todo",
-      "review": "none",
-      "test": "",
-      "notes": "Finding (2026-12-26): infra/compose.yml runs local services; there are no Dockerfiles or production deployment files. One modest server preferred. The go-live checklist carries WP-36 as an open risk."
+      "status": "partial",
+      "review": "pending",
+      "test": "libs/runtime/module-host unit test; infra/production/smoke.sh (needs Docker)",
+      "notes": "Finding (2026-12-26): infra/compose.yml runs local services; there are no Dockerfiles or production deployment files. One modest server preferred. The go-live checklist carries WP-36 as an open risk. Partial 2026-12-27 (ADR 0044, docs/operations/hosting.md, go-live.md): Dockerfile with server, proxy and backup images; compose for one server; Caddy HTTPS and headers; database logins (owner not a superuser); nightly backups with off-site copies and alerts; restore tested from a real backup file; modules built to JavaScript for production. Not met yet: the images have not been built or started as containers. The CI smoke test that does it waits for the owner's approval (auto mode blocked adding the workflow)."
     },
     {
       "id": "WP-46",

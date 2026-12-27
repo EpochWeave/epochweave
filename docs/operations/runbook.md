@@ -1,6 +1,7 @@
 # Operations runbook
 
 How to run EpochWeave in production. Decisions: ADR 0032 (hardening) and ADR 0033 (operations).
+Installing on one server: [hosting.md](hosting.md); before real client data: [go-live.md](go-live.md).
 
 ## Processes
 
@@ -111,9 +112,12 @@ secrets, challenges and confirm codes are redacted.
 
 1. **Continuous**: run the database with WAL archiving and point-in-time recovery (a managed
    Postgres, or pgBackRest/WAL-G). Target: lose at most 5 minutes of data (RPO 5 min).
-2. **Logical, daily**: run `tools/ops/backup.sh "$DATABASE_OWNER_URL" ew-$(date +%F).dump`. It
-   writes a custom-format dump and a `.sha256` file. Copy both off site, encrypted. Keep 60 days
-   (the 30-day deletion wait plus 30), so a deleted workspace can still be recovered on request.
+2. **Logical, daily**: run `tools/ops/backup.sh "$SUPERUSER_URL" ew-$(date +%F).dump` as the
+   database superuser (workspace tables force row-level security, so the owner login cannot read
+   them in full). It writes a custom-format dump and a `.sha256` file. Copy both off site, encrypted.
+   Keep 60 days (the 30-day deletion wait plus 30), so a deleted workspace can still be recovered on
+   request. On the one-server setup the `backup` container does this every night
+   ([hosting.md](hosting.md)).
 3. **Before every upgrade**, take a logical backup.
 
 Use a `pg_dump` at least as new as the server. The dump includes every workspace schema, grants,
@@ -123,8 +127,9 @@ row-level security policies and triggers, including the append-only record histo
 
 1. Create the roles in the new cluster first: the owner login and `ew_app`, with new passwords.
 2. Create an empty database owned by the owner login, then `GRANT CONNECT ON DATABASE … TO ew_app`.
-3. Run `tools/ops/restore.sh ew-YYYY-MM-DD.dump "$NEW_OWNER_URL"`. It checks the checksum and
-   restores in one transaction: all or nothing.
+3. Run `tools/ops/restore.sh ew-YYYY-MM-DD.dump "$NEW_SUPERUSER_URL"`, connected to the new
+   database as the superuser. It checks the checksum and restores in one transaction: all or
+   nothing.
 4. Point the services at the new database and start them. Migrations already applied are skipped.
 5. Check:
    - `/health/ready` on the API and the worker.
