@@ -19,5 +19,6 @@ export type { SwitchKey, SwitchState } from './operations/switches';
 export type { Announcement, AnnouncementRecord, AnnouncementInput } from './operations/announcements';
 export type { PlatformHealth } from './operations/health';
 export type { DeletionStatus } from './operations/lifecycle';
+export type { RecalculationStatus } from './operations/recalculations';
 export type { AccountSummary, AccountDetail } from './console/accounts';
 export type { ConnectorListing, ConnectorTest, ConnectorVersionInfo, ConnectorVersionStatus } from './registry/connector-registry';

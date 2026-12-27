@@ -375,8 +375,10 @@ export function recordCommands(deps: {
         // A line comes back only into a document that is still open.
         const guards = await deps.rules?.guards?.(ctx, m, 'create', found.record.values);
         const back = await deps.repo.restore(rc(ctx), m, i.id, i.version, guards?.parents ? { parents: guards.parents } : undefined);
-        await deps.rules?.afterChange?.(ctx, m, back.values);
-        return back;
+        // What it sums may have changed while it was gone.
+        const settled = (await deps.rules?.recalculate?.(ctx, m, back)) ?? back;
+        await deps.rules?.afterChange?.(ctx, m, settled.values);
+        return settled;
       },
     }),
     defineCommand({
