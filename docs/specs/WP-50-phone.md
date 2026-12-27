@@ -6,7 +6,9 @@ Status: implemented with the package. No new data, permissions or commands: only
 
 Every screen a client uses works on a phone 360 or 390 px wide: signing in, joining by invitation, lists,
 search, a record, creating and editing, status changes, approvals, dashboards, photos and downloading a
-document. The setup screens (Builder, workflows, settings) stay desktop screens; they may scroll.
+document. Of the setup screens, sample data,
+documents and calculated fields fit a phone too; the rest of the Builder, workflows and settings stay
+desktop screens and may scroll.
 
 ## Rules for client screens
 
@@ -16,15 +18,30 @@ document. The setup screens (Builder, workflows, settings) stay desktop screens;
   (`pointer: coarse`), not the width, so a tablet gets it and a narrow desktop window does not. It is one
   rule for the shared components, not a class on each screen.
 - Fields use text of 16 px under a finger: below that, iPhones zoom in when a field is tapped.
-- A list shows each record as a card: its name, stage and the next columns with their labels. The table,
-  with selecting, sorting by header and editing in place, is for wider screens. Sorting, filters and
-  views work on both.
-- Lines and related records inside a record do the same.
+- A list shows each record as a card: its name and amount, who it is about and its stage, then a few
+  smaller values. The table, with selecting, sorting by header and editing in place, is for wider
+  screens. Sorting, filters and views work on both.
+- Lines, related records, approvals and report tables become cards with labelled values.
+- What a keyboard finishes with Enter has a Save button under a finger: a date picker has no Enter key.
+- The menu holds your profile, notifications and signing out, which a wide screen has in its sidebar.
+
+## Showing what an edit does
+
+The screens made in WP-46 to WP-49 were redrawn on one idea: an edit sits beside its effect.
+
+- **A document:** the form on the left, the page on the right, with a real record on it. It follows each
+  change, and the part being edited is marked. `documents.page` gives the finished text that the PDF
+  prints, so the two cannot say different things.
+- **A calculated field:** fields, sums and signs to tap, each with its value; beside them the formula with
+  the real numbers in it, and the result. On a phone the result stays in sight under the form.
+- **Sample data:** how many records of each kind, before and after loading, each kind opening its list.
+- **Photos:** tiles, not rows.
 
 ## Slow connections
 
-Nothing on the first screen waits for something that is not on it. The start page is measured at the
-"slow 4G" of browser tools (1.6 Mbit/s down, 150 ms), first visit and next visit.
+Measured on the built app at 1.6 Mbit/s, 150 ms delay and a processor slowed four times, five runs, middle
+value: the sign-in page on a first visit 3.2 s, from signing in to the first list 2.0 s, a list on a later
+visit 2.0 s, opening a record 0.6 s.
 
 ## Browser tests
 
@@ -43,6 +60,7 @@ runs it for every push. Each test makes what it needs, so they can run alone and
 6. Read a dashboard.
 7. Add a photo and see it.
 8. Download a document.
+9. As the owner: a record with every action, sample data, a document with its page, a calculated field.
 
 ## Limits
 

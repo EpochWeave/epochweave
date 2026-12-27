@@ -39,6 +39,7 @@ targets are in [launch-criteria.md](launch-criteria.md).
       ([hosting.md](hosting.md#files)), and put them in `.env`.
 - [ ] Open the off-site storage account and bucket at another provider, and put its keys in `.env`.
 - [ ] Take a photo into a record from your own phone, on mobile data.
+- [ ] Go through a list, a record and an approval on an iPhone: the tests only drive Chromium.
 - [ ] Make the healthchecks.io check (`BACKUP_PING_URL`) and the uptime monitor.
 - [ ] Fill in `.env`, start the stack, make your console login, turn sign-up off.
 - [ ] Set `CONSOLE_ALLOWED_IPS` to your own address or VPN, if you have a fixed one.

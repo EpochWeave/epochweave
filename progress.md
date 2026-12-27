@@ -1,10 +1,32 @@
 # Progress
 
-Last updated: 2026-12-27. Branch: `build/wp-49-calculations`, on `build/wp-48-documents`, on
-`build/wp-47-files`, on `build/wp-46-sample-data`, on `build/wp-45-ready-to-host`.
+Last updated: 2026-12-27. Branch: `build/wp-50-phone`, on `build/wp-49-calculations`, on
+`build/wp-48-documents`, on `build/wp-47-files`, on `build/wp-46-sample-data`, on `build/wp-45-ready-to-host`.
 Status of every package, with notes: [work-packages.json](work-packages.json).
 
-## Latest session (2026-12-27, night): WP-49, calculations without code
+## Latest session (2026-12-27, late night): WP-50, works on a phone, and a redesign
+
+docs/specs/WP-50-phone.md. Every screen a client uses fits at 360 and 390 px, with controls of 44 px under
+a finger. Lists and tables become cards. At the owner's request the screens of WP-46 to WP-49 were redrawn
+too: a document shows its page beside the form, a calculated field its worked example, sample data what it
+makes, photos as tiles.
+
+- **Found while testing, and fixed:** on a phone nobody could sign out, open their profile or see
+  notifications; a date changed in place could not be saved; a record's last action was off the screen; a
+  photo could stay blank for minutes after it was added, because a read that began before the save was kept
+  (this could happen on any screen, on a computer too).
+- Browser tests at phone size (`pnpm nx run web:e2e`): 9 journeys against the API, the worker, Postgres,
+  OpenFGA and file storage. A new CI job runs them; it has not run yet (CI is blocked, see WP-45).
+- Measured on a slow connection and processor: first visit 3.2 s, sign in to the first list 2.0 s, open a
+  record 0.6 s. First load of the web app 450.4 to 453.1 KB (+0.6 %). No load test: record reads and writes
+  were not touched.
+- Not done: a look on real phones, above all Safari on an iPhone; search across all records (Find goes to
+  pages, and each list searches itself).
+
+Nothing here needs approval as a sensitive change. `documents.page` gives the same text as the PDF, to the
+same people as `documents.preview`.
+
+## Earlier session (2026-12-27, night): WP-49, calculations without code
 
 ADR 0048, docs/specs/WP-49-calculations.md. In the Builder, **New calculated field** takes a formula over a
 record's fields and over sums and counts of the records that link to it. The existing engine works it out.

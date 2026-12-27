@@ -44,7 +44,7 @@ Anything marked _later_ arrives with a Phase 1 package and is not there yet.
 
 ## Demo
 
-- [ ] Show it on a phone (_later_: phone layouts, WP-50).
+- [ ] Show it on a phone. Open the client's own screens on yours beforehand, as they will see them.
 - [ ] Before each showing, put the demo records back: Settings > Sample data > **Reset**.
 - [ ] Note every change the client asks for; make them before handover.
 - [ ] Take the deposit (your own invoice; nothing in EpochWeave takes payments yet).

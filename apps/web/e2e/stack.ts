@@ -89,7 +89,13 @@ async function ready(at: number): Promise<void> {
   throw new Error(`Nothing is ready on port ${String(at)}`);
 }
 
-for (const signal of ['SIGTERM', 'SIGINT'] as const) process.on(signal, () => void stop(0));
+const tidyUp = (): void => {
+  for (const signal of ['SIGTERM', 'SIGINT'] as const) {
+    process.removeAllListeners(signal);
+    process.on(signal, () => void stop(0));
+  }
+};
+tidyUp();
 start('api', { PORT: String(api) });
 await ready(api);
 start('worker', { HEALTH_PORT: String(health) });
@@ -98,3 +104,5 @@ await preview({
   configFile: fileURLToPath(new URL('../vite.config.ts', import.meta.url)),
   preview: { port, strictPort: true, proxy: { '/v1': `http://localhost:${String(api)}` } },
 });
+// The preview server ends the process itself when told to stop, before the database is dropped.
+tidyUp();
