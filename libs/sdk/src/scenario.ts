@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import type { CommandContext } from '@ew/platform/commands';
+import { S3Store } from '@ew/platform/files';
 import { createTestDatabase, type TestDatabase } from '@ew/platform/tenancy';
 import { createPlatform, type Platform } from '@ew/runtime/server';
 import type { Actor } from '@ew/shared/contracts';
@@ -10,8 +11,8 @@ import { FixedClock } from '@ew/shared/utils';
 /**
  * Scenario tests for a module: the whole platform on a real database, with the module installed
  * through the change pipeline the way a workspace installs it, people in roles, records, flows and
- * workflows. Needs Postgres and OpenFGA (the local stack, or the CI services):
- * `EW_TEST_ADMIN_URL` and `EW_TEST_OPENFGA_URL`.
+ * workflows. Needs Postgres and OpenFGA (the local stack, or the CI services), and S3 storage for
+ * files and pictured sample data: `EW_TEST_ADMIN_URL`, `EW_TEST_OPENFGA_URL` and `EW_TEST_S3_URL`.
  */
 
 /** Roles people can have in a scenario besides its owner. */
@@ -62,6 +63,8 @@ export interface Scenario {
   transition(object: string, id: string, event: string, as?: string): Promise<ScenarioRecord>;
   /** Start a manual workflow and run it to the end (or its first wait). */
   workflow(id: string, recordId?: string, as?: string): Promise<{ status: string; error?: unknown }>;
+  /** Load the sample data of the modules, as Settings and the worker do; throws what went wrong. */
+  loadSample(): Promise<void>;
   /** What a refused call said, for assertions: `expect((await s.refusal(p)).message).toContain(...)`. */
   refusal(call: Promise<unknown>): Promise<Refusal>;
   close(): Promise<void>;
@@ -94,6 +97,15 @@ export async function createScenario(options: ScenarioOptions): Promise<Scenario
       openFga: {
         apiUrl: process.env['EW_TEST_OPENFGA_URL'] ?? 'http://localhost:58080',
         storeName: `ew-scenario-${randomBytes(6).toString('hex')}`,
+      },
+      files: {
+        store: new S3Store({
+          endpoint: process.env['EW_TEST_S3_URL'] ?? 'http://localhost:58333',
+          bucket: 'ew-test',
+          region: 'auto',
+          accessKeyId: 'ew_dev',
+          secretAccessKey: 'ew_dev_secret',
+        }),
       },
       clock,
     });
@@ -164,6 +176,12 @@ export async function createScenario(options: ScenarioOptions): Promise<Scenario
         const { runId } = await run<{ runId: string }>('workflows.start', { workflow: id, ...(recordId !== undefined ? { recordId } : {}) }, as);
         await p.workflows.tick();
         return run('workflows.run', { runId }, as);
+      },
+      loadSample: async () => {
+        await run('sampleData.load');
+        await p.sampleData.runNext();
+        const { error } = await run<{ error: string | null }>('sampleData.status');
+        if (error !== null) throw new Error(error);
       },
       refusal: async (call) => {
         try {
