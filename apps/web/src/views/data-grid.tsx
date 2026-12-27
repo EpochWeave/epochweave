@@ -547,7 +547,7 @@ export function DataGrid({
           </Button>
         </div>
       ) : null}
-      <div ref={gridRef} className="relative min-h-0 flex-1 overflow-auto" onKeyDown={onKey}>
+      <div ref={gridRef} className="relative min-h-72 flex-1 overflow-auto" onKeyDown={onKey}>
         {phone ? (
           <RecordCards
             label={o?.props.labelPlural}

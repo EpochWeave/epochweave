@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { expect, test } from '@playwright/test';
 import { expectToFit } from './fits';
-import { client, dashboard, invite, NS, owner, PASSWORD, records, signIn } from './world';
+import { client, create, dashboard, invite, NS, owner, PASSWORD, records, signIn } from './world';
 
 for (const width of [360, 390])
   test(`every screen fits at ${String(width)} px`, async ({ page, request }) => {
@@ -60,6 +60,13 @@ test('the owner can show and set up the system on a phone', async ({ page, reque
   const made = await records(request, vincent);
   await signIn(page, vincent);
   const at = `/w/${vincent.workspace}`;
+  // The checklist of a new workspace stands above the list and leaves it room.
+  await create(request, vincent, 'company', { name: 'Nyali Homes' });
+  await page.goto(`${at}/o/${NS}.company`);
+  await expect(page.getByRole('heading', { name: 'Finish setting up' })).toBeVisible();
+  await page.getByRole('listitem').filter({ hasText: 'Nyali Homes' }).tap();
+  await expect(page.getByRole('link', { name: 'Open full page' })).toBeVisible();
+
   await page.goto(`${at}/o/${NS}.ticket/${made.ticket.id}`);
   await expect(page.getByRole('button', { name: 'Wait for customer' })).toBeVisible();
   await expectToFit(page, 'a record with every action');
