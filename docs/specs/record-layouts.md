@@ -64,22 +64,22 @@ When an object has no layout, the page is generated from its fields:
 ## Edit mode
 
 - Entered from the record's ⋯ menu ("Edit layout"), the command menu, or the workspace menu
-  ("Edit navigation"). Offered only to people with the `manageViews` capability.
+  ("Edit sidebar"). Offered only to people with the `manageViews` capability.
 - A bar across the top says what is being edited and that saving changes every record using the
   layout, names the layout and the objects and record count it affects, and offers Undo, Cancel and
   Save layout. Leaving with unsaved changes asks first.
 - On the record page: drag (or move with buttons) sections, fields, tabs and blocks; hide and show
   fields and blocks; rename tabs and sections in place; add a section, field, tab or block; open a
   block's settings in a popover next to it; add actions.
-- In the sidebar: reorder, hide, create folders, add links to views, screens or web addresses.
+- In the sidebar: move, group and hide entries, add groups and links (see [sidebar.md](sidebar.md)).
 - Save goes through the change pipeline as a tenant change (a module's layout is patched element
   by element, so a module upgrade keeps the workspace's changes).
 
 ## Navigation
 
 One `navigation` component per workspace: elements of kind `object`, `view`, `screen`, `link` and
-`folder`, ordered and optionally hidden. Without one, the sidebar lists Home, the visible objects
-and Workflows.
+`folder`, ordered and optionally hidden. Without one, the sidebar
+is the default of [workspace-start.md](workspace-start.md).
 
 ## Screens
 
