@@ -48,6 +48,7 @@
 | 0044 | [Production runs on one server with Docker Compose and Caddy](0044-hosting-on-one-server.md) | Accepted |
 | 0045 | [Sample data is a component, loaded in one joined transaction without events](0045-sample-data.md) | Accepted, pending human review |
 | 0046 | [Files go straight to S3-compatible storage; the database decides who may touch them](0046-files.md) | Accepted, pending human review |
+| 0047 | [Documents are data, rendered to PDF by pdfmake in the server](0047-branded-documents.md)           | Accepted, pending human review |
 
 Statuses: Proposed, Accepted, Superseded by NNNN. "Pending human review" means an agent made the
 decision under the owner's standing "proceed and flag" instruction (2026-12-20); a human confirms it.
