@@ -27,17 +27,18 @@ const settings = {
   secretAccessKey: 'ew_dev_secret',
 };
 const s3 = new S3Store(settings);
-/** The real store, with a switch to make deletions fail. */
+/** The real store, with a switch to make changes fail. */
 let broken = false;
+const away = (): Promise<never> => Promise.reject(new DomainError('UPSTREAM_FAILED', 'storage is away'));
 const store: ObjectStore = {
   uploadLink: (...a) => s3.uploadLink(...a),
   downloadLink: (...a) => s3.downloadLink(...a),
   size: (k) => s3.size(k),
   read: (...a) => s3.read(...a),
   stream: (k) => s3.stream(k),
-  write: (...a) => s3.write(...a),
+  write: (...a) => (broken ? away() : s3.write(...a)),
   copy: (...a) => s3.copy(...a),
-  remove: (prefix) => (broken ? Promise.reject(new DomainError('UPSTREAM_FAILED', 'storage is away')) : s3.remove(prefix)),
+  remove: (prefix) => (broken ? away() : s3.remove(prefix)),
 };
 // Links are signed with the real time, so the test clock starts there.
 const clock = new FixedClock(new Date());
@@ -164,6 +165,21 @@ describe('adding and opening', () => {
     await work();
     expect(await inStorage(who, file.id)).toEqual(['original', 'preview']);
     clock.advance(-20 * MINUTE);
+  });
+
+  it('a photo waits for storage that is away, however often it is tried', async () => {
+    const who = await owner('Outage');
+    const file = await add(who, 'photos', 'a.jpg', TAP);
+    const saved = await ticket(who, { photos: [{ id: file.id }] });
+    broken = true;
+    try {
+      for (let i = 0; i < 8; i += 1) await expect(p.files.tick()).rejects.toThrow('storage is away');
+    } finally {
+      broken = false;
+    }
+    expect(await links(who, saved.id)).toEqual({ [file.id]: { state: 'processing' } });
+    await work();
+    expect((await links(who, saved.id))[file.id]?.state).toBe('ready');
   });
 
   it('a link expires, and works for one key only', async () => {

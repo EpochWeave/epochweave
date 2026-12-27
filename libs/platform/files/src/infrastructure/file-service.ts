@@ -41,7 +41,7 @@ export interface FileChanges {
 type FileRow = Pick<TableRow<'ew.files'>, 'id' | 'name' | 'type' | 'size' | 'status' | 'copy_from'>;
 const ROW = ['id', 'name', 'type', 'size', 'status', 'copy_from'] as const;
 
-/** How many files one worker turn handles, and how often an unexpected failure is tried again. */
+/** How many files one worker turn handles, and how often a failure nobody expected is tried again. */
 const TURN = 10;
 const MAX_ATTEMPTS = 5;
 
@@ -357,9 +357,10 @@ export class FileService {
         await set({ status: row.status === 'failed' ? 'failed' : 'ready', copy_from: null });
       } catch (e) {
         const attempts = row.attempts + 1;
-        // What cannot be read now cannot be read later; anything else may pass.
-        const lost = isDomainError(e) && e.code === 'VALIDATION_FAILED';
-        if (lost || attempts >= MAX_ATTEMPTS) await set({ status: 'failed', copy_from: null });
+        // What is damaged or gone stays so. Storage that is away comes back, however long it takes.
+        const lost = isDomainError(e) && (e.code === 'VALIDATION_FAILED' || e.code === 'NOT_FOUND');
+        const away = isDomainError(e) && e.code === 'UPSTREAM_FAILED';
+        if (lost || (!away && attempts >= MAX_ATTEMPTS)) await set({ status: 'failed', copy_from: null });
         else await set({ attempts });
         if (!lost) unexpected = e;
       }
