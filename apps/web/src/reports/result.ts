@@ -181,6 +181,19 @@ export function defaultWidth(kind: ReportBlock['kind']): 3 | 4 | 6 | 8 | 12 {
   return 6;
 }
 
+const SPAN = {
+  3: 'col-span-12 md:col-span-6 lg:col-span-3',
+  4: 'col-span-12 md:col-span-6 lg:col-span-4',
+  6: 'col-span-12 lg:col-span-6',
+  8: 'col-span-12 lg:col-span-8',
+  12: 'col-span-12',
+} as const;
+
+/** The grid classes of a block of some width. On a phone, two small figures share a row. */
+export function blockSpan(width: keyof typeof SPAN, kind: ReportBlock['kind']): string {
+  return kind === 'kpi' && width === 3 ? 'col-span-6 lg:col-span-3' : SPAN[width];
+}
+
 /** Human names of block kinds, for the picker and menus. */
 export const KIND_LABEL: Record<ReportBlock['kind'], string> = {
   kpi: 'KPI',

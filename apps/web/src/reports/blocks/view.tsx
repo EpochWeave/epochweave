@@ -57,34 +57,30 @@ export function ReportBlockView({
           bare && 'gap-1.5',
         )}
       >
-        {!bare || block.title !== undefined || actions !== undefined ? (
-          <div className="flex items-center gap-2">
-            <h2 className={cn('flex-1 font-semibold', bare ? 'text-[13px] font-normal text-ink-muted' : 'text-[15px] text-ink')}>
-              {title}
-            </h2>
-            {canTable && !editing ? (
-              <ToggleGroup
-                type="single"
-                size="sm"
-                variant="outline"
-                value={asTable ? 'table' : 'chart'}
-                onValueChange={(v) => {
-                  if (v) setAsTable(v === 'table');
-                }}
-                aria-label="Show as"
-                className="print:hidden"
-              >
-                <ToggleGroupItem value="chart" aria-label="Chart">
-                  <ChartLine aria-hidden />
-                </ToggleGroupItem>
-                <ToggleGroupItem value="table" aria-label="Table">
-                  <Table2 aria-hidden />
-                </ToggleGroupItem>
-              </ToggleGroup>
-            ) : null}
-            {actions}
-          </div>
-        ) : null}
+        <div className="flex items-center gap-2">
+          <h2 className={cn('flex-1 font-semibold', bare ? 'text-[13px] font-normal text-ink-muted' : 'text-[15px] text-ink')}>{title}</h2>
+          {canTable && !editing ? (
+            <ToggleGroup
+              type="single"
+              size="sm"
+              variant="outline"
+              value={asTable ? 'table' : 'chart'}
+              onValueChange={(v) => {
+                if (v) setAsTable(v === 'table');
+              }}
+              aria-label="Show as"
+              className="print:hidden"
+            >
+              <ToggleGroupItem value="chart" aria-label="Chart">
+                <ChartLine aria-hidden />
+              </ToggleGroupItem>
+              <ToggleGroupItem value="table" aria-label="Table">
+                <Table2 aria-hidden />
+              </ToggleGroupItem>
+            </ToggleGroup>
+          ) : null}
+          {actions}
+        </div>
         {block.description !== undefined ? <p className="-mt-1 text-[13px] text-ink-muted">{block.description}</p> : null}
         <BlockBody block={block} data={data} ws={ws} compared={compared} asTable={asTable} title={title} />
       </section>

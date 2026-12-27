@@ -66,11 +66,13 @@ export function Kpi({ block, result, measure }: { block: ReportBlock; result: Gr
         {Math.round((num(now) / (target || 1)) * 100)}% of {compactValue(String(target), measure)}
       </span>
     ) : null;
-  // Label, value, then a footer at the bottom: in a row of KPIs every value sits on the same line.
+  // The value, then a footer at the bottom: in a row of KPIs every value sits on the same line.
   return (
     <div className="flex flex-1 flex-col gap-1">
-      {block.title === undefined ? <span className="text-[13px] text-ink-muted">{measure.label}</span> : null}
-      <span className="text-2xl leading-tight font-semibold tracking-tight tabular-nums" title={formatValue(now, measure)}>
+      <span
+        className="text-2xl leading-tight font-semibold tracking-tight whitespace-nowrap tabular-nums max-sm:text-xl"
+        title={formatValue(now, measure)}
+      >
         {compactValue(now ?? '0', measure)}
       </span>
       {note !== null || points.length > 1 ? (
@@ -107,7 +109,6 @@ export function Target({
   if (block.kind === 'progress')
     return (
       <div className="flex flex-col gap-2">
-        {block.title === undefined ? <span className="text-[13px] text-ink-muted">{measure.label}</span> : null}
         <div className="flex items-baseline justify-between gap-2">
           <span className="text-2xl font-semibold tabular-nums">{pct}%</span>
           <span className="text-[12.5px] text-ink-muted">
@@ -152,7 +153,6 @@ export function Target({
         ) : null}
       </svg>
       <span className="flex flex-col gap-0.5">
-        {block.title === undefined ? <span className="text-[13px] text-ink-muted">{measure.label}</span> : null}
         <span className="text-[22px] font-semibold tabular-nums">{pct}%</span>
         <span className="text-[12.5px] text-ink-muted">
           {compactValue(now ?? '0', measure)} of {compactValue(String(target), measure)}

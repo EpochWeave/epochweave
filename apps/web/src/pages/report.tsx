@@ -13,17 +13,10 @@ import { downloadCsv, downloadWorkbook } from '../reports/export';
 import { resolvePalette } from '../reports/palette';
 import { describePeriod, usePeriod } from '../reports/period';
 import { PinToDashboard } from '../reports/pin';
-import { defaultWidth, type ReportResult } from '../reports/result';
+import { blockSpan, defaultWidth, type ReportResult } from '../reports/result';
 import { RenameText } from './record/edit';
 import { NotFound } from './not-found';
 
-const SPAN: Record<number, string> = {
-  3: 'md:col-span-6 lg:col-span-3',
-  4: 'md:col-span-6 lg:col-span-4',
-  6: 'lg:col-span-6',
-  8: 'lg:col-span-8',
-  12: 'lg:col-span-12',
-};
 /**
  * A report, calculated when opened: its blocks for the period and comparison chosen (kept in the
  * address, so a report is shared as it is). Edit changes its blocks in place; Download and Print
@@ -195,8 +188,8 @@ export function ReportPage(): ReactElement {
                 <div
                   key={b.id}
                   className={cn(
-                    'relative col-span-12 min-w-0',
-                    SPAN[b.width ?? defaultWidth(b.kind)],
+                    'relative min-w-0',
+                    blockSpan(b.width ?? defaultWidth(b.kind), b.kind),
                     editing && 'rounded-xl outline-offset-[6px]',
                     editing && (selected === b.id ? 'outline-2 outline-brand' : 'outline-[1.5px] outline-dashed outline-rule-strong'),
                     dragging === b.id && 'opacity-50',
