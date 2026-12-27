@@ -6,7 +6,7 @@ import { sql } from 'kysely';
 import type { CommandContext } from '@ew/platform/commands';
 import { DomainError, isUuid } from '@ew/shared/utils';
 import { parseBody } from '@ew/runtime/http';
-import type { Platform } from '@ew/runtime/server';
+import { exportFiles, type Platform } from '@ew/runtime/server';
 import { bearer, workspaceContext } from './auth';
 import { publicErrors, runGraphql } from './graphql-limits';
 import type { CommandLimits, RateLimiter } from './rate-limit';
@@ -186,15 +186,38 @@ export class WorkspaceController {
     @Headers('authorization') auth: string | undefined,
     @Res() reply: FastifyReply,
   ): Promise<void> {
-    const { ctx } = await workspaceContext(this.p, auth, id);
-    if (ctx.actor.type !== 'user' || (await this.p.identity.roleIn(id, ctx.actor.id)) !== 'owner')
-      throw new DomainError('FORBIDDEN', 'Only the workspace’s owners can export all of its data');
-    await this.heavy.hit(`export:${ctx.actor.id}`);
+    const ctx = await this.ownerExporting(id, auth);
     const day = new Date().toISOString().slice(0, 10);
     await reply
       .header('content-type', 'application/json; charset=utf-8')
       .header('content-disposition', `attachment; filename="epochweave-export-${day}.json"`)
       .send(Readable.from(this.p.lifecycle.export(ctx)));
+  }
+
+  /** Every file of the workspace's records as one ZIP. Owners only, like the export of its data. */
+  @Get('export/files')
+  async exportFiles(
+    @Param('workspaceId') id: string,
+    @Headers('authorization') auth: string | undefined,
+    @Res() reply: FastifyReply,
+  ): Promise<void> {
+    const ctx = await this.ownerExporting(id, auth);
+    const zip = await exportFiles(
+      { files: this.p.files, records: this.p.records, models: async (t) => (await this.p.workspace(t)).models },
+      ctx,
+    );
+    await reply
+      .header('content-type', 'application/zip')
+      .header('content-disposition', `attachment; filename="epochweave-files-${new Date().toISOString().slice(0, 10)}.zip"`)
+      .send(zip);
+  }
+
+  private async ownerExporting(id: string, auth: string | undefined): Promise<CommandContext> {
+    const { ctx } = await workspaceContext(this.p, auth, id);
+    if (ctx.actor.type !== 'user' || (await this.p.identity.roleIn(id, ctx.actor.id)) !== 'owner')
+      throw new DomainError('FORBIDDEN', 'Only the workspace’s owners can export all of its data');
+    await this.heavy.hit(`export:${ctx.actor.id}`);
+    return ctx;
   }
 
   /** GraphQL over the workspace's generated schema. Reads and writes go through the command bus. */

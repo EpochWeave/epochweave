@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { optionalSecret } from '@ew/runtime/http';
+import { fileStorage } from '@ew/runtime/server';
 import { oidcProvidersSchema, type OidcProvider } from '@ew/platform/identity';
 
 /** Every setting comes from the environment and is checked at start-up. */
@@ -35,6 +36,15 @@ const schema = z.object({
   /** The platform's mail server for account emails, e.g. smtps://user:pass@host:465. Unset: logged. */
   SMTP_URL: z.url().optional(),
   MAIL_FROM: z.string().min(3).max(320).default('EpochWeave <no-reply@localhost>'),
+  /** S3-compatible storage for files (ADR 0046), such as https://<account>.r2.cloudflarestorage.com. Unset: no files. */
+  FILES_ENDPOINT: z.url().optional(),
+  FILES_BUCKET: z
+    .string()
+    .regex(/^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$/)
+    .optional(),
+  FILES_REGION: z.string().min(1).default('auto'),
+  FILES_ACCESS_KEY_ID: z.string().min(1).optional(),
+  FILES_SECRET_ACCESS_KEY: z.string().min(1).optional(),
   /** Sign-on providers as JSON: [{ id, name, issuer, clientId, clientSecret? }] (ADR 0027). */
   OIDC_PROVIDERS: z.string().optional(),
   /**
@@ -72,6 +82,8 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
 /** Settings that are fine on a laptop and unsafe on the internet. */
 function productionChecks(c: ApiConfig): void {
   if (c.SMTP_URL === undefined) throw new Error('SMTP_URL is needed in production: password resets are sent by email');
+  if (fileStorage(c) === undefined)
+    throw new Error('FILES_ENDPOINT and the other FILES_ settings are needed in production: records hold files');
   if (c.COOKIE_SECURE !== 'true') throw new Error('COOKIE_SECURE must be true in production');
   if (c.SECRETS_KEYS === undefined) throw new Error('SECRETS_KEYS is needed in production: connection secrets are sealed with it');
   if (!c.WEB_URL.startsWith('https://')) throw new Error('WEB_URL must be https in production');
