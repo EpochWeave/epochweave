@@ -63,6 +63,7 @@ import {
   FrankfurterProvider,
   refreshRates,
   type RateProvider,
+  type RecordJson,
 } from '@ew/platform/data';
 import { graphqlPlan, mcpTools, openApi, type GraphqlPlan, type McpTool } from '@ew/platform/api-gen';
 import { IdentityService, OidcSignOn, OWNER_ROLE, UserPreferencesStore, type OidcProvider } from '@ew/platform/identity';
@@ -107,12 +108,16 @@ import { PlatformSwitches } from './operations/switches';
 import { WorkspaceSetupStore } from './operations/workspace-setup';
 import { NotificationStore, Notifier } from './operations/notifications';
 import { AssistantThreads } from './operations/assistant-threads';
+import { Recalculations, requestRecalculation } from './operations/recalculations';
 import { SampleData } from './operations/sample-data';
 import { ALL_MIGRATIONS } from './composition/migrations';
 import { moduleSources } from './composition/module-sources';
 import { suspensionCheck } from './composition/suspension';
 import { createNodeEngine, type Engine, type ModelDefinition, type ValueJson } from '@ew/kernel';
 import { currencyExponent, DomainError, isoDateInZone, multiplyRound, systemClock, uuidv7, type Clock } from '@ew/shared/utils';
+
+/** Tries to save a total that others are changing too. */
+const REFRESH_ATTEMPTS = 10;
 
 export interface WorkspaceView {
   readonly version: number;
@@ -166,6 +171,8 @@ export interface Platform {
   readonly lifecycle: WorkspaceLifecycle;
   /** Sample records for demos (ADR 0045); the worker carries out what the commands request. */
   readonly sampleData: SampleData;
+  /** Existing records worked out again after a calculation changed (ADR 0048). */
+  readonly recalculations: Recalculations;
   /** Files and photos of records (ADR 0046); the worker calls `tick`. */
   readonly files: FileService;
   /** Records without permission checks: for exports the caller has already allowed. */
@@ -297,7 +304,7 @@ export async function createPlatform(params: PlatformParams): Promise<Platform> 
     ...(params.registrySigningKey !== undefined ? { signingKey: params.registrySigningKey } : {}),
     ...(params.registryPublicKey !== undefined ? { publicKey: params.registryPublicKey } : {}),
   });
-  const store = new PgMetadataStore(db);
+  const store = new PgMetadataStore(db, (q, v, objects) => requestRecalculation(q, v.tenantId, objects, v.actor, clock.now()));
   const settings = new WorkspaceSettingsStore(db);
   const staff = new StaffService(db, params.secrets, clock);
   const grants = new SupportGrants(db, staff, clock);
@@ -646,6 +653,67 @@ export async function createPlatform(params: PlatformParams): Promise<Platform> 
     }
     return out;
   };
+  /**
+   * Work a record's calculated fields out now, also when it is locked, and save what changed: the record
+   * as saved, or nothing when all was right. `keep`: a locked record only gains values it did not have.
+   */
+  const workOut = async (ctx: CommandContext, m: ObjectModel, r: RecordJson, keep = false): Promise<RecordJson | undefined> => {
+    const view = await workspace(ctx.tenantId);
+    const calculated = view.rules.calculatedFields(m.object.key, m.fields);
+    if (calculated.length === 0) return undefined;
+    const locked = view.rules.lockedState(m.object.key, r.values) !== undefined;
+    const next = view.rules.calculate(m.object.key, m.fields, r.values, await linkedFor(ctx, m, r.values, r.id));
+    const changes: Record<string, unknown> = {};
+    for (const k of calculated) {
+      const fixed = keep && locked && (r.values[k] ?? null) !== null;
+      if (!fixed && !sameValue(next[k], r.values[k])) changes[k] = next[k];
+    }
+    if (!(keep && locked))
+      Object.assign(changes, await conversions(ctx, m, { ...r.values, ...changes }, { before: r.values, createdAt: r.createdAt, locked }));
+    if (Object.keys(changes).length === 0) return undefined;
+    return repo.update({ tenantId: ctx.tenantId, actor: ctx.actor }, m, r.id, r.version, changes);
+  };
+  /**
+   * A record changed: work out the records that sum it or that it is part of, and then what sums those
+   * (ADR 0048). Runs after the record is saved, so the sums see it. The change pipeline refuses circles,
+   * so it ends.
+   */
+  const afterChange: NonNullable<RecordRulesPort['afterChange']> = async (ctx, m, values, before) => {
+    const view = await workspace(ctx.tenantId);
+    for (const { via, target } of view.rules.summedBy(m.object.key, m.fields)) {
+      const tm = view.models.get(target);
+      if (!tm) continue;
+      const ids = new Set([values?.[via], before?.[via]].filter((x): x is string => typeof x === 'string'));
+      for (const id of ids) await refresh(ctx, tm, id);
+    }
+  };
+  const refresh = async (ctx: CommandContext, m: ObjectModel, id: string): Promise<void> => {
+    for (let attempt = 1; ; attempt += 1) {
+      const r = await repo.get({ tenantId: ctx.tenantId, actor: ctx.actor }, m, id);
+      if (!r) return;
+      try {
+        const saved = await workOut(ctx, m, r);
+        if (saved) await afterChange(ctx, m, saved.values, r.values);
+        return;
+      } catch (e) {
+        // Someone saved it meanwhile: once more on the fresh record.
+        if (!(e instanceof DomainError && e.code === 'VERSION_CONFLICT') || attempt === REFRESH_ATTEMPTS) throw e;
+      }
+    }
+  };
+  const recalculations = new Recalculations({
+    db,
+    clock,
+    records: repo,
+    models: async (tenantId) => (await workspace(tenantId)).models,
+    access: (tenantId, actor) => access.for(tenantId, actor),
+    recalculate: async (ctx, m, r) => (await workOut(ctx, m, r, true)) !== undefined,
+    summing: async (tenantId, object) => {
+      const { rules, models } = await workspace(tenantId);
+      const targets = rules.summedBy(object, models.get(object)?.fields ?? []).map((s) => s.target);
+      return [...new Set(targets)].filter((t) => rules.calculatedFields(t, models.get(t)?.fields ?? []).length > 0);
+    },
+  });
   const rulesPort: RecordRulesPort = {
     // Order on save: extensions prepare values, flows and validation models check, extensions validate.
     prepareCreate: async (ctx, m, values) => {
@@ -678,47 +746,9 @@ export async function createPlatform(params: PlatformParams): Promise<Platform> 
       await extensions.validate(ctx, m.object.key, 'update', { ...current.values, ...converted }, current.values);
       return converted;
     },
-    // A line of a document changed: recalculate the document it belongs to (ADR 0019). Runs after the
-    // line is saved, so the document's aggregates see it; retried when someone saves the document meanwhile.
-    afterChange: async (ctx, m, values, before) => {
-      const view = await workspace(ctx.tenantId);
-      for (const f of m.fields) {
-        if (f.type !== 'relation' || f.parent !== true || f.target === undefined) continue;
-        const pm = view.models.get(f.target);
-        if (!pm || view.rules.calculatedFields(pm.object.key, pm.fields).length === 0) continue;
-        const ids = new Set([values?.[f.key], before?.[f.key]].filter((x): x is string => typeof x === 'string'));
-        for (const id of ids) {
-          for (let attempt = 0; attempt < 3; attempt++) {
-            const r = await repo.get({ tenantId: ctx.tenantId, actor: ctx.actor }, pm, id);
-            if (!r) break;
-            const next = view.rules.calculate(pm.object.key, pm.fields, r.values, await linkedFor(ctx, pm, r.values, r.id));
-            const changes: Record<string, unknown> = {};
-            for (const k of view.rules.calculatedFields(pm.object.key, pm.fields))
-              if (!sameValue(next[k], r.values[k])) changes[k] = next[k];
-            Object.assign(
-              changes,
-              await conversions(
-                ctx,
-                pm,
-                { ...r.values, ...changes },
-                {
-                  before: r.values,
-                  createdAt: r.createdAt,
-                  locked: view.rules.lockedState(pm.object.key, r.values) !== undefined,
-                },
-              ),
-            );
-            if (Object.keys(changes).length === 0) break;
-            try {
-              await repo.update({ tenantId: ctx.tenantId, actor: ctx.actor }, pm, r.id, r.version, changes);
-              break;
-            } catch (e) {
-              if (!(e instanceof DomainError && e.code === 'VERSION_CONFLICT') || attempt === 2) throw e;
-            }
-          }
-        }
-      }
-    },
+    afterMove: async (ctx, m, r, field) =>
+      (await rulesOf(ctx.tenantId)).calculatesWith(m.object.key, field) ? ((await workOut(ctx, m, r)) ?? r) : r,
+    afterChange,
     // ADR 0021: locked records and their lines, numbers from sequences.
     guards: async (ctx, m, kind, values, before) => {
       const view = await workspace(ctx.tenantId);
@@ -753,29 +783,7 @@ export async function createPlatform(params: PlatformParams): Promise<Platform> 
       return parents.length + sequences.length > 0 ? { parents, sequences } : undefined;
     },
     // Recompute a record's calculated fields now, also when it is locked: only derived values change.
-    recalculate: async (ctx, m, r) => {
-      const view = await workspace(ctx.tenantId);
-      const calculated = view.rules.calculatedFields(m.object.key, m.fields);
-      if (calculated.length === 0) return r;
-      const next = view.rules.calculate(m.object.key, m.fields, r.values, await linkedFor(ctx, m, r.values, r.id));
-      const changes: Record<string, unknown> = {};
-      for (const k of calculated) if (!sameValue(next[k], r.values[k])) changes[k] = next[k];
-      Object.assign(
-        changes,
-        await conversions(
-          ctx,
-          m,
-          { ...r.values, ...changes },
-          {
-            before: r.values,
-            createdAt: r.createdAt,
-            locked: view.rules.lockedState(m.object.key, r.values) !== undefined,
-          },
-        ),
-      );
-      if (Object.keys(changes).length === 0) return r;
-      return repo.update({ tenantId: ctx.tenantId, actor: ctx.actor }, m, r.id, r.version, changes);
-    },
+    recalculate: async (ctx, m, r) => (await workOut(ctx, m, r)) ?? r,
     lockOf: async (ctx, m, r) => {
       const view = await workspace(ctx.tenantId);
       const own = view.rules.lockedState(m.object.key, r.values);
@@ -1266,6 +1274,7 @@ export async function createPlatform(params: PlatformParams): Promise<Platform> 
     announcements,
     lifecycle,
     sampleData,
+    recalculations,
     files,
     records: repo,
     workspaceSuspended,

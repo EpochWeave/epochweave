@@ -301,6 +301,21 @@ export interface EwRateLimits {
   window_start: Timestamp;
 }
 
+export interface EwRecalculations {
+  after: string | null;
+  attempts: Generated<number>;
+  changed: Generated<boolean>;
+  done: Generated<number>;
+  error: string | null;
+  failed: Generated<number>;
+  object: string;
+  requested_by: Json;
+  running: Generated<boolean>;
+  tenant_id: string;
+  total: number | null;
+  touched_at: Timestamp;
+}
+
 export interface EwRegistryConnectors {
   created_at: Generated<Timestamp>;
   featured: Generated<boolean>;
@@ -761,6 +776,7 @@ export interface DB {
   "ew.personal_views": EwPersonalViews;
   "ew.platform_switches": EwPlatformSwitches;
   "ew.rate_limits": EwRateLimits;
+  "ew.recalculations": EwRecalculations;
   "ew.registry_connector_versions": EwRegistryConnectorVersions;
   "ew.registry_connectors": EwRegistryConnectors;
   "ew.registry_endorsements": EwRegistryEndorsements;

@@ -1,10 +1,14 @@
-import { jsonb, type TenantDatabase } from '@ew/platform/tenancy';
+import { jsonb, type Query, type TenantDatabase } from '@ew/platform/tenancy';
 import { DomainError } from '@ew/shared/utils';
 import type { MetadataStore, MetadataVersion, WorkspaceMetadata } from '../application/ports';
 
 /** Workspace metadata in Postgres, under row-level security, with optimistic concurrency. */
 export class PgMetadataStore implements MetadataStore {
-  constructor(private readonly db: TenantDatabase) {}
+  constructor(
+    private readonly db: TenantDatabase,
+    /** Notes, in the commit's transaction, the objects whose existing records are worked out again. */
+    private readonly requestRecalculation?: (q: Query, version: MetadataVersion, objects: readonly string[]) => Promise<void>,
+  ) {}
 
   /** The current version alone, to see whether a cached copy still holds (0: nothing set up yet). */
   async version(tenantId: string): Promise<number> {
@@ -32,7 +36,7 @@ export class PgMetadataStore implements MetadataStore {
       : { tenantId, version: 0, requested: [], tenantEntries: [] };
   }
 
-  commit(next: WorkspaceMetadata, expectedVersion: number, record: MetadataVersion): Promise<void> {
+  commit(next: WorkspaceMetadata, expectedVersion: number, record: MetadataVersion, recalculate: readonly string[] = []): Promise<void> {
     return this.db.tx(next.tenantId, async (q) => {
       const doc = { version: next.version, requested: jsonb(next.requested), tenant_entries: jsonb(next.tenantEntries) };
       const updated =
@@ -66,6 +70,7 @@ export class PgMetadataStore implements MetadataStore {
           snapshot: jsonb(record.snapshot),
         })
         .execute();
+      await this.requestRecalculation?.(q, record, recalculate);
     });
   }
 

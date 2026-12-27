@@ -60,7 +60,9 @@ export interface RecordRulesPort {
   lockOf?(ctx: CommandContext, m: ObjectModel, record: RecordJson): Promise<{ reason: string; editable: string[] } | undefined>;
   /** What a transition must check under its row lock: its guard again, and numbers for the state it enters. */
   transitionGuards?(ctx: CommandContext, m: ObjectModel, record: RecordJson, move: StatusMove): Promise<WriteGuards | undefined>;
-  /** After a record was saved or deleted: recalculate the records it is part of (ADR 0019). */
+  /** After a status move: work the record out again when one of its calculations uses that status. */
+  afterMove?(ctx: CommandContext, m: ObjectModel, record: RecordJson, field: string): Promise<RecordJson>;
+  /** After a record was saved or deleted: recalculate the records it is part of or that sum it (ADR 0048). */
   afterChange?(
     ctx: CommandContext,
     m: ObjectModel,
@@ -553,7 +555,11 @@ export function recordCommands(deps: {
           );
         const move = await deps.rules.transition(ctx, m, r, i.event, i.field);
         const guards = await deps.rules.transitionGuards?.(ctx, m, r, move);
-        return deps.repo.transition(rc(ctx), m, i.id, i.version, move, guards);
+        const moved = await deps.repo.transition(rc(ctx), m, i.id, i.version, move, guards);
+        // A calculation may use the stage, here or in the records that sum this one.
+        const settled = (await deps.rules.afterMove?.(ctx, m, moved, move.field)) ?? moved;
+        await deps.rules.afterChange?.(ctx, m, settled.values, r.values);
+        return settled;
       },
     }),
     defineCommand({
