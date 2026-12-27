@@ -5,7 +5,7 @@ export interface Recognised {
   readonly image: boolean;
 }
 
-const ascii = (text: string): number[] => [...text].map((c) => c.charCodeAt(0));
+const ascii = (text: string): number[] => Array.from(text, (c) => c.charCodeAt(0));
 const has = (bytes: Uint8Array, expected: readonly number[], at = 0): boolean => expected.every((b, i) => bytes[at + i] === b);
 
 const IMAGES: readonly { matches: (head: Uint8Array) => boolean; type: string; extension: string }[] = [
@@ -65,8 +65,8 @@ function isPlainText(head: Uint8Array): boolean {
   } catch {
     return false;
   }
-  // eslint-disable-next-line no-control-regex -- control characters are what tells a program from text
-  return !/[\u0000-\u0008\u000e-\u001f]/.test(text) && !/^\s*</.test(text);
+  // Control characters other than spacing tell a program from text.
+  return !/[^\P{Cc}\t\n\v\f\r]/u.test(text) && !/^\s*</.test(text);
 }
 
 const extensionOf = (name: string): string => /\.([a-z0-9]{1,8})$/i.exec(name)?.[1]?.toLowerCase() ?? '';
@@ -74,9 +74,8 @@ const extensionOf = (name: string): string => /\.([a-z0-9]{1,8})$/i.exec(name)?.
 /** A name safe to show and to save under: no folders or control characters, with the extension of what the file is. */
 export function cleanName(name: string, extension?: string): string {
   const last = name.normalize('NFC').split(/[/\\]/).at(-1) ?? '';
-  // eslint-disable-next-line no-control-regex -- control characters are what is removed
   const plain = last
-    .replace(/[\u0000-\u001f\u007f<>:"|?*]/g, '')
+    .replace(/[\p{Cc}<>:"|?*]/gu, '')
     .replace(/^\.+/, '')
     .trim();
   const stem = plain.replace(/\.[a-z0-9]{1,8}$/i, '');
