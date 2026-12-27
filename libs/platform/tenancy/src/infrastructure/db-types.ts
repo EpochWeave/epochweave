@@ -383,6 +383,24 @@ export interface EwRoles {
   version: Generated<number>;
 }
 
+export interface EwSampleRecords {
+  object: string;
+  record_id: string;
+  removed: Generated<boolean>;
+  tenant_id: string;
+  version: number;
+}
+
+export interface EwSampleRequests {
+  action: string | null;
+  attempts: Generated<number>;
+  error: string | null;
+  keep_used: Generated<boolean>;
+  requested_at: Timestamp;
+  requested_by: Json;
+  tenant_id: string;
+}
+
 export interface EwSandboxes {
   base: Json;
   base_version: number;
@@ -730,6 +748,8 @@ export interface DB {
   "ew.registry_tokens": EwRegistryTokens;
   "ew.registry_versions": EwRegistryVersions;
   "ew.roles": EwRoles;
+  "ew.sample_records": EwSampleRecords;
+  "ew.sample_requests": EwSampleRequests;
   "ew.sandboxes": EwSandboxes;
   "ew.sequences": EwSequences;
   "ew.sessions": EwSessions;

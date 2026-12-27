@@ -17,4 +17,5 @@ export * from './ai';
 export * from './setup';
 export * from './notifications';
 export * from './dashboards';
+export * from './sample-data';
 export type { AgentDirectory, MemberDirectory, MetadataPipeline, RoleStore } from './ports';

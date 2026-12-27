@@ -14,6 +14,7 @@ export const STRUCTURAL_PROPS: Readonly<Record<ComponentType, readonly string[]>
   screen: [],
   report: [],
   settings: [],
+  sample: [],
 };
 
 /** Element arrays merge element by element (Dataverse-style form/view merge). */

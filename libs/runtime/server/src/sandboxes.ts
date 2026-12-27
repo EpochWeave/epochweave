@@ -146,7 +146,7 @@ export class Sandboxes implements SandboxPort {
         .execute();
       await this.deps.db.copyTenantRows(sourceId, id, {
         records: copyRecords,
-        ewTables: copyRecords ? ['tenant_rates', 'sequences'] : ['tenant_rates'],
+        ewTables: copyRecords ? ['tenant_rates', 'sequences', 'sample_records'] : ['tenant_rates'],
         maxRecords: SANDBOX_MAX_RECORDS,
       });
     } catch (e) {

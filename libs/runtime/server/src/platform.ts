@@ -39,6 +39,7 @@ import {
   setupCommands,
   notificationCommands,
   dashboardCommands,
+  sampleDataCommands,
   type ReportDeps,
   type AnyCommand,
   type CommandContext,
@@ -100,6 +101,7 @@ import { PlatformSwitches } from './operations/switches';
 import { WorkspaceSetupStore } from './operations/workspace-setup';
 import { NotificationStore, Notifier } from './operations/notifications';
 import { AssistantThreads } from './operations/assistant-threads';
+import { SampleData } from './operations/sample-data';
 import { ALL_MIGRATIONS } from './composition/migrations';
 import { moduleSources } from './composition/module-sources';
 import { suspensionCheck } from './composition/suspension';
@@ -154,6 +156,8 @@ export interface Platform {
   readonly announcements: Announcements;
   /** Workspace deletion with a waiting period, and full exports (ADR 0034). */
   readonly lifecycle: WorkspaceLifecycle;
+  /** Sample records for demos (ADR 0045); the worker carries out what the commands request. */
+  readonly sampleData: SampleData;
   /**
    * Why the workspace is suspended, or null. Cached for ten seconds per workspace, so a suspension
    * reaches every process within that time (at once in the process that made it).
@@ -337,9 +341,9 @@ export async function createPlatform(params: PlatformParams): Promise<Platform> 
 
   const cache = new Map<string, WorkspaceView>();
   async function workspace(tenantId: string): Promise<WorkspaceView> {
-    const meta = await store.load(tenantId);
     const hit = cache.get(tenantId);
-    if (hit?.version === meta.version) return hit;
+    if (hit && hit.version === (await store.version(tenantId))) return hit;
+    const meta = await store.load(tenantId);
     const planned = await modules.plan(meta.requested);
     const available = await source.available();
     const manifests = planned.flatMap((pm) => available.filter((m) => m.key === pm.key && m.version === pm.version));
@@ -378,7 +382,10 @@ export async function createPlatform(params: PlatformParams): Promise<Platform> 
     engine,
     clock,
     ...(params.extensionLog ? { log: params.extensionLog } : {}),
-    http: (tenantId, connection, call) => connections.http(tenantId, connection, httpCall(call)),
+    http: (tenantId, connection, call) => {
+      if (db.holdsEvents(tenantId)) throw new DomainError('CONFLICT', 'Outside services are not called while sample data loads');
+      return connections.http(tenantId, connection, httpCall(call));
+    },
   };
   const extensions = new ExtensionRunner(extensionDeps);
 
@@ -997,6 +1004,15 @@ export async function createPlatform(params: PlatformParams): Promise<Platform> 
     models: async (tenantId) => (await workspace(tenantId)).models,
     metadata: (tenantId) => store.load(tenantId),
   });
+  const sampleData = new SampleData({
+    db,
+    clock,
+    records: repo,
+    workspace,
+    timeZone: async (tenantId) => (await settings.get(tenantId)).timeZone,
+    access: (tenantId, actor) => access.for(tenantId, actor),
+    execute,
+  });
   const registry = new CommandRegistry().register(
     ...recordCommands({ repo, models: async (tenantId) => (await workspace(tenantId)).models, rules: rulesPort }),
     ...metadataCommands({ pipeline }),
@@ -1131,6 +1147,7 @@ export async function createPlatform(params: PlatformParams): Promise<Platform> 
     ...(params.commands ? params.commands(services) : []),
     ...settingsCommands({ pipeline }),
     ...sandboxCommands({ sandboxes: new Sandboxes({ db, identity, pipeline, store, modules, settle: () => access.settle() }) }),
+    ...sampleDataCommands({ samples: sampleData }),
     ...ratesCommands({
       settings,
       today: async (tenantId) => isoDateInZone(clock.now(), (await settings.get(tenantId)).timeZone),
@@ -1209,6 +1226,7 @@ export async function createPlatform(params: PlatformParams): Promise<Platform> 
     switches,
     announcements,
     lifecycle,
+    sampleData,
     workspaceSuspended,
     oidc:
       params.oidc && params.oidc.providers.length > 0

@@ -289,4 +289,46 @@ ALTER TABLE ew.tenants
 CREATE INDEX tenants_deletion_due ON ew.tenants (deletion_due_at) WHERE deletion_due_at IS NOT NULL;
 `,
   },
+  {
+    id: '0009_sample_data',
+    sql: `
+-- Records loaded as sample data (ADR 0045). A removed one stays listed, so "Recently deleted" can
+-- leave it out; a kept one leaves the list and is an ordinary record from then on.
+CREATE TABLE ew.sample_records (
+  tenant_id uuid NOT NULL REFERENCES ew.tenants(id),
+  record_id uuid NOT NULL,
+  object text NOT NULL,
+  -- The record's version once loaded: a higher one means someone changed it since.
+  version integer NOT NULL,
+  removed boolean NOT NULL DEFAULT false,
+  PRIMARY KEY (tenant_id, record_id)
+);
+CREATE INDEX sample_records_live ON ew.sample_records (tenant_id, object) WHERE NOT removed;
+-- The last request to load, reset or remove sample data: waiting or running while action is set.
+CREATE TABLE ew.sample_requests (
+  tenant_id uuid PRIMARY KEY REFERENCES ew.tenants(id),
+  action text CHECK (action IN ('load', 'reset', 'remove')),
+  keep_used boolean NOT NULL DEFAULT false,
+  requested_by jsonb NOT NULL,
+  requested_at timestamptz NOT NULL,
+  attempts integer NOT NULL DEFAULT 0,
+  error text
+);
+CREATE INDEX sample_requests_waiting ON ew.sample_requests (requested_at) WHERE action IS NOT NULL;
+ALTER TABLE ew.sample_records ENABLE ROW LEVEL SECURITY;
+ALTER TABLE ew.sample_records FORCE ROW LEVEL SECURITY;
+CREATE POLICY tenant_isolation ON ew.sample_records
+  USING (tenant_id = nullif(current_setting('app.tenant_id', true), '')::uuid)
+  WITH CHECK (tenant_id = nullif(current_setting('app.tenant_id', true), '')::uuid);
+ALTER TABLE ew.sample_requests ENABLE ROW LEVEL SECURITY;
+ALTER TABLE ew.sample_requests FORCE ROW LEVEL SECURITY;
+CREATE POLICY tenant_isolation ON ew.sample_requests
+  USING (tenant_id = nullif(current_setting('app.tenant_id', true), '')::uuid)
+  WITH CHECK (tenant_id = nullif(current_setting('app.tenant_id', true), '')::uuid);
+GRANT SELECT, INSERT, UPDATE, DELETE ON ew.sample_records TO ew_app;
+GRANT SELECT, INSERT, UPDATE ON ew.sample_requests TO ew_app;
+-- Numbers used only by sample data start again once it is gone.
+GRANT DELETE ON ew.sequences TO ew_app;
+`,
+  },
 ];

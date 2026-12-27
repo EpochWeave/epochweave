@@ -28,6 +28,7 @@ function fakePlatform() {
     rates: { newestFetchedDay: note('fx', '2999-01-01') },
     refreshRates: note('fx.refresh', { failed: [] }),
     lifecycle: { purgeDue: note('purge', []) },
+    sampleData: { runNext: note('sampleData', false) },
     db: { owner: pool, app: pool, ownerDb: { selectFrom: () => backlogQuery } },
     close: note('close', undefined),
   };
@@ -47,7 +48,7 @@ describe('WorkerModule', () => {
     const { platform, calls } = fakePlatform();
     const app = await createWorker({ platform, config, log: pino({ level: 'silent' }) });
     await new Promise((r) => setTimeout(r, 50));
-    for (const job of ['relay', 'workflows', 'schedules', 'heal', 'authz', 'fx', 'purge', 'backlog']) expect(calls).toContain(job);
+    for (const job of ['relay', 'workflows', 'schedules', 'heal', 'authz', 'fx', 'purge', 'sampleData', 'backlog']) expect(calls).toContain(job);
     expect(calls).not.toContain('close');
 
     await app.close();
