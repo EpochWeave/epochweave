@@ -70,6 +70,8 @@ function gqlType(f: FieldProps): string {
     case 'relation':
       return 'ID';
     case 'json':
+    case 'file':
+    case 'image':
       return 'JSON';
     default:
       // Numbers are exact decimal strings, dates ISO strings: the engine's conventions.

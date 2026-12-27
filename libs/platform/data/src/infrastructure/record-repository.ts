@@ -1,6 +1,6 @@
 import type { PoolClient } from 'pg';
 import type { Actor } from '@ew/shared/contracts';
-import { ident, tenantSchema, type TenantDatabase } from '@ew/platform/tenancy';
+import { ident, kyselyOn, tenantSchema, type Query, type TenantDatabase } from '@ew/platform/tenancy';
 import { currencyExponent, DomainError, systemClock, uuidv7, type Clock } from '@ew/shared/utils';
 import type { ObjectModel } from '../domain/object-model';
 import type { ColumnSpec } from '../domain/storage';
@@ -23,6 +23,9 @@ export interface RecordJson {
 }
 
 export type FilterOp = 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'contains' | 'notContains' | 'in' | 'notIn' | 'isNull';
+
+/** Field types whose values cannot be compared, grouped or sorted, only be there or not. */
+const UNCOMPARED: ReadonlySet<string> = new Set(['json', 'file', 'image']);
 
 /** Field types that search looks in. */
 const SEARCHABLE: ReadonlySet<string> = new Set(['text', 'longText', 'email', 'phone', 'url']);
@@ -62,7 +65,8 @@ export interface TxReader {
  * - parents: the record is part of these; each is read under a share lock and the write is refused
  *   when its `field` holds one of `blocked` (a locked state);
  * - verify: runs after the record's row lock, before the write, and throws to refuse it;
- * - sequences: fields given the next number of a gap-free counter.
+ * - sequences: fields given the next number of a gap-free counter;
+ * - saved: runs once the record is written, with its id, for rows that belong to it (its files).
  */
 export interface WriteGuards {
   readonly parents?: readonly {
@@ -73,6 +77,7 @@ export interface WriteGuards {
     readonly message: string;
   }[];
   readonly verify?: (tx: TxReader) => Promise<void>;
+  readonly saved?: (q: Query, recordId: string) => Promise<void>;
   readonly sequences?: readonly {
     readonly field: string;
     /** Counter name: the field's component id. */
@@ -284,6 +289,7 @@ export class RecordRepository {
         const row = (await c.query<Record<string, unknown>>(sql, params)).rows[0];
         if (!row) throw new DomainError('INTERNAL', 'insert returned no row');
         const rec = this.toJson(m, row);
+        await opts.guards?.saved?.(kyselyOn(c), id);
         await this.trail(c, ctx, m, 'create', id, null, rec);
         return rec;
       })
@@ -373,6 +379,7 @@ export class RecordRepository {
         if (!row) throw new DomainError('INTERNAL', 'update returned no row');
         const before = this.toJson(m, beforeRow);
         const after = this.toJson(m, row);
+        await guards?.saved?.(kyselyOn(c), id);
         await this.trail(c, ctx, m, 'update', id, before, after);
         return after;
       })
@@ -585,6 +592,8 @@ export class RecordRepository {
         where.push(`${c} IS ${fl.value === false ? 'NOT ' : ''}NULL`);
         continue;
       }
+      if (UNCOMPARED.has(type))
+        throw new DomainError('VALIDATION_FAILED', `Records can be filtered by whether ${fl.field} is empty, not by its value`);
       const value =
         type === 'money' && typeof fl.value === 'object' && fl.value !== null ? (fl.value as { amount?: unknown }).amount : fl.value;
       if (fl.op === 'in' || fl.op === 'notIn') {
@@ -683,7 +692,7 @@ export class RecordRepository {
       const f = model.fields.find((x) => x.key === path.field);
       const c = model.table.columns.find((x) => x.field === path.field);
       if (!f || !c) throw new DomainError('VALIDATION_FAILED', `${model.object.key} has no field "${path.field}"`);
-      if (f.type === 'multiSelect' || f.type === 'json') throw new DomainError('VALIDATION_FAILED', `${f.label} cannot be grouped`);
+      if (f.type === 'multiSelect' || UNCOMPARED.has(f.type)) throw new DomainError('VALIDATION_FAILED', `${f.label} cannot be grouped`);
       return { sql: `${join(path)}.${ident(c.column)}`, type: f.type };
     };
     const keys = q.groupBy.map((g) => {
@@ -999,6 +1008,8 @@ export class RecordRepository {
       const c = m.table.columns.find((x) => x.field === field);
       if (!c || !m.fields.some((f) => f.key === field))
         throw new DomainError('VALIDATION_FAILED', `${m.object.key} has no field "${field}"`);
+      if (UNCOMPARED.has(m.fields.find((f) => f.key === field)?.type ?? ''))
+        throw new DomainError('VALIDATION_FAILED', `Records cannot be sorted by ${field}`);
       return c;
     };
     // The full order: the requested sorts (empty values last), then created_at and id, so every

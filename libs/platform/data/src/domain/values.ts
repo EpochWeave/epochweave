@@ -84,6 +84,10 @@ export function encodeField(f: FieldProps, col: ColumnSpec, v: unknown): { error
     }
     case 'relation':
       return typeof v === 'string' && isUuid(v) ? one(v) : { error: 'must be the id of a record' };
+    case 'file':
+    case 'image':
+      // The files service has checked the list and written it (ADR 0046).
+      return Array.isArray(v) && v.length > 0 ? one(JSON.stringify(v)) : { error: 'must be a list of uploaded files' };
     case 'json':
       return JSON.stringify(v).length <= 1_000_000 ? one(JSON.stringify(v)) : { error: 'is too large' };
   }
