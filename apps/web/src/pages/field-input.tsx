@@ -2,7 +2,8 @@ import { Checkbox, Input, OptionSelect, Switch, Textarea, cn } from '@ew/ui/comp
 import type { ReactElement } from 'react';
 import { useRead, useWorkspace } from '../app/workspace';
 import type { FieldInfo } from '../domain/metadata';
-import { asText, type Draft, type RecordJson } from '../domain/values';
+import { FileInput } from './record/files';
+import { asText, filesDraft, type Draft, type RecordJson } from '../domain/values';
 
 interface ControlProps {
   id: string;
@@ -20,6 +21,7 @@ export function FieldInput({
   control,
   disabled,
   chips,
+  record,
 }: {
   field: FieldInfo;
   value: Draft;
@@ -28,6 +30,8 @@ export function FieldInput({
   disabled?: boolean;
   /** Show a select with a few options as buttons. */
   chips?: boolean;
+  /** The record being changed; none while it is new. */
+  record?: string | undefined;
 }): ReactElement {
   const f = field.props;
   const text = typeof value === 'string' ? value : '';
@@ -197,7 +201,7 @@ export function FieldInput({
       );
     }
     case 'money': {
-      const m = typeof value === 'object' && !Array.isArray(value) ? value : { amount: '', currency: f.currency ?? '' };
+      const m = typeof value === 'object' && 'amount' in value ? value : { amount: '', currency: f.currency ?? '' };
       return (
         <div className="flex gap-2">
           <Input
@@ -227,6 +231,11 @@ export function FieldInput({
         </div>
       );
     }
+    case 'file':
+    case 'image':
+      return (
+        <FileInput field={field} record={record} value={filesDraft(value)} onChange={onChange} control={control} disabled={disabled} />
+      );
     case 'relation':
       return <RelationInput field={field} value={text} onChange={onChange} control={common} />;
     default:

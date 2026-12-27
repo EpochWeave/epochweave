@@ -22,6 +22,7 @@ import { WorkflowList } from './workflows/list';
 import { ErrorNote, PageHeader, Section } from '../app/ui';
 import { useRead, useWorkspace, useWrite } from '../app/workspace';
 import { changeProps, defineField, defineObject, keyFromLabel, removeComponent, restoreProps, type ChangeOp } from '../domain/changes';
+import { isFileField } from '../domain/files';
 import { layerName, type Component, type FieldInfo } from '../domain/metadata';
 
 const TYPE_LABEL: Record<FieldType, string> = {
@@ -41,6 +42,8 @@ const TYPE_LABEL: Record<FieldType, string> = {
   relation: 'Link to a record',
   status: 'Status',
   json: 'Structured data',
+  file: 'Files',
+  image: 'Photos',
 };
 
 /** Where a property's value comes from, when it is not this component's own layer. */
@@ -429,6 +432,7 @@ function FieldEditor({
   const [options, setOptions] = useState((p0?.options ?? []).map((o) => o.label).join('\n'));
   const [target, setTarget] = useState(p0?.target);
   const [currency, setCurrency] = useState(p0?.currency ?? '');
+  const [most, setMost] = useState(p0?.maxFiles === undefined ? '' : String(p0.maxFiles));
   const key = p0?.key ?? keyFromLabel(label);
   const isNew = field === undefined;
   const locked = (prop: string): boolean => field !== undefined && field.definedBy !== 'tenant' && field.ownership[prop] === 'locked';
@@ -446,6 +450,7 @@ function FieldEditor({
     ...(withOptions ? { options: optionList } : {}),
     ...(type === 'relation' && target !== undefined ? { target } : {}),
     ...(type === 'money' && currency !== '' ? { currency: currency.toUpperCase() } : {}),
+    ...(isFileField({ type }) && most !== '' ? { maxFiles: Number(most) } : {}),
   };
   const save = (): void => {
     if (isNew) run(`Add field ${label}`, [defineField(objectKey, { key, type, ...props })], onClose);
@@ -591,6 +596,24 @@ function FieldEditor({
                 value={currency}
                 onChange={(e) => {
                   setCurrency(e.target.value);
+                }}
+              />
+            )}
+          </FormField>
+        ) : null}
+        {isFileField({ type }) ? (
+          <FormField label="Most files" hint="How many one record may hold: 1 to 20. Leave empty for 10.">
+            {(p) => (
+              <Input
+                {...p}
+                type="number"
+                min={1}
+                max={20}
+                className="w-24"
+                disabled={locked('maxFiles')}
+                value={most}
+                onChange={(e) => {
+                  setMost(e.target.value);
                 }}
               />
             )}

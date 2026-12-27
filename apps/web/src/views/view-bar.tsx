@@ -241,7 +241,7 @@ export function ViewBar({ object, views, search, onSearchChange }: ViewBarProps)
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('asc');
   const [editing, setEditing] = useState<number>();
   const [saveAs, setSaveAs] = useState(false);
-  const sortable = fields.filter((f) => f.props.type !== 'multiSelect' && f.props.type !== 'json');
+  const sortable = fields.filter((f) => !UNSORTED.has(f.props.type));
 
   const addFilter = (f: FieldInfo): void => {
     setFilterOpen(false);
@@ -723,6 +723,8 @@ function CountBadge({ count, on }: { count: number | undefined; on?: boolean }):
 
 type ViewKind = 'table' | 'kanban';
 
+/** Field types that have no order. */
+const UNSORTED: ReadonlySet<string> = new Set(['multiSelect', 'json', 'file', 'image']);
 const KIND_LABEL: Readonly<Record<ViewKind, string>> = { table: 'Table', kanban: 'Board' };
 
 /** The icon of a view's kind: a table or a board. */

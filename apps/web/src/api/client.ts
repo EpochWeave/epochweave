@@ -249,13 +249,16 @@ export class ApiClient {
     return this.request('GET', '/v1/announcements');
   }
 
-  /** Everything in the workspace as one JSON file (owners only). */
-  async exportWorkspace(workspaceId: string): Promise<Blob> {
-    const res = await this.fetchImpl(`${this.base}/v1/workspaces/${encodeURIComponent(workspaceId)}/export`, {
-      method: 'GET',
-      credentials: 'same-origin',
-      headers: { 'x-ew-session': 'cookie' },
-    });
+  /** Everything in the workspace as one JSON file, or the files of its records as one ZIP (owners only). */
+  async exportWorkspace(workspaceId: string, what: 'data' | 'files' = 'data'): Promise<Blob> {
+    const res = await this.fetchImpl(
+      `${this.base}/v1/workspaces/${encodeURIComponent(workspaceId)}/export${what === 'files' ? '/files' : ''}`,
+      {
+        method: 'GET',
+        credentials: 'same-origin',
+        headers: { 'x-ew-session': 'cookie' },
+      },
+    );
     if (!res.ok) {
       const e = (await res.json().catch(() => ({}))) as { code?: string; message?: string };
       throw new ApiError(e.code ?? 'INTERNAL', e.message ?? `The server answered ${String(res.status)}`, res.status, {});

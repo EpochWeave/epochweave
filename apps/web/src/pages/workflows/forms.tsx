@@ -2,6 +2,7 @@ import type { WorkflowStep, WorkflowTrigger, WorkflowValue } from '@ew/shared/co
 import { Button, FormField, Input, OptionSelect, Textarea } from '@ew/ui/components';
 import { useState, type ReactElement } from 'react';
 import { useRead, useWorkspace } from '../../app/workspace';
+import { isFileField } from '../../domain/files';
 import { flowStates } from '../../domain/metadata';
 import type { Abilities } from '../../domain/connectors';
 import { durationText, FORM_STEPS, TRIGGER_LABEL, type FormStep, type Variable } from '../../domain/workflows';
@@ -317,7 +318,7 @@ function FormStepFields({
   );
   const editable = meta
     .fields(object)
-    .filter((f) => f.props.type !== 'status' && f.props.type !== 'json')
+    .filter((f) => f.props.type !== 'status' && f.props.type !== 'json' && !isFileField(f.props))
     .map((f) => ({ key: f.props.key, label: f.props.label, ...(f.props.required === true ? { required: true } : {}) }));
   const recordPicker = (
     <ValueInput

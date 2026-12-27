@@ -27,7 +27,9 @@ import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactEle
 import { useNavigate } from 'react-router';
 import { describeError } from '../api/client';
 import { useRead, useWorkspace, useWrite } from '../app/workspace';
+import { isFileField } from '../domain/files';
 import type { FieldInfo } from '../domain/metadata';
+import { Thumbs, useFileLinks } from '../pages/record/files';
 import { displayValue, fromDraft, toDraft, type Draft, type RecordJson } from '../domain/values';
 import { FieldInput } from '../pages/field-input';
 import type { ViewColumn, ViewState } from './view-model';
@@ -282,7 +284,7 @@ function CellEditor({
   const [draft, setDraft] = useState<Draft>(() => {
     const d = toDraft(field.props, record.values[field.props.key]);
     if (seed === undefined) return d;
-    return typeof d === 'object' && !Array.isArray(d) ? { ...d, amount: seed } : seed;
+    return typeof d === 'object' && 'amount' in d ? { ...d, amount: seed } : seed;
   });
   const saved = useRef(false);
   const box = useRef<HTMLDivElement>(null);
@@ -444,13 +446,19 @@ export function DataGrid({
       .filter((g) => g.rows.length > 0);
   }, [groupField, rows]);
 
+  const pictures = visible.some((c) => meta.field(object, c.field)?.props.type === 'image');
+  const links = useFileLinks(
+    object,
+    rows.map((r) => r.id),
+    pictures,
+  );
   const fieldAt = (col: number): FieldInfo | undefined => {
     const c = visible[col];
     return c ? meta.field(object, c.field) : undefined;
   };
   const editable = (col: number): boolean => {
     const f = fieldAt(col);
-    return f !== undefined && f.props.readOnly !== true && f.props.type !== 'status';
+    return f !== undefined && f.props.readOnly !== true && f.props.type !== 'status' && !isFileField(f.props);
   };
   const move = (row: number, col: number): void => {
     const r = Math.max(0, Math.min(rows.length - 1, row));
@@ -715,6 +723,8 @@ export function DataGrid({
                                 </span>
                               ) : f.props.type === 'relation' && text !== '' ? (
                                 <LinkChip picture={pictureKind(meta, f.props.target ?? '')}>{text}</LinkChip>
+                              ) : f.props.type === 'image' && text !== '' ? (
+                                <Thumbs value={r.values[f.props.key]} links={links} />
                               ) : (
                                 text
                               )}

@@ -23,24 +23,24 @@ export function DataSettings(): ReactElement {
   const owner = me.data?.workspaces.find((w) => w.tenantId === id)?.role === 'owner';
   const deletion = useRead<{ deletion: Deletion | null }>('workspace.deletion');
   const toast = useToast();
-  const [exporting, setExporting] = useState(false);
+  const [exporting, setExporting] = useState<'data' | 'files'>();
   const [exportError, setExportError] = useState<unknown>();
 
-  const download = async () => {
-    setExporting(true);
+  const download = async (what: 'data' | 'files') => {
+    setExporting(what);
     setExportError(undefined);
     try {
-      const blob = await api.exportWorkspace(id);
+      const blob = await api.exportWorkspace(id, what);
       const a = document.createElement('a');
       a.href = URL.createObjectURL(blob);
-      a.download = `${settings.name.replace(/[^\p{L}\p{N} _.-]/gu, '').trim() || 'workspace'} export ${new Date().toISOString().slice(0, 10)}.json`;
+      a.download = `${settings.name.replace(/[^\p{L}\p{N} _.-]/gu, '').trim() || 'workspace'} ${what === 'files' ? 'files' : 'export'} ${new Date().toISOString().slice(0, 10)}.${what === 'files' ? 'zip' : 'json'}`;
       a.click();
       URL.revokeObjectURL(a.href);
       toast({ message: 'Export downloaded', tone: 'settled' });
     } catch (e) {
       setExportError(e);
     } finally {
-      setExporting(false);
+      setExporting(undefined);
     }
   };
 
@@ -53,12 +53,19 @@ export function DataSettings(): ReactElement {
       ) : null}
       <SettingsGroup
         title="Export"
-        description="Settings, members, your setup and every record, in one JSON file you can keep or move elsewhere."
+        description="Settings, members, your setup and every record, in one JSON file you can keep or move elsewhere. Files and photos come apart."
       >
         <SettingRow label="All data" description="Large workspaces take a minute.">
           {() => (
-            <Button variant="outline" disabled={!owner || exporting} onClick={() => void download()}>
-              {exporting ? 'Exporting…' : 'Export data'}
+            <Button variant="outline" disabled={!owner || exporting !== undefined} onClick={() => void download('data')}>
+              {exporting === 'data' ? 'Exporting…' : 'Export data'}
+            </Button>
+          )}
+        </SettingRow>
+        <SettingRow label="Files and photos" description="One ZIP, with a folder for each record.">
+          {() => (
+            <Button variant="outline" disabled={!owner || exporting !== undefined} onClick={() => void download('files')}>
+              {exporting === 'files' ? 'Exporting…' : 'Export files'}
             </Button>
           )}
         </SettingRow>
