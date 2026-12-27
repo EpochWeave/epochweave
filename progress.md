@@ -1,11 +1,29 @@
 # Progress
 
-Last updated: 2026-12-27. Branch: `build/wp-51-equipment-hire`, on `build/wp-50-phone`, on
+Last updated: 2026-12-28. Branch: `build/sidebar`, on `build/wp-51-equipment-hire`, on `build/wp-50-phone`, on
 `build/wp-49-calculations`, on `build/wp-48-documents`, on `build/wp-47-files`, on `build/wp-46-sample-data`, on
 `build/wp-45-ready-to-host`.
 Status of every package, with notes: [work-packages.json](work-packages.json).
 
-## Latest session (2026-12-27, night): WP-51, equipment hire, the first demo
+## Latest session (2026-12-28): the sidebar
+
+At the owner's request, docs/specs/sidebar.md. The icon rail became a sidebar that opens and folds, with groups
+the workspace arranges, room for many entries, and the logo of epochweave.com everywhere (app, staff console,
+browser tabs).
+
+- People rename, re-icon and remove what they made (groups, links, saved views). Records, screens and reports
+  are moved, grouped and hidden, and keep their own names.
+- A workspace with two or more modules and no saved arrangement now starts with a group per module.
+- The sidebar can be edited on a phone, which was not possible before.
+- Checks: gates 156 of 156; 11 phone journeys, one new (an owner makes a group by touch, a client sees it);
+  walked on a laptop as owner and client, with 54 entries in 6 groups. First load 454.8 to 458.3 KB (+0.8 %).
+  No load test and no new production smoke test: the API was not touched.
+- Not done: real phones, CI (blocked by billing).
+
+Nothing here needs approval as a sensitive change: saving goes through `navigation.save` and `manageViews` as
+before, and report definitions gained one optional mark (`front`).
+
+## Earlier session (2026-12-27, night): WP-51, equipment hire, the first demo
 
 docs/specs/WP-51-equipment-hire.md, ADR 0049 and 0050. `modules/equipment-hire` is a normal module: bookings
 that never promise the same thing twice, hand-over, returns in parts, charges, deposits, payments, papers, a
