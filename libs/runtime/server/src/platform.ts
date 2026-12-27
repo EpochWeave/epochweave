@@ -1,8 +1,10 @@
 import { buildSchema, type GraphQLSchema } from 'graphql';
 import { z } from 'zod';
 import {
+  documentPropsSchema,
   scenarioSchema,
   type Actor,
+  type DocumentProps,
   type FieldProps,
   type Layer,
   type LayerEntry,
@@ -13,7 +15,7 @@ import {
   type ScenarioResult,
 } from '@ew/shared/contracts';
 import type { ResolvedComponent } from '@ew/platform/layering';
-import { ChangePipeline, PgMetadataStore } from '@ew/platform/change-pipeline';
+import { ChangePipeline, documentSetup, PgMetadataStore } from '@ew/platform/change-pipeline';
 import { AccessControl, OpenFgaStore, type RelationshipStore } from '@ew/platform/authz';
 import {
   agentCommands,
@@ -41,6 +43,7 @@ import {
   dashboardCommands,
   sampleDataCommands,
   fileCommands,
+  documentCommands,
   type ReportDeps,
   type AnyCommand,
   type CommandContext,
@@ -68,6 +71,7 @@ import { Sandboxes } from './sandboxes';
 import { EventBus, EventRegistry, PLATFORM_EVENTS, moduleEventContract } from '@ew/platform/events';
 import { resolveLayers } from '@ew/platform/layering';
 import { TenantDatabase, WorkspaceSettingsStore } from '@ew/platform/tenancy';
+import { DocumentService, drawPdf } from '@ew/platform/documents';
 import { FileService, S3Store, type ObjectStore, type S3Settings } from '@ew/platform/files';
 import type { SecretBox } from '@ew/platform/secrets';
 import {
@@ -349,6 +353,19 @@ export async function createPlatform(params: PlatformParams): Promise<Platform> 
   });
   const repo = new RecordRepository(db, clock);
   const files = new FileService(db, params.files && ('store' in params.files ? params.files.store : new S3Store(params.files)), clock);
+
+  const documents = new DocumentService({
+    records: repo,
+    models: async (tenantId) => (await workspace(tenantId)).models,
+    settings: (tenantId) => settings.get(tenantId),
+    logo: (tenantId) => settings.logo(tenantId),
+    draw: drawPdf,
+  });
+  const documentLayout = async (tenantId: string, id: string): Promise<DocumentProps> => {
+    const c = (await workspace(tenantId)).components.get(id);
+    if (c?.type !== 'document') throw new DomainError('NOT_FOUND', `This workspace has no document "${id}"`);
+    return documentPropsSchema.parse(c.props);
+  };
 
   const cache = new Map<string, WorkspaceView>();
   async function workspace(tenantId: string): Promise<WorkspaceView> {
@@ -826,6 +843,8 @@ export async function createPlatform(params: PlatformParams): Promise<Platform> 
     extension: (ctx, ref, input) => extensions.step(ctx, ref, input),
     http: (tenantId, connection, call) => connections.http(tenantId, connection, call),
     email: (tenantId, connection, msg) => connections.email(tenantId, connection, msg),
+    document: async (tenantId, actor, document, recordId) =>
+      documents.make({ tenantId, actor }, access.for(tenantId, actor), await documentLayout(tenantId, document), recordId),
     connector: (tenantId, connection, action, input, idempotencyKey, pin) =>
       connectors.run(tenantId, connection, action, input, { idempotencyKey, ...(pin ? { pin } : {}) }),
     write: (tenantId, actor, request) => writeText(tenantId, actor, request),
@@ -1029,6 +1048,11 @@ export async function createPlatform(params: PlatformParams): Promise<Platform> 
   });
   const registry = new CommandRegistry().register(
     ...recordCommands({ repo, models: async (tenantId) => (await workspace(tenantId)).models, rules: rulesPort, files }),
+    ...documentCommands({
+      documents,
+      layout: documentLayout,
+      setup: async (tenantId) => documentSetup((await workspace(tenantId)).components),
+    }),
     ...fileCommands({ files, repo, models: async (tenantId) => (await workspace(tenantId)).models }),
     ...metadataCommands({ pipeline }),
     ...moduleCommands({
