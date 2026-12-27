@@ -1,5 +1,5 @@
-import { formatDate, formatDateTime, formatMoney, formatNumber } from '@ew/ui/components';
-import type { FieldProps } from '@ew/shared/contracts';
+import { displayFormats } from '@ew/ui/components';
+import { fieldText, plainText, type FieldProps } from '@ew/shared/contracts';
 import { filesOf, type FilesDraft } from './files';
 
 /** A record as the commands return it. */
@@ -24,48 +24,10 @@ export interface DisplayContext {
 }
 
 /** Any stored value as plain text: strings as they are, structures as JSON, nothing as "". */
-export function asText(v: unknown): string {
-  if (v === null || v === undefined) return '';
-  if (typeof v === 'string') return v;
-  if (typeof v === 'number' || typeof v === 'boolean' || typeof v === 'bigint') return String(v);
-  return JSON.stringify(v);
-}
-
-const optionLabel = (f: Field, id: unknown): string => f.options?.find((o) => o.id === id)?.label ?? asText(id);
+export const asText = plainText;
 
 /** A value as text for lists and record pages. Empty values are "". */
-export function displayValue(f: Field, v: unknown, ctx: DisplayContext): string {
-  if (v === null || v === undefined || v === '') return '';
-  switch (f.type) {
-    case 'integer':
-    case 'decimal':
-      return formatNumber(asText(v), ctx.locale);
-    case 'money':
-      return typeof v === 'object' ? formatMoney(v as { amount: string; currency: string }, ctx.locale) : asText(v);
-    case 'boolean':
-      return v === true ? 'Yes' : 'No';
-    case 'date':
-      return formatDate(asText(v), ctx.locale);
-    case 'datetime':
-      return formatDateTime(asText(v), ctx.timeZone, ctx.locale);
-    case 'select':
-    case 'status':
-      return optionLabel(f, v);
-    case 'multiSelect':
-      return Array.isArray(v) ? v.map((x) => optionLabel(f, x)).join(', ') : asText(v);
-    case 'relation':
-      return ctx.relationTitle?.(asText(v)) ?? asText(v);
-    case 'json':
-      return JSON.stringify(v);
-    case 'file':
-    case 'image':
-      return filesOf(v)
-        .map((x) => x.name)
-        .join(', ');
-    default:
-      return asText(v);
-  }
-}
+export const displayValue = (f: Field, v: unknown, ctx: DisplayContext): string => fieldText(f, v, { ...ctx, formats: displayFormats() });
 
 /** What a form control holds for a value: text for inputs, booleans for checkboxes, lists for multi-selects. */
 export type Draft = string | boolean | string[] | { amount: string; currency: string } | FilesDraft;
