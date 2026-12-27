@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Restore a backup made by backup.sh into an empty database, in one transaction: either all of it
-# lands or none does. The roles it grants to (the owner login and ew_app) must exist first.
+# lands or none does. The roles it grants to (the owner login and ew_app) must exist first. Run it as
+# the database superuser, for the same reason as backup.sh.
 #   tools/ops/restore.sh <file> <empty-database-url>
 set -euo pipefail
 file="${1:?backup file}"
