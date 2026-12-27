@@ -267,6 +267,9 @@ export class FakeApi {
   /** What files.links says of each file, and why files.finish refuses, if it does. */
   fileLinks: Record<string, FileLinks> = {};
   uploadRefusal: string | undefined;
+  /** What calculations.try answers, by formula, and how far the existing records are. */
+  calculations: Record<string, unknown> = {};
+  recalculating: Record<string, unknown>[] = [];
   /** Why documents.render and documents.preview refuse, if they do. */
   documentRefusal: string | undefined;
   /** Workflow runs with their journal (workflows.runs, workflows.run). */
@@ -538,6 +541,12 @@ export class FakeApi {
           for (const st of m.settings) if (m.module === i['module'] && st.id === i['setting']) st.effective = String(i['value']);
         return { version: this.metadata.version };
       }
+      case 'calculations.try':
+        return (
+          this.calculations[(i['calculation'] as { formula: string }).formula] ?? { problems: [{ message: 'The formula is not finished' }] }
+        );
+      case 'calculations.status':
+        return { objects: this.recalculating };
       case 'documents.render':
       case 'documents.preview':
         if (this.documentRefusal !== undefined) return json(422, { code: 'VALIDATION_FAILED', message: this.documentRefusal });
