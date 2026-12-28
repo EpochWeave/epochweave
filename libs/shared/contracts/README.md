@@ -7,9 +7,9 @@ Zod schemas for every boundary: metadata documents, change sets, commands, event
 
 ## Layout
 
-- `src/domain`: entities, value objects, rules (no framework, no I/O)
-- `src/application`: use cases and ports
-- `src/infrastructure`: adapters
+- `src/domain/metadata`: one file per kind of thing a workspace is made of (objects, views, layouts, workflows,
+  reports, documents…); `components.ts` joins them
+- `src/domain`: everything else that crosses a boundary
 - `src/index.ts`: the only public API
 
 ## Public API
