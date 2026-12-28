@@ -11,8 +11,8 @@ import type { StaffActor } from '@ew/platform/staff';
 import { createTestDatabase, type TestDatabase } from '@ew/platform/tenancy';
 import type { CommandContext } from '@ew/platform/commands';
 import { FixedClock } from '@ew/shared/utils';
-import { createPlatform, seedConnectorLibrary, type Platform } from '../../src';
-import { readConnectorLibrary } from '../../src/registry/connector-library';
+import { createPlatform, type Platform } from '../../src';
+import { readConnectorLibrary, seedConnectorLibrary } from '@ew/runtime/registry';
 import { TestStaff } from './staff-helpers';
 
 const LIBRARY = fileURLToPath(new URL('../../../../../connectors/library/', import.meta.url));

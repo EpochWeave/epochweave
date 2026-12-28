@@ -8,13 +8,13 @@ import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import { defineCommand, type CommandContext } from '@ew/platform/commands';
-import { base32Decode, hotp, totpStep } from '@ew/platform/identity';
+import { base32Decode, hotp, totpStep, logMailer } from '@ew/platform/identity';
 import { SecretBox } from '@ew/platform/secrets';
 import type { StaffActor } from '@ew/platform/staff';
 import { createTestDatabase, type TestDatabase } from '@ew/platform/tenancy';
 import type { Actor } from '@ew/shared/contracts';
 import { FixedClock } from '@ew/shared/utils';
-import { createPlatform, logMailer, type Platform } from '../../src';
+import { createPlatform, type Platform } from '../../src';
 import { TestStaff } from './staff-helpers';
 
 const PASS = 'a long and memorable passphrase';

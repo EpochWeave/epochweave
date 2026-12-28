@@ -1,10 +1,11 @@
+import { seedConnectorLibrary } from '@ew/runtime/registry';
+import { logMailer, smtpMailer } from '@ew/platform/identity';
 import pino from 'pino';
 import { REDACTED_LOG_PATHS } from '@ew/runtime/http';
 import { loadConfig } from './config';
 import { createApp } from './http/create-app';
 import { adminPlatform } from './platform';
 import { fileURLToPath } from 'node:url';
-import { logMailer, seedConnectorLibrary, smtpMailer } from '@ew/runtime/server';
 
 const config = loadConfig();
 const log = pino({ level: config.LOG_LEVEL, redact: REDACTED_LOG_PATHS });

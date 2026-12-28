@@ -3,6 +3,7 @@
  * setup checklist, start pages, approvals with what they are about and who asked, approvals on a
  * record, notifications and their emails, module contents, and dashboards pinned from reports.
  */
+import { logMailer } from '@ew/platform/identity';
 import { randomBytes } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -10,7 +11,7 @@ import type { CommandContext, ReportResult } from '@ew/platform/commands';
 import { createTestDatabase, type TestDatabase } from '@ew/platform/tenancy';
 import type { Actor } from '@ew/shared/contracts';
 import { FixedClock } from '@ew/shared/utils';
-import { createPlatform, logMailer, type Platform } from '../../src';
+import { createPlatform, type Platform } from '../../src';
 
 const PASS = 'a long and memorable passphrase';
 const clock = new FixedClock(new Date('2026-12-24T08:00:00Z'));

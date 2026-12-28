@@ -1,6 +1,7 @@
+import { type Mailer } from '@ew/platform/identity';
 import { fileURLToPath } from 'node:url';
 import { SecretBox } from '@ew/platform/secrets';
-import { createPlatform, type Mailer, type Platform } from '@ew/runtime/server';
+import { createPlatform, type Platform } from '@ew/runtime/server';
 import type { AdminConfig } from './config';
 
 /** The same platform the API and worker run, with the registry's signing key (approvals happen here). */

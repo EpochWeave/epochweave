@@ -4,7 +4,7 @@ import type { IdentityService } from '@ew/platform/identity';
 import type { StaffService } from '@ew/platform/staff';
 import type { TableRow, TenantDatabase } from '@ew/platform/tenancy';
 import { DomainError, type Clock } from '@ew/shared/utils';
-import type { Mailer } from '../mailer';
+import type { Mailer } from '@ew/platform/identity';
 
 /** How long an owner has to change their mind before a workspace and everything in it is deleted. */
 export const DELETION_WAIT_DAYS = 30;

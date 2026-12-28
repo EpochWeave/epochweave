@@ -3,7 +3,7 @@ import type { IdentityHooks, IdentityService, Role } from '@ew/platform/identity
 import { checkReason, requireCapability, type LogEntry, type StaffActor, type StaffService } from '@ew/platform/staff';
 import type { Query, TenantDatabase } from '@ew/platform/tenancy';
 import { DomainError, isUuid, type Clock } from '@ew/shared/utils';
-import { passwordResetMail, type Mailer } from '../mailer';
+import { passwordResetMail, type Mailer } from '@ew/platform/identity';
 
 /** A customer's account as staff see it: who they are and how it is secured, never secrets. */
 export interface AccountSummary {

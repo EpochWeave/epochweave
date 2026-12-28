@@ -1,0 +1,12 @@
+{
+  "name": "runtime-registry",
+  "$schema": "../../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "libs/runtime/registry/src",
+  "projectType": "library",
+  "tags": ["scope:runtime", "type:lib"],
+  "targets": {
+    "typecheck": {},
+    "lint": {},
+    "test": {}
+  }
+}

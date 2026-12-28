@@ -81,6 +81,12 @@
       "@ew/runtime/server": [
         "./libs/runtime/server/src/index.ts"
       ],
+      "@ew/runtime/registry": [
+        "./libs/runtime/registry/src/index.ts"
+      ],
+      "@ew/runtime/console": [
+        "./libs/runtime/console/src/index.ts"
+      ],
       "@ew/runtime/flows": [
         "./libs/runtime/flows/src/index.ts"
       ],

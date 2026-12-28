@@ -70,9 +70,16 @@ import {
   type RecordJson,
 } from '@ew/platform/data';
 import { graphqlPlan, mcpTools, openApi, type GraphqlPlan, type McpTool } from '@ew/platform/api-gen';
-import { IdentityService, OidcSignOn, OWNER_ROLE, UserPreferencesStore, type OidcProvider } from '@ew/platform/identity';
-import { logMailer, type Mailer } from './mailer';
-import { Sandboxes } from './sandboxes';
+import {
+  IdentityService,
+  logMailer,
+  type Mailer,
+  OidcSignOn,
+  OWNER_ROLE,
+  UserPreferencesStore,
+  type OidcProvider,
+} from '@ew/platform/identity';
+import { Sandboxes } from './workspace/sandboxes';
 import { EventBus, EventRegistry, PLATFORM_EVENTS, moduleEventContract } from '@ew/platform/events';
 import { resolveLayers } from '@ew/platform/layering';
 import { TenantDatabase, WorkspaceSettingsStore } from '@ew/platform/tenancy';
@@ -91,31 +98,32 @@ import {
   loadConnectorDir,
   type OAuthApp,
 } from '@ew/platform/connections';
-import { ConnectorRegistry } from './registry/connector-registry';
-import { ConsoleConnectors } from './console/connectors';
+import { ConnectorRegistry, type ModuleRegistry } from '@ew/runtime/registry';
+import {
+  Announcements,
+  ConsoleAccounts,
+  ConsoleConnectors,
+  OperatorConsole,
+  PlatformOperations,
+  PlatformSwitches,
+} from '@ew/runtime/console';
 import { settingReader, RecordRules, ScenarioRunner, dayIn, sameValue, sequenceFormat, type LinkedRecords } from '@ew/runtime/flows';
 import { AiGateway, AiStore, type DirectModel } from '@ew/platform/ai-gateway';
 import { WorkflowDrafts, WorkflowEngine, WorkflowTriggers } from '@ew/runtime/workflows';
 import { StaffService, SupportGrants } from '@ew/platform/staff';
-import { OperatorConsole } from './console/console';
 import { lifecycleCommands, supportCommands } from '@ew/platform/commands';
-import { ModuleRegistry } from './registry/registry';
 import { CodeRunner, PluginHost } from '@ew/runtime/wasm-host';
 import { ExtensionRunner, extensionsOf, type ExtensionDeps, type InstalledExtension } from './extensions';
 import { httpCall, workflowsPort } from './composition/adapters';
-import { ConsoleAccounts } from './console/accounts';
-import { PlatformOperations } from './console/platform-ops';
 import { validateModule } from '@ew/runtime/module-host';
-import { Announcements } from './operations/announcements';
-import { refuseShortages } from './operations/capacity';
-import { filledFromLinks } from './operations/fill-from';
-import { WorkspaceLifecycle } from './operations/lifecycle';
-import { PlatformSwitches } from './operations/switches';
-import { WorkspaceSetupStore } from './operations/workspace-setup';
-import { NotificationStore, Notifier } from './operations/notifications';
-import { AssistantThreads } from './operations/assistant-threads';
-import { Recalculations, requestRecalculation } from './operations/recalculations';
-import { SampleData } from './operations/sample-data';
+import { refuseShortages } from './saving/capacity';
+import { filledFromLinks } from './saving/fill-from';
+import { WorkspaceLifecycle } from './workspace/lifecycle';
+import { WorkspaceSetupStore } from './workspace/setup';
+import { NotificationStore, Notifier } from './workspace/notifications';
+import { AssistantThreads } from './workspace/assistant-threads';
+import { Recalculations, requestRecalculation } from './saving/recalculations';
+import { SampleData } from './workspace/sample-data';
 import { ALL_MIGRATIONS } from './composition/migrations';
 import { moduleSources } from './composition/module-sources';
 import { suspensionCheck } from './composition/suspension';

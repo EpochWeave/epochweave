@@ -1,9 +1,9 @@
 import { checkReason, requireCapability, type StaffActor, type StaffService } from '@ew/platform/staff';
 import type { TenantDatabase } from '@ew/platform/tenancy';
 import { DomainError, isUuid, type Clock } from '@ew/shared/utils';
-import type { AnnouncementInput, AnnouncementRecord, Announcements } from '../operations/announcements';
-import { platformHealth, type PlatformHealth } from '../operations/health';
-import { isSwitchKey, type PlatformSwitches, type SwitchState } from '../operations/switches';
+import type { AnnouncementInput, AnnouncementRecord, Announcements } from './announcements';
+import { platformHealth, type PlatformHealth } from './health';
+import { isSwitchKey, type PlatformSwitches, type SwitchState } from './switches';
 
 export interface PlatformOpsDeps {
   readonly db: TenantDatabase;

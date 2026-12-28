@@ -9,5 +9,7 @@ export type { Role } from './domain/policy';
 export { IDENTITY_MIGRATIONS } from './infrastructure/identity-migrations';
 export { UserPreferencesStore } from './infrastructure/user-preferences';
 export { verifyTotp, hotp, totpStep, totpUri, newTotpSecret, base32Decode, base32Encode, TOTP_STEP } from './domain/totp';
+export { logMailer, passwordResetMail, smtpMailer } from './infrastructure/mailer';
+export type { AccountMail, Mailer } from './infrastructure/mailer';
 export { OidcSignOn, oidcProvidersSchema } from './infrastructure/oidc';
 export type { OidcProvider, OidcIdentity } from './infrastructure/oidc';
