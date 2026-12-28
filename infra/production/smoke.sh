@@ -55,6 +55,22 @@ ENV
 step() { printf '\n== %s\n' "$1"; }
 check() { SMOKE_DIR="$work" node "$here/smoke.mjs" "$@"; }
 
+# The worker relays every event. A login that cannot see them leaves them waiting without an error.
+events_published() {
+  local seen='' until=$((SECONDS + 30))
+  while [ "$SECONDS" -lt "$until" ]; do
+    seen="$(docker compose exec -T postgres psql -v ON_ERROR_STOP=1 -U postgres -d epochweave -qtAc \
+      'SELECT count(*), count(*) FILTER (WHERE published_at IS NULL) FROM ew.outbox')"
+    case "$seen" in
+      '0|0') ;;
+      *'|0') echo "ok: the worker published all ${seen%|0} events"; return ;;
+    esac
+    sleep 1
+  done
+  echo "smoke: events in ew.outbox, and how many still wait after 30 seconds: $seen" >&2
+  return 1
+}
+
 step 'Build the images and start the stack'
 docker compose up -d --build --wait --wait-timeout 300
 docker compose cp proxy:/data/caddy/pki/authorities/local/root.crt "$work/ca.crt"
@@ -62,6 +78,7 @@ docker compose cp proxy:/data/caddy/pki/authorities/local/root.crt "$work/ca.crt
 step 'Use the app and the console'
 link="$(docker compose exec -T admin-api node dist/apps/admin-api/create-owner.mjs --email=owner@example.test --name='Smoke Owner' | grep '^https://')"
 CONSOLE_INVITE="$link" check use
+events_published
 
 step 'Back up, then restore into a fresh database'
 docker compose exec -T backup /opt/ew/backup-loop.sh once
@@ -69,5 +86,6 @@ check change
 backup="$(basename "$(ls "$work"/backups/ew-*.dump)")"
 "$here/restore.sh" "$backup"
 check restored
+events_published
 
 step 'Every check passed'

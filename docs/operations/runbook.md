@@ -61,8 +61,9 @@ database and exporting from there, so keep backups for at least the wait plus 30
 
 ## Database logins
 
-- **Owner** (`DATABASE_OWNER_URL`): owns the schema, runs migrations at start-up and creates
-  workspace schemas. The API, worker and console API use it.
+- **Owner** (`DATABASE_OWNER_URL`): owns the schema, runs migrations at start-up, creates
+  workspace schemas and does the work that spans workspaces, such as publishing events. The API,
+  worker and console API use it, and refuse to start unless it has `BYPASSRLS` (or is a superuser).
 - **`ew_app`** (`DATABASE_APP_URL`): the runtime login. It has no `BYPASSRLS`, so every query runs
   under row-level security for one workspace.
 
@@ -113,8 +114,8 @@ secrets, challenges and confirm codes are redacted.
 1. **Continuous**: run the database with WAL archiving and point-in-time recovery (a managed
    Postgres, or pgBackRest/WAL-G). Target: lose at most 5 minutes of data (RPO 5 min).
 2. **Logical, daily**: run `tools/ops/backup.sh "$SUPERUSER_URL" ew-$(date +%F).dump` as the
-   database superuser (workspace tables force row-level security, so the owner login cannot read
-   them in full). It writes a custom-format dump and a `.sha256` file. Copy both off site, encrypted.
+   database superuser (workspace tables force row-level security, which hides rows from
+   any login it applies to). It writes a custom-format dump and a `.sha256` file. Copy both off site, encrypted.
    Keep 60 days (the 30-day deletion wait plus 30), so a deleted workspace can still be recovered on
    request. On the one-server setup the `backup` container does this every night
    ([hosting.md](hosting.md)).
@@ -127,7 +128,8 @@ row-level security policies and triggers, including the append-only record histo
 
 ## Restore
 
-1. Create the roles in the new cluster first: the owner login and `ew_app`, with new passwords.
+1. Create the roles in the new cluster first: the owner login (with `BYPASSRLS`) and `ew_app`
+   (without it), with new passwords, as in `infra/production/postgres/init-roles.sh`.
 2. Create an empty database owned by the owner login, then `GRANT CONNECT ON DATABASE … TO ew_app`.
 3. Run `tools/ops/restore.sh ew-YYYY-MM-DD.dump "$NEW_SUPERUSER_URL"`, connected to the new
    database as the superuser. It checks the checksum and restores in one transaction: all or

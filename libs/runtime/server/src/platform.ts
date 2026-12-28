@@ -56,6 +56,12 @@ import { SampleData } from './workspace/sample-data';
 export async function createPlatform(params: PlatformParams): Promise<Platform> {
   const clock = params.clock ?? systemClock;
   const db = TenantDatabase.fromUrls(params.ownerUrl, params.appUrl);
+  try {
+    await db.checkOwnerLogin();
+  } catch (e) {
+    await db.close();
+    throw e;
+  }
   await db.migrate(ALL_MIGRATIONS);
   const relationships = 'store' in params.openFga ? params.openFga.store : await OpenFgaStore.connect(params.openFga);
   const access = new AccessControl(db, relationships);

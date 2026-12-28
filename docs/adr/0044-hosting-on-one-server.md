@@ -23,10 +23,14 @@ clients need a stack Vincent can run alone, cheaply, with backups he can trust.
    when the source is absent, so a stale build never hides an edit in development. Test modules
    (`fixture-*`) are left out of the images.
 5. **Three database logins.** `postgres` (superuser) only for backups and restores, because workspace
-   tables force row-level security even for their owner; `ew_owner` (not a superuser) owns the
-   schema and runs migrations at start-up under a lock; `ew_app` at run time, under row-level
-   security. The owner login no longer needs to be a superuser; this was checked by migrating a fresh
-   database with an ordinary owner.
+   tables force row-level security even for their owner; `ew_owner` owns the schema, runs migrations
+   at start-up under a lock and does the work that spans workspaces; `ew_app` at run time, under
+   row-level security. `ew_owner` is not a superuser but has `BYPASSRLS`, so it can read and change
+   every workspace. `ew_app` never has it.
+   _Corrected on 2026-12-28:_ at first `ew_owner` had no `BYPASSRLS`, checked only by migrating a fresh
+   database. Row-level security then hid every workspace's rows from it without an error: nobody could
+   join by invitation, and events, schedules, files and recalculations stood still. The API, the worker
+   and the console API now refuse to start with such a login.
 6. **Nightly logical backups** with a checksum, kept 60 days, copied off site with rclone, reported
    to a healthchecks-style URL (start, success, failure, disk over 85 %). Continuous WAL archiving is
    left for when a client needs minutes rather than a day of recovery point.
