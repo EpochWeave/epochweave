@@ -19,6 +19,7 @@
   --ew-rule-strong: #cdd2d9;
   --ew-primary: #1b252f;
   --ew-primary-ink: #ffffff;
+  --ew-primary-line: #1b252f;
   --ew-thread: #a16207;
   --ew-thread-ink: #ffffff;
   --ew-thread-soft: #fef6e0;
@@ -35,6 +36,8 @@
   --ew-night-raised: #2a3445;
   --ew-night-ink: #e6e9ee;
   --ew-night-muted: #8a96a8;
+  --ew-night-accent: #fbbf24;
+  --ew-night-accent-ink: #151d2a;
   --ew-info: #1d4ed8;
   --ew-info-soft: #e8effd;
   --ew-neutral-ink: #444d5a;
@@ -84,6 +87,7 @@
     --ew-rule-strong: #344055;
     --ew-primary: #e8ecf1;
     --ew-primary-ink: #161d29;
+    --ew-primary-line: #e8ecf1;
     --ew-thread: #fbbf24;
     --ew-thread-ink: #151d2a;
     --ew-thread-soft: #3a2e0f;
@@ -100,6 +104,8 @@
     --ew-night-raised: #1f2937;
     --ew-night-ink: #e6e9ee;
     --ew-night-muted: #8a96a8;
+    --ew-night-accent: #fbbf24;
+    --ew-night-accent-ink: #151d2a;
     --ew-info: #93b4f8;
     --ew-info-soft: #172440;
     --ew-neutral-ink: #c4cad3;
@@ -149,6 +155,7 @@
   --ew-rule-strong: #344055;
   --ew-primary: #e8ecf1;
   --ew-primary-ink: #161d29;
+  --ew-primary-line: #e8ecf1;
   --ew-thread: #fbbf24;
   --ew-thread-ink: #151d2a;
   --ew-thread-soft: #3a2e0f;
@@ -165,6 +172,8 @@
   --ew-night-raised: #1f2937;
   --ew-night-ink: #e6e9ee;
   --ew-night-muted: #8a96a8;
+  --ew-night-accent: #fbbf24;
+  --ew-night-accent-ink: #151d2a;
   --ew-info: #93b4f8;
   --ew-info-soft: #172440;
   --ew-neutral-ink: #c4cad3;
@@ -223,7 +232,7 @@
   --destructive: var(--ew-refused);
   --border: var(--ew-rule);
   --input: var(--ew-rule-strong);
-  --ring: var(--ew-brand);
+  --ring: var(--ew-thread);
   /* Controls (rounded-lg) are 8 px, cards (rounded-xl) 12 px: see --radius-* in the theme. */
   --radius: 10px;
 }
@@ -243,6 +252,7 @@
   --color-thread-ink: var(--ew-thread-ink);
   --color-thread-soft: var(--ew-thread-soft);
   --color-primary-ink: var(--ew-primary-ink);
+  --color-primary-line: var(--ew-primary-line);
   --color-settled: var(--ew-settled);
   --color-settled-soft: var(--ew-settled-soft);
   --color-attention: var(--ew-attention);
@@ -256,6 +266,8 @@
   --color-night-raised: var(--ew-night-raised);
   --color-night-ink: var(--ew-night-ink);
   --color-night-muted: var(--ew-night-muted);
+  --color-night-accent: var(--ew-night-accent);
+  --color-night-accent-ink: var(--ew-night-accent-ink);
   --color-info: var(--ew-info);
   --color-info-soft: var(--ew-info-soft);
   --color-neutral-ink: var(--ew-neutral-ink);

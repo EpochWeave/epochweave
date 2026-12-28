@@ -171,6 +171,26 @@ export interface ActionItem {
   readonly separated?: boolean;
 }
 
+/** Actions as the items of a menu. */
+export function ActionItems({ items }: { items: readonly ActionItem[] }): ReactElement {
+  return (
+    <>
+      {items.map((it) => (
+        <div key={it.label}>
+          {it.separated === true ? <DropdownMenuSeparator /> : null}
+          <DropdownMenuItem
+            onSelect={it.onSelect}
+            {...(it.disabled !== undefined ? { disabled: it.disabled } : {})}
+            variant={it.danger === true ? 'destructive' : 'default'}
+          >
+            {it.label}
+          </DropdownMenuItem>
+        </div>
+      ))}
+    </>
+  );
+}
+
 /** A small list of actions behind a button. */
 export function ActionMenu({
   trigger,
@@ -189,18 +209,7 @@ export function ActionMenu({
         {trigger}
       </DropdownMenuTrigger>
       <DropdownMenuContent align={align} className="min-w-44">
-        {items.map((it) => (
-          <div key={it.label}>
-            {it.separated === true ? <DropdownMenuSeparator /> : null}
-            <DropdownMenuItem
-              onSelect={it.onSelect}
-              {...(it.disabled !== undefined ? { disabled: it.disabled } : {})}
-              variant={it.danger === true ? 'destructive' : 'default'}
-            >
-              {it.label}
-            </DropdownMenuItem>
-          </div>
-        ))}
+        <ActionItems items={items} />
       </DropdownMenuContent>
     </DropdownMenu>
   );

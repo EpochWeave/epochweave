@@ -38,14 +38,17 @@ export * from './shadcn/skeleton';
 export * from './shadcn/spinner';
 export * from './shadcn/switch';
 export * from './shadcn/table';
-export * from './shadcn/tabs';
+export { Tabs, TabsContent, TabsList } from './shadcn/tabs';
 export * from './shadcn/textarea';
 export * from './shadcn/toggle';
 export * from './shadcn/toggle-group';
 export * from './shadcn/tooltip';
 
 // Compositions
+export { ActionGroup, type MainAction } from './components/action-group';
+export { TabsTrigger } from './components/tabs';
 export {
+  ActionItems,
   ActionMenu,
   EmptyState,
   FormField,

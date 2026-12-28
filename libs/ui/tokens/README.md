@@ -13,8 +13,10 @@ Dark mode follows the system, or `data-theme="dark"` on `<html>`.
 
 ## Rules
 
-- Paper, ink and rules carry the page; the indigo **thread** is the only accent. Settled, attention and refused are
-  reserved for outcomes.
+- Paper, ink and rules carry the page. Controls use **primary** (fills), **primary-line** (the line under a tab),
+  **thread** (links, the focus ring, a chosen filter) and **night-accent** (on the dark sidebar). A workspace's own colour
+  replaces all of them, so no control names another colour.
+- Settled, attention and refused are reserved for outcomes, and attention for what waits on someone.
 - System UI font with tabular figures, so amounts line up in columns.
 - One small radius for controls; shadows only on overlays; motion only when something opens, closes or changes status.
 - `tests/tokens.test.ts` keeps the CSS and the TypeScript values in step and checks WCAG AA contrast.
