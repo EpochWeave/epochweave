@@ -39,7 +39,10 @@ export interface ResolvedMetadata {
 export type ObjectInfo = Component<ObjectProps>;
 export type FieldInfo = Component<FieldProps>;
 export type ViewInfo = Component<ViewProps>;
-export type FlowInfo = Component<FlowProps>;
+export type FlowInfo = Component<FlowProps> & {
+  /** Its states in the order of the status field's choices, when those name every state. */
+  readonly order?: readonly string[];
+};
 export type DocumentInfo = Component<DocumentProps>;
 export type WorkflowInfo = Component<WorkflowProps>;
 export type LayoutInfo = Component<LayoutProps>;
@@ -54,11 +57,6 @@ export function layerName(layer: string | undefined): string {
   return layer.startsWith('module:') ? `Module ${layer.slice('module:'.length)}` : layer;
 }
 
-/**
- * A flow's states in the order a record usually meets them: from the initial state, following
- * transitions, then any others. Stored key order cannot be trusted (JSON objects in Postgres are
- * reordered), so this is the order every screen uses.
- */
 /** A key as words, for a state with no label: "paidMpesa" → "Paid mpesa". */
 function humanise(key: string): string {
   const words = key
@@ -68,6 +66,12 @@ function humanise(key: string): string {
   return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
+/**
+ * A flow's states in the order a record usually meets them: that of the status field's choices, as on
+ * the board. Without choices for them all: from the initial state, following transitions, then any
+ * others. Stored key order cannot be trusted (JSON objects in Postgres are reordered), so this is the
+ * order every screen uses.
+ */
 export function flowStates(flow: FlowInfo): { key: string; label: string; color?: string; final: boolean }[] {
   const states = flow.props.states;
   const seen: string[] = [];
@@ -80,7 +84,11 @@ export function flowStates(flow: FlowInfo): { key: string; label: string; color?
   }
   // Where a record ends comes after every stage on the way: nothing follows it, so nobody passes it.
   const ends = seen.filter((k) => states[k]?.type === 'final');
-  const inOrder = [...seen.filter((k) => !ends.includes(k)), ...ends, ...Object.keys(states).filter((k) => !seen.includes(k))];
+  const inOrder = flow.order ?? [
+    ...seen.filter((k) => !ends.includes(k)),
+    ...ends,
+    ...Object.keys(states).filter((k) => !seen.includes(k)),
+  ];
   return inOrder.map((k) => {
     const st = states[k];
     return {
@@ -90,6 +98,23 @@ export function flowStates(flow: FlowInfo): { key: string; label: string; color?
       final: st?.type === 'final',
     };
   });
+}
+
+/**
+ * The moves out of a stage: onward first, the nearest stage before a later one, then back. Only for a
+ * flow the workspace made: a module's comes from its files, in the order it was written.
+ */
+export function movesInOrder<M extends { readonly from: string; readonly to: string }>(
+  flow: FlowInfo | undefined,
+  moves: readonly M[],
+): M[] {
+  if (flow?.definedBy !== 'tenant') return [...moves];
+  const keys = flowStates(flow).map((s) => s.key);
+  const place = (m: M): number => {
+    const step = keys.indexOf(m.to) - keys.indexOf(m.from);
+    return step > 0 ? step : keys.length - step;
+  };
+  return [...moves].sort((a, b) => place(a) - place(b));
 }
 
 /** The stages worth showing of a record: not the ways to end that it can no longer take. */
@@ -145,7 +170,8 @@ export class WorkspaceMeta {
           ];
         }),
       );
-      return { ...c, props: { ...c.props, states: filled } };
+      const order = opts.map((o) => o.id).filter((k) => k in states);
+      return { ...c, props: { ...c.props, states: filled }, ...(order.length === Object.keys(states).length ? { order } : {}) };
     });
     const flows = labelled.filter((c) => c.type === 'flow') as unknown as FlowInfo[];
     const withStates = labelled.map((c) => {

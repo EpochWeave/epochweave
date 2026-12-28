@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { changeProps, defineField, keyFromLabel, removeComponent, restoreProps } from '../src/shared/metadata/changes';
-import { WorkspaceMeta, layerName, optionMark, type Component, type ResolvedMetadata } from '../src/shared/metadata/metadata';
+import {
+  WorkspaceMeta,
+  flowStates,
+  layerName,
+  movesInOrder,
+  optionMark,
+  type Component,
+  type ResolvedMetadata,
+} from '../src/shared/metadata/metadata';
 import { displayValue, fromDraft, toDraft } from '../src/shared/format/values';
 import { durationText, newStepId, stepText, triggerText, valueFrom, variablesAt } from '../src/features/workflows/domain/workflows';
 import { flowOrder } from '../src/features/records/record-page';
@@ -197,5 +205,58 @@ describe('workflows', () => {
     expect(valueFrom('42', false)).toBe(42);
     expect(valueFrom('record.name', true)).toEqual({ $formula: 'record.name' });
     expect(valueFrom('  ', false)).toBeUndefined();
+  });
+});
+
+describe('the stages of a flow the workspace made', () => {
+  // As Postgres gives it back: the keys of each JSON object sorted, not as they were written.
+  const states: Record<string, { type?: 'final'; on?: Record<string, { target: string }> }> = {
+    dry: { on: { fold: { target: 'ready' }, iron: { target: 'iron' } } },
+    iron: { on: { done: { target: 'ready' } } },
+    wash: { on: { dry: { target: 'dry' } } },
+    gone: { type: 'final' },
+    ready: { on: { again: { target: 'wash' }, collect: { target: 'gone' } } },
+    dropped: { type: 'final' },
+    received: { on: { cancel: { target: 'dropped' }, iron: { target: 'iron' }, wash: { target: 'wash' } } },
+  };
+  const order = ['received', 'wash', 'dry', 'iron', 'ready', 'gone', 'dropped'];
+  const flowOf = (choices: readonly string[], definedBy = 'tenant') =>
+    new WorkspaceMeta({
+      version: 1,
+      modules: [],
+      components: [
+        c('object:custom.order', 'object', { key: 'custom.order', labelSingular: 'Order', labelPlural: 'Orders' }, definedBy),
+        c(
+          'field:custom.order.stage',
+          'field',
+          { object: 'custom.order', key: 'stage', type: 'status', label: 'Stage', options: choices.map((id) => ({ id, label: id })) },
+          definedBy,
+        ),
+        c('flow:custom.order', 'flow', { object: 'custom.order', field: 'stage', name: 'Order', initial: 'received', states }, definedBy),
+      ],
+      tenantEntries: [],
+    }).flows('custom.order')[0];
+  const moves = (from: string) => Object.entries(states[from]?.on ?? {}).map(([event, t]) => ({ event, from, to: t.target }));
+
+  it('stand in the order of the choices, as on the board', () => {
+    const flow = flowOf(order);
+    expect(flow && flowStates(flow).map((s) => s.key)).toEqual(order);
+  });
+
+  it('follow the moves when the choices leave one out', () => {
+    const flow = flowOf(order.slice(1));
+    expect(flow && flowStates(flow).map((s) => s.key)[0]).toBe('received');
+    expect(flow && flowStates(flow)).toHaveLength(order.length);
+  });
+
+  it('offer the next stage first, then later ones, and going back last', () => {
+    const flow = flowOf(order);
+    expect(movesInOrder(flow, moves('received')).map((m) => m.event)).toEqual(['wash', 'iron', 'cancel']);
+    expect(movesInOrder(flow, moves('dry')).map((m) => m.event)).toEqual(['iron', 'fold']);
+    expect(movesInOrder(flow, moves('ready')).map((m) => m.event)).toEqual(['collect', 'again']);
+  });
+
+  it('keep the order a module wrote its moves in', () => {
+    expect(movesInOrder(flowOf(order, 'module:laundry'), moves('received')).map((m) => m.event)).toEqual(['cancel', 'iron', 'wash']);
   });
 });
