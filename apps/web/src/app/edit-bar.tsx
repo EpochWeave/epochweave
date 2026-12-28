@@ -138,7 +138,7 @@ export function EditBar(): ReactElement | null {
           }
         }}
         title="Drop your changes?"
-        description={`You changed the ${t.kind === 'report' ? 'report' : t.kind === 'layout' ? 'layout' : 'sidebar'} and have not saved. Leaving drops those changes.`}
+        description={`You changed the ${t.kind === 'navigation' ? 'sidebar' : t.kind} and have not saved. Leaving drops those changes.`}
         actions={
           <>
             <Button

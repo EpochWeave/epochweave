@@ -126,7 +126,7 @@ Web (unit tests on a fake API, and a browser walkthrough):
 10. A ticket shows its conversation; sending a message adds it.
 11. Edit mode: hide a field, rename a tab, move a block, add a block, save; reload shows the change
     on every record of the object and on every object sharing the layout; Cancel drops changes.
-12. Edit navigation: move, hide and add a folder; save; the sidebar changes for everyone.
+12. Edit the sidebar: move, hide and add a folder; save; the sidebar changes for everyone.
 13. The till screen adds products to the basket, shows the total, and a payment button moves the
     sale to its paid stage. On a phone a bar keeps the total in sight.
 14. A member who may only read a record sees no edit controls; `records.access` answers

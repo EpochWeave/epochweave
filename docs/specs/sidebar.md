@@ -11,7 +11,7 @@ component of ADR 0018; nothing changes in how it is stored.
 - **Top, always in place:** the workspace's logo and name (its start page), the workspace menu, Search, the
   assistant and Approvals with the number waiting.
 - **Middle, scrolls by itself:** the workspace's own entries, first those in no group and then the groups.
-- **Bottom, always in place:** Reports, Workflow runs, Builder and Settings for those who may open them, then
+- **Bottom, always in place:** Reports, Workflows, Builder and Settings for those who may open them, then
   the person's account and notifications.
 - A group folds by its name and shows how many entries it holds. The page you are on stays in sight. On the
   folded sidebar a folded group is one icon that opens its entries beside it.
@@ -34,7 +34,14 @@ component of ADR 0018; nothing changes in how it is stored.
 
 ## Editing
 
-Workspace menu, then "Edit sidebar". Entries and groups are dragged, or moved from their menu.
+"Edit sidebar" is in the workspace menu and the command menu. Each group has a "…" beside its name, shown on hover,
+on keyboard focus and always on touch, with "Rename group", "Add link" (it lands in that group) and "Edit sidebar".
+A right-click stays the browser's own.
+
+The sidebar is edited by itself. Editing a layout, report or dashboard leaves it alone, so each Save does what
+it says; leaving that page ends the edit, asking first when something changed.
+
+Entries and groups are dragged, or moved from their menu.
 
 - **Made by people** (groups, links, saved views): rename, choose an icon, move, hide, remove. Removing a group
   keeps its entries.
@@ -42,6 +49,12 @@ Workspace menu, then "Edit sidebar". Entries and groups are dragged, or moved fr
   them, so a thing has one name everywhere. A name given in the sidebar before this change still shows, and
   "Use its own name" takes it away.
 - **Platform pages:** show or hide only.
+
+## Workflows
+
+One entry, "Workflows", for whoever may change them: a tab with all workflows and one with their runs. The
+Builder no longer lists workflows. Everybody else sees "Workflow runs", with only their own runs and no links to
+the editor. Old addresses (`/runs`, `/builder/~/workflows`, `/builder/workflow/...`) lead to the new ones.
 
 ## The logo
 
@@ -57,4 +70,7 @@ on dark. A workspace's own logo still takes its place in that workspace.
 4. Make a group, move entries into it and save: a client sees the same groups.
 5. Built-in entries offer no rename, icon or remove.
 6. Without `manageViews` there is no "Edit sidebar".
-7. All of it works by touch at 390 px, with controls of 44 px.
+7. Editing a report does not open the sidebar for editing; going to another page ends the edit.
+8. A group's "…" opens with its name ready to change, or adds a link that lands in it.
+9. Workflows and runs share an entry; without `manageMetadata` only runs show, without editor links.
+10. All of it works by touch at 390 px, with controls of 44 px.

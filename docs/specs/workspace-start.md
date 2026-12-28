@@ -10,7 +10,7 @@ a badge and notifications. Dashboards are built from the reports a workspace alr
 
 When nobody has arranged the sidebar it shows, in order: first screens of modules, every object people can
 open, every screen, every other report and dashboard, in a group per module when there are two or more. Three
-platform pages have a place of their own: **Approvals**, **Reports** and **Workflow runs**. A saved sidebar
+platform pages have a place of their own: **Approvals**, **Reports** and **Workflows**. A saved sidebar
 gains new entries at its end. The sidebar itself, its groups and editing it: [sidebar.md](sidebar.md).
 
 - The workspace Home page (greeting and shortcuts) is removed. The `home` navigation page still

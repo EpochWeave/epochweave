@@ -305,7 +305,7 @@ describe('the step panel', () => {
   it('lists apps, groups an app’s actions by domain, finds an action by search and adds it on the newest version', async () => {
     api.connectorCatalog = [{ source: 'platform', definition: CALL_V2, platformApp: true, label: 'official', publisher: 'EpochWeave' }];
     api.abilities = [OFFICE];
-    open(`/w/${WS}/builder/workflow/new`);
+    open(`/w/${WS}/workflows/new`);
     fireEvent.click(await screen.findByRole('button', { name: 'Add a step after step 1' }));
     let panel = await screen.findByRole('dialog', { name: 'What happens next?' });
     expect(within(panel).getByRole('heading', { name: 'Records' })).toBeTruthy();
@@ -383,10 +383,10 @@ describe('the step panel', () => {
     api.connectorCatalog = [{ source: 'platform', definition: CALL_V2, platformApp: true, label: 'official', publisher: 'EpochWeave' }];
     api.olderConnectors = { 'team-call@1.0.0': CALL_V1 };
     api.abilities = [OFFICE];
-    open(`/w/${WS}/builder/~/workflows`);
+    open(`/w/${WS}/workflows`);
     expect(await screen.findByText('1 step to update')).toBeTruthy();
     cleanup();
-    open(`/w/${WS}/builder/workflow/workflow:custom.dealCalls`);
+    open(`/w/${WS}/workflows/workflow:custom.dealCalls`);
     fireEvent.click(await screen.findByRole('button', { name: /Team Call: Send/ }));
     expect(await screen.findByText('1.1.0 available')).toBeTruthy();
     // It still shows the old version's inputs.

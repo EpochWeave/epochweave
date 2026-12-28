@@ -62,7 +62,7 @@ describe('a sidebar nobody arranged', () => {
 
   it('keeps the platform’s pages apart', () => {
     const { pages } = sidebarParts(navigationTree(workspace(hire), navigationElements(workspace(hire))));
-    expect(pages.map((p) => p.label)).toEqual(['Approvals', 'Reports', 'Workflow runs']);
+    expect(pages.map((p) => p.label)).toEqual(['Approvals', 'Reports', 'Workflows']);
   });
 });
 

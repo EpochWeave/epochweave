@@ -1,5 +1,5 @@
-import { Hint, Popover, PopoverContent, PopoverTrigger, cn } from '@ew/ui/components';
-import { ChevronRight, ExternalLink, PanelLeftClose, PanelLeftOpen, Search, Sparkles } from 'lucide-react';
+import { ActionMenu, Hint, type ActionItem, Popover, PopoverContent, PopoverTrigger, cn } from '@ew/ui/components';
+import { ChevronRight, ExternalLink, MoreHorizontal, PanelLeftClose, PanelLeftOpen, Search, Sparkles } from 'lucide-react';
 import { useState, type ReactElement, type ReactNode } from 'react';
 import { NavLink, useLocation } from 'react-router';
 import { useEditMode } from '../app/edit-mode';
@@ -32,6 +32,8 @@ const page = (id: string, label: string, icon: string, to: string): NavEntry => 
   children: [],
 });
 const BUILDER = page('builder', 'Builder', 'shapes', '/builder');
+/** Whoever cannot change workflows sees only how theirs went. */
+const RUNS = page('runs', 'Workflow runs', 'workflow', '/workflows/runs');
 const SETTINGS = page('settings', 'Settings', 'settings', '/settings');
 
 /** What every part of the sidebar needs to draw itself. */
@@ -77,7 +79,7 @@ export function Sidebar({
   const shown = (e: NavEntry): boolean => !e.hidden;
   const isApprovals = (e: NavEntry): boolean => e.to === '/approvals';
   const foot = [
-    ...pages.filter((p) => shown(p) && !isApprovals(p)),
+    ...pages.filter((p) => shown(p) && !isApprovals(p)).map((p) => (p.to === '/workflows' && !changesSetup(can) ? RUNS : p)),
     ...(can('manageMetadata') ? [BUILDER] : []),
     ...(seesSettings(can) ? [SETTINGS] : []),
   ];
@@ -311,6 +313,7 @@ function Row({ entry, look, count = 0 }: { entry: NavEntry; look: Look; count?: 
  */
 function Group({ group, look, folded, onFold }: { group: NavEntry; look: Look; folded: boolean; onFold: () => void }): ReactElement {
   const here = useHere(look.base);
+  const actions = useGroupActions(group, look.onPick);
   const entries = group.children.filter((c) => !c.hidden);
   if (look.narrow)
     return (
@@ -325,27 +328,80 @@ function Group({ group, look, folded, onFold }: { group: NavEntry; look: Look; f
   const visible = folded ? entries.filter(here) : entries;
   return (
     <div role="group" aria-label={group.label} className="mt-3 flex shrink-0 flex-col gap-0.5 first:mt-0">
-      <button
-        type="button"
-        aria-expanded={!folded}
-        className="touch group/head flex h-7 w-full items-center gap-1 rounded-md px-2.5 text-left text-xs font-medium text-night-muted outline-none transition-colors hover:text-night-ink focus-visible:ring-2 focus-visible:ring-brand/70"
-        onClick={onFold}
-      >
-        <span className="truncate">{group.label}</span>
-        <ChevronRight
-          aria-hidden
-          className={cn(
-            'size-3.5 shrink-0 transition-[transform,opacity] motion-reduce:transition-none',
-            !folded && 'rotate-90 opacity-0 group-hover/head:opacity-100 group-focus-visible/head:opacity-100 pointer-coarse:opacity-100',
-          )}
-        />
-        {folded ? <span className="ew-figures ml-auto">{entries.length}</span> : null}
-      </button>
+      <div className="group/head flex items-center">
+        <button
+          type="button"
+          aria-expanded={!folded}
+          className="touch flex h-7 min-w-0 flex-1 items-center gap-1 rounded-md px-2.5 text-left text-xs font-medium text-night-muted outline-none transition-colors hover:text-night-ink focus-visible:ring-2 focus-visible:ring-brand/70"
+          onClick={onFold}
+        >
+          <span className="truncate">{group.label}</span>
+          <ChevronRight
+            aria-hidden
+            className={cn(
+              'size-3.5 shrink-0 transition-[transform,opacity] motion-reduce:transition-none',
+              !folded && 'rotate-90 opacity-0 group-hover/head:opacity-100 group-focus-within/head:opacity-100 pointer-coarse:opacity-100',
+            )}
+          />
+          {folded ? <span className="ew-figures ml-auto">{entries.length}</span> : null}
+        </button>
+        {actions.length > 0 ? (
+          <ActionMenu
+            label={`More about ${group.label}`}
+            align="start"
+            trigger={
+              <button
+                type="button"
+                className="touch grid size-7 shrink-0 place-items-center rounded-md text-night-muted opacity-0 outline-none transition-opacity hover:bg-white/[0.06] hover:text-white focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-brand/70 group-hover/head:opacity-100 data-[state=open]:opacity-100 pointer-coarse:w-11 pointer-coarse:opacity-100"
+              >
+                <MoreHorizontal aria-hidden className="size-4" />
+              </button>
+            }
+            items={actions}
+          />
+        ) : null}
+      </div>
       {visible.map((e) => (
         <Row key={e.id} entry={e} look={look} />
       ))}
     </div>
   );
+}
+
+/** What people who arrange the sidebar can do to a group from its own menu. */
+function useGroupActions(group: NavEntry, onPick: (() => void) | undefined): readonly ActionItem[] {
+  const { can, meta } = useWorkspace();
+  const edit = useEditMode();
+  if (!can('manageViews') || edit.target !== undefined) return [];
+  const start = (act?: 'rename' | 'link'): void => {
+    onPick?.();
+    edit.start({
+      kind: 'navigation',
+      elements: navigationElements(meta),
+      ...(act !== undefined ? { first: { group: group.id, act } } : {}),
+    });
+  };
+  return [
+    {
+      label: 'Rename group',
+      onSelect: () => {
+        start('rename');
+      },
+    },
+    {
+      label: 'Add link',
+      onSelect: () => {
+        start('link');
+      },
+    },
+    {
+      label: 'Edit sidebar',
+      separated: true,
+      onSelect: () => {
+        start();
+      },
+    },
+  ];
 }
 
 function GroupMenu({ group, entries, look }: { group: NavEntry; entries: readonly NavEntry[]; look: Look }): ReactElement {

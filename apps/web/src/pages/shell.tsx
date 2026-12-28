@@ -209,7 +209,7 @@ function useWorkspaceMenu(
   const ownsOne = (me.data?.workspaces ?? []).some((w) => w.role === 'owner');
   const [making, setMaking] = useState(false);
   const here = [
-    ...(can('manageViews')
+    ...(can('manageViews') && edit.target === undefined
       ? [
           {
             label: 'Edit sidebar',
@@ -355,6 +355,7 @@ function FrameInside(): ReactElement {
       ...(can('manageMetadata')
         ? [
             { id: 'go:builder', label: 'Builder', group: 'Go to', run: () => void navigate(`${base}/builder`) },
+            { id: 'go:runs', label: 'Workflow runs', group: 'Go to', run: () => void navigate(`${base}/workflows/runs`) },
             { id: 'go:compose', label: 'Build with AI', group: 'Go to', run: () => void navigate(`${base}/compose`) },
           ]
         : []),
@@ -369,19 +370,20 @@ function FrameInside(): ReactElement {
       keywords: ['add', 'create'],
       run: () => void navigate(`${base}/o/${o.props.key}?new=1`),
     }));
-    const editing = can('manageViews')
-      ? [
-          {
-            id: 'edit:sidebar',
-            label: 'Edit sidebar',
-            group: 'Edit',
-            keywords: ['navigation', 'menu', 'order'],
-            run: () => {
-              edit.start({ kind: 'navigation', elements: navigationElements(meta) });
+    const editing =
+      can('manageViews') && edit.target === undefined
+        ? [
+            {
+              id: 'edit:sidebar',
+              label: 'Edit sidebar',
+              group: 'Edit',
+              keywords: ['navigation', 'menu', 'order'],
+              run: () => {
+                edit.start({ kind: 'navigation', elements: navigationElements(meta) });
+              },
             },
-          },
-        ]
-      : [];
+          ]
+        : [];
     const view = [
       {
         id: 'fold:sidebar',
@@ -408,7 +410,7 @@ function FrameInside(): ReactElement {
   };
 
   // A phone has no room for the page beside the sidebar being edited.
-  const onlySidebar = edit.target?.kind === 'navigation';
+  const editingSidebar = edit.target?.kind === 'navigation';
   const loc = useLocation();
   const menu = menuAt === loc.key;
   const setMenu = (open: boolean): void => {
@@ -426,9 +428,8 @@ function FrameInside(): ReactElement {
     <div className="flex h-dvh flex-col bg-ground text-ink print:h-auto print:bg-white">
       <EditBar />
       <div className="flex min-h-0 flex-1 print:block">
-        {/* Edit mode opens the sidebar for editing too, for people who may change it. */}
-        {edit.target !== undefined && can('manageViews') ? (
-          <aside className={cn('shrink-0 md:block md:w-72 print:hidden', onlySidebar ? 'w-full' : 'hidden')}>
+        {editingSidebar ? (
+          <aside className="w-full shrink-0 md:w-72 print:hidden">
             <SidebarEditor />
           </aside>
         ) : (
@@ -455,7 +456,7 @@ function FrameInside(): ReactElement {
         <div
           className={cn(
             'flex min-w-0 flex-1 flex-col overflow-hidden md:p-3 print:block print:overflow-visible print:p-0',
-            onlySidebar && 'max-md:hidden',
+            editingSidebar && 'max-md:hidden',
           )}
         >
           <div className="flex h-12 shrink-0 items-center gap-2 border-b border-rule bg-paper px-3 md:hidden print:hidden">

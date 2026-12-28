@@ -22,7 +22,7 @@ const PAGE: Readonly<Record<Exclude<PageName, 'home'>, { label: string; icon: st
   // Older sidebars named the approvals page "inbox".
   inbox: { label: 'Approvals', icon: 'approvals', to: '/approvals' },
   reports: { label: 'Reports', icon: 'chart', to: '/reports' },
-  workflows: { label: 'Workflow runs', icon: 'workflow', to: '/runs' },
+  workflows: { label: 'Workflows', icon: 'workflow', to: '/workflows' },
   builder: { label: 'Builder', icon: 'shapes', to: '/builder' },
   compose: { label: 'Build with AI', icon: 'sparkles', to: '/compose' },
   settings: { label: 'Settings', icon: 'settings', to: '/settings' },
@@ -51,7 +51,7 @@ function moduleOf(definedBy: string | undefined): { readonly group: string; read
 
 /**
  * The sidebar when nobody arranged it: every object people can open, every screen, every report
- * and shared dashboard, then Approvals, Reports and Workflow runs. A module's front report comes before
+ * and shared dashboard, then Approvals, Reports and Workflows. A module's front report comes before
  * its records. When entries come from two modules or more, each module's are a group.
  */
 export function defaultNavigation(meta: WorkspaceMeta): NavigationElement[] {

@@ -20,12 +20,19 @@ const object = (module: string, key: string, labelPlural: string): Component[] =
   comp(module, `object:${module}.${key}`, 'object', { key: `${module}.${key}`, labelSingular: key, labelPlural, titleField: 'name' }),
   comp(module, `field:${module}.${key}.name`, 'field', { object: `${module}.${key}`, key: 'name', type: 'text', label: 'Name' }),
 ];
+const REPORT = {
+  name: 'Sales',
+  datasets: {
+    sales: { kind: 'groups', object: 'crm.deal', dimensions: [], measures: [{ id: 'count', label: 'Deals', op: 'count' }] },
+  },
+  elements: [{ id: 'count', kind: 'kpi', dataset: 'sales', measures: ['count'] }],
+};
 
 let api: FakeApi;
-const open = (): void => {
+const open = (at = 'o/crm.deal'): void => {
   render(
     <Providers fetchImpl={api.fetch}>
-      <RouterProvider router={createMemoryRouter(routes, { initialEntries: [`/w/${WS}/o/crm.deal`] })} />
+      <RouterProvider router={createMemoryRouter(routes, { initialEntries: [`/w/${WS}/${at}`] })} />
     </Providers>,
   );
 };
@@ -44,7 +51,7 @@ beforeEach(() => {
       { key: 'crm', version: '1.0.0' },
       { key: 'stock', version: '1.0.0' },
     ],
-    components: [...object('crm', 'deal', 'Deals'), ...object('stock', 'item', 'Items')],
+    components: [...object('crm', 'deal', 'Deals'), ...object('stock', 'item', 'Items'), comp('crm', 'report:crm.sales', 'report', REPORT)],
     tenantEntries: [],
   });
 });
@@ -105,10 +112,74 @@ describe('editing the sidebar', () => {
     expect(saved).not.toContain('"label":"Deals"');
   });
 
+  it('starts at a group from its own menu: its name ready to change, or a link that lands in it', async () => {
+    open();
+    fireEvent.click(within(await menuOf('More about Stock')).getByRole('menuitem', { name: 'Rename group' }));
+    const name = await screen.findByRole('textbox', { name: 'New name for Stock' });
+    fireEvent.change(name, { target: { value: 'Yard' } });
+    fireEvent.blur(name);
+    fireEvent.click(await screen.findByRole('button', { name: 'Save sidebar' }));
+    await waitFor(() => {
+      expect(JSON.stringify(api.calls.find((c) => c.name === 'navigation.save')?.input)).toContain('"label":"Yard"');
+    });
+
+    cleanup();
+    api.calls.length = 0;
+    open();
+    fireEvent.click(within(await menuOf('More about Crm')).getByRole('menuitem', { name: 'Add link' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Add a link' });
+    fireEvent.change(within(dialog).getByLabelText('Name'), { target: { value: 'Price list' } });
+    fireEvent.change(within(dialog).getByDisplayValue('https://'), { target: { value: 'https://example.com/prices' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Add link' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Save sidebar' }));
+    await waitFor(() => {
+      expect(JSON.stringify(api.calls.find((c) => c.name === 'navigation.save')?.input)).toMatch(
+        /"label":"Price list"[^}]*"parent":"m_crm"/,
+      );
+    });
+  });
+
+  it('stays closed while a report is edited, and leaving the report ends that edit', async () => {
+    open('r/crm.sales');
+    fireEvent.click(await screen.findByRole('button', { name: /^Edit/ }));
+    expect(await screen.findByRole('button', { name: 'Save report' })).toBeTruthy();
+    expect(screen.queryByRole('list', { name: 'Your entries' })).toBeNull();
+    fireEvent.click(within(await nav()).getByRole('link', { name: 'Items' }));
+    await waitFor(() => {
+      expect(screen.queryByRole('region', { name: 'Edit mode' })).toBeNull();
+    });
+  });
+
   it('is not offered to people who may not change it', async () => {
     api.capabilities = [];
     open();
     await nav();
     expect(screen.queryByRole('button', { name: /workspace menu$/ })).toBeNull();
+  });
+});
+
+describe('workflows and their runs', () => {
+  beforeEach(() => {
+    api.runs = [{ id: 'run-1', workflow: 'workflow:crm.welcome', status: 'completed', startedAt: '2026-12-01T08:00:00Z' }];
+  });
+
+  it('are one entry with a tab each for whoever may change them, and old addresses still work', async () => {
+    open('runs');
+    expect(await screen.findByRole('tab', { name: 'Runs', selected: true })).toBeTruthy();
+    expect(await screen.findByRole('link', { name: 'crm.welcome' })).toBeTruthy();
+    expect(within(await nav()).getByRole('link', { name: 'Workflows', current: 'page' })).toBeTruthy();
+    cleanup();
+    open('builder/~/workflows');
+    expect(await screen.findByRole('tab', { name: 'All workflows', selected: true })).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'New workflow' })).toBeTruthy();
+  });
+
+  it('show others only the runs, without links to an editor they cannot open', async () => {
+    api.capabilities = [];
+    open('workflows');
+    expect(await screen.findByText('crm.welcome')).toBeTruthy();
+    expect(screen.queryByRole('link', { name: 'crm.welcome' })).toBeNull();
+    expect(screen.queryByRole('tab')).toBeNull();
+    expect(within(await nav()).getByRole('link', { name: 'Workflow runs' })).toBeTruthy();
   });
 });

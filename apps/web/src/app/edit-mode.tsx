@@ -1,15 +1,20 @@
 import type { LayoutElement, NavigationElement, ReportProps } from '@ew/shared/contracts';
 import { createContext, useCallback, useContext, useMemo, useState, type ReactElement, type ReactNode } from 'react';
+import { useLocation } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
 import type { PageLayout } from '../domain/layout';
-import { navigationElements } from '../domain/navigation';
 import { useSession } from './session';
 import { useWorkspace } from './workspace';
 
 /** What edit mode is changing: one record layout (for every object using it), or the sidebar. */
 export type EditTarget =
   | { readonly kind: 'layout'; readonly layout: PageLayout; readonly object: string }
-  | { readonly kind: 'navigation'; readonly elements: readonly NavigationElement[] }
+  | {
+      readonly kind: 'navigation';
+      readonly elements: readonly NavigationElement[];
+      /** The group a person came from, and what they want to do to it first. */
+      readonly first?: { readonly group: string; readonly act: 'rename' | 'link' };
+    }
   | { readonly kind: 'report'; readonly id: string; readonly props: ReportProps }
   /** A dashboard: the workspace's (id report:…) or your own (id mine:…), saved with dashboards.save. */
   | { readonly kind: 'dashboard'; readonly id: string; readonly props: ReportProps; readonly version: number; readonly shared: boolean };
@@ -66,26 +71,24 @@ export function EditModeProvider({ children }: { children: ReactNode }): ReactEl
   const [past, setPast] = useState<Snapshot[]>([]);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<unknown>();
-  // The sidebar as it was when edit mode began: saved again only if it changed.
-  const [navStart, setNavStart] = useState<readonly NavigationElement[]>();
+  const { pathname } = useLocation();
+  const [startedAt, setStartedAt] = useState(pathname);
 
-  // Editing a page also opens the sidebar for editing, as one mode with one Save.
   const start = useCallback(
     (t: EditTarget) => {
-      const nav = t.kind === 'navigation' ? t.elements : navigationElements(meta);
       setTarget(t);
-      setNavStart(nav);
+      setStartedAt(pathname);
       setCurrent(
         t.kind === 'layout'
-          ? { layout: t.layout.elements, name: t.layout.name, nav }
+          ? { layout: t.layout.elements, name: t.layout.name }
           : t.kind === 'report' || t.kind === 'dashboard'
-            ? { report: t.props, nav }
-            : { nav },
+            ? { report: t.props }
+            : { nav: t.elements },
       );
       setPast([]);
       setError(undefined);
     },
-    [meta],
+    [pathname],
   );
   const push = useCallback(
     (next: Snapshot) => {
@@ -100,6 +103,8 @@ export function EditModeProvider({ children }: { children: ReactNode }): ReactEl
     setPast([]);
     setError(undefined);
   }, []);
+  // The sidebar is on every page; a layout or report is edited on its own page, and leaving that ends it.
+  if (target !== undefined && target.kind !== 'navigation' && startedAt !== pathname) cancel();
 
   const save = useCallback(async (): Promise<boolean> => {
     if (!target) return false;
@@ -138,11 +143,11 @@ export function EditModeProvider({ children }: { children: ReactNode }): ReactEl
         // A shared dashboard is metadata, so saving it moves the workspace's version on.
         if (target.shared) version = r.version;
       }
-      if (current.nav !== undefined && JSON.stringify(current.nav) !== JSON.stringify(navStart)) {
+      if (target.kind === 'navigation' && JSON.stringify(current.nav) !== JSON.stringify(target.elements)) {
         await api.command(ws, 'navigation.save', {
           id: 'navigation:workspace',
           expectedVersion: version,
-          props: { elements: current.nav },
+          props: { elements: current.nav ?? target.elements },
         });
       }
       await qc.invalidateQueries({ queryKey: [ws] });
@@ -154,7 +159,7 @@ export function EditModeProvider({ children }: { children: ReactNode }): ReactEl
     } finally {
       setSaving(false);
     }
-  }, [api, ws, meta.version, target, current, navStart, qc, cancel]);
+  }, [api, ws, meta.version, target, current, qc, cancel]);
 
   const value = useMemo<EditModeValue>(
     () => ({

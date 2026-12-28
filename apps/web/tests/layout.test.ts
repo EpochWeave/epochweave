@@ -195,7 +195,7 @@ describe('pictures', () => {
 });
 
 describe('the sidebar', () => {
-  it('lists objects, screens, then Approvals, Reports and Workflow runs until someone arranges it', () => {
+  it('lists objects, screens, then Approvals, Reports and Workflows until someone arranges it', () => {
     expect(defaultNavigation(meta).map((e) => e.id)).toEqual([
       'o_shop_invoice',
       'o_shop_person',
@@ -207,7 +207,7 @@ describe('the sidebar', () => {
       'runs',
     ]);
     const tree = navigationTree(meta, navigationElements(meta));
-    expect(tree.map((e) => e.label)).toEqual(['invoices', 'persons', 'quotes', 'tickets', 'Till', 'Approvals', 'Reports', 'Workflow runs']);
+    expect(tree.map((e) => e.label)).toEqual(['invoices', 'persons', 'quotes', 'tickets', 'Till', 'Approvals', 'Reports', 'Workflows']);
     expect(tree.find((e) => e.id === 'approvals')?.to).toBe('/approvals');
     expect(tree.find((e) => e.id === 's_shop_till')?.to).toBe('/s/shop.till');
   });
@@ -241,9 +241,9 @@ describe('the sidebar', () => {
       ['o_shop_quote', 'quotes', '/o/shop.quote'],
       ['o_shop_ticket', 'tickets', '/o/shop.ticket'],
       ['s_shop_till', 'Till', '/s/shop.till'],
-      // The inbox already stands for Approvals, so only Reports and Workflow runs join.
+      // The inbox already stands for Approvals, so only Reports and Workflows join.
       ['reports', 'Reports', '/reports'],
-      ['runs', 'Workflow runs', '/runs'],
+      ['runs', 'Workflows', '/workflows'],
     ]);
   });
 
@@ -279,7 +279,7 @@ describe('the sidebar', () => {
       ['Till', false],
       ['Approvals', false],
       ['Reports', false],
-      ['Workflow runs', false],
+      ['Workflows', false],
     ]);
     expect(tree[0]?.children.map((e) => e.label)).toEqual(['invoices']);
     expect(tree[2]).toMatchObject({ external: true, to: 'https://example.com' });

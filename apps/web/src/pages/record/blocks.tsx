@@ -889,7 +889,7 @@ function Runs({ record }: { record: RecordJson }): ReactElement {
     <BlockFrame
       title={BLOCK_LABEL.runs}
       action={
-        <Link to={`/w/${ws}/runs`} className="text-sm text-thread hover:underline">
+        <Link to={`/w/${ws}/workflows/runs`} className="text-sm text-thread hover:underline">
           All runs
         </Link>
       }

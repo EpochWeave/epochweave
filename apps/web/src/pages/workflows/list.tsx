@@ -1,7 +1,6 @@
-import { Button, LedgerTable, StatusBadge } from '@ew/ui/components';
+import { LedgerTable, StatusBadge } from '@ew/ui/components';
 import type { ReactElement } from 'react';
 import { NavLink } from 'react-router';
-import { Section } from '../../app/ui';
 import { useRead, useWorkspace } from '../../app/workspace';
 import type { AvailableConnector } from '../../domain/connectors';
 import { outdated } from '../../domain/step-panel';
@@ -17,23 +16,14 @@ export function WorkflowList(): ReactElement {
   const draftOf = (wf: string) => drafts.data?.find((d) => d.workflow === wf);
   const unpublished = (drafts.data ?? []).filter((d) => meta.component(d.workflow) === undefined);
   return (
-    <Section
-      title="Workflows"
-      actions={
-        can('manageMetadata') ? (
-          <Button asChild size="sm">
-            <NavLink to={`/w/${id}/builder/workflow/new`}>New workflow</NavLink>
-          </Button>
-        ) : undefined
-      }
-    >
+    <>
       {unpublished.length > 0 ? (
         <div className="mb-4 flex flex-col gap-1 rounded-lg border border-rule p-3">
           <p className="text-sm font-medium">Not published yet</p>
           <ul className="flex flex-col gap-1">
             {unpublished.map((d) => (
               <li key={d.workflow} className="flex items-center gap-2 text-sm">
-                <NavLink className="font-medium underline-offset-2 hover:underline" to={`/w/${id}/builder/workflow/${d.workflow}`}>
+                <NavLink className="font-medium underline-offset-2 hover:underline" to={`/w/${id}/workflows/${d.workflow}`}>
                   {d.name}
                 </NavLink>
                 <span className="text-ink-muted">draft saved {new Date(d.savedAt).toLocaleString()}</span>
@@ -52,7 +42,7 @@ export function WorkflowList(): ReactElement {
             key: 'name',
             label: 'Name',
             render: (w) => (
-              <NavLink className="font-medium underline-offset-2 hover:underline" to={`/w/${id}/builder/workflow/${w.id}`}>
+              <NavLink className="font-medium underline-offset-2 hover:underline" to={`/w/${id}/workflows/${w.id}`}>
                 {w.props.name}
               </NavLink>
             ),
@@ -84,6 +74,6 @@ export function WorkflowList(): ReactElement {
           { key: 'from', label: 'From', render: (w) => layerName(w.definedBy) },
         ]}
       />
-    </Section>
+    </>
   );
 }

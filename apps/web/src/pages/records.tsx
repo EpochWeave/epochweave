@@ -16,13 +16,11 @@ import { MoreHorizontal, Plus } from 'lucide-react';
 import { useEffect, useMemo, useState, type ReactElement } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router';
 import { describeError } from '../api/client';
-import { useEditMode } from '../app/edit-mode';
 import { useRelationTitles } from '../views/relation-titles';
 import { useSession } from '../app/session';
 import { ErrorNote, Loading } from '../app/ui';
 import { useRead, useWorkspace, useWrite } from '../app/workspace';
 import { flowStates, type FieldInfo, type WorkspaceMeta } from '../domain/metadata';
-import { navigationElements } from '../domain/navigation';
 import { asText, type RecordJson } from '../domain/values';
 import { DataGrid } from '../views/data-grid';
 import { Kanban } from '../views/kanban';
@@ -242,24 +240,13 @@ const DRAWER = 'gap-0 p-0 data-[side=right]:w-full data-[side=right]:sm:max-w-[5
 /** A record in the preview drawer: change it without losing your place; open its page for more. */
 /** The list's own menu: where its object is built, the sidebar, and what was deleted. */
 function ListActions({ object }: { object: string }): ReactElement {
-  const { id: ws, can, meta, access } = useWorkspace();
+  const { id: ws, can, access } = useWorkspace();
   const navigate = useNavigate();
-  const edit = useEditMode();
   const [deletedOpen, setDeletedOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
   const canImport = access.canCreate.includes(object);
   const items = [
     ...(can('manageMetadata') ? [{ label: 'Change fields and stages', onSelect: () => void navigate(`/w/${ws}/builder/${object}`) }] : []),
-    ...(can('manageViews')
-      ? [
-          {
-            label: 'Edit sidebar',
-            onSelect: () => {
-              edit.start({ kind: 'navigation', elements: navigationElements(meta) });
-            },
-          },
-        ]
-      : []),
     ...(canImport
       ? [
           {

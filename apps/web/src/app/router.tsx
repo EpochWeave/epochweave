@@ -7,7 +7,6 @@ import { RecordList } from '../pages/records';
 import { Approvals } from '../pages/approvals';
 import { Home, RequireSession, WorkspaceShell } from '../pages/shell';
 import { StartPage } from '../pages/start';
-import { Runs } from '../pages/work';
 import { ScreenPage } from '../pages/screen';
 import { NotFound, RouteError, SetupOnly } from '../pages/not-found';
 
@@ -19,6 +18,9 @@ const setupOnly = (Page: () => ReactElement) => (): ReactElement => (
 );
 const builder = async (): Promise<{ Component: () => ReactElement }> => ({
   Component: setupOnly((await import('../pages/builder')).Builder),
+});
+const workflows = async (): Promise<{ Component: () => ReactElement }> => ({
+  Component: (await import('../pages/workflows/page')).Workflows,
 });
 const workflow = async (): Promise<{ Component: () => ReactElement }> => ({
   Component: setupOnly((await import('../pages/workflows/editor')).WorkflowEditor),
@@ -45,9 +47,10 @@ const settings = async (): Promise<{ Component: () => ReactElement }> => ({
   Component: (await import('../pages/settings/settings')).Settings,
 });
 
-function ToApprovals(): ReactElement {
+/** Links from before a page moved: the same address with its old part replaced. */
+function Moved({ from, to }: { from: string; to: string }): ReactElement {
   const loc = useLocation();
-  return <Navigate to={`${loc.pathname.replace(/\/inbox$/, '/approvals')}${loc.search}`} replace />;
+  return <Navigate to={`${loc.pathname.replace(from, to)}${loc.search}`} replace />;
 }
 
 export const routes: RouteObject[] = [
@@ -80,9 +83,13 @@ export const routes: RouteObject[] = [
               { path: 'd/:dashboard', lazy: dashboard },
               { path: 'reports', lazy: reports },
               { path: 'approvals', element: <Approvals /> },
-              // Old links to the inbox open Approvals.
-              { path: 'inbox', element: <ToApprovals /> },
-              { path: 'runs', element: <Runs /> },
+              { path: 'workflows', lazy: workflows },
+              { path: 'workflows/runs', lazy: workflows },
+              { path: 'workflows/:workflowId', lazy: workflow },
+              { path: 'inbox', element: <Moved from="/inbox" to="/approvals" /> },
+              { path: 'runs', element: <Moved from="/runs" to="/workflows/runs" /> },
+              { path: 'builder/~/workflows', element: <Moved from="/builder/~/workflows" to="/workflows" /> },
+              { path: 'builder/workflow/:workflowId', element: <Moved from="/builder/workflow/" to="/workflows/" /> },
               // Settings and the builder load on first use: most visits never open them.
               { path: 'settings/:tab?', lazy: settings },
               { path: 'profile', lazy: profile },
@@ -90,7 +97,6 @@ export const routes: RouteObject[] = [
               { path: 'builder', lazy: builder },
               { path: 'compose', lazy: compose },
               { path: 'builder/~/:tab', lazy: builder },
-              { path: 'builder/workflow/:workflowId', lazy: workflow },
               { path: 'builder/:object', lazy: builder },
               { path: '*', element: <NotFound /> },
             ],

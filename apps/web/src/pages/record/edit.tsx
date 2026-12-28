@@ -157,13 +157,15 @@ export function RenameText({
   label,
   onRename,
   className,
+  startOpen = false,
 }: {
   value: string;
   label: string;
   onRename: (v: string) => void;
   className?: string;
+  startOpen?: boolean;
 }): ReactElement {
-  const [editing, setEditing] = useState(false);
+  const [editing, setEditing] = useState(startOpen);
   const [text, setText] = useState(value);
   if (!editing)
     return (

@@ -51,7 +51,10 @@ export function SidebarEditor(): ReactElement {
   const tree = navigationTree(meta, els);
   const rows = sidebarRows(tree);
   const { groups, pages } = sidebarParts(tree);
-  const [linking, setLinking] = useState(false);
+  const first = edit.target?.kind === 'navigation' ? edit.target.first : undefined;
+  const [linking, setLinking] = useState<{ readonly group?: string } | undefined>(
+    first?.act === 'link' ? { group: first.group } : undefined,
+  );
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
@@ -91,6 +94,7 @@ export function SidebarEditor(): ReactElement {
                 <EditRow
                   key={r.id}
                   row={r}
+                  renaming={first?.act === 'rename' && first.group === r.id}
                   named={els.find((e) => e.id === r.id)?.label}
                   groups={groups}
                   inside={groups.find((g) => g.children.some((c) => c.id === r.id))?.id}
@@ -138,7 +142,7 @@ export function SidebarEditor(): ReactElement {
             els={els}
             onAdd={set}
             onLink={() => {
-              setLinking(true);
+              setLinking({});
             }}
           />
         </div>
@@ -164,14 +168,20 @@ export function SidebarEditor(): ReactElement {
           ))}
         </ul>
       </div>
-      {linking ? (
+      {linking !== undefined ? (
         <AddLinkDialog
           onClose={() => {
-            setLinking(false);
+            setLinking(undefined);
           }}
           onAdd={(label, url) => {
-            set(addNav(els, { kind: 'link', label, url }, 'link'));
-            setLinking(false);
+            const next = addNav(els, { kind: 'link', label, url }, 'link');
+            const made = next.at(-1)?.id;
+            set(
+              linking.group !== undefined && made !== undefined
+                ? moveToGroup(next, sidebarRows(navigationTree(meta, next)), made, linking.group)
+                : next,
+            );
+            setLinking(undefined);
           }}
         />
       ) : null}
@@ -198,6 +208,7 @@ function HideButton({ entry, onHide }: { entry: NavEntry; onHide: () => void }):
 
 function EditRow({
   row,
+  renaming,
   named,
   groups,
   inside,
@@ -212,6 +223,8 @@ function EditRow({
   onRemove,
 }: {
   row: NavEntry;
+  /** Opens with its name ready to change. */
+  renaming: boolean;
   /** The name the sidebar gives it, if it is not its own. */
   named: string | undefined;
   groups: readonly NavEntry[];
@@ -256,6 +269,7 @@ function EditRow({
           <RenameText
             value={row.label}
             label={row.label}
+            startOpen={renaming}
             className={cn(
               'touch min-w-0 truncate hover:bg-white/[0.08]',
               isGroup ? 'text-xs font-semibold text-night-ink' : 'text-night-ink',
