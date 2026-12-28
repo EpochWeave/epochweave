@@ -57,7 +57,8 @@ export interface ModuleLayers {
 export interface MetadataStore {
   load(tenantId: string): Promise<WorkspaceMetadata>;
   /** Store the next version. Fails with VERSION_CONFLICT unless the current version is `expectedVersion`. */
-  commit(next: WorkspaceMetadata, expectedVersion: number, record: MetadataVersion): Promise<void>;
+  /** `recalculate`: objects whose existing records are worked out again, noted in the same transaction. */
+  commit(next: WorkspaceMetadata, expectedVersion: number, record: MetadataVersion, recalculate?: readonly string[]): Promise<void>;
   history(tenantId: string): Promise<MetadataVersion[]>;
 }
 

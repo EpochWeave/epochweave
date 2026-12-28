@@ -31,6 +31,7 @@ export {
   notificationCommands,
   dashboardCommands,
   sampleDataCommands,
+  calculationCommands,
   documentCommands,
   fileCommands,
   pinBlock,

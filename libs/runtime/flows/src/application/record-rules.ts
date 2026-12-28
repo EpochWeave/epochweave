@@ -332,10 +332,27 @@ export class RecordRules {
     return out;
   }
 
-  /** Calculation models of an object that run on save, in force today, in a stable order. */
+  /**
+   * The records to work out again when a record of `object` changes: those it is part of, and those
+   * whose calculations sum it, each by the field that links to them.
+   */
+  summedBy(object: string, fields: readonly FieldProps[]): { readonly via: string; readonly target: string }[] {
+    const links = fields.filter((f) => f.type === 'relation' && f.target !== undefined);
+    return links.flatMap((f) => {
+      const target = f.target ?? '';
+      const summed = this.calculationsFor(target).some((m) =>
+        [...m.aggregates.values()].some(
+          ({ spec }) => spec.object === object && spec.where.some((w) => w.field === f.key && w.op === 'eq' && w.this === 'id'),
+        ),
+      );
+      return f.parent === true || summed ? [{ via: f.key, target }] : [];
+    });
+  }
+
+  /** Calculation models of an object that run on save, in force today: each after those it uses, else by name. */
   private calculationsFor(object: string): RecordModel[] {
     const today = this.clock.now().toISOString().slice(0, 10);
-    return [...this.models.values()]
+    const models = [...this.models.values()]
       .filter(
         (m) =>
           m.props.object === object &&
@@ -346,6 +363,32 @@ export class RecordRules {
           (m.props.effectiveTo === undefined || today <= m.props.effectiveTo),
       )
       .sort((a, b) => a.id.localeCompare(b.id));
+    return inOrderOfNeed(
+      models,
+      (m) => m.inputs,
+      (m) => this.outputsOf(m),
+    );
+  }
+
+  /** One model's result for a record, with the values it was given. Throws an EngineError when there is none. */
+  tryOut(
+    id: string,
+    fields: readonly FieldProps[],
+    values: Values,
+    linked: LinkedRecords,
+  ): { result: unknown; used: Record<string, unknown> } {
+    const m = this.models.get(id);
+    const [output = ''] = m ? this.outputsOf(m) : [];
+    const field = fields.find((f) => f.key === output);
+    if (!m || !field) throw new DomainError('NOT_FOUND', `No calculation ${id}`);
+    const used = this.inputOf(m, fields, values, linked);
+    const { outputs } = this.engine.evaluate(m.definition, used, { asOf: this.clock.now().toISOString().slice(0, 10) });
+    return { result: fromEngine(field, outputs[output] ?? null), used };
+  }
+
+  /** Whether a calculation of the object reads this field. */
+  calculatesWith(object: string, field: string): boolean {
+    return this.calculationsFor(object).some((m) => m.inputs.includes(field));
   }
 
   private outputsOf(m: RecordModel): string[] {
@@ -495,6 +538,16 @@ export class RecordRules {
 
   /** A model's input from record values, linked records and aggregates. */
   private inputOf(m: RecordModel, fields: readonly FieldProps[], values: Values, linked?: LinkedRecords): Record<string, ValueJson> {
+    const input = this.readInputs(m, fields, values, linked);
+    for (const name of m.props.emptyIsZero ?? []) {
+      if (!(name in input) || (input[name] !== null && input[name] !== '')) continue;
+      const type = m.definition.elements.find((e) => e.kind === 'input' && e.name === name) as { type?: unknown } | undefined;
+      input[name] = type?.type === 'money' ? { amount: '0', currency: null } : '0';
+    }
+    return input;
+  }
+
+  private readInputs(m: RecordModel, fields: readonly FieldProps[], values: Values, linked?: LinkedRecords): Record<string, ValueJson> {
     const input: Record<string, ValueJson> = {};
     for (const name of m.inputs) {
       const agg = m.aggregates.get(name);
@@ -551,12 +604,29 @@ function plain(d: string): string {
   return t === '-0' ? '0' : t;
 }
 
+/** Items after the ones whose outputs they need. Items in a circle (which the change pipeline refuses) keep their place. */
+function inOrderOfNeed<T>(items: readonly T[], needs: (item: T) => readonly string[], gives: (item: T) => readonly string[]): T[] {
+  const out: T[] = [];
+  const seen = new Set<T>();
+  const visit = (item: T): void => {
+    if (seen.has(item)) return;
+    seen.add(item);
+    for (const other of items) if (other !== item && gives(other).some((name) => needs(item).includes(name))) visit(other);
+    out.push(item);
+  };
+  items.forEach(visit);
+  return out;
+}
+
 /**
  * An engine value as a record value of a field. Numbers stay exact text, as records store them;
  * a whole-number field refuses a fraction.
  */
 function fromEngine(field: FieldProps, v: ValueJson): unknown {
   if (v === null) return null;
+  // Nothing added up is 0 of no currency yet: the field's own, or else it stays empty.
+  if (field.type === 'money' && typeof v === 'object' && 'currency' in v && v['currency'] === null)
+    return field.currency !== undefined ? { amount: '0', currency: field.currency } : null;
   if (field.type === 'integer' && !(typeof v === 'string' && /^-?\d+$/.test(v)))
     throw new DomainError(
       'VALIDATION_FAILED',

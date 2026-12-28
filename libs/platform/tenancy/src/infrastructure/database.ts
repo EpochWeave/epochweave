@@ -322,15 +322,22 @@ export class TenantDatabase {
    * (ADR 0045): each `withTenant` or `tx` for this tenant joins it, and all of it commits or none
    * does. An error in any part refuses the whole, even when the caller caught it. With
    * `holdEvents`, writers leave the outbox alone, so nothing that listens to events starts. It
-   * holds its row locks until it ends: only for bounded background work.
+   * holds its row locks until it ends, so it is for work with an end in sight. Inside another joined
+   * transaction it is part of that one, and keeps its choice about events.
    */
   joined<T>(tenantId: string, options: { readonly holdEvents: boolean }, fn: (client: PoolClient) => Promise<T>): Promise<T> {
+    if (this.joins(tenantId)) return this.withTenant(tenantId, fn);
     return this.withTenant(tenantId, async (client) => {
       const joined: Joined = { tenantId, client, holdEvents: options.holdEvents, failure: undefined };
       const out = await this.current.run(joined, () => fn(client));
       if (joined.failure) throw joined.failure.error;
       return out;
     });
+  }
+
+  /** Whether work in the workspace is part of a joined transaction now. */
+  joins(tenantId: string): boolean {
+    return this.current.getStore()?.tenantId === tenantId;
   }
 
   /** Run `fn` outside the joined transaction it is called in, for writes that must last if that one is undone. */

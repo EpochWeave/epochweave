@@ -1,6 +1,5 @@
 import {
   Button,
-  Checkbox,
   FormField,
   Input,
   LedgerTable,
@@ -14,7 +13,7 @@ import {
 } from '@ew/ui/components';
 import type { DocumentProps } from '@ew/shared/contracts';
 import { ArrowDown, ArrowUp, X } from 'lucide-react';
-import { useState, type ReactElement, type ReactNode } from 'react';
+import { useState, type ReactElement } from 'react';
 import { useApply } from '../../app/apply';
 import { ErrorNote, Section } from '../../app/ui';
 import { useRead, useWorkspace } from '../../app/workspace';
@@ -24,6 +23,7 @@ import { flowStates, layerName, type DocumentInfo } from '../../domain/metadata'
 import type { RecordJson } from '../../domain/values';
 import { useMakePdf } from '../record/documents';
 import { recordTitle } from '../records';
+import { Part, Ticks } from './parts';
 
 const NONE = 'none';
 
@@ -358,48 +358,6 @@ function Preview({ object, layout }: { object: string; layout: () => DocumentPro
         Preview
       </Button>
     </>
-  );
-}
-
-function Part({ title, hint, children }: { title: string; hint?: string; children: ReactNode }): ReactElement {
-  return (
-    <fieldset className="flex flex-col gap-2">
-      <legend className="mb-2 font-medium">{title}</legend>
-      {hint !== undefined ? <p className="-mt-1 text-xs text-ink-muted">{hint}</p> : null}
-      {children}
-    </fieldset>
-  );
-}
-
-function Ticks({
-  choices,
-  chosen,
-  most = Infinity,
-  onChange,
-}: {
-  choices: readonly Choice[];
-  chosen: readonly string[];
-  most?: number;
-  onChange: (chosen: string[]) => void;
-}): ReactElement {
-  return (
-    <div className="flex flex-wrap gap-x-4 gap-y-1.5">
-      {choices.map((c) => {
-        const on = chosen.includes(c.value);
-        return (
-          <label key={c.value} className="inline-flex items-center gap-1.5 text-sm">
-            <Checkbox
-              checked={on}
-              disabled={!on && chosen.length >= most}
-              onCheckedChange={(v) => {
-                onChange(v === true ? [...chosen, c.value] : chosen.filter((x) => x !== c.value));
-              }}
-            />
-            {c.label}
-          </label>
-        );
-      })}
-    </div>
   );
 }
 

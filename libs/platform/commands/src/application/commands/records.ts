@@ -60,13 +60,15 @@ export interface RecordRulesPort {
   lockOf?(ctx: CommandContext, m: ObjectModel, record: RecordJson): Promise<{ reason: string; editable: string[] } | undefined>;
   /** What a transition must check under its row lock: its guard again, and numbers for the state it enters. */
   transitionGuards?(ctx: CommandContext, m: ObjectModel, record: RecordJson, move: StatusMove): Promise<WriteGuards | undefined>;
-  /** After a record was saved or deleted: recalculate the records it is part of (ADR 0019). */
-  afterChange?(
-    ctx: CommandContext,
-    m: ObjectModel,
-    values: Readonly<Record<string, unknown>> | null,
-    before?: Readonly<Record<string, unknown>>,
-  ): Promise<void>;
+  /** After a status move: work the record out again when one of its calculations uses that status. */
+  afterMove?(ctx: CommandContext, m: ObjectModel, record: RecordJson, field: string): Promise<RecordJson>;
+  /**
+   * After records of an object were saved or deleted, given what they held after and before: recalculate
+   * the records they are part of or that sum them (ADR 0048).
+   */
+  afterChange?(ctx: CommandContext, m: ObjectModel, held: readonly (Readonly<Record<string, unknown>> | null)[]): Promise<void>;
+  /** Save a change and all that follows from it, or nothing. It can run `save` again when others were in its way. */
+  together?<T>(ctx: CommandContext, save: () => Promise<T>): Promise<T>;
 }
 
 /** What record writes need of the files service (ADR 0046). */
@@ -90,6 +92,7 @@ export function recordCommands(deps: {
     if (!m) throw new DomainError('NOT_FOUND', `This workspace has no object "${object}"`);
     return m;
   };
+  const together = <T>(ctx: CommandContext, save: () => Promise<T>): Promise<T> => deps.rules?.together?.(ctx, save) ?? save();
   const rc = (ctx: CommandContext): { tenantId: string; actor: CommandContext['actor'] } => ({ tenantId: ctx.tenantId, actor: ctx.actor });
   /**
    * Relation columns of imported rows may name their record instead of giving its id: by the
@@ -182,12 +185,14 @@ export function recordCommands(deps: {
         const files = await withFiles(ctx, m, i.values);
         const values = deps.rules ? await deps.rules.prepareCreate(ctx, m, files.values) : files.values;
         const guards = alsoSaving(await deps.rules?.guards?.(ctx, m, 'create', values), files);
-        const created = await deps.repo.create(rc(ctx), m, values, {
-          ...(i.id !== undefined ? { id: i.id } : {}),
-          ...(guards !== undefined ? { guards } : {}),
+        return together(ctx, async () => {
+          const created = await deps.repo.create(rc(ctx), m, values, {
+            ...(i.id !== undefined ? { id: i.id } : {}),
+            ...(guards !== undefined ? { guards } : {}),
+          });
+          await deps.rules?.afterChange?.(ctx, m, [created.values]);
+          return created;
         });
-        await deps.rules?.afterChange?.(ctx, m, created.values);
-        return created;
       },
     }),
     defineCommand({
@@ -205,9 +210,11 @@ export function recordCommands(deps: {
         const files = await withFiles(ctx, m, i.values, current.values);
         const changes = deps.rules ? await deps.rules.checkUpdate(ctx, m, current, files.values) : files.values;
         const guards = alsoSaving(await deps.rules?.guards?.(ctx, m, 'update', { ...current.values, ...changes }, current.values), files);
-        const updated = await deps.repo.update(rc(ctx), m, i.id, i.version, changes, guards);
-        await deps.rules?.afterChange?.(ctx, m, updated.values, current.values);
-        return updated;
+        return together(ctx, async () => {
+          const updated = await deps.repo.update(rc(ctx), m, i.id, i.version, changes, guards);
+          await deps.rules?.afterChange?.(ctx, m, [updated.values, current.values]);
+          return updated;
+        });
       },
     }),
     defineCommand({
@@ -224,9 +231,11 @@ export function recordCommands(deps: {
         const m = await model(ctx, i.object);
         const gone = await load(ctx, m, i.id, 'delete');
         const guards = await deps.rules?.guards?.(ctx, m, 'delete', null, gone.values);
-        await deps.repo.delete(rc(ctx), m, i.id, i.version, guards);
-        await deps.rules?.afterChange?.(ctx, m, null, gone.values);
-        return { deleted: true };
+        return together(ctx, async () => {
+          await deps.repo.delete(rc(ctx), m, i.id, i.version, guards);
+          await deps.rules?.afterChange?.(ctx, m, [gone.values]);
+          return { deleted: true };
+        });
       },
     }),
     defineCommand({
@@ -295,22 +304,21 @@ export function recordCommands(deps: {
           if (errors.length >= 100) break;
         }
         if (errors.length > 0 || i.check === true) return { ok: errors.length === 0, rows: i.rows.length, errors };
-        const rows = [];
+        const rows: { values: Record<string, unknown>; guards?: WriteGuards }[] = [];
         for (const values of prepared) {
           const guards = await deps.rules?.guards?.(ctx, m, 'create', values);
           rows.push({ values, ...(guards !== undefined ? { guards } : {}) });
         }
-        const created = await deps.repo.createMany(rc(ctx), m, rows);
-        // Each document the rows belong to is recalculated once, not once per row.
-        const seen = new Set<string>();
-        for (const r of created) {
-          const parents = m.fields.filter((f) => f.type === 'relation' && f.parent === true).map((f) => r.values[f.key] ?? null);
-          const key = JSON.stringify(parents);
-          if (seen.has(key)) continue;
-          seen.add(key);
-          await deps.rules?.afterChange?.(ctx, m, r.values);
-        }
-        return { ok: true, rows: i.rows.length, created: created.length, errors: [] };
+        const created = await together(ctx, async () => {
+          const saved = await deps.repo.createMany(rc(ctx), m, rows);
+          await deps.rules?.afterChange?.(
+            ctx,
+            m,
+            saved.map((r) => r.values),
+          );
+          return saved.length;
+        });
+        return { ok: true, rows: i.rows.length, created, errors: [] };
       },
     }),
     defineCommand({
@@ -372,9 +380,13 @@ export function recordCommands(deps: {
         await ctx.access.assertRecord(m.object.key, found.record, 'delete');
         // A line comes back only into a document that is still open.
         const guards = await deps.rules?.guards?.(ctx, m, 'create', found.record.values);
-        const back = await deps.repo.restore(rc(ctx), m, i.id, i.version, guards?.parents ? { parents: guards.parents } : undefined);
-        await deps.rules?.afterChange?.(ctx, m, back.values);
-        return back;
+        return together(ctx, async () => {
+          const back = await deps.repo.restore(rc(ctx), m, i.id, i.version, guards?.parents ? { parents: guards.parents } : undefined);
+          // What it sums may have changed while it was gone.
+          const settled = (await deps.rules?.recalculate?.(ctx, m, back)) ?? back;
+          await deps.rules?.afterChange?.(ctx, m, [settled.values]);
+          return settled;
+        });
       },
     }),
     defineCommand({
@@ -553,7 +565,13 @@ export function recordCommands(deps: {
           );
         const move = await deps.rules.transition(ctx, m, r, i.event, i.field);
         const guards = await deps.rules.transitionGuards?.(ctx, m, r, move);
-        return deps.repo.transition(rc(ctx), m, i.id, i.version, move, guards);
+        return together(ctx, async () => {
+          const moved = await deps.repo.transition(rc(ctx), m, i.id, i.version, move, guards);
+          // A calculation may use the stage, here or in the records that sum this one.
+          const settled = (await deps.rules?.afterMove?.(ctx, m, moved, move.field)) ?? moved;
+          await deps.rules?.afterChange?.(ctx, m, [settled.values, r.values]);
+          return settled;
+        });
       },
     }),
     defineCommand({

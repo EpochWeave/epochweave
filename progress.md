@@ -1,10 +1,41 @@
 # Progress
 
-Last updated: 2026-12-27. Branch: `build/wp-48-documents`, on `build/wp-47-files`, on
-`build/wp-46-sample-data`, on `build/wp-45-ready-to-host`.
+Last updated: 2026-12-27. Branch: `build/wp-49-calculations`, on `build/wp-48-documents`, on
+`build/wp-47-files`, on `build/wp-46-sample-data`, on `build/wp-45-ready-to-host`.
 Status of every package, with notes: [work-packages.json](work-packages.json).
 
-## Latest session (2026-12-27, late): WP-48, branded documents
+## Latest session (2026-12-27, night): WP-49, calculations without code
+
+ADR 0048, docs/specs/WP-49-calculations.md. In the Builder, **New calculated field** takes a formula over a
+record's fields and over sums and counts of the records that link to it. The existing engine works it out.
+
+- The editor offers fields, sums and functions, says mistakes in plain words with a fix to click, and
+  shows the result for a real record before saving. Circles are refused by the names of their fields.
+- Totals follow across any number of links: a line changes its invoice, which changes the customer.
+- Existing records are worked out by the worker, 50 at a time, with progress in the Builder; it goes on
+  after a stop, starts no workflows, and leaves what a locked record already says.
+- **Found while testing, and fixed:** a save whose total could not be worked out was refused but stayed
+  stored; a save and its totals now commit together. An import updated only the first record its rows
+  linked to by a plain link. A restored record kept the total from before it was deleted.
+- Checks: 19 integration tests on Postgres (among them six simultaneous lines, payments moved both ways at
+  once, a forced deadlock, another workspace out of reach), 36 unit tests, 7 in the web app; the three
+  examples built by hand in a browser as Vincent, and seen as a client at 390 px. Load test against
+  WP-48, two rounds: p95 within 5 % either way. On this two-core machine neither version meets the
+  targets (reads about 410 ms, writes about 570 ms at 40 users); measure again on the real server.
+- Measured: beside 120,000 lines, saving one with its totals takes 55 ms, and existing records are worked
+  out at about 110 a second. New queries use indexes. First load of the web app +0.2 %.
+- Not done: fields of a linked record inside a formula (the customer's discount), and today's date.
+
+Needs human approval:
+
+- **Money:** totals across links, rounding to two decimals by default, background recalculation, and that
+  locked records keep their values.
+- **Change pipeline:** a commit can ask for recalculation, and circles are refused.
+- **Tenant isolation:** the new table `ew.recalculations`.
+- **Every save of a record** now runs in one transaction with what follows from it, with a retry after a
+  deadlock.
+
+## Earlier session (2026-12-27, late): WP-48, branded documents
 
 ADR 0047, docs/specs/WP-48-documents.md. A record becomes a PDF with the business's logo, from a layout
 that is data. People write layouts in the Builder, download the PDF from a record, and attach it to an

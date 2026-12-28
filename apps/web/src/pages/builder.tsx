@@ -18,11 +18,13 @@ import { FIELD_TYPES, type FieldType } from '@ew/shared/contracts';
 import { useState, type ReactElement } from 'react';
 import { NavLink, useNavigate, useParams } from 'react-router';
 import { useApply } from '../app/apply';
+import { CalculationEditor, RecalculationNote } from './builder/calculation';
 import { Documents } from './builder/documents';
 import { WorkflowList } from './workflows/list';
 import { ErrorNote, PageHeader, Section } from '../app/ui';
 import { useRead, useWorkspace, useWrite } from '../app/workspace';
 import { changeProps, defineField, defineObject, keyFromLabel, removeComponent, restoreProps, type ChangeOp } from '../domain/changes';
+import { calculationOf } from '../domain/calculations';
 import { isFileField } from '../domain/files';
 import { layerName, type Component, type FieldInfo } from '../domain/metadata';
 
@@ -242,6 +244,8 @@ function ObjectBuilder({ objectKey }: { objectKey: string }): ReactElement {
   const o = meta.object(objectKey);
   const { run, error, busy, confirm } = useApply();
   const [editing, setEditing] = useState<FieldInfo | 'new'>();
+  const [calculating, setCalculating] = useState<FieldInfo | 'new'>();
+  const calculated = meta.calculatedFields(objectKey);
   const [singular, setSingular] = useState(o?.props.labelSingular ?? '');
   const [plural, setPlural] = useState(o?.props.labelPlural ?? '');
   if (!o)
@@ -350,23 +354,35 @@ function ObjectBuilder({ objectKey }: { objectKey: string }): ReactElement {
         <Section
           title="Fields"
           actions={
-            <Button
-              size="sm"
-
-              onClick={() => {
-                setEditing('new');
-              }}
-            >
-              New field
-            </Button>
+            <div className="flex gap-2">
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => {
+                  setCalculating('new');
+                }}
+              >
+                New calculated field
+              </Button>
+              <Button
+                size="sm"
+                onClick={() => {
+                  setEditing('new');
+                }}
+              >
+                New field
+              </Button>
+            </div>
           }
         >
+          <RecalculationNote object={objectKey} />
           <LedgerTable
             caption="Fields"
             rows={fields}
             rowKey={(f) => f.id}
             onOpen={(f) => {
-              setEditing(f);
+              if (calculationOf(meta, f)) setCalculating(f);
+              else setEditing(f);
             }}
             empty="No fields yet."
             columns={[
@@ -390,6 +406,7 @@ function ObjectBuilder({ objectKey }: { objectKey: string }): ReactElement {
                 label: '',
                 render: (f) => (
                   <span className="inline-flex gap-1">
+                    {calculated.has(f.props.key) ? <StatusBadge>Calculated</StatusBadge> : null}
                     {f.props.required === true ? <StatusBadge>Required</StatusBadge> : null}
                     {f.props.hidden === true ? <StatusBadge>Hidden</StatusBadge> : null}
                   </span>
@@ -400,6 +417,19 @@ function ObjectBuilder({ objectKey }: { objectKey: string }): ReactElement {
         </Section>
         <Documents object={objectKey} />
       </div>
+      {calculating !== undefined ? (
+        <CalculationEditor
+          object={objectKey}
+          field={calculating === 'new' ? undefined : calculating}
+          onClose={() => {
+            setCalculating(undefined);
+          }}
+          onSettings={(f) => {
+            setCalculating(undefined);
+            setEditing(f);
+          }}
+        />
+      ) : null}
       {editing !== undefined ? (
         <FieldEditor
           objectKey={objectKey}
@@ -488,7 +518,7 @@ function FieldEditor({
       }
       actions={
         <>
-          {field?.definedBy === 'tenant' ? (
+          {field?.definedBy === 'tenant' && !calculationOf(meta, field) ? (
             <Button
               variant="destructive"
               disabled={busy}

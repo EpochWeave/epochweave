@@ -11,3 +11,4 @@ export * from './domain/csv';
 export * from './domain/connector';
 export * from './domain/display';
 export * from './domain/document';
+export * from './domain/calculation';

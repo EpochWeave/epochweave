@@ -367,6 +367,11 @@ export const modelPropsSchema = z.object({
   elements: z.array(modelElementSchema).max(2000),
   /** Inputs computed from other records, by input name (validation models of an object). */
   aggregates: z.record(z.string().regex(/^[a-z][a-zA-Z0-9]{0,62}$/), modelAggregateSchema).optional(),
+  /** Inputs that count as 0 when they are empty: a number, an amount, or a sum over no records. */
+  emptyIsZero: z
+    .array(z.string().regex(/^[a-z][a-zA-Z0-9]{0,62}$/))
+    .max(200)
+    .optional(),
   /**
    * Inputs holding the calendar day of one of the object's date-time fields, in the workspace's
    * time zone, by input name: { startDay: "start" }. A date-time is then compared with dates by day.

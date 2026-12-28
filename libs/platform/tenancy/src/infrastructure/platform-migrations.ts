@@ -378,4 +378,33 @@ CREATE POLICY own_prefix ON ew.file_removals FOR INSERT TO ew_app
 GRANT INSERT ON ew.file_removals TO ew_app;
 `,
   },
+  {
+    id: '0011_recalculations',
+    sql: `
+-- Objects whose existing records are worked out again after a calculation changed (ADR 0048).
+CREATE TABLE ew.recalculations (
+  tenant_id uuid NOT NULL REFERENCES ew.tenants(id),
+  object text NOT NULL,
+  -- Where the last batch ended (a page cursor); null at the start.
+  after text,
+  total integer,
+  done integer NOT NULL DEFAULT 0,
+  changed boolean NOT NULL DEFAULT false,
+  failed integer NOT NULL DEFAULT 0,
+  error text,
+  running boolean NOT NULL DEFAULT true,
+  attempts integer NOT NULL DEFAULT 0,
+  requested_by jsonb NOT NULL,
+  touched_at timestamptz NOT NULL,
+  PRIMARY KEY (tenant_id, object)
+);
+CREATE INDEX recalculations_waiting ON ew.recalculations (touched_at) WHERE running;
+ALTER TABLE ew.recalculations ENABLE ROW LEVEL SECURITY;
+ALTER TABLE ew.recalculations FORCE ROW LEVEL SECURITY;
+CREATE POLICY tenant_isolation ON ew.recalculations
+  USING (tenant_id = nullif(current_setting('app.tenant_id', true), '')::uuid)
+  WITH CHECK (tenant_id = nullif(current_setting('app.tenant_id', true), '')::uuid);
+GRANT SELECT, INSERT, UPDATE ON ew.recalculations TO ew_app;
+`,
+  },
 ];

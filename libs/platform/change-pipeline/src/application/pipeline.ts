@@ -10,6 +10,7 @@ import {
 import { conflictKey, mergeUpgrade, resolveLayers, type ResolvedComponent } from '@ew/platform/layering';
 import { EngineError, type Engine, type ModelDefinition, type ModelElement } from '@ew/kernel';
 import { DomainError, stableStringify, type Clock } from '@ew/shared/utils';
+import { circleIssues, objectsToRecalculate } from '../domain/calculation-checks';
 import { documentIssues } from '../domain/document-checks';
 import { sampleIssues } from '../domain/sample-checks';
 import { workflowIssues } from './workflow-checks';
@@ -188,9 +189,13 @@ export class ChangePipeline {
       report,
       snapshot: { requested: candidate.requested, modules: candidate.modules, tenantEntries: candidate.tenantEntries },
     };
+    const before = await this.build(current.requested, current.tenantEntries, new Set()).then(
+      (b) => b.components,
+      () => new Map<string, ResolvedComponent>(),
+    );
     // Storage first: additive steps are harmless if the commit then fails; destructive ones need approval.
     await this.deps.storage?.apply(current.tenantId, candidate.components, { approveDestructive: input.approveDestructive === true });
-    await this.deps.store.commit(next, expectedVersion, record);
+    await this.deps.store.commit(next, expectedVersion, record, objectsToRecalculate(before, candidate.components));
     // The change is stored; followers that fail here catch up on their own later.
     await this.deps.onApplied?.(current.tenantId, version, actor).catch(() => undefined);
     return { version, report };
@@ -374,6 +379,7 @@ export class ChangePipeline {
       ...recordModelIssues(candidate.components),
       ...sampleIssues(candidate.components),
       ...documentIssues(candidate.components),
+      ...circleIssues(candidate.components),
     ];
     const models: ModelCheck[] = [];
     const changed = new Set([...changedIds, ...diff.map((d) => d.componentId)]);

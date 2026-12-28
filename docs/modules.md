@@ -113,6 +113,11 @@ List it in `module.ts`: `layer: [...visit]`. Rules belong in models, flows and w
 code you run yourself. Logic that a formula cannot express runs as WebAssembly at an extension point
 (`docs/extensions.md`).
 
+A calculation can also add up the records that link to this one, with `aggregates`; it is worked out
+again when one of those changes. List inputs in `emptyIsZero` to count an empty field, or a sum over no
+records, as 0. The Builder writes the same models under New calculated field (ADR 0048), so making one
+there and reading it back with `metadata.resolved` is a quick way to see the shape.
+
 ### Documents to print or send
 
 A `document` component is a PDF of a record: a quote, a receipt, a delivery note (ADR 0047). It names

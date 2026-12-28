@@ -6,6 +6,7 @@ import {
   type Actor,
   type DocumentProps,
   type FieldProps,
+  type ModelProps,
   type Layer,
   type LayerEntry,
   type ModuleManifest,
@@ -15,7 +16,7 @@ import {
   type ScenarioResult,
 } from '@ew/shared/contracts';
 import type { ResolvedComponent } from '@ew/platform/layering';
-import { ChangePipeline, documentSetup, PgMetadataStore } from '@ew/platform/change-pipeline';
+import { ChangePipeline, circleIssues, documentSetup, PgMetadataStore } from '@ew/platform/change-pipeline';
 import { AccessControl, OpenFgaStore, type RelationshipStore } from '@ew/platform/authz';
 import {
   agentCommands,
@@ -44,6 +45,7 @@ import {
   sampleDataCommands,
   fileCommands,
   documentCommands,
+  calculationCommands,
   type ReportDeps,
   type AnyCommand,
   type CommandContext,
@@ -63,6 +65,7 @@ import {
   FrankfurterProvider,
   refreshRates,
   type RateProvider,
+  type RecordJson,
 } from '@ew/platform/data';
 import { graphqlPlan, mcpTools, openApi, type GraphqlPlan, type McpTool } from '@ew/platform/api-gen';
 import { IdentityService, OidcSignOn, OWNER_ROLE, UserPreferencesStore, type OidcProvider } from '@ew/platform/identity';
@@ -107,12 +110,38 @@ import { PlatformSwitches } from './operations/switches';
 import { WorkspaceSetupStore } from './operations/workspace-setup';
 import { NotificationStore, Notifier } from './operations/notifications';
 import { AssistantThreads } from './operations/assistant-threads';
+import { Recalculations, requestRecalculation } from './operations/recalculations';
 import { SampleData } from './operations/sample-data';
 import { ALL_MIGRATIONS } from './composition/migrations';
 import { moduleSources } from './composition/module-sources';
 import { suspensionCheck } from './composition/suspension';
-import { createNodeEngine, type Engine, type ModelDefinition, type ValueJson } from '@ew/kernel';
+import { createNodeEngine, EngineError, type Engine, type ModelDefinition, type ModelElement, type ValueJson } from '@ew/kernel';
 import { currencyExponent, DomainError, isoDateInZone, multiplyRound, systemClock, uuidv7, type Clock } from '@ew/shared/utils';
+
+/** A component of the workspace's own that is not saved yet. */
+const drafted = (id: string, type: 'model' | 'field', props: ModelProps | FieldProps): ResolvedComponent => ({
+  id,
+  type,
+  props: { ...props },
+  ownership: {},
+  definedBy: 'tenant',
+  propSources: {},
+});
+
+const definitionOf = (model: ModelProps): ModelDefinition => ({
+  ...(model.outputs ? { outputs: model.outputs } : {}),
+  elements: model.elements as unknown as ModelElement[],
+});
+
+/** Tries to save a change that others are in the way of. */
+const SAVE_ATTEMPTS = 3;
+const isDeadlock = (e: unknown): boolean => typeof e === 'object' && e !== null && 'code' in e && e.code === '40P01';
+
+/** How many levels of records sum an object: a line below an invoice below a customer has two. */
+function levelsAbove(object: string, rules: RecordRules, models: ReadonlyMap<string, ObjectModel>, below: readonly string[] = []): number {
+  const above = rules.summedBy(object, models.get(object)?.fields ?? []).filter((s) => s.target !== object && !below.includes(s.target));
+  return above.reduce((most, s) => Math.max(most, 1 + levelsAbove(s.target, rules, models, [...below, object])), 0);
+}
 
 export interface WorkspaceView {
   readonly version: number;
@@ -166,6 +195,8 @@ export interface Platform {
   readonly lifecycle: WorkspaceLifecycle;
   /** Sample records for demos (ADR 0045); the worker carries out what the commands request. */
   readonly sampleData: SampleData;
+  /** Existing records worked out again after a calculation changed (ADR 0048). */
+  readonly recalculations: Recalculations;
   /** Files and photos of records (ADR 0046); the worker calls `tick`. */
   readonly files: FileService;
   /** Records without permission checks: for exports the caller has already allowed. */
@@ -297,7 +328,7 @@ export async function createPlatform(params: PlatformParams): Promise<Platform> 
     ...(params.registrySigningKey !== undefined ? { signingKey: params.registrySigningKey } : {}),
     ...(params.registryPublicKey !== undefined ? { publicKey: params.registryPublicKey } : {}),
   });
-  const store = new PgMetadataStore(db);
+  const store = new PgMetadataStore(db, (q, v, objects) => requestRecalculation(q, v.tenantId, objects, v.actor, clock.now()));
   const settings = new WorkspaceSettingsStore(db);
   const staff = new StaffService(db, params.secrets, clock);
   const grants = new SupportGrants(db, staff, clock);
@@ -464,24 +495,27 @@ export async function createPlatform(params: PlatformParams): Promise<Platform> 
     id?: string,
     // Inside a write's transaction, aggregates are read on its connection (ADR 0021).
     tx?: TxReader,
+    /** Rules that are not saved yet, to try them. */
+    draft?: RecordRules,
   ): Promise<LinkedRecords> => {
     const view = await workspace(ctx.tenantId);
+    const rules = draft ?? view.rules;
     const out: Record<string, unknown> = {};
-    const wanted = view.rules.settingsFor(m.object.key);
-    const rateInputs = view.rules.ratesFor(m.object.key);
+    const wanted = rules.settingsFor(m.object.key);
+    const rateInputs = rules.ratesFor(m.object.key);
     if (wanted.length > 0 || rateInputs.length > 0) {
       const ws = await settings.get(ctx.tenantId);
       const read = settingReader(view.components, ws);
       for (const st of wanted) out[st.name] = read(st.setting);
       for (const r of rateInputs) out[r.name] = await rateInput(ctx, m, r, values, ws.locale.baseCurrency, ws.timeZone);
     }
-    const days = view.rules.daysFor(m.object.key);
+    const days = rules.daysFor(m.object.key);
     if (days.length > 0) {
       // A date-time's calendar day, as the workspace sees it.
       const timeZone = (await settings.get(ctx.tenantId)).timeZone;
       for (const d of days) out[d.name] = dayIn(values[d.field], timeZone);
     }
-    for (const { name, spec } of view.rules.aggregatesFor(m.object.key)) {
+    for (const { name, spec } of rules.aggregatesFor(m.object.key)) {
       const tm = view.models.get(spec.object);
       if (!tm) {
         out[name] = null;
@@ -525,7 +559,7 @@ export async function createPlatform(params: PlatformParams): Promise<Platform> 
       };
       out[name] = tx ? await tx.aggregate(tm, query) : await repo.aggregate({ tenantId: ctx.tenantId, actor: ctx.actor }, tm, query);
     }
-    for (const k of view.rules.linkedFields(m.object.key)) {
+    for (const k of rules.linkedFields(m.object.key)) {
       const target = m.fields.find((f) => f.key === k)?.target;
       const tm = target !== undefined ? view.models.get(target) : undefined;
       const id = values[k];
@@ -541,7 +575,7 @@ export async function createPlatform(params: PlatformParams): Promise<Platform> 
       }
     }
     // Two links deep ("Loan.Member"): the second record is loaded the same way, with the caller's access.
-    for (const { link, sub } of view.rules.deepLinks(m.object.key)) {
+    for (const { link, sub } of rules.deepLinks(m.object.key)) {
       const first = out[link] as Record<string, unknown> | null | undefined;
       if (!first) continue;
       const linkTargetKey = m.fields.find((f) => f.key === link)?.target;
@@ -646,6 +680,96 @@ export async function createPlatform(params: PlatformParams): Promise<Platform> 
     }
     return out;
   };
+  /**
+   * Work a record's calculated fields out now, also when it is locked, and save what changed: the record
+   * as saved, or nothing when all was right. `keep`: a locked record only gains values it did not have.
+   */
+  const workOut = async (ctx: CommandContext, m: ObjectModel, r: RecordJson, keep = false): Promise<RecordJson | undefined> => {
+    const view = await workspace(ctx.tenantId);
+    const calculated = view.rules.calculatedFields(m.object.key, m.fields);
+    if (calculated.length === 0) return undefined;
+    const locked = view.rules.lockedState(m.object.key, r.values) !== undefined;
+    const next = view.rules.calculate(m.object.key, m.fields, r.values, await linkedFor(ctx, m, r.values, r.id));
+    const changes: Record<string, unknown> = {};
+    for (const k of calculated) {
+      const fixed = keep && locked && (r.values[k] ?? null) !== null;
+      if (!fixed && !sameValue(next[k], r.values[k])) changes[k] = next[k];
+    }
+    if (!(keep && locked))
+      Object.assign(changes, await conversions(ctx, m, { ...r.values, ...changes }, { before: r.values, createdAt: r.createdAt, locked }));
+    if (Object.keys(changes).length === 0) return undefined;
+    return repo.update({ tenantId: ctx.tenantId, actor: ctx.actor }, m, r.id, r.version, changes);
+  };
+  /**
+   * Records changed: work out the records that sum them or that they are part of, and then what sums those
+   * (ADR 0048). Each is worked out once per round, on what is saved by then. Lines come before documents
+   * and documents before customers, always, so two saves wait for each other instead of getting stuck. The
+   * change pipeline refuses circles, so it ends.
+   */
+  const afterChange: NonNullable<RecordRulesPort['afterChange']> = async (ctx, changed, held) => {
+    const { rules, models } = await workspace(ctx.tenantId);
+    const waiting = new Map<string, Set<string>>();
+    const follow = (m: ObjectModel, versions: typeof held): void => {
+      for (const { via, target } of rules.summedBy(m.object.key, m.fields))
+        for (const values of versions) {
+          const id = values?.[via];
+          if (typeof id === 'string') waiting.set(target, (waiting.get(target) ?? new Set()).add(id));
+        }
+    };
+    follow(changed, held);
+    while (waiting.size > 0) {
+      const [object = ''] = [...waiting.keys()].sort(
+        (a, b) => levelsAbove(b, rules, models) - levelsAbove(a, rules, models) || (a < b ? -1 : 1),
+      );
+      const ids = [...(waiting.get(object) ?? [])].sort();
+      waiting.delete(object);
+      const m = models.get(object);
+      if (!m) continue;
+      for (const id of ids) {
+        const r = await repo.hold({ tenantId: ctx.tenantId, actor: ctx.actor }, m, id);
+        const saved = r && (await workOut(ctx, m, r));
+        if (saved) follow(m, [saved.values, r.values]);
+      }
+    }
+  };
+  const together: NonNullable<RecordRulesPort['together']> = async (ctx, save) => {
+    for (let attempt = 1; ; attempt += 1) {
+      const part = db.joins(ctx.tenantId);
+      try {
+        return await db.joined(ctx.tenantId, { holdEvents: false }, save);
+      } catch (e) {
+        // Two saves held what the other needed, and the database undid this one: run it again.
+        if (part || attempt === SAVE_ATTEMPTS || !isDeadlock(e)) throw e;
+      }
+    }
+  };
+  /** The workspace's components as they would be with this calculated field. */
+  const withCalculation = async (
+    tenantId: string,
+    id: string,
+    model: ModelProps,
+    field: FieldProps,
+  ): Promise<ReadonlyMap<string, ResolvedComponent>> => {
+    const fieldId = `field:${field.object}.${field.key}`;
+    return new Map([
+      ...(await workspace(tenantId)).components,
+      [id, drafted(id, 'model', model)],
+      [fieldId, drafted(fieldId, 'field', field)],
+    ]);
+  };
+  const recalculations = new Recalculations({
+    db,
+    clock,
+    records: repo,
+    models: async (tenantId) => (await workspace(tenantId)).models,
+    access: (tenantId, actor) => access.for(tenantId, actor),
+    recalculate: async (ctx, m, r) => (await workOut(ctx, m, r, true)) !== undefined,
+    summing: async (tenantId, object) => {
+      const { rules, models } = await workspace(tenantId);
+      const targets = rules.summedBy(object, models.get(object)?.fields ?? []).map((s) => s.target);
+      return [...new Set(targets)].filter((t) => rules.calculatedFields(t, models.get(t)?.fields ?? []).length > 0);
+    },
+  });
   const rulesPort: RecordRulesPort = {
     // Order on save: extensions prepare values, flows and validation models check, extensions validate.
     prepareCreate: async (ctx, m, values) => {
@@ -678,47 +802,10 @@ export async function createPlatform(params: PlatformParams): Promise<Platform> 
       await extensions.validate(ctx, m.object.key, 'update', { ...current.values, ...converted }, current.values);
       return converted;
     },
-    // A line of a document changed: recalculate the document it belongs to (ADR 0019). Runs after the
-    // line is saved, so the document's aggregates see it; retried when someone saves the document meanwhile.
-    afterChange: async (ctx, m, values, before) => {
-      const view = await workspace(ctx.tenantId);
-      for (const f of m.fields) {
-        if (f.type !== 'relation' || f.parent !== true || f.target === undefined) continue;
-        const pm = view.models.get(f.target);
-        if (!pm || view.rules.calculatedFields(pm.object.key, pm.fields).length === 0) continue;
-        const ids = new Set([values?.[f.key], before?.[f.key]].filter((x): x is string => typeof x === 'string'));
-        for (const id of ids) {
-          for (let attempt = 0; attempt < 3; attempt++) {
-            const r = await repo.get({ tenantId: ctx.tenantId, actor: ctx.actor }, pm, id);
-            if (!r) break;
-            const next = view.rules.calculate(pm.object.key, pm.fields, r.values, await linkedFor(ctx, pm, r.values, r.id));
-            const changes: Record<string, unknown> = {};
-            for (const k of view.rules.calculatedFields(pm.object.key, pm.fields))
-              if (!sameValue(next[k], r.values[k])) changes[k] = next[k];
-            Object.assign(
-              changes,
-              await conversions(
-                ctx,
-                pm,
-                { ...r.values, ...changes },
-                {
-                  before: r.values,
-                  createdAt: r.createdAt,
-                  locked: view.rules.lockedState(pm.object.key, r.values) !== undefined,
-                },
-              ),
-            );
-            if (Object.keys(changes).length === 0) break;
-            try {
-              await repo.update({ tenantId: ctx.tenantId, actor: ctx.actor }, pm, r.id, r.version, changes);
-              break;
-            } catch (e) {
-              if (!(e instanceof DomainError && e.code === 'VERSION_CONFLICT') || attempt === 2) throw e;
-            }
-          }
-        }
-      }
-    },
+    afterMove: async (ctx, m, r, field) =>
+      (await rulesOf(ctx.tenantId)).calculatesWith(m.object.key, field) ? ((await workOut(ctx, m, r)) ?? r) : r,
+    afterChange,
+    together,
     // ADR 0021: locked records and their lines, numbers from sequences.
     guards: async (ctx, m, kind, values, before) => {
       const view = await workspace(ctx.tenantId);
@@ -753,29 +840,7 @@ export async function createPlatform(params: PlatformParams): Promise<Platform> 
       return parents.length + sequences.length > 0 ? { parents, sequences } : undefined;
     },
     // Recompute a record's calculated fields now, also when it is locked: only derived values change.
-    recalculate: async (ctx, m, r) => {
-      const view = await workspace(ctx.tenantId);
-      const calculated = view.rules.calculatedFields(m.object.key, m.fields);
-      if (calculated.length === 0) return r;
-      const next = view.rules.calculate(m.object.key, m.fields, r.values, await linkedFor(ctx, m, r.values, r.id));
-      const changes: Record<string, unknown> = {};
-      for (const k of calculated) if (!sameValue(next[k], r.values[k])) changes[k] = next[k];
-      Object.assign(
-        changes,
-        await conversions(
-          ctx,
-          m,
-          { ...r.values, ...changes },
-          {
-            before: r.values,
-            createdAt: r.createdAt,
-            locked: view.rules.lockedState(m.object.key, r.values) !== undefined,
-          },
-        ),
-      );
-      if (Object.keys(changes).length === 0) return r;
-      return repo.update({ tenantId: ctx.tenantId, actor: ctx.actor }, m, r.id, r.version, changes);
-    },
+    recalculate: async (ctx, m, r) => (await workOut(ctx, m, r)) ?? r,
     lockOf: async (ctx, m, r) => {
       const view = await workspace(ctx.tenantId);
       const own = view.rules.lockedState(m.object.key, r.values);
@@ -1048,6 +1113,34 @@ export async function createPlatform(params: PlatformParams): Promise<Platform> 
   });
   const registry = new CommandRegistry().register(
     ...recordCommands({ repo, models: async (tenantId) => (await workspace(tenantId)).models, rules: rulesPort, files }),
+    ...calculationCommands({
+      repo,
+      models: async (tenantId) => (await workspace(tenantId)).models,
+      calculations: {
+        check: (model, output) => {
+          const checked = engine.check(definitionOf(model));
+          return {
+            type: checked.types?.[output],
+            // Without a formula the engine can read, its complaint about the missing output says nothing more.
+            problems: checked.diagnostics.filter((d) => d.element !== undefined).map((d) => ({ message: d.message, span: d.span })),
+          };
+        },
+        circles: async (tenantId, id, model, field) =>
+          circleIssues(await withCalculation(tenantId, id, model, field)).map((i) => i.message),
+        example: async (ctx, m, record, model, field) => {
+          const id = 'model:draft';
+          const rules = new RecordRules(new Map([[id, drafted(id, 'model', model)]]), engine, clock);
+          const fields = [...m.fields.filter((f) => f.key !== field.key), field];
+          try {
+            return rules.tryOut(id, fields, record.values, await linkedFor(ctx, m, record.values, record.id, undefined, rules));
+          } catch (e) {
+            if (e instanceof EngineError || e instanceof DomainError) return { problem: e.message };
+            throw e;
+          }
+        },
+        status: (tenantId) => recalculations.status(tenantId),
+      },
+    }),
     ...documentCommands({
       documents,
       layout: documentLayout,
@@ -1266,6 +1359,7 @@ export async function createPlatform(params: PlatformParams): Promise<Platform> 
     announcements,
     lifecycle,
     sampleData,
+    recalculations,
     files,
     records: repo,
     workspaceSuspended,

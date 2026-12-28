@@ -30,6 +30,9 @@ Anything marked _later_ arrives with a Phase 1 package and is not there yet.
       Settings > Sandboxes > New sandbox, change it, then **Promote**.
 - [ ] Where the client works with photos or signed papers, add a **Photos** or **Files** field in the
       Builder. On a phone, a photo field offers the camera.
+- [ ] Add what is worked out rather than typed: **Builder** > an object > **New calculated field**, such as
+      a line's total, a document's total from its lines, or what a customer still owes. Try it on a
+      record before saving; existing records follow in the background.
 - [ ] Fill in the business's name, address, tax number, logo and colour in Settings > General and Branding.
       Every document prints them.
 - [ ] Add the papers the client hands out: **Builder** > an object > **New document**. It starts from the

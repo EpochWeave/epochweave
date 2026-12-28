@@ -189,7 +189,7 @@ export class RecordRepository {
       if (!col) continue;
       const row = (
         await c.query<{ s: unknown }>(
-          `SELECT ${ident(col.column)} AS s FROM ${this.table(ctx, p.model)} WHERE id = $1 AND deleted_at IS NULL FOR SHARE`,
+          `SELECT ${ident(col.column)} AS s FROM ${this.table(ctx, p.model)} WHERE id = $1 AND deleted_at IS NULL FOR NO KEY UPDATE`,
           [p.id],
         )
       ).rows[0];
@@ -334,9 +334,18 @@ export class RecordRepository {
   }
 
   async get(ctx: RecordContext, m: ObjectModel, id: string): Promise<RecordJson | undefined> {
+    return this.one(ctx, m, id, '');
+  }
+
+  /** A record that nobody else changes until the transaction this is part of ends. */
+  async hold(ctx: RecordContext, m: ObjectModel, id: string): Promise<RecordJson | undefined> {
+    return this.one(ctx, m, id, ' FOR NO KEY UPDATE');
+  }
+
+  private async one(ctx: RecordContext, m: ObjectModel, id: string, lock: string): Promise<RecordJson | undefined> {
+    const sql = `SELECT * FROM ${this.table(ctx, m)} WHERE id = $1 AND deleted_at IS NULL${lock}`;
     return this.db.withTenant(ctx.tenantId, async (c) => {
-      const row = (await c.query<Record<string, unknown>>(`SELECT * FROM ${this.table(ctx, m)} WHERE id = $1 AND deleted_at IS NULL`, [id]))
-        .rows[0];
+      const row = (await c.query<Record<string, unknown>>(sql, [id])).rows[0];
       return row ? this.toJson(m, row) : undefined;
     });
   }
@@ -354,9 +363,10 @@ export class RecordRepository {
     return this.db
       .withTenant(ctx.tenantId, async (c) => {
         const beforeRow = (
-          await c.query<Record<string, unknown>>(`SELECT * FROM ${this.table(ctx, m)} WHERE id = $1 AND deleted_at IS NULL FOR UPDATE`, [
-            id,
-          ])
+          await c.query<Record<string, unknown>>(
+            `SELECT * FROM ${this.table(ctx, m)} WHERE id = $1 AND deleted_at IS NULL FOR NO KEY UPDATE`,
+            [id],
+          )
         ).rows[0];
         if (!beforeRow) throw new DomainError('NOT_FOUND', `${m.object.labelSingular} ${id} does not exist`);
         if (Number(beforeRow['version']) !== expectedVersion) {
@@ -403,7 +413,10 @@ export class RecordRepository {
     if (!col) throw new DomainError('VALIDATION_FAILED', `${m.object.key} has no field "${move.field}"`);
     return this.db.withTenant(ctx.tenantId, async (c) => {
       const beforeRow = (
-        await c.query<Record<string, unknown>>(`SELECT * FROM ${this.table(ctx, m)} WHERE id = $1 AND deleted_at IS NULL FOR UPDATE`, [id])
+        await c.query<Record<string, unknown>>(
+          `SELECT * FROM ${this.table(ctx, m)} WHERE id = $1 AND deleted_at IS NULL FOR NO KEY UPDATE`,
+          [id],
+        )
       ).rows[0];
       if (!beforeRow) throw new DomainError('NOT_FOUND', `${m.object.labelSingular} ${id} does not exist`);
       if (Number(beforeRow['version']) !== expectedVersion || beforeRow[col.column] !== move.from)
@@ -432,7 +445,10 @@ export class RecordRepository {
   async delete(ctx: RecordContext, m: ObjectModel, id: string, expectedVersion: number, guards?: WriteGuards): Promise<void> {
     await this.db.withTenant(ctx.tenantId, async (c) => {
       const beforeRow = (
-        await c.query<Record<string, unknown>>(`SELECT * FROM ${this.table(ctx, m)} WHERE id = $1 AND deleted_at IS NULL FOR UPDATE`, [id])
+        await c.query<Record<string, unknown>>(
+          `SELECT * FROM ${this.table(ctx, m)} WHERE id = $1 AND deleted_at IS NULL FOR NO KEY UPDATE`,
+          [id],
+        )
       ).rows[0];
       if (!beforeRow) throw new DomainError('NOT_FOUND', `${m.object.labelSingular} ${id} does not exist`);
       if (Number(beforeRow['version']) !== expectedVersion)
@@ -485,7 +501,7 @@ export class RecordRepository {
     try {
       return await this.db.withTenant(ctx.tenantId, async (c) => {
         const row = (
-          await c.query<Record<string, unknown>>(`SELECT * FROM ${table} WHERE id = $1 AND deleted_at IS NOT NULL FOR UPDATE`, [id])
+          await c.query<Record<string, unknown>>(`SELECT * FROM ${table} WHERE id = $1 AND deleted_at IS NOT NULL FOR NO KEY UPDATE`, [id])
         ).rows[0];
         if (!row) throw new DomainError('NOT_FOUND', `No deleted ${m.object.labelSingular.toLowerCase()} ${id}`);
         if (Number(row['version']) !== expectedVersion)
@@ -1059,6 +1075,18 @@ export class RecordRepository {
       });
       return { records, next: cursor('k', { s: signature, v: values }) };
     });
+  }
+
+  /**
+   * The next records in the order of their ids: for work that goes through all of them, where a page must
+   * not cost more as the object grows.
+   */
+  async walk(ctx: RecordContext, m: ObjectModel, limit: number, after?: string): Promise<RecordJson[]> {
+    const more = after !== undefined ? ' AND id > $2::uuid' : '';
+    const sql = `SELECT * FROM ${this.table(ctx, m)} WHERE deleted_at IS NULL${more} ORDER BY id LIMIT $1`;
+    return this.db.withTenant(ctx.tenantId, async (c) =>
+      (await c.query<Record<string, unknown>>(sql, after !== undefined ? [limit, after] : [limit])).rows.map((r) => this.toJson(m, r)),
+    );
   }
 
   /** The audit trail of one record, oldest first. */
