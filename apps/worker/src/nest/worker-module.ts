@@ -9,6 +9,7 @@ import { ConnectorPollJob } from '../jobs/connector-poll.job';
 import { ExchangeRatesJob } from '../jobs/exchange-rates.job';
 import { OutboxBacklogJob } from '../jobs/outbox-backlog.job';
 import { RelayJob } from '../jobs/relay.job';
+import { SampleDataJob } from '../jobs/sample-data.job';
 import { SchedulesJob } from '../jobs/schedules.job';
 import { TriggerHealJob } from '../jobs/trigger-heal.job';
 import { WorkflowsJob } from '../jobs/workflows.job';
@@ -27,6 +28,7 @@ export const WORKER_JOBS = [
   AuthzFlushJob,
   ExchangeRatesJob,
   WorkspacePurgeJob,
+  SampleDataJob,
   OutboxBacklogJob,
 ] as const;
 

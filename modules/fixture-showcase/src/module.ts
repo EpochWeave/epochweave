@@ -9,6 +9,7 @@ import { defineModule, type LayerEntry } from '@ew/sdk';
  * - Invoices and quotes: one shared document layout; lines are calculated, totals sum the lines.
  * - Tickets: a work layout with a conversation of messages.
  * - Products and sales: a till screen built from tiles and a basket.
+ * - Sample data: a few linked records of most objects, with dates around today.
  */
 const NS = 'fixtureshowcase';
 type Props = Record<string, unknown>;
@@ -404,6 +405,60 @@ export default defineModule({
         { id: 'subject', field: 'subject' },
         { id: 'requester', field: 'requester' },
         { id: 'priority', field: 'priority' },
+      ],
+    }),
+
+    define(`sample:${NS}.demo`, 'sample', {
+      name: 'A small landlord',
+      description: 'People, a lease, invoices with lines and a ticket.',
+      elements: [
+        { id: 'nyali', object: `${NS}.company`, values: { name: 'Nyali Homes (sample)', industry: 'property' } },
+        {
+          id: 'amina',
+          object: `${NS}.person`,
+          values: { name: 'Amina Otieno (sample)', email: 'amina@example.com', company: { $ref: 'nyali' }, since: { $day: -200 } },
+        },
+        { id: 'brian', object: `${NS}.person`, values: { name: 'Brian Mwangi (sample)', email: 'brian@example.com' } },
+        {
+          id: 'lease',
+          object: `${NS}.lease`,
+          values: {
+            unit: 'A4 (sample)',
+            tenant: { $ref: 'amina' },
+            rent: { amount: '45000', currency: 'KES' },
+            start: { $day: -90 },
+            end: { $day: 275 },
+          },
+          events: ['sign'],
+        },
+        {
+          id: 'inv1',
+          object: `${NS}.invoice`,
+          values: { number: 'S-1', customer: { $ref: 'amina' }, issued: { $day: -20 }, due: { $day: 10 } },
+        },
+        {
+          id: 'inv1-rent',
+          object: `${NS}.invoiceLine`,
+          values: { invoice: { $ref: 'inv1' }, description: 'Rent', price: { amount: '45000', currency: 'KES' } },
+        },
+        {
+          id: 'inv1-water',
+          object: `${NS}.invoiceLine`,
+          values: { invoice: { $ref: 'inv1' }, description: 'Water', qty: 3, price: { amount: '350.50', currency: 'KES' } },
+        },
+        { id: 'inv1-paid', change: 'inv1', events: ['send', 'pay'] },
+        {
+          id: 'inv2',
+          object: `${NS}.invoice`,
+          values: { number: 'S-2', customer: { $ref: 'brian' }, issued: { $day: -2 }, due: { $day: 28 } },
+          events: ['send'],
+        },
+        {
+          id: 'ticket',
+          object: `${NS}.ticket`,
+          values: { subject: 'Leaking tap (sample)', requester: { $ref: 'amina' }, priority: 'urgent' },
+        },
+        { id: 'message', object: `${NS}.message`, values: { ticket: { $ref: 'ticket' }, body: 'The kitchen tap drips.' } },
       ],
     }),
   ],

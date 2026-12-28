@@ -228,6 +228,7 @@ export class RecordRepository {
         after === null ? null : JSON.stringify(after.values),
       ],
     );
+    if (this.db.holdsEvents(ctx.tenantId)) return;
     const type = transition
       ? 'record.transitioned'
       : { create: 'record.created', update: 'record.updated', delete: 'record.deleted', restore: 'record.restored' }[action];
@@ -439,6 +440,35 @@ export class RecordRepository {
   }
 
   /**
+   * Soft-delete many records in one statement, each with its history entry, whatever state they are
+   * in: for taking away sample data, never for records people entered.
+   */
+  async deleteMany(ctx: RecordContext, m: ObjectModel, ids: readonly string[]): Promise<void> {
+    await this.db.withTenant(ctx.tenantId, async (c) => {
+      const actor = JSON.stringify(ctx.actor);
+      const { rows } = await c.query<Record<string, unknown>>(
+        `UPDATE ${this.table(ctx, m)} SET deleted_at = now(), version = version + 1, updated_by = $2
+          WHERE id = ANY($1::uuid[]) AND deleted_at IS NULL RETURNING *`,
+        [ids, actor],
+      );
+      const gone = rows.map((r) => this.toJson(m, r));
+      await c.query(
+        `INSERT INTO ew.audit_log (id, tenant_id, at, actor, object, record_id, action, before, after)
+         SELECT entry, $1, $2, $3, $4, record, 'delete', was::jsonb, NULL FROM unnest($5::uuid[], $6::uuid[], $7::text[]) AS x (entry, record, was)`,
+        [
+          ctx.tenantId,
+          this.clock.now().toISOString(),
+          actor,
+          m.object.key,
+          gone.map(() => uuidv7()),
+          gone.map((r) => r.id),
+          gone.map((r) => JSON.stringify(r.values)),
+        ],
+      );
+    });
+  }
+
+  /**
    * Bring a soft-deleted record back, in one transaction with its audit entry and a
    * `record.restored` event. `expectedVersion` is the deleted record's version. A unique value
    * another live record took meanwhile is refused, naming the field, and nothing changes.
@@ -491,7 +521,7 @@ export class RecordRepository {
 
   /**
    * Deleted records, most recently deleted first, with when and by whom, within the caller's read
-   * scope. Paged by a cursor on (deleted at, id).
+   * scope. Paged by a cursor on (deleted at, id). Sample data that was removed is left out.
    */
   async deleted(
     ctx: RecordContext,
@@ -501,6 +531,7 @@ export class RecordRepository {
     const limit = Math.min(Math.max(q.limit ?? 50, 1), 500);
     const params: unknown[] = [];
     const where = this.conditions(m, q.restrict !== undefined ? { restrict: q.restrict } : {}, params, true);
+    where.push(`NOT EXISTS (SELECT 1 FROM ew.sample_records s WHERE s.record_id = ${this.table(ctx, m)}.id AND s.removed)`);
     if (q.after !== undefined) {
       const at = parseCursor<[string, string]>(
         q.after,

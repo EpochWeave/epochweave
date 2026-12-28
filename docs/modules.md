@@ -113,6 +113,30 @@ List it in `module.ts`: `layer: [...visit]`. Rules belong in models, flows and w
 code you run yourself. Logic that a formula cannot express runs as WebAssembly at an extension point
 (`docs/extensions.md`).
 
+### Sample data for a demo
+
+A `sample` component describes records the way someone would type them. People who manage the setup
+load, reset and remove them in Settings > Sample data (ADR 0045):
+
+```ts
+define(`sample:${NS}.demo`, 'sample', {
+  name: 'A week of visits',
+  elements: [
+    { id: 'westlands', object: `${NS}.site`, values: { name: 'Westlands (sample)', email: 'site@example.com' } },
+    {
+      id: 'v1',
+      object: `${NS}.visit`,
+      values: { site: { $ref: 'westlands' }, day: { $day: -2 }, start: { $day: -2, $time: '09:30' } },
+      events: ['finish'], // status changes, in order
+    },
+    { id: 'v1-note', change: 'v1', values: { note: 'Gate needs a new lock' } }, // a later change
+  ],
+}),
+```
+
+Elements run from top to bottom and may refer only to earlier ones. Calculated fields and numbers are
+filled in as always. Email addresses must be at `example.com` or another reserved domain.
+
 ## 4. Test it
 
 Two kinds of tests, both through the real install path (never import your module's source in its

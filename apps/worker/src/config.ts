@@ -38,6 +38,8 @@ const schema = z.object({
   TRIGGER_HEAL_MS: z.coerce.number().int().min(10_000).max(3_600_000).default(300_000),
   /** How often due workflow runs are picked up. */
   WORKFLOW_TICK_MS: z.coerce.number().int().min(50).max(60_000).default(500),
+  /** How often requests to load, reset or remove sample data are picked up. */
+  SAMPLE_DATA_TICK_MS: z.coerce.number().int().min(100).max(60_000).default(1_000),
   RELAY_BATCH: z.coerce.number().int().min(1).max(10_000).default(100),
   /** How often the worker checks whether today's rates are in (it fetches once a day). */
   /** Port for /health/live, /health/ready and /metrics. Unset: no HTTP server. */

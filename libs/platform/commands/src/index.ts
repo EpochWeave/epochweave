@@ -30,6 +30,7 @@ export {
   moduleContents,
   notificationCommands,
   dashboardCommands,
+  sampleDataCommands,
   pinBlock,
   removeBlock,
 } from './application/commands';
@@ -58,6 +59,10 @@ export type {
   NotificationsPort,
   PersonalDashboardsPort,
   ReportDeps,
+  SampleAction,
+  SampleDataPort,
+  SampleDataPreview,
+  SampleDataStatus,
 } from './application/commands';
 export { runReport, previousPeriod, comparisonPeriod, bucketLabel, dec } from './application/report-runner';
 export { importRow, importDate, importNumber } from './application/import-values';

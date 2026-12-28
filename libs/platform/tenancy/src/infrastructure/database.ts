@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { Pool, type PoolClient } from 'pg';
 import { DomainError } from '@ew/shared/utils';
 import { ident, tenantSchema } from '../domain/identifiers';
@@ -21,6 +22,7 @@ const OWNER_IDLE_IN_TRANSACTION_MS = 5 * 60_000;
  *   security applies to it.
  */
 export class TenantDatabase {
+  private readonly current = new AsyncLocalStorage<Joined>();
   /** Typed queries on the owner pool: platform-wide reads and system writes, outside any workspace. */
   readonly ownerDb: Query;
   /** Typed queries on the runtime pool; workspace data goes through `tx` instead. */
@@ -279,10 +281,6 @@ export class TenantDatabase {
     }
   }
 
-  /**
-   * Run `fn` in one transaction as the runtime role with the tenant set, so row-level security
-   * limits every statement to this tenant. Commits when `fn` resolves, rolls back when it throws.
-   */
   /** One transaction as the runtime role inside the workspace (row-level security), with typed queries. */
   tx<T>(tenantId: string, fn: (q: Query, client: PoolClient) => Promise<T>): Promise<T> {
     return this.withTenant(tenantId, (c) => fn(kyselyOn(c), c));
@@ -316,8 +314,43 @@ export class TenantDatabase {
     }
   }
 
+  /**
+   * One transaction for everything `fn` does in the workspace, however many commands it runs
+   * (ADR 0045): each `withTenant` or `tx` for this tenant joins it, and all of it commits or none
+   * does. An error in any part refuses the whole, even when the caller caught it. With
+   * `holdEvents`, writers leave the outbox alone, so nothing that listens to events starts. It
+   * holds its row locks until it ends: only for bounded background work.
+   */
+  joined<T>(tenantId: string, options: { readonly holdEvents: boolean }, fn: (client: PoolClient) => Promise<T>): Promise<T> {
+    return this.withTenant(tenantId, async (client) => {
+      const joined: Joined = { tenantId, client, holdEvents: options.holdEvents, failure: undefined };
+      const out = await this.current.run(joined, () => fn(client));
+      if (joined.failure) throw joined.failure.error;
+      return out;
+    });
+  }
+
+  /** Whether writes in the workspace must not leave events now (see `joined`). */
+  holdsEvents(tenantId: string): boolean {
+    const joined = this.current.getStore();
+    return joined?.tenantId === tenantId && joined.holdEvents;
+  }
+
+  /**
+   * Run `fn` in one transaction as the runtime role with the tenant set, so row-level security
+   * limits every statement to this tenant. Commits when `fn` resolves, rolls back when it throws.
+   */
   async withTenant<T>(tenantId: string, fn: (client: PoolClient) => Promise<T>): Promise<T> {
     tenantSchema(tenantId); // validates the id
+    const joined = this.current.getStore();
+    if (joined?.tenantId === tenantId) {
+      try {
+        return await fn(joined.client);
+      } catch (error) {
+        joined.failure ??= { error };
+        throw error;
+      }
+    }
     const c = await this.app.connect();
     try {
       await c.query('BEGIN');
@@ -332,6 +365,14 @@ export class TenantDatabase {
       c.release();
     }
   }
+}
+
+/** The transaction that the workspace's work joins, for the asynchronous context it was opened in. */
+interface Joined {
+  readonly tenantId: string;
+  readonly client: PoolClient;
+  readonly holdEvents: boolean;
+  failure: { readonly error: unknown } | undefined;
 }
 
 /** Tables in an order where every table comes after the ones it refers to; any cycle keeps its given order at the end. */

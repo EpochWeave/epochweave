@@ -28,17 +28,21 @@ Anything marked _later_ arrives with a Phase 1 package and is not there yet.
       adjust. Use a module from your library when one fits.
 - [ ] Once the workspace holds anything worth keeping, try bigger changes in a sandbox first:
       Settings > Sandboxes > New sandbox, change it, then **Promote**.
-- [ ] Add a few clearly fictional records for the demo (_later_: sample data, WP-46).
+- [ ] Load demo records: Settings > Sample data > **Load sample data**. A module brings its own; for
+      the workspace's own objects, add a sample to its setup ([modules.md](../modules.md)). Loading
+      sends nothing to anyone.
 
 ## Demo
 
 - [ ] Show it on a phone (_later_: phone layouts, WP-50).
+- [ ] Before each showing, put the demo records back: Settings > Sample data > **Reset**.
 - [ ] Note every change the client asks for; make them before handover.
 - [ ] Take the deposit (your own invoice; nothing in EpochWeave takes payments yet).
 
 ## Handover
 
-- [ ] Remove the demo records (_later_: one action, WP-46).
+- [ ] Remove the demo records: Settings > Sample data > **Remove**. Records people entered stay; if one
+      of them uses a demo record, you are asked what to do. The notice on every page goes away.
 - [ ] Invite each person: Settings > Members > **Invite someone**, with the role **Client**. A Client
       uses the system (records, approvals, dashboards) and never sees the Builder, modules,
       connections, AI or workspace settings. Give **Admin** only to someone who should change the

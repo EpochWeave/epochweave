@@ -46,6 +46,7 @@
 | 0042 | [A library of common connectors arrives in the console as drafts](0042-connector-library.md) | Accepted |
 | 0043 | [EpochWeave is the tool Vincent uses to deliver client systems](0043-a-tool-for-delivering-client-systems.md) | Accepted |
 | 0044 | [Production runs on one server with Docker Compose and Caddy](0044-hosting-on-one-server.md) | Accepted |
+| 0045 | [Sample data is a component, loaded in one joined transaction without events](0045-sample-data.md) | Accepted, pending human review |
 
 Statuses: Proposed, Accepted, Superseded by NNNN. "Pending human review" means an agent made the
 decision under the owner's standing "proceed and flag" instruction (2026-12-20); a human confirms it.

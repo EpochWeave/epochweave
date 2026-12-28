@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { createHash } from 'node:crypto';
 import createPlugin, { type CallContext, type Plugin } from '@extism/extism';
 import { DomainError } from '@ew/shared/utils';
@@ -50,6 +51,12 @@ interface Loaded {
   queue: Promise<unknown>;
 }
 
+interface CallState {
+  readonly scope: CallScope;
+  logs: number;
+  readonly inCallerContext: ReturnType<typeof AsyncLocalStorage.snapshot>;
+}
+
 /**
  * Runs extension plugins (Extism) in worker threads: no WASI, no files, no network, memory capped
  * in the module itself, calls stopped at their deadline. Plugins reach the platform only through
@@ -72,7 +79,8 @@ export class PluginHost {
   }
 
   private async invoke(plugin: Plugin, source: PluginSource, fn: string, input: unknown, scope: CallScope): Promise<unknown> {
-    const state = { scope, logs: 0 };
+    // The plugin runs in a worker, so its calls back would lose the transaction the caller is in.
+    const state: CallState = { scope, logs: 0, inCallerContext: AsyncLocalStorage.snapshot() };
     let out;
     try {
       out = await plugin.call(fn, JSON.stringify(input ?? null), state);
@@ -132,7 +140,7 @@ export class PluginHost {
     if (problems.length > 0) throw new DomainError('EXTENSION_FAILED', `The plugin cannot run here: it ${problems.join('; it ')}`);
     const wasm = capMemory(raw, maxPages);
     const host = this.host;
-    const scopeOf = (cx: CallContext): { scope: CallScope; logs: number } => cx.hostContext<{ scope: CallScope; logs: number }>();
+    const scopeOf = (cx: CallContext): CallState => cx.hostContext<CallState>();
     const reply = async (
       cx: CallContext,
       off: bigint,
@@ -141,7 +149,8 @@ export class PluginHost {
       let body: string;
       try {
         const request = JSON.parse(cx.read(off)?.text() ?? 'null') as Record<string, unknown>;
-        body = JSON.stringify({ ok: (await f(scopeOf(cx).scope, request ?? {})) ?? null });
+        const { scope, inCallerContext } = scopeOf(cx);
+        body = JSON.stringify({ ok: (await inCallerContext(() => f(scope, request ?? {}))) ?? null });
       } catch (e) {
         body = JSON.stringify({ error: e instanceof Error ? e.message : String(e) });
       }

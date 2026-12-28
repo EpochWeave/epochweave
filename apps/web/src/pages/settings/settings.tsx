@@ -1,6 +1,7 @@
 import { OptionSelect, cn } from '@ew/ui/components';
 import {
   Archive,
+  ClipboardList,
   ArrowLeftRight,
   Blocks,
   Bot,
@@ -28,6 +29,7 @@ import { BrandingSettings, GeneralSettings, RegionalSettings } from './general';
 import { ModuleDetail, Modules, useListing } from './modules';
 import { Agents, Members } from './people';
 import { Roles } from './roles';
+import { SampleDataSettings } from './sample-data';
 import { Sandboxes } from './sandboxes';
 import { StartSettings } from './start';
 import { SupportAccess } from './support-access';
@@ -68,6 +70,7 @@ export function Settings(): ReactElement {
               { key: 'branding', label: 'Branding', icon: Palette, page: <BrandingSettings /> },
               { key: 'start', label: 'Start page', icon: House, page: <StartSettings /> },
               { key: 'modules', label: 'Modules', icon: Blocks, page: <Modules /> },
+              { key: 'sample-data', label: 'Sample data', icon: ClipboardList, page: <SampleDataSettings /> },
             ]
           : []),
         ...(sandboxes ? [{ key: 'sandboxes', label: 'Sandboxes', icon: FlaskConical, page: <Sandboxes /> }] : []),

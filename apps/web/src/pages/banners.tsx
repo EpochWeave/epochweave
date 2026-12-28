@@ -1,10 +1,12 @@
 import { Button, formatDate } from '@ew/ui/components';
-import { useQuery } from '@tanstack/react-query';
-import { Info, Megaphone, TriangleAlert, X } from 'lucide-react';
-import { useState, type ReactElement } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { FlaskConical, Info, Megaphone, TriangleAlert, X } from 'lucide-react';
+import { useEffect, useRef, useState, type ReactElement } from 'react';
 import { Link } from 'react-router';
 import { useSession } from '../app/session';
 import { useRead, useWorkspace } from '../app/workspace';
+import type { SampleStatus } from '../domain/sample-data';
+import { changesSetup } from '../domain/setup';
 
 const DISMISSED = 'ew.dismissed-announcements';
 
@@ -85,6 +87,39 @@ export function ClosingBanner(): ReactElement | null {
       <Link className="font-medium text-ink underline" to={`/w/${id}/settings/data`}>
         Keep it or export the data
       </Link>
+    </div>
+  );
+}
+
+/**
+ * While the workspace holds sample data, every page says so (ADR 0045). It also watches a request
+ * to load, reset or remove it, and refreshes the screens when that is done.
+ */
+export function SampleDataBanner(): ReactElement | null {
+  const { id, can } = useWorkspace();
+  const queryClient = useQueryClient();
+  const { data } = useRead<SampleStatus>('sampleData.status', {}, { every: (d) => (d?.running ? 1_000 : false) });
+  const running = data?.running ?? null;
+  const before = useRef(running);
+  useEffect(() => {
+    if (before.current !== null && running === null) void queryClient.invalidateQueries({ queryKey: [id] });
+    before.current = running;
+  }, [running, queryClient, id]);
+  if (!data || (data.loaded.length === 0 && running === null)) return null;
+  return (
+    <div
+      role="note"
+      className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-attention/30 bg-attention-soft px-5 py-2 text-[13px] text-ink"
+    >
+      <FlaskConical aria-hidden className="size-4 shrink-0 text-attention" />
+      <span className="flex-1">
+        {running !== null ? 'Sample data is being changed.' : 'This workspace holds sample data: made-up records for a demo.'}
+      </span>
+      {changesSetup(can) ? (
+        <Link className="font-medium text-ink underline" to={`/w/${id}/settings/sample-data`}>
+          Sample data
+        </Link>
+      ) : null}
     </div>
   );
 }

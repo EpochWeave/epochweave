@@ -9,6 +9,8 @@ export interface ActualTable {
   readonly table: string;
   readonly columns: readonly ActualColumn[];
   readonly uniqueColumns: readonly string[];
+  /** Relation columns that already have their index. */
+  readonly indexedColumns: readonly string[];
 }
 
 export interface DdlStep {
@@ -114,6 +116,13 @@ export function planDdl(schema: string, desired: readonly TableSpec[], actual: r
         steps.push({
           sql: `ALTER TABLE ${T} ADD CONSTRAINT ${q(`fk_${t.table}_${c.column}`.slice(0, 63))} FOREIGN KEY (${q(c.column)}) REFERENCES ${s}.${q(c.references)} (id)`,
           description: `link ${t.object}.${c.field} to its target`,
+          destructive: false,
+        });
+      }
+      if (c.references !== undefined && !(existing?.indexedColumns.includes(c.column) ?? false)) {
+        steps.push({
+          sql: `CREATE INDEX ON ${T} (${q(c.column)}) WHERE ${q(c.column)} IS NOT NULL`,
+          description: `index ${t.object}.${c.field}`,
           destructive: false,
         });
       }

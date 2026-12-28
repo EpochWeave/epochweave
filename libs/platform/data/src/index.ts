@@ -13,6 +13,8 @@ export type { ObjectModel } from './domain/object-model';
 export { readCatalog, syncSchema } from './infrastructure/schema-sync';
 export { metadataStorage } from './infrastructure/storage-sync';
 export { RecordRepository } from './infrastructure/record-repository';
+export { SampleRecords } from './infrastructure/sample-records';
+export type { NamedRecord, SamplePlan, UsedSample } from './infrastructure/sample-records';
 export { ExchangeRates, FrankfurterProvider, refreshRates } from './infrastructure/exchange-rates';
 export type { RateRow, RateProvider } from './infrastructure/exchange-rates';
 export type {

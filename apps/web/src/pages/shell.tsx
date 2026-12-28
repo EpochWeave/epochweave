@@ -28,7 +28,7 @@ import { initials } from '../domain/layout';
 import { navigationElements } from '../domain/navigation';
 import { Mark } from '../app/mark';
 import { NavEditor, NavList, RailEntries, useNavEntries } from './nav';
-import { AnnouncementBanners, ClosingBanner } from './banners';
+import { AnnouncementBanners, ClosingBanner, SampleDataBanner } from './banners';
 import { changesSetup, seesSettings } from '../domain/setup';
 import { AssistantPanel } from './assistant/panel';
 import { NotificationBell } from './notifications';
@@ -442,6 +442,7 @@ function FrameInside(): ReactElement {
             <AnnouncementBanners />
             <ClosingBanner />
             <SandboxBanner />
+            <SampleDataBanner />
             <StartSetupCard />
             <Outlet />
           </main>

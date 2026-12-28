@@ -6,6 +6,14 @@ import type { MetadataStore, MetadataVersion, WorkspaceMetadata } from '../appli
 export class PgMetadataStore implements MetadataStore {
   constructor(private readonly db: TenantDatabase) {}
 
+  /** The current version alone, to see whether a cached copy still holds (0: nothing set up yet). */
+  async version(tenantId: string): Promise<number> {
+    const r = await this.db.tx(tenantId, (q) =>
+      q.selectFrom('ew.workspace_metadata').select('version').where('tenant_id', '=', tenantId).executeTakeFirst(),
+    );
+    return r?.version ?? 0;
+  }
+
   async load(tenantId: string): Promise<WorkspaceMetadata> {
     const r = await this.db.tx(tenantId, (q) =>
       q

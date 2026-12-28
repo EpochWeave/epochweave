@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { createHash } from 'node:crypto';
 import { afterAll, describe, expect, it } from 'vitest';
 import { capMemory, inspectWasm, PluginHost, pluginProblems, type CallScope, type HostServices, type PluginSource } from '../../src';
@@ -61,6 +62,14 @@ async function code(p: Promise<unknown>): Promise<string> {
 describe('plugin host', () => {
   it('passes JSON in and out', async () => {
     expect(await host.call(source('A'), 'echo', { hello: 'world' }, scope('A'))).toEqual({ hello: 'world' });
+  });
+
+  it('host functions run in the context of the call, such as the transaction it is part of', async () => {
+    const context = new AsyncLocalStorage<string>();
+    const aware = new PluginHost({ ...services, readRecords: () => Promise.resolve(context.getStore() ?? 'none') });
+    const read = (name: string) => context.run(name, () => aware.call(source('A'), 'records', { object: 't.allowed' }, scope('A')));
+    expect(await Promise.all([read('first'), read('second')])).toEqual([{ ok: 'first' }, { ok: 'second' }]);
+    await aware.close();
   });
 
   it('host functions act in the scope of each call and refuse undeclared reads', async () => {

@@ -9,5 +9,5 @@ export { Money, sumMoney, currencyExponent, currencyCodes, isCurrencyCode, multi
 export { uuidv7, isUuid, randomToken, sha256 } from './domain/ids';
 export { stableStringify, deepEqual, cloneJson, isRecord, snakeCase, humanize, pascalCase } from './domain/json';
 export type { Json } from './domain/json';
-export { systemClock, FixedClock, formatInZone, isoDateInZone } from './domain/clock';
+export { systemClock, FixedClock, addDays, formatInZone, instantInZone, isoDateInZone } from './domain/clock';
 export type { Clock } from './domain/clock';

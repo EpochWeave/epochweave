@@ -13,9 +13,12 @@ export async function readCatalog(c: PoolClient, schema: string): Promise<Actual
     "SELECT tablename, indexname FROM pg_indexes WHERE schemaname = $1 AND indexname LIKE 'uq\\_%'",
     [schema],
   );
-  const tables = new Map<string, ActualTable & { columns: { column: string; sqlType: string }[]; uniqueColumns: string[] }>();
+  const tables = new Map<
+    string,
+    ActualTable & { columns: { column: string; sqlType: string }[]; uniqueColumns: string[]; indexedColumns: string[] }
+  >();
   for (const r of cols.rows) {
-    const t = tables.get(r.table_name) ?? { table: r.table_name, columns: [], uniqueColumns: [] };
+    const t = tables.get(r.table_name) ?? { table: r.table_name, columns: [], uniqueColumns: [], indexedColumns: [] };
     const sqlType =
       r.data_type === 'ARRAY'
         ? `${r.udt_name.replace(/^_/, '')}[]`
@@ -29,6 +32,16 @@ export async function readCatalog(c: PoolClient, schema: string): Promise<Actual
     const t = tables.get(u.tablename);
     if (t) t.uniqueColumns.push(u.indexname.slice(`uq_${u.tablename}_`.length));
   }
+  const indexed = await c.query<{ table_name: string; column_name: string }>(
+    `SELECT t.relname AS table_name, a.attname AS column_name
+       FROM pg_index i
+       JOIN pg_class t ON t.oid = i.indrelid
+       JOIN pg_namespace n ON n.oid = t.relnamespace
+       JOIN pg_attribute a ON a.attrelid = t.oid AND a.attnum = i.indkey[0]
+      WHERE n.nspname = $1 AND i.indnatts = 1 AND NOT i.indisunique`,
+    [schema],
+  );
+  for (const r of indexed.rows) tables.get(r.table_name)?.indexedColumns.push(r.column_name);
   return [...tables.values()];
 }
 

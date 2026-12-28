@@ -35,6 +35,21 @@ describe('storage from metadata', () => {
     expect(plan.steps.every((s) => !s.destructive)).toBe(true);
   });
 
+  it('gives a relation an index once, so linked records are found without reading the whole table', () => {
+    const line: ObjectProps = { key: 'shop.line', labelSingular: 'Line', labelPlural: 'Lines' };
+    const link: FieldProps = { object: 'shop.line', key: 'order', type: 'relation', label: 'Order', target: 'shop.order' };
+    const desired = desiredTables([line], [link]);
+    const fresh = planDdl('t_x', desired, []).steps.map((s) => s.description);
+    expect(fresh).toContain('index shop.line.order');
+    const columns = [
+      { column: 'id', sqlType: 'uuid' },
+      { column: 'order', sqlType: 'uuid' },
+    ];
+    const older = { table: 'shop__line', columns, uniqueColumns: [], indexedColumns: [] };
+    expect(planDdl('t_x', desired, [older]).steps.map((s) => s.description)).toEqual(['index shop.line.order']);
+    expect(planDdl('t_x', desired, [{ ...older, indexedColumns: ['order'] }]).steps).toEqual([]);
+  });
+
   it('marks drops destructive and blocks type changes', () => {
     const actual = [
       {
@@ -45,6 +60,7 @@ describe('storage from metadata', () => {
           { column: 'old', sqlType: 'text' },
         ],
         uniqueColumns: [],
+        indexedColumns: [],
       },
     ];
     const plan = planDdl('t_x', desiredTables([order], fields.slice(0, 1)), actual);
@@ -61,9 +77,9 @@ describe('storage from metadata', () => {
       't_x',
       [],
       [
-        { table: 'shop__order', columns: cols, uniqueColumns: [] },
-        { table: 'shop__order__arch1', columns: cols, uniqueColumns: [] },
-        { table: 'custom__note', columns: cols, uniqueColumns: [] },
+        { table: 'shop__order', columns: cols, uniqueColumns: [], indexedColumns: [] },
+        { table: 'shop__order__arch1', columns: cols, uniqueColumns: [], indexedColumns: [] },
+        { table: 'custom__note', columns: cols, uniqueColumns: [], indexedColumns: [] },
       ],
     );
     expect(gone.steps.map((x) => [x.sql, x.destructive])).toEqual([
@@ -71,8 +87,8 @@ describe('storage from metadata', () => {
       ['DROP TABLE "t_x"."custom__note"', true],
     ]);
     const back = planDdl('t_x', desiredTables([order], fields), [
-      { table: 'shop__order__arch1', columns: cols, uniqueColumns: [] },
-      { table: 'shop__order__arch2', columns: cols, uniqueColumns: ['customer_name'] },
+      { table: 'shop__order__arch1', columns: cols, uniqueColumns: [], indexedColumns: [] },
+      { table: 'shop__order__arch2', columns: cols, uniqueColumns: ['customer_name'], indexedColumns: [] },
     ]);
     expect(back.steps.map((x) => x.description)).toEqual(['restore archived shop.order', 'add shop.order.total', 'add shop.order.total']);
     expect(back.steps[0]?.sql).toBe('ALTER TABLE "t_x"."shop__order__arch2" RENAME TO "shop__order"');
