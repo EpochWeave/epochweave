@@ -8,10 +8,10 @@ targets are in [launch-criteria.md](launch-criteria.md).
 
 - [x] Production images for the API, worker, console API, web app and console
       (`infra/production/Dockerfile`), started together by `infra/production/compose.yml`.
-- [ ] The images built and the whole stack started and used in CI (`infra/production/smoke.sh`, run
+- [x] The images built and the whole stack started and used in CI (`infra/production/smoke.sh`, run
       by `.github/workflows/images.yml`): HTTPS, headers, health, sign-up, joining by invitation,
-      the console owner, and a backup restored into a fresh database. The same checks pass against
-      the production bundles without containers; tick this when the workflow is green.
+      the console owner, every event published, and a backup restored into a fresh database. First
+      green on 2026-12-28 ([run](https://github.com/EpochWeave/epochweave/actions/runs/52334783619)).
 - [x] HTTPS for both names, with certificates got and renewed by Caddy; security headers (HSTS,
       content security policy, no framing, no sniffing). The content security policy was checked
       against the built web app: no page was blocked.

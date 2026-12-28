@@ -20,6 +20,8 @@ raised no error. Development and tests use a superuser, which hid it.
   an event reaching a workflow, a file, a recalculation and a schedule. With `BYPASSRLS` taken away all five fail.
 - All database tests were also run once with such a login in place of the superuser. Nothing in the product
   needed a superuser.
+- **WP-45 is done:** on pull request #39 `ci` and `images` are green, and the backup and restore steps ran in containers
+  for the first time ([run](https://github.com/EpochWeave/epochweave/actions/runs/52334783619)).
 - **Found, not fixed:** a workflow with a condition on its trigger never starts for an object that has a file or photo
   field. The formula engine refuses the record: `record: unknown field "photos"`.
 
