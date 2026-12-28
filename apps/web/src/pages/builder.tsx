@@ -18,6 +18,7 @@ import { FIELD_TYPES, type FieldType } from '@ew/shared/contracts';
 import { useState, type ReactElement } from 'react';
 import { NavLink, useNavigate, useParams } from 'react-router';
 import { useApply } from '../app/apply';
+import { Documents } from './builder/documents';
 import { WorkflowList } from './workflows/list';
 import { ErrorNote, PageHeader, Section } from '../app/ui';
 import { useRead, useWorkspace, useWrite } from '../app/workspace';
@@ -397,6 +398,7 @@ function ObjectBuilder({ objectKey }: { objectKey: string }): ReactElement {
             ]}
           />
         </Section>
+        <Documents object={objectKey} />
       </div>
       {editing !== undefined ? (
         <FieldEditor

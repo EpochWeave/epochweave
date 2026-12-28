@@ -89,8 +89,18 @@ export interface WorkflowEngineDeps {
   readonly email?: (
     tenantId: string,
     connection: string,
-    msg: { to: string[]; cc?: string[]; subject: string; text: string; html?: string; messageId?: string },
+    msg: {
+      to: string[];
+      cc?: string[];
+      subject: string;
+      text: string;
+      html?: string;
+      messageId?: string;
+      attachments?: { name: string; bytes: Uint8Array }[];
+    },
   ) => Promise<{ messageId: string }>;
+  /** Makes a document of a record with the actor's rights (ADR 0047). Without it documents cannot be attached. */
+  readonly document?: (tenantId: string, actor: Actor, document: string, recordId: string) => Promise<{ name: string; bytes: Uint8Array }>;
 }
 
 export type RunStatus = 'running' | 'waiting' | 'completed' | 'failed' | 'cancelled';
@@ -194,6 +204,12 @@ interface JournalEntry {
   status: 'started' | 'waiting' | 'done' | 'failed';
   output: unknown;
   wake_at: Date | null;
+}
+
+/** A document to attach: which layout, and of which record. */
+interface EmailAttachment {
+  readonly document: string;
+  readonly record: WorkflowValue;
 }
 
 interface TaskRow {
@@ -1480,8 +1496,14 @@ class Execution {
           text: await textOf(st['text']),
           ...(st['html'] !== undefined ? { html: await textOf(st['html']) } : {}),
         };
-        this.given(path, { connection: st['connection'], ...message });
-        const sent = await email(this.run.tenant_id, st['connection'] as string, { ...message, messageId: stableUuid(this.run.id, path) });
+        const attachments = await this.documents(st['attachments'] as EmailAttachment[] | undefined, scope, path);
+        const names = attachments.map((a) => a.name);
+        this.given(path, { connection: st['connection'], ...message, ...(names.length > 0 ? { attachments: names } : {}) });
+        const sent = await email(this.run.tenant_id, st['connection'] as string, {
+          ...message,
+          messageId: stableUuid(this.run.id, path),
+          ...(attachments.length > 0 ? { attachments } : {}),
+        });
         const out = { messageId: sent.messageId };
         await this.done(path, out);
         return scope.with(step.id, this.outputType(st), out);
@@ -1522,6 +1544,19 @@ class Execution {
       default:
         throw new DomainError('VALIDATION_FAILED', `"${step.type}" steps are not available yet`);
     }
+  }
+
+  /** The documents an email carries, made now. One that cannot be made stops the email. */
+  private async documents(wanted: EmailAttachment[] | undefined, scope: Scope, path: string): Promise<{ name: string; bytes: Uint8Array }[]> {
+    const out: { name: string; bytes: Uint8Array }[] = [];
+    for (const a of wanted ?? []) {
+      const make = this.w.internals.document;
+      if (!make) throw new DomainError('NOT_CONFIGURED', 'Documents are not set up on this server');
+      const record = await this.resolve(a.record, scope);
+      if (typeof record !== 'string') throw new DomainError('VALIDATION_FAILED', `${path}: choose the record to make a document of`);
+      out.push(await make(this.run.tenant_id, this.ctx().actor, a.document, record));
+    }
+    return out;
   }
 
   private outputType(st: WorkflowStep & Record<string, unknown>): EngineType | undefined {

@@ -255,6 +255,11 @@ export function workflowIssues(
           break;
         case 'sendEmail':
           for (const k of ['to', 'cc', 'subject', 'text', 'html'] as const) values(st[k] as WorkflowValue | undefined, local, `${at}.${k}`);
+          for (const [i, a] of ((st['attachments'] as { document: string; record: WorkflowValue }[] | undefined) ?? []).entries()) {
+            if (components.get(a.document)?.type !== 'document')
+              err(`${at} attaches "${a.document}", which does not exist`, s.id, 'BROKEN_REFERENCE');
+            values(a.record, local, `${at}.attachments.${String(i)}.record`);
+          }
           local[s.id] = { record: { messageId: 'text' } };
           break;
         case 'code':

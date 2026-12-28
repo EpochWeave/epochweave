@@ -8,3 +8,4 @@ export { S3Store } from './infrastructure/s3-store';
 export type { S3Settings } from './infrastructure/s3-store';
 export type { ObjectStore } from './application/object-store';
 export { DEFAULT_MAX_FILES, MAX_FILE_BYTES } from './domain/limits';
+export { cleanName } from './domain/content';

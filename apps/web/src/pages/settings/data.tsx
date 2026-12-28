@@ -2,6 +2,7 @@ import { Button, FormField, Input, SimpleDialog, formatDate, formatDateTime, use
 import { useQuery } from '@tanstack/react-query';
 import { useState, type ReactElement } from 'react';
 import { ErrorNote, Loading } from '../../app/ui';
+import { saveFile } from '../../app/save-file';
 import { useSession } from '../../app/session';
 import { useRead, useWorkspace, useWrite } from '../../app/workspace';
 import { SettingRow, SettingsGroup, SettingsPage } from './rows';
@@ -31,11 +32,10 @@ export function DataSettings(): ReactElement {
     setExportError(undefined);
     try {
       const blob = await api.exportWorkspace(id, what);
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(blob);
-      a.download = `${settings.name.replace(/[^\p{L}\p{N} _.-]/gu, '').trim() || 'workspace'} ${what === 'files' ? 'files' : 'export'} ${new Date().toISOString().slice(0, 10)}.${what === 'files' ? 'zip' : 'json'}`;
-      a.click();
-      URL.revokeObjectURL(a.href);
+      saveFile(
+        blob,
+        `${settings.name.replace(/[^\p{L}\p{N} _.-]/gu, '').trim() || 'workspace'} ${what === 'files' ? 'files' : 'export'} ${new Date().toISOString().slice(0, 10)}.${what === 'files' ? 'zip' : 'json'}`,
+      );
       toast({ message: 'Export downloaded', tone: 'settled' });
     } catch (e) {
       setExportError(e);

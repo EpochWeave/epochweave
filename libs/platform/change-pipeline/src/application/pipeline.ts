@@ -10,6 +10,7 @@ import {
 import { conflictKey, mergeUpgrade, resolveLayers, type ResolvedComponent } from '@ew/platform/layering';
 import { EngineError, type Engine, type ModelDefinition, type ModelElement } from '@ew/kernel';
 import { DomainError, stableStringify, type Clock } from '@ew/shared/utils';
+import { documentIssues } from '../domain/document-checks';
 import { sampleIssues } from '../domain/sample-checks';
 import { workflowIssues } from './workflow-checks';
 import { reportFormulaIssues } from './report-checks';
@@ -372,6 +373,7 @@ export class ChangePipeline {
       ...flowIssues(candidate.components),
       ...recordModelIssues(candidate.components),
       ...sampleIssues(candidate.components),
+      ...documentIssues(candidate.components),
     ];
     const models: ModelCheck[] = [];
     const changed = new Set([...changedIds, ...diff.map((d) => d.componentId)]);

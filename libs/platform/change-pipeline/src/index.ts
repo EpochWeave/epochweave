@@ -10,5 +10,6 @@ export type { ChangeReport, ComponentChange, ComponentChangeKind, Issue, IssueCo
 export { upsertEntry, removeEntry } from './domain/tenant-layer';
 export { MemoryMetadataStore } from './infrastructure/memory-store';
 export { PgMetadataStore } from './infrastructure/pg-store';
+export { documentSetup } from './domain/document-checks';
 export { promotionPlan } from './domain/promotion';
 export type { MetadataSide } from './domain/promotion';

@@ -50,6 +50,8 @@ export interface EmailMessage {
   readonly html?: string;
   /** Stable id so a resent message can be recognised as the same one. */
   readonly messageId?: string;
+  /** PDFs to send with it. */
+  readonly attachments?: readonly { readonly name: string; readonly bytes: Uint8Array }[];
 }
 
 const MAX_RESPONSE = 1_000_000;
@@ -355,6 +357,11 @@ export class Connections {
         subject: msg.subject.slice(0, 500),
         text: msg.text,
         ...(msg.html !== undefined ? { html: msg.html } : {}),
+        attachments: (msg.attachments ?? []).map((a) => ({
+          filename: a.name,
+          content: Buffer.from(a.bytes),
+          contentType: 'application/pdf',
+        })),
         ...(msg.messageId !== undefined ? { messageId: `<${msg.messageId}@epochweave>` } : {}),
       })) as { messageId: string; accepted: (string | { address: string })[] };
       return { messageId: info.messageId, accepted: info.accepted.map((a) => (typeof a === 'string' ? a : a.address)) };

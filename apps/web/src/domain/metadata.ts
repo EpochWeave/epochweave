@@ -1,5 +1,7 @@
 import type {
+  DocumentProps,
   FieldProps,
+  ComponentType,
   FlowProps,
   LayerEntry,
   LayoutProps,
@@ -17,7 +19,7 @@ import type {
 /** A component after layering, as metadata.resolved returns it. */
 export interface Component<P = Record<string, unknown>> {
   readonly id: string;
-  readonly type: 'object' | 'field' | 'view' | 'model' | 'flow' | 'workflow' | 'layout' | 'navigation' | 'screen' | 'report' | 'sample';
+  readonly type: Exclude<ComponentType, 'settings'>;
   readonly props: P;
   readonly ownership: Readonly<Record<string, Ownership>>;
   /** "platform", "module:<key>" or "tenant". */
@@ -38,6 +40,7 @@ export type ObjectInfo = Component<ObjectProps>;
 export type FieldInfo = Component<FieldProps>;
 export type ViewInfo = Component<ViewProps>;
 export type FlowInfo = Component<FlowProps>;
+export type DocumentInfo = Component<DocumentProps>;
 export type WorkflowInfo = Component<WorkflowProps>;
 export type LayoutInfo = Component<LayoutProps>;
 export type ScreenInfo = Component<ScreenProps>;
@@ -201,6 +204,13 @@ export class WorkspaceMeta {
   /** Every workflow, by name. */
   workflows(): WorkflowInfo[] {
     return this.ofType<WorkflowProps>('workflow').sort((a, b) => a.props.name.localeCompare(b.props.name));
+  }
+
+  /** The documents records of an object can be made into. */
+  documents(objectKey?: string): DocumentInfo[] {
+    return this.ofType<DocumentProps>('document')
+      .filter((d) => objectKey === undefined || d.props.object === objectKey)
+      .sort((a, b) => a.props.name.localeCompare(b.props.name));
   }
 
   /** Events of installed modules that workflows can start from. */

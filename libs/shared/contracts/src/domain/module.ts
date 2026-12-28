@@ -123,7 +123,17 @@ export function eventEngineType(payload: Readonly<Record<string, EventFieldType>
 }
 
 /** Where a module sits in the catalog (Settings > Modules); a module names one or two. */
-export const MODULE_CATEGORIES = ['finance', 'sales', 'operations', 'people', 'property', 'industry', 'reporting', 'integrations', 'tools'] as const;
+export const MODULE_CATEGORIES = [
+  'finance',
+  'sales',
+  'operations',
+  'people',
+  'property',
+  'industry',
+  'reporting',
+  'integrations',
+  'tools',
+] as const;
 export type ModuleCategory = (typeof MODULE_CATEGORIES)[number];
 
 export const moduleManifestSchema = z.object({

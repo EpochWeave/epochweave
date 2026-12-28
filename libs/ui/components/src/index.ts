@@ -8,7 +8,7 @@
  */
 export { cn } from 'cn';
 export { formatNumber, formatMoney, formatDate, formatDateTime, formatTime, setDisplayFormats, displayFormats } from './domain/format';
-export type { DisplayFormats } from './domain/format';
+export type { DisplayFormats } from '@ew/shared/contracts';
 
 // shadcn/ui
 export * from './shadcn/alert-dialog';

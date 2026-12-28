@@ -1,3 +1,4 @@
+import { saveFile } from '../app/save-file';
 import { csvCell, csvLine } from '@ew/shared/contracts';
 import { KIND_LABEL, blockMeasures, type DatasetResult, type Measure, type ReportResult } from './result';
 import { workbook, type XlsxCell, type XlsxSheet } from './xlsx';
@@ -65,14 +66,6 @@ export function blockTable(result: ReportResult, blockId: string): XlsxSheet | u
 const describe = (p: { from?: string; to: string }): string => (p.from !== undefined ? `${p.from} to ${p.to}` : `as of ${p.to}`);
 const fileName = (r: ReportResult, ext: string): string => `${r.name} ${describe(r.current)}.${ext}`.replace(/[^\p{L}\p{N} ._-]/gu, '');
 
-function save(blob: Blob, name: string): void {
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob);
-  a.download = name;
-  a.click();
-  URL.revokeObjectURL(a.href);
-}
-
 /** The whole report as an Excel workbook: a sheet per block, numbers as numbers. */
 export function downloadWorkbook(r: ReportResult): void {
   const sheets = r.blocks.map((b) => blockTable(r, b.id)).filter((s): s is XlsxSheet => s !== undefined);
@@ -80,7 +73,7 @@ export function downloadWorkbook(r: ReportResult): void {
     name: 'About',
     rows: [['Report', r.name], ['Period', describe(r.current)], ...(r.previous ? [['Compared with', describe(r.previous)]] : [])],
   };
-  save(
+  saveFile(
     new Blob([workbook([...sheets, about]) as BlobPart], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }),
     fileName(r, 'xlsx'),
   );
@@ -96,5 +89,5 @@ export function downloadCsv(r: ReportResult): void {
       [csvCell(t.name), ...t.rows.map((row) => csvLine(row.map((c) => (c !== null && typeof c === 'object' ? c.value : c))))].join('\n'),
     );
   }
-  save(new Blob([parts.join('\n\n')], { type: 'text/csv' }), fileName(r, 'csv'));
+  saveFile(new Blob([parts.join('\n\n')], { type: 'text/csv' }), fileName(r, 'csv'));
 }

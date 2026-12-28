@@ -153,6 +153,12 @@
       "@ew/platform/staff": [
         "./libs/platform/staff/src/index.ts"
       ],
+      "@ew/platform/documents": [
+        "./libs/platform/documents/src/index.ts"
+      ],
+      "@ew/platform/documents/testing": [
+        "./libs/platform/documents/src/testing.ts"
+      ],
       "@ew/platform/files": [
         "./libs/platform/files/src/index.ts"
       ]

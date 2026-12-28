@@ -737,6 +737,11 @@ export const workflowStepSchema: z.ZodType<WorkflowStep> = z.lazy(() =>
         subject: workflowValueSchema,
         text: workflowValueSchema,
         html: workflowValueSchema.optional(),
+        /** Documents (ADR 0047) made when the email is sent: which one, and of which record (its id). */
+        attachments: z
+          .array(z.object({ document: z.string().regex(/^document:[a-zA-Z0-9._-]{3,160}$/), record: workflowValueSchema }).strict())
+          .max(5)
+          .optional(),
       })
       .strict(),
     z
@@ -1213,6 +1218,59 @@ export function sampleSteps(elements: readonly SampleElement[]): SampleElement[]
     .map((x) => x.e);
 }
 
+const printedFieldSchema = z.object({ field: identSchema, label: z.string().min(1).max(60).optional() }).strict();
+/** A field, or one of a linked record: "due", "customer.phone", "booking.customer.phone". */
+const linkedFieldSchema = z
+  .string()
+  .regex(/^[a-z][a-zA-Z0-9]{0,39}(\.[a-z][a-zA-Z0-9]{0,39}){0,2}$/, 'a field, or a field of a linked record');
+
+/** One printed document of an object, such as a quote (ADR 0047). It says what is printed, not where. */
+export const documentPropsSchema = z
+  .object({
+    /** Its name in menus and in the file's name. */
+    name: z.string().trim().min(1).max(60),
+    object: objectKeySchema,
+    /** Printed at the top instead of the name. */
+    heading: z.string().trim().min(1).max(60).optional(),
+    /** Stages of the record it is offered in; every stage unless set. */
+    stages: z.array(identSchema).min(1).max(20).optional(),
+    /** Who it is for: a linked record, by its name, and these fields of it. */
+    party: z
+      .object({ field: linkedFieldSchema, label: z.string().min(1).max(60).optional(), fields: z.array(identSchema).max(6).optional() })
+      .strict()
+      .optional(),
+    fields: z
+      .array(printedFieldSchema.extend({ field: linkedFieldSchema }))
+      .max(20)
+      .optional(),
+    /** The records that are part of this one, as a table in the order they were entered. */
+    lines: z
+      .object({ object: objectKeySchema, via: identSchema, columns: z.array(printedFieldSchema).min(1).max(8) })
+      .strict()
+      .optional(),
+    /** Amounts of the record itself; the last one stands out. */
+    totals: z.array(printedFieldSchema).max(10).optional(),
+    /** Fixed text, or a text field of the record. */
+    notes: z
+      .array(
+        z
+          .object({
+            label: z.string().min(1).max(60).optional(),
+            text: z.string().trim().min(1).max(2000).optional(),
+            field: identSchema.optional(),
+          })
+          .strict()
+          .refine((n) => (n.text === undefined) !== (n.field === undefined), 'a note has either text or a field'),
+      )
+      .max(5)
+      .optional(),
+    /** Lines to sign on, such as "Received by". */
+    signatures: z.array(z.string().trim().min(1).max(60)).max(3).optional(),
+    footer: z.string().trim().min(1).max(300).optional(),
+  })
+  .strict();
+export type DocumentProps = z.infer<typeof documentPropsSchema>;
+
 export const COMPONENT_TYPES = [
   'object',
   'field',
@@ -1226,6 +1284,7 @@ export const COMPONENT_TYPES = [
   'report',
   'settings',
   'sample',
+  'document',
 ] as const;
 export const componentTypeSchema = z.enum(COMPONENT_TYPES);
 export type ComponentType = z.infer<typeof componentTypeSchema>;
@@ -1243,6 +1302,7 @@ export const PROPS_SCHEMA_BY_TYPE = {
   report: reportPropsSchema,
   settings: settingsPropsSchema,
   sample: samplePropsSchema,
+  document: documentPropsSchema,
 } as const;
 
 export interface PropsByType {
@@ -1258,12 +1318,13 @@ export interface PropsByType {
   report: ReportProps;
   settings: SettingsProps;
   sample: SampleProps;
+  document: DocumentProps;
 }
 
 /** Component id conventions: "object:ledger.journalEntry", "field:ledger.journalEntry.memo", "view:...". */
 export const componentIdSchema = z
   .string()
-  .regex(/^(object|field|view|model|flow|workflow|layout|navigation|screen|report|settings|sample):[a-zA-Z0-9._-]{3,160}$/);
+  .regex(/^(object|field|view|model|flow|workflow|layout|navigation|screen|report|settings|sample|document):[a-zA-Z0-9._-]{3,160}$/);
 
 /** A full definition, contributed by the layer that introduces the component. */
 export const componentDefinitionSchema = z.object({

@@ -258,6 +258,28 @@ export default defineModule({
     ...lineFields('quoteLine', 'quote', 'Quote'),
     lineAmount('quoteLine'),
     documentTotal('quote', 'quoteLine'),
+    define(`document:${NS}.quote`, 'document', {
+      name: 'Quote',
+      object: `${NS}.quote`,
+      party: { field: 'customer', label: 'For', fields: ['phone', 'email'] },
+      fields: [{ field: 'issued', label: 'Date' }, { field: 'validUntil' }],
+      lines: {
+        object: `${NS}.quoteLine`,
+        via: 'quote',
+        columns: [{ field: 'description', label: 'Item' }, { field: 'qty' }, { field: 'price' }, { field: 'amount' }],
+      },
+      totals: [{ field: 'total' }],
+      notes: [{ label: 'Terms', text: 'Half when you accept, the rest on delivery.' }],
+      signatures: ['Accepted by'],
+    }),
+    define(`document:${NS}.receipt`, 'document', {
+      name: 'Receipt',
+      object: `${NS}.invoice`,
+      stages: ['paid'],
+      party: { field: 'customer', label: 'Received from' },
+      fields: [{ field: 'issued', label: 'Invoice date' }],
+      totals: [{ field: 'total', label: 'Paid' }],
+    }),
     define(`layout:${NS}.document`, 'layout', {
       name: 'Document',
       template: 'document',
