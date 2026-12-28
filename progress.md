@@ -4,7 +4,23 @@ Last updated: 2026-12-28. Everything up to pull request #40 is on `main`.
 Status of every package, with notes: [work-packages.json](work-packages.json).
 Older session notes, with what each asked approval for: [docs/progress](docs/progress).
 
-## Latest session (2026-12-28): a laundry built as a client would have it
+## Latest session (2026-12-28): one look for every action
+
+The owner found yellow, black and the client's colour side by side, and actions placed and drawn differently from page to
+page. The rules are now in [apps/web/README.md](apps/web/README.md) and [libs/ui/tokens/README.md](libs/ui/tokens/README.md):
+
+- **Colour:** every control has the workspace's colour, in light and dark: buttons, tabs, counts, chosen options, links, the
+  focus ring, marks in the sidebar and the first chart colour. Yellow is only for a stage under way and what waits on
+  someone. A colour too pale or too dark to read gets the nearest shade that can be, which a test holds for seven colours.
+- **Without a colour of its own** a workspace has slate buttons and tabs; its next step was yellow before.
+- **Place:** a page's actions are at the end of its title line, on a phone too.
+- **One component:** `ActionGroup`, the main action with the rest in a menu. On a phone, sharing and documents are in that
+  menu. Report downloads and printing, and deleting an object in the Builder, moved into it on every screen.
+- **The workflow editor on a phone** ran off the screen; its steps now stand above their settings.
+
+No server code, permissions, money or data changed. The staff console has the new focus ring, nothing else.
+
+## Earlier session (2026-12-28): a laundry built as a client would have it
 
 At the owner's request the platform was tried by building a real system on it, "Nguo Safi", from an empty workspace: price
 list with bulk prices, orders by stage, payments, running costs, stock, profit by month, a receipt and a role for an
@@ -62,24 +78,6 @@ Needs human approval:
 
 - **Tenant isolation and permissions:** `BYPASSRLS` for `ew_owner`. Approved by Vincent on 2026-12-28, in his brief for this
   fix. That login can read and change every workspace; see WP-36 in [go-live.md](docs/operations/go-live.md).
-
-## Earlier session (2026-12-28): screens show their shape while they load
-
-At the owner's request. In the web app and the staff console every wait for data now shows the screen's own shape, made
-of the shadcn Skeleton, instead of a spinner. How: "While data is on its way" in `apps/web/README.md`.
-
-- Lists, record pages and reports are drawn from the workspace's own columns, layout, stages and blocks. What is not
-  known yet (the workspace itself, or a page's code) gets the arrangement most workspaces share.
-- The app's frame shows before the app's code arrives (`index.html`, `public/ahead.js`; the page policy is unchanged).
-- **Found while doing it, and fixed:** record blocks, notifications, dashboards and rates said "nothing yet" before
-  they knew; a list could show rows under the columns of a view about to change; Settings opened General for a moment
-  in place of Sandboxes; an unknown module loaded forever; on a phone the tabs of views stacked over several lines.
-- Checks: gates 147 of 147, `pnpm check`, the production smoke test on the built bundles; 26 new tests, one existing test now waits for the rates to arrive; 11 phone journeys. Layout shift with
-  every answer held back 0.7 s, before and after: a record on a laptop 0.09 to 0.04, an invoice on a phone 0.31 to 0,
-  the profile on a phone 0.45 to 0, a list on a phone 0.45 to 0; exchange rates went from 0.00 to 0.05 on a phone.
-  First load 461.0 to 470.4 KB (+2.0 %).
-- Not done: a real phone, CI (blocked by billing). The staff console was looked at with its answers held back, not
-  against its API.
 
 ## Done
 

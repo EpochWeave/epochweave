@@ -125,8 +125,11 @@ settings:<module>
 - **Custom colours.** Hex values are allowed. The editor warns when a colour has less than 3:1
   contrast against the card in light or dark mode (WCAG's level for graphics). It does not refuse
   the colour, because brand colours sometimes have to win.
-- **App theme.** The workspace accent colours buttons and focus rings. Text on the accent is black
-  or white, whichever contrasts more. Each person picks light, dark or system.
+- **App theme.** The workspace accent colours every control: buttons, tabs, chosen options, links and
+  the focus ring, and the first series of the default palette. Text on the accent is black or white,
+  whichever contrasts more; where the accent itself could not be read (text, lines, dark mode) the
+  nearest shade that can is used. Yellow is only for a stage under way and for what waits on someone.
+  Without an accent buttons and tabs are slate, and links and the sidebar's marks amber. Each person picks light, dark or system.
 
 ## 7. Currencies and exchange rates
 
