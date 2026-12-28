@@ -12,6 +12,7 @@ import { useSession } from '../../app/session';
 import { ErrorNote } from '../../app/ui';
 import { useWorkspace, useWrite } from '../../app/workspace';
 import { childrenOf, layoutFor, moveElement, pictureKind, sectionFields, shows, type PageLayout } from '../../domain/layout';
+import { isFileField } from '../../domain/files';
 import { asText, type RecordJson } from '../../domain/values';
 import { RecordAvatar } from '../../views/option-mark';
 import { recordTitle } from '../records';
@@ -408,7 +409,9 @@ function FieldPanel({
             <h2 className={cn('px-2.5 pb-1 font-semibold text-ink', drawer === true && 'sr-only')}>{s.label ?? 'Details'}</h2>
             {fields.map((f) => (
               <InlineField
-                key={`${f.id}:${String(record.version)}`}
+                // A new version starts a field again, except where files may still be on their way.
+                key={isFileField(f.props) ? f.id : `${f.id}:${String(record.version)}`}
+                record={record.id}
                 field={f}
                 value={record.values[f.props.key]}
                 editable={canEditField(rights, f.props.key)}

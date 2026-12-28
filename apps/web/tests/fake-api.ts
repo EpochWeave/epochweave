@@ -1,5 +1,13 @@
 import type { ResolvedMetadata } from '../src/domain/metadata';
+import type { FileLinks, StoredFile } from '../src/domain/files';
 import type { RecordJson } from '../src/domain/values';
+
+const arrived = (id: string): StoredFile => ({
+  id,
+  name: id,
+  type: id.endsWith('.jpg') ? 'image/jpeg' : 'application/pdf',
+  size: 2048,
+});
 
 /** An in-memory stand-in for the platform's command endpoint, recording every call. */
 export class FakeApi {
@@ -256,6 +264,9 @@ export class FakeApi {
   /** Sample data the workspace defines and holds (sampleData.status), and what removing would do. */
   sampleData: Record<string, unknown> = { defined: [], loaded: [], running: null, error: null };
   samplePreview: Record<string, unknown> = { records: 0, changed: 0, used: [], usedTotal: 0, kept: 0 };
+  /** What files.links says of each file, and why files.finish refuses, if it does. */
+  fileLinks: Record<string, FileLinks> = {};
+  uploadRefusal: string | undefined;
   /** Workflow runs with their journal (workflows.runs, workflows.run). */
   runs: Record<string, unknown>[] = [];
   /** Workflow drafts saved by the editor, keyed by workflow id. */
@@ -266,6 +277,12 @@ export class FakeApi {
   olderConnectors: Record<string, unknown> = {};
   /** What connectors.import reads from any description. */
   imported: Record<string, unknown> = { definition: {}, operations: [], warnings: [] };
+
+  /** Files are saved by id; the record then says what each is, as the server does. */
+  private withFiles(values: Record<string, unknown>): Record<string, unknown> {
+    const file = (x: unknown): unknown => (x !== null && typeof x === 'object' && 'id' in x ? arrived(String(x.id)) : x);
+    return Object.fromEntries(Object.entries(values).map(([k, v]) => [k, Array.isArray(v) ? v.map(file) : v]));
+  }
 
   private handle(name: string, i: Record<string, unknown>): unknown {
     const now = '2026-12-23T10:00:00.000Z';
@@ -519,6 +536,14 @@ export class FakeApi {
           for (const st of m.settings) if (m.module === i['module'] && st.id === i['setting']) st.effective = String(i['value']);
         return { version: this.metadata.version };
       }
+      case 'files.start':
+        return { id: String(i['name']), upload: `https://storage.test/${String(i['name'])}` };
+      case 'files.finish': {
+        if (this.uploadRefusal !== undefined) return json(422, { code: 'VALIDATION_FAILED', message: this.uploadRefusal });
+        return arrived(String(i['id']));
+      }
+      case 'files.links':
+        return { files: this.fileLinks };
       case 'records.list':
         return { records: this.matching(i) };
       case 'records.countEach': {
@@ -653,7 +678,7 @@ export class FakeApi {
         const r = this.records.find((x) => x.id === i['id']);
         if (!r) return json(404, { code: 'NOT_FOUND', message: 'No such record' });
         if (r.version !== i['version']) return json(409, { code: 'VERSION_CONFLICT', message: 'Someone changed it first' });
-        const next = { ...r, version: r.version + 1, values: { ...r.values, ...(i['values'] as Record<string, unknown>) } };
+        const next = { ...r, version: r.version + 1, values: { ...r.values, ...this.withFiles(i['values'] as Record<string, unknown>) } };
         this.records = this.records.map((x) => (x.id === r.id ? next : x));
         return next;
       }

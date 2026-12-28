@@ -1,4 +1,5 @@
 import type { WorkflowProps, WorkflowStep, WorkflowTrigger, WorkflowValue } from '@ew/shared/contracts';
+import { isFileField } from './files';
 import type { WorkspaceMeta } from './metadata';
 
 /** Steps the editor builds with a form; any other step is edited as JSON. */
@@ -239,7 +240,7 @@ export function variablesAt(meta: WorkspaceMeta, w: WorkflowProps, index: number
   const fieldsOf = (object: string, prefix: string, group: string): void => {
     out.push({ path: `${prefix}.id`, label: 'Id', group });
     for (const f of meta.fields(object))
-      if (f.props.type !== 'json') out.push({ path: `${prefix}.${f.props.key}`, label: f.props.label, group });
+      if (f.props.type !== 'json' && !isFileField(f.props)) out.push({ path: `${prefix}.${f.props.key}`, label: f.props.label, group });
   };
   const t = w.trigger;
   if ((t.type === 'recordEvent' || t.type === 'manual') && t.object !== undefined) {

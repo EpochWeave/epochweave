@@ -47,6 +47,8 @@ const SQL_TYPE: Readonly<Record<FieldProps['type'], string>> = {
   relation: 'uuid',
   status: 'text',
   json: 'jsonb',
+  file: 'jsonb',
+  image: 'jsonb',
 };
 
 export class StorageError extends Error {

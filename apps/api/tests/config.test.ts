@@ -10,6 +10,10 @@ const production = {
   SMTP_URL: 'smtps://mail.example:465',
   SECRETS_KEYS: 'k1:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=',
   WEB_URL: 'https://app.example',
+  FILES_ENDPOINT: 'https://storage.example',
+  FILES_BUCKET: 'files',
+  FILES_ACCESS_KEY_ID: 'id',
+  FILES_SECRET_ACCESS_KEY: 'secret',
 };
 
 describe('production configuration', () => {
@@ -22,6 +26,11 @@ describe('production configuration', () => {
     [{ SECRETS_KEYS: undefined }, /SECRETS_KEYS/],
     [{ SMTP_URL: undefined }, /SMTP_URL/],
     [{ WEB_URL: 'http://app.example' }, /WEB_URL must be https/],
+    [{ FILES_BUCKET: undefined }, /File storage needs/],
+    [
+      { FILES_ENDPOINT: undefined, FILES_BUCKET: undefined, FILES_ACCESS_KEY_ID: undefined, FILES_SECRET_ACCESS_KEY: undefined },
+      /FILES_ENDPOINT/,
+    ],
     [{ RATE_LIMIT_STORE: 'memory' }, /RATE_LIMIT_STORE/],
     [{ DATABASE_APP_URL: 'postgres://app@db/ew' }, /need a password/],
     [{ ALLOW_PRIVATE_NETWORKS: 'true' }, /ALLOW_PRIVATE_NETWORKS/],

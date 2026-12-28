@@ -1,5 +1,6 @@
 import { formatDate, formatDateTime, formatMoney, formatNumber } from '@ew/ui/components';
 import type { FieldProps } from '@ew/shared/contracts';
+import { filesOf, type FilesDraft } from './files';
 
 /** A record as the commands return it. */
 export interface RecordJson {
@@ -56,15 +57,26 @@ export function displayValue(f: Field, v: unknown, ctx: DisplayContext): string 
       return ctx.relationTitle?.(asText(v)) ?? asText(v);
     case 'json':
       return JSON.stringify(v);
+    case 'file':
+    case 'image':
+      return filesOf(v)
+        .map((x) => x.name)
+        .join(', ');
     default:
       return asText(v);
   }
 }
 
 /** What a form control holds for a value: text for inputs, booleans for checkboxes, lists for multi-selects. */
-export type Draft = string | boolean | string[] | { amount: string; currency: string };
+export type Draft = string | boolean | string[] | { amount: string; currency: string } | FilesDraft;
+
+const NO_FILES: FilesDraft = { files: [], waiting: 0 };
+
+/** The files a control holds; none when it holds something else. */
+export const filesDraft = (d: Draft): FilesDraft => (typeof d === 'object' && 'files' in d ? d : NO_FILES);
 
 export function toDraft(f: Field, v: unknown): Draft {
+  if (f.type === 'file' || f.type === 'image') return { files: filesOf(v), waiting: 0 };
   if (v === null || v === undefined) {
     if (f.type === 'boolean') return false;
     if (f.type === 'multiSelect') return [];
@@ -103,7 +115,13 @@ const DECIMAL = /^-?\d+(\.\d+)?$/;
  * everything again; this only saves a round trip for plain typing mistakes.
  */
 export function fromDraft(f: Field, d: Draft): Parsed {
-  const empty = d === '' || (Array.isArray(d) && d.length === 0) || (typeof d === 'object' && !Array.isArray(d) && d.amount === '');
+  if (f.type === 'file' || f.type === 'image') {
+    const { files, waiting } = filesDraft(d);
+    if (waiting > 0) return { ok: false, error: 'Wait until every file has arrived, or take off the ones that did not' };
+    if (files.length === 0 && f.required === true) return { ok: false, error: `Add ${f.label.toLowerCase()}` };
+    return { ok: true, value: files.length > 0 ? files.map(({ id }) => ({ id })) : null };
+  }
+  const empty = d === '' || (Array.isArray(d) && d.length === 0) || (typeof d === 'object' && 'amount' in d && d.amount === '');
   if (empty)
     return f.required === true && f.type !== 'boolean' ? { ok: false, error: `Enter ${f.label.toLowerCase()}` } : { ok: true, value: null };
   switch (f.type) {

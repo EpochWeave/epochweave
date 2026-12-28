@@ -1,13 +1,14 @@
 #!/usr/bin/env bash
 # Builds the production images, starts the whole stack on this machine, and uses it as people would:
-# HTTPS, security headers, health, sign-up, joining by invitation, the console owner, then a backup
-# restored into a fresh database with an empty permission store. Everything it makes is thrown away.
+# HTTPS, security headers, health, sign-up, joining by invitation, the console owner, a file in
+# storage, then a backup restored into a fresh database with an empty permission store, with a file
+# that was deleted since. Everything it makes is thrown away.
 #   infra/production/smoke.sh
-# Needs Docker with Compose, Node, OpenSSL, and ports 80 and 443 free. CI runs it (images.yml).
+# Needs Docker with Compose, Node, OpenSSL, and ports 80, 443 and 8333 free. CI runs it (images.yml).
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 work="$(mktemp -d)"
-export COMPOSE_FILE="$here/compose.yml" COMPOSE_PROJECT_NAME=epochweave-smoke COMPOSE_ENV_FILES="$work/env"
+export COMPOSE_FILE="$here/compose.yml:$here/smoke-storage.yml" COMPOSE_PROJECT_NAME=epochweave-smoke COMPOSE_ENV_FILES="$work/env"
 
 finish() {
   local status=$?
@@ -24,6 +25,7 @@ finish() {
 trap finish EXIT
 
 random() { openssl rand -hex 20; }
+storage_secret=$(random)
 # Names under .localhost get certificates from Caddy's own authority, so nothing leaves the machine.
 cat > "$work/env" <<ENV
 APP_DOMAIN=app.localhost
@@ -38,6 +40,14 @@ SECRETS_KEYS=k1:$(openssl rand -base64 32)
 SMTP_URL=smtp://127.0.0.1:2525
 MAIL_FROM=EpochWeave <smoke@example.test>
 METRICS_TOKEN=
+FILES_ENDPOINT=http://storage:8333
+FILES_BUCKET=files
+FILES_ACCESS_KEY_ID=smoke
+FILES_SECRET_ACCESS_KEY=$storage_secret
+BACKUP_REMOTE=offsite:offsite/smoke
+RCLONE_ENDPOINT=http://storage:8333
+RCLONE_ACCESS_KEY_ID=smoke
+RCLONE_SECRET_ACCESS_KEY=$storage_secret
 BACKUP_HOST_DIR=$work/backups
 EW_VERSION=smoke
 ENV

@@ -40,6 +40,7 @@ import {
   notificationCommands,
   dashboardCommands,
   sampleDataCommands,
+  fileCommands,
   type ReportDeps,
   type AnyCommand,
   type CommandContext,
@@ -67,6 +68,7 @@ import { Sandboxes } from './sandboxes';
 import { EventBus, EventRegistry, PLATFORM_EVENTS, moduleEventContract } from '@ew/platform/events';
 import { resolveLayers } from '@ew/platform/layering';
 import { TenantDatabase, WorkspaceSettingsStore } from '@ew/platform/tenancy';
+import { FileService, S3Store, type ObjectStore, type S3Settings } from '@ew/platform/files';
 import type { SecretBox } from '@ew/platform/secrets';
 import {
   Connections,
@@ -112,6 +114,8 @@ export interface WorkspaceView {
   readonly version: number;
   readonly components: ReadonlyMap<string, ResolvedComponent>;
   readonly models: ReadonlyMap<string, ObjectModel>;
+  /** Installed modules and their versions. */
+  readonly modules: ReadonlyMap<string, string>;
   /** Extensions of the installed modules (Wasm at extension points). */
   readonly extensions: readonly InstalledExtension[];
   /** Status flows and validation models of this metadata version. */
@@ -158,6 +162,10 @@ export interface Platform {
   readonly lifecycle: WorkspaceLifecycle;
   /** Sample records for demos (ADR 0045); the worker carries out what the commands request. */
   readonly sampleData: SampleData;
+  /** Files and photos of records (ADR 0046); the worker calls `tick`. */
+  readonly files: FileService;
+  /** Records without permission checks: for exports the caller has already allowed. */
+  readonly records: Pick<RecordRepository, 'titles'>;
   /**
    * Why the workspace is suspended, or null. Cached for ten seconds per workspace, so a suspension
    * reaches every process within that time (at once in the process that made it).
@@ -192,6 +200,8 @@ export interface PlatformParams {
   readonly engine?: Engine;
   /** Where extension log lines go. */
   readonly extensionLog?: ExtensionDeps['log'];
+  /** S3-compatible storage for files, or a ready store. Without it, files cannot be added. */
+  readonly files?: S3Settings | { readonly store: ObjectStore };
   /** Seals secrets at rest (webhook and connection secrets, two-factor keys). Without it those are refused. */
   readonly secrets?: SecretBox;
   /** Sign-on providers and where they send people back (`<redirectBase>/<provider id>`). */
@@ -338,6 +348,7 @@ export async function createPlatform(params: PlatformParams): Promise<Platform> 
     },
   });
   const repo = new RecordRepository(db, clock);
+  const files = new FileService(db, params.files && ('store' in params.files ? params.files.store : new S3Store(params.files)), clock);
 
   const cache = new Map<string, WorkspaceView>();
   async function workspace(tenantId: string): Promise<WorkspaceView> {
@@ -359,6 +370,7 @@ export async function createPlatform(params: PlatformParams): Promise<Platform> 
       version: meta.version,
       components,
       models,
+      modules: new Map(planned.map((m) => [m.key, m.version])),
       extensions: extensionsOf(manifests),
       rules: new RecordRules(components, engine, clock),
       graphql: { ...plan, schema: buildSchema(plan.sdl) },
@@ -1012,9 +1024,12 @@ export async function createPlatform(params: PlatformParams): Promise<Platform> 
     timeZone: async (tenantId) => (await settings.get(tenantId)).timeZone,
     access: (tenantId, actor) => access.for(tenantId, actor),
     execute,
+    files,
+    moduleFile: (key, version, path) => source.readFile(key, version, path),
   });
   const registry = new CommandRegistry().register(
-    ...recordCommands({ repo, models: async (tenantId) => (await workspace(tenantId)).models, rules: rulesPort }),
+    ...recordCommands({ repo, models: async (tenantId) => (await workspace(tenantId)).models, rules: rulesPort, files }),
+    ...fileCommands({ files, repo, models: async (tenantId) => (await workspace(tenantId)).models }),
     ...metadataCommands({ pipeline }),
     ...moduleCommands({
       catalog: {
@@ -1146,7 +1161,7 @@ export async function createPlatform(params: PlatformParams): Promise<Platform> 
     }),
     ...(params.commands ? params.commands(services) : []),
     ...settingsCommands({ pipeline }),
-    ...sandboxCommands({ sandboxes: new Sandboxes({ db, identity, pipeline, store, modules, settle: () => access.settle() }) }),
+    ...sandboxCommands({ sandboxes: new Sandboxes({ db, identity, pipeline, store, modules, files, settle: () => access.settle() }) }),
     ...sampleDataCommands({ samples: sampleData }),
     ...ratesCommands({
       settings,
@@ -1227,6 +1242,8 @@ export async function createPlatform(params: PlatformParams): Promise<Platform> 
     announcements,
     lifecycle,
     sampleData,
+    files,
+    records: repo,
     workspaceSuspended,
     oidc:
       params.oidc && params.oidc.providers.length > 0

@@ -48,7 +48,7 @@ export function ImportSheet({
     .fields(object)
     .filter(
       (f) =>
-        !['status', 'json'].includes(f.props.type) &&
+        !['status', 'json', 'file', 'image'].includes(f.props.type) &&
         f.props.hidden !== true &&
         f.props.readOnly !== true &&
         f.props.sequence === undefined &&

@@ -4,12 +4,13 @@ import { REDACTED_LOG_PATHS } from '@ew/runtime/http';
 import { loadConfig, oidcProviders } from './config';
 import { createApp } from './http/create-app';
 import { SecretBox } from '@ew/platform/secrets';
-import { connectorOauthApps, createPlatform, logMailer, smtpMailer } from '@ew/runtime/server';
+import { connectorOauthApps, createPlatform, fileStorage, logMailer, smtpMailer } from '@ew/runtime/server';
 import { FrankfurterProvider } from '@ew/platform/data';
 import { assistantCommands, composerCommands } from '@ew/composer/interview';
 
 const config = loadConfig();
 const log = pino({ level: config.LOG_LEVEL, redact: REDACTED_LOG_PATHS });
+const storage = fileStorage(config);
 const platform = await createPlatform({
   ownerUrl: config.DATABASE_OWNER_URL,
   appUrl: config.DATABASE_APP_URL,
@@ -23,6 +24,7 @@ const platform = await createPlatform({
   registryDir: fileURLToPath(new URL(config.MODULE_REGISTRY, `file://${process.cwd()}/`)),
   connectorsDir: fileURLToPath(new URL(config.CONNECTORS_DIR, `file://${process.cwd()}/`)),
   oauthApps: connectorOauthApps(config.CONNECTOR_OAUTH_APPS),
+  ...(storage ? { files: storage } : {}),
   // Links in notifications and the address services send people back to after signing in.
   webUrl: config.WEB_URL,
   oidc: { providers: oidcProviders(config.OIDC_PROVIDERS), redirectBase: `${config.WEB_URL.replace(/\/$/, '')}/sign-in/sso` },

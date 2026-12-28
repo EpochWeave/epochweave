@@ -119,6 +119,8 @@ secrets, challenges and confirm codes are redacted.
    request. On the one-server setup the `backup` container does this every night
    ([hosting.md](hosting.md)).
 3. **Before every upgrade**, take a logical backup.
+4. **Files** are in object storage, not in the dump. With `FILES_REMOTE` and `BACKUP_REMOTE` set,
+   `tools/ops/backup-loop.sh` mirrors them and keeps deleted ones as long as the dumps.
 
 Use a `pg_dump` at least as new as the server. The dump includes every workspace schema, grants,
 row-level security policies and triggers, including the append-only record history and staff log.
@@ -130,15 +132,17 @@ row-level security policies and triggers, including the append-only record histo
 3. Run `tools/ops/restore.sh ew-YYYY-MM-DD.dump "$NEW_SUPERUSER_URL"`, connected to the new
    database as the superuser. It checks the checksum and restores in one transaction: all or
    nothing.
-4. Give OpenFGA an empty database, point the services at the new databases, and start the worker
+4. Run `tools/ops/restore-files.sh ew-YYYY-MM-DD-HHMM.dump "$NEW_SUPERUSER_URL"` to bring back files
+   deleted since. It lists what neither storage nor the off-site copy has, and can be run again.
+5. Give OpenFGA an empty database, point the services at the new databases, and start the worker
    first. Permissions are not in the backup: the restore queues every permission change again and
    the worker applies them. Start the rest when `ew.authz_changes` has no row with `applied_at` null.
    Migrations already applied are skipped. On the one-server setup, `infra/production/restore.sh`
    does all of this.
-5. Check:
+6. Check:
    - `/health/ready` on the API and the worker.
    - The staff console's log page shows "Intact".
-   - A known workspace opens.
+   - A known workspace opens, and a photo in it.
 
 Target: service back within 1 hour (RTO 1 h).
 

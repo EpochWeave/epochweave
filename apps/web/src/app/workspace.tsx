@@ -1,4 +1,12 @@
-import { keepPreviousData, useMutation, useQuery, useQueryClient, type UseQueryResult } from '@tanstack/react-query';
+import {
+  keepPreviousData,
+  useMutation,
+  useQueries,
+  useQuery,
+  useQueryClient,
+  type UseQueryOptions,
+  type UseQueryResult,
+} from '@tanstack/react-query';
 import { createContext, useCallback, useContext, useMemo, type ReactElement, type ReactNode } from 'react';
 import { DEFAULT_WORKSPACE_SETTINGS, type UserPreferences, type WorkspaceSettingsDoc } from '@ew/shared/contracts';
 import { WorkspaceMeta, type ResolvedMetadata } from '../domain/metadata';
@@ -25,31 +33,39 @@ interface WorkspaceValue {
 
 const WorkspaceContext = createContext<WorkspaceValue | undefined>(undefined);
 
-/** Run a read command of the current workspace, cached by name and input. */
-export function useRead<T>(
-  name: string,
-  input: unknown = {},
-  /** `every`: refresh this often (ms); a function decides from the latest data, false to stop. */
-  options: { enabled?: boolean; keepPrevious?: boolean; every?: number | ((data: T | undefined) => number | false) } = {},
-): UseQueryResult<T> {
+interface ReadOptions<T> {
+  readonly enabled?: boolean;
+  readonly keepPrevious?: boolean;
+  /** Refresh this often (ms); a function decides from the latest data, false to stop. */
+  readonly every?: number | ((data: T | undefined) => number | false);
+}
+
+/** How a read is asked and kept: by workspace, command and input. */
+function useReadQuery(): <T>(name: string, input: unknown, options: ReadOptions<T>) => UseQueryOptions<T> {
   const { api } = useSession();
   const id = useContext(WorkspaceIdContext);
-  return useQuery({
+  return <T,>(name: string, input: unknown, { enabled = true, keepPrevious, every }: ReadOptions<T>): UseQueryOptions<T> => ({
     queryKey: [id, name, input],
     queryFn: () => api.command<T>(id, name, input),
-    enabled: options.enabled ?? true,
+    enabled,
     // Keep showing the last answer while a changed question loads (counts that follow filters).
-    ...(options.keepPrevious === true ? { placeholderData: keepPreviousData } : {}),
+    ...(keepPrevious === true ? { placeholderData: keepPreviousData } : {}),
     // Badges (approvals, notifications) look again now and then while the page is open.
-    ...(options.every !== undefined
-      ? {
-          refetchInterval:
-            typeof options.every === 'function'
-              ? (q: { state: { data: unknown } }) => (options.every as (d: T | undefined) => number | false)(q.state.data as T | undefined)
-              : options.every,
-        }
-      : {}),
+    ...(every !== undefined ? { refetchInterval: typeof every === 'function' ? (q) => every(q.state.data) : every } : {}),
   });
+}
+
+/** Run a read command of the current workspace, cached by name and input. */
+export function useRead<T>(name: string, input: unknown = {}, options: ReadOptions<T> = {}): UseQueryResult<T> {
+  return useQuery(useReadQuery()<T>(name, input, options));
+}
+
+/** Run a read command once for each input, such as one per page of a list. The answers there are, in order. */
+export function useReads<T>(name: string, inputs: readonly unknown[], options: ReadOptions<T> = {}): readonly T[] {
+  const query = useReadQuery();
+  return useQueries({ queries: inputs.map((input) => query<T>(name, input, options)) }).flatMap((r) =>
+    r.data !== undefined ? [r.data] : [],
+  );
 }
 
 /**

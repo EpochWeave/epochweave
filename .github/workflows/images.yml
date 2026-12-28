@@ -1,6 +1,6 @@
 # Builds the production images and uses the whole stack as people would (infra/production/smoke.sh):
-# HTTPS, headers, health, sign-up, an invitation, the console owner, and a backup restored into a
-# fresh database. Its secrets are made during the run and thrown away; nothing is published.
+# HTTPS, headers, health, sign-up, an invitation, the console owner, files, and a backup restored into
+# a fresh database. Its secrets are made during the run and thrown away; nothing is published.
 name: images
 
 on:

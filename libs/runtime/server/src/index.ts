@@ -3,6 +3,8 @@
  */
 export { createPlatform } from './platform';
 export { connectorOauthApps } from './composition/connector-apps';
+export { fileStorage } from './composition/file-storage';
+export { exportFiles } from './operations/file-export';
 export { seedConnectorLibrary } from './registry/connector-library';
 export { ALL_MIGRATIONS } from './composition/migrations';
 export type { Platform, PlatformParams, PlatformServices, WorkspaceView } from './platform';

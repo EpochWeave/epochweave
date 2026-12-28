@@ -31,6 +31,8 @@ export const FIELD_TYPES = [
   'relation',
   'status',
   'json',
+  'file',
+  'image',
 ] as const;
 export const fieldTypeSchema = z.enum(FIELD_TYPES);
 export type FieldType = z.infer<typeof fieldTypeSchema>;
@@ -84,6 +86,8 @@ export const fieldPropsSchema = z.object({
   /** decimal: digits after the point. */
   scale: z.number().int().min(0).max(12).optional(),
   maxLength: z.number().int().min(1).max(100_000).optional(),
+  /** file and image: how many the field takes (10 unless set). */
+  maxFiles: z.number().int().min(1).max(20).optional(),
   hidden: z.boolean().optional(),
   readOnly: z.boolean().optional(),
   /** relation: the record is part of its target (lines of an invoice, messages of a ticket). */
@@ -858,7 +862,7 @@ export type WorkflowProps = z.infer<typeof workflowPropsSchema>;
 
 /**
  * The engine type that holds a field's value (record values use the engine's JSON conventions).
- * json fields have none: formulas cannot read them.
+ * json, file and image fields have none: formulas cannot read them.
  */
 export const FIELD_ENGINE_TYPE: Readonly<Record<FieldType, unknown>> = {
   text: 'text',
@@ -877,6 +881,8 @@ export const FIELD_ENGINE_TYPE: Readonly<Record<FieldType, unknown>> = {
   date: 'date',
   multiSelect: { list: 'text' },
   json: undefined,
+  file: undefined,
+  image: undefined,
 };
 
 /**
@@ -1158,6 +1164,10 @@ export const reportPropsSchema = z.object({
 });
 export type ReportProps = z.infer<typeof reportPropsSchema>;
 
+/** A file of the module that ships the sample, as the value of a file or image field. */
+export const sampleFileSchema = z
+  .object({ $file: z.string().regex(/^[a-z0-9][a-z0-9/_-]{0,150}\.[a-z0-9]{1,8}$/, 'A path in the module, such as samples/tent.jpg') })
+  .strict();
 /** A value of a sample record that points at another one: `{ "$ref": "amina" }`. */
 export const sampleRefSchema = z.object({ $ref: z.string().min(1).max(80) }).strict();
 /** A day relative to the day the sample is loaded, with a time of day for a date-time field. */

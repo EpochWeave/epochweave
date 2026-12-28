@@ -1,12 +1,12 @@
 // The checks behind smoke.sh, against the running production stack. Three runs share state.json:
 //   use       a new installation: pages, headers, health, sign-up, the console owner, an invitation
-//   change    after the backup: a record the restore must not bring back
-//   restored  after the restore: the same people, permissions and records as at the backup
+//   change    after the backup: a record the restore must not bring back, and a deleted file it must
+//   restored  after the restore: the same people, permissions, records and files as at the backup
 import assert from 'node:assert/strict';
 import { createHmac } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { request } from 'node:https';
-import { get } from 'node:http';
+import { get, request as plainRequest } from 'node:http';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 
@@ -124,7 +124,46 @@ const taskObject = [
     type: 'field',
     props: { object: TASK, key: 'title', type: 'text', label: 'Title', required: true },
   },
+  { op: 'define', id: `field:${TASK}.papers`, type: 'field', props: { object: TASK, key: 'papers', type: 'file', label: 'Papers' } },
 ].map((entry) => ({ op: 'upsertEntry', entry }));
+
+/** One request to a signed storage link. Its name means this machine only inside the stack. */
+function atStorage(method, link, bytes) {
+  const url = new URL(link);
+  return new Promise((resolve, reject) => {
+    const headers = { host: url.host, ...(bytes === undefined ? {} : { 'content-length': bytes.length }) };
+    const req = plainRequest(
+      { host: '127.0.0.1', port: url.port, path: url.pathname + url.search, method, headers, timeout: 30_000 },
+      (res) => {
+        const chunks = [];
+        res.on('data', (c) => chunks.push(c));
+        res.on('end', () => resolve({ status: res.statusCode, headers: res.headers, text: Buffer.concat(chunks).toString('utf8') }));
+      },
+    );
+    req.on('timeout', () => req.destroy(new Error(`${method} ${url.pathname} timed out`)));
+    req.on('error', reject);
+    req.end(bytes);
+  });
+}
+
+const PAPER = Buffer.from('%PDF-1.4\nA signed delivery note\n%%EOF');
+
+const linkTo = async (who, record) =>
+  Object.values((await command(who, 'files.links', { object: TASK, records: [record] })).files)[0]?.download;
+
+async function addPaper(who, record) {
+  const target = { object: TASK, field: 'papers' };
+  const { id, upload } = await command(who, 'files.start', { ...target, record: record.id, name: 'note.pdf', size: PAPER.length });
+  assert.equal((await atStorage('PUT', upload, PAPER)).status, 200, 'the upload link takes the file');
+  await command(who, 'files.finish', { ...target, id });
+  await command(who, 'records.update', { object: TASK, id: record.id, version: record.version, values: { papers: [{ id }] } });
+  const got = await atStorage('GET', await linkTo(who, record.id));
+  assert.deepEqual([got.status, got.text], [200, PAPER.toString()]);
+  assert.match(got.headers['content-disposition'] ?? '', /^attachment/);
+  const app = (await expectStatus(200, APP, 'GET', '/')).headers['content-security-policy'];
+  assert.ok(app.includes(`connect-src 'self' ${new URL(upload).origin};`), 'pages may send files to storage');
+  ok('a file goes to storage and comes back');
+}
 
 async function use() {
   await pagesAndHeaders();
@@ -138,6 +177,7 @@ async function use() {
   await command(owner, 'metadata.apply', { expectedVersion: 0, changeSet: { title: 'Tasks', source: 'user', ops: taskObject } });
   const record = await command(owner, 'records.create', { object: TASK, values: { title: 'Kept by the backup' } });
   ok('sign-up, a change to the system and a record');
+  await addPaper(owner, record);
 
   const { modules } = await command(owner, 'modules.available', {});
   assert.ok(
@@ -196,6 +236,15 @@ async function signIn(email) {
 async function change() {
   const owner = await signIn('vincent@example.test');
   await command(owner, 'records.create', { object: TASK, values: { title: 'Made after the backup' } });
+  const link = await linkTo(owner, state().recordId);
+  const { version } = await command(owner, 'records.get', { object: TASK, id: state().recordId });
+  await command(owner, 'records.update', { object: TASK, id: state().recordId, version, values: { papers: null } });
+  const until = Date.now() + 30_000;
+  while ((await atStorage('GET', link)).status !== 404) {
+    assert.ok(Date.now() < until, 'a file taken off its record stays in storage');
+    await sleep(500);
+  }
+  ok('a file taken off its record leaves storage');
 }
 
 async function restored() {
@@ -205,10 +254,11 @@ async function restored() {
     records.map((r) => [r.id, r.values.title]),
     [[state().recordId, 'Kept by the backup']],
   );
+  assert.equal((await atStorage('GET', await linkTo(client, state().recordId))).text, PAPER.toString(), 'the file came back');
   await command(client, 'metadata.apply', { expectedVersion: 1, changeSet: { title: 'No', source: 'user', ops: taskObject } }, 403);
   const owner = await signIn('vincent@example.test');
   await command(owner, 'records.create', { object: TASK, values: { title: 'Made after the restore' } });
-  ok('the restored system has the people, permissions and records of the backup, and takes new ones');
+  ok('the restored system has the people, permissions, records and files of the backup, and takes new ones');
 }
 
 const runs = { use, change, restored };

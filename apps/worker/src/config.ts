@@ -30,6 +30,17 @@ const schema = z.object({
   /** Development only: connections may reach private addresses and plain http. Refused in production. */
   ALLOW_PRIVATE_NETWORKS: z.enum(['true', 'false']).default('false'),
   NODE_ENV: z.string().default('development'),
+  /** S3-compatible storage for files (ADR 0046), such as https://<account>.r2.cloudflarestorage.com. Unset: no files. */
+  FILES_ENDPOINT: z.url().optional(),
+  FILES_BUCKET: z
+    .string()
+    .regex(/^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$/)
+    .optional(),
+  FILES_REGION: z.string().min(1).default('auto'),
+  FILES_ACCESS_KEY_ID: z.string().min(1).optional(),
+  FILES_SECRET_ACCESS_KEY: z.string().min(1).optional(),
+  /** How often pictures are prepared, and storage is emptied of files that are gone. */
+  FILES_TICK_MS: z.coerce.number().int().min(100).max(60_000).default(1_000),
   /** How often due schedules fire. */
   SCHEDULE_TICK_MS: z.coerce.number().int().min(1000).max(300_000).default(15_000),
   /** How often connector triggers are checked for being due (each has its own interval, at least a minute). */

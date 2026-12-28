@@ -54,6 +54,27 @@ services:
       timeout: 3s
       retries: 30
 
+  # S3-compatible storage for the files of records. Browsers can only send to a bucket that is there.
+  storage:
+    image: chrislusf/seaweedfs:4.05
+    entrypoint: ["sh", "-c"]
+    command:
+      - |
+        weed server -dir=/data -ip=storage -ip.bind=0.0.0.0 -s3 -volume.max=100 -master.volumeSizeLimitMB=256 &
+        bucket=http://127.0.0.1:8888/buckets/epochweave-files/
+        until wget -qO /dev/null $$bucket || wget -qO /dev/null --post-data='' $$bucket; do sleep 1; done
+        wait
+    environment:
+      AWS_ACCESS_KEY_ID: ew_dev
+      AWS_SECRET_ACCESS_KEY: ew_dev_secret
+    ports: ["58333:8333"]
+    volumes:
+      - files:/data
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO /dev/null http://127.0.0.1:8333/healthz && wget -qO /dev/null http://127.0.0.1:8888/buckets/epochweave-files/"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
 
   clickhouse:
     image: clickhouse/clickhouse-server:25.3-alpine
@@ -89,4 +110,5 @@ services:
       retries: 30
 
 volumes:
+  files:
   pgdata:

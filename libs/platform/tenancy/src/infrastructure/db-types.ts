@@ -162,6 +162,28 @@ export interface EwExchangeRates {
   to_currency: string;
 }
 
+export interface EwFileRemovals {
+  due_at: Generated<Timestamp>;
+  id: Generated<Int8>;
+  prefix: string;
+}
+
+export interface EwFiles {
+  attempts: Generated<number>;
+  copy_from: string | null;
+  created_at: Generated<Timestamp>;
+  created_by: Json;
+  field: string;
+  id: string;
+  name: string;
+  object: string;
+  record_id: string | null;
+  size: Int8;
+  status: Generated<string>;
+  tenant_id: string;
+  type: string | null;
+}
+
 export interface EwInbox {
   event_id: string;
   handler: string;
@@ -724,6 +746,8 @@ export interface DB {
   "ew.connectors": EwConnectors;
   "ew.event_failures": EwEventFailures;
   "ew.exchange_rates": EwExchangeRates;
+  "ew.file_removals": EwFileRemovals;
+  "ew.files": EwFiles;
   "ew.inbox": EwInbox;
   "ew.invitations": EwInvitations;
   "ew.memberships": EwMemberships;

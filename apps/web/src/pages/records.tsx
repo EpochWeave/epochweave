@@ -371,7 +371,7 @@ function EditPanel({ record, onDone }: { record: RecordJson; onDone: () => void 
           save();
         }}
       >
-        <RecordFields fields={fields} form={form} />
+        <RecordFields fields={fields} form={form} record={record.id} />
         <button type="submit" hidden aria-hidden tabIndex={-1} />
         {update.error ? (
           <p role="alert" className="rounded-lg bg-refused-soft px-3 py-2 text-sm text-refused">

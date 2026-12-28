@@ -71,6 +71,8 @@ export const CONDITIONS: Readonly<Record<FieldType, readonly Condition[]>> = {
   multiSelect: ['anyOf', 'isEmpty', 'isNotEmpty'],
   boolean: ['isYes', 'isNo'],
   json: ['isEmpty', 'isNotEmpty'],
+  file: ['isEmpty', 'isNotEmpty'],
+  image: ['isEmpty', 'isNotEmpty'],
 };
 
 export const CONDITION_LABEL: Readonly<Record<Condition, string>> = {

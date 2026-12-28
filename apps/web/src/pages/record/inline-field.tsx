@@ -1,37 +1,85 @@
 import { cn, Hint, Switch } from '@ew/ui/components';
 import { Lock, Pencil } from 'lucide-react';
-import { useId, useState, type ReactElement, type KeyboardEvent } from 'react';
+import { useEffect, useId, useRef, useState, type ReactElement, type KeyboardEvent } from 'react';
 import { useWorkspace } from '../../app/workspace';
 import { pictureKind } from '../../domain/layout';
+import { filesOf, isFileField, type FilesDraft } from '../../domain/files';
 import type { FieldInfo } from '../../domain/metadata';
 import { displayValue, fromDraft, toDraft, type Draft } from '../../domain/values';
 import { LinkChip, OptionPill } from '../../views/option-mark';
 import { FieldInput } from '../field-input';
 import { useRelationTitles } from '../records';
+import { FileInput, FilesShown } from './files';
 
 /** Field types whose control saves as soon as a choice is made. */
 const SAVES_ON_CHOICE: ReadonlySet<string> = new Set(['boolean', 'select', 'relation']);
+
+interface InlineFieldProps {
+  readonly field: FieldInfo;
+  readonly record: string;
+  readonly value: unknown;
+  readonly editable: boolean;
+  readonly calculated?: boolean;
+  readonly onSave: (key: string, value: unknown) => Promise<string | undefined>;
+  readonly compact?: boolean;
+}
 
 /**
  * One field of a record, edited where it is shown: click (or Enter) to change it, Enter saves,
  * Escape puts it back. A failed save keeps what was typed and says why. Calculated and read-only
  * fields only show their value.
  */
-export function InlineField({
-  field,
-  value,
-  editable,
-  calculated,
-  onSave,
-  compact,
-}: {
-  field: FieldInfo;
-  value: unknown;
-  editable: boolean;
-  calculated?: boolean;
-  onSave: (key: string, value: unknown) => Promise<string | undefined>;
-  compact?: boolean;
-}): ReactElement {
+export function InlineField(props: InlineFieldProps): ReactElement {
+  return isFileField(props.field.props) ? <InlineFiles {...props} /> : <InlineValue {...props} />;
+}
+
+/** Files are added and removed where they are shown, and each change is saved at once. */
+function InlineFiles({ field, record, value, editable, onSave }: InlineFieldProps): ReactElement {
+  const f = field.props;
+  const id = useId();
+  const [draft, setDraft] = useState<FilesDraft>({ files: filesOf(value), waiting: 0 });
+  const [error, setError] = useState<string>();
+  // Saves go one after the other, so none is lost when several photos arrive together.
+  const saves = useRef(Promise.resolve());
+  const pending = useRef(0);
+  const shown = useRef(draft.files);
+  useEffect(() => {
+    if (pending.current > 0) return;
+    shown.current = filesOf(value);
+    setDraft((d) => ({ ...d, files: shown.current }));
+  }, [value]);
+  const change = (d: FilesDraft): void => {
+    setDraft(d);
+    if (d.files === shown.current) return;
+    shown.current = d.files;
+    pending.current += 1;
+    saves.current = saves.current.then(async () => {
+      setError(await onSave(f.key, d.files.length > 0 ? d.files.map((x) => ({ id: x.id })) : null));
+      pending.current -= 1;
+    });
+  };
+  return (
+    <div role="group" aria-labelledby={`${id}-label`} className="flex flex-col gap-1.5 px-2.5 py-1.5">
+      <span id={`${id}-label`} className="text-ink-muted">
+        {f.label}
+      </span>
+      {editable && f.readOnly !== true ? (
+        <FileInput field={field} record={record} value={draft} onChange={change} control={{ id, 'aria-label': f.label }} />
+      ) : filesOf(value).length > 0 ? (
+        <FilesShown object={f.object} record={record} value={value} />
+      ) : (
+        <span className="text-ink-faint">Empty</span>
+      )}
+      {error !== undefined ? (
+        <p role="alert" className="text-sm text-refused">
+          {error}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+function InlineValue({ field, value, editable, calculated, onSave, compact }: InlineFieldProps): ReactElement {
   const f = field.props;
   const { meta, settings } = useWorkspace();
   const titles = useRelationTitles(f.type === 'relation' ? [field] : [], [{ [f.key]: value }]);

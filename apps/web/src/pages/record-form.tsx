@@ -77,12 +77,15 @@ export function RecordFields({
   disabled,
   columns = 1,
   properties,
+  record,
 }: {
   fields: readonly FieldInfo[];
   form: FormState;
   disabled?: boolean;
   columns?: 1 | 2;
   properties?: boolean;
+  /** The record being changed; none while it is new. */
+  record?: string;
 }): ReactElement {
   const one = (f: FieldInfo): ReactElement => (
     <FormField
@@ -102,6 +105,7 @@ export function RecordFields({
           }}
           control={control}
           chips={properties !== true}
+          record={record}
           {...(disabled !== undefined ? { disabled } : {})}
         />
       )}

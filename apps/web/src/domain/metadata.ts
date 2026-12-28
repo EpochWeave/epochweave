@@ -300,7 +300,9 @@ export class WorkspaceMeta {
         .filter((f): f is FieldInfo => f !== undefined && f.props.hidden !== true);
     }
     const title = this.titleField(objectKey);
-    const rest = this.fields(objectKey).filter((f) => f.id !== title?.id && f.props.type !== 'json' && f.props.type !== 'longText');
+    const rest = this.fields(objectKey).filter(
+      (f) => f.id !== title?.id && f.props.type !== 'json' && f.props.type !== 'longText' && f.props.type !== 'file',
+    );
     return [...(title ? [title] : []), ...rest].slice(0, 6);
   }
 

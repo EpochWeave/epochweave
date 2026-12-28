@@ -499,6 +499,7 @@ function LineEditor({
               <FieldInput
                 field={c}
                 value={drafts[c.props.key] ?? ''}
+                record={record?.id}
                 control={{ id: `line-${record?.id ?? 'new'}-${c.props.key}`, 'aria-label': c.props.label, ...(i === 0 ? {} : {}) }}
                 onChange={(d) => {
                   setDrafts((x) => ({ ...x, [c.props.key]: d }));

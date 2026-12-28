@@ -3,6 +3,7 @@ import {
   flowPropsSchema,
   modelPropsSchema,
   sampleDaySchema,
+  sampleFileSchema,
   samplePropsSchema,
   sampleRefSchema,
   sampleSteps,
@@ -140,6 +141,10 @@ function valueProblem(field: FieldProps, value: unknown, made: ReadonlyMap<strin
     const target = made.get(ref.data.$ref);
     if (!target) return `refers to "${ref.data.$ref}", which no earlier element makes`;
     return target.object === field.target ? undefined : `refers to a record of ${target.object}, not ${field.target ?? 'its target'}`;
+  }
+  if (field.type === 'file' || field.type === 'image') {
+    const files: unknown[] = Array.isArray(value) ? value : [value];
+    return files.every((v) => sampleFileSchema.safeParse(v).success) ? undefined : 'needs files of the module ({ "$file": "samples/…" })';
   }
   if (typeof value === 'object' && '$ref' in value) return 'has a reference, but it is not a link';
   if (typeof value === 'object' && '$day' in value) {

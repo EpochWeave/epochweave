@@ -28,6 +28,7 @@ export * from './shadcn/input-group';
 export * from './shadcn/kbd';
 export * from './shadcn/label';
 export * from './shadcn/popover';
+export * from './shadcn/progress';
 export * from './shadcn/radio-group';
 export * from './shadcn/scroll-area';
 export * from './shadcn/select';

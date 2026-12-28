@@ -31,12 +31,14 @@ export {
   notificationCommands,
   dashboardCommands,
   sampleDataCommands,
+  fileCommands,
   pinBlock,
   removeBlock,
 } from './application/commands';
 export type {
   RecordStore,
   RecordRulesPort,
+  RecordFilesPort,
   StatusMove,
   MetadataPipeline,
   ModuleCatalog,

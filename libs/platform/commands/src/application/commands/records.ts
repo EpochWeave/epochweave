@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { roleKeySchema, type RecordRef } from '@ew/platform/authz';
 import type { ObjectModel, RecordJson, RecordRepository, WriteGuards } from '@ew/platform/data';
+import { isFileField, type FileChanges } from '@ew/platform/files';
 import { DomainError, isUuid } from '@ew/shared/utils';
 import { defineCommand, type AnyCommand, type CommandContext } from '../../domain/command';
 import { importRow } from '../import-values';
@@ -68,10 +69,21 @@ export interface RecordRulesPort {
   ): Promise<void>;
 }
 
+/** What record writes need of the files service (ADR 0046). */
+export interface RecordFilesPort {
+  changes(
+    ctx: { readonly tenantId: string; readonly actor: CommandContext['actor'] },
+    fields: ObjectModel['fields'],
+    values: Readonly<Record<string, unknown>>,
+    before?: Readonly<Record<string, unknown>>,
+  ): Promise<FileChanges>;
+}
+
 export function recordCommands(deps: {
   repo: RecordStore;
   models: (tenantId: string) => Promise<ReadonlyMap<string, ObjectModel>>;
   rules?: RecordRulesPort;
+  files?: RecordFilesPort;
 }): AnyCommand[] {
   const model = async (ctx: CommandContext, object: string): Promise<ObjectModel> => {
     const m = (await deps.models(ctx.tenantId)).get(object);
@@ -128,6 +140,19 @@ export function recordCommands(deps: {
     }
     return out;
   };
+  /** The values as they are to be saved, with file fields checked and written by the files service. */
+  const withFiles = async (
+    ctx: CommandContext,
+    m: ObjectModel,
+    values: Record<string, unknown>,
+    before?: Readonly<Record<string, unknown>>,
+  ): Promise<FileChanges> => {
+    if (!m.fields.some((f) => isFileField(f) && f.key in values)) return { values };
+    if (!deps.files) throw new DomainError('NOT_CONFIGURED', 'File storage is not set up on this server');
+    return deps.files.changes(rc(ctx), m.fields, values, before);
+  };
+  const alsoSaving = (guards: WriteGuards | undefined, files: FileChanges): WriteGuards | undefined =>
+    files.apply ? { ...guards, saved: files.apply } : guards;
   /** Load a record and check the action on it; unreadable records look missing. */
   const load = async (ctx: CommandContext, m: ObjectModel, id: string, action: 'read' | 'update' | 'delete'): Promise<RecordJson> => {
     const r = await deps.repo.get(rc(ctx), m, id);
@@ -154,8 +179,9 @@ export function recordCommands(deps: {
       handler: async (ctx, i) => {
         const m = await model(ctx, i.object);
         await ctx.access.assertCanCreate(i.object);
-        const values = deps.rules ? await deps.rules.prepareCreate(ctx, m, i.values) : i.values;
-        const guards = await deps.rules?.guards?.(ctx, m, 'create', values);
+        const files = await withFiles(ctx, m, i.values);
+        const values = deps.rules ? await deps.rules.prepareCreate(ctx, m, files.values) : files.values;
+        const guards = alsoSaving(await deps.rules?.guards?.(ctx, m, 'create', values), files);
         const created = await deps.repo.create(rc(ctx), m, values, {
           ...(i.id !== undefined ? { id: i.id } : {}),
           ...(guards !== undefined ? { guards } : {}),
@@ -176,8 +202,9 @@ export function recordCommands(deps: {
       handler: async (ctx, i) => {
         const m = await model(ctx, i.object);
         const current = await load(ctx, m, i.id, 'update');
-        const changes = deps.rules ? await deps.rules.checkUpdate(ctx, m, current, i.values) : i.values;
-        const guards = await deps.rules?.guards?.(ctx, m, 'update', { ...current.values, ...changes }, current.values);
+        const files = await withFiles(ctx, m, i.values, current.values);
+        const changes = deps.rules ? await deps.rules.checkUpdate(ctx, m, current, files.values) : files.values;
+        const guards = alsoSaving(await deps.rules?.guards?.(ctx, m, 'update', { ...current.values, ...changes }, current.values), files);
         const updated = await deps.repo.update(rc(ctx), m, i.id, i.version, changes, guards);
         await deps.rules?.afterChange?.(ctx, m, updated.values, current.values);
         return updated;
@@ -229,6 +256,8 @@ export function recordCommands(deps: {
       handler: async (ctx, i) => {
         const m = await model(ctx, i.object);
         await ctx.access.assertCanCreate(i.object);
+        const shared = m.fields.find((f) => isFileField(f) && i.values?.[f.key] !== undefined);
+        if (shared) throw new DomainError('VALIDATION_FAILED', `${shared.label}: files cannot be imported`, { field: shared.key });
         const errors: { row: number; message: string }[] = [];
         const prepared: Record<string, unknown>[] = [];
         const named = await namedRecords(ctx, m, i.rows);

@@ -1,10 +1,12 @@
 import type { CommandContext, SampleAction, SampleDataPort, SampleDataPreview, SampleDataStatus } from '@ew/platform/commands';
 import { SampleRecords, type ObjectModel, type RecordJson, type RecordRepository } from '@ew/platform/data';
+import type { FileService } from '@ew/platform/files';
 import type { ResolvedComponent } from '@ew/platform/layering';
 import { jsonb, type TenantDatabase } from '@ew/platform/tenancy';
 import type { RecordRules } from '@ew/runtime/flows';
 import {
   sampleDaySchema,
+  sampleFileSchema,
   samplePropsSchema,
   sampleRefSchema,
   sampleSteps,
@@ -29,7 +31,11 @@ export interface SampleDataDeps {
     readonly components: ReadonlyMap<string, ResolvedComponent>;
     readonly models: ReadonlyMap<string, ObjectModel>;
     readonly rules: RecordRules;
+    readonly modules: ReadonlyMap<string, string>;
   }>;
+  readonly files: Pick<FileService, 'add' | 'release'>;
+  /** A file of an installed module's package. */
+  readonly moduleFile: (module: string, version: string, path: string) => Promise<Uint8Array>;
   readonly timeZone: (tenantId: string) => Promise<string>;
   readonly access: (tenantId: string, actor: Actor) => CommandContext['access'];
   readonly execute: (ctx: CommandContext, command: string, input: unknown) => Promise<unknown>;
@@ -168,13 +174,17 @@ export class SampleData implements SampleDataPort {
     for (const [object, ids] of plan.records) {
       const m = models.get(object);
       const gone = ids.filter((id) => !kept.has(id));
-      if (m && gone.length > 0) await this.deps.records.deleteMany({ tenantId, actor }, m, gone);
+      if (!m || gone.length === 0) continue;
+      await this.deps.records.deleteMany({ tenantId, actor }, m, gone);
+      // Nobody can restore these records, so their files go too.
+      await this.deps.files.release(tenantId, gone);
     }
     await this.samples.removed(tenantId, models, [...models.keys()]);
   }
 
   private async load(tenantId: string, actor: Actor): Promise<void> {
-    const { components, models, rules } = await this.deps.workspace(tenantId);
+    const view = await this.deps.workspace(tenantId);
+    const { models, rules } = view;
     // A request that was carried out just before its worker stopped starts again, and finds its records.
     const there = await this.samples.counts(tenantId);
     if ([...there.keys()].some((object) => models.has(object))) return;
@@ -185,11 +195,20 @@ export class SampleData implements SampleDataPort {
     };
     const ctx: CommandContext = { tenantId, actor, access: everyRole(this.deps.access(tenantId, actor)) };
     const all: LoadedRecord[] = [];
-    for (const { props } of samplesOf(components)) {
+    for (const { props, module } of samplesOf(view.components)) {
+      const photo = async (path: string): Promise<{ name: string; bytes: Uint8Array }> => {
+        const version = view.modules.get(module ?? '');
+        if (module === undefined || version === undefined)
+          throw new DomainError('VALIDATION_FAILED', 'Only a sample of a module can name files');
+        const bytes = await this.deps.moduleFile(module, version, path).catch(() => {
+          throw new DomainError('NOT_FOUND', `The module has no file ${path}`);
+        });
+        return { name: path.split('/').at(-1) ?? path, bytes };
+      };
       const made = new Map<string, LoadedRecord>();
       for (const el of sampleSteps(props.elements)) {
         try {
-          const record = await this.step(ctx, el, made, models, rules, day);
+          const record = await this.step(ctx, el, made, models, rules, day, photo);
           if (el.object !== undefined) all.push(record);
           made.set(el.id, record);
         } catch (e) {
@@ -210,10 +229,21 @@ export class SampleData implements SampleDataPort {
     models: ReadonlyMap<string, ObjectModel>,
     rules: RecordRules,
     day: (n: number, time?: string) => string,
+    moduleFile: (path: string) => Promise<{ name: string; bytes: Uint8Array }>,
   ): Promise<LoadedRecord> {
-    const given = Object.fromEntries(Object.entries(el.values).map(([k, v]) => [k, sampleValue(v, made, day)]));
     const earlier = el.change !== undefined ? made.get(el.change) : undefined;
     const object = earlier?.object ?? el.object ?? '';
+    const given: Record<string, unknown> = {};
+    for (const [key, value] of Object.entries(el.values)) {
+      const paths = filePaths(value);
+      const field = models.get(object)?.fields.find((f) => f.key === key);
+      if (paths.length === 0 || !field) given[key] = sampleValue(value, made, day);
+      else {
+        const added: { id: string }[] = [];
+        for (const path of paths) added.push(await this.deps.files.add(ctx, field, await moduleFile(path)));
+        given[key] = added;
+      }
+    }
     const record = earlier ?? { object, id: '', version: 0 };
     let saved: RecordJson | undefined;
     if (!earlier) {
@@ -259,11 +289,11 @@ export class SampleData implements SampleDataPort {
   }
 }
 
-function samplesOf(components: ReadonlyMap<string, ResolvedComponent>): { id: string; props: SampleProps }[] {
+function samplesOf(components: ReadonlyMap<string, ResolvedComponent>): { id: string; props: SampleProps; module: string | undefined }[] {
   return [...components.values()].flatMap((c) => {
     if (c.type !== 'sample') return [];
     const props = samplePropsSchema.safeParse(c.props);
-    return props.success ? [{ id: c.id, props: props.data }] : [];
+    return props.success ? [{ id: c.id, props: props.data, module: /^module:(.+)$/.exec(c.definedBy)?.[1] }] : [];
   });
 }
 
@@ -276,6 +306,14 @@ function defaultsOf(m: ObjectModel | undefined, rules: RecordRules): Record<stri
       f.defaultValue !== undefined && f.type !== 'status' && !calculated.has(f.key) ? [[f.key, f.defaultValue]] : [],
     ),
   );
+}
+
+/** The module files a value names: one, or a list. */
+function filePaths(value: unknown): string[] {
+  return (Array.isArray(value) ? value : [value]).flatMap((v) => {
+    const file = sampleFileSchema.safeParse(v);
+    return file.success ? [file.data.$file] : [];
+  });
 }
 
 function sampleValue(value: unknown, made: ReadonlyMap<string, LoadedRecord>, day: (n: number, time?: string) => string): unknown {

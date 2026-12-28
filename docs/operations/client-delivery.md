@@ -28,6 +28,8 @@ Anything marked _later_ arrives with a Phase 1 package and is not there yet.
       adjust. Use a module from your library when one fits.
 - [ ] Once the workspace holds anything worth keeping, try bigger changes in a sandbox first:
       Settings > Sandboxes > New sandbox, change it, then **Promote**.
+- [ ] Where the client works with photos or signed papers, add a **Photos** or **Files** field in the
+      Builder. On a phone, a photo field offers the camera.
 - [ ] Load demo records: Settings > Sample data > **Load sample data**. A module brings its own; for
       the workspace's own objects, add a sample to its setup ([modules.md](../modules.md)). Loading
       sends nothing to anyone.

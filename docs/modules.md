@@ -135,7 +135,8 @@ define(`sample:${NS}.demo`, 'sample', {
 ```
 
 Elements run from top to bottom and may refer only to earlier ones. Calculated fields and numbers are
-filled in as always. Email addresses must be at `example.com` or another reserved domain.
+filled in as always. Email addresses must be at `example.com` or another reserved domain. A file or
+picture field takes a file of the module: put it in `samples/` and write `photos: { $file: 'samples/tent.jpg' }`.
 
 ## 4. Test it
 
