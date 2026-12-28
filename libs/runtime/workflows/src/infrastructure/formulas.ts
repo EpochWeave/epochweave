@@ -3,6 +3,17 @@ import { expressionModel, type EngineType } from '@ew/shared/contracts';
 import { DomainError, type Clock } from '@ew/shared/utils';
 import { Scope } from '../domain/variables';
 
+/**
+ * A value with only what its type names. Records also hold what no formula can read (photos, files,
+ * structured data), and the engine refuses a value that has more than its type.
+ */
+function readable(type: EngineType | undefined, value: unknown): unknown {
+  if (type === undefined || typeof type === 'string' || typeof value !== 'object' || value === null) return value;
+  if ('list' in type) return Array.isArray(value) ? value.map((v) => readable(type.list, v)) : value;
+  const known = Object.entries(value).filter(([k]) => k in type.record);
+  return Object.fromEntries(known.map(([k, v]) => [k, readable(type.record[k], v)]));
+}
+
 /** Works out the formulas in triggers and steps. */
 export class Formulas {
   constructor(
@@ -21,7 +32,7 @@ export class Formulas {
     try {
       const r = this.engine.evaluate(
         model as unknown as ModelDefinition,
-        Object.fromEntries(Object.keys(scope.types).map((k) => [k, (scope.values[k] ?? null) as ValueJson])),
+        Object.fromEntries(Object.keys(scope.types).map((k) => [k, readable(scope.types[k], scope.values[k] ?? null) as ValueJson])),
         {
           asOf: this.today(),
         },
