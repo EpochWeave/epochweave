@@ -84,8 +84,10 @@ the previous release.
 - All of them live in `infra/production/.env` on the server (root only, `chmod 600`), and in your
   password manager. Nothing secret is in the repository or the images.
 - Database logins: `postgres` (superuser, used only by backups and restores), `ew_owner` (owns the
-  schema, runs migrations, not a superuser) and `ew_app` (the runtime login, under row-level
-  security). They are made the first time the database starts.
+  schema, runs migrations, and does the work that spans workspaces) and `ew_app` (the runtime login,
+  under row-level security). They are made the first time the database starts. `ew_owner` is not a
+  superuser but has `BYPASSRLS`: it can read every workspace, so guard its password like the
+  superuser's. The services refuse to start without that right and print the command that gives it.
 - Rotating `SECRETS_KEYS`: put the new key first and keep the old one after it, restart, then
   re-save connections and two-factor setups. See [runbook.md](runbook.md).
 

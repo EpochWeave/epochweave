@@ -1,10 +1,34 @@
 # Progress
 
-Last updated: 2026-12-28. Everything up to pull request #37 is on `main`.
+Last updated: 2026-12-28. Everything up to pull request #38 is on `main`.
 Status of every package, with notes: [work-packages.json](work-packages.json).
 Older session notes, with what each asked approval for: [docs/progress](docs/progress).
 
-## Latest session (2026-12-28): screens show their shape while they load
+## Latest session (2026-12-28): the production database login
+
+CI ran on `main` for the first time since #25: gates, phone tests and the provenance check passed. The container test
+failed when a client joined by invitation. The cause was the production owner login, `ew_owner`. It is not a superuser,
+and workspace tables force row-level security on their owner too, so its queries across workspaces found no rows and
+raised no error. Development and tests use a superuser, which hid it.
+
+- **Fixed:** `ew_owner` is made with `BYPASSRLS` (`infra/production/postgres/init-roles.sh`). It is still not a
+  superuser, `ew_app` still has no `BYPASSRLS`, and every table keeps its forced row-level security.
+- **It cannot come back unseen:** the API, the worker and the console API refuse to start with an owner login that
+  row-level security applies to, in every environment, and print the command to run. The container test waits
+  for every event to be published, after first use and after the restore.
+- `libs/runtime/server/tests/integration/owner-login.test.ts` owns its database as in production: joining by invitation,
+  an event reaching a workflow, a file, a recalculation and a schedule. With `BYPASSRLS` taken away all five fail.
+- All database tests were also run once with such a login in place of the superuser. Nothing in the product
+  needed a superuser.
+- **Found, not fixed:** a workflow with a condition on its trigger never starts for an object that has a file or photo
+  field. The formula engine refuses the record: `record: unknown field "photos"`.
+
+Needs human approval:
+
+- **Tenant isolation and permissions:** `BYPASSRLS` for `ew_owner`. Approved by Vincent on 2026-12-28, in his brief for this
+  fix. That login can read and change every workspace; see WP-36 in [go-live.md](docs/operations/go-live.md).
+
+## Earlier session (2026-12-28): screens show their shape while they load
 
 At the owner's request. In the web app and the staff console every wait for data now shows the screen's own shape, made
 of the shadcn Skeleton, instead of a spinner. How: "While data is on its way" in `apps/web/README.md`.
@@ -48,18 +72,6 @@ Needs human approval (code that moved, meant to behave as before):
   the built accounting module is the same to the byte.
 - **Production safety checks** of the settings (`composition/environment.ts`) are now one function for the API and
   the worker. The refusals are the same.
-
-## Earlier session (2026-12-28): pull requests #25 to #32 merged
-
-The owner asked for all open pull requests to be merged, knowing that CI could not run (GitHub billing). They went
-in order with merge commits, #25 first, each with `main` as its base. The files on `main` are the same as on
-`build/sidebar`, which passed the gates, the phone journeys and the production smoke test on the built bundles
-without Docker.
-
-Never run on this code, and first to do once billing works, by running CI on `main`:
-
-- the clean-room provenance check, which needs the reference codebase and runs only in CI;
-- the production images and the container smoke test. WP-45 stays partial until they pass.
 
 ## Done
 

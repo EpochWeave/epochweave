@@ -18,7 +18,7 @@ targets are in [launch-criteria.md](launch-criteria.md).
 - [x] Secrets only in one root-only settings file on the server (`.env.example` lists them);
       production refuses to start without them.
 - [x] Database migrations when the API starts, under a lock; separate database logins for the
-      owner (not a superuser), the runtime (under row-level security) and backups.
+      owner (not a superuser, but it sees every workspace), the runtime (under row-level security) and backups.
 - [x] Health checks on every container, restarts when they fail, JSON logs with rotation.
 - [x] A checked backup every night, kept 60 days, copied off site, with an alert when one fails
       or does not happen, and a disk-space warning.
@@ -52,9 +52,11 @@ targets are in [launch-criteria.md](launch-criteria.md).
 ## Open risks to decide on
 
 - [ ] **WP-36, narrower database logins.** The worker and the console API still connect with the
-      owner login, which owns every table, because workflow steps can change metadata (DDL). Row-level
-      security still separates workspaces for every runtime query. Narrowing it means a separate
-      service for metadata changes. Deferred on 2026-12-26 (ADR 0043): decide before real client
+      owner login, because workflow steps can change metadata (DDL) and some work spans workspaces. It
+      owns every table and has `BYPASSRLS`, so **this login can read and change every workspace**: a
+      flaw in the code that uses it is not stopped by the database. The API holds it too. Row-level
+      security still separates workspaces for every query of the runtime login. Narrowing it
+      means a separate service for metadata changes. Deferred on 2026-12-26 (ADR 0043): decide before real client
       data goes in whether to accept this for the first clients.
 - [ ] **One server.** The database, the services and the newest backups share one machine. With
       off-site copies on, losing the server loses at most a day of data (the time since the last
