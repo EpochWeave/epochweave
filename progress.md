@@ -16,9 +16,11 @@ for the people who use the platform. Five pull requests, each on top of the one 
   `apps/web/tests/structure.test.ts` fails when that is not kept. How to find things: `apps/web/README.md`.
 - #36, the server library: what can be installed is `@ew/runtime/registry`, what staff do is `@ew/runtime/console`,
   and the rest is sorted into `composition`, `saving` and `workspace`.
-- The last one, the three largest files: the workflow engine (1,691 lines, now 11 files), the metadata contracts
+- #37, the three largest files: the workflow engine (1,691 lines, now 11 files), the metadata contracts
   (1,427, now 13) and the platform's start-up (1,416, now 11). The API and the worker share their common settings.
-- Checks: CHECKS_HERE
+- Checks on the last one, which holds all five: gates 147 of 147, `pnpm check`, the production smoke test on the built
+  bundles without Docker, 11 phone journeys. First load of the web app 458.7 to 461.0 KB (+0.5 %).
+- 26 other source files are still over 600 lines, the largest `record-repository.ts` (1,169).
 - Not done: CI (blocked by billing), so no provenance check and no containers; real phones; no load test.
 
 Needs human approval (code that moved, meant to behave as before):
