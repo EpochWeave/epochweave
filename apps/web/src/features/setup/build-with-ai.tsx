@@ -791,7 +791,7 @@ function Chat({
             </div>
           ) : (
             <div key={i} className="grid grid-cols-[28px_1fr] items-start gap-2.5">
-              <span aria-hidden className="grid size-7 place-items-center rounded-[9px] bg-night text-brand">
+              <span aria-hidden className="grid size-7 place-items-center rounded-[9px] bg-night text-night-accent">
                 <Bot className="size-[15px]" strokeWidth={2} />
               </span>
               <div className="flex min-w-0 flex-col gap-2">

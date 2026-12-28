@@ -86,7 +86,8 @@ test('the owner can show and set up the system on a phone', async ({ page, reque
   await expectToFit(page, 'the page of a document');
 
   await page.goto(`${at}/builder/${NS}.quote`);
-  await page.getByRole('button', { name: 'New calculated field' }).tap();
+  await page.getByRole('button', { name: 'More ways to add a field' }).tap();
+  await page.getByRole('menuitem', { name: 'New calculated field' }).tap();
   const sheet = page.getByRole('dialog', { name: 'New calculated field' });
   await sheet.getByRole('button', { name: 'Insert Total' }).tap();
   await sheet.getByRole('button', { name: 'Insert times' }).tap();
@@ -201,7 +202,8 @@ test('adds a photo and downloads a document', async ({ page, request }) => {
 
   await page.goto(`/w/${amina.workspace}/o/${NS}.quote/${made.quote.id}`);
   const saving = page.waitForEvent('download');
-  await page.getByRole('button', { name: 'Quote PDF' }).tap();
+  await page.getByRole('button', { name: 'More actions' }).tap();
+  await page.getByRole('menuitem', { name: 'Quote PDF' }).tap();
   const file = await saving;
   expect(file.suggestedFilename()).toBe('Quote Q-2026-0042.pdf');
   expect(

@@ -1,26 +1,25 @@
 import {
-  BoxSkeleton,
+  ActionGroup,
   Button,
-  ButtonGroup,
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
-  cn,
   useToast,
 } from '@ew/ui/components';
 import type { LayoutElement } from '@ew/shared/contracts';
-import { Flag, LayoutTemplate, MoreHorizontal, Play, Share2, Trash2 } from 'lucide-react';
+import { LayoutTemplate, Play, Share2, Trash2 } from 'lucide-react';
 import type { ReactElement } from 'react';
 import { describeError } from '../../../shared/api/client';
 import { shows } from '../../../shared/metadata/layout';
+import { ActionsShape } from '../../../shared/ui/page';
 import { usePhone } from '../../../shared/ui/phone';
 import { useWorkflowRun, type RunOutcome } from './workflow-run';
 import { useWorkspace, useWrite } from '../../../shared/workspace/workspace';
 import type { RecordJson } from '../../../shared/format/values';
-import { DocumentButton } from './documents';
+import { useDocumentActions } from './documents';
 import { useTransitions, type TransitionOption } from './stage';
 
 const OUTCOME: Readonly<Record<RunOutcome, string>> = {
@@ -30,9 +29,9 @@ const OUTCOME: Readonly<Record<RunOutcome, string>> = {
 };
 
 /**
- * A record's actions as one group of icon buttons: the next stage move first (amber when it is
- * possible), other moves, workflows to run, sharing, and the rest in a menu. A layout can name
- * its own actions; otherwise every move and manual workflow of the object is offered.
+ * A record's actions as one group: the next stage move first, other moves, workflows to run, documents and
+ * sharing, and the rest in a menu. A layout can name its own actions; otherwise every move and manual
+ * workflow of the object is offered.
  */
 export function RecordActions({
   record,
@@ -42,7 +41,7 @@ export function RecordActions({
   onDelete,
   onEditLayout,
   canChange,
-  size = 'default',
+  compact = false,
 }: {
   record: RecordJson;
   actions: readonly LayoutElement[];
@@ -53,7 +52,8 @@ export function RecordActions({
   /** Whether you may change this record: without it, no moves or workflows are offered. */
   canChange: boolean;
   onEditLayout?: (() => void) | undefined;
-  size?: 'default' | 'sm';
+  /** In the drawer: the next step and the menu, as on a phone. */
+  compact?: boolean;
 }): ReactElement {
   const { meta } = useWorkspace();
   const toast = useToast();
@@ -80,12 +80,13 @@ export function RecordActions({
   const label = meta.object(record.object)?.props.labelSingular.toLowerCase() ?? 'record';
   // The next step keeps its place while something is missing: another move in it, such as cancelling, would be taken for it.
   const [primary, ...others] = shownMoves;
-  // A phone has room for the next move and the document; the rest goes in the menu.
-  const phone = usePhone();
-  const beside = phone ? [] : others.slice(0, 1);
+  // A small screen has room for the next step and the menu; the rest goes in the menu.
+  const small = usePhone() || compact;
+  const documents = useDocumentActions(record);
+  const beside = small ? [] : others.slice(0, 1);
   const inMenu = others.slice(beside.length);
-  const runsBeside = phone ? [] : shownRuns;
-  const runsInMenu = phone ? shownRuns : [];
+  const runsBeside = small ? [] : shownRuns;
+  const runsInMenu = small ? shownRuns : [];
 
   const doMove = (m: TransitionOption): void => {
     move.mutate(
@@ -117,150 +118,144 @@ export function RecordActions({
     );
   };
   const why = (m: TransitionOption): string => (m.allowed ? '' : m.reasons.join('; '));
-
-  return (
-    <ButtonGroup aria-label="Actions">
-      {loading && canChange ? <BoxSkeleton className={cn('w-28 rounded-lg', size === 'sm' ? 'h-7' : 'h-8')} /> : null}
-      {primary !== undefined ? (
-        <Button
-          size={size}
-          onClick={() => {
-            doMove(primary);
-          }}
-          disabled={!primary.allowed || move.isPending}
-          title={why(primary)}
-          className="border-brand bg-brand px-3 font-semibold text-brand-ink hover:bg-brand/90 disabled:opacity-60"
-        >
-          <Flag aria-hidden />
-          {primary.label ?? primary.event}
-        </Button>
+  if (loading && canChange) return <ActionsShape />;
+  const hasBeside = !small && (beside.length > 0 || runsBeside.length > 0 || documents.button !== null || onShare !== undefined);
+  const hasMenu =
+    inMenu.length > 0 ||
+    runsInMenu.length > 0 ||
+    (small && (documents.items !== null || onShare !== undefined)) ||
+    onEditLayout !== undefined ||
+    onDelete !== undefined;
+  const menu = (
+    <>
+      {inMenu.length > 0 ? (
+        <>
+          <DropdownMenuLabel>Move to</DropdownMenuLabel>
+          {inMenu.map((m) => (
+            <DropdownMenuItem
+              key={m.event}
+              disabled={!m.allowed}
+              onSelect={() => {
+                doMove(m);
+              }}
+            >
+              {m.label ?? m.event}
+              {!m.allowed ? <span className="ml-auto truncate pl-2 text-xs text-muted-foreground">{m.reasons[0]}</span> : null}
+            </DropdownMenuItem>
+          ))}
+          <DropdownMenuSeparator />
+        </>
       ) : null}
-      {beside.map((m) => (
-        <Button
-          key={m.event}
-          size={size}
-          variant="outline"
-          className="px-3 font-medium"
-          disabled={!m.allowed || move.isPending}
-          title={why(m)}
-          onClick={() => {
-            doMove(m);
-          }}
-        >
-          <Flag aria-hidden />
-          {m.label ?? m.event}
-        </Button>
-      ))}
-      {runsBeside.length === 1 && runsBeside[0] !== undefined ? (
-        <Button
-          size={size}
-          variant="outline"
+      {runsInMenu.map((w) => (
+        <DropdownMenuItem
+          key={w.id}
           disabled={start.isPending}
-          onClick={() => {
-            const w = runsBeside[0];
-            if (w) run(w.id, w.props.name);
+          onSelect={() => {
+            run(w.id, w.props.name);
           }}
         >
           <Play aria-hidden />
-          {runsBeside[0].props.name}
-        </Button>
-      ) : runsBeside.length > 1 ? (
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button size={size} variant="outline" disabled={start.isPending}>
-              <Play aria-hidden />
-              Run workflow
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end">
-            {runsBeside.map((w) => (
-              <DropdownMenuItem
-                key={w.id}
-                onSelect={() => {
-                  run(w.id, w.props.name);
-                }}
-              >
-                {w.props.name}
-              </DropdownMenuItem>
-            ))}
-          </DropdownMenuContent>
-        </DropdownMenu>
-      ) : null}
-      <DocumentButton record={record} size={size} />
-      {onShare !== undefined && !phone ? (
-        <Button size={size} variant="outline" className="px-3 font-medium" onClick={onShare}>
+          {w.props.name}
+        </DropdownMenuItem>
+      ))}
+      {small ? documents.items : null}
+      {small && onShare !== undefined ? (
+        <DropdownMenuItem onSelect={onShare}>
           <Share2 aria-hidden />
           Share
-        </Button>
+        </DropdownMenuItem>
       ) : null}
-      {inMenu.length > 0 ||
-      runsInMenu.length > 0 ||
-      (phone && onShare !== undefined) ||
-      onEditLayout !== undefined ||
-      onDelete !== undefined ? (
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
+      {onEditLayout !== undefined ? (
+        <DropdownMenuItem onSelect={onEditLayout}>
+          <LayoutTemplate aria-hidden />
+          Edit layout
+        </DropdownMenuItem>
+      ) : null}
+      {onDelete !== undefined ? (
+        <DropdownMenuItem variant="destructive" onSelect={onDelete}>
+          <Trash2 aria-hidden />
+          Delete {label}
+        </DropdownMenuItem>
+      ) : null}
+    </>
+  );
+
+  return (
+    <ActionGroup
+      label="Actions"
+      main={
+        primary && {
+          label: primary.label ?? primary.event,
+          onSelect: () => {
+            doMove(primary);
+          },
+          disabled: !primary.allowed || move.isPending,
+          title: why(primary),
+        }
+      }
+      menu={hasMenu ? menu : undefined}
+    >
+      {hasBeside ? (
+        <>
+          {beside.map((m) => (
             <Button
-              size={size === 'sm' ? 'icon-sm' : 'icon'}
+              key={m.event}
+              size="lg"
               variant="outline"
-              aria-label="More actions"
-              className="w-[34px] text-ink-muted"
+              className="px-3 font-medium"
+              disabled={!m.allowed || move.isPending}
+              title={why(m)}
+              onClick={() => {
+                doMove(m);
+              }}
             >
-              <MoreHorizontal aria-hidden />
+              {m.label ?? m.event}
             </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-60">
-            {inMenu.length > 0 ? (
-              <>
-                <DropdownMenuLabel>Move to</DropdownMenuLabel>
-                {inMenu.map((m) => (
+          ))}
+          {runsBeside.length === 1 && runsBeside[0] !== undefined ? (
+            <Button
+              size="lg"
+              variant="outline"
+              disabled={start.isPending}
+              onClick={() => {
+                const w = runsBeside[0];
+                if (w) run(w.id, w.props.name);
+              }}
+            >
+              <Play aria-hidden />
+              {runsBeside[0].props.name}
+            </Button>
+          ) : runsBeside.length > 1 ? (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button size="lg" variant="outline" disabled={start.isPending}>
+                  <Play aria-hidden />
+                  Run workflow
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                {runsBeside.map((w) => (
                   <DropdownMenuItem
-                    key={m.event}
-                    disabled={!m.allowed}
+                    key={w.id}
                     onSelect={() => {
-                      doMove(m);
+                      run(w.id, w.props.name);
                     }}
                   >
-                    {m.label ?? m.event}
-                    {!m.allowed ? <span className="ml-auto truncate pl-2 text-xs text-muted-foreground">{m.reasons[0]}</span> : null}
+                    {w.props.name}
                   </DropdownMenuItem>
                 ))}
-                <DropdownMenuSeparator />
-              </>
-            ) : null}
-            {runsInMenu.map((w) => (
-              <DropdownMenuItem
-                key={w.id}
-                disabled={start.isPending}
-                onSelect={() => {
-                  run(w.id, w.props.name);
-                }}
-              >
-                <Play aria-hidden />
-                {w.props.name}
-              </DropdownMenuItem>
-            ))}
-            {phone && onShare !== undefined ? (
-              <DropdownMenuItem onSelect={onShare}>
-                <Share2 aria-hidden />
-                Share
-              </DropdownMenuItem>
-            ) : null}
-            {onEditLayout !== undefined ? (
-              <DropdownMenuItem onSelect={onEditLayout}>
-                <LayoutTemplate aria-hidden />
-                Edit layout
-              </DropdownMenuItem>
-            ) : null}
-            {onDelete !== undefined ? (
-              <DropdownMenuItem variant="destructive" onSelect={onDelete}>
-                <Trash2 aria-hidden />
-                Delete {label}
-              </DropdownMenuItem>
-            ) : null}
-          </DropdownMenuContent>
-        </DropdownMenu>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          ) : null}
+          {documents.button}
+          {onShare !== undefined ? (
+            <Button size="lg" variant="outline" className="px-3 font-medium" onClick={onShare}>
+              <Share2 aria-hidden />
+              Share
+            </Button>
+          ) : null}
+        </>
       ) : null}
-    </ButtonGroup>
+    </ActionGroup>
   );
 }

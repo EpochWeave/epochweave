@@ -96,7 +96,7 @@ function Tabs<T extends string>({
           }}
           className={cn(
             'h-9 shrink-0 border-b-2 px-2.5 text-sm',
-            value === t.id ? 'border-ink font-semibold text-ink' : 'border-transparent text-ink-muted hover:text-ink',
+            value === t.id ? 'border-primary-line font-semibold text-ink' : 'border-transparent text-ink-muted hover:text-ink',
           )}
         >
           {t.label}
@@ -185,7 +185,7 @@ export function ObjectDetail({ object, uses }: { object: BlueprintObject; uses?:
                 <span
                   className={cn(
                     'rounded-full border px-3 py-1 text-sm',
-                    s.name === flow.start ? 'border-ink font-semibold' : 'border-rule',
+                    s.name === flow.start ? 'border-primary-line font-semibold' : 'border-rule',
                     s.final === true && 'bg-ground',
                   )}
                 >

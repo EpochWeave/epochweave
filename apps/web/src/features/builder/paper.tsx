@@ -58,7 +58,7 @@ export function Paper({ page, logo, active }: { page: PrintedDocument; logo: str
     <div
       data-active={active === region || undefined}
       className={cn(
-        'rounded-[2px] outline-2 outline-offset-4 outline-transparent transition-[outline-color] duration-200 data-active:outline-brand motion-reduce:transition-none',
+        'rounded-[2px] outline-2 outline-offset-4 outline-transparent transition-[outline-color] duration-200 data-active:outline-primary-line motion-reduce:transition-none',
         className,
       )}
     >

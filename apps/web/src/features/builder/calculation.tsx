@@ -531,7 +531,7 @@ function Example({
       <p className="flex flex-wrap items-baseline gap-x-1.5 gap-y-1 border-t border-hairline px-5 py-3 text-ink-muted">
         {(formula.match(PIECES) ?? []).map((piece, i) =>
           piece in used ? (
-            <span key={i} className="ew-figures rounded bg-brand-soft px-1 text-ink" title={nameOf(piece)}>
+            <span key={i} className="ew-figures rounded bg-thread-soft px-1 text-ink" title={nameOf(piece)}>
               {shown(fieldOf(piece), used[piece])}
             </span>
           ) : (
@@ -652,7 +652,7 @@ export function RecalculationNote({ object }: { object: string }): ReactElement 
             aria-valuenow={at.done}
             className="h-1.5 w-64 overflow-hidden rounded-full bg-hairline"
           >
-            <div className="h-full bg-ink" style={{ width: `${String(at.total ? Math.min(100, (at.done / at.total) * 100) : 0)}%` }} />
+            <div className="h-full bg-primary" style={{ width: `${String(at.total ? Math.min(100, (at.done / at.total) * 100) : 0)}%` }} />
           </div>
         </>
       ) : null}

@@ -173,7 +173,7 @@ function Account({ onSignOut, narrow }: { onSignOut: () => void; narrow: boolean
             type="button"
             aria-label={`${person || 'You'}: your account`}
             className={cn(
-              'touch flex items-center gap-2.5 rounded-lg text-left text-[13.5px] outline-none hover:bg-white/[0.06] focus-visible:ring-2 focus-visible:ring-brand/70',
+              'touch flex items-center gap-2.5 rounded-lg text-left text-[13.5px] outline-none hover:bg-white/[0.06] focus-visible:ring-2 focus-visible:ring-night-accent/70',
               narrow ? 'size-10 justify-center' : 'h-10 min-w-0 flex-1 px-1.5',
             )}
           >
@@ -251,7 +251,7 @@ function useWorkspaceMenu(
             <button
               type="button"
               aria-label={`${name}: workspace menu`}
-              className="touch grid size-8 shrink-0 place-items-center rounded-lg text-night-muted outline-none hover:bg-white/[0.06] hover:text-white focus-visible:ring-2 focus-visible:ring-brand/70"
+              className="touch grid size-8 shrink-0 place-items-center rounded-lg text-night-muted outline-none hover:bg-white/[0.06] hover:text-white focus-visible:ring-2 focus-visible:ring-night-accent/70"
             >
               <ChevronsUpDown aria-hidden className="size-4" />
             </button>

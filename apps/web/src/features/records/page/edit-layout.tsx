@@ -323,7 +323,7 @@ export function EditFieldPanel({ object }: { object: string }): ReactElement {
         <Button
           variant="outline"
           size="sm"
-          className="flex-1 border-dashed border-brand bg-brand-soft/40 text-attention"
+          className="flex-1 border-dashed border-thread bg-thread-soft text-thread"
           onClick={() => {
             edit.changeLayout(addElement(els, { kind: 'section', label: 'New section' }));
           }}
@@ -362,7 +362,10 @@ export function EditTabs({ active, onActive }: { active: string | undefined; onA
             key={t.id}
             id={t.id}
             label={`tab ${t.label ?? ''}`}
-            className={cn('flex items-center gap-0.5 border-b-2 px-1 pb-1.5 pt-1', t.id === active ? 'border-ink' : 'border-transparent')}
+            className={cn(
+              'flex items-center gap-0.5 border-b-2 px-1 pb-1.5 pt-1',
+              t.id === active ? 'border-primary-line' : 'border-transparent',
+            )}
           >
             {t.id === active ? (
               <RenameText
@@ -429,7 +432,7 @@ export function EditBlock({ element, object, children }: { element: LayoutElemen
       ref={setNodeRef}
       style={{ transform: CSS.Translate.toString(transform), transition }}
       className={cn(
-        'group/block relative rounded-xl outline-dashed outline-[1.5px] outline-offset-[6px] outline-rule-strong hover:outline-brand',
+        'group/block relative rounded-xl outline-dashed outline-[1.5px] outline-offset-[6px] outline-rule-strong hover:outline-primary-line',
         element.hidden === true && 'opacity-50',
         isDragging && 'z-20',
       )}
@@ -439,7 +442,7 @@ export function EditBlock({ element, object, children }: { element: LayoutElemen
         aria-label={`${name} block`}
         className="absolute -top-[2.1rem] right-0 z-10 flex items-center gap-0.5 rounded-lg bg-night p-0.5 text-night-ink shadow-overlay"
       >
-        <span className="px-2 text-xs font-semibold text-brand">{name}</span>
+        <span className="px-2 text-xs font-semibold text-night-accent">{name}</span>
         <button
           type="button"
           aria-label={`Move ${name}`}
@@ -627,7 +630,7 @@ export function AddBlock({ object, tab }: { object: string; tab: string }): Reac
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="outline" className="h-11 w-full border-dashed border-brand bg-brand-soft/40 text-attention hover:bg-brand-soft">
+        <Button variant="outline" className="h-11 w-full border-dashed border-thread bg-thread-soft text-thread">
           <Plus aria-hidden />
           Add block
         </Button>

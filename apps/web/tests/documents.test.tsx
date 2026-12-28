@@ -104,7 +104,7 @@ describe('on a record', () => {
     start(layout('quote', 'Quote'), layout('note', 'Delivery note'));
     open(`o/crm.deal/${DEAL}`);
     fireEvent.pointerDown(await screen.findByRole('button', { name: 'Documents' }), { button: 0, ctrlKey: false });
-    expect((await screen.findAllByRole('menuitem')).map((m) => m.textContent)).toEqual(['Delivery note', 'Quote']);
+    expect((await screen.findAllByRole('menuitem')).map((m) => m.textContent)).toEqual(['Delivery note PDF', 'Quote PDF']);
     cleanup();
     start();
     open(`o/crm.deal/${DEAL}`);

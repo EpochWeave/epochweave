@@ -177,7 +177,7 @@ export function SetupCard({ status }: { status: SetupStatus }): ReactElement {
           aria-valuemax={status.total}
           className="h-1.5 max-w-64 overflow-hidden rounded-full bg-sunken"
         >
-          <span className="block h-full bg-brand" style={{ width: `${String(pct)}%` }} />
+          <span className="block h-full bg-primary" style={{ width: `${String(pct)}%` }} />
         </div>
         <div>
           <Button
@@ -199,7 +199,7 @@ export function SetupCard({ status }: { status: SetupStatus }): ReactElement {
           return (
             <li key={item.key} className="grid grid-cols-[22px_1fr_auto] items-center gap-3 border-t border-rule py-2.5">
               {item.done ? (
-                <span className="grid size-[22px] place-items-center rounded-full bg-ink text-paper">
+                <span className="grid size-[22px] place-items-center rounded-full bg-primary text-primary-ink">
                   <Check aria-hidden className="size-3" strokeWidth={2.6} />
                   <span className="sr-only">Done:</span>
                 </span>

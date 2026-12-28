@@ -1,7 +1,8 @@
 import {
-  ActionMenu,
+  ActionGroup,
   Button,
   Checkbox,
+  DropdownMenuItem,
   Sheet,
   SheetClose,
   SheetContent,
@@ -12,13 +13,13 @@ import {
   useToast,
 } from '@ew/ui/components';
 import { useInfiniteQuery } from '@tanstack/react-query';
-import { MoreHorizontal, Plus } from 'lucide-react';
+import { Plus } from 'lucide-react';
 import { useEffect, useMemo, useState, type ReactElement } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router';
 import { describeError } from '../../shared/api/client';
 import { useRelationTitles } from './views/relation-titles';
 import { useSession } from '../../shared/workspace/session';
-import { ErrorNote } from '../../shared/ui/page';
+import { ErrorNote, PageTitle, TitleRow } from '../../shared/ui/page';
 import { useRead, useWorkspace, useWrite } from '../../shared/workspace/workspace';
 import { flowStates, type FieldInfo } from '../../shared/metadata/metadata';
 import { type RecordJson } from '../../shared/format/values';
@@ -110,6 +111,7 @@ function ObjectRecords({ object }: { object: string }): ReactElement {
     }
   }, [ws, object, rows]);
   const canCreate = access.canCreate.includes(object);
+  const actions = useListActions(object);
   // Values a new record starts with: what the filters imply, and fields named in the address
   // (a linked-records block sends "?new=1&tenant=<id>").
   const prefill = (): Record<string, unknown> => {
@@ -129,20 +131,29 @@ function ObjectRecords({ object }: { object: string }): ReactElement {
   };
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <header className="flex flex-wrap items-center gap-2.5 px-6 pb-2.5 pt-3.5">
-        <h1 className="min-w-0 flex-1 truncate text-xl font-semibold tracking-tight text-ink">{o?.props.labelPlural}</h1>
-        <ListActions object={object} />
-        {canCreate ? (
-          <Button
-            className="h-9 rounded-[9px] pl-3 pr-3.5 font-semibold"
-            onClick={() => {
-              setCreating(prefill());
-            }}
-          >
-            <Plus aria-hidden />
-            New {o?.props.labelSingular.toLowerCase()}
-          </Button>
-        ) : null}
+      <header className="px-6 pb-2 pt-3.5">
+        <TitleRow
+          actions={
+            <ActionGroup
+              label="Actions"
+              main={
+                canCreate
+                  ? {
+                      label: `New ${o?.props.labelSingular.toLowerCase() ?? 'record'}`,
+                      icon: <Plus aria-hidden />,
+                      onSelect: () => {
+                        setCreating(prefill());
+                      },
+                    }
+                  : undefined
+              }
+              menu={actions.menu}
+            />
+          }
+        >
+          <PageTitle>{o?.props.labelPlural}</PageTitle>
+        </TitleRow>
+        {actions.dialogs}
       </header>
       <ViewBar object={object} views={views} search={search} onSearchChange={setSearch} />
       {views.error ? (
@@ -226,48 +237,44 @@ function ObjectRecords({ object }: { object: string }): ReactElement {
 const DRAWER = 'gap-0 p-0 data-[side=right]:w-full data-[side=right]:sm:max-w-[520px]';
 
 /** A record in the preview drawer: change it without losing your place; open its page for more. */
-/** The list's own menu: where its object is built, the sidebar, and what was deleted. */
-function ListActions({ object }: { object: string }): ReactElement {
+/** The list's own menu (where its object is built, an import, what was deleted) and what its items open. */
+function useListActions(object: string): { readonly menu: ReactElement; readonly dialogs: ReactElement } {
   const { id: ws, can, access } = useWorkspace();
   const navigate = useNavigate();
   const [deletedOpen, setDeletedOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
   const canImport = access.canCreate.includes(object);
-  const items = [
-    ...(can('manageMetadata') ? [{ label: 'Change fields and stages', onSelect: () => void navigate(`/w/${ws}/builder/${object}`) }] : []),
-    ...(canImport
-      ? [
-          {
-            label: 'Import from CSV',
-            onSelect: () => {
+  return {
+    menu: (
+      <>
+        {can('manageMetadata') ? (
+          <DropdownMenuItem onSelect={() => void navigate(`/w/${ws}/builder/${object}`)}>Change fields and stages</DropdownMenuItem>
+        ) : null}
+        {canImport ? (
+          <DropdownMenuItem
+            onSelect={() => {
               setImportOpen(true);
-            },
-          },
-        ]
-      : []),
-    {
-      label: 'Recently deleted',
-      onSelect: () => {
-        setDeletedOpen(true);
-      },
-    },
-  ];
-  return (
-    <>
-      <ActionMenu
-        label="More actions"
-        align="end"
-        trigger={
-          <Button variant="outline" size="icon" aria-label="More actions" className="size-9 rounded-[9px] text-ink-muted">
-            <MoreHorizontal aria-hidden />
-          </Button>
-        }
-        items={items}
-      />
-      <RecentlyDeleted object={object} open={deletedOpen} onOpenChange={setDeletedOpen} />
-      {canImport ? <ImportSheet object={object} open={importOpen} onOpenChange={setImportOpen} /> : null}
-    </>
-  );
+            }}
+          >
+            Import from CSV
+          </DropdownMenuItem>
+        ) : null}
+        <DropdownMenuItem
+          onSelect={() => {
+            setDeletedOpen(true);
+          }}
+        >
+          Recently deleted
+        </DropdownMenuItem>
+      </>
+    ),
+    dialogs: (
+      <>
+        <RecentlyDeleted object={object} open={deletedOpen} onOpenChange={setDeletedOpen} />
+        {canImport ? <ImportSheet object={object} open={importOpen} onOpenChange={setImportOpen} /> : null}
+      </>
+    ),
+  };
 }
 
 function RecordPeek({ object, id, onClose }: { object: string; id: string; onClose: () => void }): ReactElement {

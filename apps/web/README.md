@@ -52,6 +52,13 @@ e2e/            browser journeys at phone size, against the real one
 
 `tests/structure.test.ts` checks these rules.
 
+## The top of a page
+
+- `PageHeader`, or `TitleRow` with `PageTitle` where a page has a way back above its name (`shared/ui/page.tsx`): the
+  title, and the page's actions at the end of the same line, also on a phone.
+- The actions are one `ActionGroup` (`@ew/ui/components`): the main one in the workspace's colour, on a laptop what else
+  is wanted often, and the rest in the menu at its end. On a phone only the main one and the menu.
+
 ## While data is on its way
 
 A screen shows its own shape: its real names and boxes, with a placeholder where each value will be. It never says

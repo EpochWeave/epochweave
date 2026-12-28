@@ -1,11 +1,11 @@
 import type { ReportBlock, ReportProps } from '@ew/shared/contracts';
-import { Button, ButtonGroup, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, cn } from '@ew/ui/components';
-import { ChevronDown, Download, Ellipsis, GripVertical, Link2, Pencil, Printer } from 'lucide-react';
+import { ActionGroup, Button, DropdownMenuItem, cn } from '@ew/ui/components';
+import { Download, GripVertical, Link2, Pencil, Printer } from 'lucide-react';
 import { useState, type ReactElement } from 'react';
 import { Link, Navigate, useParams } from 'react-router';
 import { paletteCss, useStyle } from '../../shared/workspace/appearance';
 import { useEditMode } from '../../shared/workspace/edit-mode';
-import { ErrorNote } from '../../shared/ui/page';
+import { ErrorNote, PageTitle, TitleRow } from '../../shared/ui/page';
 import { useRead, useWorkspace } from '../../shared/workspace/workspace';
 import { ReportBlockView } from './blocks';
 import { BlocksLoading } from './blocks/block-loading';
@@ -68,102 +68,88 @@ export function ReportPage(): ReactElement {
     <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
         <header className="flex flex-col gap-3 border-b border-hairline px-6 pt-3.5 pb-3 md:px-8 print:border-0 print:px-0">
-          <div className="flex flex-wrap items-center gap-3">
-            <div className="flex min-w-[240px] flex-1 flex-col gap-0.5">
-              <span className="text-[13px] text-ink-muted print:hidden">
-                <Link to={`/w/${ws}/reports`} className="hover:text-ink">
-                  Reports
-                </Link>
-              </span>
-              {editing ? (
-                <h1 className="text-2xl font-semibold tracking-tight">
+          <div className="flex flex-col gap-0.5">
+            <span className="text-[13px] text-ink-muted print:hidden">
+              <Link to={`/w/${ws}/reports`} className="hover:text-ink">
+                Reports
+              </Link>
+            </span>
+            <TitleRow
+              actions={
+                editing ? undefined : (
+                  <ActionGroup
+                    label="Report actions"
+                    menuLabel="More report actions"
+                    menu={
+                      <>
+                        <DropdownMenuItem
+                          disabled={!result.data}
+                          onSelect={() => {
+                            if (result.data) downloadWorkbook(result.data);
+                          }}
+                        >
+                          <Download aria-hidden />
+                          Download for Excel (.xlsx)
+                        </DropdownMenuItem>
+                        <DropdownMenuItem
+                          disabled={!result.data}
+                          onSelect={() => {
+                            if (result.data) downloadCsv(result.data);
+                          }}
+                        >
+                          <Download aria-hidden />
+                          Download as CSV
+                        </DropdownMenuItem>
+                        <DropdownMenuItem
+                          onSelect={() => {
+                            window.print();
+                          }}
+                        >
+                          <Printer aria-hidden />
+                          Print or save as PDF
+                        </DropdownMenuItem>
+                        <DropdownMenuItem
+                          onSelect={() => {
+                            void navigator.clipboard.writeText(window.location.href);
+                          }}
+                        >
+                          <Link2 aria-hidden />
+                          Copy link to this view
+                        </DropdownMenuItem>
+                      </>
+                    }
+                  >
+                    {canEdit ? (
+                      <Button
+                        size="lg"
+                        variant="outline"
+                        onClick={() => {
+                          edit.start({ kind: 'report', id: `report:${report}`, props: def.props });
+                          setSelected(undefined);
+                        }}
+                      >
+                        <Pencil aria-hidden />
+                        Edit
+                      </Button>
+                    ) : null}
+                  </ActionGroup>
+                )
+              }
+            >
+              <PageTitle>
+                {editing ? (
                   <RenameText
                     value={editing.name}
                     label="the report"
-                    className="text-2xl font-semibold"
                     onRename={(name) => {
                       change({ ...editing, name });
                     }}
                   />
-                </h1>
-              ) : (
-                <h1 className="text-2xl font-semibold tracking-tight">{props.name}</h1>
-              )}
-            </div>
-            {editing ? null : (
-              <ButtonGroup aria-label="Report actions" className="print:hidden">
-                {canEdit ? (
-                  <Button
-                    variant="outline"
-                    onClick={() => {
-                      edit.start({ kind: 'report', id: `report:${report}`, props: def.props });
-                      setSelected(undefined);
-                    }}
-                  >
-                    <Pencil aria-hidden />
-                    Edit
-                  </Button>
-                ) : null}
-                <DropdownMenu>
-                  <DropdownMenuTrigger asChild>
-                    <Button variant="outline" disabled={!result.data}>
-                      <Download aria-hidden />
-                      Download
-                      <ChevronDown aria-hidden className="text-ink-muted" />
-                    </Button>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end">
-                    <DropdownMenuItem
-                      onSelect={() => {
-                        if (result.data) downloadWorkbook(result.data);
-                      }}
-                    >
-                      Excel workbook (.xlsx)
-                    </DropdownMenuItem>
-                    <DropdownMenuItem
-                      onSelect={() => {
-                        if (result.data) downloadCsv(result.data);
-                      }}
-                    >
-                      CSV file
-                    </DropdownMenuItem>
-                    <DropdownMenuItem
-                      onSelect={() => {
-                        window.print();
-                      }}
-                    >
-                      PDF (print, then save as PDF)
-                    </DropdownMenuItem>
-                  </DropdownMenuContent>
-                </DropdownMenu>
-                <Button
-                  variant="outline"
-                  onClick={() => {
-                    window.print();
-                  }}
-                >
-                  <Printer aria-hidden />
-                  Print
-                </Button>
-                <DropdownMenu>
-                  <DropdownMenuTrigger asChild>
-                    <Button variant="outline" size="icon" aria-label="More report actions">
-                      <Ellipsis aria-hidden />
-                    </Button>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end">
-                    <DropdownMenuItem
-                      onSelect={() => {
-                        void navigator.clipboard.writeText(window.location.href);
-                      }}
-                    >
-                      <Link2 aria-hidden />
-                      Copy link to this view
-                    </DropdownMenuItem>
-                  </DropdownMenuContent>
-                </DropdownMenu>
-              </ButtonGroup>
-            )}
+                ) : (
+                  props.name
+                )}
+              </PageTitle>
+            </TitleRow>
           </div>
           {props.description !== undefined && !editing ? (
             <p className="-mt-1 max-w-3xl text-sm text-ink-muted">{props.description}</p>
@@ -192,7 +178,8 @@ export function ReportPage(): ReactElement {
                     'relative min-w-0',
                     blockSpan(b.width ?? defaultWidth(b.kind), b.kind),
                     editing && 'rounded-xl outline-offset-[6px]',
-                    editing && (selected === b.id ? 'outline-2 outline-brand' : 'outline-[1.5px] outline-dashed outline-rule-strong'),
+                    editing &&
+                      (selected === b.id ? 'outline-2 outline-primary-line' : 'outline-[1.5px] outline-dashed outline-rule-strong'),
                     dragging === b.id && 'opacity-50',
                   )}
                   {...(editing
@@ -246,7 +233,7 @@ export function ReportPage(): ReactElement {
               {editing ? (
                 <Button
                   variant="outline"
-                  className="col-span-12 h-[46px] border-[1.5px] border-dashed border-brand bg-brand-soft/40 font-semibold text-thread hover:bg-brand-soft"
+                  className="col-span-12 h-[46px] border-[1.5px] border-dashed border-thread bg-thread-soft font-semibold text-thread"
                   onClick={() => {
                     const r = blockEdits.add(editing);
                     change(r.report);

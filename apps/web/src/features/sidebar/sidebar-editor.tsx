@@ -37,7 +37,7 @@ import {
 import { RenameText } from '../../shared/ui/rename-text';
 
 const TOOL =
-  'grid size-7 shrink-0 place-items-center rounded-md pointer-coarse:size-11 text-night-muted outline-none hover:bg-white/[0.08] hover:text-white focus-visible:ring-2 focus-visible:ring-brand/70';
+  'grid size-7 shrink-0 place-items-center rounded-md pointer-coarse:size-11 text-night-muted outline-none hover:bg-white/[0.08] hover:text-white focus-visible:ring-2 focus-visible:ring-night-accent/70';
 
 /**
  * The sidebar while it is edited: one list of loose entries and groups, to drag or to move from each
@@ -256,7 +256,7 @@ function EditRow({
     >
       <button
         type="button"
-        className="grid h-7 w-5 shrink-0 cursor-grab pointer-coarse:h-11 pointer-coarse:w-8 touch-none place-items-center rounded text-night-muted outline-none hover:text-white focus-visible:ring-2 focus-visible:ring-brand/70"
+        className="grid h-7 w-5 shrink-0 cursor-grab pointer-coarse:h-11 pointer-coarse:w-8 touch-none place-items-center rounded text-night-muted outline-none hover:text-white focus-visible:ring-2 focus-visible:ring-night-accent/70"
         {...attributes}
         {...listeners}
         aria-label={`Move ${row.label}`}
@@ -347,7 +347,7 @@ function EditRow({
                     <DropdownMenuItem
                       key={name}
                       aria-label={name.replaceAll('-', ' ')}
-                      className={cn('grid size-8 place-items-center p-0', row.icon === name && 'bg-brand-soft text-brand-ink')}
+                      className={cn('grid size-8 place-items-center p-0', row.icon === name && 'bg-thread-soft text-thread')}
                       onSelect={() => {
                         onIcon(name);
                       }}

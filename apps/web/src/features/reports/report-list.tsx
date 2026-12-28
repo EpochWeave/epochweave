@@ -18,7 +18,7 @@ function Row({ to, icon, name, note }: { to: string; icon: string; name: string;
       >
         <span
           aria-hidden
-          className="grid size-9 shrink-0 place-items-center rounded-lg bg-sunken text-ink-muted group-hover:bg-brand-soft group-hover:text-brand-ink"
+          className="grid size-9 shrink-0 place-items-center rounded-lg bg-sunken text-ink-muted group-hover:bg-thread-soft group-hover:text-thread"
         >
           <IconByName name={icon} className="size-[1.1rem]" strokeWidth={1.8} />
         </span>

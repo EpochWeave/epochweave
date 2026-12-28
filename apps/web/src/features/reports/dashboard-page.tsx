@@ -1,7 +1,7 @@
 import type { ReportBlock, ReportProps } from '@ew/shared/contracts';
 import {
+  ActionGroup,
   Button,
-  ButtonGroup,
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
@@ -9,11 +9,11 @@ import {
   SimpleDialog,
   cn,
 } from '@ew/ui/components';
-import { Ellipsis, GripVertical, Pencil, Printer, Trash2, X } from 'lucide-react';
+import { GripVertical, Pencil, Printer, Trash2, X } from 'lucide-react';
 import { useState, type ReactElement } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { useEditMode } from '../../shared/workspace/edit-mode';
-import { ErrorNote } from '../../shared/ui/page';
+import { ErrorNote, PageTitle, TitleRow } from '../../shared/ui/page';
 import { ReportPageLoading } from '../../shared/ui/page-loading';
 import { useRead, useWorkspace, useWrite } from '../../shared/workspace/workspace';
 import { ReportBlockView } from './blocks';
@@ -89,74 +89,74 @@ export function DashboardPage(): ReactElement {
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <header className="flex flex-col gap-3 border-b border-hairline px-6 pb-3 pt-3.5 md:px-8 print:border-0 print:px-0">
-        <div className="flex flex-wrap items-center gap-3">
-          <div className="flex min-w-[240px] flex-1 flex-col gap-0.5">
-            <span className="text-[13px] text-ink-muted print:hidden">
-              <Link to={`/w/${ws}/reports`} className="hover:text-ink">
-                Reports
-              </Link>
-              {' · '}
-              {d.shared ? 'Shared dashboard' : 'Your dashboard'}
-            </span>
-            {editing ? (
-              <h1 className="text-2xl font-semibold tracking-tight">
+        <div className="flex flex-col gap-0.5">
+          <span className="text-[13px] text-ink-muted print:hidden">
+            <Link to={`/w/${ws}/reports`} className="hover:text-ink">
+              Reports
+            </Link>
+            {' · '}
+            {d.shared ? 'Shared dashboard' : 'Your dashboard'}
+          </span>
+          <TitleRow
+            actions={
+              editing ? undefined : (
+                <ActionGroup
+                  label="Dashboard actions"
+                  menuLabel="More dashboard actions"
+                  menu={
+                    <>
+                      <DropdownMenuItem
+                        onSelect={() => {
+                          window.print();
+                        }}
+                      >
+                        <Printer aria-hidden />
+                        Print or save as PDF
+                      </DropdownMenuItem>
+                      {mayEdit ? (
+                        <DropdownMenuItem
+                          variant="destructive"
+                          onSelect={() => {
+                            setRemoving(true);
+                          }}
+                        >
+                          <Trash2 aria-hidden />
+                          Delete dashboard
+                        </DropdownMenuItem>
+                      ) : null}
+                    </>
+                  }
+                >
+                  {mayEdit ? (
+                    <Button
+                      size="lg"
+                      variant="outline"
+                      onClick={() => {
+                        edit.start({ kind: 'dashboard', id, props: d.props, version: d.version, shared: d.shared });
+                      }}
+                    >
+                      <Pencil aria-hidden />
+                      Edit
+                    </Button>
+                  ) : null}
+                </ActionGroup>
+              )
+            }
+          >
+            <PageTitle>
+              {editing ? (
                 <RenameText
                   value={editing.name}
                   label="the dashboard"
-                  className="text-2xl font-semibold"
                   onRename={(name) => {
                     change({ ...editing, name });
                   }}
                 />
-              </h1>
-            ) : (
-              <h1 className="text-2xl font-semibold tracking-tight">{props.name}</h1>
-            )}
-          </div>
-          {editing ? null : (
-            <ButtonGroup aria-label="Dashboard actions" className="print:hidden">
-              {mayEdit ? (
-                <Button
-                  variant="outline"
-                  onClick={() => {
-                    edit.start({ kind: 'dashboard', id, props: d.props, version: d.version, shared: d.shared });
-                  }}
-                >
-                  <Pencil aria-hidden />
-                  Edit
-                </Button>
-              ) : null}
-              <Button
-                variant="outline"
-                onClick={() => {
-                  window.print();
-                }}
-              >
-                <Printer aria-hidden />
-                Print
-              </Button>
-              {mayEdit ? (
-                <DropdownMenu>
-                  <DropdownMenuTrigger asChild>
-                    <Button variant="outline" size="icon" aria-label="More dashboard actions">
-                      <Ellipsis aria-hidden />
-                    </Button>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end">
-                    <DropdownMenuItem
-                      variant="destructive"
-                      onSelect={() => {
-                        setRemoving(true);
-                      }}
-                    >
-                      <Trash2 aria-hidden />
-                      Delete dashboard
-                    </DropdownMenuItem>
-                  </DropdownMenuContent>
-                </DropdownMenu>
-              ) : null}
-            </ButtonGroup>
-          )}
+              ) : (
+                props.name
+              )}
+            </PageTitle>
+          </TitleRow>
         </div>
         {bar(result.data?.previous)}
         <p className="hidden text-sm text-ink-muted print:block">

@@ -156,15 +156,15 @@ function SetupFrame({ step, status, children }: { step: (typeof STEPS)[number]; 
                 <li key={s} aria-current={isNow ? 'step' : undefined} className="grid grid-cols-[28px_1fr] gap-3">
                   <span className="flex flex-col items-center gap-1">
                     {past ? (
-                      <span className="grid size-7 place-items-center rounded-full bg-ink text-paper">
+                      <span className="grid size-7 place-items-center rounded-full bg-primary text-primary-ink">
                         <Check aria-hidden className="size-3.5" strokeWidth={2.4} />
                       </span>
                     ) : isNow ? (
-                      <span className="size-7 rounded-full border-[6px] border-brand bg-paper" />
+                      <span className="size-7 rounded-full border-[6px] border-primary bg-paper" />
                     ) : (
                       <span className="size-7 rounded-full border-[1.5px] border-rule-strong bg-paper" />
                     )}
-                    {i < STEPS.length - 1 ? <span className={cn('min-h-[18px] w-0.5 flex-1', past ? 'bg-ink' : 'bg-rule')} /> : null}
+                    {i < STEPS.length - 1 ? <span className={cn('min-h-[18px] w-0.5 flex-1', past ? 'bg-primary' : 'bg-rule')} /> : null}
                   </span>
                   <span className="pb-4 pt-1">
                     <span className={cn('block', isNow ? 'font-semibold text-ink' : past ? 'font-medium text-ink' : 'text-ink-muted')}>
@@ -442,7 +442,7 @@ function Place({ onBack, onNext }: { onBack: () => void; onNext: () => void }): 
                   key={d.toISOString()}
                   className={cn(
                     'py-1.5',
-                    d.toDateString() === today.toDateString() && 'rounded-[7px] bg-brand font-semibold text-brand-ink',
+                    d.toDateString() === today.toDateString() && 'rounded-[7px] bg-primary font-semibold text-primary-ink',
                   )}
                 >
                   {d.getDate()}
@@ -674,17 +674,17 @@ function PathCard({
       onClick={onPick}
       className={cn(
         'flex min-w-0 flex-[1_1_20rem] flex-col gap-4 rounded-2xl p-6 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
-        chosen ? 'border-2 border-ink bg-brand-soft/30' : 'border border-rule bg-paper hover:border-ink/40',
+        chosen ? 'border-2 border-primary-line bg-thread-soft' : 'border border-rule bg-paper hover:border-ink/40',
       )}
     >
       <span className="flex items-center gap-3">
-        <span className={cn('grid size-11 place-items-center rounded-xl', chosen ? 'bg-night text-brand' : 'bg-ground text-ink')}>
+        <span className={cn('grid size-11 place-items-center rounded-xl', chosen ? 'bg-night text-night-accent' : 'bg-ground text-ink')}>
           {icon}
         </span>
         <span className="flex-1" />
         <span
           aria-hidden
-          className={cn('size-[22px] rounded-full', chosen ? 'border-[6px] border-ink' : 'border-[1.5px] border-rule-strong bg-paper')}
+          className={cn('size-[22px] rounded-full', chosen ? 'border-[6px] border-primary' : 'border-[1.5px] border-rule-strong bg-paper')}
         />
       </span>
       <span className="flex flex-col gap-1.5">

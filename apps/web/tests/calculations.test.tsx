@@ -141,12 +141,17 @@ describe('what can be chosen', () => {
   });
 });
 
+const newCalculatedField = async (): Promise<void> => {
+  fireEvent.pointerDown(await screen.findByRole('button', { name: 'More ways to add a field' }), { button: 0, ctrlKey: false });
+  fireEvent.click(await screen.findByRole('menuitem', { name: 'New calculated field' }));
+};
+
 describe('writing a calculation', () => {
   it('adds up linked records, shows the result, and saves the field with its model', async () => {
     start();
     api.calculations = { linesAmount: works(LINES) };
     open();
-    fireEvent.click(await screen.findByRole('button', { name: 'New calculated field' }));
+    await newCalculatedField();
     const sheet = await screen.findByRole('dialog', { name: 'New calculated field' });
     const add = within(sheet).getByRole('button', { name: 'Add field' });
     expect(add).toHaveProperty('disabled', true);
@@ -179,7 +184,7 @@ describe('writing a calculation', () => {
       'deposit * 2': works({ ...LINES, formula: 'deposit * 2', sums: {} }),
     };
     open();
-    fireEvent.click(await screen.findByRole('button', { name: 'New calculated field' }));
+    await newCalculatedField();
     const formula = await screen.findByLabelText('Formula');
     fireEvent.change(formula, { target: { value: 'depost * 2' } });
     await screen.findByText('There is no field called “depost”');

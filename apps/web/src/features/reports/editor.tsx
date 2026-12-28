@@ -335,7 +335,7 @@ export function ReportEditPanel({
                   }}
                   className={cn(
                     'flex h-[62px] flex-col items-center justify-center gap-1 rounded-[9px] border bg-surface px-0.5 text-[11.5px] font-medium text-neutral-ink',
-                    on ? 'border-[1.5px] border-ink font-semibold text-ink' : 'border-rule hover:border-rule-strong',
+                    on ? 'border-[1.5px] border-primary-line font-semibold text-ink' : 'border-rule hover:border-rule-strong',
                     why !== undefined && 'cursor-not-allowed opacity-40 hover:border-rule',
                   )}
                 >
@@ -571,7 +571,7 @@ function ReportColours({
                 onClick={() => {
                   onChange(pr.id === 'workspace' ? undefined : { preset: pr.id });
                 }}
-                className={`flex w-full items-center gap-2 rounded-control border px-2 py-1.5 text-left text-[12.5px] ${value === pr.id ? 'border-ink' : 'border-hairline hover:border-ink/30'}`}
+                className={`flex w-full items-center gap-2 rounded-control border px-2 py-1.5 text-left text-[12.5px] ${value === pr.id ? 'border-primary-line' : 'border-hairline hover:border-ink/30'}`}
               >
                 <span className="flex w-24 shrink-0 gap-0.5" aria-hidden>
                   {swatch.slice(0, 6).map((c, i) => (

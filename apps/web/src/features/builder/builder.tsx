@@ -1,6 +1,8 @@
 import {
+  ActionGroup,
   Button,
   Checkbox,
+  DropdownMenuItem,
   FormField,
   Input,
   LedgerTable,
@@ -74,11 +76,7 @@ export function Builder(): ReactElement {
       <PageHeader
         title="Builder"
         description="The objects, fields and status flows of this workspace. Each change is checked first and becomes a version you can roll back."
-        actions={
-          <Button asChild variant="outline">
-            <NavLink to={`/w/${id}/compose`}>Build with AI</NavLink>
-          </Button>
-        }
+        actions={<ActionGroup label="Actions" main={{ label: 'Build with AI', link: <NavLink to={`/w/${id}/compose`} /> }} />}
       />
       <Tabs value={tab} onValueChange={(t) => void navigate(`/w/${id}/builder${t === 'objects' ? '' : `/~/${t}`}`)} className="px-6">
         <TabsList variant="line" aria-label="Builder">
@@ -281,14 +279,15 @@ function ObjectBuilder({ objectKey }: { objectKey: string }): ReactElement {
           </>
         }
         actions={
-          <>
-            <Button asChild variant="ghost">
-              <NavLink to={`/w/${id}/o/${objectKey}`}>Open records</NavLink>
-            </Button>
-            <Button variant="destructive" disabled={busy} onClick={removeObject}>
-              {o.definedBy === 'tenant' ? 'Delete object' : 'Hide object'}
-            </Button>
-          </>
+          <ActionGroup
+            label="Actions"
+            main={{ label: 'Open records', link: <NavLink to={`/w/${id}/o/${objectKey}`} /> }}
+            menu={
+              <DropdownMenuItem variant="destructive" disabled={busy} onSelect={removeObject}>
+                {o.definedBy === 'tenant' ? 'Delete object' : 'Hide object'}
+              </DropdownMenuItem>
+            }
+          />
         }
       />
       <div className="flex max-w-4xl flex-col gap-8 px-6 py-6">
@@ -358,25 +357,26 @@ function ObjectBuilder({ objectKey }: { objectKey: string }): ReactElement {
         <Section
           title="Fields"
           actions={
-            <div className="flex gap-2">
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => {
-                  setCalculating('new');
-                }}
-              >
-                New calculated field
-              </Button>
-              <Button
-                size="sm"
-                onClick={() => {
+            <ActionGroup
+              label="Field actions"
+              menuLabel="More ways to add a field"
+              size="default"
+              main={{
+                label: 'New field',
+                onSelect: () => {
                   setEditing('new');
-                }}
-              >
-                New field
-              </Button>
-            </div>
+                },
+              }}
+              menu={
+                <DropdownMenuItem
+                  onSelect={() => {
+                    setCalculating('new');
+                  }}
+                >
+                  New calculated field
+                </DropdownMenuItem>
+              }
+            />
           }
         >
           <RecalculationNote object={objectKey} />

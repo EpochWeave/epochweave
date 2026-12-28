@@ -134,7 +134,7 @@ export function FieldInput({
                   }}
                   className={cn(
                     'h-[34px] rounded-[9px] border px-3.5 font-medium transition-colors',
-                    on ? 'border-ink bg-ink text-paper' : 'border-rule bg-paper text-ink hover:bg-sunken',
+                    on ? 'border-primary bg-primary text-primary-ink' : 'border-rule bg-paper text-ink hover:bg-sunken',
                   )}
                 >
                   {o.label}

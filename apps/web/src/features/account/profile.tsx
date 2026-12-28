@@ -133,7 +133,7 @@ export function Profile(): ReactElement {
                   onClick={() => {
                     save('theme', { theme: t });
                   }}
-                  className={`rounded-xl border bg-surface p-2 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring ${chosen ? 'border-ink ring-1 ring-ink' : 'border-rule hover:border-ink/40'}`}
+                  className={`rounded-xl border bg-surface p-2 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring ${chosen ? 'border-primary-line ring-1 ring-ink' : 'border-rule hover:border-ink/40'}`}
                 >
                   <ThemePicture theme={t} />
                   <span className="mt-2 block px-0.5 font-medium text-ink">{label}</span>

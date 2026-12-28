@@ -389,9 +389,17 @@ describe('web app', () => {
         compare: 'lastYear',
       });
     });
-    // Edit, Download and Print sit together at the top right.
+    // Edit stands beside the title; downloads, printing and the link are in the menu at its end.
     const actions = screen.getByRole('group', { name: 'Report actions' });
-    for (const name of ['Edit', 'Download', 'Print']) expect(within(actions).getByRole('button', { name: new RegExp(name) })).toBeTruthy();
+    expect(within(actions).getByRole('button', { name: 'Edit' })).toBeTruthy();
+    fireEvent.pointerDown(within(actions).getByRole('button', { name: 'More report actions' }), { button: 0, ctrlKey: false });
+    expect((await screen.findAllByRole('menuitem')).map((m) => m.textContent)).toEqual([
+      'Download for Excel (.xlsx)',
+      'Download as CSV',
+      'Print or save as PDF',
+      'Copy link to this view',
+    ]);
+    fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' });
     // A chart can be read as its table.
     const chart = screen.getByRole('region', { name: 'Net profit by month' });
     fireEvent.click(within(chart).getByRole('radio', { name: 'Table' }));

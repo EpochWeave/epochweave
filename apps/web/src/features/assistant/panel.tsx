@@ -160,7 +160,7 @@ export function AssistantPanel({ open, onOpenChange }: { open: boolean; onOpenCh
               <ArrowLeft aria-hidden />
             </Button>
           ) : (
-            <span aria-hidden className="grid size-8 place-items-center rounded-[9px] bg-night text-brand">
+            <span aria-hidden className="grid size-8 place-items-center rounded-[9px] bg-night text-night-accent">
               <Sparkles className="size-4" strokeWidth={2} />
             </span>
           )}
@@ -367,7 +367,7 @@ function Message({
     );
   return (
     <div className="grid grid-cols-[26px_1fr] items-start gap-2.5">
-      <span aria-hidden className="grid size-[26px] place-items-center rounded-[8px] bg-night text-brand">
+      <span aria-hidden className="grid size-[26px] place-items-center rounded-[8px] bg-night text-night-accent">
         <Bot className="size-3.5" strokeWidth={2} />
       </span>
       <div className="flex min-w-0 flex-col gap-2">

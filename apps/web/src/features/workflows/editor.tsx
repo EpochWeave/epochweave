@@ -1,8 +1,8 @@
 import type { ConnectionAbilities, WorkflowProps, WorkflowStep } from '@ew/shared/contracts';
 import {
-  ActionMenu,
+  ActionGroup,
+  ActionItems,
   Button,
-  ButtonGroup,
   FormField,
   Input,
   LedgerTable,
@@ -16,7 +16,6 @@ import {
   BoxSkeleton,
   TextSkeleton,
 } from '@ew/ui/components';
-import { ChevronDown } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from 'react';
 import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
 import { useApply } from '../../shared/metadata/apply';
@@ -365,6 +364,21 @@ function Editor({ workflowId, saved }: { workflowId: string | undefined; saved: 
               ? `Draft saved ${new Date(saveState.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`
               : 'Draft saved';
   const canTest = existing !== undefined && existing.props.trigger.type === 'manual' && existing.props.trigger.object === undefined;
+  const cannotTest = startRun.isPending || changed;
+  const testNote = changed ? 'Publish first: a test run uses the published workflow' : undefined;
+  const test = (): void => {
+    if (!existing) return;
+    startRun.mutate(
+      { workflow: existing.id },
+      {
+        onSuccess: (r) => {
+          toast({ tone: 'settled', message: 'Test run started' });
+          setRunId(r.runId);
+          setTab('run');
+        },
+      },
+    );
+  };
   const menu = [
     {
       label: 'Save now (Ctrl+S)',
@@ -384,71 +398,48 @@ function Editor({ workflowId, saved }: { workflowId: string | undefined; saved: 
     <div className="flex h-full min-h-0 flex-col">
       <PageHeader
         title={
-          <span className="flex items-center gap-3">
-            <Input
-              aria-label="Workflow name"
-              className="h-8 w-72 text-md font-semibold"
-              value={draft.name}
-              disabled={!editable}
-              onChange={(e) => {
-                setDraft({ ...draft, name: e.target.value });
-              }}
-            />
+          <Input
+            aria-label="Workflow name"
+            className="-my-0.5 h-9 w-full max-w-md text-xl font-semibold pointer-coarse:-my-1.5"
+            value={draft.name}
+            disabled={!editable}
+            onChange={(e) => {
+              setDraft({ ...draft, name: e.target.value });
+            }}
+          />
+        }
+        description={
+          <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
             <StatusBadge tone={status === 'Active' ? 'settled' : status === 'Off' ? 'neutral' : 'thread'}>{status}</StatusBadge>
             {changed && existing ? <StatusBadge tone="attention">Unpublished changes</StatusBadge> : null}
-          </span>
-        }
-        actions={
-          <div className="flex items-center gap-3">
             {editable && savedText !== '' ? (
               saveState.kind === 'failed' ? (
-                <button type="button" className="text-sm text-refused hover:underline" onClick={() => void save()}>
+                <button type="button" className="text-refused hover:underline" onClick={() => void save()}>
                   Not saved: try again
                 </button>
               ) : (
-                <span role="status" className="text-sm text-ink-muted">
-                  {savedText}
-                </span>
+                <span role="status">{savedText}</span>
               )
             ) : null}
+          </span>
+        }
+        actions={
+          <ActionGroup
+            label="Workflow actions"
+            menuLabel="More workflow actions"
+            main={
+              editable
+                ? { label: changed || !existing ? 'Publish' : 'Published', disabled: !changed || busy, onSelect: publish }
+                : undefined
+            }
+            menu={editable ? <ActionItems items={menu} /> : undefined}
+          >
             {canTest ? (
-              <Button
-                variant="outline"
-                disabled={startRun.isPending || changed}
-                title={changed ? 'Publish first: a test run uses the published workflow' : undefined}
-                onClick={() => {
-                  startRun.mutate(
-                    { workflow: existing.id },
-                    {
-                      onSuccess: (r) => {
-                        toast({ tone: 'settled', message: 'Test run started' });
-                        setRunId(r.runId);
-                        setTab('run');
-                      },
-                    },
-                  );
-                }}
-              >
+              <Button size="lg" variant="outline" disabled={cannotTest} title={testNote} onClick={test}>
                 Test run
               </Button>
             ) : null}
-            {editable ? (
-              <ButtonGroup aria-label="Workflow actions">
-                <Button disabled={!changed || busy} onClick={publish}>
-                  {changed || !existing ? 'Publish' : 'Published'}
-                </Button>
-                <ActionMenu
-                  label="More workflow actions"
-                  trigger={
-                    <Button size="icon" aria-label="More workflow actions">
-                      <ChevronDown aria-hidden />
-                    </Button>
-                  }
-                  items={menu}
-                />
-              </ButtonGroup>
-            ) : null}
-          </div>
+          </ActionGroup>
         }
       />
       {error || startRun.error ? (
@@ -467,8 +458,9 @@ function Editor({ workflowId, saved }: { workflowId: string | undefined; saved: 
         }}
         onPick={pickFromPanel}
       />
-      <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_26rem] border-t border-rule">
-        <div className="min-h-0 overflow-auto">
+      {/* Below a laptop's width the steps come first and what is set for them follows. */}
+      <div className="grid min-h-0 flex-1 grid-cols-1 content-start border-t border-rule max-lg:overflow-auto lg:grid-cols-[minmax(0,1fr)_26rem] lg:content-stretch">
+        <div className="min-h-0 overflow-auto max-lg:max-h-[45dvh]">
           {shown ? (
             <RunBar
               run={shown}
@@ -503,7 +495,7 @@ function Editor({ workflowId, saved }: { workflowId: string | undefined; saved: 
             }}
           />
         </div>
-        <aside className="min-h-0 overflow-auto border-l border-rule bg-background">
+        <aside className="min-h-0 border-rule bg-background max-lg:border-t lg:overflow-auto lg:border-l">
           <Tabs value={tab} onValueChange={setTab} className="px-4 pt-3">
             <TabsList variant="line" aria-label="Workflow panel">
               {shown ? <TabsTrigger value="run">This run</TabsTrigger> : null}

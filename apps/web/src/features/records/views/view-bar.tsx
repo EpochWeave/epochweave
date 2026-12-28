@@ -111,9 +111,9 @@ function FilterChip({
         if (!o && !hasValue(filter)) onRemove();
       }}
     >
-      <div className="inline-flex h-[34px] items-center rounded-[9px] bg-thread-soft pr-1.5 font-medium text-attention">
+      <div className="inline-flex h-[34px] items-center rounded-[9px] bg-thread-soft pr-1.5 font-medium text-thread">
         <PopoverTrigger asChild>
-          <button type="button" className="h-full max-w-72 truncate rounded-l-[9px] pl-[11px] pr-1.5 hover:bg-brand-soft">
+          <button type="button" className="h-full max-w-72 truncate rounded-l-[9px] pl-[11px] pr-1.5 hover:bg-thread/10">
             {chipText(filter, field, choices)}
           </button>
         </PopoverTrigger>
@@ -723,7 +723,7 @@ function CountBadge({ count, on }: { count: number | undefined; on?: boolean }):
   if (count === undefined) return null;
   return (
     <span
-      className={`ew-figures min-w-5 rounded-full px-1.5 text-center text-[11px] font-medium leading-[18px] ${on === true ? 'bg-ink text-paper' : 'bg-sunken text-ink-muted'}`}
+      className={`ew-figures min-w-5 rounded-full px-1.5 text-center text-[11px] font-medium leading-[18px] ${on === true ? 'bg-primary text-primary-ink' : 'bg-sunken text-ink-muted'}`}
     >
       <span className="sr-only">, </span>
       {count.toLocaleString()}
@@ -775,7 +775,7 @@ function ViewTab({
     <Popover open={editing} onOpenChange={setEditing}>
       <PopoverAnchor asChild>
         <div
-          className={`group/tab relative flex h-10 shrink-0 items-center whitespace-nowrap border-b-2 ${on ? 'border-ink' : 'border-transparent'}`}
+          className={`group/tab relative flex h-10 shrink-0 items-center whitespace-nowrap border-b-2 ${on ? 'border-primary-line' : 'border-transparent'}`}
         >
           <button
             type="button"
@@ -963,7 +963,7 @@ function ViewForm({
                 onClick={() => {
                   setKind(k);
                 }}
-                className={`flex h-9 items-center justify-center gap-1.5 rounded-[9px] border font-medium transition-colors disabled:opacity-50 ${chosen ? 'border-ink bg-ink text-paper' : 'border-rule bg-paper text-ink hover:bg-sunken'}`}
+                className={`flex h-9 items-center justify-center gap-1.5 rounded-[9px] border font-medium transition-colors disabled:opacity-50 ${chosen ? 'border-primary bg-primary text-primary-ink' : 'border-rule bg-paper text-ink hover:bg-sunken'}`}
               >
                 <KindIcon kind={k} />
                 {KIND_LABEL[k]}
@@ -989,7 +989,7 @@ function ViewForm({
                 onClick={() => {
                   setVisibility(w);
                 }}
-                className={`h-9 rounded-[9px] border font-medium transition-colors ${visibility === w ? 'border-ink bg-ink text-paper' : 'border-rule bg-paper text-ink hover:bg-sunken'}`}
+                className={`h-9 rounded-[9px] border font-medium transition-colors ${visibility === w ? 'border-primary bg-primary text-primary-ink' : 'border-rule bg-paper text-ink hover:bg-sunken'}`}
               >
                 {w === 'personal' ? 'Only me' : 'Everyone'}
               </button>

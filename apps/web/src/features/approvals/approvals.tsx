@@ -55,7 +55,7 @@ export function Approvals(): ReactElement {
         title="Approvals"
         description="What workflows are waiting on you for. Decide here or from the record."
         actions={
-          <Button variant="outline" asChild>
+          <Button size="lg" variant="outline" asChild>
             <Link to={`/w/${id}/profile#notifications`}>
               <Bell aria-hidden />
               Notification settings
@@ -80,7 +80,7 @@ export function Approvals(): ReactElement {
                   }}
                   className={cn(
                     'touch inline-flex h-10 shrink-0 items-center gap-2 border-b-2 px-3 text-sm transition-colors',
-                    active ? 'border-ink font-semibold text-ink' : 'border-transparent text-ink-muted hover:text-ink',
+                    active ? 'border-primary-line font-semibold text-ink' : 'border-transparent text-ink-muted hover:text-ink',
                   )}
                 >
                   {t.label}
@@ -88,7 +88,7 @@ export function Approvals(): ReactElement {
                     <span
                       className={cn(
                         'ew-figures grid h-5 min-w-5 place-items-center rounded-full px-1.5 text-xs font-semibold',
-                        t.id === 'waiting' ? 'bg-brand text-brand-ink' : 'bg-sunken text-ink-muted',
+                        t.id === 'waiting' ? 'bg-primary text-primary-ink' : 'bg-sunken text-ink-muted',
                       )}
                     >
                       {n}
@@ -215,7 +215,7 @@ function ApprovalTable({
             return (
               <tr
                 key={t.id}
-                className={cn('relative cursor-pointer border-t border-rule hover:bg-sunken/50', on && 'bg-brand-soft/60')}
+                className={cn('relative cursor-pointer border-t border-rule hover:bg-sunken/50', on && 'bg-thread-soft')}
                 onClick={() => {
                   onPick(t.id);
                 }}

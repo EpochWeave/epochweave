@@ -584,7 +584,7 @@ function DocumentBlock({ element, record }: { element: LayoutElement; record: Re
     >
       <header className="flex flex-wrap items-start justify-between gap-4">
         <div className="flex items-center gap-2.5">
-          <span aria-hidden className="grid size-8 place-items-center rounded-md bg-night text-sm font-bold text-brand">
+          <span aria-hidden className="grid size-8 place-items-center rounded-md bg-night text-sm font-bold text-night-accent">
             {(settings.name.trim()[0] ?? 'W').toUpperCase()}
           </span>
           <span className="font-semibold text-ink">{settings.name}</span>
@@ -767,7 +767,7 @@ function Timeline({ record, limit }: { record: RecordJson; limit?: number }): Re
                 className={cn(
                   'mt-0.5 grid size-7 place-items-center rounded-full',
                   moved
-                    ? 'bg-brand-soft text-attention'
+                    ? 'bg-attention-soft text-attention'
                     : h.action === 'create'
                       ? 'bg-settled-soft text-settled'
                       : 'bg-sunken text-ink-muted',
@@ -814,7 +814,7 @@ function Timeline({ record, limit }: { record: RecordJson; limit?: number }): Re
 }
 
 const RUN_TONE = {
-  running: 'bg-thread',
+  running: 'bg-dot-attention',
   waiting: 'bg-attention',
   completed: 'bg-settled',
   failed: 'bg-refused',
