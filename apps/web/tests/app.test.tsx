@@ -287,6 +287,16 @@ describe('web app', () => {
     expect(await within(grid).findByRole('button', { name: 'Acme mill' })).toBeTruthy();
   });
 
+  it('lets a role into records that are not in the menu, such as the lines of a deal', async () => {
+    const m = metadata();
+    const line = { key: 'crm.dealLine', labelSingular: 'Deal line', labelPlural: 'Deal lines', hidden: true };
+    api = new FakeApi({ ...m, components: [...m.components, comp('object:crm.dealLine', 'object', line)] });
+    open(`/w/${WS}/settings/roles`);
+    fireEvent.click(await screen.findByRole('button', { name: 'New role' }));
+    expect(await screen.findByRole('rowheader', { name: 'Deal lines' })).toBeTruthy();
+    expect(screen.getByRole('checkbox', { name: 'create crm.dealLine' })).toBeTruthy();
+  });
+
   it('installs, upgrades and removes modules from Settings as checked changes', async () => {
     api.metadata = { ...api.metadata, modules: [{ key: 'crm', version: '1.0.0' }] };
     open(`/w/${WS}/settings/modules`);
