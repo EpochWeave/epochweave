@@ -18,14 +18,19 @@ browser tabs).
 - Workflows and their runs share one entry with two tabs, at `/workflows`; the Builder no longer lists workflows,
   and old addresses lead to the new ones. People who cannot change workflows see only their runs, without links
   to an editor they cannot open (those links were broken before).
+- The workflow list says how each is doing (last run, runs and failures in 30 days) instead of its steps and module;
+  runs name the record, who started them and what went wrong. New read command `workflows.activity`
+  (`manageMetadata`); `workflows.runs` finds a person's own runs in the database, where before they had to be among
+  the latest 200 of everybody's. A refused status change now uses the names on the buttons, not keys.
 - Editing a layout, report or dashboard no longer opens the sidebar for editing under the same Save. A group's
   "…" renames it, adds a link to it or starts editing.
 - Checks: gates 156 of 156; 11 phone journeys, one new (an owner makes a group by touch, a client sees it);
-  walked on a laptop as owner and client, with 54 entries in 6 groups. First load 454.8 to 458.4 KB (+0.8 %).
-  No load test and no new production smoke test: the API was not touched.
+  walked on a laptop as owner and client, with 54 entries in 6 groups. First load 454.8 to 458.8 KB (+0.9 %).
+  The production smoke test passed on the built bundles.
+  No load test.
 - Not done: real phones, CI (blocked by billing).
 
-Nothing here needs approval as a sensitive change: saving goes through `navigation.save` and `manageViews` as
+Nothing here widens what anyone may see or do: saving goes through `navigation.save` and `manageViews` as
 before, and report definitions gained one optional mark (`front`).
 
 ## Earlier session (2026-12-27, night): WP-51, equipment hire, the first demo
