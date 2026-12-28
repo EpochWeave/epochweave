@@ -34,6 +34,7 @@ const meta = new WorkspaceMeta({
       options: [{ id: 's', label: 'Small' }],
     }),
     c('field:crm.deal.tags', 'field', { object: 'crm.deal', key: 'tags', type: 'multiSelect', label: 'Tags' }),
+    c('field:crm.deal.closed', 'field', { object: 'crm.deal', key: 'closed', type: 'date', label: 'Closed' }),
     c('field:crm.deal.won', 'field', { object: 'crm.deal', key: 'won', type: 'boolean', label: 'Won' }),
   ],
   tenantEntries: [],
@@ -42,7 +43,7 @@ const typeOf = (k: string) => meta.field('crm.deal', k)?.props.type;
 
 describe('view model', () => {
   it('offers the conditions of the spec per field type', () => {
-    expect(CONDITIONS.money).toEqual(['is', 'isNot', 'atLeast', 'atMost', 'isEmpty', 'isNotEmpty']);
+    expect(CONDITIONS.money).toEqual(['is', 'isNot', 'moreThan', 'atLeast', 'lessThan', 'atMost', 'isEmpty', 'isNotEmpty']);
     expect(CONDITIONS.boolean).toEqual(['isYes', 'isNo']);
   });
 
@@ -87,6 +88,15 @@ describe('view model', () => {
       'isNo',
       'isNo',
     ]);
+  });
+
+  it('asks for exactly what a view stored, whatever the comparison', () => {
+    const filter = (['eq', 'neq', 'gt', 'gte', 'lt', 'lte'] as const).flatMap((op) => [
+      { field: 'amount', op, value: '0' },
+      ...(op === 'neq' ? [] : [{ field: 'closed', op, value: '2027-01-04' }]),
+    ]);
+    const state = fromProps(meta, 'crm.deal', { object: 'crm.deal', name: 'Owed', kind: 'table', elements: [], filter });
+    expect(toApiFilter(state.filters, typeOf)).toEqual(filter);
   });
 
   it('stores a view and reads it back the same', () => {

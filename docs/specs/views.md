@@ -42,7 +42,7 @@ A view is a saved way to look at one object's records.
 - **Conditions by field type**:
   - text, long text, email, phone, link: contains, doesn't contain, is, is not, is empty, is not
     empty. Contains ignores case.
-  - integer, decimal, money: is, is not, at least (≥), at most (≤), is empty, is not empty. Money
+  - integer, decimal, money: is, is not, more than (>), at least (≥), less than (<), at most (≤), is empty, is not empty. Money
     compares amounts.
   - date, date and time: is, before, on or after, is empty, is not empty. (Relative dates such as
     "in the past 7 days" later.)
