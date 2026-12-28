@@ -1,4 +1,4 @@
-import { cn } from '@ew/ui/components';
+import { TextSkeleton, cn } from '@ew/ui/components';
 import { Check, Circle } from 'lucide-react';
 import type { ReactElement } from 'react';
 import { useRead, useWorkspace } from '../../../shared/workspace/workspace';
@@ -24,7 +24,7 @@ export interface TransitionOption {
 }
 
 /** The moves out of a record's current stage, each with whether you may make it and why not. */
-export function useTransitions(record: RecordJson): TransitionOption[] {
+export function useTransitions(record: RecordJson): { readonly moves: readonly TransitionOption[]; readonly loading: boolean } {
   const { meta } = useWorkspace();
   const hasFlow = meta.flows(record.object).length > 0;
   const t = useRead<TransitionOption[]>(
@@ -32,7 +32,7 @@ export function useTransitions(record: RecordJson): TransitionOption[] {
     { object: record.object, id: record.id, v: record.version },
     { enabled: hasFlow },
   );
-  return t.data ?? [];
+  return { moves: t.data ?? [], loading: t.isLoading };
 }
 
 /** Who someone is, by the members list. */
@@ -60,7 +60,7 @@ export function StageList({ record, flow }: { record: RecordJson; flow: FlowInfo
   const states = stagesOf(flow, current);
   const history = useRead<HistoryEntry[]>('records.history', { object: record.object, id: record.id, v: record.version });
   const who = useWho();
-  const options = useTransitions(record).filter((o) => o.field === field);
+  const options = useTransitions(record).moves.filter((o) => o.field === field);
   // When each stage was reached, and by whom (the last time).
   const reached = new Map<string, { at: string; by: string }>();
   for (const h of history.data ?? []) {
@@ -117,6 +117,11 @@ export function StageList({ record, flow }: { record: RecordJson; flow: FlowInfo
                 <p className="text-xs text-ink-muted">
                   {when(r.at)}, {r.by}
                 </p>
+              ) : null}
+              {history.isLoading && (done || here) ? (
+                <div className="text-xs">
+                  <TextSkeleton className="w-28" />
+                </div>
               ) : null}
               {here
                 ? guards.map((guard) => (

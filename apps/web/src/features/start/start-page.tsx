@@ -2,7 +2,6 @@ import { Button, EmptyState, cn } from '@ew/ui/components';
 import { Check } from 'lucide-react';
 import { useEffect, type ReactElement } from 'react';
 import { Link, Navigate, useLocation } from 'react-router';
-import { Loading } from '../../shared/ui/page';
 import { useRead, useWorkspace, useWrite } from '../../shared/workspace/workspace';
 import { countryName } from '../../shared/format/countries';
 import { resolveStart } from './domain/start';
@@ -64,14 +63,14 @@ export function useStartPath(): string | undefined {
 
 /**
  * Opening a workspace: owners who have not started setting up go to onboarding once; everyone
- * else goes to their start page.
+ * else goes to their start page. `opening` draws the page at an address while that is decided.
  */
-export function StartPage(): ReactElement {
+export function StartPage({ opening }: { opening: (path: string) => ReactElement }): ReactElement {
   const { id } = useWorkspace();
   const status = useRead<SetupStatus>('setup.status');
   const path = useStartPath();
   const base = `/w/${id}`;
-  if (status.isLoading) return <Loading label="Opening the workspace" />;
+  if (status.isLoading) return opening(path ?? '');
   const s = status.data;
   // Onboarding remembers it was shown (useOnboardingSeen), so this sends owners there once.
   if (s?.owner === true && s.confirmed.length === 0 && !s.dismissed && stored(onboarded(id)) === null)

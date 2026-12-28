@@ -1,8 +1,8 @@
 import { ArrowDown, ArrowUp } from 'lucide-react';
 import type { ReactElement, ReactNode } from 'react';
 import { cn } from 'cn';
-import { Spinner } from '../shadcn/spinner';
 import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from '../shadcn/table';
+import { BoxSkeleton, TextSkeleton, skeletonWidth, times } from './loading';
 
 export interface Column<R> {
   readonly key: string;
@@ -12,6 +12,8 @@ export interface Column<R> {
   readonly sortable?: boolean;
   readonly render: (row: R) => ReactNode;
   readonly width?: string;
+  /** What it looks like before its rows arrive, when that is not a line of text. */
+  readonly skeleton?: ReactNode;
 }
 
 export interface LedgerTableProps<R> {
@@ -118,16 +120,42 @@ export function LedgerTable<R>({
               ))}
             </TableRow>
           ))}
+          {loading ? <SkeletonRows columns={columns} rows={rows.length === 0 ? 5 : 2} /> : null}
         </TableBody>
       </Table>
       {loading ? (
-        <div role="status" className="flex items-center gap-2 border-t px-3 py-3 text-muted-foreground">
-          <Spinner />
-          <span className="sr-only">Loading</span>
-        </div>
+        <span role="status" className="sr-only">
+          Loading
+        </span>
       ) : rows.length === 0 && empty !== undefined ? (
         <div className="border-t px-3 py-6 text-muted-foreground">{empty}</div>
       ) : null}
     </div>
+  );
+}
+
+/** Rows on their way, under the table's own column names. */
+function SkeletonRows<R>({ columns, rows }: { columns: readonly Column<R>[]; rows: number }): ReactElement {
+  return (
+    <>
+      {times(rows).map((n) => (
+        <TableRow key={n} aria-hidden className="hover:bg-transparent">
+          {columns.map((c, i) => (
+            <TableCell
+              key={c.key}
+              data-label={i > 0 && c.label !== '' ? c.label : undefined}
+              className={cn('h-9 px-3', c.align === 'end' && 'text-right')}
+            >
+              {c.skeleton ??
+                (c.label === '' ? (
+                  <BoxSkeleton className="h-6 w-14 rounded-lg" />
+                ) : (
+                  <TextSkeleton className={cn(skeletonWidth(n + i), c.align === 'end' && 'ml-auto w-14')} />
+                ))}
+            </TableCell>
+          ))}
+        </TableRow>
+      ))}
+    </>
   );
 }

@@ -1,5 +1,5 @@
 import type { PrintedDocument } from '@ew/shared/contracts';
-import { cn } from '@ew/ui/components';
+import { cn, BoxSkeleton, TextSkeleton, times } from '@ew/ui/components';
 import type { ReactElement, ReactNode } from 'react';
 
 /** The parts of a page that the form has a place for. */
@@ -13,6 +13,42 @@ const LINE = '#cdd2d9';
 const A4 = 595;
 const TEXT = 9.5;
 const pt = (points: number): string => `${String(points / TEXT)}em`;
+
+/** A page on its way: a sheet of A4 with its heading, who it is for, its lines and its total. */
+export function PaperLoading(): ReactElement {
+  return (
+    <div className="flex aspect-[1/1.414] w-full flex-col gap-8 bg-white p-[8%] text-sm shadow-[0_1px_2px_rgb(21_29_42/0.12),0_12px_32px_rgb(21_29_42/0.10)] [--ew-rule:#e3e6ea]">
+      <div className="flex items-start justify-between">
+        <BoxSkeleton className="h-10 w-28" />
+        <div className="flex flex-col items-end">
+          <BoxSkeleton className="h-6 w-32" />
+          <TextSkeleton className="w-20" />
+        </div>
+      </div>
+      <div className="grid grid-cols-2 gap-8">
+        {times(2).map((n) => (
+          <div key={n}>
+            <TextSkeleton className="w-16 opacity-60" />
+            <TextSkeleton className="w-32" />
+            <TextSkeleton className="w-24" />
+          </div>
+        ))}
+      </div>
+      <div>
+        {times(5).map((n) => (
+          <div key={n} className="flex justify-between gap-6 border-b border-[#cdd2d9] py-1.5">
+            <TextSkeleton className={n === 0 ? 'w-20 opacity-60' : 'w-40'} />
+            <TextSkeleton className="w-16" />
+          </div>
+        ))}
+      </div>
+      <div className="flex flex-col items-end">
+        <TextSkeleton className="w-36" />
+        <TextSkeleton className="w-44" />
+      </div>
+    </div>
+  );
+}
 
 /** The page a document prints, as the PDF lays it out. The part being edited is marked. */
 export function Paper({ page, logo, active }: { page: PrintedDocument; logo: string | null; active: Region | undefined }): ReactElement {

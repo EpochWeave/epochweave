@@ -69,6 +69,7 @@ export type {
 
 // EpochWeave components
 export { Mark } from './components/mark';
+export { BoxSkeleton, FormSkeleton, Loading, RowsSkeleton, TextSkeleton, skeletonWidth, times } from './components/loading';
 export { LedgerTable } from './components/ledger-table';
 export type { Column, LedgerTableProps } from './components/ledger-table';
 export { CommandMenu, useCommandShortcut } from './components/command-menu';

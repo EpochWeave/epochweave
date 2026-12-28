@@ -1,4 +1,4 @@
-import { LedgerTable, OptionSelect, StatusBadge } from '@ew/ui/components';
+import { LedgerTable, OptionSelect, StatusBadge, BoxSkeleton } from '@ew/ui/components';
 import { useState, type ReactElement } from 'react';
 import { Link } from 'react-router';
 import { ErrorNote } from '../../shared/ui/page';
@@ -65,6 +65,7 @@ export function RunList(): ReactElement {
           {
             key: 'result',
             label: 'Result',
+            skeleton: <BoxSkeleton className="h-5 w-20 rounded-sm" />,
             render: (r) => {
               const time = took(r);
               return (

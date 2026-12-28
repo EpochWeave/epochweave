@@ -1,8 +1,8 @@
-import { Button, SimpleDialog, Spinner, cn } from '@ew/ui/components';
+import { Button, SimpleDialog, Spinner, cn, Loading, TextSkeleton, BoxSkeleton } from '@ew/ui/components';
 import { useState, type ReactElement, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { IconByName } from '../../shared/ui/icons';
-import { ErrorNote, Loading } from '../../shared/ui/page';
+import { ErrorNote } from '../../shared/ui/page';
 import { useRead, useWorkspace, useWrite } from '../../shared/workspace/workspace';
 import { countOf, sampleKinds, totalRecords, type SamplePreview, type SampleStatus } from '../../shared/metadata/sample-data';
 import { SettingsPage } from '../../shared/ui/settings-rows';
@@ -18,7 +18,18 @@ export function SampleDataSettings(): ReactElement {
   const status = useRead<SampleStatus>('sampleData.status');
   const load = useWrite<Record<string, never>>('sampleData.load');
   const [asking, setAsking] = useState<'reset' | 'remove'>();
-  if (status.isLoading) return <Loading />;
+  if (status.isLoading)
+    return (
+      <Loading className="flex flex-col gap-8">
+        <div className="flex max-w-[880px] flex-col rounded-xl border border-hairline bg-surface px-5 pb-4 pt-5">
+          <div className="text-lg">
+            <TextSkeleton className="w-52" />
+          </div>
+          <TextSkeleton className="w-80" />
+        </div>
+        <BoxSkeleton className="h-8 w-40 rounded-lg opacity-60" />
+      </Loading>
+    );
   if (!status.data) return <ErrorNote error={status.error} />;
   const { defined, loaded, running, error } = status.data;
   if (defined.length === 0 && loaded.length === 0)
@@ -212,7 +223,12 @@ function RemovalDialog({ action, onClose }: { action: 'reset' | 'remove'; onClos
       }
     >
       <div className="flex flex-col gap-3 text-sm text-ink">
-        {preview.isLoading ? <Loading /> : null}
+        {preview.isLoading ? (
+          <Loading label="Looking for changes">
+            <TextSkeleton className="w-full" />
+            <TextSkeleton className="w-3/5" />
+          </Loading>
+        ) : null}
         {preview.error ? <ErrorNote error={preview.error} /> : null}
         {data !== undefined && data.changed > 0 ? (
           <p>

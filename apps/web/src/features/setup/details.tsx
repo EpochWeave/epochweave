@@ -1,9 +1,10 @@
 import type { BlueprintObject } from '@ew/composer/blueprint';
-import { cn } from '@ew/ui/components';
+import { cn, Loading, BoxSkeleton, TextSkeleton, times } from '@ew/ui/components';
 import { Package } from 'lucide-react';
 import { useState, type ReactElement, type ReactNode } from 'react';
 import { IconByName } from '../../shared/ui/icons';
-import { ErrorNote, Loading } from '../../shared/ui/page';
+import { TableShape } from '../../shared/ui/block-shapes';
+import { ErrorNote } from '../../shared/ui/page';
 import { useRead } from '../../shared/workspace/workspace';
 import { FIELD_TYPE_LABEL, ruleText } from './domain/blueprint-words';
 import { TRIGGER_LABEL } from '../workflows';
@@ -232,17 +233,34 @@ export function ObjectDetail({ object, uses }: { object: BlueprintObject; uses?:
   );
 }
 
+/** A module or record in full, on its way: its mark and name, what it is, its tabs and a table. */
+export function DetailLoading(): ReactElement {
+  return (
+    <Loading
+      label="Loading the module"
+      className="flex min-h-0 min-w-0 flex-[999_1_30rem] flex-col gap-4 rounded-2xl bg-paper px-5 pb-5 pt-4 shadow-sheet md:px-6"
+    >
+      <div className="flex items-center gap-2.5 text-[22px]">
+        <BoxSkeleton className="size-[34px] rounded-[10px]" />
+        <TextSkeleton className="w-44" />
+      </div>
+      <TextSkeleton className="w-4/5" />
+      <div className="flex gap-6 border-b border-rule pb-3 text-sm">
+        {times(3).map((n) => (
+          <TextSkeleton key={n} className="w-20" />
+        ))}
+      </div>
+      <TableShape rows={6} columns={3} />
+    </Loading>
+  );
+}
+
 /** A catalog module in full: the records, reports, workflows and screens it adds. */
 export function ModuleDetail({ moduleKey }: { moduleKey: string }): ReactElement {
   const contents = useRead<Contents>('modules.contents', { key: moduleKey });
   const [tab, setTab] = useState<'records' | 'reports' | 'workflows'>('records');
   const [open, setOpen] = useState<string>();
-  if (contents.isLoading)
-    return (
-      <section className="flex min-w-0 flex-[999_1_30rem] rounded-2xl bg-paper shadow-sheet">
-        <Loading label="Loading the module" />
-      </section>
-    );
+  if (contents.isLoading) return <DetailLoading />;
   if (contents.error || !contents.data)
     return (
       <section className="flex min-w-0 flex-[999_1_30rem] flex-col rounded-2xl bg-paper p-5 shadow-sheet">

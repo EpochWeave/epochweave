@@ -1,4 +1,16 @@
-import { Button, FormField, Input, SimpleDialog, StatusBadge, formatDateTime, useToast } from '@ew/ui/components';
+import {
+  Button,
+  FormField,
+  Input,
+  SimpleDialog,
+  StatusBadge,
+  formatDateTime,
+  useToast,
+  Loading,
+  RowsSkeleton,
+  BoxSkeleton,
+  TextSkeleton,
+} from '@ew/ui/components';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { KeyRound, Laptop, ShieldCheck, Smartphone } from 'lucide-react';
 import QRCode from 'qrcode';
@@ -7,6 +19,7 @@ import type { AccountInfo, SessionRow } from '../../shared/api/client';
 import { saveFile } from '../../shared/ui/save-file';
 import { useSession } from '../../shared/workspace/session';
 import { ErrorNote } from '../../shared/ui/page';
+import { SettingsLoading } from '../../shared/ui/page-loading';
 import { useWorkspace } from '../../shared/workspace/workspace';
 import { SettingRow, SettingsGroup } from '../../shared/ui/settings-rows';
 
@@ -46,7 +59,12 @@ export function AccountSecurity(): ReactElement {
   const { api } = useSession();
   const account = useQuery({ queryKey: ['account'], queryFn: () => api.account() });
   if (account.error) return <ErrorNote error={account.error} />;
-  if (!account.data) return <p className="text-ink-muted">Loading your account</p>;
+  if (!account.data)
+    return (
+      <Loading label="Loading your account">
+        <SettingsLoading groups={3} rows={2} />
+      </Loading>
+    );
   return (
     <>
       <AccountGroup account={account.data} />
@@ -370,12 +388,22 @@ function TurnOnMfa({ email, onClose }: { email: string; onClose: () => void }): 
       ) : (
         <div className="flex flex-col gap-4 sm:flex-row sm:items-start">
           <div className="grid size-[192px] shrink-0 place-items-center self-center rounded-lg border border-hairline bg-white">
-            {qr !== undefined ? <img src={qr} alt="QR code for your authenticator app" className="size-[184px]" /> : null}
+            {qr !== undefined ? (
+              <img src={qr} alt="QR code for your authenticator app" className="size-[184px]" />
+            ) : (
+              <BoxSkeleton className="size-[168px]" />
+            )}
           </div>
           <div className="flex min-w-0 flex-1 flex-col gap-4">
             <div>
               <p className="text-[13px] text-ink-muted">Can't scan? Type this key:</p>
-              <p className="mt-1 font-mono text-[13px] text-ink select-all">{setup.data?.secret.replace(/(.{4})/g, '$1 ').trim()}</p>
+              {setup.data ? (
+                <p className="mt-1 font-mono text-[13px] text-ink select-all">{setup.data.secret.replace(/(.{4})/g, '$1 ').trim()}</p>
+              ) : (
+                <div className="mt-1 text-[13px]">
+                  <TextSkeleton className="w-52" />
+                </div>
+              )}
             </div>
             <FormField label="Code">
               {(p) => (
@@ -482,6 +510,11 @@ function SessionsGroup(): ReactElement {
   const others = list.filter((s) => !s.current).length;
   return (
     <SettingsGroup title="Where you're signed in">
+      {sessions.isLoading ? (
+        <Loading label="Loading where you are signed in">
+          <RowsSkeleton rows={2} lead="icon" end={1} className="px-[18px] py-3" />
+        </Loading>
+      ) : null}
       {list.map((s) => {
         const Icon = isPhone(s.userAgent) ? Smartphone : Laptop;
         return (

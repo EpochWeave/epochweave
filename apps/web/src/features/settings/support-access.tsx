@@ -1,7 +1,7 @@
-import { Button, EmptyState, SimpleDialog, StatusBadge, formatDateTime, useToast } from '@ew/ui/components';
+import { Button, EmptyState, SimpleDialog, StatusBadge, formatDateTime, useToast, Loading, RowsSkeleton } from '@ew/ui/components';
 import { useState, type ReactElement } from 'react';
 import { ApiError } from '../../shared/api/client';
-import { ErrorNote, Loading } from '../../shared/ui/page';
+import { ErrorNote } from '../../shared/ui/page';
 import { useRead, useWrite } from '../../shared/workspace/workspace';
 import { SettingsGroup, SettingsPage } from '../../shared/ui/settings-rows';
 
@@ -65,7 +65,11 @@ export function SupportAccess(): ReactElement {
       </p>
       {requests.error ? <ErrorNote error={requests.error} /> : null}
       {requests.isLoading ? (
-        <Loading />
+        <SettingsGroup title="Requests">
+          <Loading label="Loading requests">
+            <RowsSkeleton rows={1} end={2} className="px-[18px] py-3.5" />
+          </Loading>
+        </SettingsGroup>
       ) : (
         <SettingsGroup title="Requests">
           {open.length === 0 ? (
@@ -83,7 +87,11 @@ export function SupportAccess(): ReactElement {
         </SettingsGroup>
       ) : null}
       <SettingsGroup title="What EpochWeave staff did here" description="Every request, every look under access, and any suspension.">
-        {(activity.data?.activity ?? []).length === 0 ? (
+        {activity.isLoading ? (
+          <Loading label="Loading what staff did" className="divide-y divide-hairline text-sm">
+            <RowsSkeleton rows={3} lines={1} className="px-[18px] py-2.5" />
+          </Loading>
+        ) : (activity.data?.activity ?? []).length === 0 ? (
           <p className="px-[18px] py-3.5 text-sm text-ink-muted">Nothing yet.</p>
         ) : (
           (activity.data?.activity ?? []).map((a, i) => (

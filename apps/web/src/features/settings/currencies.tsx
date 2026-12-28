@@ -15,10 +15,15 @@ import {
   formatDate,
   formatNumber,
   useToast,
+  Loading,
+  TextSkeleton,
+  RowsSkeleton,
+  skeletonWidth,
+  times,
 } from '@ew/ui/components';
 import { Pencil, Plus, RefreshCw, Search } from 'lucide-react';
 import { useState, type ReactElement } from 'react';
-import { ErrorNote, Loading } from '../../shared/ui/page';
+import { ErrorNote } from '../../shared/ui/page';
 import { useRead, useWorkspace, useWrite } from '../../shared/workspace/workspace';
 import { todayIn } from '../../shared/format/periods';
 import { SettingsPage } from '../../shared/ui/settings-rows';
@@ -104,9 +109,13 @@ export function Currencies(): ReactElement {
             />
           </InputGroup>
           <span className="flex-1 text-[13px] text-ink-muted">
-            {list.data?.provider
-              ? `Updated daily${newest !== undefined ? `, last on ${formatDate(newest)}` : ''}`
-              : 'Daily updates are off'}
+            {list.isLoading ? (
+              <TextSkeleton className="w-44" />
+            ) : list.data?.provider ? (
+              `Updated daily${newest !== undefined ? `, last on ${formatDate(newest)}` : ''}`
+            ) : (
+              'Daily updates are off'
+            )}
           </span>
           {editable && list.data?.provider ? (
             <Button
@@ -146,9 +155,7 @@ export function Currencies(): ReactElement {
         </div>
         {list.error ? <ErrorNote error={list.error} /> : null}
         {refresh.error ? <ErrorNote error={refresh.error} /> : null}
-        {list.isLoading ? (
-          <Loading />
-        ) : rows.length === 0 ? (
+        {rows.length === 0 && !list.isLoading ? (
           <div className="rounded-xl border border-dashed border-rule px-5 py-8 text-center text-ink-muted">
             {q !== '' ? 'No currency matches.' : 'No rates yet. They arrive with the next daily update, or set one yourself.'}
           </div>
@@ -207,8 +214,29 @@ export function Currencies(): ReactElement {
                     </td>
                   </tr>
                 ))}
+                {list.isLoading
+                  ? times(8).map((n) => (
+                      <tr key={n} aria-hidden>
+                        <td className="px-4 py-2.5">
+                          <TextSkeleton className={skeletonWidth(n + 2)} />
+                        </td>
+                        <td className="px-4 py-2.5">
+                          <TextSkeleton className="ml-auto w-14" />
+                        </td>
+                        <td className="px-4 py-2.5">
+                          <TextSkeleton className="w-20" />
+                        </td>
+                        <td />
+                      </tr>
+                    ))
+                  : null}
               </tbody>
             </table>
+            {list.isLoading ? (
+              <span role="status" className="sr-only">
+                Loading rates
+              </span>
+            ) : null}
           </div>
         )}
         <p className="text-[13px] text-ink-muted">For one document only, change the rate on the document itself.</p>
@@ -345,7 +373,9 @@ function History({ from, to, editable, onClose }: { from: string; to: string; ed
         </SheetHeader>
         <div className="overflow-y-auto px-4 py-2">
           {rows.isLoading ? (
-            <Loading />
+            <Loading label="Loading the rates" className="divide-y divide-hairline text-sm">
+              <RowsSkeleton rows={8} lines={1} className="py-2" />
+            </Loading>
           ) : (
             <ul aria-label="Rate history" className="divide-y divide-hairline text-sm">
               {(rows.data ?? []).map((r) => (

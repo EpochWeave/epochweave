@@ -12,12 +12,16 @@ import {
   TabsList,
   TabsTrigger,
   useToast,
+  Loading,
+  BoxSkeleton,
+  TextSkeleton,
 } from '@ew/ui/components';
 import { ChevronDown } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from 'react';
 import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
 import { useApply } from '../../shared/metadata/apply';
-import { ErrorNote, Loading, PageHeader } from '../../shared/ui/page';
+import { ErrorNote, PageHeader } from '../../shared/ui/page';
+import { CanvasPageLoading } from '../../shared/ui/page-loading';
 import { useQuietCommand, useRead, useWorkspace, useWrite } from '../../shared/workspace/workspace';
 import { keyFromLabel, type ChangeOp } from '../../shared/metadata/changes';
 import type { WorkflowInfo } from '../../shared/metadata/metadata';
@@ -71,7 +75,7 @@ export function WorkflowEditor(): ReactElement {
     { workflow: workflowId },
     { enabled: !isNew && carried === undefined && can('manageMetadata') },
   );
-  if (!isNew && carried === undefined && can('manageMetadata') && draft.isLoading) return <Loading />;
+  if (!isNew && carried === undefined && can('manageMetadata') && draft.isLoading) return <CanvasPageLoading />;
   // A new published version starts the editor afresh.
   return (
     <Editor
@@ -473,6 +477,12 @@ function Editor({ workflowId, saved }: { workflowId: string | undefined; saved: 
               }}
             />
           ) : null}
+          {runId !== undefined && detail.isLoading ? (
+            <Loading label="Opening the run" className="flex h-[45px] items-center gap-3 border-b border-rule bg-sunken px-4 text-sm">
+              <BoxSkeleton className="h-5 w-20 rounded-sm" />
+              <TextSkeleton className="w-52" />
+            </Loading>
+          ) : null}
           <WorkflowCanvas
             workflow={runWorkflow ?? draft}
             selected={runSelection ?? selected}
@@ -625,6 +635,7 @@ function RunsPanel({
           {
             key: 'status',
             label: 'Status',
+            skeleton: <BoxSkeleton className="h-5 w-20 rounded-sm" />,
             render: (r) => (
               <button
                 type="button"

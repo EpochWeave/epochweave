@@ -10,13 +10,18 @@ import {
   TabsContent,
   TabsList,
   TabsTrigger,
+  Loading,
+  BoxSkeleton,
+  RowsSkeleton,
+  TextSkeleton,
+  times,
 } from '@ew/ui/components';
 import { Search } from 'lucide-react';
 import { useState, type ReactElement } from 'react';
 import type { ModulePermissionsInfo } from '../../shared/api/client';
 import { Link } from 'react-router';
 import { useApply } from '../../shared/metadata/apply';
-import { ErrorNote, Loading } from '../../shared/ui/page';
+import { ErrorNote } from '../../shared/ui/page';
 import { useRead, useWorkspace } from '../../shared/workspace/workspace';
 import { ModuleBanner, ModuleTile } from '../../shared/ui/module-art';
 import { ModuleSettingsBody, useModuleSettings } from './module-settings';
@@ -82,7 +87,20 @@ export function Modules(): ReactElement {
     { title: 'Available', items: modules.filter((m) => !installed.has(m.key)) },
   ].filter((g) => g.items.length > 0);
   if (list.error) return <ErrorNote error={list.error} />;
-  if (list.isLoading) return <Loading />;
+  if (list.isLoading)
+    return (
+      <Loading label="Loading modules" className="flex max-w-[960px] flex-col gap-8">
+        <BoxSkeleton className="h-8 w-full max-w-sm rounded-lg opacity-60" />
+        <div className="flex flex-col gap-3">
+          <div className="text-[15px]">
+            <TextSkeleton className="w-20" />
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            <RowsSkeleton rows={9} lead="tile" className="rounded-xl border border-hairline bg-surface p-3" />
+          </div>
+        </div>
+      </Loading>
+    );
   if (all.length === 0) return <EmptyState title="No modules on offer">Modules appear here when the registry publishes them.</EmptyState>;
   return (
     <div className="flex max-w-[960px] flex-col gap-8">
@@ -151,9 +169,35 @@ export function Modules(): ReactElement {
 }
 
 /** Find a catalog listing by the namespace used in its settings address. */
-export function useListing(ns: string): Listing | undefined {
+export function useListing(ns: string): { readonly module: Listing | undefined; readonly loading: boolean } {
   const list = useRead<{ modules: Listing[] }>('modules.available');
-  return list.data?.modules.find((m) => namespaceOf(m.key) === ns);
+  return { module: list.data?.modules.find((m) => namespaceOf(m.key) === ns), loading: list.isLoading };
+}
+
+/** A module's page on its way: its banner and tile, its name and what it does. */
+function ModuleLoading(): ReactElement {
+  return (
+    <Loading label="Opening the module" className="flex max-w-[960px] flex-col gap-6">
+      <div className="flex flex-col">
+        <BoxSkeleton className="h-36 w-full rounded-xl" />
+        <div className="flex items-end gap-4 px-5">
+          <span className="-mt-8 rounded-[18px] bg-surface p-1">
+            <BoxSkeleton className="size-16 rounded-[14px]" />
+          </span>
+          <div className="min-w-0 flex-1 pt-3">
+            <TextSkeleton className="w-40 opacity-60" />
+            <TextSkeleton className="w-72" />
+          </div>
+          <BoxSkeleton className="h-8 w-20 rounded-lg opacity-60" />
+        </div>
+      </div>
+      <div className="flex max-w-[68ch] flex-col">
+        {times(4).map((n) => (
+          <TextSkeleton key={n} className={n === 3 ? 'w-1/2' : 'w-full'} />
+        ))}
+      </div>
+    </Loading>
+  );
 }
 
 /**
@@ -162,11 +206,14 @@ export function useListing(ns: string): Listing | undefined {
  */
 export function ModuleDetail({ ns }: { ns: string }): ReactElement {
   const { meta, can } = useWorkspace();
-  const m = useListing(ns);
+  const { module: m, loading } = useListing(ns);
   const apply = useApply();
   const [removing, setRemoving] = useState(false);
-  const settings = useModuleSettings().modules.find((x) => x.module === ns);
-  if (!m) return <Loading />;
+  const own = useModuleSettings();
+  const settings = own.modules.find((x) => x.module === ns);
+  // The page opens on the module's settings, so whether it has any is known first.
+  if (loading || own.loading) return <ModuleLoading />;
+  if (!m) return <EmptyState title="No such module">It may have been withdrawn from the marketplace.</EmptyState>;
   const current = meta.resolved.modules.find((x) => x.key === m.key)?.version;
   const editable = can('manageMetadata');
   const needs = Object.keys(m.requires);

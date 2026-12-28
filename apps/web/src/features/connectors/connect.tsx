@@ -1,5 +1,18 @@
 import type { ConnectorParam } from '@ew/shared/contracts';
-import { Button, Checkbox, FormField, Input, OptionSelect, SimpleDialog, StatusBadge, Switch, cn, useToast } from '@ew/ui/components';
+import {
+  Button,
+  Checkbox,
+  FormField,
+  Input,
+  OptionSelect,
+  SimpleDialog,
+  StatusBadge,
+  Switch,
+  cn,
+  useToast,
+  Loading,
+  RowsSkeleton,
+} from '@ew/ui/components';
 import { Globe, Mail, Search } from 'lucide-react';
 import { useState, type ReactElement } from 'react';
 import { ErrorNote } from '../../shared/ui/page';
@@ -64,6 +77,11 @@ export function ConnectorCatalog({ onPick, onClose }: { onPick: (c: CatalogChoic
           />
         </label>
         {catalog.error ? <ErrorNote error={catalog.error} /> : null}
+        {catalog.isLoading ? (
+          <Loading label="Loading services" className="grid gap-2 sm:grid-cols-2">
+            <RowsSkeleton rows={6} lead="tile" className="rounded-lg border border-rule p-3" />
+          </Loading>
+        ) : null}
         {groups.map(([category, list]) => (
           <section key={category} className="flex flex-col gap-2">
             <h3 className="text-sm font-medium text-ink-muted">{CATEGORY_LABEL[category] ?? category}</h3>

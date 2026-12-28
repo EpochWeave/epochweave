@@ -1,4 +1,4 @@
-import { Button, FormField, Input, OptionSelect, notify } from '@ew/ui/components';
+import { Button, FormField, Input, OptionSelect, notify, Loading, FormSkeleton, BoxSkeleton } from '@ew/ui/components';
 import { useState, type ReactElement } from 'react';
 import { ErrorNote, Section } from '../../shared/ui/page';
 import { useRead, useWrite } from '../../shared/workspace/workspace';
@@ -30,7 +30,15 @@ export function AiSettingsPage(): ReactElement {
   const data = useRead<SettingsResult>('ai.settings');
   const connections = useRead<{ key: string; name: string; kind: string }[]>('connections.list');
   if (data.error) return <ErrorNote error={data.error} />;
-  if (!data.data || !connections.data) return <p className="text-muted-foreground">Loading</p>;
+  if (!data.data || !connections.data)
+    return (
+      <Section title="AI">
+        <Loading className="flex max-w-xl flex-col gap-4">
+          <FormSkeleton fields={4} />
+          <BoxSkeleton className="h-8 w-36 rounded-lg opacity-60" />
+        </Loading>
+      </Section>
+    );
   return (
     <AiForm key={JSON.stringify(data.data.settings)} current={data.data} connections={connections.data.filter((c) => c.kind === 'http')} />
   );

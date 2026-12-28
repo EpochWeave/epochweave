@@ -1,4 +1,15 @@
-import { Button, Checkbox, FormField, Input, OptionSelect, SimpleDialog, StatusBadge, useToast } from '@ew/ui/components';
+import {
+  Button,
+  Checkbox,
+  FormField,
+  Input,
+  OptionSelect,
+  SimpleDialog,
+  StatusBadge,
+  useToast,
+  Loading,
+  RowsSkeleton,
+} from '@ew/ui/components';
 import { Globe, Mail } from 'lucide-react';
 import { useEffect, useState, type ReactElement } from 'react';
 import { useSearchParams } from 'react-router';
@@ -81,6 +92,11 @@ export function Connections(): ReactElement {
       {list.error ? <ErrorNote error={list.error} /> : null}
       {remove.error ? <ErrorNote error={remove.error} /> : null}
       {signIn.error ? <ErrorNote error={signIn.error} /> : null}
+      {list.isLoading ? (
+        <Loading label="Loading connections">
+          <RowsSkeleton rows={3} lead="tile" end={3} className="border-b border-rule py-3" />
+        </Loading>
+      ) : null}
       <ul>
         {(list.data ?? []).map((c) => {
           const connector = c.kind === 'connector' ? connectorOf(c) : undefined;

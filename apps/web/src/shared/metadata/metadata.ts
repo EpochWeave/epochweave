@@ -104,6 +104,9 @@ export function stagesOf(flow: FlowInfo, current: unknown): ReturnType<typeof fl
   return flowStates(flow).filter((s) => !s.final || ahead.has(s.key));
 }
 
+/** Field types that are figures: they line up at the end of a column. */
+export const NUMERIC: ReadonlySet<string> = new Set(['integer', 'decimal', 'money']);
+
 /** Fields whose values move only through status transitions, or that people never type. */
 const NOT_TYPED: ReadonlySet<string> = new Set(['status']);
 

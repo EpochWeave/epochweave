@@ -42,7 +42,13 @@ export function OAuthCallback(): ReactElement {
         </Link>
       }
     >
-      {error !== undefined ? <ErrorNote error={error} /> : <p className="text-ink-muted">One moment.</p>}
+      {error !== undefined ? (
+        <ErrorNote error={error} />
+      ) : (
+        <p role="status" className="text-ink-muted">
+          One moment.
+        </p>
+      )}
     </AuthFrame>
   );
 }

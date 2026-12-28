@@ -1,8 +1,20 @@
-import { Button, EmptyState, FormField, Input, Textarea, cn, useToast } from '@ew/ui/components';
+import {
+  Button,
+  EmptyState,
+  FormField,
+  Input,
+  Textarea,
+  cn,
+  useToast,
+  Loading,
+  TextSkeleton,
+  skeletonWidth,
+  times,
+} from '@ew/ui/components';
 import { Bell, Check, X } from 'lucide-react';
 import { useState, type ReactElement } from 'react';
 import { Link, useSearchParams } from 'react-router';
-import { ErrorNote, Loading, PageHeader } from '../../shared/ui/page';
+import { ErrorNote, PageHeader } from '../../shared/ui/page';
 import { useRead, useWorkspace, useWrite } from '../../shared/workspace/workspace';
 import { APPROVAL_TABS, isApprovalTab, outcome, waitingOn, type Approval, type ApprovalTab } from './domain/approvals';
 import { formatMoment, ago, since } from '../../shared/format/dates';
@@ -91,7 +103,7 @@ export function Approvals(): ReactElement {
               <ErrorNote error={list.error} />
             </div>
           ) : list.isLoading ? (
-            <Loading label="Loading approvals" />
+            <ApprovalsLoading tab={tab} />
           ) : rows.length === 0 ? (
             <div className="p-6">
               <EmptyState title={empty}>When a workflow needs a decision or some information from you, it shows here.</EmptyState>
@@ -123,6 +135,58 @@ export function Approvals(): ReactElement {
   );
 }
 
+function ApprovalHead({ tab }: { tab: ApprovalTab }): ReactElement {
+  const decided = tab === 'decided';
+  return (
+    <thead>
+      <tr className="text-left text-[12.5px] text-ink-muted">
+        <th scope="col" className="py-2.5 pl-6 pr-4 font-medium">
+          {decided ? 'What was decided' : 'What needs deciding'}
+        </th>
+        <th scope="col" className="px-4 py-2.5 font-medium">
+          {tab === 'asked' ? 'Waiting on' : decided ? 'Outcome' : 'Asked by'}
+        </th>
+        <th scope="col" className="px-4 py-2.5 font-medium">
+          {decided ? 'When' : 'Waiting'}
+        </th>
+        {decided ? null : (
+          <th scope="col" className="py-2.5 pl-4 pr-6 font-medium">
+            Due
+          </th>
+        )}
+      </tr>
+    </thead>
+  );
+}
+
+/** Approvals on their way, under the columns of their tab. */
+function ApprovalsLoading({ tab }: { tab: ApprovalTab }): ReactElement {
+  return (
+    <Loading label="Loading approvals">
+      <table className="cards-on-phone w-full border-collapse text-sm">
+        <ApprovalHead tab={tab} />
+        <tbody>
+          {times(5).map((n) => (
+            <tr key={n} className="border-t border-rule">
+              <td className="py-3 pl-6 pr-4">
+                <TextSkeleton className={skeletonWidth(n)} />
+                <div className="mt-0.5 text-[12.5px]">
+                  <TextSkeleton className="w-44 opacity-60" />
+                </div>
+              </td>
+              {times(tab === 'decided' ? 2 : 3).map((c) => (
+                <td key={c} className="px-4 py-3 max-sm:px-6">
+                  <TextSkeleton className={c === 0 ? 'w-24' : 'w-16'} />
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </Loading>
+  );
+}
+
 function ApprovalTable({
   rows,
   tab,
@@ -143,24 +207,7 @@ function ApprovalTable({
     <div className="overflow-x-auto">
       <table className="cards-on-phone w-full border-collapse text-sm">
         <caption className="sr-only">Approvals</caption>
-        <thead>
-          <tr className="text-left text-[12.5px] text-ink-muted">
-            <th scope="col" className="py-2.5 pl-6 pr-4 font-medium">
-              {decided ? 'What was decided' : 'What needs deciding'}
-            </th>
-            <th scope="col" className="px-4 py-2.5 font-medium">
-              {tab === 'asked' ? 'Waiting on' : decided ? 'Outcome' : 'Asked by'}
-            </th>
-            <th scope="col" className="px-4 py-2.5 font-medium">
-              {decided ? 'When' : 'Waiting'}
-            </th>
-            {decided ? null : (
-              <th scope="col" className="py-2.5 pl-4 pr-6 font-medium">
-                Due
-              </th>
-            )}
-          </tr>
-        </thead>
+        <ApprovalHead tab={tab} />
         <tbody>
           {rows.map((t) => {
             const overdue = t.dueAt !== undefined && t.status === 'open' && new Date(t.dueAt).getTime() < now;

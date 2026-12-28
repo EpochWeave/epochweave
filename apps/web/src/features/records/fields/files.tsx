@@ -1,4 +1,4 @@
-import { Button, Progress, Spinner, cn } from '@ew/ui/components';
+import { Button, Progress, cn, BoxSkeleton } from '@ew/ui/components';
 import { Camera, Download, FileText, ImageOff, Plus, RotateCw, X } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactElement, type ReactNode, type Ref } from 'react';
 import { describeError } from '../../../shared/api/client';
@@ -65,7 +65,11 @@ export function Thumb({
   if (isPicture(file) && src !== undefined) return <img src={src} alt="" loading="lazy" className={cn(box, 'object-cover')} />;
   return (
     <span className={box}>
-      {isPicture(file) && link?.state === 'processing' ? <Spinner /> : <FileText aria-hidden className="size-4" />}
+      {isPicture(file) && link?.state === 'processing' ? (
+        <BoxSkeleton className="size-full rounded-none" />
+      ) : isPicture(file) && link === undefined ? null : (
+        <FileText aria-hidden className="size-4" />
+      )}
     </span>
   );
 }

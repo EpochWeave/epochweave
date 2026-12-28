@@ -18,10 +18,11 @@ import { useNavigate, useParams, useSearchParams } from 'react-router';
 import { describeError } from '../../shared/api/client';
 import { useRelationTitles } from './views/relation-titles';
 import { useSession } from '../../shared/workspace/session';
-import { ErrorNote, Loading } from '../../shared/ui/page';
+import { ErrorNote } from '../../shared/ui/page';
 import { useRead, useWorkspace, useWrite } from '../../shared/workspace/workspace';
 import { flowStates, type FieldInfo } from '../../shared/metadata/metadata';
 import { type RecordJson } from '../../shared/format/values';
+import { RecordLoading } from './record-loading';
 import { DataGrid } from './views/data-grid';
 import { Kanban } from './views/kanban';
 import { useViews } from './views/use-views';
@@ -174,9 +175,10 @@ function ObjectRecords({ object }: { object: string }): ReactElement {
             object={object}
             state={s}
             onStateChange={views.setState}
-            rows={rows}
+            // Until the saved views are known, the open one's columns may still change: no rows are shown in the wrong ones.
+            rows={views.loading ? [] : rows}
             total={count.data?.total}
-            loading={list.isLoading || list.isFetchingNextPage}
+            loading={views.loading || list.isLoading || list.isFetchingNextPage}
             hasMore={list.hasNextPage}
             onLoadMore={() => void list.fetchNextPage()}
             relationTitle={titles}
@@ -297,7 +299,7 @@ function RecordPeek({ object, id, onClose }: { object: string; id: string; onClo
           />
         )
       ) : (
-        <Loading />
+        <RecordLoading object={object} variant="drawer" />
       )}
     </div>
   );

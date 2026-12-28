@@ -23,12 +23,14 @@ import {
   InputGroup,
   InputGroupAddon,
   InputGroupInput,
+  Loading,
   OptionSelect,
   Popover,
   PopoverAnchor,
   PopoverContent,
   PopoverTrigger,
   SimpleDialog,
+  TextSkeleton,
   ToggleGroup,
   ToggleGroupItem,
   notify,
@@ -317,7 +319,13 @@ export function ViewBar({ object, views, search, onSearchChange }: ViewBarProps)
     <div className="flex flex-col">
       <div className="flex flex-wrap items-end gap-x-1 border-b px-6">
         <nav aria-label="Views" className="-mb-px flex min-w-0 flex-wrap items-end">
-          {tabs.map((v) => (
+          {views.loading ? (
+            <Loading label="Loading views" className="flex h-10 items-center gap-6 px-3 text-sm">
+              <TextSkeleton className="w-24" />
+              <TextSkeleton className="w-20 opacity-60" />
+            </Loading>
+          ) : null}
+          {(views.loading ? [] : tabs).map((v) => (
             <ViewTab
               key={v.key}
               view={v}

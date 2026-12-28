@@ -247,7 +247,8 @@ function RelationInput({
       value={value === '' ? undefined : value}
       onValueChange={onChange}
       options={options}
-      placeholder={list.isLoading ? 'Loading' : 'Choose'}
+      placeholder="Choose"
+      loading={list.isLoading}
     />
   );
 }

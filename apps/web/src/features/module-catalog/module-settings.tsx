@@ -17,9 +17,9 @@ export interface ModuleSettings {
  * Each module's settings (ADR 0025): numbering patterns, defaults and so on. A change is a checked
  * metadata change (it can be rolled back from the history) and stays yours across upgrades.
  */
-export function useModuleSettings(): { modules: ModuleSettings[]; error: unknown } {
+export function useModuleSettings(): { modules: ModuleSettings[]; loading: boolean; error: unknown } {
   const list = useRead<{ version: number; modules: ModuleSettings[] }>('settings.list');
-  return { modules: list.data?.modules ?? [], error: list.error };
+  return { modules: list.data?.modules ?? [], loading: list.isLoading, error: list.error };
 }
 
 /** Settings > <module>: one module's settings, by group. */
@@ -173,6 +173,7 @@ function RecordSetting({
         <OptionSelect
           {...p}
           disabled={disabled}
+          loading={records.isLoading}
           value={s.effective === null ? '' : String(s.effective)}
           onValueChange={(v) => {
             onSave(v);

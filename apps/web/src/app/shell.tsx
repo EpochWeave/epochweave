@@ -13,15 +13,19 @@ import {
   SheetTitle,
   cn,
   useCommandShortcut,
+  BoxSkeleton,
+  TextSkeleton,
 } from '@ew/ui/components';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ChevronsUpDown, Menu as MenuIcon, Search, Sparkles, FlaskConical } from 'lucide-react';
 import { useCallback, useMemo, useState, type ReactElement } from 'react';
-import { Link, Navigate, Outlet, useLocation, useNavigate, useParams } from 'react-router';
+import { Link, Navigate, Outlet, useLocation, useNavigate, useNavigation, useParams } from 'react-router';
 import { ApiError } from '../shared/api/client';
 import { useSession } from '../shared/workspace/session';
-import { ErrorNote, Loading } from '../shared/ui/page';
+import { ErrorNote } from '../shared/ui/page';
 import { EditBar } from './edit-bar';
+import { FrameLoading } from './frame-loading';
+import { PageLoading } from './page-loading';
 import { EditModeProvider, useEditMode } from '../shared/workspace/edit-mode';
 import { WorkspaceProvider, useRead, useWorkspace } from '../shared/workspace/workspace';
 import { initials } from '../shared/metadata/layout';
@@ -45,7 +49,7 @@ export function Home(): ReactElement {
         <ErrorNote error={me.error} />
       </div>
     );
-  if (!me.data) return <Loading />;
+  if (!me.data) return <FrameLoading />;
   const last = lastWorkspace();
   const first = me.data.workspaces.find((w) => w.tenantId === last) ?? me.data.workspaces[0];
   return first ? <Navigate to={`/w/${first.tenantId}`} replace /> : <FirstWorkspace />;
@@ -120,7 +124,7 @@ export function WorkspaceShell(): ReactElement {
             <ErrorNote error={error} />
           </div>
         ) : (
-          <Loading label="Opening the workspace" />
+          <FrameLoading />
         )
       }
     >
@@ -176,7 +180,7 @@ function Account({ onSignOut, narrow }: { onSignOut: () => void; narrow: boolean
             <span aria-hidden className="grid size-7 shrink-0 place-items-center rounded-full bg-night-raised text-[11px] font-semibold">
               {initials(person || settings.name) || 'W'}
             </span>
-            {narrow ? null : <span className="truncate">{person}</span>}
+            {narrow ? null : me.isLoading ? <TextSkeleton className="w-24 bg-white/10" /> : <span className="truncate">{person}</span>}
           </button>
         }
         items={[
@@ -324,6 +328,12 @@ function NewWorkspaceDialog({ onClose }: { onClose: () => void }): ReactElement 
   );
 }
 
+/** The page, or the shape of the next one while its code is still on the way. */
+function Page({ base }: { base: string }): ReactElement {
+  const next = useNavigation().location?.pathname;
+  return next !== undefined && next.startsWith(base) ? <PageLoading path={next.slice(base.length)} /> : <Outlet />;
+}
+
 function Frame(): ReactElement {
   return (
     <EditModeProvider>
@@ -334,7 +344,8 @@ function Frame(): ReactElement {
 
 function FrameInside(): ReactElement {
   const { id, meta, settings, access, can } = useWorkspace();
-  const logo = useRead<{ logo: string | null }>('workspace.logo').data?.logo ?? null;
+  const askedLogo = useRead<{ logo: string | null }>('workspace.logo');
+  const logo = askedLogo.data?.logo ?? null;
   const { end } = useSession();
   const edit = useEditMode();
   const navigate = useNavigate();
@@ -397,7 +408,13 @@ function FrameInside(): ReactElement {
     return [...go, ...fixed, ...create, ...editing, ...view, ...account];
   }, [entries, creatable, base, navigate, can, edit, meta, signOut, sidebar.open, sidebar.toggle]);
 
-  const shownLogo = logo ? <img src={logo} alt="" className="size-7 rounded-[6px] object-contain" /> : <Mark className="w-7" />;
+  const shownLogo = askedLogo.isLoading ? (
+    <BoxSkeleton className="size-7 rounded-[6px] bg-ink-faint/30" />
+  ) : logo ? (
+    <img src={logo} alt="" className="size-7 rounded-[6px] object-contain" />
+  ) : (
+    <Mark className="w-7" />
+  );
   const workspaceMenu = useWorkspaceMenu(settings.name, () => {
     setMenuAt(undefined);
   });
@@ -420,7 +437,7 @@ function FrameInside(): ReactElement {
   if (loc.pathname.startsWith(`${base}/s/`) || loc.pathname.startsWith(`${base}/setup`))
     return (
       <div className="flex h-dvh flex-col bg-ground text-ink">
-        <Outlet />
+        <Page base={base} />
         <CommandMenu open={finding} onOpenChange={setFinding} commands={commands} />
       </div>
     );
@@ -504,7 +521,7 @@ function FrameInside(): ReactElement {
             <SandboxBanner />
             <SampleDataBanner />
             <StartSetupCard />
-            <Outlet />
+            <Page base={base} />
           </main>
         </div>
       </div>

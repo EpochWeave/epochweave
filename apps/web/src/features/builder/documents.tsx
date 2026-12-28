@@ -1,16 +1,16 @@
-import { Button, FormField, Input, LedgerTable, OptionSelect, Spinner, Textarea } from '@ew/ui/components';
+import { Button, FormField, Input, LedgerTable, OptionSelect, Spinner, Textarea, Loading, BoxSkeleton } from '@ew/ui/components';
 import type { DocumentProps, PrintedDocument } from '@ew/shared/contracts';
 import { ArrowDown, ArrowUp, FileDown, X } from 'lucide-react';
 import { useMemo, useState, type ReactElement } from 'react';
 import { useApply } from '../../shared/metadata/apply';
 import { useSettled } from '../../shared/ui/settled';
-import { ErrorNote, Loading, Section } from '../../shared/ui/page';
+import { ErrorNote, Section } from '../../shared/ui/page';
 import { useRead, useWorkspace } from '../../shared/workspace/workspace';
 import { changeProps, keyFromLabel, removeComponent } from '../../shared/metadata/changes';
 import { columnChoices, detailChoices, partyChoices, suggestDocument, totalChoices, type Choice } from '../../shared/metadata/documents';
 import { flowStates, layerName, type DocumentInfo } from '../../shared/metadata/metadata';
 import type { RecordJson } from '../../shared/format/values';
-import { Paper, type Region } from './paper';
+import { Paper, type Region, PaperLoading } from './paper';
 import { Part, Ticks } from './parts';
 import { ProofSheet } from './proof-sheet';
 import { recordTitle } from '../../shared/metadata/record-title';
@@ -339,6 +339,13 @@ function Page({ object, layout, region }: { object: string; layout: DocumentProp
     { layout: settled, id },
     { enabled: id !== undefined && settled.name.trim() !== '', keepPrevious: true },
   );
+  if (records.isLoading)
+    return (
+      <Loading label="Laying out the page" className="flex w-full max-w-[640px] flex-col gap-4">
+        <BoxSkeleton className="h-8 w-64 rounded-lg opacity-60" />
+        <PaperLoading />
+      </Loading>
+    );
   if (id === undefined)
     return <p className="text-ink-muted">Add a {meta.object(object)?.props.labelSingular.toLowerCase()} to see it printed here.</p>;
   return (
@@ -359,7 +366,13 @@ function Page({ object, layout, region }: { object: string; layout: DocumentProp
         </Button>
       </div>
       {page.error ? <ErrorNote error={page.error} /> : null}
-      {page.data ? <Paper page={page.data} logo={logo} active={region} /> : page.isLoading ? <Loading label="Laying out the page" /> : null}
+      {page.data ? (
+        <Paper page={page.data} logo={logo} active={region} />
+      ) : page.isLoading ? (
+        <Loading label="Laying out the page" className="w-full max-w-[640px]">
+          <PaperLoading />
+        </Loading>
+      ) : null}
     </>
   );
 }

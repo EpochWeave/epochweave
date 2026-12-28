@@ -1,4 +1,17 @@
-import { Button, InputGroup, InputGroupAddon, InputGroupInput, cn, useToast, Mark } from '@ew/ui/components';
+import {
+  BoxSkeleton,
+  Button,
+  InputGroup,
+  InputGroupAddon,
+  InputGroupInput,
+  Loading,
+  Mark,
+  TextSkeleton,
+  cn,
+  skeletonWidth,
+  times,
+  useToast,
+} from '@ew/ui/components';
 import type { ScreenElement } from '@ew/shared/contracts';
 import { Minus, Plus, Search, ShoppingBasket } from 'lucide-react';
 import { useEffect, useId, useState, type ReactElement } from 'react';
@@ -164,6 +177,16 @@ function Tiles({
         ) : null}
       </div>
       {list.error ? <ErrorNote error={list.error} /> : null}
+      {list.isLoading ? (
+        <Loading className="grid grid-cols-2 gap-3 md:grid-cols-3">
+          {times(9).map((n) => (
+            <div key={n} className="flex min-h-24 flex-col justify-between gap-[22px] rounded-xl border border-rule bg-paper p-3.5">
+              <TextSkeleton className={skeletonWidth(n)} />
+              {sub ? <TextSkeleton className="w-16" /> : null}
+            </div>
+          ))}
+        </Loading>
+      ) : null}
       <ul className="grid grid-cols-2 gap-3 md:grid-cols-3">
         {(list.data?.records ?? []).map((r) => (
           <li key={r.id}>
@@ -299,7 +322,17 @@ function Basket({
           <span className="text-sm text-ink-muted">{titleOf(record.data)}</span>
         ) : null}
       </div>
-      {rows.length === 0 ? (
+      {basketId !== undefined && list.isLoading ? (
+        <Loading label="Opening what was started" className="flex flex-1 flex-col">
+          {times(3).map((n) => (
+            <div key={n} className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-3 border-b border-hairline py-3">
+              <TextSkeleton className={skeletonWidth(n)} />
+              <BoxSkeleton className="h-7 w-20 rounded-lg" />
+              <TextSkeleton className="w-[60px]" />
+            </div>
+          ))}
+        </Loading>
+      ) : rows.length === 0 ? (
         <div className="flex flex-1 flex-col items-center justify-center gap-2 text-center text-ink-muted">
           <ShoppingBasket aria-hidden className="size-8 text-ink-faint" />
           <p>Choose items to start.</p>
@@ -435,9 +468,11 @@ function Moves({
   busy: boolean;
   onMove: (m: { event: string; field: string; label?: string }) => void;
 }): ReactElement {
-  const moves = useTransitions(record).filter((m) => events.length === 0 || events.includes(m.event));
+  const { moves: all, loading } = useTransitions(record);
+  const moves = all.filter((m) => events.length === 0 || events.includes(m.event));
   return (
     <div className="grid grid-cols-2 gap-2.5">
+      {loading ? times(Math.max(1, events.length)).map((n) => <BoxSkeleton key={n} className="h-[60px] rounded-xl" />) : null}
       {moves.map((m, i) => (
         <Button
           key={m.event}

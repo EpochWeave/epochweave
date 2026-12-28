@@ -1,11 +1,12 @@
 import type { ReactElement } from 'react';
-import { Navigate, createBrowserRouter, useLocation, type RouteObject } from 'react-router';
+import { Navigate, createBrowserRouter, useLocation, useParams, type RouteObject } from 'react-router';
 import { ForgotPassword, ResetPassword, SignIn, SignUp, SsoReturn } from '../features/account/sign-in';
 import { AcceptInvitation } from '../features/account/invite';
 import { RecordPage } from '../features/records/record-page';
 import { RecordList } from '../features/records/record-list';
 import { Approvals } from '../features/approvals/approvals';
 import { Home, RequireSession, WorkspaceShell } from './shell';
+import { PageLoading } from './page-loading';
 import { StartPage } from '../features/start/start-page';
 import { ScreenPage } from '../features/screens/screen-page';
 import { NotFound, RouteError, SetupOnly } from '../shared/workspace/not-found';
@@ -51,6 +52,13 @@ const settings = async (): Promise<{ Component: () => ReactElement }> => ({
   Component: (await import('../features/settings/settings-page')).Settings,
 });
 
+/** Opening the app at a page whose code is still on the way: the frame, with the page's shape in it. */
+function PageAhead(): ReactElement {
+  const { workspaceId = '' } = useParams();
+  return <PageLoading path={useLocation().pathname.slice(`/w/${workspaceId}`.length)} />;
+}
+const hydrateFallbackElement = <PageAhead />;
+
 /** Links from before a page moved: the same address with its old part replaced. */
 function Moved({ from, to }: { from: string; to: string }): ReactElement {
   const loc = useLocation();
@@ -78,30 +86,30 @@ export const routes: RouteObject[] = [
             // Inside the shell, so a broken or unknown page keeps the sidebar and a way back.
             errorElement: <RouteError />,
             children: [
-              { index: true, element: <StartPage /> },
-              { path: 'setup', lazy: setup },
+              { index: true, element: <StartPage opening={(path) => <PageLoading path={path} />} /> },
+              { path: 'setup', lazy: setup, hydrateFallbackElement },
               { path: 'o/:object', element: <RecordList /> },
               { path: 'o/:object/:id', element: <RecordPage /> },
               { path: 's/:screen', element: <ScreenPage /> },
-              { path: 'r/:report', lazy: report },
-              { path: 'd/:dashboard', lazy: dashboard },
-              { path: 'reports', lazy: reports },
+              { path: 'r/:report', lazy: report, hydrateFallbackElement },
+              { path: 'd/:dashboard', lazy: dashboard, hydrateFallbackElement },
+              { path: 'reports', lazy: reports, hydrateFallbackElement },
               { path: 'approvals', element: <Approvals /> },
-              { path: 'workflows', lazy: workflows },
-              { path: 'workflows/runs', lazy: workflows },
-              { path: 'workflows/:workflowId', lazy: workflow },
+              { path: 'workflows', lazy: workflows, hydrateFallbackElement },
+              { path: 'workflows/runs', lazy: workflows, hydrateFallbackElement },
+              { path: 'workflows/:workflowId', lazy: workflow, hydrateFallbackElement },
               { path: 'inbox', element: <Moved from="/inbox" to="/approvals" /> },
               { path: 'runs', element: <Moved from="/runs" to="/workflows/runs" /> },
               { path: 'builder/~/workflows', element: <Moved from="/builder/~/workflows" to="/workflows" /> },
               { path: 'builder/workflow/:workflowId', element: <Moved from="/builder/workflow/" to="/workflows/" /> },
               // Settings and the builder load on first use: most visits never open them.
-              { path: 'settings/:tab?', lazy: settings },
-              { path: 'profile', lazy: profile },
-              { path: 'publishing', lazy: publishing },
-              { path: 'builder', lazy: builder },
-              { path: 'compose', lazy: compose },
-              { path: 'builder/~/:tab', lazy: builder },
-              { path: 'builder/:object', lazy: builder },
+              { path: 'settings/:tab?', lazy: settings, hydrateFallbackElement },
+              { path: 'profile', lazy: profile, hydrateFallbackElement },
+              { path: 'publishing', lazy: publishing, hydrateFallbackElement },
+              { path: 'builder', lazy: builder, hydrateFallbackElement },
+              { path: 'compose', lazy: compose, hydrateFallbackElement },
+              { path: 'builder/~/:tab', lazy: builder, hydrateFallbackElement },
+              { path: 'builder/:object', lazy: builder, hydrateFallbackElement },
               { path: '*', element: <NotFound /> },
             ],
           },

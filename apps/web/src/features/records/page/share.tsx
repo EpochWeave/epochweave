@@ -1,4 +1,4 @@
-import { Button, OptionSelect, SimpleDialog, StatusBadge } from '@ew/ui/components';
+import { Button, OptionSelect, SimpleDialog, StatusBadge, Loading, RowsSkeleton } from '@ew/ui/components';
 import { useState, type ReactElement } from 'react';
 import { ErrorNote } from '../../../shared/ui/page';
 import { useRead, useWrite } from '../../../shared/workspace/workspace';
@@ -41,6 +41,7 @@ export function ShareDialog({ record, onClose }: { record: RecordJson; onClose: 
               onValueChange={setTarget}
               options={options}
               placeholder="Choose a person or role"
+              loading={members.isLoading || roles.isLoading}
             />
           </div>
           <div className="w-32">
@@ -74,6 +75,11 @@ export function ShareDialog({ record, onClose }: { record: RecordJson; onClose: 
           </Button>
         </div>
         {share.error ? <ErrorNote error={share.error} /> : null}
+        {shares.isLoading ? (
+          <Loading label="Loading who it is shared with">
+            <RowsSkeleton rows={2} lines={1} end={2} className="border-b border-rule py-2 last:border-b-0" />
+          </Loading>
+        ) : null}
         <ul>
           {(shares.data ?? []).map((s) => (
             <li

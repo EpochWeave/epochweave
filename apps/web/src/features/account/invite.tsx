@@ -1,9 +1,9 @@
-import { Button, FormField, Input } from '@ew/ui/components';
+import { Button, FormField, Input, Loading, FormSkeleton, TextSkeleton, BoxSkeleton } from '@ew/ui/components';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useEffect, useState, type ReactElement } from 'react';
 import { Link, Navigate, useLocation, useNavigate, useParams } from 'react-router';
 import { useSession } from '../../shared/workspace/session';
-import { ErrorNote, Loading } from '../../shared/ui/page';
+import { ErrorNote } from '../../shared/ui/page';
 import { AuthFrame } from './sign-in';
 
 /**
@@ -31,7 +31,13 @@ function AcceptAsSignedIn({ token }: { token: string }): ReactElement {
       </div>
     );
   if (accept.data) return <Navigate to={accept.data.tenantId !== undefined ? `/w/${accept.data.tenantId}` : '/'} replace />;
-  return <Loading label="Joining the workspace" />;
+  return (
+    <AuthFrame title="Joining the workspace" footer={null}>
+      <Loading>
+        <FormSkeleton fields={1} />
+      </Loading>
+    </AuthFrame>
+  );
 }
 
 function JoinWithNewLogin({ token }: { token: string }): ReactElement {
@@ -57,7 +63,16 @@ function JoinWithNewLogin({ token }: { token: string }): ReactElement {
       </Link>
     </>
   );
-  if (invitation.isLoading) return <Loading label="Opening the invitation" />;
+  if (invitation.isLoading)
+    return (
+      <AuthFrame title="Opening the invitation" footer={footer}>
+        <Loading className="flex flex-col gap-4">
+          <TextSkeleton className="w-full" />
+          <FormSkeleton fields={2} />
+          <BoxSkeleton className="h-8 w-full rounded-lg opacity-60" />
+        </Loading>
+      </AuthFrame>
+    );
   if (invitation.error || !invitation.data)
     return (
       <AuthFrame title="This invitation cannot be used" footer={footer}>

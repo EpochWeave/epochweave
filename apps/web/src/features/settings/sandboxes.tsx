@@ -1,8 +1,24 @@
-import { Button, Checkbox, EmptyState, FormField, Input, Label, SimpleDialog, Switch, formatDate, useToast } from '@ew/ui/components';
+import {
+  Button,
+  Checkbox,
+  EmptyState,
+  FormField,
+  Input,
+  Label,
+  SimpleDialog,
+  Switch,
+  formatDate,
+  useToast,
+  Loading,
+  RowsSkeleton,
+  TextSkeleton,
+  skeletonWidth,
+  times,
+} from '@ew/ui/components';
 import { FlaskConical } from 'lucide-react';
 import { useState, type ReactElement } from 'react';
 import { Link } from 'react-router';
-import { ErrorNote, Loading } from '../../shared/ui/page';
+import { ErrorNote } from '../../shared/ui/page';
 import { useRead, useWrite } from '../../shared/workspace/workspace';
 import { SettingsGroup, SettingsPage } from '../../shared/ui/settings-rows';
 
@@ -72,7 +88,11 @@ export function Sandboxes(): ReactElement {
     <SettingsPage>
       {list.error ? <ErrorNote error={list.error} /> : null}
       {list.isLoading ? (
-        <Loading />
+        <SettingsGroup title="Sandboxes">
+          <Loading label="Loading sandboxes" className="divide-y divide-hairline">
+            <RowsSkeleton rows={2} lead="icon" end={3} className="px-[18px] py-3" />
+          </Loading>
+        </SettingsGroup>
       ) : rows.length === 0 ? (
         <EmptyState title="No sandboxes" action={newButton}>
           Try changes on a copy of this workspace first. Nothing reaches this workspace until you promote it.
@@ -253,7 +273,11 @@ function Promote({ sandbox, onClose }: { sandbox: Sandbox; onClose: () => void }
     >
       {preview.error ? <ErrorNote error={preview.error} /> : null}
       {!p ? (
-        <Loading />
+        <Loading label="Comparing the two" className="flex flex-col gap-1 text-[13.5px]">
+          {times(4).map((n) => (
+            <TextSkeleton key={n} className={skeletonWidth(n + 2)} />
+          ))}
+        </Loading>
       ) : p.conflicts.length > 0 ? (
         <div className="flex flex-col gap-2">
           <p className="text-ink">This workspace changed the same things since the sandbox was made:</p>

@@ -13,6 +13,7 @@ import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from '
 import { Field, FieldDescription, FieldError, FieldLabel } from '../shadcn/field';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../shadcn/select';
 import { Toaster } from '../shadcn/sonner';
+import { TextSkeleton } from './loading';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '../shadcn/tooltip';
 
 export interface ControlProps {
@@ -90,6 +91,8 @@ export interface OptionSelectProps {
   readonly onValueChange: (value: string) => void;
   readonly options: readonly SelectOption[];
   readonly placeholder?: string;
+  /** Its choices are on their way: it cannot be opened yet, and shows no choice. */
+  readonly loading?: boolean;
   readonly id?: string;
   readonly disabled?: boolean;
   readonly className?: string;
@@ -105,6 +108,7 @@ export function OptionSelect({
   onValueChange,
   options,
   placeholder,
+  loading = false,
   id,
   disabled,
   className,
@@ -112,9 +116,9 @@ export function OptionSelect({
   ...aria
 }: OptionSelectProps): ReactElement {
   return (
-    <Select {...(value !== undefined ? { value } : {})} onValueChange={onValueChange} {...(disabled !== undefined ? { disabled } : {})}>
+    <Select {...(value !== undefined ? { value } : {})} onValueChange={onValueChange} disabled={loading || disabled === true}>
       <SelectTrigger {...(id !== undefined ? { id } : {})} {...aria} size={size} className={cn('w-full', className)}>
-        <SelectValue {...(placeholder !== undefined ? { placeholder } : {})} />
+        {loading ? <TextSkeleton className="w-24" /> : <SelectValue {...(placeholder !== undefined ? { placeholder } : {})} />}
       </SelectTrigger>
       <SelectContent>
         {options.map((o) => (

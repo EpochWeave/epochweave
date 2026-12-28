@@ -1,4 +1,4 @@
-import { LedgerTable, StatusBadge } from '@ew/ui/components';
+import { LedgerTable, StatusBadge, TextSkeleton } from '@ew/ui/components';
 import { useMemo, type ReactElement } from 'react';
 import { Link, NavLink } from 'react-router';
 import { ErrorNote } from '../../shared/ui/page';
@@ -77,7 +77,8 @@ export function WorkflowList(): ReactElement {
             label: 'Last run',
             render: (w) => {
               const last = activity.get(w.id)?.last;
-              if (last === undefined) return <span className="text-ink-faint">{doing.isLoading ? '' : 'Never'}</span>;
+              if (doing.isLoading) return <TextSkeleton className="w-28" />;
+              if (last === undefined) return <span className="text-ink-faint">Never</span>;
               return (
                 <Link
                   className="inline-flex items-center gap-2 underline-offset-2 hover:underline"
@@ -96,7 +97,8 @@ export function WorkflowList(): ReactElement {
             align: 'end',
             render: (w) => {
               const a = activity.get(w.id);
-              if (a === undefined || a.runs === 0) return <span className="text-ink-faint">{doing.isLoading ? '' : 'No runs'}</span>;
+              if (doing.isLoading) return <TextSkeleton className="ml-auto w-14" />;
+              if (a === undefined || a.runs === 0) return <span className="text-ink-faint">No runs</span>;
               return (
                 <span className="ew-figures">
                   {a.runs.toLocaleString()} {a.runs === 1 ? 'run' : 'runs'}
