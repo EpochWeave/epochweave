@@ -366,7 +366,7 @@ export class OperatorConsole {
 
   async runs(actor: StaffActor, tenantId: string, status?: 'failed' | 'running' | 'waiting' | 'completed'): Promise<WorkflowRun[]> {
     return this.deps.grants.read(actor, tenantId, status ? `runs (${status})` : 'runs', () =>
-      this.deps.workflows.runs(tenantId, { ...(status ? { status } : {}), limit: 100 }),
+      this.deps.workflows.history.list(tenantId, { ...(status ? { status } : {}), limit: 100 }),
     );
   }
 

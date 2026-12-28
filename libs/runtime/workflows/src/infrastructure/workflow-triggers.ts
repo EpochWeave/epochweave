@@ -6,7 +6,8 @@ import { sql } from 'kysely';
 import { jsonb, type TenantDatabase } from '@ew/platform/tenancy';
 import { workflowPropsSchema, type Actor, type WorkflowProps } from '@ew/shared/contracts';
 import { DomainError, stableStringify, systemClock, type Clock } from '@ew/shared/utils';
-import type { RunTrigger, WorkflowEngine } from './workflow-engine';
+import type { WorkflowEngine } from './workflow-engine';
+import type { RunTrigger } from '../domain/run';
 
 /** Signed webhook requests older or newer than this are refused (replay protection). */
 export const WEBHOOK_TOLERANCE_MS = 5 * 60_000;

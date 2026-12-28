@@ -21,20 +21,20 @@ export function workflowsPort(
   };
   return {
     startManually: (ctx, workflow, recordId) => w.startManually(ctx, workflow, recordId),
-    tasks: async (ctx, filter) => named(ctx.tenantId, await w.tasks(ctx, filter)),
+    tasks: async (ctx, filter) => named(ctx.tenantId, await w.tasks.list(ctx, filter)),
     tasksFor: async (ctx, object, id) => {
       await mayRead(ctx, object, id);
-      return named(ctx.tenantId, await w.tasksFor(ctx, object, id));
+      return named(ctx.tenantId, await w.tasks.forRecord(ctx, object, id));
     },
-    answer: (ctx, taskId, answer) => w.answer(ctx, taskId, answer),
+    answer: (ctx, taskId, answer) => w.tasks.answer(ctx, taskId, answer),
     runs: async (tenantId, filter) => {
-      const runs = await w.runs(tenantId, filter);
+      const runs = await w.history.list(tenantId, filter);
       const who = whoIn(await names(tenantId));
       return runs.map((r) => ({ ...r, startedBy: who(r.actor) }));
     },
-    activity: (tenantId, since) => w.activity(tenantId, since),
-    run: (tenantId, runId) => w.run(tenantId, runId),
-    cancel: (tenantId, runId) => w.cancel(tenantId, runId),
+    activity: (tenantId, since) => w.history.activity(tenantId, since),
+    run: (tenantId, runId) => w.history.one(tenantId, runId),
+    cancel: (tenantId, runId) => w.history.cancel(tenantId, runId),
   };
 }
 

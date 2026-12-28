@@ -4,18 +4,18 @@
  * and wait for time, approvals and forms.
  */
 export { WorkflowEngine, MAX_DEPTH } from './infrastructure/workflow-engine';
+export type { WorkflowEngineDeps } from './infrastructure/engine-deps';
 export type {
-  WorkflowEngineDeps,
-  RunStep,
-  WorkflowRun,
-  RunView,
-  WorkflowActivity,
-  WorkflowTask,
   RunStatus,
+  RunStep,
   RunTrigger,
-  TaskView,
+  RunView,
   TaskFilter,
-} from './infrastructure/workflow-engine';
+  TaskView,
+  WorkflowActivity,
+  WorkflowRun,
+  WorkflowTask,
+} from './domain/run';
 export { WORKFLOW_MIGRATIONS } from './infrastructure/workflow-migrations';
 export { WorkflowDrafts } from './infrastructure/workflow-drafts';
 export type { WorkflowDraft } from './infrastructure/workflow-drafts';
