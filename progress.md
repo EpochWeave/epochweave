@@ -92,8 +92,8 @@ Never run on this code, and first to do once billing works, by running CI on `ma
   Merge it with "Create a merge commit" so every commit, with its date, lands on `main`.
 - The eval model and key stay as the owner set them.
 - No legal review or study notes (WP-03 dropped): the reference CRM is named nowhere in the
-  repository; the provenance check reads its address from the repository variable
-  `PROVENANCE_REFERENCE_REPO`.
+  repository; the provenance check reads its address from the repository secret
+  `PROVENANCE_REFERENCE_REPO` (a variable until 2026-12-28).
 - From here the agent makes every technical decision itself and records it here or in an ADR.
 
 ## Next (in order)

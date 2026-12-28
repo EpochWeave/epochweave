@@ -189,6 +189,6 @@ prints its name): `ew exec postgres psql -U postgres -c 'DROP DATABASE <name>'`.
 On a new server, install as above with the same `.env`, copy the backup and its `.sha256` file from
 off site into `infra/production/backups/`, and run the script before anyone uses the server.
 
-`infra/production/smoke.sh` tests this on every pull request with the production images, including a
-file that was deleted since the backup, along with HTTPS, headers, sign-up, invitations and the
-console owner.
+CI tests this with the production images (`infra/production/smoke.sh`), on `main` and on pull requests
+that touch them, including a file that was deleted since the backup, along with HTTPS, headers, sign-up,
+invitations and the console owner.

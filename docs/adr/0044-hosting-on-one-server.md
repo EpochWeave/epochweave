@@ -34,7 +34,8 @@ clients need a stack Vincent can run alone, cheaply, with backups he can trust.
    every change ever made to permissions, so a restore starts OpenFGA empty and replays that log.
    Backing up both databases would let them disagree, since two dumps are never of the same moment.
 8. **CI uses the images.** `smoke.sh` builds them, starts the stack and works through it as people
-   would, on every pull request, with secrets made during the run.
+   would, with secrets made during the run: on `main`, and on pull requests that touch
+   `infra/production`, `tools/ops` or the lockfile.
 9. **Alerts without a monitoring stack:** an external uptime check on the health URLs and the
    backup check. Metrics stay available for Prometheus later.
 
