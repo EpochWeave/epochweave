@@ -17,9 +17,9 @@ export function Loading({
   children: ReactNode;
 }): ReactElement {
   return (
-    <div role="status" aria-busy className={className}>
+    <div role="status" aria-busy className="contents">
       <span className="sr-only">{label}</span>
-      <div aria-hidden className="contents">
+      <div aria-hidden className={className}>
         {children}
       </div>
     </div>
@@ -83,7 +83,7 @@ export function RowsSkeleton({
             ) : null}
           </div>
           {times(end).map((b) => (
-            <BoxSkeleton key={b} className="h-7 w-16 rounded-lg" />
+            <BoxSkeleton key={b} className="h-7 w-16 rounded-lg pointer-coarse:h-11" />
           ))}
         </div>
       ))}
@@ -98,7 +98,7 @@ export function FormSkeleton({ fields = 3 }: { fields?: number }): ReactElement 
       {times(fields).map((n) => (
         <div key={n} className="flex flex-col gap-1.5 text-sm">
           <TextSkeleton className={skeletonWidth(n)} />
-          <BoxSkeleton className="h-8 w-full rounded-lg opacity-60" />
+          <BoxSkeleton className="h-8 w-full rounded-lg opacity-60 pointer-coarse:h-11" />
         </div>
       ))}
     </div>

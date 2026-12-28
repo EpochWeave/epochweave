@@ -13,9 +13,18 @@
       <!-- Until the app is here: the frame that the app then draws itself (src/app/frame-loading.tsx). -->
       <div role="status" class="hidden h-dvh bg-ground [[data-ahead]_&]:flex">
         <span class="sr-only">Opening EpochWeave</span>
-        <div class="w-16 shrink-0 bg-night max-md:hidden [[data-ahead=open]_&]:w-60"></div>
+        <div class="w-16 shrink-0 bg-night px-5 pt-6 max-md:hidden [[data-ahead=open]_&]:w-60">
+          <div class="mb-5 h-2.5 w-32 animate-pulse rounded bg-white/10 motion-reduce:animate-none [[data-ahead=icons]_&]:w-5"></div>
+          <div class="mb-5 h-2.5 w-24 animate-pulse rounded bg-white/10 motion-reduce:animate-none [[data-ahead=icons]_&]:w-5"></div>
+          <div class="mb-5 h-2.5 w-20 animate-pulse rounded bg-white/10 motion-reduce:animate-none [[data-ahead=icons]_&]:w-5"></div>
+          <div class="mb-5 h-2.5 w-28 animate-pulse rounded bg-white/10 motion-reduce:animate-none [[data-ahead=icons]_&]:w-5"></div>
+          <div class="mb-5 h-2.5 w-24 animate-pulse rounded bg-white/10 motion-reduce:animate-none [[data-ahead=icons]_&]:w-5"></div>
+          <div class="mb-5 h-2.5 w-32 animate-pulse rounded bg-white/10 motion-reduce:animate-none [[data-ahead=icons]_&]:w-5"></div>
+        </div>
         <div class="flex min-w-0 flex-1 flex-col md:p-3">
-          <div class="flex-1 bg-paper md:rounded-sheet md:shadow-sheet"></div>
+          <div class="flex-1 bg-paper px-6 pt-6 md:rounded-sheet md:shadow-sheet">
+            <div class="h-4 w-44 animate-pulse rounded bg-rule motion-reduce:animate-none"></div>
+          </div>
         </div>
       </div>
     </div>

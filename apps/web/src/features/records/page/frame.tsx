@@ -1,6 +1,6 @@
 import { closestCenter, DndContext, KeyboardSensor, PointerSensor, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core';
 import { SortableContext, sortableKeyboardCoordinates, verticalListSortingStrategy } from '@dnd-kit/sortable';
-import { Button, Input, SimpleDialog, Tabs, TabsContent, TabsList, TabsTrigger, cn, useToast } from '@ew/ui/components';
+import { BoxSkeleton, Button, Input, SimpleDialog, Tabs, TabsContent, TabsList, TabsTrigger, cn, useToast } from '@ew/ui/components';
 import type { LayoutElement } from '@ew/shared/contracts';
 import { ChevronLeft, ChevronRight, ExternalLink, X } from 'lucide-react';
 import { useQueryClient } from '@tanstack/react-query';
@@ -85,7 +85,9 @@ export function RecordFrame({
   const [deleting, setDeleting] = useState(false);
   const actions = childrenOf(elements, 'action');
   const page = variant === 'page';
-  const actionGroup = (
+  const actionGroup = rights.asking ? (
+    <BoxSkeleton className="h-8 w-40 rounded-lg opacity-60 pointer-coarse:h-11" />
+  ) : (
     <RecordActions
       record={record}
       actions={actions}
@@ -284,7 +286,8 @@ function TitleHeading({
   const [error, setError] = useState<string>();
   const hintId = useId();
   const heading = cn('min-w-0 font-semibold max-sm:[overflow-wrap:anywhere] sm:truncate tracking-tight text-ink', size);
-  if (!rights.update || field?.props.type !== 'text' || field.props.readOnly === true) return <h1 className={heading}>{title}</h1>;
+  if (!rights.update || field?.props.type !== 'text' || field.props.readOnly === true)
+    return <h1 className={cn(heading, rights.asking && 'pointer-coarse:leading-[2.75rem]')}>{title}</h1>;
   const label = field.props.label;
   const save = async (): Promise<void> => {
     const v = (draft ?? '').trim();

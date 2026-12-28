@@ -2,7 +2,7 @@ import { BoxSkeleton, Loading, TextSkeleton, cn, skeletonWidth, times } from '@e
 import type { LayoutElement } from '@ew/shared/contracts';
 import type { ReactElement } from 'react';
 import { BLOCK_LABEL, childrenOf, layoutFor, pictureKind, sectionFields, shows } from '../../shared/metadata/layout';
-import { stagesOf, type FieldInfo } from '../../shared/metadata/metadata';
+import { stagesOf, type FieldInfo, type WorkspaceMeta } from '../../shared/metadata/metadata';
 import { usePhone } from '../../shared/ui/phone';
 import { useWorkspace } from '../../shared/workspace/workspace';
 import { ValueLoading } from './fields/value-loading';
@@ -13,7 +13,7 @@ import { TabBlocks } from './page/tab-blocks';
 
 /**
  * A record on its way, drawn from its object's own layout: its real sections, field names, stages, tabs
- * and blocks, with only the values missing. Parts that depend on the record's stage come with it.
+ * and blocks, with only the values missing. What depends on its stage is drawn as for a new record.
  */
 export function RecordLoading({ object, variant = 'page' }: { object: string; variant?: 'page' | 'drawer' }): ReactElement {
   const { meta } = useWorkspace();
@@ -25,7 +25,7 @@ export function RecordLoading({ object, variant = 'page' }: { object: string; va
     picture !== undefined ? (
       <BoxSkeleton className={cn(page ? 'size-10' : 'size-6', picture === 'company' ? 'rounded-md' : 'rounded-full')} />
     ) : null;
-  const actions = <BoxSkeleton className="h-8 w-56 max-w-full rounded-lg opacity-60" />;
+  const actions = <BoxSkeleton className="h-8 w-56 max-w-full rounded-lg opacity-60 pointer-coarse:h-11" />;
   const label = `Opening the ${o?.props.labelSingular.toLowerCase() ?? 'record'}`;
   if (!page)
     return (
@@ -54,7 +54,7 @@ export function RecordLoading({ object, variant = 'page' }: { object: string; va
           <TextSkeleton className="w-24" />
         </div>
         <div className="flex flex-wrap items-center gap-3">
-          <div className="flex min-w-0 flex-[1_1_15rem] items-center gap-3 text-2xl">
+          <div className="flex min-w-0 flex-[1_1_15rem] items-center gap-3 text-2xl pointer-coarse:min-h-11">
             {avatar}
             <TextSkeleton className="w-56" />
           </div>
@@ -73,11 +73,18 @@ export function RecordLoading({ object, variant = 'page' }: { object: string; va
   );
 }
 
+/** The stage a new record is in. */
+function firstStage(meta: WorkspaceMeta, object: string): { stage?: string } {
+  const flow = meta.flows(object)[0];
+  return flow ? { stage: flow.props.initial } : {};
+}
+
 /** The field panel: the object's stages, then its sections with their field names. */
 function Sections({ object, elements, drawer }: { object: string; elements: readonly LayoutElement[]; drawer?: boolean }): ReactElement {
   const { meta } = useWorkspace();
   const flow = meta.flows(object)[0];
-  let sections = childrenOf(elements, 'section').filter((s) => shows(s, {}));
+  const calculated = meta.calculatedFields(object);
+  let sections = childrenOf(elements, 'section').filter((s) => shows(s, firstStage(meta, object)));
   if (drawer === true) {
     const first = sections.find((s) => s.stage !== true);
     sections = sections.filter((s) => s.stage === true || s === first);
@@ -96,7 +103,14 @@ function Sections({ object, elements, drawer }: { object: string; elements: read
                       <BoxSkeleton className="size-[1.125rem] rounded-full" />
                       {i < all.length - 1 ? <span className="w-0.5 flex-1 bg-rule" /> : null}
                     </span>
-                    <p className={cn('leading-[1.125rem] text-ink-muted', i < all.length - 1 && 'pb-3')}>{state.label}</p>
+                    <div className={cn('min-w-0', i < all.length - 1 && 'pb-3')}>
+                      <p className="leading-[1.125rem] text-ink-muted">{state.label}</p>
+                      {i === 0 ? (
+                        <div className="text-xs">
+                          <TextSkeleton className="w-28" />
+                        </div>
+                      ) : null}
+                    </div>
                   </div>
                 ))}
               </div>
@@ -111,7 +125,14 @@ function Sections({ object, elements, drawer }: { object: string; elements: read
           >
             {drawer === true ? null : <p className="px-2.5 pb-1 font-semibold text-ink">{s.label ?? 'Details'}</p>}
             {fields.map((f, n) => (
-              <div key={f.id} className="grid min-h-9 grid-cols-[116px_minmax(0,1fr)] items-center px-2.5 py-1.5">
+              <div
+                key={f.id}
+                className={cn(
+                  'grid grid-cols-[116px_minmax(0,1fr)] items-center px-2.5 py-1.5',
+                  // A value that can be changed is as high as a finger needs.
+                  calculated.has(f.props.key) || f.props.readOnly === true ? 'min-h-10' : 'min-h-[34px] pointer-coarse:min-h-14',
+                )}
+              >
                 <span className="truncate pr-2 text-ink-muted">{f.props.label}</span>
                 <ValueLoading meta={meta} field={f} n={n} />
               </div>
@@ -125,8 +146,9 @@ function Sections({ object, elements, drawer }: { object: string; elements: read
 
 /** The tabs, and the first one's blocks where the layout puts them. */
 function Main({ object, elements }: { object: string; elements: readonly LayoutElement[] }): ReactElement | null {
-  const phone = usePhone();
-  const tabs = childrenOf(elements, 'tab').filter((t) => shows(t, { phone }));
+  const { meta } = useWorkspace();
+  const at = { ...firstStage(meta, object), phone: usePhone() };
+  const tabs = childrenOf(elements, 'tab').filter((t) => shows(t, at));
   const first = tabs[0];
   if (!first) return null;
   return (
@@ -143,7 +165,7 @@ function Main({ object, elements }: { object: string; elements: readonly LayoutE
       </div>
       <div className="pt-3.5">
         <TabBlocks
-          blocks={childrenOf(elements, 'block', first.id).filter((b) => shows(b, { phone }))}
+          blocks={childrenOf(elements, 'block', first.id).filter((b) => shows(b, at))}
           draw={(b) => <BlockLoading element={b} object={object} />}
         />
       </div>

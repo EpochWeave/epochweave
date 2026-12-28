@@ -10,7 +10,7 @@ import { PageHeader } from './page';
  */
 
 /** A button or field at its real size, in the quiet tone of a control. */
-const CONTROL = 'rounded-[9px] opacity-60';
+const CONTROL = 'rounded-[9px] opacity-60 pointer-coarse:min-h-11';
 
 /** A list of records: its name, its views, the search and filters, and its rows. */
 export function ListPageLoading(): ReactElement {
@@ -27,7 +27,7 @@ export function ListPageLoading(): ReactElement {
         <TextSkeleton className="w-24" />
         <TextSkeleton className="w-20 opacity-60" />
       </div>
-      <div className="flex items-center gap-2 px-6 py-2.5">
+      <div className="flex flex-wrap items-center gap-2 px-6 py-2.5">
         <BoxSkeleton className={cn('h-[34px] w-full sm:w-[260px]', CONTROL)} />
         <BoxSkeleton className={cn('h-[34px] w-20', CONTROL)} />
       </div>
@@ -47,7 +47,7 @@ function RowsOfFields({ rows }: { rows: number }): ReactElement {
             'flex shrink-0 items-center gap-6 px-6',
             r === 0
               ? 'h-10 border-y border-hairline bg-head-band text-xs max-sm:hidden'
-              : 'h-[45px] border-b border-neutral-soft max-sm:h-[72px]',
+              : 'h-[45px] border-b border-neutral-soft max-sm:h-[99px]',
           )}
         >
           {times(5).map((c) => (
@@ -70,7 +70,7 @@ export function RecordPageLoading(): ReactElement {
           <TextSkeleton className="w-36 opacity-60" />
         </div>
         <div className="flex flex-wrap items-center gap-3 text-2xl">
-          <div className="flex-[1_1_15rem]">
+          <div className="flex flex-[1_1_15rem] items-center pointer-coarse:min-h-11">
             <TextSkeleton className="w-56" />
           </div>
           <BoxSkeleton className={cn('h-8 w-56 max-w-full', CONTROL)} />

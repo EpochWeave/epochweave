@@ -9,6 +9,7 @@ import { displayValue, fromDraft, toDraft, type Draft } from '../../../shared/fo
 import { LinkChip, OptionPill } from '../../../shared/ui/option-mark';
 import { FieldInput } from './field-input';
 import { useRelationTitles } from '../views/relation-titles';
+import { useRecordRights } from '../page/use-record';
 import { SaveHint } from './save-hint';
 import { FileInput, FilesShown } from './files';
 
@@ -83,6 +84,7 @@ function InlineFiles({ field, record, value, editable, onSave }: InlineFieldProp
 function InlineValue({ field, value, editable, calculated, onSave, compact }: InlineFieldProps): ReactElement {
   const f = field.props;
   const { meta, settings } = useWorkspace();
+  const asking = useRecordRights().asking === true;
   const titles = useRelationTitles(f.type === 'relation' ? [field] : [], [{ [f.key]: value }]);
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState<Draft>(() => toDraft(f, value));
@@ -227,7 +229,14 @@ function InlineValue({ field, value, editable, calculated, onSave, compact }: In
           />
         </button>
       ) : (
-        <div id={id} className="-mx-1.5 flex min-h-7 min-w-0 items-center justify-between gap-2 px-1.5 text-ink">
+        <div
+          id={id}
+          className={cn(
+            '-mx-1.5 flex min-w-0 items-center justify-between gap-2 px-1.5 text-ink',
+            // Until it is known whether you may change it, it is as high as it would then be.
+            asking && calculated !== true && f.readOnly !== true ? 'touch pointer-fine:min-h-[22px]' : 'min-h-7',
+          )}
+        >
           <span className="min-w-0 truncate">{shown}</span>
           {calculated === true ? (
             <Hint content="Calculated from other values">

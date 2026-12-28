@@ -19,7 +19,6 @@ import type { AccountInfo, SessionRow } from '../../shared/api/client';
 import { saveFile } from '../../shared/ui/save-file';
 import { useSession } from '../../shared/workspace/session';
 import { ErrorNote } from '../../shared/ui/page';
-import { SettingsLoading } from '../../shared/ui/page-loading';
 import { useWorkspace } from '../../shared/workspace/workspace';
 import { SettingRow, SettingsGroup } from '../../shared/ui/settings-rows';
 
@@ -62,7 +61,25 @@ export function AccountSecurity(): ReactElement {
   if (!account.data)
     return (
       <Loading label="Loading your account">
-        <SettingsLoading groups={3} rows={2} />
+        <div className="flex flex-col gap-8">
+          {(
+            [
+              ['Account', 'Name', 'Email'],
+              ['Signing in', 'Password', 'Two-factor sign-in'],
+            ] as const
+          ).map(([title, ...rows]) => (
+            <SettingsGroup key={title} title={title}>
+              {rows.map((label) => (
+                <SettingRow key={label} label={label}>
+                  {() => <BoxSkeleton className="h-8 w-full rounded-lg opacity-60 pointer-coarse:h-11" />}
+                </SettingRow>
+              ))}
+            </SettingsGroup>
+          ))}
+          <SettingsGroup title="Where you're signed in">
+            <RowsSkeleton rows={2} lead="icon" end={1} className="px-[18px] py-3" />
+          </SettingsGroup>
+        </div>
       </Loading>
     );
   return (

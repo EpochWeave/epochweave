@@ -51,3 +51,17 @@ e2e/            browser journeys at phone size, against the real one
   they are opened.
 
 `tests/structure.test.ts` checks these rules.
+
+## While data is on its way
+
+A screen shows its own shape: its real names and boxes, with a placeholder where each value will be. It never says
+that something is empty before it knows.
+
+- The pieces are in `@ew/ui/components`: `Loading` around them (read out once), `TextSkeleton` for a line of text (as
+  high as the text it stands for), `BoxSkeleton` for anything else, `RowsSkeleton`, `FormSkeleton`, and `loading` on
+  `LedgerTable` and `OptionSelect`. A spinner is only for something the person started, on its button.
+- What a workspace arranges for itself (record pages, lists, reports) is drawn from its layout:
+  `features/records/record-loading.tsx`, `features/reports/blocks/block-loading.tsx`.
+- Before the workspace is known, `app/page-loading.tsx` picks a shape for the address from `shared/ui/page-loading.tsx`,
+  which has the arrangement most workspaces share. A new page adds its shape there.
+- Before the app's own code is here, `index.html` shows the frame, with `public/ahead.js`.
