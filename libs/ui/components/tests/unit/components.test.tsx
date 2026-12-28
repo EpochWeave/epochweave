@@ -1,7 +1,9 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
+  ActionGroup,
   Button,
+  DropdownMenuItem,
   CommandMenu,
   FormField,
   Input,
@@ -23,6 +25,38 @@ describe('Button', () => {
       </Button>,
     );
     expect(screen.getByRole('link', { name: 'Open' }).className).toContain('bg-primary');
+  });
+});
+
+describe('ActionGroup', () => {
+  it('is the main action with the rest in the menu beside it', async () => {
+    const go = vi.fn();
+    const drop = vi.fn();
+    render(
+      <ActionGroup
+        label="Order"
+        main={{ label: 'Start washing', onSelect: go }}
+        menu={<DropdownMenuItem onSelect={drop}>Delete order</DropdownMenuItem>}
+      />,
+    );
+    expect(screen.getByRole('group', { name: 'Order' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Start washing' }));
+    expect(go).toHaveBeenCalledOnce();
+    fireEvent.pointerDown(screen.getByRole('button', { name: 'More actions' }), { button: 0, ctrlKey: false });
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Delete order' }));
+    expect(drop).toHaveBeenCalledOnce();
+  });
+
+  it('names its menu when nothing stands beside it, can lead to a page, and is not there when empty', () => {
+    render(<ActionGroup label="Order" menu={<DropdownMenuItem>Delete order</DropdownMenuItem>} />);
+    expect(screen.getByRole('button', { name: 'Actions' })).toBeTruthy();
+    cleanup();
+    render(<ActionGroup label="Order" main={{ label: 'Open records', link: <a href="/orders" /> }} />);
+    expect(screen.getByRole('link', { name: 'Open records' }).getAttribute('href')).toBe('/orders');
+    expect(screen.queryByRole('button')).toBeNull();
+    cleanup();
+    render(<ActionGroup label="Order" />);
+    expect(screen.queryByRole('group')).toBeNull();
   });
 });
 

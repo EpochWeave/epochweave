@@ -1,6 +1,6 @@
 import { closestCenter, DndContext, KeyboardSensor, PointerSensor, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core';
 import { SortableContext, sortableKeyboardCoordinates, verticalListSortingStrategy } from '@dnd-kit/sortable';
-import { BoxSkeleton, Button, Input, SimpleDialog, Tabs, TabsContent, TabsList, TabsTrigger, cn, useToast } from '@ew/ui/components';
+import { Button, Input, SimpleDialog, Tabs, TabsContent, TabsList, TabsTrigger, cn, useToast } from '@ew/ui/components';
 import type { LayoutElement } from '@ew/shared/contracts';
 import { ChevronLeft, ChevronRight, ExternalLink, X } from 'lucide-react';
 import { useQueryClient } from '@tanstack/react-query';
@@ -10,7 +10,7 @@ import { describeError } from '../../../shared/api/client';
 import { useEditMode } from '../../../shared/workspace/edit-mode';
 import { usePhone } from '../../../shared/ui/phone';
 import { useSession } from '../../../shared/workspace/session';
-import { ErrorNote } from '../../../shared/ui/page';
+import { ActionsShape, ErrorNote, PageTitle, TitleRow } from '../../../shared/ui/page';
 import { useWorkspace, useWrite } from '../../../shared/workspace/workspace';
 import { childrenOf, layoutFor, moveElement, pictureKind, sectionFields, shows, type PageLayout } from '../../../shared/metadata/layout';
 import { isFileField } from '../../../shared/format/files';
@@ -86,13 +86,14 @@ export function RecordFrame({
   const actions = childrenOf(elements, 'action');
   const page = variant === 'page';
   const actionGroup = rights.asking ? (
-    <BoxSkeleton className="h-8 w-40 rounded-lg opacity-60 pointer-coarse:h-11" />
+    <ActionsShape />
   ) : (
     <RecordActions
       record={record}
       actions={actions}
       onChanged={editor.replace}
       canChange={rights.move ?? rights.update}
+      compact={!page}
       onShare={
         (rights.move ?? rights.update)
           ? () => {
@@ -157,13 +158,10 @@ export function RecordFrame({
             ) : null}
           </div>
           <div className="flex min-h-0 flex-1 flex-col gap-[18px] overflow-y-auto px-6 py-5">
-            <div className="flex flex-col gap-2.5">
-              <div className="flex min-w-0 items-center gap-2.5">
-                {avatar}
-                <TitleHeading record={record} title={title} editor={editor} size="text-lg" />
-              </div>
-              {actionGroup}
-            </div>
+            <TitleRow actions={actionGroup}>
+              {avatar}
+              <TitleHeading record={record} title={title} editor={editor} size="text-lg" />
+            </TitleRow>
             <RecordApprovals object={record.object} id={record.id} compact />
             <FieldPanel record={record} editor={editor} elements={elements} drawer />
             {childrenOf(elements, 'block')
@@ -241,13 +239,10 @@ export function RecordFrame({
               </span>
             ) : null}
           </div>
-          <div className="flex flex-wrap items-center gap-3">
-            <div className="flex min-w-0 flex-[1_1_15rem] items-center gap-3">
-              {avatar}
-              <TitleHeading record={record} title={title} editor={editor} size="text-2xl" />
-            </div>
-            {actionGroup}
-          </div>
+          <TitleRow actions={actionGroup}>
+            {avatar}
+            <TitleHeading record={record} title={title} editor={editor} />
+          </TitleRow>
         </header>
         <RecordApprovals object={record.object} id={record.id} />
         <div className="flex min-h-0 flex-1 flex-wrap content-start gap-6 px-6 pb-5 pt-4">
@@ -277,7 +272,7 @@ function TitleHeading({
   record: RecordJson;
   title: string;
   editor: RecordEditor;
-  size: string;
+  size?: string;
 }): ReactElement {
   const { meta } = useWorkspace();
   const rights = useRecordRights();
@@ -285,9 +280,8 @@ function TitleHeading({
   const [draft, setDraft] = useState<string>();
   const [error, setError] = useState<string>();
   const hintId = useId();
-  const heading = cn('min-w-0 font-semibold max-sm:[overflow-wrap:anywhere] sm:truncate tracking-tight text-ink', size);
   if (!rights.update || field?.props.type !== 'text' || field.props.readOnly === true)
-    return <h1 className={cn(heading, rights.asking && 'pointer-coarse:leading-[2.75rem]')}>{title}</h1>;
+    return <PageTitle className={size}>{title}</PageTitle>;
   const label = field.props.label;
   const save = async (): Promise<void> => {
     const v = (draft ?? '').trim();
@@ -344,18 +338,18 @@ function TitleHeading({
   // The heading keeps the record's name; the button says how to change it as a description.
   return (
     <>
-      <h1 className={heading}>
+      <PageTitle className={size}>
         <button
           type="button"
           aria-describedby={hintId}
-          className="touch max-w-full rounded-sm text-left sm:truncate hover:bg-sunken hover:shadow-[0_0_0_6px_var(--color-sunken)]"
+          className="max-w-full rounded-sm text-left pointer-coarse:-my-1.5 pointer-coarse:py-1.5 sm:truncate hover:bg-sunken hover:shadow-[0_0_0_6px_var(--color-sunken)]"
           onClick={() => {
             setDraft(asText(record.values[field.props.key]));
           }}
         >
           {title}
         </button>
-      </h1>
+      </PageTitle>
       <span id={hintId} className="sr-only">
         Change the {label.toLowerCase()}
       </span>

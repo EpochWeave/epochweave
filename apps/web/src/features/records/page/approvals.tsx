@@ -67,7 +67,7 @@ function Mine({ task }: { task: Approval }): ReactElement {
       aria-labelledby={`ask-${task.id}`}
       className="flex flex-wrap items-center gap-x-6 gap-y-3.5 rounded-sheet border border-attention/30 bg-attention-soft px-4 py-4"
     >
-      <span aria-hidden className="grid size-9 shrink-0 place-items-center rounded-[10px] bg-brand text-brand-ink">
+      <span aria-hidden className="grid size-9 shrink-0 place-items-center rounded-[10px] bg-attention-soft text-attention">
         <CircleCheckBig className="size-[1.1rem]" strokeWidth={2} />
       </span>
       <div className="flex min-w-0 flex-[1_1_20rem] flex-col gap-0.5">

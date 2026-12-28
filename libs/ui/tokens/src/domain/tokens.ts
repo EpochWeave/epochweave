@@ -1,11 +1,13 @@
 /**
- * EpochWeave design tokens, from the brand of epochweave.com: slate ink for the main action, a
- * night-blue rail, the amber of the mark for the next move and for focus, and muted signal colours
- * for outcomes. One source: CSS variables (tokens.css) and Tailwind's theme come from it.
+ * EpochWeave design tokens, from the brand of epochweave.com: slate ink for the controls, a
+ * night-blue rail, the amber of the mark for what waits and for EpochWeave itself, and muted signal
+ * colours for outcomes. One source: CSS variables (tokens.css) and Tailwind's theme come from it.
  */
 export const palette = {
   // ground: the app frame. paper: where the work is. surface: cards and overlays. night: the rail.
-  // brand: the amber of the EpochWeave mark, for the one next move on a screen.
+  // primary: every control people press or have chosen. A workspace's own colour takes its place, with
+  // primaryLine, thread (links, focus) and nightAccent worked out from it so that they can be read.
+  // attention: what waits for something. brand: the amber of the EpochWeave mark, for EpochWeave itself.
   light: {
     ground: '#F1F3F5',
     paper: '#FFFFFF',
@@ -18,6 +20,7 @@ export const palette = {
     ruleStrong: '#CDD2D9',
     primary: '#1B252F',
     primaryInk: '#FFFFFF',
+    primaryLine: '#1B252F',
     thread: '#A16207',
     threadInk: '#FFFFFF',
     threadSoft: '#FEF6E0',
@@ -34,6 +37,8 @@ export const palette = {
     nightRaised: '#2A3445',
     nightInk: '#E6E9EE',
     nightMuted: '#8A96A8',
+    nightAccent: '#FBBF24',
+    nightAccentInk: '#151D2A',
     info: '#1D4ED8',
     infoSoft: '#E8EFFD',
     neutralInk: '#444D5A',
@@ -80,6 +85,7 @@ export const palette = {
     ruleStrong: '#344055',
     primary: '#E8ECF1',
     primaryInk: '#161D29',
+    primaryLine: '#E8ECF1',
     thread: '#FBBF24',
     threadInk: '#151D2A',
     threadSoft: '#3A2E0F',
@@ -96,6 +102,8 @@ export const palette = {
     nightRaised: '#1F2937',
     nightInk: '#E6E9EE',
     nightMuted: '#8A96A8',
+    nightAccent: '#FBBF24',
+    nightAccentInk: '#151D2A',
     info: '#93B4F8',
     infoSoft: '#172440',
     neutralInk: '#C4CAD3',
@@ -204,5 +212,5 @@ export const SEMANTIC = {
   destructive: 'refused',
   border: 'rule',
   input: 'ruleStrong',
-  ring: 'brand',
+  ring: 'thread',
 } as const satisfies Record<string, ColorToken>;

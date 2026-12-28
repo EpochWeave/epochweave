@@ -43,7 +43,7 @@ export function EditBar(): ReactElement | null {
         className="flex flex-wrap items-center gap-x-3 gap-y-2 bg-night px-4 py-2 text-night-ink print:hidden"
       >
         <span className="flex items-center gap-2 font-semibold text-white">
-          <span aria-hidden className="size-2 rounded-full bg-brand ring-3 ring-brand/25" />
+          <span aria-hidden className="size-2 rounded-full bg-night-accent ring-3 ring-night-accent/25" />
           {t.kind === 'layout'
             ? 'Editing layout'
             : t.kind === 'report'
@@ -114,7 +114,7 @@ export function EditBar(): ReactElement | null {
         </Button>
         <Button
           size="sm"
-          className="h-[30px] rounded-lg bg-brand px-3.5 font-semibold text-brand-ink hover:bg-brand/90"
+          className="h-[30px] rounded-lg bg-night-accent px-3.5 font-semibold text-night-accent-ink hover:bg-night-accent/90"
           disabled={edit.saving || !edit.dirty}
           onClick={() => void edit.save()}
         >

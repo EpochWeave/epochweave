@@ -31,6 +31,7 @@ import { Sandboxes } from './sandboxes';
 import { StartSettings } from './start';
 import { SupportAccess } from './support-access';
 import { DataSettings } from './data';
+import { PageTitle, TitleRow } from '../../shared/ui/page';
 import { SettingsLoading } from '../../shared/ui/page-loading';
 import { changesSetup } from '../../shared/workspace/access';
 import { Connections, Connectors } from '../connectors';
@@ -128,7 +129,9 @@ export function Settings(): ReactElement {
           ))}
           <div className="min-w-0 truncate text-ink">{title}</div>
         </nav>
-        <h1 className="text-2xl font-semibold tracking-tight text-ink">{title}</h1>
+        <TitleRow>
+          <PageTitle>{title}</PageTitle>
+        </TitleRow>
       </header>
       <div className="flex min-h-0 flex-1 flex-col md:flex-row">
         {/* On a phone the menu is one picker, so the page itself comes first. */}

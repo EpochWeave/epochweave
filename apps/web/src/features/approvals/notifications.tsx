@@ -50,7 +50,9 @@ export function NotificationBell(): ReactElement {
             )}
           >
             <Bell aria-hidden className="size-[1.15rem]" strokeWidth={1.8} />
-            {unread > 0 ? <span aria-hidden className="absolute right-2 top-2 size-2 rounded-full bg-brand ring-2 ring-night" /> : null}
+            {unread > 0 ? (
+              <span aria-hidden className="absolute right-2 top-2 size-2 rounded-full bg-night-accent ring-2 ring-night" />
+            ) : null}
           </button>
         </PopoverTrigger>
       </Hint>
@@ -99,7 +101,7 @@ export function NotificationBell(): ReactElement {
                     pick(n);
                   }}
                 >
-                  <span aria-hidden className={cn('mt-1.5 size-2 shrink-0 rounded-full', n.read ? 'bg-transparent' : 'bg-brand')} />
+                  <span aria-hidden className={cn('mt-1.5 size-2 shrink-0 rounded-full', n.read ? 'bg-transparent' : 'bg-primary')} />
                   <span className="min-w-0 flex-1">
                     <span className={cn('block text-sm text-ink', !n.read && 'font-semibold')}>{n.title}</span>
                     {n.body !== '' ? <span className="mt-0.5 block text-[13px] text-ink-muted">{n.body}</span> : null}

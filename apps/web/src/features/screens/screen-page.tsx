@@ -80,7 +80,7 @@ export function ScreenPage(): ReactElement {
         ) : null}
         <span className="flex-1" />
         <Person />
-        <Link to={`/w/${ws}`} className="shrink-0 font-semibold text-brand hover:underline">
+        <Link to={`/w/${ws}`} className="shrink-0 font-semibold text-night-accent hover:underline">
           Back to the app
         </Link>
       </header>
@@ -444,7 +444,7 @@ function Basket({
             <span className="ew-figures block text-lg font-semibold text-white">{totalText}</span>
           </span>
           <Button
-            className="h-11 rounded-xl bg-brand px-5 font-semibold text-brand-ink hover:bg-brand/90"
+            className="h-11 rounded-xl px-5 font-semibold"
             onClick={() => {
               document.getElementById(saleId)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
             }}
@@ -478,7 +478,7 @@ function Moves({
           key={m.event}
           disabled={busy || !m.allowed}
           title={m.allowed ? undefined : m.reasons.join('; ')}
-          className={cn('h-[60px] rounded-xl text-[17px] font-semibold', i === 0 && 'bg-brand text-brand-ink hover:bg-brand/90')}
+          className={cn('h-[60px] rounded-xl text-[17px] font-semibold', i > 0 && 'border border-rule bg-paper text-ink hover:bg-sunken')}
           onClick={() => {
             onMove(m);
           }}

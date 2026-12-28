@@ -98,7 +98,7 @@ export function Sidebar({
           aria-label={`${name}: start page`}
           onClick={look.onPick}
           className={cn(
-            'touch flex min-w-0 items-center gap-2.5 rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-brand/70',
+            'touch flex min-w-0 items-center gap-2.5 rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-night-accent/70',
             narrow ? 'size-10 justify-center' : 'h-9 flex-1',
           )}
         >
@@ -128,7 +128,7 @@ export function Sidebar({
             label="Assistant"
             onClick={assistant.show}
             expanded={assistant.open}
-            icon={<Sparkles aria-hidden className={cn(ICON, 'text-brand')} strokeWidth={1.8} />}
+            icon={<Sparkles aria-hidden className={cn(ICON, 'text-night-accent')} strokeWidth={1.8} />}
           />
         ) : null}
         {pages
@@ -173,7 +173,7 @@ export function Sidebar({
 const ICON = 'size-[1.05rem] shrink-0';
 const rowClass = (narrow: boolean): string =>
   cn(
-    'touch group/row relative flex shrink-0 items-center rounded-lg text-[13.5px] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-brand/70',
+    'touch group/row relative flex shrink-0 items-center rounded-lg text-[13.5px] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-night-accent/70',
     narrow ? 'size-10 justify-center' : 'h-8 w-full gap-2.5 px-2.5 text-left',
   );
 const REST = 'text-night-ink/80 hover:bg-white/[0.06] hover:text-white';
@@ -208,7 +208,7 @@ function Tool({
         type="button"
         aria-label={label}
         aria-expanded={expanded}
-        className="grid size-8 shrink-0 place-items-center rounded-lg text-night-muted outline-none transition-colors hover:bg-white/[0.06] hover:text-white focus-visible:ring-2 focus-visible:ring-brand/70"
+        className="grid size-8 shrink-0 place-items-center rounded-lg text-night-muted outline-none transition-colors hover:bg-white/[0.06] hover:text-white focus-visible:ring-2 focus-visible:ring-night-accent/70"
         onClick={onClick}
       >
         {children}
@@ -268,7 +268,7 @@ function Row({ entry, look, count = 0 }: { entry: NavEntry; look: Look; count?: 
     <>
       <IconByName
         name={entry.icon}
-        className={cn(ICON, here ? 'text-brand' : 'text-night-muted group-hover/row:text-night-ink')}
+        className={cn(ICON, here ? 'text-night-accent' : 'text-night-muted group-hover/row:text-night-ink')}
         strokeWidth={1.8}
       />
       <span className={narrow ? 'sr-only' : 'min-w-0 flex-1 truncate'}>{entry.label}</span>
@@ -283,7 +283,7 @@ function Row({ entry, look, count = 0 }: { entry: NavEntry; look: Look; count?: 
         <span
           aria-hidden
           className={cn(
-            'ew-figures grid h-[18px] min-w-[18px] place-items-center rounded-full bg-brand px-1 text-[11px] font-semibold leading-none text-brand-ink',
+            'ew-figures grid h-[18px] min-w-[18px] place-items-center rounded-full bg-night-accent px-1 text-[11px] font-semibold leading-none text-night-accent-ink',
             narrow && 'absolute -right-0.5 -top-0.5 ring-2 ring-night',
           )}
         >
@@ -332,7 +332,7 @@ function Group({ group, look, folded, onFold }: { group: NavEntry; look: Look; f
         <button
           type="button"
           aria-expanded={!folded}
-          className="touch flex h-7 min-w-0 flex-1 items-center gap-1 rounded-md px-2.5 text-left text-xs font-medium text-night-muted outline-none transition-colors hover:text-night-ink focus-visible:ring-2 focus-visible:ring-brand/70"
+          className="touch flex h-7 min-w-0 flex-1 items-center gap-1 rounded-md px-2.5 text-left text-xs font-medium text-night-muted outline-none transition-colors hover:text-night-ink focus-visible:ring-2 focus-visible:ring-night-accent/70"
           onClick={onFold}
         >
           <span className="truncate">{group.label}</span>
@@ -352,7 +352,7 @@ function Group({ group, look, folded, onFold }: { group: NavEntry; look: Look; f
             trigger={
               <button
                 type="button"
-                className="touch grid size-7 shrink-0 place-items-center rounded-md text-night-muted opacity-0 outline-none transition-opacity hover:bg-white/[0.06] hover:text-white focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-brand/70 group-hover/head:opacity-100 data-[state=open]:opacity-100 pointer-coarse:w-11 pointer-coarse:opacity-100"
+                className="touch grid size-7 shrink-0 place-items-center rounded-md text-night-muted opacity-0 outline-none transition-opacity hover:bg-white/[0.06] hover:text-white focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-night-accent/70 group-hover/head:opacity-100 data-[state=open]:opacity-100 pointer-coarse:w-11 pointer-coarse:opacity-100"
               >
                 <MoreHorizontal aria-hidden className="size-4" />
               </button>
@@ -416,7 +416,7 @@ function GroupMenu({ group, entries, look }: { group: NavEntry; entries: readonl
             aria-label={group.label}
             className={cn(
               rowClass(true),
-              entries.some(here) ? 'bg-night-raised text-brand' : 'text-night-muted hover:bg-white/[0.06] hover:text-white',
+              entries.some(here) ? 'bg-night-raised text-night-accent' : 'text-night-muted hover:bg-white/[0.06] hover:text-white',
             )}
           >
             {group.icon === 'folder' ? (

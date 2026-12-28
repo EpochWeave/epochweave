@@ -1,5 +1,6 @@
-import { Button, Tabs, TabsContent, TabsList, TabsTrigger } from '@ew/ui/components';
+import { ActionGroup, Tabs, TabsContent, TabsList, TabsTrigger } from '@ew/ui/components';
 import type { ReactElement } from 'react';
+import { Plus } from 'lucide-react';
 import { NavLink, useLocation, useNavigate } from 'react-router';
 import { PageHeader } from '../../shared/ui/page';
 import { useWorkspace } from '../../shared/workspace/workspace';
@@ -28,9 +29,7 @@ export function Workflows(): ReactElement {
         title="Workflows"
         description="Steps that run when something happens, and how each run went."
         actions={
-          <Button asChild>
-            <NavLink to={`${base}/new`}>New workflow</NavLink>
-          </Button>
+          <ActionGroup label="Actions" main={{ label: 'New workflow', icon: <Plus aria-hidden />, link: <NavLink to={`${base}/new`} /> }} />
         }
       />
       <Tabs

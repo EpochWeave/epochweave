@@ -1,7 +1,7 @@
 import { BoxSkeleton, Loading, Mark, RowsSkeleton, TextSkeleton, cn, skeletonWidth, times } from '@ew/ui/components';
 import type { ReactElement, ReactNode } from 'react';
 import { CardShape, ChartShape, FigureShape, TableShape } from './block-shapes';
-import { PageHeader } from './page';
+import { ActionsShape, PageHeader, TitleRow, TitleShape } from './page';
 
 /**
  * Whole pages before anything about them is known: while the workspace opens, or the page's own code
@@ -69,12 +69,9 @@ export function RecordPageLoading(): ReactElement {
         <div className="flex min-h-[26px] items-center text-xs">
           <TextSkeleton className="w-36 opacity-60" />
         </div>
-        <div className="flex flex-wrap items-center gap-3 text-2xl">
-          <div className="flex flex-[1_1_15rem] items-center pointer-coarse:min-h-11">
-            <TextSkeleton className="w-56" />
-          </div>
-          <BoxSkeleton className={cn('h-8 w-56 max-w-full', CONTROL)} />
-        </div>
+        <TitleRow actions={<ActionsShape />}>
+          <TitleShape className="w-56" />
+        </TitleRow>
       </div>
       <div className="flex min-h-0 flex-1 flex-wrap content-start gap-6 px-6 pb-5 pt-4">
         <div className="flex min-w-0 flex-[1_1_280px] flex-col gap-0.5 sm:max-w-[320px]">
@@ -103,7 +100,7 @@ function Tabs({ names }: { names: number | readonly string[] }): ReactElement {
           key={name ?? i}
           className={cn(
             'shrink-0 border-b-2 px-3 py-[9px]',
-            i === 0 ? 'border-ink font-semibold text-ink' : 'border-transparent text-ink-muted',
+            i === 0 ? 'border-primary-line font-semibold text-ink' : 'border-transparent text-ink-muted',
           )}
         >
           {name ?? <TextSkeleton className="w-20" />}
@@ -118,14 +115,11 @@ export function ReportPageLoading({ label = 'Opening the report' }: { label?: st
   return (
     <Loading label={label} className="flex min-h-0 flex-1 flex-col">
       <div className="flex flex-col gap-3 border-b border-hairline px-6 pb-3 pt-3.5 md:px-8">
-        <div className="flex flex-wrap items-center gap-3">
-          <div className="flex min-w-[240px] flex-1 flex-col gap-0.5">
-            <span className="text-[13px] text-ink-muted">Reports</span>
-            <div className="text-2xl">
-              <TextSkeleton className="w-60" />
-            </div>
-          </div>
-          <BoxSkeleton className={cn('h-8 w-52', CONTROL)} />
+        <div className="flex flex-col gap-0.5">
+          <span className="text-[13px] text-ink-muted">Reports</span>
+          <TitleRow actions={<ActionsShape />}>
+            <TitleShape className="w-60" />
+          </TitleRow>
         </div>
         <div className="flex flex-wrap gap-2">
           <BoxSkeleton className={cn('h-8 w-40', CONTROL)} />
@@ -208,7 +202,9 @@ function CrumbHeader({ crumb, title }: { crumb?: string; title: ReactNode }): Re
   return (
     <div className="flex flex-col gap-1.5 border-b border-hairline px-6 pb-3 pt-2.5">
       <div className="flex min-h-[26px] items-center text-xs text-ink-muted">{crumb}</div>
-      <div className="text-2xl font-semibold tracking-tight text-ink">{title}</div>
+      <TitleRow>
+        <div className="py-0.5 text-xl leading-8 sm:text-2xl font-semibold tracking-tight text-ink pointer-coarse:py-1.5">{title}</div>
+      </TitleRow>
     </div>
   );
 }

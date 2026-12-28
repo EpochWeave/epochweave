@@ -1,7 +1,7 @@
 import { setDisplayFormats } from '@ew/ui/components';
 import type { UserPreferences, WorkspaceSettingsDoc } from '@ew/shared/contracts';
 import { useEffect, useMemo, useSyncExternalStore, type ReactElement } from 'react';
-import { inkOn, paletteVars, resolvePalette, type Modes } from '../ui/palette';
+import { inkOn, mix, paletteVars, readable, resolvePalette, type Modes } from '../ui/palette';
 import { applyTheme } from './theme';
 
 /** CSS rules giving a selector a palette's variables in light and in dark mode. */
@@ -24,6 +24,34 @@ export function paletteCss(
   ].join('\n');
 }
 
+const GROUND = {
+  light: { paper: '#ffffff', night: '#2a3445', soft: 0.1, open: 0.06 },
+  dark: { paper: '#161d29', night: '#2a3445', soft: 0.24, open: 0.14 },
+} as const;
+
+/**
+ * The workspace's colour wherever a control, a link, a choice or the focus shows (tokens.ts). A button on
+ * white has the colour as chosen; lines, text and what lies on dark get the nearest shade that can be read.
+ */
+export function accentVars(accent: string, mode: 'light' | 'dark'): Record<string, string> {
+  const { paper, night, soft, open } = GROUND[mode];
+  const fill = mode === 'light' ? accent : readable(accent, paper, 3);
+  const tint = mix(paper, accent, soft);
+  const text = readable(readable(accent, tint, 4.5), paper, 4.5);
+  const onNight = readable(accent, night, 4.5);
+  return {
+    '--ew-primary': fill,
+    '--ew-primary-ink': inkOn(fill),
+    '--ew-primary-line': readable(accent, paper, 3),
+    '--ew-thread': text,
+    '--ew-thread-ink': inkOn(text),
+    '--ew-thread-soft': tint,
+    '--ew-row-open': mix(paper, accent, open),
+    '--ew-night-accent': onNight,
+    '--ew-night-accent-ink': inkOn(onNight),
+  };
+}
+
 /** A style element owned by one component, replaced as its rules change. */
 export function useStyle(id: string, css: string): void {
   useEffect(() => {
@@ -42,7 +70,7 @@ export function useStyle(id: string, css: string): void {
 
 /**
  * The workspace's look and the person's preferences (ADR 0025): display formats, light or dark,
- * the accent on buttons and focus rings, and the report palette as chart colour variables.
+ * the workspace's colour on every control, and the report palette as chart colour variables.
  */
 export function Appearance({
   settings,
@@ -68,8 +96,7 @@ export function Appearance({
   const accent = settings.branding.accent;
   const css = useMemo(() => {
     const modes = resolvePalette(settings.branding.palette, accent);
-    const accentVars = accent ? { '--ew-primary': accent, '--ew-primary-ink': inkOn(accent) } : undefined;
-    return paletteCss(':root', modes, accentVars ? { light: accentVars, dark: accentVars } : {});
+    return paletteCss(':root', modes, accent ? { light: accentVars(accent, 'light'), dark: accentVars(accent, 'dark') } : {});
   }, [settings.branding.palette, accent]);
   useStyle('ew-appearance', css);
   return null;

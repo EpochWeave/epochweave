@@ -47,7 +47,7 @@ function Option({ choice, chosen }: { choice: Choice; chosen: boolean }): ReactE
     <label
       className={cn(
         'grid cursor-pointer grid-cols-[18px_34px_1fr] items-center gap-3 rounded-[10px] border px-3.5 py-2.5',
-        chosen ? 'border-ink bg-sunken/40' : 'border-rule hover:border-ink/40',
+        chosen ? 'border-primary-line bg-sunken/40' : 'border-rule hover:border-ink/40',
       )}
     >
       <RadioGroupItem value={choice.value} aria-label={choice.label} />

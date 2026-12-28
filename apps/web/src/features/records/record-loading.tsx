@@ -3,6 +3,7 @@ import type { LayoutElement } from '@ew/shared/contracts';
 import type { ReactElement } from 'react';
 import { BLOCK_LABEL, childrenOf, layoutFor, pictureKind, sectionFields, shows } from '../../shared/metadata/layout';
 import { stagesOf, type FieldInfo, type WorkspaceMeta } from '../../shared/metadata/metadata';
+import { ActionsShape, TitleRow, TitleShape } from '../../shared/ui/page';
 import { usePhone } from '../../shared/ui/phone';
 import { useWorkspace } from '../../shared/workspace/workspace';
 import { ValueLoading } from './fields/value-loading';
@@ -25,7 +26,6 @@ export function RecordLoading({ object, variant = 'page' }: { object: string; va
     picture !== undefined ? (
       <BoxSkeleton className={cn(page ? 'size-10' : 'size-6', picture === 'company' ? 'rounded-md' : 'rounded-full')} />
     ) : null;
-  const actions = <BoxSkeleton className="h-8 w-56 max-w-full rounded-lg opacity-60 pointer-coarse:h-11" />;
   const label = `Opening the ${o?.props.labelSingular.toLowerCase() ?? 'record'}`;
   if (!page)
     return (
@@ -34,13 +34,10 @@ export function RecordLoading({ object, variant = 'page' }: { object: string; va
           {o?.props.labelSingular} preview
         </div>
         <div className="flex min-h-0 flex-1 flex-col gap-[18px] overflow-hidden px-6 py-5">
-          <div className="flex flex-col gap-2.5">
-            <div className="flex items-center gap-2.5 text-lg">
-              {avatar}
-              <TextSkeleton className="w-44" />
-            </div>
-            {actions}
-          </div>
+          <TitleRow actions={<ActionsShape />}>
+            {avatar}
+            <TitleShape className="w-32" />
+          </TitleRow>
           <Sections object={object} elements={elements} drawer />
         </div>
       </Loading>
@@ -53,13 +50,10 @@ export function RecordLoading({ object, variant = 'page' }: { object: string; va
           <span>/</span>
           <TextSkeleton className="w-24" />
         </div>
-        <div className="flex flex-wrap items-center gap-3">
-          <div className="flex min-w-0 flex-[1_1_15rem] items-center gap-3 text-2xl pointer-coarse:min-h-11">
-            {avatar}
-            <TextSkeleton className="w-56" />
-          </div>
-          {actions}
-        </div>
+        <TitleRow actions={<ActionsShape />}>
+          {avatar}
+          <TitleShape className="w-56" />
+        </TitleRow>
       </div>
       <div className="flex min-h-0 flex-1 flex-wrap content-start gap-6 px-6 pb-5 pt-4">
         <div className="flex min-w-0 flex-[1_1_280px] flex-col gap-3.5 sm:max-w-[320px]">
@@ -157,7 +151,10 @@ function Main({ object, elements }: { object: string; elements: readonly LayoutE
         {tabs.map((t) => (
           <span
             key={t.id}
-            className={cn('shrink-0 px-3 py-[9px]', t === first ? 'border-b-2 border-ink font-semibold text-ink' : 'text-ink-muted')}
+            className={cn(
+              'shrink-0 px-3 py-[9px]',
+              t === first ? 'border-b-2 border-primary-line font-semibold text-ink' : 'text-ink-muted',
+            )}
           >
             {t.label ?? 'Tab'}
           </span>

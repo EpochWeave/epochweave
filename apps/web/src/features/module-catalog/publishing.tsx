@@ -21,7 +21,7 @@ import { Link } from 'react-router';
 import type { PublisherInfo, RegistryVersion } from '../../shared/api/client';
 import { PermissionList } from './permissions';
 import { useSession } from '../../shared/workspace/session';
-import { ErrorNote } from '../../shared/ui/page';
+import { ErrorNote, PageTitle, TitleRow } from '../../shared/ui/page';
 import { useWorkspace } from '../../shared/workspace/workspace';
 import { SettingsGroup } from '../../shared/ui/settings-rows';
 
@@ -51,7 +51,9 @@ export function Publishing(): ReactElement {
           <span aria-hidden>/</span>
           <span className="truncate text-ink">Publishing</span>
         </nav>
-        <h1 className="text-2xl font-semibold tracking-tight text-ink">Publishing</h1>
+        <TitleRow>
+          <PageTitle>Publishing</PageTitle>
+        </TitleRow>
       </header>
       <div className="mx-auto flex w-full max-w-[880px] flex-col gap-8 px-6 pt-6 pb-16 md:px-10">
         {me.error ? <ErrorNote error={me.error} /> : null}

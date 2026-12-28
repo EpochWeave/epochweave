@@ -109,7 +109,7 @@ export function StageList({ record, flow }: { record: RecordJson; flow: FlowInfo
                 className={cn(
                   'grid size-[1.125rem] shrink-0 place-items-center rounded-full',
                   done && 'bg-ink text-paper',
-                  here && 'border-[5px] border-brand bg-paper',
+                  here && 'border-[5px] border-dot-attention bg-paper',
                   !done && !here && 'border-[1.5px] border-rule-strong bg-paper',
                 )}
               >
@@ -136,7 +136,7 @@ export function StageList({ record, flow }: { record: RecordJson; flow: FlowInfo
                 ? guards.map((guard) => (
                     <div
                       key={guard.key}
-                      className="mt-2 flex flex-col gap-1 rounded-lg border border-brand/50 bg-brand-soft/60 px-2.5 py-2 text-xs"
+                      className="mt-2 flex flex-col gap-1 rounded-lg border border-dot-attention/40 bg-attention-soft px-2.5 py-2 text-xs"
                     >
                       <p className="font-semibold text-attention">To {guard.label.toLowerCase()}</p>
                       <ul className="flex flex-col gap-0.5">

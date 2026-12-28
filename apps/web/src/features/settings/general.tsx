@@ -423,7 +423,7 @@ export function BrandingSettings(): ReactElement {
                   onClick={() => {
                     save({ branding: { palette: { preset: pr.id } } });
                   }}
-                  className={`flex w-full flex-col gap-2 rounded-card border p-3 text-left transition-colors ${chosen ? 'border-ink bg-ink/[0.03]' : 'border-rule hover:border-ink/30'}`}
+                  className={`flex w-full flex-col gap-2 rounded-card border p-3 text-left transition-colors ${chosen ? 'border-primary-line bg-ink/[0.03]' : 'border-rule hover:border-ink/30'}`}
                 >
                   <span className="flex gap-1" aria-hidden>
                     {swatch.map((c, i) => (
