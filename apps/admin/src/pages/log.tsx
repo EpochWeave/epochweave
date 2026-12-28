@@ -9,7 +9,6 @@ import {
   FilterChip,
   ListFooter,
   ListHeader,
-  Loading,
   PersonAvatar,
   Toolbar,
   VERBS,
@@ -136,48 +135,45 @@ export function Log(): ReactElement {
           <ErrorNote error={pages.error} />
         </div>
       ) : null}
-      {pages.isLoading ? (
-        <Loading />
-      ) : (
-        <DataTable<LogEntry>
-          label="Action log"
-          rows={entries}
-          rowKey={(e) => String(e.seq)}
-          columns={[
-            {
-              key: 'when',
-              label: 'When',
-              width: '110px',
-              cell: (e) => <span className="ew-figures whitespace-nowrap text-ink-muted">{when(e.at)}</span>,
-            },
-            {
-              key: 'what',
-              label: 'What',
-              cell: (e) => (
-                <span className="flex items-center gap-2.5">
-                  <PersonAvatar name={e.staffName ?? 'Server'} size="act" staff={e.staffName !== null} />
-                  <span>
-                    <b className="font-semibold">{e.staffName ?? 'Server'}</b> {VERBS[e.action] ?? e.action}
-                    {e.targetType === 'staff' && e.targetId === e.staffId ? null : (
-                      <>
-                        {' '}
-                        <b className="font-semibold">{e.targetName ?? e.targetId}</b>
-                      </>
-                    )}
-                  </span>
+      <DataTable<LogEntry>
+        label="Action log"
+        rows={entries}
+        loading={pages.isLoading}
+        rowKey={(e) => String(e.seq)}
+        columns={[
+          {
+            key: 'when',
+            label: 'When',
+            width: '110px',
+            cell: (e) => <span className="ew-figures whitespace-nowrap text-ink-muted">{when(e.at)}</span>,
+          },
+          {
+            key: 'what',
+            label: 'What',
+            cell: (e) => (
+              <span className="flex items-center gap-2.5">
+                <PersonAvatar name={e.staffName ?? 'Server'} size="act" staff={e.staffName !== null} />
+                <span>
+                  <b className="font-semibold">{e.staffName ?? 'Server'}</b> {VERBS[e.action] ?? e.action}
+                  {e.targetType === 'staff' && e.targetId === e.staffId ? null : (
+                    <>
+                      {' '}
+                      <b className="font-semibold">{e.targetName ?? e.targetId}</b>
+                    </>
+                  )}
                 </span>
-              ),
-            },
-            { key: 'reason', label: 'Reason given', cell: (e) => <span className="text-neutral-ink">{e.reason}</span> },
-            {
-              key: 'about',
-              label: 'About',
-              width: '136px',
-              cell: (e) => <span className="whitespace-nowrap text-ink-muted">{about(e.targetType, e.action)}</span>,
-            },
-          ]}
-        />
-      )}
+              </span>
+            ),
+          },
+          { key: 'reason', label: 'Reason given', cell: (e) => <span className="text-neutral-ink">{e.reason}</span> },
+          {
+            key: 'about',
+            label: 'About',
+            width: '136px',
+            cell: (e) => <span className="whitespace-nowrap text-ink-muted">{about(e.targetType, e.action)}</span>,
+          },
+        ]}
+      />
       {pages.hasNextPage ? (
         <div className="px-6 pt-3">
           <Button

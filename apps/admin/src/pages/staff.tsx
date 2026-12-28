@@ -9,12 +9,17 @@ import {
   Input,
   Label,
   SimpleDialog,
+  Loading,
+  TextSkeleton,
+  BoxSkeleton,
+  skeletonWidth,
+  times,
 } from '@ew/ui/components';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Copy, KeyRound, MoreHorizontal, Pause, Play, Plus, UserCog } from 'lucide-react';
 import { useState, type ReactElement } from 'react';
 import type { StaffMember, StaffRole } from '../api';
-import { ConfirmDialog, ErrorNote, ListHeader, Loading, PersonAvatar, Pill, when } from '../kit';
+import { ConfirmDialog, ErrorNote, ListHeader, PersonAvatar, Pill, when } from '../kit';
 import { useApi, useMe } from '../session';
 
 const ROLE: Record<StaffRole, { label: string; does: string }> = {
@@ -132,7 +137,33 @@ export function Staff(): ReactElement {
       <div className="flex w-full flex-col gap-8 px-6 pb-16 pt-6 md:px-10">
         {list.error ? <ErrorNote error={list.error} /> : null}
         {list.isLoading ? (
-          <Loading />
+          <Group
+            title="People"
+            description="Everyone signs in with a password and an authenticator app. Every change here asks for a fresh code."
+          >
+            <Loading label="Loading staff" className="divide-y divide-hairline">
+              {times(4).map((n) => (
+                <div
+                  key={n}
+                  className="grid items-center gap-x-4 gap-y-2 px-[18px] py-3 sm:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_112px_186px]"
+                >
+                  <div className="flex items-center gap-2.5">
+                    <BoxSkeleton className="size-9 rounded-full" />
+                    <div className="min-w-0 flex-1">
+                      <TextSkeleton className={skeletonWidth(n)} />
+                      <TextSkeleton className="w-40 opacity-60" />
+                    </div>
+                  </div>
+                  <div>
+                    <TextSkeleton className="w-24" />
+                    <TextSkeleton className="w-32 opacity-60" />
+                  </div>
+                  <BoxSkeleton className="h-6 w-16 rounded-full" />
+                  <BoxSkeleton className="ml-auto h-[30px] w-32 rounded-lg opacity-60" />
+                </div>
+              ))}
+            </Loading>
+          </Group>
         ) : (
           <Group
             title="People"

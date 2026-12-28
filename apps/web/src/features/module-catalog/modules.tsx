@@ -211,10 +211,11 @@ export function ModuleDetail({ ns }: { ns: string }): ReactElement {
   const [removing, setRemoving] = useState(false);
   const own = useModuleSettings();
   const settings = own.modules.find((x) => x.module === ns);
-  // The page opens on the module's settings, so whether it has any is known first.
-  if (loading || own.loading) return <ModuleLoading />;
+  const installed = meta.resolved.modules.find((x) => namespaceOf(x.key) === ns);
+  // An installed module opens on its settings, so whether it has any is known first.
+  if (loading || (installed !== undefined && own.loading)) return <ModuleLoading />;
   if (!m) return <EmptyState title="No such module">It may have been withdrawn from the marketplace.</EmptyState>;
-  const current = meta.resolved.modules.find((x) => x.key === m.key)?.version;
+  const current = installed?.version;
   const editable = can('manageMetadata');
   const needs = Object.keys(m.requires);
   const upgradable =

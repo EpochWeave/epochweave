@@ -1,4 +1,4 @@
-import { Button, FormField, Input } from '@ew/ui/components';
+import { Button, FormField, Input, TextSkeleton } from '@ew/ui/components';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { BadgeCheck, BadgeX, KeyRound, Pause, Play, Plus } from 'lucide-react';
 import { useState, type ReactElement } from 'react';
@@ -15,12 +15,12 @@ import {
   FieldRow,
   ListFooter,
   ListHeader,
-  Loading,
   Panel,
   Person,
   Pill,
   RecordBody,
   RecordHeader,
+  RecordLoading,
   RecordTabs,
   Tiles,
   VERBS,
@@ -66,43 +66,43 @@ export function Publishers(): ReactElement {
           <ErrorNote error={list.error} />
         </div>
       ) : null}
-      {list.isLoading ? (
-        <Loading />
-      ) : (
-        <div className="pt-2.5">
-          <DataTable<Publisher>
-            label="Publishers"
-            minWidth={760}
-            rows={rows}
-            rowKey={(p) => p.id}
-            columns={[
-              {
-                key: 'name',
-                label: 'Publisher',
-                cell: (p) => (
-                  <Link to={`/publishers/${p.id}`} className="font-semibold text-ink hover:underline">
-                    {p.name}
-                  </Link>
-                ),
-              },
-              {
-                key: 'people',
-                label: 'Members',
-                cell: (p) => (p.members[0] ? <Person name={p.members[0].name} sub={p.members[0].email} /> : 'None'),
-              },
-              { key: 'keys', label: 'Active keys', numeric: true, cell: (p) => p.keys.filter((k) => !k.revoked).length },
-              {
-                key: 'vouched',
-                label: 'Vouched for',
-                cell: (p) => <span className="text-neutral-ink">{p.verified ? 'Two reviewers' : `${String(p.endorsements)} of 2`}</span>,
-              },
-              { key: 'label', label: 'Label', cell: label },
-            ]}
-          />
-        </div>
-      )}
+      <div className="pt-2.5">
+        <DataTable<Publisher>
+          label="Publishers"
+          minWidth={760}
+          rows={rows}
+          loading={list.isLoading}
+          rowKey={(p) => p.id}
+          columns={[
+            {
+              key: 'name',
+              label: 'Publisher',
+              cell: (p) => (
+                <Link to={`/publishers/${p.id}`} className="font-semibold text-ink hover:underline">
+                  {p.name}
+                </Link>
+              ),
+            },
+            {
+              key: 'people',
+              label: 'Members',
+              cell: (p) => (p.members[0] ? <Person name={p.members[0].name} sub={p.members[0].email} /> : 'None'),
+            },
+            { key: 'keys', label: 'Active keys', numeric: true, cell: (p) => p.keys.filter((k) => !k.revoked).length },
+            {
+              key: 'vouched',
+              label: 'Vouched for',
+              cell: (p) => <span className="text-neutral-ink">{p.verified ? 'Two reviewers' : `${String(p.endorsements)} of 2`}</span>,
+            },
+            { key: 'label', label: 'Label', cell: label },
+          ]}
+        />
+      </div>
       {!list.isLoading && rows.length === 0 ? <p className="px-6 py-4 text-sm text-ink-muted">No publishers yet.</p> : null}
-      <ListFooter left={`${String(rows.length)} publishers`} right="Publishing is by invitation." />
+      <ListFooter
+        left={list.isLoading ? <TextSkeleton className="w-20" /> : `${String(rows.length)} publishers`}
+        right="Publishing is by invitation."
+      />
       <ConfirmDialog
         open={inviting}
         onOpenChange={setInviting}
@@ -153,7 +153,7 @@ export function PublisherPage(): ReactElement {
   const [dialog, setDialog] = useState<Dialog | undefined>(undefined);
   const [tab, setTab] = useState<Tab>('versions');
   const done = () => qc.invalidateQueries({ queryKey: ['publisher', id] });
-  if (data.isLoading) return <Loading />;
+  if (data.isLoading) return <RecordLoading crumb="Publishers" />;
   if (data.error || !data.data)
     return (
       <div className="p-6">

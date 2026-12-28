@@ -10,6 +10,10 @@ import {
   OptionSelect,
   formatDate,
   formatDateTime,
+  TextSkeleton,
+  Loading,
+  BoxSkeleton,
+  times,
 } from '@ew/ui/components';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { BotOff, Copy, Crown, Download, Eye, LifeBuoy, Lock, Pause, Play, Plug, Sparkles, StickyNote, Unplug } from 'lucide-react';
@@ -29,12 +33,13 @@ import {
   FilterChip,
   ListFooter,
   ListHeader,
-  Loading,
   Panel,
+  PanelRowsLoading,
   Person,
   Pill,
   RecordBody,
   RecordHeader,
+  RecordLoading,
   RecordTabs,
   StepList,
   Tiles,
@@ -101,6 +106,7 @@ export function Clients(): ReactElement {
     suspended: (c) => c.suspended !== null,
     new: (c) => new Date(c.createdAt).getTime() > monthAgo,
   };
+  const countOf = (which: (c: Client) => boolean): number | undefined => (list.isLoading ? undefined : all.filter(which).length);
   const modules = [...new Set(all.flatMap((c) => c.modules.map((m) => m.key)))].sort();
   const rows = all
     .filter(views[view])
@@ -141,11 +147,11 @@ export function Clients(): ReactElement {
         value={view}
         onChange={setView}
         tabs={[
-          { key: 'all', label: 'All', count: all.length },
-          { key: 'look', label: 'Need a look', count: all.filter(views.look).length },
-          { key: 'access', label: 'Support has access', count: all.filter(views.access).length },
-          { key: 'suspended', label: 'Suspended', count: all.filter(views.suspended).length },
-          { key: 'new', label: 'New this month', count: all.filter(views.new).length },
+          { key: 'all', label: 'All', count: countOf(views.all) },
+          { key: 'look', label: 'Need a look', count: countOf(views.look) },
+          { key: 'access', label: 'Support has access', count: countOf(views.access) },
+          { key: 'suspended', label: 'Suspended', count: countOf(views.suspended) },
+          { key: 'new', label: 'New this month', count: countOf(views.new) },
         ]}
       />
       <Toolbar
@@ -200,64 +206,61 @@ export function Clients(): ReactElement {
           <ErrorNote error={list.error} />
         </div>
       ) : null}
-      {list.isLoading ? (
-        <Loading />
-      ) : (
-        <DataTable<Client>
-          label="Workspaces"
-          rows={rows}
-          rowKey={(c) => c.id}
-          marked={(c) => c.openAccess > 0}
-          columns={[
-            {
-              key: 'name',
-              label: 'Workspace',
-              cell: (c) => (
-                <Link to={`/clients/${c.id}`} className="font-semibold text-ink hover:underline">
-                  {c.name}
-                </Link>
+      <DataTable<Client>
+        label="Workspaces"
+        rows={rows}
+        loading={list.isLoading}
+        rowKey={(c) => c.id}
+        marked={(c) => c.openAccess > 0}
+        columns={[
+          {
+            key: 'name',
+            label: 'Workspace',
+            cell: (c) => (
+              <Link to={`/clients/${c.id}`} className="font-semibold text-ink hover:underline">
+                {c.name}
+              </Link>
+            ),
+          },
+          {
+            key: 'owner',
+            label: 'Owner',
+            cell: (c) =>
+              c.ownerEmail !== null ? (
+                <Person name={c.ownerName ?? c.ownerEmail} sub={c.ownerEmail} />
+              ) : (
+                <span className="text-ink-faint">None</span>
               ),
-            },
-            {
-              key: 'owner',
-              label: 'Owner',
-              cell: (c) =>
-                c.ownerEmail !== null ? (
-                  <Person name={c.ownerName ?? c.ownerEmail} sub={c.ownerEmail} />
-                ) : (
-                  <span className="text-ink-faint">None</span>
-                ),
-            },
-            { key: 'members', label: 'Members', numeric: true, cell: (c) => c.members },
-            {
-              key: 'modules',
-              label: 'Modules',
-              cell: (c) =>
-                c.modules.length === 0 ? (
-                  <span className="text-ink-faint">None</span>
-                ) : (
-                  <span className="text-neutral-ink">{c.modules.map((m) => moduleName(m.key)).join(', ')}</span>
-                ),
-            },
-            {
-              key: 'failed',
-              label: 'Failed runs, 7 days',
-              numeric: true,
-              cell: (c) =>
-                c.failedRuns7d > 0 ? (
-                  <span className="font-semibold text-refused">{c.failedRuns7d}</span>
-                ) : (
-                  <span className="text-ink-faint">0</span>
-                ),
-            },
-            { key: 'since', label: 'Since', cell: (c) => <span className="text-ink-muted">{formatDate(c.createdAt.slice(0, 10))}</span> },
-            { key: 'status', label: 'Status', cell: (c) => <Pill tone={clientStatus(c).tone}>{clientStatus(c).label}</Pill> },
-          ]}
-        />
-      )}
+          },
+          { key: 'members', label: 'Members', numeric: true, cell: (c) => c.members },
+          {
+            key: 'modules',
+            label: 'Modules',
+            cell: (c) =>
+              c.modules.length === 0 ? (
+                <span className="text-ink-faint">None</span>
+              ) : (
+                <span className="text-neutral-ink">{c.modules.map((m) => moduleName(m.key)).join(', ')}</span>
+              ),
+          },
+          {
+            key: 'failed',
+            label: 'Failed runs, 7 days',
+            numeric: true,
+            cell: (c) =>
+              c.failedRuns7d > 0 ? (
+                <span className="font-semibold text-refused">{c.failedRuns7d}</span>
+              ) : (
+                <span className="text-ink-faint">0</span>
+              ),
+          },
+          { key: 'since', label: 'Since', cell: (c) => <span className="text-ink-muted">{formatDate(c.createdAt.slice(0, 10))}</span> },
+          { key: 'status', label: 'Status', cell: (c) => <Pill tone={clientStatus(c).tone}>{clientStatus(c).label}</Pill> },
+        ]}
+      />
       {!list.isLoading && rows.length === 0 ? <p className="px-6 py-4 text-sm text-ink-muted">No workspace matches.</p> : null}
       <ListFooter
-        left={`${String(rows.length)} of ${String(all.length)} workspaces`}
+        left={list.isLoading ? <TextSkeleton className="w-28" /> : `${String(rows.length)} of ${String(all.length)} workspaces`}
         right="Facts only. Records stay private to each workspace."
       />
     </div>
@@ -292,7 +295,7 @@ export function ClientPage(): ReactElement {
   const live = mine?.status === 'approved';
   const setup = useQuery({ queryKey: ['setup', id], queryFn: () => api.setup(id), enabled: live && opened });
   const runs = useQuery({ queryKey: ['runs', id], queryFn: () => api.runs(id), enabled: live && opened });
-  if (data.isLoading) return <Loading />;
+  if (data.isLoading) return <RecordLoading crumb="Clients" />;
   if (data.error || !data.data)
     return (
       <div className="p-6">
@@ -552,6 +555,7 @@ export function ClientPage(): ReactElement {
                   loading={setup.isLoading && opened}
                 />
                 {live && opened && runs.data ? <RunsBlock runs={runs.data} /> : null}
+                {runs.isLoading ? <RunsLoading /> : null}
               </div>
               <Block title="What staff did">
                 {can('clients.notes') ? <NoteInput tenantId={c.id} inputRef={noteRef} onAdded={() => void refresh()} /> : null}
@@ -572,6 +576,7 @@ export function ClientPage(): ReactElement {
               full
             />
             {live && opened && runs.data ? <RunsBlock runs={runs.data} full /> : null}
+            {runs.isLoading ? <RunsLoading /> : null}
           </div>
         ) : null}
         {tab === 'notes' ? (
@@ -634,7 +639,8 @@ export function ClientPage(): ReactElement {
             <OptionSelect
               {...p}
               value={newOwner}
-              placeholder={members.isLoading ? 'Loading members…' : 'Choose a member'}
+              placeholder="Choose a member"
+              loading={members.isLoading}
               onValueChange={setNewOwner}
               options={(members.data ?? [])
                 .filter((m) => m.role !== 'owner')
@@ -807,7 +813,11 @@ function SetupBlock({
       ) : error ? (
         <ErrorNote error={error} />
       ) : loading || !setup ? (
-        <Loading />
+        <Panel>
+          <Loading label="Opening their setup" className="divide-y divide-neutral-soft">
+            <PanelRowsLoading rows={6} />
+          </Loading>
+        </Panel>
       ) : (
         <Panel
           footer={
@@ -840,6 +850,21 @@ function SetupBlock({
 }
 
 const DAYS = 7;
+
+/** A week of workflow runs on its way: a square for each day. */
+function RunsLoading(): ReactElement {
+  return (
+    <Loading label="Loading workflow runs">
+      <Block title="Workflow runs, last 7 days">
+        <div className="grid grid-cols-7 gap-1">
+          {times(DAYS).map((d) => (
+            <BoxSkeleton key={d} className="h-[26px] rounded-[5px]" />
+          ))}
+        </div>
+      </Block>
+    </Loading>
+  );
+}
 
 function RunsBlock({ runs, full }: { runs: readonly Run[]; full?: boolean }): ReactElement {
   const days = Array.from({ length: DAYS }, (_, i) => {
@@ -914,44 +939,49 @@ export function MyAccess(): ReactElement {
           <ErrorNote error={list.error} />
         </div>
       ) : null}
-      {list.isLoading ? (
-        <Loading />
-      ) : (
-        <div className="pt-2.5">
-          <DataTable<Grant>
-            label="Your support access"
-            minWidth={760}
-            rows={rows}
-            rowKey={(g) => g.id}
-            marked={(g) => g.status === 'approved'}
-            columns={[
-              {
-                key: 'ws',
-                label: 'Workspace',
-                cell: (g) => (
-                  <Link to={`/clients/${g.tenantId}`} className="font-semibold text-ink hover:underline">
-                    {g.workspaceName ?? g.tenantId}
-                  </Link>
-                ),
-              },
-              { key: 'reason', label: 'Reason', cell: (g) => <span className="text-neutral-ink">{g.reason}</span> },
-              { key: 'hours', label: 'For', cell: (g) => hours(g.hours) },
-              { key: 'status', label: 'Status', cell: (g) => <GrantPill status={g.status} /> },
-              {
-                key: 'when',
-                label: 'When',
-                cell: (g) => (
-                  <span className="text-ink-muted">
-                    {g.status === 'approved' && g.expiresAt !== undefined ? `until ${formatDateTime(g.expiresAt)}` : when(g.requestedAt)}
-                  </span>
-                ),
-              },
-            ]}
-          />
-        </div>
-      )}
+      <div className="pt-2.5">
+        <DataTable<Grant>
+          label="Your support access"
+          minWidth={760}
+          rows={rows}
+          loading={list.isLoading}
+          rowKey={(g) => g.id}
+          marked={(g) => g.status === 'approved'}
+          columns={[
+            {
+              key: 'ws',
+              label: 'Workspace',
+              cell: (g) => (
+                <Link to={`/clients/${g.tenantId}`} className="font-semibold text-ink hover:underline">
+                  {g.workspaceName ?? g.tenantId}
+                </Link>
+              ),
+            },
+            { key: 'reason', label: 'Reason', cell: (g) => <span className="text-neutral-ink">{g.reason}</span> },
+            { key: 'hours', label: 'For', cell: (g) => hours(g.hours) },
+            { key: 'status', label: 'Status', cell: (g) => <GrantPill status={g.status} /> },
+            {
+              key: 'when',
+              label: 'When',
+              cell: (g) => (
+                <span className="text-ink-muted">
+                  {g.status === 'approved' && g.expiresAt !== undefined ? `until ${formatDateTime(g.expiresAt)}` : when(g.requestedAt)}
+                </span>
+              ),
+            },
+          ]}
+        />
+      </div>
       <ListFooter
-        left={rows.length === 0 ? 'You have not asked for access. Ask from a client’s page.' : `${String(rows.length)} requests`}
+        left={
+          list.isLoading ? (
+            <TextSkeleton className="w-24" />
+          ) : rows.length === 0 ? (
+            'You have not asked for access. Ask from a client’s page.'
+          ) : (
+            `${String(rows.length)} requests`
+          )
+        }
       />
     </div>
   );

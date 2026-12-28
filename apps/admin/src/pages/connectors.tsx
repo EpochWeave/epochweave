@@ -15,12 +15,12 @@ import {
   FieldRow,
   ListFooter,
   ListHeader,
-  Loading,
   Panel,
   Person,
   Pill,
   RecordBody,
   RecordHeader,
+  RecordLoading,
   RecordTabs,
   StepList,
   ViewTabs,
@@ -123,13 +123,12 @@ export function Connectors(): ReactElement {
           <ErrorNote error={error} />
         </div>
       ) : null}
-      {loading ? (
-        <Loading />
-      ) : tab === 'all' ? (
+      {tab === 'all' ? (
         <div className="pt-3">
           <DataTable<ConnectorListing>
             label="Connectors"
             rows={all.data ?? []}
+            loading={loading}
             rowKey={(c) => c.key}
             columns={[
               {
@@ -176,7 +175,7 @@ export function Connectors(): ReactElement {
               { key: 'app', label: 'Sign-in app', cell: appPill },
             ]}
           />
-          {(all.data ?? []).length === 0 ? (
+          {!loading && (all.data ?? []).length === 0 ? (
             <p className="px-6 py-4 text-sm text-ink-muted">
               No connectors yet. Make one, import an API description, or open a connector file.
             </p>
@@ -187,6 +186,7 @@ export function Connectors(): ReactElement {
           <DataTable<ConnectorVersion>
             label="Versions"
             rows={queue.data ?? []}
+            loading={loading}
             rowKey={(v) => `${v.key}@${v.version}`}
             columns={[
               {
@@ -298,7 +298,7 @@ export function ConnectorPage(): ReactElement {
     await qc.invalidateQueries({ queryKey: ['connector-queue'] });
   };
 
-  if (!isNew && data.isLoading) return <Loading />;
+  if (!isNew && data.isLoading) return <RecordLoading crumb="Connectors" />;
   if (!isNew && (data.error || !data.data))
     return (
       <div className="p-6">

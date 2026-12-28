@@ -62,9 +62,9 @@ export function FrameLoading(): ReactElement {
           <Mark className="w-7" label="" />
           <TextSkeleton className="w-28" />
         </div>
-        <main className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-paper md:rounded-sheet md:shadow-sheet">
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-paper md:rounded-sheet md:shadow-sheet">
           <PageLoading path={path} />
-        </main>
+        </div>
       </div>
     </div>
   );

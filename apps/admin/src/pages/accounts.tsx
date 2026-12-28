@@ -1,3 +1,4 @@
+import { TextSkeleton } from '@ew/ui/components';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { KeyRound, Lock, LogOut, Mail, Unlock } from 'lucide-react';
 import { useDeferredValue, useState, type ReactElement } from 'react';
@@ -14,12 +15,12 @@ import {
   FieldRow,
   ListFooter,
   ListHeader,
-  Loading,
   Panel,
   Person,
   Pill,
   RecordBody,
   RecordHeader,
+  RecordLoading,
   RecordTabs,
   Toolbar,
   VERBS,
@@ -51,44 +52,44 @@ export function Accounts(): ReactElement {
           <ErrorNote error={list.error} />
         </div>
       ) : null}
-      {list.isLoading ? (
-        <Loading />
-      ) : (
-        <DataTable<Account>
-          label="Customer accounts"
-          minWidth={760}
-          rows={rows}
-          rowKey={(a) => a.id}
-          columns={[
-            {
-              key: 'person',
-              label: 'Person',
-              cell: (a) => (
-                <Link to={`/accounts/${a.id}`} className="hover:underline">
-                  <Person name={a.name} sub={a.email} />
-                </Link>
-              ),
+      <DataTable<Account>
+        label="Customer accounts"
+        minWidth={760}
+        rows={rows}
+        loading={list.isLoading}
+        rowKey={(a) => a.id}
+        columns={[
+          {
+            key: 'person',
+            label: 'Person',
+            cell: (a) => (
+              <Link to={`/accounts/${a.id}`} className="hover:underline">
+                <Person name={a.name} sub={a.email} />
+              </Link>
+            ),
+          },
+          { key: 'workspaces', label: 'Workspaces', numeric: true, cell: (a) => a.workspaces },
+          { key: 'mfa', label: 'Two-factor', cell: (a) => (a.mfa ? 'On' : <span className="text-ink-muted">Off</span>) },
+          {
+            key: 'seen',
+            label: 'Last seen',
+            cell: (a) => (a.lastSeenAt ? when(a.lastSeenAt) : <span className="text-ink-muted">Never</span>),
+          },
+          {
+            key: 'status',
+            label: 'Status',
+            cell: (a) => {
+              const s = status(a);
+              return <Pill tone={s.tone}>{s.label}</Pill>;
             },
-            { key: 'workspaces', label: 'Workspaces', numeric: true, cell: (a) => a.workspaces },
-            { key: 'mfa', label: 'Two-factor', cell: (a) => (a.mfa ? 'On' : <span className="text-ink-muted">Off</span>) },
-            {
-              key: 'seen',
-              label: 'Last seen',
-              cell: (a) => (a.lastSeenAt ? when(a.lastSeenAt) : <span className="text-ink-muted">Never</span>),
-            },
-            {
-              key: 'status',
-              label: 'Status',
-              cell: (a) => {
-                const s = status(a);
-                return <Pill tone={s.tone}>{s.label}</Pill>;
-              },
-            },
-          ]}
-        />
-      )}
+          },
+        ]}
+      />
       {!list.isLoading && rows.length === 0 ? <p className="px-6 py-4 text-sm text-ink-muted">No account matches.</p> : null}
-      <ListFooter left={`${String(rows.length)} accounts`} right="The newest 100 that match." />
+      <ListFooter
+        left={list.isLoading ? <TextSkeleton className="w-20" /> : `${String(rows.length)} accounts`}
+        right="The newest 100 that match."
+      />
     </div>
   );
 }
@@ -105,7 +106,7 @@ export function AccountPage(): ReactElement {
   const data = useQuery({ queryKey: ['account', id], queryFn: () => api.account(id) });
   const [dialog, setDialog] = useState<Dialog | undefined>(undefined);
   const [tab, setTab] = useState<Tab>('workspaces');
-  if (data.isLoading) return <Loading />;
+  if (data.isLoading) return <RecordLoading crumb="Customer accounts" />;
   if (data.error || !data.data)
     return (
       <div className="p-6">

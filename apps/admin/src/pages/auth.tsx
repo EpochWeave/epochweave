@@ -1,9 +1,9 @@
-import { Button, FormField, Input, Mark } from '@ew/ui/components';
+import { Button, FormField, Input, Mark, Loading, FormSkeleton, BoxSkeleton, TextSkeleton } from '@ew/ui/components';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import QRCode from 'qrcode';
 import { useEffect, useState, type ReactElement, type ReactNode } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
-import { CodeBoxes, ErrorNote, Loading } from '../kit';
+import { CodeBoxes, ErrorNote } from '../kit';
 import { useApi } from '../session';
 
 /** The console's door: what it is on the left, the form on the right. */
@@ -203,7 +203,13 @@ export function Invite(): ReactElement {
   if (details.isLoading)
     return (
       <Frame>
-        <Loading label="Opening the invite" />
+        <Loading label="Opening the invite" className="flex flex-col gap-4">
+          <div className="text-2xl">
+            <TextSkeleton className="w-56" />
+          </div>
+          <FormSkeleton fields={2} />
+          <BoxSkeleton className="h-[270px] w-full rounded-[10px] opacity-60" />
+        </Loading>
       </Frame>
     );
   if (details.error || !details.data)
@@ -271,7 +277,9 @@ export function Invite(): ReactElement {
           <p className="text-[13px] text-ink-muted">Scan the code, or type the key, then enter the 6-digit code it shows.</p>
           {qr !== undefined ? (
             <img src={qr} alt="QR code for your authenticator app" className="size-[160px] self-start rounded-lg bg-white p-1" />
-          ) : null}
+          ) : (
+            <BoxSkeleton className="size-[160px] rounded-lg" />
+          )}
           <code className="break-all text-[13px] text-ink">{d.secret}</code>
         </div>
         <CodeBoxes value={code} onChange={setCode} />
