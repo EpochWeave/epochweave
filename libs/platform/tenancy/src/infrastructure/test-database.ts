@@ -8,12 +8,20 @@ export interface TestDatabase {
   drop(): Promise<void>;
 }
 
+export interface TestDatabaseOptions {
+  /**
+   * Own the database with an ordinary login made for it, as in production, instead of the admin
+   * login, which is a superuser and so hides what row-level security or a missing right would stop.
+   */
+  readonly ordinaryOwner?: { readonly bypassRls: boolean };
+}
+
 /**
  * A fresh database for integration tests, with the platform roles and migrations.
  * EW_TEST_ADMIN_URL must point at a role that can create databases and roles
  * (default postgres://ew_owner:ew_owner_dev@localhost:55432/postgres, the local infra).
  */
-export async function createTestDatabase(): Promise<TestDatabase> {
+export async function createTestDatabase(options: TestDatabaseOptions = {}): Promise<TestDatabase> {
   const adminUrl = process.env['EW_TEST_ADMIN_URL'] ?? 'postgres://ew_owner:ew_owner_dev@localhost:55432/postgres';
   const name = `ew_test_${randomBytes(6).toString('hex')}`;
   const admin = new Client({ connectionString: adminUrl });
@@ -24,13 +32,21 @@ export async function createTestDatabase(): Promise<TestDatabase> {
         CREATE ROLE ew_app LOGIN PASSWORD 'ew_app_dev' NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE;
       END IF;
     END $$`);
-    await admin.query(`CREATE DATABASE ${name}`);
+    if (options.ordinaryOwner) {
+      const rls = options.ordinaryOwner.bypassRls ? 'BYPASSRLS' : 'NOBYPASSRLS';
+      await admin.query(`CREATE ROLE ${name} LOGIN PASSWORD 'ew_owner_dev' NOSUPERUSER ${rls} NOCREATEROLE NOCREATEDB`);
+    }
+    await admin.query(`CREATE DATABASE ${name}${options.ordinaryOwner ? ` OWNER ${name}` : ''}`);
     await admin.query(`GRANT CONNECT ON DATABASE ${name} TO ew_app`);
   } finally {
     await admin.end();
   }
   const ownerUrl = new URL(adminUrl);
   ownerUrl.pathname = `/${name}`;
+  if (options.ordinaryOwner) {
+    ownerUrl.username = name;
+    ownerUrl.password = 'ew_owner_dev';
+  }
   const appUrl = new URL(ownerUrl.toString());
   appUrl.username = 'ew_app';
   appUrl.password = 'ew_app_dev';
@@ -45,6 +61,7 @@ export async function createTestDatabase(): Promise<TestDatabase> {
       await c.connect();
       try {
         await c.query(`DROP DATABASE IF EXISTS ${name} WITH (FORCE)`);
+        if (options.ordinaryOwner) await c.query(`DROP ROLE ${name}`);
       } finally {
         await c.end();
       }

@@ -17,7 +17,8 @@ const OWNER_IDLE_IN_TRANSACTION_MS = 5 * 60_000;
 
 /**
  * Two connection pools with different powers:
- * - owner: runs migrations and metadata-driven DDL; never used for tenant data access;
+ * - owner: runs migrations, metadata-driven DDL and system work that spans workspaces, so it must
+ *   see past row-level security (`checkOwnerLogin`); never used for a workspace's own data access;
  * - app: the runtime role (no BYPASSRLS); every query runs inside `withTenant`, so row-level
  *   security applies to it.
  */
@@ -66,6 +67,22 @@ export class TenantDatabase {
 
   async close(): Promise<void> {
     await Promise.all([this.owner.end(), this.app.end()]);
+  }
+
+  /**
+   * Refuse an owner login that row-level security applies to. Workspace tables force it on their owner
+   * too, so work that spans workspaces would find no rows and raise no error.
+   */
+  async checkOwnerLogin(): Promise<void> {
+    const { rows } = await this.owner.query<{ login: string; reaches: boolean }>(
+      'SELECT quote_ident(rolname) AS login, rolsuper OR rolbypassrls AS reaches FROM pg_roles WHERE rolname = current_user',
+    );
+    if (rows[0]?.reaches === true) return;
+    const login = rows[0]?.login ?? 'in DATABASE_OWNER_URL';
+    throw new Error(
+      `The owner database login ${login} is held back by row-level security, so events, invitations and schedules would stop ` +
+        `without an error. As the database superuser, run: ALTER ROLE ${login} BYPASSRLS`,
+    );
   }
 
   /** Apply platform migrations not yet applied, in order, each in its own transaction. */

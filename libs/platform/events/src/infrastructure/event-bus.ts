@@ -35,8 +35,8 @@ function envelope(r: TableRow<'ew.outbox'>): EventEnvelope {
 
 /**
  * Moves events from the outbox to their handlers. The relay is a system process: it reads every
- * workspace's outbox through the owner pool (in production a dedicated relay role); each handler
- * then runs in that event's tenant transaction, under row-level security.
+ * workspace's outbox through the owner pool; each handler then runs in that event's tenant
+ * transaction, under row-level security.
  * Delivery is at least once; the inbox makes handling exactly once.
  */
 export class EventBus {
