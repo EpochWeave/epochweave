@@ -1,0 +1,421 @@
+/** Workflows: what starts them and their steps. */
+import { z } from 'zod';
+import { fieldPathSchema } from './field-path';
+import { identSchema, objectKeySchema } from './names';
+
+/**
+ * Values in workflow steps: plain JSON, where `{ "$formula": "..." }` anywhere inside is replaced
+ * by the result of that formula (logic engine). Formulas see the trigger `record` (and `before` for
+ * updates), the outputs of earlier steps by step id, and `item` inside an iterator.
+ */
+export const formulaRefSchema = z.object({ $formula: z.string().min(1).max(4000) }).strict();
+export type WorkflowValue = null | string | number | boolean | { $formula: string } | WorkflowValue[] | { [key: string]: WorkflowValue };
+
+export const workflowValueSchema: z.ZodType<WorkflowValue> = z.lazy(() =>
+  z.union([
+    z.null(),
+    z.string().max(10_000),
+    z.number(),
+    z.boolean(),
+    formulaRefSchema,
+    z.array(workflowValueSchema).max(500),
+    z.record(z.string(), workflowValueSchema),
+  ]),
+);
+
+/** Who a human task goes to: anyone holding one of the roles, or the listed people (formulas giving user ids). */
+export const assigneesSchema = z
+  .object({
+    roles: z
+      .array(z.string().regex(/^[a-z][a-z0-9_]{1,39}$/))
+      .max(20)
+      .optional(),
+    users: z.array(formulaRefSchema).max(20).optional(),
+  })
+  .strict()
+  .refine((a) => (a.roles?.length ?? 0) + (a.users?.length ?? 0) > 0, 'Name at least one role or person');
+
+/** ISO 8601 duration: P1D, PT4H, P1DT12H, PT30M. */
+export const durationSchema = z.string().regex(/^P(?!$)(\d+D)?(T(?=\d)(\d+H)?(\d+M)?(\d+S)?)?$/, 'ISO 8601 duration, e.g. PT4H or P2D');
+
+const stepId = identSchema;
+
+/** Named, typed outputs a step promises (code and extension steps). */
+export const stepOutputsSchema = z
+  .record(identSchema, z.enum(['text', 'number', 'money', 'bool', 'date']))
+  .refine((o) => Object.keys(o).length <= 50, 'At most 50 outputs');
+
+const stepBase = { id: stepId, name: z.string().max(120).optional() };
+
+export interface WorkflowStep {
+  id: string;
+  name?: string | undefined;
+  type:
+    | 'recordCreate'
+    | 'recordUpdate'
+    | 'recordTransition'
+    | 'recordFind'
+    | 'recordGroups'
+    | 'command'
+    | 'branch'
+    | 'iterator'
+    | 'delay'
+    | 'fail'
+    | 'approval'
+    | 'form'
+    | 'sendEmail'
+    | 'sendMessage'
+    | 'httpRequest'
+    | 'code'
+    | 'extension'
+    | 'publishEvent'
+    | 'aiAgent'
+    | 'connectorAction';
+  [key: string]: unknown;
+}
+
+/** "<module>.<name>@<version>" of a module event (see moduleEventSchema). */
+const MODULE_EVENT_REF = z.string().regex(/^[a-z][a-z0-9-]{1,39}\.[a-z][a-zA-Z0-9]{0,39}@[1-9]\d{0,2}$/);
+
+/** Steps that later packages provide; the change pipeline rejects them until then. */
+export const UNAVAILABLE_STEP_TYPES = {
+  /** SMS and WhatsApp come from messaging modules (their extension steps), not the platform. */
+  sendMessage: 'WP-22',
+} as const;
+
+const connectionKey = z.string().regex(/^[a-z][a-zA-Z0-9]{1,39}$/);
+
+/** Names of connector actions, triggers, inputs and fields (snake case allowed, as imported APIs use it). */
+const connectorName = z.string().regex(/^[a-zA-Z][a-zA-Z0-9_]{0,59}$/);
+
+/** The connector and version a step or trigger was made with (ADR 0040); runs keep using that version. */
+const connectorPin = {
+  connector: z
+    .string()
+    .regex(/^[a-z][a-z0-9-]{1,39}$/)
+    .optional(),
+  version: z
+    .string()
+    .regex(/^\d{1,4}\.\d{1,4}\.\d{1,4}$/, 'A version such as 1.0.0')
+    .optional(),
+};
+
+export const workflowStepSchema: z.ZodType<WorkflowStep> = z.lazy(() =>
+  z.discriminatedUnion('type', [
+    z
+      .object({ ...stepBase, type: z.literal('recordCreate'), object: objectKeySchema, values: z.record(identSchema, workflowValueSchema) })
+      .strict(),
+    z
+      .object({
+        ...stepBase,
+        type: z.literal('recordUpdate'),
+        object: objectKeySchema,
+        record: formulaRefSchema,
+        values: z.record(identSchema, workflowValueSchema),
+      })
+      .strict(),
+    z
+      .object({
+        ...stepBase,
+        type: z.literal('recordTransition'),
+        object: objectKeySchema,
+        record: formulaRefSchema,
+        event: z.string().min(1).max(60),
+      })
+      .strict(),
+    z
+      .object({
+        ...stepBase,
+        type: z.literal('recordFind'),
+        object: objectKeySchema,
+        filter: z
+          .array(
+            z
+              .object({
+                field: identSchema,
+                op: z.enum(['eq', 'neq', 'gt', 'gte', 'lt', 'lte', 'contains', 'in', 'isNull']),
+                value: workflowValueSchema.optional(),
+              })
+              .strict(),
+          )
+          .max(20)
+          .optional(),
+        limit: z.number().int().min(1).max(100).optional(),
+      })
+      .strict(),
+    z
+      .object({
+        ...stepBase,
+        type: z.literal('recordGroups'),
+        object: objectKeySchema,
+        /** Up to three fields or relation.field paths; `as` names the value for later steps. */
+        groupBy: z.array(z.object({ field: fieldPathSchema, as: identSchema }).strict()).max(3),
+        /** Number or money fields of the object, added up per group (named by the field). */
+        sums: z.array(identSchema).min(1).max(6),
+        filter: z
+          .array(
+            z
+              .object({
+                field: fieldPathSchema,
+                op: z.enum(['eq', 'neq', 'gt', 'gte', 'lt', 'lte', 'in', 'notIn', 'isNull']),
+                value: workflowValueSchema.optional(),
+              })
+              .strict(),
+          )
+          .max(20)
+          .optional(),
+        /** The run fails if there are more groups than this, so nothing acts on a partial list. */
+        limit: z.number().int().min(1).max(100).optional(),
+      })
+      .strict(),
+    z
+      .object({
+        ...stepBase,
+        type: z.literal('command'),
+        command: z.string().regex(/^[a-z][a-zA-Z0-9]*(\.[a-z][a-zA-Z0-9]*)+$/),
+        input: workflowValueSchema,
+      })
+      .strict(),
+    z
+      .object({
+        ...stepBase,
+        type: z.literal('branch'),
+        branches: z
+          .array(
+            z
+              .object({
+                when: z.string().min(1).max(4000),
+                label: z.string().max(120).optional(),
+                steps: z.array(workflowStepSchema).max(200),
+              })
+              .strict(),
+          )
+          .min(1)
+          .max(20),
+        otherwise: z.array(workflowStepSchema).max(200).optional(),
+      })
+      .strict(),
+    z
+      .object({ ...stepBase, type: z.literal('iterator'), over: formulaRefSchema, steps: z.array(workflowStepSchema).min(1).max(200) })
+      .strict(),
+    /** Stop the run with a message saying why (a branch's "otherwise" when the record is not ready). */
+    z.object({ ...stepBase, type: z.literal('fail'), message: workflowValueSchema }).strict(),
+    z
+      .object({ ...stepBase, type: z.literal('delay'), for: durationSchema.optional(), until: formulaRefSchema.optional() })
+      .strict()
+      .refine((d) => (d.for === undefined) !== (d.until === undefined), 'Give either "for" or "until"'),
+    z
+      .object({
+        ...stepBase,
+        type: z.literal('approval'),
+        title: z.string().min(1).max(200),
+        description: workflowValueSchema.optional(),
+        assignees: assigneesSchema,
+        timeout: durationSchema.optional(),
+        /** What happens when nobody decides in time: continue with decision "expired", or fail the run. */
+        onTimeout: z.enum(['continue', 'fail']).optional(),
+      })
+      .strict(),
+    z
+      .object({
+        ...stepBase,
+        type: z.literal('form'),
+        title: z.string().min(1).max(200),
+        assignees: assigneesSchema,
+        fields: z
+          .array(
+            z
+              .object({
+                key: identSchema,
+                label: z.string().min(1).max(120),
+                type: z.enum(['text', 'number', 'money', 'bool', 'date']),
+                required: z.boolean().optional(),
+              })
+              .strict(),
+          )
+          .min(1)
+          .max(50),
+        timeout: durationSchema.optional(),
+        onTimeout: z.enum(['continue', 'fail']).optional(),
+      })
+      .strict(),
+    z
+      .object({
+        ...stepBase,
+        type: z.literal('code'),
+        language: z.literal('javascript'),
+        /** A function body that receives `input` and returns JSON. Runs sandboxed: no network, no files, bounded time and memory. */
+        source: z.string().min(1).max(100_000),
+        input: workflowValueSchema.optional(),
+        /** Declared outputs: later steps can use them in formulas. Without them the output is kept but not typed. */
+        outputs: stepOutputsSchema.optional(),
+        timeoutMs: z.number().int().min(10).max(5000).optional(),
+      })
+      .strict(),
+    z
+      .object({
+        ...stepBase,
+        type: z.literal('extension'),
+        /** "<module key>.<extension id>" of a workflow.step extension of an installed module. */
+        extension: z.string().regex(/^[a-z][a-z0-9-]*\.[a-z][a-zA-Z0-9]{0,39}$/),
+        input: workflowValueSchema.optional(),
+        outputs: stepOutputsSchema.optional(),
+      })
+      .strict(),
+    z
+      .object({
+        ...stepBase,
+        type: z.literal('httpRequest'),
+        /** A web API connection of the workspace (its key). */
+        connection: z.string().regex(/^[a-z][a-zA-Z0-9]{1,39}$/),
+        method: z.enum(['GET', 'POST', 'PUT', 'PATCH', 'DELETE']),
+        /** Path under the connection's base URL. */
+        path: workflowValueSchema,
+        query: z.record(z.string().regex(/^[A-Za-z0-9_.-]{1,64}$/), workflowValueSchema).optional(),
+        headers: z.record(z.string().regex(/^[A-Za-z0-9-]{1,64}$/), workflowValueSchema).optional(),
+        body: workflowValueSchema.optional(),
+        /** Fields of the JSON response that later steps use; status and ok are always there. */
+        outputs: stepOutputsSchema.optional(),
+        /** Fail the run on a 4xx or 5xx answer (default). With false, later steps check `ok`. */
+        failOnError: z.boolean().optional(),
+      })
+      .strict(),
+    z
+      .object({
+        ...stepBase,
+        type: z.literal('sendEmail'),
+        /** An SMTP connection of the workspace (its key). */
+        connection: z.string().regex(/^[a-z][a-zA-Z0-9]{1,39}$/),
+        /** One address or a list. */
+        to: workflowValueSchema,
+        cc: workflowValueSchema.optional(),
+        subject: workflowValueSchema,
+        text: workflowValueSchema,
+        html: workflowValueSchema.optional(),
+        /** Documents (ADR 0047) made when the email is sent: which one, and of which record (its id). */
+        attachments: z
+          .array(z.object({ document: z.string().regex(/^document:[a-zA-Z0-9._-]{3,160}$/), record: workflowValueSchema }).strict())
+          .max(5)
+          .optional(),
+      })
+      .strict(),
+    z
+      .object({
+        ...stepBase,
+        type: z.literal('publishEvent'),
+        /**
+         * "<module>.<name>@<version>": an event the module that defines this workflow publishes.
+         * Only that module's workflows may publish it; the workspace's own workflows listen to it.
+         */
+        event: MODULE_EVENT_REF,
+        payload: z.record(z.string().regex(/^[a-z][a-zA-Z0-9]{0,39}$/), workflowValueSchema),
+      })
+      .strict(),
+    z
+      .object({
+        ...stepBase,
+        type: z.literal('connectorAction'),
+        /** A connector connection of the workspace (its key) (ADR 0038). */
+        connection: connectionKey,
+        ...connectorPin,
+        /** The connector's action. */
+        action: connectorName,
+        input: z.record(connectorName, workflowValueSchema).optional(),
+        /** The action's result fields later steps use (the editor fills them from the action); status and ok are always there. */
+        outputs: stepOutputsSchema.optional(),
+        /** Fail the run when the service answers with an error (default). With false, later steps check `ok`. */
+        failOnError: z.boolean().optional(),
+      })
+      .strict(),
+    z
+      .object({
+        ...stepBase,
+        type: z.literal('aiAgent'),
+        /** What to write, such as "Summarise these sales for the team in five lines". */
+        instructions: workflowValueSchema,
+        /** The data to work from (earlier steps' results); sent to the workspace's model. */
+        input: workflowValueSchema.optional(),
+        /** About how long the text may be. */
+        maxWords: z.number().int().min(10).max(2000).optional(),
+      })
+      .strict(),
+    ...(['sendMessage'] as const).map((t) => z.looseObject({ ...stepBase, type: z.literal(t) })),
+  ]),
+);
+
+export const workflowTriggerSchema = z.discriminatedUnion('type', [
+  z
+    .object({
+      type: z.literal('recordEvent'),
+      object: objectKeySchema,
+      event: z.enum(['created', 'updated', 'deleted', 'restored', 'transitioned']),
+      /** Start only when this formula (over `record`, and `before` for updates) is true. */
+      condition: z.string().min(1).max(4000).optional(),
+      /** transitioned: only for this event or target state. */
+      transitionEvent: z.string().max(60).optional(),
+      toState: z.string().max(60).optional(),
+    })
+    .strict(),
+  z.object({ type: z.literal('manual'), object: objectKeySchema.optional() }).strict(),
+  z
+    .object({
+      type: z.literal('schedule'),
+      /** Five-field cron ("minute hour day month weekday"), e.g. "30 8 * * 1-5". */
+      cron: z.string().min(9).max(120),
+      /** IANA time zone; default: the workspace's. */
+      timeZone: z.string().max(64).optional(),
+    })
+    .strict(),
+  z
+    .object({
+      type: z.literal('webhook'),
+      /** The URL path: POST /v1/hooks/<workspace>/<path>, signed with the workflow's secret. */
+      path: z.string().regex(/^[a-z0-9-]{3,60}$/),
+      /** The JSON fields of the request body that formulas see as `payload` (others are ignored). */
+      fields: stepOutputsSchema.default({}),
+    })
+    .strict(),
+  z
+    .object({
+      type: z.literal('connector'),
+      /** A connector connection of the workspace (its key) (ADR 0038). */
+      connection: connectionKey,
+      ...connectorPin,
+      /** The connector's trigger: polled by the platform or sent by the service to the workflow's own address. */
+      trigger: connectorName,
+      /** The trigger's settings (such as which channel or board). */
+      input: z.record(connectorName, z.union([z.string().max(2000), z.number(), z.boolean()])).optional(),
+      /** The item fields that formulas see as `payload` (the editor fills them from the trigger). */
+      fields: stepOutputsSchema.default({}),
+      /** Start only when this formula (over `payload`) is true. */
+      condition: z.string().min(1).max(4000).optional(),
+    })
+    .strict(),
+  z
+    .object({
+      type: z.literal('moduleEvent'),
+      /** "<module>.<name>@<version>" of an event an installed module publishes; formulas see its payload as `event`. */
+      event: MODULE_EVENT_REF,
+      /** Start only when this formula (over `event`) is true. */
+      condition: z.string().min(1).max(4000).optional(),
+    })
+    .strict(),
+]);
+export type WorkflowTrigger = z.infer<typeof workflowTriggerSchema>;
+
+/** Triggers that need a later package; the change pipeline rejects them until then. */
+export const UNAVAILABLE_TRIGGERS: Readonly<Record<string, string>> = {};
+
+/**
+ * A workflow: steps that run when something happens. A run acts as the person (or agent) whose
+ * change started it, so automation never does more than that person may. Scheduled and webhook
+ * runs act as the person who last saved the workflow.
+ */
+export const workflowPropsSchema = z.object({
+  name: z.string().min(1).max(120),
+  description: z.string().max(2000).optional(),
+  trigger: workflowTriggerSchema,
+  steps: z.array(workflowStepSchema).min(1).max(200),
+  enabled: z.boolean().optional(),
+});
+export type WorkflowProps = z.infer<typeof workflowPropsSchema>;
