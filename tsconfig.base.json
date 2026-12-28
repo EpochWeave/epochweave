@@ -27,26 +27,17 @@
       "node"
     ],
     "paths": {
-      "@ew/shared/types": [
-        "./libs/shared/types/src/index.ts"
-      ],
       "@ew/shared/contracts": [
         "./libs/shared/contracts/src/index.ts"
       ],
       "@ew/shared/utils": [
         "./libs/shared/utils/src/index.ts"
       ],
-      "@ew/shared/test-kit": [
-        "./libs/shared/test-kit/src/index.ts"
-      ],
       "@ew/kernel": [
         "./libs/kernel/kernel-ts/src/index.ts"
       ],
       "@ew/platform/identity": [
         "./libs/platform/identity/src/index.ts"
-      ],
-      "@ew/platform/metadata": [
-        "./libs/platform/metadata/src/index.ts"
       ],
       "@ew/platform/layering": [
         "./libs/platform/layering/src/index.ts"
@@ -137,12 +128,6 @@
       ],
       "@ew/ui/components/hooks/*": [
         "./libs/ui/components/src/hooks/*"
-      ],
-      "@ew/ui/views": [
-        "./libs/ui/views/src/index.ts"
-      ],
-      "@ew/ui/editors": [
-        "./libs/ui/editors/src/index.ts"
       ],
       "@ew/runtime/module-host": [
         "./libs/runtime/module-host/src/index.ts"

@@ -9,6 +9,20 @@ import { ACCOUNTANTS, define, f, field, NS, object, onlyWhen, options, type Entr
 const st = `${NS}.statement`;
 const sl = `${NS}.statementLine`;
 
+/** A statement's lines: their total, how many there are, and how many are not matched yet. */
+const statementLines: Props = {
+  sum: { measure: 'sum', object: sl, field: 'amount', where: [{ field: 'statement', op: 'eq', this: 'id' }] },
+  lines: { measure: 'count', object: sl, where: [{ field: 'statement', op: 'eq', this: 'id' }] },
+  open: {
+    measure: 'count',
+    object: sl,
+    where: [
+      { field: 'statement', op: 'eq', this: 'id' },
+      { field: 'matchedLine', op: 'isNull', value: true },
+    ],
+  },
+};
+
 export const bank: Entry[] = [
   object('statement', 'Bank statement', 'Bank statements', { titleField: 'name', icon: 'bank', layout: `layout:${st}` }),
   field('statement', 'name', 'text', 'Name', { required: true }),
@@ -42,18 +56,7 @@ export const bank: Entry[] = [
     object: st,
     purpose: 'calculation',
     on: 'save',
-    aggregates: {
-      sum: { measure: 'sum', object: sl, field: 'amount', where: [{ field: 'statement', op: 'eq', this: 'id' }] },
-      lines: { measure: 'count', object: sl, where: [{ field: 'statement', op: 'eq', this: 'id' }] },
-      open: {
-        measure: 'count',
-        object: sl,
-        where: [
-          { field: 'statement', op: 'eq', this: 'id' },
-          { field: 'matchedLine', op: 'isNull', value: true },
-        ],
-      },
-    },
+    aggregates: statementLines,
     elements: [
       { id: 'opening', kind: 'input', name: 'opening', type: 'money' },
       { id: 'closing', kind: 'input', name: 'closing', type: 'money' },
@@ -91,18 +94,7 @@ export const bank: Entry[] = [
     object: st,
     purpose: 'validation',
     on: 'manual',
-    aggregates: {
-      sum: { measure: 'sum', object: sl, field: 'amount', where: [{ field: 'statement', op: 'eq', this: 'id' }] },
-      lines: { measure: 'count', object: sl, where: [{ field: 'statement', op: 'eq', this: 'id' }] },
-      open: {
-        measure: 'count',
-        object: sl,
-        where: [
-          { field: 'statement', op: 'eq', this: 'id' },
-          { field: 'matchedLine', op: 'isNull', value: true },
-        ],
-      },
-    },
+    aggregates: statementLines,
     elements: [
       { id: 'opening', kind: 'input', name: 'opening', type: 'money' },
       { id: 'closing', kind: 'input', name: 'closing', type: 'money' },

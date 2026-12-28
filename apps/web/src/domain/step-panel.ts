@@ -1,4 +1,11 @@
-import type { ConnectorDefinition, ConnectorParam, WorkflowProps, WorkflowStep, WorkflowTrigger } from '@ew/shared/contracts';
+import {
+  compareVersions,
+  type ConnectorDefinition,
+  type ConnectorParam,
+  type WorkflowProps,
+  type WorkflowStep,
+  type WorkflowTrigger,
+} from '@ew/shared/contracts';
 import type { AvailableConnector } from './connectors';
 import { STEP_LABEL, TRIGGER_LABEL, type FormStep } from './workflows';
 
@@ -137,14 +144,6 @@ export function searchPanel(
         : 1;
   const mine = (h: PanelHit): number => ((h.kind === 'action' || h.kind === 'trigger') && connected(h.app.definition.key) ? 0 : 1);
   return hits.sort((a, b) => rank(a) - rank(b) || mine(a) - mine(b)).slice(0, 60);
-}
-
-/** Order of two versions such as 1.2.0 and 1.10.0. */
-export function compareVersions(a: string, b: string): number {
-  const x = a.split('.').map(Number);
-  const y = b.split('.').map(Number);
-  for (let i = 0; i < 3; i++) if ((x[i] ?? 0) !== (y[i] ?? 0)) return (x[i] ?? 0) - (y[i] ?? 0);
-  return 0;
 }
 
 /** The newer published version a step could move to, if there is one. */

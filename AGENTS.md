@@ -34,14 +34,14 @@ the ADR and are kept working but not extended. After WP-51, stop and report to t
 ## Repository structure
 
 apps/ api, worker, web, admin, admin-api, module-cli, mobile (thin: wiring and config only)
-libs/platform/ identity metadata layering change-pipeline tenancy data api-gen authz events commands ai-gateway
+libs/platform/ identity layering change-pipeline tenancy data api-gen authz events commands ai-gateway
 libs/runtime/ flows workflows wasm-host module-host
 libs/kernel/ logic engine: kernel-rs (Rust -> one WebAssembly build), kernel-ts (import as @ew/kernel)
 libs/composer/ interview blueprint matching scenario-gen
-libs/ui/ tokens components views editors
+libs/ui/ tokens components
 libs/sdk/ public module SDK (@ew/sdk) and module test harness (@ew/sdk/testing)
 libs/contracts/ types shared by modules and platform, one package per contract (@ew/contracts/<name>)
-libs/shared/ contracts (platform schemas) utils test-kit
+libs/shared/ contracts (platform schemas) utils
 modules/ development registry: product modules built as real modules (accounting) and test
 fixtures (fixture-*). See docs/adr/0020-product-modules-in-the-repository.md.
 templates/ evals/ infra/ tools/generators/ docs/ specs/
@@ -195,7 +195,8 @@ human review) -> Wasm at an extension point. Module code only maps inputs and ou
 
 ## End of every session
 
-- All gates green. Update progress.md (done, next, open problems) and work-packages.json.
+- All gates green. Update progress.md (done, next, open problems) and work-packages.json. progress.md keeps the
+  last three sessions; older ones move to docs/progress/.
 - Open a PR with a summary and request the reviewer agent.
 
 ## Clean-room rules

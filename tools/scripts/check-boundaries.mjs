@@ -12,7 +12,7 @@ const PROBE = '__boundary_probe__.ts';
 const cases = [
   {
     name: 'platform must not depend on ui',
-    dir: 'libs/platform/metadata/src/application',
+    dir: 'libs/platform/change-pipeline/src/application',
     code: "import * as forbidden from '@ew/ui/tokens';\nexport const probe = forbidden;\n",
     rule: '@nx/enforce-module-boundaries',
   },
@@ -30,13 +30,13 @@ const cases = [
   },
   {
     name: 'nothing imports a module',
-    dir: 'libs/platform/metadata/src/application',
+    dir: 'libs/platform/change-pipeline/src/application',
     code: "import * as forbidden from '../../../../../modules/fixture-calc/src/module';\nexport const probe = forbidden;\n",
     rule: 'no-restricted-imports',
   },
   {
     name: 'domain code must not import NestJS',
-    dir: 'libs/platform/metadata/src/domain',
+    dir: 'libs/platform/change-pipeline/src/domain',
     code: "import * as forbidden from '@nestjs/common';\nexport const probe = forbidden;\n",
     rule: 'no-restricted-imports',
   },

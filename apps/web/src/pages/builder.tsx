@@ -26,6 +26,7 @@ import { changeProps, defineField, defineObject, keyFromLabel, removeComponent, 
 import { calculationOf } from '../domain/calculations';
 import { isFileField } from '../domain/files';
 import { layerName, type Component, type FieldInfo } from '../domain/metadata';
+import { formatMoment } from '../domain/dates';
 
 const TYPE_LABEL: Record<FieldType, string> = {
   text: 'Text',
@@ -686,8 +687,7 @@ function MetadataHistory(): ReactElement {
   const history = useRead<Version[]>('metadata.history');
   const rollback = useWrite<{ toVersion: number; expectedVersion: number }>('metadata.rollback');
   const toast = useToast();
-  const when = (at: string): string =>
-    new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short', timeZone: settings.timeZone }).format(new Date(at));
+  const when = (at: string): string => formatMoment(at, settings.timeZone);
   return (
     <Section title="Versions">
       {(history.error ?? rollback.error) ? <ErrorNote error={history.error ?? rollback.error} /> : null}

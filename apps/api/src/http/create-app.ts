@@ -5,11 +5,10 @@ import { NestFactory } from '@nestjs/core';
 import { FastifyAdapter, type NestFastifyApplication } from '@nestjs/platform-fastify';
 import type { FastifyInstance } from 'fastify';
 import type { AppConfig } from '../config';
-import { apiSecurityHeaders, bearerMatches, fromOrigin, isSafeMethod, readCookie, refuse, requestId } from '@ew/runtime/http';
+import { ErrorFilter, apiSecurityHeaders, bearerMatches, fromOrigin, isSafeMethod, readCookie, refuse, requestId } from '@ew/runtime/http';
 import { Metrics, poolMetrics } from '@ew/runtime/observability';
 import type { Platform } from '@ew/runtime/server';
 import { AppModule } from './app-module';
-import { ErrorFilter } from './errors';
 import { SESSION_COOKIE, wantsCookie } from './session-cookie';
 
 /** A slow client gets this long to send its request before the connection is dropped. */

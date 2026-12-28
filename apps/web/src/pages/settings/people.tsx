@@ -2,6 +2,7 @@ import { Button, FormField, Input, LedgerTable, OptionSelect, SimpleDialog, Stat
 import { useState, type ReactElement } from 'react';
 import { ErrorNote, Section } from '../../app/ui';
 import { useRead, useWorkspace, useWrite } from '../../app/workspace';
+import { formatMoment } from '../../domain/dates';
 
 interface Member {
   readonly user: { id: string; email: string; displayName: string };
@@ -191,8 +192,7 @@ export function Agents(): ReactElement {
   const revoke = useWrite<{ agentId: string }>('agents.revoke');
   const [name, setName] = useState('');
   const [role, setRole] = useState<string>();
-  const when = (at?: string): string =>
-    at === undefined ? '' : new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeZone: settings.timeZone }).format(new Date(at));
+  const when = (at?: string): string => (at === undefined ? '' : formatMoment(at, settings.timeZone, 'date'));
   return (
     <Section title="Agents">
       <p className="max-w-prose text-ink-muted">

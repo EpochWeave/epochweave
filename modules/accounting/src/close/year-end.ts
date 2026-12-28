@@ -1,3 +1,4 @@
+import { mirrorLines } from '../ledger/mirror';
 import { ACCOUNTANTS, define, f, field, NS, object, onlyWhen, options, clearDrafts, type Entry, type Props } from '../shared/build';
 
 /**
@@ -304,35 +305,7 @@ export const close: Entry[] = [
                       yearEnd: f('record.id'),
                     },
                   },
-                  {
-                    id: 'lines',
-                    type: 'recordFind',
-                    object: `${NS}.line`,
-                    filter: [{ field: 'entry', op: 'eq', value: f('FIRST(closing).id') }],
-                    limit: 100,
-                  },
-                  {
-                    id: 'swap',
-                    type: 'iterator',
-                    over: f('lines'),
-                    steps: [
-                      {
-                        id: 'line',
-                        type: 'recordCreate',
-                        object: `${NS}.line`,
-                        values: {
-                          entry: f('mirror.id'),
-                          account: f('item.account'),
-                          description: f('item.description'),
-                          debitAmount: f('item.creditAmount'),
-                          creditAmount: f('item.debitAmount'),
-                          rate: f('item.appliedRate'),
-                        },
-                      },
-                    ],
-                  },
-                  { id: 'postMirror', type: 'recordTransition', object: `${NS}.entry`, record: f('mirror.id'), event: 'post' },
-                  { id: 'markReversed', type: 'recordTransition', object: `${NS}.entry`, record: f('FIRST(closing).id'), event: 'reverse' },
+                  ...mirrorLines('FIRST(closing).id'),
                   { id: 'unlink', type: 'recordUpdate', object: ye, record: f('record.id'), values: { closingEntry: null } },
                 ],
               },

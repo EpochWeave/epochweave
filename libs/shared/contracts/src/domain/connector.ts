@@ -372,3 +372,27 @@ export const CONNECTOR_PARAM_OUTPUT: Readonly<Record<ConnectorParamType, 'text' 
   list: undefined,
   json: undefined,
 };
+
+/** What a connection can do, for the workflow editor and the assistant (no secrets, no logos). */
+export interface ConnectionAbilities {
+  readonly connection: string;
+  readonly name: string;
+  readonly connector: { readonly key: string; readonly name: string; readonly source: 'platform' | 'workspace' };
+  readonly actions: readonly {
+    readonly key: string;
+    readonly name: string;
+    readonly description?: string;
+    readonly kind: 'read' | 'write';
+    readonly destructive: boolean;
+    readonly input: readonly ConnectorParam[];
+    readonly output: readonly ConnectorParam[];
+  }[];
+  readonly triggers: readonly {
+    readonly key: string;
+    readonly name: string;
+    readonly description?: string;
+    readonly kind: 'poll' | 'webhook';
+    readonly input: readonly ConnectorParam[];
+    readonly output: readonly ConnectorParam[];
+  }[];
+}

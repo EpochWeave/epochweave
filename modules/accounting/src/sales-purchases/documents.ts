@@ -1,3 +1,4 @@
+import { mirrorLines } from '../ledger/mirror';
 import { ACCOUNTANTS, clearDrafts, define, type Entry, f, field, NS, object, onlyWhen, options, type Props } from '../shared/build';
 
 const money2 = (x: string, cur: string): string => `MONEY(ROUND(${x}, 0.01, "half-up"), ${cur})`;
@@ -488,35 +489,7 @@ export function document(d: DocSpec): Entry[] {
                 reversalOf: f('FIRST(original).id'),
               },
             },
-            {
-              id: 'lines',
-              type: 'recordFind',
-              object: `${NS}.line`,
-              filter: [{ field: 'entry', op: 'eq', value: f('FIRST(original).id') }],
-              limit: 100,
-            },
-            {
-              id: 'swap',
-              type: 'iterator',
-              over: f('lines'),
-              steps: [
-                {
-                  id: 'line',
-                  type: 'recordCreate',
-                  object: `${NS}.line`,
-                  values: {
-                    entry: f('mirror.id'),
-                    account: f('item.account'),
-                    description: f('item.description'),
-                    debitAmount: f('item.creditAmount'),
-                    creditAmount: f('item.debitAmount'),
-                    rate: f('item.appliedRate'),
-                  },
-                },
-              ],
-            },
-            { id: 'postMirror', type: 'recordTransition', object: `${NS}.entry`, record: f('mirror.id'), event: 'post' },
-            { id: 'markReversed', type: 'recordTransition', object: `${NS}.entry`, record: f('FIRST(original).id'), event: 'reverse' },
+            ...mirrorLines('FIRST(original).id'),
             { id: 'void', type: 'recordTransition', object: obj, record: f('record.id'), event: 'void' },
           ],
           { object: obj, event: 'void' },

@@ -16,6 +16,7 @@ import { LinkChip, OptionPill, RecordAvatar } from '../../views/option-mark';
 import { FieldInput } from '../field-input';
 import { recordTitle, useRelationTitles } from '../records';
 import { useWho } from './stage';
+import { formatMoment } from '../../domain/dates';
 
 interface Page {
   readonly records: RecordJson[];
@@ -682,14 +683,7 @@ function Conversation({ element, record }: { element: LayoutElement; record: Rec
   const toast = useToast();
   if (!kid || !text) return null;
   const messages = [...(list.data?.records ?? [])].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
-  const when = (at: string): string =>
-    new Intl.DateTimeFormat(undefined, {
-      day: 'numeric',
-      month: 'short',
-      hour: 'numeric',
-      minute: '2-digit',
-      timeZone: settings.timeZone,
-    }).format(new Date(at));
+  const when = (at: string): string => formatMoment(at, settings.timeZone, 'recent');
   const submit = (): void => {
     if (draft.trim() === '') return;
     send.mutate(
@@ -786,14 +780,7 @@ function Timeline({ record, limit }: { record: RecordJson; limit?: number }): Re
   );
   const who = useWho();
   const ctx = { timeZone: settings.timeZone, relationTitle: titles };
-  const when = (at: string): string =>
-    new Intl.DateTimeFormat(undefined, {
-      day: 'numeric',
-      month: 'short',
-      hour: 'numeric',
-      minute: '2-digit',
-      timeZone: settings.timeZone,
-    }).format(new Date(at));
+  const when = (at: string): string => formatMoment(at, settings.timeZone, 'recent');
   const all = [...(history.data ?? [])].reverse();
   const entries = limit !== undefined ? all.slice(0, limit) : all;
   const status = new Set(fields.filter((f) => f.props.type === 'status').map((f) => f.props.key));
@@ -877,14 +864,7 @@ function Runs({ record }: { record: RecordJson }): ReactElement {
     const n = meta.component(id)?.props['name'];
     return typeof n === 'string' ? n : id;
   };
-  const when = (at: string): string =>
-    new Intl.DateTimeFormat(undefined, {
-      day: 'numeric',
-      month: 'short',
-      hour: 'numeric',
-      minute: '2-digit',
-      timeZone: settings.timeZone,
-    }).format(new Date(at));
+  const when = (at: string): string => formatMoment(at, settings.timeZone, 'recent');
   return (
     <BlockFrame
       title={BLOCK_LABEL.runs}

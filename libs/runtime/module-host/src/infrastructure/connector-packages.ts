@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { checkConnectorDefinition } from '@ew/platform/connections';
 import type { ConnectorDefinition } from '@ew/shared/contracts';
-import { digestOf, SIGNER_ROLES, type SignedPackage } from './packages';
+import { digestOf, sealShape, type SignedPackage } from './packages';
 
 /**
  * Signed connector packages (ADR 0039): a connector definition with its digest and Ed25519
@@ -19,22 +19,10 @@ export interface ConnectorPackageContents {
 }
 export type SignedConnectorPackage = SignedPackage<ConnectorPackageContents>;
 
-const base64 = /^[A-Za-z0-9+/]*={0,2}$/;
 const schema = z
   .object({
     package: z.object({ format: z.literal(CONNECTOR_PACKAGE_FORMAT), definition: z.unknown() }).strict(),
-    digest: z.string().regex(/^sha256:[0-9a-f]{64}$/),
-    signatures: z
-      .array(
-        z
-          .object({
-            role: z.enum(SIGNER_ROLES),
-            keyId: z.string().regex(/^[0-9a-f]{16}$/),
-            signature: z.string().regex(base64).max(200),
-          })
-          .strict(),
-      )
-      .max(10),
+    ...sealShape,
   })
   .strict();
 

@@ -1,6 +1,13 @@
 import { createHash, createHmac, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import type { TenantDatabase } from '@ew/platform/tenancy';
-import type { Actor, ConnectorAction, ConnectorDefinition, ConnectorParam, ConnectorTrigger } from '@ew/shared/contracts';
+import type {
+  Actor,
+  ConnectionAbilities,
+  ConnectorAction,
+  ConnectorDefinition,
+  ConnectorParam,
+  ConnectorTrigger,
+} from '@ew/shared/contracts';
 import { DomainError, systemClock, type Clock } from '@ew/shared/utils';
 import { connectionInputSchema, type Connection, type ConnectorConfig } from '../domain/connection';
 import { OAUTH_APP_FIELDS } from '../domain/connector-check';
@@ -51,30 +58,6 @@ export interface ActionRun {
 export interface TriggerItem {
   readonly id?: string;
   readonly payload: Record<string, unknown>;
-}
-
-/** What a connection can do, for the workflow editor and the assistant (no secrets, no logos). */
-export interface ConnectionAbilities {
-  readonly connection: string;
-  readonly name: string;
-  readonly connector: { readonly key: string; readonly name: string; readonly source: 'platform' | 'workspace' };
-  readonly actions: readonly {
-    readonly key: string;
-    readonly name: string;
-    readonly description?: string;
-    readonly kind: 'read' | 'write';
-    readonly destructive: boolean;
-    readonly input: readonly ConnectorParam[];
-    readonly output: readonly ConnectorParam[];
-  }[];
-  readonly triggers: readonly {
-    readonly key: string;
-    readonly name: string;
-    readonly description?: string;
-    readonly kind: 'poll' | 'webhook';
-    readonly input: readonly ConnectorParam[];
-    readonly output: readonly ConnectorParam[];
-  }[];
 }
 
 /** Where a session's tokens are kept: the connection row (under a lock), or memory for a trial. */

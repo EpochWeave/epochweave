@@ -13,6 +13,15 @@ interface ControlProps {
   required?: boolean;
 }
 
+/** Text boxes the browser helps with: a picker, or the right keyboard on a phone. */
+const TYPED = {
+  date: { type: 'date' },
+  datetime: { type: 'datetime-local' },
+  email: { type: 'email', autoComplete: 'off' },
+  phone: { type: 'tel' },
+  url: { type: 'url' },
+} as const;
+
 /** The control for one field, chosen by its type. */
 export function FieldInput({
   field,
@@ -91,55 +100,14 @@ export function FieldInput({
         />
       );
     case 'date':
-      return (
-        <Input
-          {...common}
-          type="date"
-          value={text}
-          onChange={(e) => {
-            onChange(e.target.value);
-          }}
-        />
-      );
     case 'datetime':
-      return (
-        <Input
-          {...common}
-          type="datetime-local"
-          value={text}
-          onChange={(e) => {
-            onChange(e.target.value);
-          }}
-        />
-      );
     case 'email':
-      return (
-        <Input
-          {...common}
-          type="email"
-          autoComplete="off"
-          value={text}
-          onChange={(e) => {
-            onChange(e.target.value);
-          }}
-        />
-      );
     case 'phone':
-      return (
-        <Input
-          {...common}
-          type="tel"
-          value={text}
-          onChange={(e) => {
-            onChange(e.target.value);
-          }}
-        />
-      );
     case 'url':
       return (
         <Input
           {...common}
-          type="url"
+          {...TYPED[f.type]}
           value={text}
           onChange={(e) => {
             onChange(e.target.value);

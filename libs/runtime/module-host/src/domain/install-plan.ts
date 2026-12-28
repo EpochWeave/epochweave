@@ -1,5 +1,5 @@
-import type { ModuleManifest } from '@ew/shared/contracts';
-import { compareVersions, satisfies } from './semver';
+import { compareVersions, type ModuleManifest } from '@ew/shared/contracts';
+import { satisfies } from './semver';
 
 export class InstallPlanError extends Error {
   override readonly name = 'InstallPlanError';

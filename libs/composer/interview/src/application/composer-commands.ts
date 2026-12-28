@@ -4,7 +4,7 @@ import { suggestMatches, type MatchSuggestion } from '@ew/composer/matching';
 import { compileScenarios, generatedScenarios } from '@ew/composer/scenario-gen';
 import type { AiGateway } from '@ew/platform/ai-gateway';
 import { defineCommand, type AnyCommand, type CommandContext, type MetadataPipeline } from '@ew/platform/commands';
-import type { LayerEntry, ModuleManifest, ScenarioInput, ScenarioResult } from '@ew/shared/contracts';
+import { compareVersions, type LayerEntry, type ModuleManifest, type ScenarioInput, type ScenarioResult } from '@ew/shared/contracts';
 import { DomainError } from '@ew/shared/utils';
 import { existingObjects } from '../domain/existing';
 import { blueprintPrompt, interviewPrompt, interviewSchema, PROMPT_VERSION, revisePrompt } from '../domain/prompts';
@@ -324,22 +324,4 @@ function installedModules(components: readonly { readonly definedBy?: string }[]
     if (by.startsWith('module:')) out.add(by.slice('module:'.length).split('@')[0] ?? '');
   }
   return out;
-}
-
-/** Semantic version order (pre-releases before their release). */
-function compareVersions(a: string, b: string): number {
-  const parse = (v: string): { nums: number[]; pre: string } => {
-    const [core = '', pre = ''] = v.split('-', 2);
-    return { nums: core.split('.').map(Number), pre };
-  };
-  const x = parse(a);
-  const y = parse(b);
-  for (let i = 0; i < 3; i++) {
-    const d = (x.nums[i] ?? 0) - (y.nums[i] ?? 0);
-    if (d !== 0) return d;
-  }
-  if (x.pre === y.pre) return 0;
-  if (x.pre === '') return 1;
-  if (y.pre === '') return -1;
-  return x.pre.localeCompare(y.pre);
 }

@@ -44,6 +44,22 @@ const base64 = /^[A-Za-z0-9+/]*={0,2}$/;
 /** A package larger than this is refused (the API's request limit): a module is data and small WebAssembly. */
 export const MAX_PACKAGE_BYTES = 2 * 1024 * 1024;
 
+/** What seals a package of any kind: the digest of its contents and who signed that. */
+export const sealShape = {
+  digest: z.string().regex(/^sha256:[0-9a-f]{64}$/),
+  signatures: z
+    .array(
+      z
+        .object({
+          role: z.enum(SIGNER_ROLES),
+          keyId: z.string().regex(/^[0-9a-f]{16}$/),
+          signature: z.string().regex(base64).max(200),
+        })
+        .strict(),
+    )
+    .max(10),
+};
+
 const signedPackageSchema = z
   .object({
     package: z
@@ -54,18 +70,7 @@ const signedPackageSchema = z
         files: z.record(z.string().regex(filePath), z.string().regex(base64)),
       })
       .strict(),
-    digest: z.string().regex(/^sha256:[0-9a-f]{64}$/),
-    signatures: z
-      .array(
-        z
-          .object({
-            role: z.enum(SIGNER_ROLES),
-            keyId: z.string().regex(/^[0-9a-f]{16}$/),
-            signature: z.string().regex(base64).max(200),
-          })
-          .strict(),
-      )
-      .max(10),
+    ...sealShape,
   })
   .strict();
 

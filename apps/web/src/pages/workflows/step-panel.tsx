@@ -1,4 +1,4 @@
-import type { ConnectorDefinition, WorkflowTrigger } from '@ew/shared/contracts';
+import type { ConnectionAbilities, ConnectorDefinition, WorkflowTrigger } from '@ew/shared/contracts';
 import { Input, Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, StatusBadge, cn } from '@ew/ui/components';
 import {
   ArrowLeft,
@@ -18,7 +18,7 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { useState, type ReactElement, type ReactNode } from 'react';
-import { CATEGORY_LABEL, connectorLook, type Abilities, type AvailableConnector } from '../../domain/connectors';
+import { CATEGORY_LABEL, connectorLook, type AvailableConnector } from '../../domain/connectors';
 import { BUILTIN_GROUPS, BUILTIN_TRIGGERS, grouped, searchPanel, type BuiltinStep, type PanelHit } from '../../domain/step-panel';
 import { ModuleTile } from '../settings/module-art';
 
@@ -68,7 +68,7 @@ export function StepPanel({
   open: boolean;
   mode: 'step' | 'trigger';
   apps: readonly AvailableConnector[];
-  abilities: readonly Abilities[];
+  abilities: readonly ConnectionAbilities[];
   onOpenChange: (open: boolean) => void;
   onPick: (p: PanelPick) => void;
 }): ReactElement {

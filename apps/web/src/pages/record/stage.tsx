@@ -4,6 +4,7 @@ import type { ReactElement } from 'react';
 import { useRead, useWorkspace } from '../../app/workspace';
 import { stagesOf, type FlowInfo } from '../../domain/metadata';
 import type { RecordJson } from '../../domain/values';
+import { formatMoment } from '../../domain/dates';
 
 interface HistoryEntry {
   readonly at: string;
@@ -67,8 +68,7 @@ export function StageList({ record, flow }: { record: RecordJson; flow: FlowInfo
     if (typeof to === 'string' && (h.action === 'create' || h.before?.[field] !== to)) reached.set(to, { at: h.at, by: who(h.actor) });
   }
   const at = states.findIndex((s) => s.key === current);
-  const when = (iso: string): string =>
-    new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short', timeZone: settings.timeZone }).format(new Date(iso));
+  const when = (iso: string): string => formatMoment(iso, settings.timeZone, 'day');
   // The checks of each move out of this stage: those not among the reasons it is blocked have passed.
   const guards = options
     .map((next) => {

@@ -16,6 +16,7 @@ import {
 import { RUN_LABEL, RUN_TONE } from '../../domain/runs';
 import { STEP_LABEL, stepText, triggerText } from '../../domain/workflows';
 import { JsonView } from './json-view';
+import { formatMoment } from '../../domain/dates';
 
 const TONE: Readonly<Record<StepStatus, 'settled' | 'refused' | 'attention' | 'neutral'>> = {
   success: 'settled',
@@ -35,8 +36,7 @@ const DOT: Readonly<Record<StepStatus, string>> = {
 /** Above the canvas while a run is shown: when it ran, how it ended, and the way back. */
 export function RunBar({ run, onClose }: { run: InspectedRun; onClose: () => void }): ReactElement {
   const { settings } = useWorkspace();
-  const when = (at: string): string =>
-    new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'medium', timeZone: settings.timeZone }).format(new Date(at));
+  const when = (at: string): string => formatMoment(at, settings.timeZone, 'exact');
   const failedAt = run.error?.step !== undefined ? stepAt(run, run.error.step) : undefined;
   return (
     <div className="flex flex-wrap items-center gap-3 border-b border-rule bg-sunken px-4 py-2 text-sm" role="region" aria-label="Run">

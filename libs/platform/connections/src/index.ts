@@ -19,7 +19,6 @@ export type {
 export { ConnectorEngine, ConnectorRuntime } from './infrastructure/connector-runtime';
 export type {
   ActionRun,
-  ConnectionAbilities,
   ConnectorRuntimeOptions,
   ConnectorSession,
   OAuthApp,
