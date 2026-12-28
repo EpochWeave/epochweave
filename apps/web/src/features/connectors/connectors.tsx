@@ -10,6 +10,8 @@ import {
   TabsList,
   TabsTrigger,
   Textarea,
+  Loading,
+  RowsSkeleton,
 } from '@ew/ui/components';
 import { Plug } from 'lucide-react';
 import { useMemo, useState, type ReactElement } from 'react';
@@ -115,6 +117,11 @@ export function Connectors(): ReactElement {
             Most services publish an API description. Paste it or its address and pick the operations you need.
           </p>
         </div>
+      ) : null}
+      {catalog.isLoading ? (
+        <Loading label="Loading services" className="grid gap-2 sm:grid-cols-2">
+          <RowsSkeleton rows={6} lead="tile" className="rounded-lg border border-rule p-3" />
+        </Loading>
       ) : null}
       {own.length > 0 ? <h3 className="text-sm font-medium text-ink-muted">Only in this workspace</h3> : null}
       <ul>

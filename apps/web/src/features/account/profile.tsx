@@ -1,4 +1,4 @@
-import { OptionSelect, Switch, formatDateTime, formatMoney } from '@ew/ui/components';
+import { OptionSelect, Switch, formatDateTime, formatMoney, TextSkeleton } from '@ew/ui/components';
 import type { UserPreferences } from '@ew/shared/contracts';
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useState, type ReactElement } from 'react';
@@ -104,8 +104,8 @@ export function Profile(): ReactElement {
             {initials || '·'}
           </span>
           <div className="min-w-0">
-            <h1 className="text-2xl font-semibold tracking-tight text-ink">{name}</h1>
-            <p className="truncate text-[13px] text-ink-muted">{user?.email}</p>
+            <h1 className="text-2xl font-semibold tracking-tight text-ink">{me.isLoading ? <TextSkeleton className="w-48" /> : name}</h1>
+            <div className="truncate text-[13px] text-ink-muted">{me.isLoading ? <TextSkeleton className="w-40" /> : user?.email}</div>
           </div>
         </div>
       </header>

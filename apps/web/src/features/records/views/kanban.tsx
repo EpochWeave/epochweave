@@ -16,7 +16,6 @@ import {
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuTrigger,
-  Spinner,
   cn,
   notify,
 } from '@ew/ui/components';
@@ -31,6 +30,7 @@ import { useRelationTitles } from './relation-titles';
 import type { FieldInfo } from '../../../shared/metadata/metadata';
 import { displayValue, type RecordJson } from '../../../shared/format/values';
 import type { ApiFilter, ViewState } from './view-model';
+import { BoardCardsLoading } from './view-loading';
 import { OptionMark } from '../../../shared/ui/option-mark';
 
 const NONE = '∅';
@@ -224,7 +224,16 @@ export function Kanban({ object, state, filters, search, onNew }: KanbanProps): 
                   : undefined
               }
             >
-              {loading ? <Spinner /> : records.map(card)}
+              {loading ? (
+                <>
+                  <span role="status" className="sr-only">
+                    Loading {c.label}
+                  </span>
+                  <BoardCardsLoading cards={i % 2 === 0 ? 3 : 2} lines={cardFields.length} />
+                </>
+              ) : (
+                records.map(card)
+              )}
               {results[i]?.data?.next !== undefined ? (
                 <p className="px-1 text-xs text-muted-foreground">Showing the first 50. Filter to narrow down.</p>
               ) : null}

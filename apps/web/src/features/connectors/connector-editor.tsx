@@ -497,6 +497,7 @@ function TryAction({ connector, action, onClose }: { connector: string; action: 
               <OptionSelect
                 {...p}
                 value={chosen}
+                loading={connections.isLoading}
                 options={usable.map((c) => ({ value: c.key, label: c.name }))}
                 onValueChange={setConnection}
               />

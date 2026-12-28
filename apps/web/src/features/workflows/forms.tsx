@@ -424,6 +424,7 @@ function FormStepFields({
               <OptionSelect
                 {...p}
                 value={assignees.roles?.[0]}
+                loading={roles.isLoading}
                 options={(roles.data ?? []).map((r) => ({ value: r.key, label: r.label }))}
                 onValueChange={(v) => {
                   set({ assignees: { ...assignees, roles: [v] } });
@@ -543,6 +544,7 @@ function FormStepFields({
               <OptionSelect
                 {...p}
                 value={str(st['connection'])}
+                loading={connections.isLoading}
                 options={(connections.data ?? []).filter((c) => c.kind === kind).map((c) => ({ value: c.key, label: c.name }))}
                 onValueChange={(v) => {
                   set({ connection: v });

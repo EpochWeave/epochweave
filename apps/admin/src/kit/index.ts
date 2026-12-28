@@ -4,6 +4,7 @@
  */
 export * from './identity';
 export * from './list';
+export * from './loading';
 export * from './record';
 export * from './confirm';
 export * from './words';

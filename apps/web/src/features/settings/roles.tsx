@@ -1,4 +1,16 @@
-import { Button, Checkbox, FormField, Input, OptionSelect, SimpleDialog, StatusBadge, Textarea, useToast } from '@ew/ui/components';
+import {
+  Button,
+  Checkbox,
+  FormField,
+  Input,
+  OptionSelect,
+  SimpleDialog,
+  StatusBadge,
+  Textarea,
+  useToast,
+  Loading,
+  RowsSkeleton,
+} from '@ew/ui/components';
 import { useState, type ReactElement } from 'react';
 import { ErrorNote, Section } from '../../shared/ui/page';
 import { useRead, useWorkspace, useWrite } from '../../shared/workspace/workspace';
@@ -69,6 +81,11 @@ export function Roles(): ReactElement {
     >
       {roles.error ? <ErrorNote error={roles.error} /> : null}
       {remove.error ? <ErrorNote error={remove.error} /> : null}
+      {roles.isLoading ? (
+        <Loading label="Loading roles">
+          <RowsSkeleton rows={4} end={manage ? 1 : 0} className="border-b border-rule py-3" />
+        </Loading>
+      ) : null}
       <ul>
         {(roles.data ?? []).map((r) => (
           <li key={r.key} className="flex flex-wrap items-start justify-between gap-3 border-b border-rule py-3">

@@ -49,11 +49,14 @@ export interface RecordRights {
   readonly delete: boolean;
   /** May move it along its flow, run its workflows and share it; a lock does not stop these. */
   readonly move?: boolean;
+  /** Not known yet: nothing is offered, and room is kept for what may be. */
+  readonly asking?: boolean;
   /** Why it cannot change now (posted, paid), and the fields that still may. */
   readonly locked?: { readonly reason: string; readonly editable: readonly string[] };
 }
 
 const NONE: RecordRights = { update: false, delete: false };
+const ASKING: RecordRights = { ...NONE, asking: true };
 
 /** Whether a field of the record can be changed by the person now. */
 export function canEditField(rights: RecordRights, field: string): boolean {
@@ -70,5 +73,5 @@ export function useRecordRights(): RecordRights {
 /** Ask the server what you may do with a record. */
 export function useRightsFor(record: RecordJson): RecordRights {
   const r = useRead<RecordRights>('records.access', { object: record.object, id: record.id });
-  return r.data ?? NONE;
+  return r.data ?? (r.isLoading ? ASKING : NONE);
 }

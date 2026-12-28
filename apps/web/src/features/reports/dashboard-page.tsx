@@ -13,9 +13,11 @@ import { Ellipsis, GripVertical, Pencil, Printer, Trash2, X } from 'lucide-react
 import { useState, type ReactElement } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { useEditMode } from '../../shared/workspace/edit-mode';
-import { ErrorNote, Loading } from '../../shared/ui/page';
+import { ErrorNote } from '../../shared/ui/page';
+import { ReportPageLoading } from '../../shared/ui/page-loading';
 import { useRead, useWorkspace, useWrite } from '../../shared/workspace/workspace';
 import { ReportBlockView } from './blocks';
+import { BlocksLoading } from './blocks/block-loading';
 import { blockEdits } from './editor';
 import { describePeriod, usePeriod } from './period';
 import { blockSpan, defaultWidth, type ReportResult } from './domain/result';
@@ -63,7 +65,7 @@ export function DashboardPage(): ReactElement {
   const [dragging, setDragging] = useState<string>();
   const [removing, setRemoving] = useState(false);
   const remove = useWrite<{ id: string; version?: number }>('dashboards.remove');
-  if (loaded.isLoading) return <Loading label="Opening the dashboard" />;
+  if (loaded.isLoading) return <ReportPageLoading label="Opening the dashboard" />;
   if (loaded.error || !loaded.data || !props) {
     if (loaded.error && (loaded.error as { code?: string }).code !== 'NOT_FOUND')
       return (
@@ -174,7 +176,7 @@ export function DashboardPage(): ReactElement {
             </Button>
           </div>
         ) : result.isLoading && !result.data ? (
-          <Loading />
+          <BlocksLoading blocks={blocks} />
         ) : (
           <div className={cn('grid grid-cols-12 gap-4', editing && 'gap-[22px]', result.isFetching && 'opacity-80')}>
             {blocks.map((b) => {

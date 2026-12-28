@@ -1,4 +1,4 @@
-import { Button, Hint, Popover, PopoverContent, PopoverTrigger, cn } from '@ew/ui/components';
+import { Button, Hint, Popover, PopoverContent, PopoverTrigger, cn, Loading, TextSkeleton, skeletonWidth, times } from '@ew/ui/components';
 import { Bell } from 'lucide-react';
 import { useState, type ReactElement } from 'react';
 import { useNavigate } from 'react-router';
@@ -70,7 +70,21 @@ export function NotificationBell(): ReactElement {
             </Button>
           ) : null}
         </div>
-        {items.length === 0 ? (
+        {notices.isLoading ? (
+          <Loading label="Loading notifications" className="divide-y divide-rule">
+            {times(3).map((n) => (
+              <div key={n} className="px-4 py-3 pl-9 text-sm">
+                <TextSkeleton className={skeletonWidth(n + 2)} />
+                <div className="mt-0.5 text-[13px]">
+                  <TextSkeleton className="w-52 opacity-60" />
+                </div>
+                <div className="mt-1 text-xs">
+                  <TextSkeleton className="w-16 opacity-60" />
+                </div>
+              </div>
+            ))}
+          </Loading>
+        ) : items.length === 0 ? (
           <p className="px-4 py-6 text-sm text-ink-muted">
             Nothing yet. Approvals given to you and decisions on what you asked for show here.
           </p>

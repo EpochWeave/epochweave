@@ -1,9 +1,10 @@
-import { EmptyState } from '@ew/ui/components';
+import { EmptyState, Loading } from '@ew/ui/components';
 import { ArrowRight } from 'lucide-react';
 import type { ReactElement } from 'react';
 import { Link } from 'react-router';
 import { IconByName } from '../../shared/ui/icons';
 import { ErrorNote, PageHeader } from '../../shared/ui/page';
+import { LinksLoading } from '../../shared/ui/page-loading';
 import { useRead, useWorkspace } from '../../shared/workspace/workspace';
 import { dashboardPath, type DashboardSummary } from './pin';
 import { reportPath } from '../../shared/metadata/report-path';
@@ -50,7 +51,11 @@ export function ReportsList(): ReactElement {
           <h2 id="dashboards" className="text-sm font-medium text-ink-muted">
             Dashboards
           </h2>
-          {all.length === 0 ? (
+          {dashboards.isLoading ? (
+            <Loading label="Loading dashboards">
+              <LinksLoading links={2} />
+            </Loading>
+          ) : all.length === 0 ? (
             <p className="rounded-xl border border-dashed border-rule px-4 py-5 text-sm text-ink-muted">
               No dashboards yet. Open a report and use the pin on a block to start one.
             </p>

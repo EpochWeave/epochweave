@@ -1,13 +1,17 @@
-import { Button, Textarea, cn, formatMoney, useToast } from '@ew/ui/components';
+import { Button, Loading, TextSkeleton, Textarea, cn, formatMoney, useToast } from '@ew/ui/components';
 import { startingValue, type LayoutElement } from '@ew/shared/contracts';
 import { ArrowRight, Check, CircleDot, MessageSquare, Pencil, Plus, Sparkles, Trash2, Upload, X } from 'lucide-react';
-import { useState, type ReactElement, type ReactNode } from 'react';
+import { useState, type ReactElement } from 'react';
 import { Link } from 'react-router';
 import { describeError } from '../../../shared/api/client';
 import { useRead, useWorkspace, useWrite } from '../../../shared/workspace/workspace';
 import { BLOCK_LABEL, pictureKind } from '../../../shared/metadata/layout';
-import type { FieldInfo } from '../../../shared/metadata/metadata';
+import { NUMERIC, type FieldInfo } from '../../../shared/metadata/metadata';
 import { todayIn } from '../../../shared/format/periods';
+import { RowsLoading } from '../fields/value-loading';
+import { documentColumns, lineColumns, linesObject, linkOf, relatedColumns } from './block-columns';
+import { BlockFrame } from './block-frame';
+import { MessagesLoading, RunsLoading, TableLoading, TimelineLoading } from './block-loading';
 import { useFreeNote } from './free-note';
 import { useRecordRights } from './use-record';
 import { asText, displayValue, fromDraft, sumAmounts, toDraft, type Draft, type RecordJson } from '../../../shared/format/values';
@@ -21,31 +25,6 @@ import { recordTitle } from '../../../shared/metadata/record-title';
 
 interface Page {
   readonly records: RecordJson[];
-}
-
-/** A block's frame: its title and what it holds. */
-function BlockFrame({
-  title,
-  action,
-  children,
-  bare,
-}: {
-  title?: string;
-  action?: ReactNode;
-  children: ReactNode;
-  bare?: boolean;
-}): ReactElement {
-  return (
-    <section aria-label={title} className="flex min-w-0 flex-col gap-2">
-      {title !== undefined || action !== undefined ? (
-        <div className="flex min-h-7 items-center gap-2">
-          {title !== undefined ? <h3 className="flex-1 font-semibold text-ink">{title}</h3> : <span className="flex-1" />}
-          {action}
-        </div>
-      ) : null}
-      {bare === true ? children : <div className="min-w-0">{children}</div>}
-    </section>
-  );
 }
 
 /** Draw one block of a record layout. */
@@ -121,16 +100,11 @@ function CountFigure({ object, record, label }: { object: string; record: Record
   return (
     <div className="rounded-[10px] bg-sunken px-3 py-2.5">
       <dt className="truncate text-xs text-ink-muted">{label ?? o.props.labelPlural}</dt>
-      <dd className="ew-figures mt-0.5 text-[18px] font-semibold text-ink">{n.data?.total ?? '—'}</dd>
+      <dd className="ew-figures mt-0.5 text-[18px] font-semibold text-ink">
+        {n.isLoading ? <TextSkeleton className="w-8" /> : (n.data?.total ?? '—')}
+      </dd>
     </div>
   );
-}
-
-/** The link field of another object that points at this one: the block's own, else the first. */
-function linkOf(meta: ReturnType<typeof useWorkspace>['meta'], other: string, to: string, via?: string): FieldInfo | undefined {
-  return via !== undefined
-    ? meta.field(other, via)
-    : meta.allFields(other).find((f) => f.props.type === 'relation' && f.props.target === to);
 }
 
 /** Records of another object that link to this one, with totals for money columns. */
@@ -139,10 +113,7 @@ function Related({ element, record }: { element: LayoutElement; record: RecordJs
   const other = element.object ?? '';
   const o = meta.object(other);
   const via = linkOf(meta, other, record.object, element.via);
-  const columns = (element.columns ?? meta.listColumns(other).map((f) => f.props.key))
-    .map((k) => meta.field(other, k))
-    .filter((f): f is FieldInfo => f !== undefined && f.props.key !== via?.props.key)
-    .slice(0, 4);
+  const columns = relatedColumns(meta, element, via);
   const list = useRead<Page>(
     'records.list',
     { object: other, filter: [{ field: via?.props.key ?? '', op: 'eq', value: record.id }], limit: 50 },
@@ -170,7 +141,11 @@ function Related({ element, record }: { element: LayoutElement; record: RecordJs
         ) : undefined
       }
     >
-      {rows.length === 0 ? (
+      {list.isLoading ? (
+        <Loading label={`Loading ${o.props.labelPlural.toLowerCase()}`}>
+          <TableLoading columns={columns} />
+        </Loading>
+      ) : rows.length === 0 ? (
         <p className="rounded-[10px] border border-dashed border-rule px-3 py-3 text-ink-muted">
           No {o.props.labelPlural.toLowerCase()} yet.
         </p>
@@ -247,16 +222,6 @@ function Cell({ field, value, titles }: { field: FieldInfo; value: unknown; titl
   return <span>{text}</span>;
 }
 
-/** The part-of object that holds a document's lines: the one with money (or the block's own). */
-function linesObject(meta: ReturnType<typeof useWorkspace>['meta'], objectKey: string, element: LayoutElement) {
-  const kids = meta.children(objectKey);
-  const pick =
-    element.object !== undefined
-      ? kids.find((k) => k.object.props.key === element.object)
-      : (kids.find((k) => meta.fields(k.object.props.key).some((f) => f.props.type === 'money')) ?? kids[0]);
-  return pick;
-}
-
 /** A document's lines, editable in place: click a line to change it, add a line at the end. */
 function LinesBlock({ element, record }: { element: LayoutElement; record: RecordJson }): ReactElement | null {
   const { meta, access } = useWorkspace();
@@ -316,9 +281,7 @@ function LinesTable({
   const calculated = meta.calculatedFields(object);
   // A line with parts of its own (what came back of it) has a page worth opening.
   const opens = paper !== true && meta.children(object).length > 0;
-  const columns = (chosen ?? meta.fields(object).map((f) => f.props.key))
-    .map((k) => meta.field(object, k))
-    .filter((f): f is FieldInfo => f !== undefined && f.props.key !== via && f.props.type !== 'json');
+  const columns = lineColumns(meta, object, via, chosen);
   const list = useRead<Page>('records.list', { object, filter: [{ field: via, op: 'eq', value: record.id }], limit: 500 });
   const titles = useRelationTitles(
     columns,
@@ -336,7 +299,7 @@ function LinesTable({
   const totalFields = (totals ?? []).map((k) => meta.field(record.object, k)).filter((f): f is FieldInfo => f !== undefined);
   const shown = (c: FieldInfo, r: RecordJson): string =>
     displayValue(c.props, r.values[c.props.key], { timeZone: settings.timeZone, relationTitle: titles });
-  const right = (f: FieldInfo): boolean => f.props.type === 'money' || f.props.type === 'integer' || f.props.type === 'decimal';
+  const right = (f: FieldInfo): boolean => NUMERIC.has(f.props.type);
   return (
     <div className={cn('relative min-w-0 overflow-x-auto', paper !== true && 'rounded-xl border border-rule')}>
       <table className="cards-on-phone w-full text-sm">
@@ -422,7 +385,9 @@ function LinesTable({
               }}
             />
           ) : null}
-          {rows.length === 0 && editing !== 'new' ? (
+          {list.isLoading ? (
+            <RowsLoading meta={meta} columns={columns} cell={cn('py-2', paper === true ? 'px-1' : 'px-3')} />
+          ) : rows.length === 0 && editing !== 'new' ? (
             <tr>
               <td colSpan={columns.length + 1} className="px-3 py-4 text-ink-muted">
                 No lines yet.
@@ -607,15 +572,7 @@ function DocumentBlock({ element, record }: { element: LayoutElement; record: Re
   const header = (element.fields ?? []).map((k) => meta.field(record.object, k)).filter((f): f is FieldInfo => f !== undefined);
   const titles = useRelationTitles(header, [record.values]);
   const kid = linesObject(meta, record.object, element);
-  // The block's own columns (what the other side reads), else every field of the lines.
-  const lineCols = kid
-    ? element.columns !== undefined
-      ? element.columns.filter((k) => meta.field(kid.object.props.key, k) !== undefined)
-      : meta
-          .fields(kid.object.props.key)
-          .filter((f) => f.props.key !== kid.via.props.key && f.props.type !== 'json' && f.props.hidden !== true)
-          .map((f) => f.props.key)
-    : [];
+  const lineCols = kid ? documentColumns(meta, element, kid.object.props.key, kid.via.props.key) : [];
   const party = header.find((f) => f.props.type === 'relation');
   const rest = header.filter((f) => f !== party);
   const show = (f: FieldInfo): string =>
@@ -701,8 +658,13 @@ function Conversation({ element, record }: { element: LayoutElement; record: Rec
   };
   return (
     <BlockFrame title={element.label ?? BLOCK_LABEL.conversation}>
+      {list.isLoading ? (
+        <Loading label="Loading messages">
+          <MessagesLoading />
+        </Loading>
+      ) : null}
       <ol className="flex flex-col gap-4">
-        {messages.length === 0 ? (
+        {messages.length === 0 && !list.isLoading ? (
           <li className="flex items-center gap-2 rounded-xl border border-dashed border-rule px-4 py-4 text-sm text-ink-muted">
             <MessageSquare aria-hidden className="size-4" />
             No messages yet.
@@ -787,6 +749,11 @@ function Timeline({ record, limit }: { record: RecordJson; limit?: number }): Re
   const status = new Set(fields.filter((f) => f.props.type === 'status').map((f) => f.props.key));
   return (
     <BlockFrame title={BLOCK_LABEL.timeline}>
+      {history.isLoading ? (
+        <Loading label="Loading the history">
+          <TimelineLoading {...(limit !== undefined ? { entries: limit } : {})} />
+        </Loading>
+      ) : null}
       <ol className="flex flex-col">
         {entries.map((h, i) => {
           const changed = fields.filter(
@@ -840,7 +807,7 @@ function Timeline({ record, limit }: { record: RecordJson; limit?: number }): Re
             </li>
           );
         })}
-        {entries.length === 0 ? <li className="text-sm text-ink-muted">Nothing yet.</li> : null}
+        {entries.length === 0 && !history.isLoading ? <li className="text-sm text-ink-muted">Nothing yet.</li> : null}
       </ol>
     </BlockFrame>
   );
@@ -875,7 +842,11 @@ function Runs({ record }: { record: RecordJson }): ReactElement {
         </Link>
       }
     >
-      {mine.length === 0 ? (
+      {runs.isLoading ? (
+        <Loading label="Loading workflow runs">
+          <RunsLoading />
+        </Loading>
+      ) : mine.length === 0 ? (
         <p className="text-sm text-ink-muted">No workflow has run on this record.</p>
       ) : (
         <ul className="flex flex-col gap-2 text-sm">

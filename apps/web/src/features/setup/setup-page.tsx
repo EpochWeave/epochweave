@@ -1,9 +1,10 @@
-import { Button, FormField, Input, OptionSelect, cn, Mark } from '@ew/ui/components';
+import { Button, FormField, Input, OptionSelect, cn, Mark, BoxSkeleton, TextSkeleton } from '@ew/ui/components';
 import type { WorkspaceSettingsChange } from '@ew/shared/contracts';
 import { ArrowLeft, Bot, Check, Lock, Package, Plus, X } from 'lucide-react';
 import { useState, type ReactElement, type ReactNode } from 'react';
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router';
-import { ErrorNote, Loading } from '../../shared/ui/page';
+import { ErrorNote } from '../../shared/ui/page';
+import { SetupLoading } from '../../shared/ui/page-loading';
 import { useRead, useWorkspace, useWrite } from '../../shared/workspace/workspace';
 import { COUNTRIES, COUNTRY_DEFAULTS, countryName, currencyCodes, currencyName, timeZones } from '../../shared/format/countries';
 import { Assistant } from './build-with-ai';
@@ -31,7 +32,7 @@ export function Setup(): ReactElement {
   const go = (s: Step): void => {
     setParams({ step: s });
   };
-  if (status.isLoading) return <Loading label="Opening setup" />;
+  if (status.isLoading) return <SetupLoading />;
   if (status.data?.owner !== true) return <Navigate to={`/w/${id}`} replace />;
   if (step === 'assistant')
     return (
@@ -94,11 +95,18 @@ export function Setup(): ReactElement {
 /** The top bar every setup screen shares: whose setup it is and a way out. */
 export function SetupBar({ subtitle, children }: { subtitle?: string; children?: ReactNode }): ReactElement {
   const { id, settings } = useWorkspace();
-  const logo = useRead<{ logo: string | null }>('workspace.logo').data?.logo ?? null;
+  const asked = useRead<{ logo: string | null }>('workspace.logo');
+  const logo = asked.data?.logo ?? null;
   return (
     <header className="flex flex-wrap items-center gap-3.5 px-5 py-3 md:px-7">
       <span className="grid size-10 place-items-center rounded-[11px] bg-night">
-        {logo ? <img src={logo} alt="" className="size-7 rounded-[6px] object-contain" /> : <Mark className="w-7 text-night-ink" />}
+        {asked.isLoading ? (
+          <BoxSkeleton className="size-7 rounded-[6px] bg-white/15" />
+        ) : logo ? (
+          <img src={logo} alt="" className="size-7 rounded-[6px] object-contain" />
+        ) : (
+          <Mark className="w-7 text-night-ink" />
+        )}
       </span>
       <span className="flex flex-col">
         <span className="font-semibold text-ink">Setting up {settings.name}</span>
@@ -543,9 +551,15 @@ function Money({ baseLocked, onBack, onNext }: { baseLocked: boolean; onBack: ()
                       : base}
                   </span>
                 </div>
-                <span className="text-[12.5px] text-ink-muted">
-                  {rate ? `At ${rate.rate}, the rate for ${rate.day}.` : 'At the rate for the day of the invoice, once rates are fetched.'}
-                </span>
+                <div className="text-[12.5px] text-ink-muted">
+                  {history.isLoading ? (
+                    <TextSkeleton className="w-52" />
+                  ) : rate ? (
+                    `At ${rate.rate}, the rate for ${rate.day}.`
+                  ) : (
+                    'At the rate for the day of the invoice, once rates are fetched.'
+                  )}
+                </div>
               </>
             ) : (
               <span className="text-[13px] text-ink-muted">Add another currency to see how its amounts turn into {base}.</span>

@@ -1,14 +1,15 @@
 import type { Blueprint, BlueprintObject } from '@ew/composer/blueprint';
-import { Button, Checkbox, EmptyState, SimpleDialog, Spinner, Textarea, cn, useToast } from '@ew/ui/components';
+import { Button, Checkbox, EmptyState, SimpleDialog, Spinner, Textarea, cn, useToast, Loading, RowsSkeleton } from '@ew/ui/components';
 import { ArrowLeft, ArrowUp, Bot, CircleAlert, CircleCheck, Eye, Plus } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type ReactElement } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { describeError } from '../../shared/api/client';
 import { ErrorNote } from '../../shared/ui/page';
+import { StudioLoading } from '../../shared/ui/page-loading';
 import { useRead, useWorkspace, useWrite } from '../../shared/workspace/workspace';
 import type { Match } from './domain/blueprint-words';
 import { CatalogBrowser, installOrder, useOffer } from './catalog';
-import { ModuleDetail, ObjectDetail } from './details';
+import { DetailLoading, ModuleDetail, ObjectDetail } from './details';
 import { SetupBar } from './setup-page';
 
 interface Question {
@@ -188,6 +189,8 @@ function StudioScreen({ use, onBack }: { use: StudioUse; onBack?: () => void }):
         </EmptyState>
       </div>
     );
+  // Whether there is an AI to talk to decides what this page is.
+  if (ai.isLoading && use === 'build') return <StudioLoading />;
   return <Studio use={use} {...(onBack ? { onBack } : {})} />;
 }
 
@@ -499,6 +502,17 @@ function Studio({ use, onBack }: { use: StudioUse; onBack?: () => void }): React
                 Select a record or module to see it in full.
               </section>
             )}
+          </>
+        ) : draft.isPending ? (
+          <>
+            <Loading
+              label="Drafting your setup"
+              className="hidden min-h-0 min-w-56 flex-col gap-1 rounded-2xl bg-paper px-4 py-3.5 shadow-sheet lg:flex lg:w-[17rem] lg:shrink-0"
+            >
+              <b className="pb-3 font-semibold text-ink">Suggested setup</b>
+              <RowsSkeleton rows={7} lead="icon" lines={1} className="py-1.5" />
+            </Loading>
+            <DetailLoading />
           </>
         ) : (
           <section className="hidden min-w-0 flex-1 flex-col justify-center gap-3 rounded-2xl border border-dashed border-rule-strong p-10 text-ink-muted lg:flex">

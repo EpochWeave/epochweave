@@ -1,4 +1,4 @@
-import { Button, useToast } from '@ew/ui/components';
+import { Button, useToast, BoxSkeleton } from '@ew/ui/components';
 import { useState, type ReactElement } from 'react';
 import { ErrorNote } from '../../shared/ui/page';
 import { useRead, useWrite } from '../../shared/workspace/workspace';
@@ -36,7 +36,9 @@ export function Logo({ disabled }: { disabled: boolean }): ReactElement {
   return (
     <div className="flex items-center gap-4">
       <div className="flex size-16 items-center justify-center overflow-hidden rounded-card border border-rule bg-sunken">
-        {src ? (
+        {logo.isLoading ? (
+          <BoxSkeleton className="size-full rounded-none" />
+        ) : src ? (
           <img src={src} alt="Workspace logo" className="max-h-full max-w-full object-contain" />
         ) : (
           <span className="text-xs text-ink-muted">No logo</span>

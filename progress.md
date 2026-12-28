@@ -1,13 +1,31 @@
 # Progress
 
-Last updated: 2026-12-28. Everything up to pull request #32 is on `main`.
+Last updated: 2026-12-28. Everything up to pull request #37 is on `main`.
 Status of every package, with notes: [work-packages.json](work-packages.json).
 Older session notes, with what each asked approval for: [docs/progress](docs/progress).
 
-## Latest session (2026-12-28): the file structure
+## Latest session (2026-12-28): screens show their shape while they load
+
+At the owner's request. In the web app and the staff console every wait for data now shows the screen's own shape, made
+of the shadcn Skeleton, instead of a spinner. How: "While data is on its way" in `apps/web/README.md`.
+
+- Lists, record pages and reports are drawn from the workspace's own columns, layout, stages and blocks. What is not
+  known yet (the workspace itself, or a page's code) gets the arrangement most workspaces share.
+- The app's frame shows before the app's code arrives (`index.html`, `public/ahead.js`; the page policy is unchanged).
+- **Found while doing it, and fixed:** record blocks, notifications, dashboards and rates said "nothing yet" before
+  they knew; a list could show rows under the columns of a view about to change; Settings opened General for a moment
+  in place of Sandboxes; an unknown module loaded forever; on a phone the tabs of views stacked over several lines.
+- Checks: gates 147 of 147, `pnpm check`, the production smoke test on the built bundles; 26 new tests, one existing test now waits for the rates to arrive; 11 phone journeys. Layout shift with
+  every answer held back 0.7 s, before and after: a record on a laptop 0.09 to 0.04, an invoice on a phone 0.31 to 0,
+  the profile on a phone 0.45 to 0, a list on a phone 0.45 to 0; exchange rates went from 0.00 to 0.05 on a phone.
+  First load 461.0 to 470.4 KB (+2.0 %).
+- Not done: a real phone, CI (blocked by billing). The staff console was looked at with its answers held back, not
+  against its API.
+
+## Earlier session (2026-12-28): the file structure
 
 The owner asked for the structure to be made easier to find things in, to maintain and to grow. Nothing changes
-for the people who use the platform. Five pull requests, each on top of the one before, to be merged in order:
+for the people who use the platform. Five pull requests, merged the same day without CI, as the owner asked:
 
 - #33: these notes, after the merge of #25 to #32.
 - #34, tidying: one date formatter instead of about eleven, five empty libraries and two unused screen parts gone,
@@ -42,34 +60,6 @@ Never run on this code, and first to do once billing works, by running CI on `ma
 
 - the clean-room provenance check, which needs the reference codebase and runs only in CI;
 - the production images and the container smoke test. WP-45 stays partial until they pass.
-
-## Earlier session (2026-12-28): the sidebar
-
-At the owner's request, docs/specs/sidebar.md. The icon rail became a sidebar that opens and folds, with groups
-the workspace arranges, room for many entries, and the logo of epochweave.com everywhere (app, staff console,
-browser tabs).
-
-- People rename, re-icon and remove what they made (groups, links, saved views). Records, screens and reports
-  are moved, grouped and hidden, and keep their own names.
-- A workspace with two or more modules and no saved arrangement now starts with a group per module.
-- The sidebar can be edited on a phone, which was not possible before.
-- Workflows and their runs share one entry with two tabs, at `/workflows`; the Builder no longer lists workflows,
-  and old addresses lead to the new ones. People who cannot change workflows see only their runs, without links
-  to an editor they cannot open (those links were broken before).
-- The workflow list says how each is doing (last run, runs and failures in 30 days) instead of its steps and module;
-  runs name the record, who started them and what went wrong. New read command `workflows.activity`
-  (`manageMetadata`); `workflows.runs` finds a person's own runs in the database, where before they had to be among
-  the latest 200 of everybody's. A refused status change now uses the names on the buttons, not keys.
-- Editing a layout, report or dashboard no longer opens the sidebar for editing under the same Save. A group's
-  "…" renames it, adds a link to it or starts editing.
-- Checks: gates 156 of 156; 11 phone journeys, one new (an owner makes a group by touch, a client sees it);
-  walked on a laptop as owner and client, with 54 entries in 6 groups. First load 454.8 to 458.8 KB (+0.9 %).
-  The production smoke test passed on the built bundles.
-  No load test.
-- Not done: real phones, CI (blocked by billing).
-
-Nothing here widens what anyone may see or do: saving goes through `navigation.save` and `manageViews` as
-before, and report definitions gained one optional mark (`front`).
 
 ## Done
 

@@ -1,4 +1,4 @@
-import { Button, FormField, Input, LedgerTable, OptionSelect, SimpleDialog, StatusBadge, useToast } from '@ew/ui/components';
+import { Button, FormField, Input, LedgerTable, OptionSelect, SimpleDialog, StatusBadge, useToast, BoxSkeleton } from '@ew/ui/components';
 import { useState, type ReactElement } from 'react';
 import { ErrorNote, Section } from '../../shared/ui/page';
 import { useRead, useWorkspace, useWrite } from '../../shared/workspace/workspace';
@@ -62,12 +62,14 @@ export function Members(): ReactElement {
             key: 'role',
             label: 'Role',
             width: '12rem',
+            skeleton: <BoxSkeleton className="h-8 w-full rounded-lg opacity-60" />,
             render: (m) =>
               manage ? (
                 <OptionSelect
                   aria-label={`Role of ${m.user.displayName}`}
                   value={m.role}
                   options={roleOptions}
+                  loading={roles.isLoading}
                   onValueChange={(role) => {
                     setRole.mutate(
                       { userId: m.user.id, role },
@@ -220,6 +222,7 @@ export function Agents(): ReactElement {
                 value={role}
                 onValueChange={setRole}
                 placeholder="Choose"
+                loading={roles.isLoading}
                 options={(roles.data ?? []).map((r) => ({ value: r.key, label: r.label }))}
               />
             )}

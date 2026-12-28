@@ -11,6 +11,8 @@ import {
   Textarea,
   formatDate,
   useToast,
+  Loading,
+  RowsSkeleton,
 } from '@ew/ui/components';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { KeyRound } from 'lucide-react';
@@ -19,7 +21,7 @@ import { Link } from 'react-router';
 import type { PublisherInfo, RegistryVersion } from '../../shared/api/client';
 import { PermissionList } from './permissions';
 import { useSession } from '../../shared/workspace/session';
-import { ErrorNote, Loading } from '../../shared/ui/page';
+import { ErrorNote } from '../../shared/ui/page';
 import { useWorkspace } from '../../shared/workspace/workspace';
 import { SettingsGroup } from '../../shared/ui/settings-rows';
 
@@ -54,7 +56,7 @@ export function Publishing(): ReactElement {
       <div className="mx-auto flex w-full max-w-[880px] flex-col gap-8 px-6 pt-6 pb-16 md:px-10">
         {me.error ? <ErrorNote error={me.error} /> : null}
         {me.isLoading ? (
-          <Loading />
+          <VersionsLoading />
         ) : publishers.length === 0 ? (
           <EmptyState title="You don't publish modules yet">
             Publishing is by invitation for now. Ask us to make a publisher for your company; then you sign and upload modules with the
@@ -123,12 +125,22 @@ function VersionRow({ v, actions }: { v: RegistryVersion; actions?: ReactElement
   );
 }
 
+function VersionsLoading(): ReactElement {
+  return (
+    <SettingsGroup title="Versions">
+      <Loading label="Loading your modules" className="divide-y divide-hairline">
+        <RowsSkeleton rows={3} end={2} className="px-[18px] py-3" />
+      </Loading>
+    </SettingsGroup>
+  );
+}
+
 function MyVersions(): ReactElement {
   const { api } = useSession();
   const versions = useQuery({ queryKey: ['my-versions'], queryFn: () => api.myVersions() });
   const rows = versions.data ?? [];
   if (versions.error) return <ErrorNote error={versions.error} />;
-  if (versions.isLoading) return <Loading />;
+  if (versions.isLoading) return <VersionsLoading />;
   return rows.length === 0 ? (
     <EmptyState title="Nothing published yet">
       Pack, sign and publish with the ew-module command; each version shows here with its review.

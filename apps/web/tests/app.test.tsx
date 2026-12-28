@@ -673,7 +673,7 @@ describe('web app', () => {
     it('shows each currency’s rate and where it came from, and takes a typed rate', async () => {
       open(`/w/${WS}/settings/currencies`);
       const table = await screen.findByRole('table', { name: 'Rates' });
-      expect(within(table).getByText('US Dollar')).toBeTruthy();
+      expect(await within(table).findByText('US Dollar')).toBeTruthy();
       expect(within(table).getByText('129.5')).toBeTruthy();
       fireEvent.click(within(table).getByRole('button', { name: 'Set the USD rate' }));
       const box = await screen.findByLabelText('1 USD in KES');

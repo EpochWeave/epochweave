@@ -10,6 +10,7 @@ import {
   UiProvider,
   notify,
   type CommandMenuItem,
+  OptionSelect,
 } from '../../src/index';
 
 afterEach(cleanup);
@@ -142,6 +143,36 @@ describe('StatusThread', () => {
   it('says when a status is final', () => {
     render(<StatusThread states={states} current="paid" moves={[]} onMove={vi.fn()} />);
     expect(screen.getByText('This is a final status.')).toBeTruthy();
+  });
+});
+
+describe('while data is on its way', () => {
+  it('a table keeps its column names over placeholder rows, and does not say it is empty', () => {
+    const { container, rerender } = render(
+      <LedgerTable
+        caption="Runs"
+        rows={[]}
+        rowKey={String}
+        columns={[{ key: 'a', label: 'Result', render: String }]}
+        loading
+        empty="No runs."
+      />,
+    );
+    expect(screen.getByRole('columnheader', { name: 'Result' })).toBeTruthy();
+    expect(screen.getByRole('status').textContent).toBe('Loading');
+    expect(container.querySelectorAll('[data-slot=skeleton]').length).toBeGreaterThan(0);
+    expect(screen.queryByText('No runs.')).toBeNull();
+    rerender(
+      <LedgerTable caption="Runs" rows={[]} rowKey={String} columns={[{ key: 'a', label: 'Result', render: String }]} empty="No runs." />,
+    );
+    expect(screen.getByText('No runs.')).toBeTruthy();
+    expect(container.querySelectorAll('[data-slot=skeleton]')).toHaveLength(0);
+  });
+
+  it('a select waits for its choices', () => {
+    render(<OptionSelect aria-label="Role" value={undefined} options={[]} onValueChange={vi.fn()} placeholder="Choose" loading />);
+    expect(screen.getByRole<HTMLButtonElement>('combobox', { name: 'Role' }).disabled).toBe(true);
+    expect(screen.queryByText('Choose')).toBeNull();
   });
 });
 

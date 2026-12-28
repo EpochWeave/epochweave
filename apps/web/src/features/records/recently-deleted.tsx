@@ -1,10 +1,21 @@
-import { Button, EmptyState, Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, useToast } from '@ew/ui/components';
+import {
+  Button,
+  EmptyState,
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+  useToast,
+  Loading,
+  RowsSkeleton,
+} from '@ew/ui/components';
 import { useInfiniteQuery } from '@tanstack/react-query';
 import { RotateCcw } from 'lucide-react';
 import type { ReactElement } from 'react';
 import { describeError } from '../../shared/api/client';
 import { useSession } from '../../shared/workspace/session';
-import { ErrorNote, Loading } from '../../shared/ui/page';
+import { ErrorNote } from '../../shared/ui/page';
 import { useWorkspace, useWrite } from '../../shared/workspace/workspace';
 import type { RecordJson } from '../../shared/format/values';
 import { formatMoment } from '../../shared/format/dates';
@@ -60,7 +71,9 @@ export function RecentlyDeleted({
           {list.error ? (
             <ErrorNote error={list.error} />
           ) : list.isLoading ? (
-            <Loading />
+            <Loading className="divide-y divide-line">
+              <RowsSkeleton rows={5} end={1} className="py-3" />
+            </Loading>
           ) : rows.length === 0 ? (
             <EmptyState title={`No deleted ${plural}`}>When someone deletes one, it waits here until it is restored.</EmptyState>
           ) : (

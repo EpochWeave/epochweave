@@ -1,6 +1,6 @@
 import { closestCenter, DndContext, KeyboardSensor, PointerSensor, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core';
 import { SortableContext, sortableKeyboardCoordinates, verticalListSortingStrategy } from '@dnd-kit/sortable';
-import { Button, Input, SimpleDialog, Tabs, TabsContent, TabsList, TabsTrigger, cn, useToast } from '@ew/ui/components';
+import { BoxSkeleton, Button, Input, SimpleDialog, Tabs, TabsContent, TabsList, TabsTrigger, cn, useToast } from '@ew/ui/components';
 import type { LayoutElement } from '@ew/shared/contracts';
 import { ChevronLeft, ChevronRight, ExternalLink, X } from 'lucide-react';
 import { useQueryClient } from '@tanstack/react-query';
@@ -23,6 +23,7 @@ import { AddBlock, EditBlock, EditFieldPanel, EditTabs } from './edit-layout';
 import { InlineField } from '../fields/inline-field';
 import { canEditField, RecordRightsProvider, useRecordEditor, useRecordRights, useRightsFor, type RecordEditor } from './use-record';
 import { StageList } from './stage';
+import { TabBlocks } from './tab-blocks';
 import { SaveHint } from '../fields/save-hint';
 import { ShareDialog } from './share';
 import { recordTitle } from '../../../shared/metadata/record-title';
@@ -84,7 +85,9 @@ export function RecordFrame({
   const [deleting, setDeleting] = useState(false);
   const actions = childrenOf(elements, 'action');
   const page = variant === 'page';
-  const actionGroup = (
+  const actionGroup = rights.asking ? (
+    <BoxSkeleton className="h-8 w-40 rounded-lg opacity-60 pointer-coarse:h-11" />
+  ) : (
     <RecordActions
       record={record}
       actions={actions}
@@ -283,7 +286,8 @@ function TitleHeading({
   const [error, setError] = useState<string>();
   const hintId = useId();
   const heading = cn('min-w-0 font-semibold max-sm:[overflow-wrap:anywhere] sm:truncate tracking-tight text-ink', size);
-  if (!rights.update || field?.props.type !== 'text' || field.props.readOnly === true) return <h1 className={heading}>{title}</h1>;
+  if (!rights.update || field?.props.type !== 'text' || field.props.readOnly === true)
+    return <h1 className={cn(heading, rights.asking && 'pointer-coarse:leading-[2.75rem]')}>{title}</h1>;
   const label = field.props.label;
   const save = async (): Promise<void> => {
     const v = (draft ?? '').trim();
@@ -499,39 +503,13 @@ function MainArea({
       </TabsList>
       {tabs.map((t) => (
         <TabsContent key={t.id} value={t.id} className="min-w-0 pt-3.5">
-          <TabBlocks blocks={childrenOf(elements, 'block', t.id).filter((b) => shows(b, { ...at, phone }))} record={record} />
+          <TabBlocks
+            blocks={childrenOf(elements, 'block', t.id).filter((b) => shows(b, { ...at, phone }))}
+            draw={(b) => <Block element={b} record={record} />}
+          />
         </TabsContent>
       ))}
     </Tabs>
-  );
-}
-
-/**
- * A tab's blocks as the design lays them out: figures and documents across the full width, then
- * the other blocks two to a row on a wide screen (the first a little wider), one under another below.
- */
-function TabBlocks({ blocks, record }: { blocks: readonly LayoutElement[]; record: RecordJson }): ReactElement {
-  const wide = (b: LayoutElement): boolean => b.block === 'highlights' || b.block === 'document' || b.block === 'lines';
-  const rows: LayoutElement[][] = [];
-  for (const b of blocks) {
-    const last = rows.at(-1);
-    if (!wide(b) && last !== undefined && last.length === 1 && last[0] !== undefined && !wide(last[0])) last.push(b);
-    else rows.push([b]);
-  }
-  return (
-    <div className="flex min-w-0 flex-col gap-5">
-      {rows.map((r) =>
-        r.length === 2 ? (
-          <div key={r.map((b) => b.id).join('+')} className="grid min-w-0 gap-[18px] xl:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
-            {r.map((b) => (
-              <Block key={b.id} element={b} record={record} />
-            ))}
-          </div>
-        ) : (
-          r.map((b) => <Block key={b.id} element={b} record={record} />)
-        ),
-      )}
-    </div>
   );
 }
 

@@ -1,4 +1,4 @@
-import { OptionSelect, cn } from '@ew/ui/components';
+import { OptionSelect, cn, Loading, TextSkeleton } from '@ew/ui/components';
 import {
   Archive,
   ClipboardList,
@@ -31,6 +31,7 @@ import { Sandboxes } from './sandboxes';
 import { StartSettings } from './start';
 import { SupportAccess } from './support-access';
 import { DataSettings } from './data';
+import { SettingsLoading } from '../../shared/ui/page-loading';
 import { changesSetup } from '../../shared/workspace/access';
 import { Connections, Connectors } from '../connectors';
 import { ModuleDetail, Modules, useListing } from '../module-catalog';
@@ -109,7 +110,10 @@ export function Settings(): ReactElement {
     { label: 'Settings', to: `/w/${id}/settings` },
     ...(ns !== undefined ? [{ label: 'Modules', to: `/w/${id}/settings/modules` }] : []),
   ];
-  const title = ns !== undefined ? (listing?.name ?? 'Module') : (page?.label ?? 'Settings');
+  // Whether these two pages are here at all is asked first; meanwhile another page must not show in their place.
+  const asking = (tab === 'sandboxes' && current.isLoading) || (tab === 'connectors' && custom.isLoading);
+  const known = ns !== undefined ? (listing.module?.name ?? 'Module') : (page?.label ?? 'Settings');
+  const title = asking || (ns !== undefined && listing.loading) ? <TextSkeleton className="w-32" /> : known;
   return (
     <div className="flex min-h-full flex-1 flex-col">
       <header className="flex flex-col gap-1.5 border-b border-hairline px-6 pt-2.5 pb-3">
@@ -122,7 +126,7 @@ export function Settings(): ReactElement {
               <span aria-hidden>/</span>
             </span>
           ))}
-          <span className="truncate text-ink">{title}</span>
+          <div className="min-w-0 truncate text-ink">{title}</div>
         </nav>
         <h1 className="text-2xl font-semibold tracking-tight text-ink">{title}</h1>
       </header>
@@ -163,6 +167,10 @@ export function Settings(): ReactElement {
         <div className="min-w-0 flex-1 px-6 pt-6 pb-16 md:px-10">
           {ns !== undefined && setup ? (
             <ModuleDetail ns={ns} />
+          ) : asking ? (
+            <Loading>
+              <SettingsLoading groups={1} />
+            </Loading>
           ) : page ? (
             page.page
           ) : (

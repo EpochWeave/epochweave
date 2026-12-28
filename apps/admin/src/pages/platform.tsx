@@ -1,10 +1,23 @@
-import { Button, FormField, Input, OptionSelect, Textarea } from '@ew/ui/components';
+import { Button, FormField, Input, OptionSelect, Textarea, Loading } from '@ew/ui/components';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Megaphone, Power, PowerOff, RotateCcw, Square } from 'lucide-react';
 import { useState, type ReactElement } from 'react';
 import { Link } from 'react-router';
 import type { Announcement, Health, Switch } from '../api';
-import { Block, ConfirmDialog, ErrorNote, ListHeader, Loading, Panel, Pill, Tiles, ViewTabs, when, type Tone } from '../kit';
+import {
+  Block,
+  ConfirmDialog,
+  ErrorNote,
+  ListHeader,
+  Panel,
+  Pill,
+  Tiles,
+  ViewTabs,
+  when,
+  type Tone,
+  FiguresLoading,
+  PanelRowsLoading,
+} from '../kit';
 import { useApi, useCan } from '../session';
 
 type View = 'health' | 'switches' | 'notices';
@@ -37,7 +50,16 @@ const seconds = (n: number): string => (n < 120 ? `${String(n)} s` : `${String(M
 function HealthView(): ReactElement {
   const api = useApi();
   const h = useQuery({ queryKey: ['health'], queryFn: () => api.health(), refetchInterval: 30_000 });
-  if (h.isLoading) return <Loading />;
+  if (h.isLoading)
+    return (
+      <FiguresLoading
+        blocks={[
+          { title: 'Events and workflows', figures: ['Events waiting', 'Deliveries retrying', 'Dead deliveries', 'Failed runs, 24 h'] },
+          { title: 'Workspaces', figures: ['Workspaces', 'Suspended', 'Being deleted', 'Deleted'] },
+          { title: 'Services', figures: ['Database', 'Migrations applied', 'Permission changes queued', 'Newest exchange rates'] },
+        ]}
+      />
+    );
   if (h.error || !h.data) return <ErrorNote error={h.error} />;
   const d: Health = h.data;
   const late = d.events.oldestSeconds > 60;
@@ -154,7 +176,16 @@ function Switches(): ReactElement {
   const done = (s: Switch[]) => {
     qc.setQueryData(['switches'], s);
   };
-  if (list.isLoading) return <Loading />;
+  if (list.isLoading)
+    return (
+      <Block title="Features">
+        <Panel>
+          <Loading label="Loading features" className="divide-y divide-neutral-soft">
+            <PanelRowsLoading rows={5} lines={3} />
+          </Loading>
+        </Panel>
+      </Block>
+    );
   if (list.error || !list.data) return <ErrorNote error={list.error} />;
   const manage = can('platform.switches');
   const follow =
@@ -271,7 +302,16 @@ function Notices(): ReactElement {
   const [end, setEnd] = useState('');
   const done = () => qc.invalidateQueries({ queryKey: ['announcements'] });
   const manage = can('announcements.manage');
-  if (list.isLoading) return <Loading />;
+  if (list.isLoading)
+    return (
+      <Block title="Notices for customers">
+        <Panel>
+          <Loading label="Loading notices" className="divide-y divide-neutral-soft">
+            <PanelRowsLoading rows={3} lines={2} />
+          </Loading>
+        </Panel>
+      </Block>
+    );
   if (list.error || !list.data) return <ErrorNote error={list.error} />;
   return (
     <Block

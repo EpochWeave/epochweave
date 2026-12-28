@@ -10,6 +10,10 @@ import {
   OptionSelect,
   Textarea,
   cn,
+  Loading,
+  TextSkeleton,
+  skeletonWidth,
+  times,
 } from '@ew/ui/components';
 import { MAX_FORMULA, MAX_SUMS, type Calculation, type LinkedSum } from '@ew/shared/contracts';
 import { ChevronDown, Plus, X } from 'lucide-react';
@@ -113,7 +117,9 @@ export function CalculationEditor({
       proofName="Example"
       onClose={onClose}
       proof={
-        id === undefined ? (
+        records.isLoading ? (
+          <ExampleLoading />
+        ) : id === undefined ? (
           <p className="text-ink-muted">Add a {one} to see a result here before you save.</p>
         ) : (
           <>
@@ -443,6 +449,31 @@ const SIGN: Readonly<Record<string, string>> = { '*': '×', '/': '÷', '-': '−
 /** Names, texts and single signs of a formula, in order. */
 const PIECES = /"(?:[^"]|"")*"|[A-Za-z_][A-Za-z0-9_]*|[\d.]+|\S/g;
 
+/** The worked example on its way: the values it uses, the formula, and the result. */
+function ExampleLoading(): ReactElement {
+  return (
+    <Loading label="Working it out" className="flex w-full max-w-[520px] flex-col rounded-xl bg-surface shadow-sheet">
+      <div className="flex flex-col gap-2 px-5 py-4">
+        {times(2).map((n) => (
+          <div key={n} className="flex justify-between gap-6">
+            <TextSkeleton className={skeletonWidth(n)} />
+            <TextSkeleton className="w-16" />
+          </div>
+        ))}
+      </div>
+      <div className="border-t border-hairline px-5 py-3">
+        <TextSkeleton className="w-48" />
+      </div>
+      <div className="flex items-baseline justify-between border-t-2 border-ink px-5 py-4">
+        <TextSkeleton className="w-20" />
+        <div className="text-2xl">
+          <TextSkeleton className="w-28" />
+        </div>
+      </div>
+    </Loading>
+  );
+}
+
 /** The calculation worked out for one record: the formula with its real values in place, then the result. */
 function Example({
   tried,
@@ -472,6 +503,7 @@ function Example({
     return sum ? sumLabel(meta, sum) : (fieldOf(name)?.label ?? name);
   };
   const names = Object.keys(used);
+  if (!example && stale && formula.trim() !== '') return <ExampleLoading />;
   if (!example)
     return (
       <p className="max-w-[520px] rounded-xl border border-dashed border-rule-strong px-5 py-6 text-ink-muted">

@@ -1,4 +1,17 @@
-import { Button, Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, Spinner, Textarea, cn } from '@ew/ui/components';
+import {
+  Button,
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+  Spinner,
+  Textarea,
+  cn,
+  Loading,
+  RowsSkeleton,
+  TextSkeleton,
+} from '@ew/ui/components';
 import { ArrowLeft, ArrowUp, Bot, History, Plus, Sparkles, Trash2, TriangleAlert, Wand2 } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactElement } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router';
@@ -267,10 +280,12 @@ export function AssistantPanel({ open, onOpenChange }: { open: boolean; onOpenCh
                     onAction={() => undefined}
                     deciding={false}
                   />
-                  <div className="flex items-center gap-2 text-sm text-ink-muted">
-                    <Spinner />
-                    Looking it up
-                  </div>
+                  <Loading label="Looking it up" className="text-sm">
+                    <p className="text-ink-muted">Looking it up</p>
+                    <TextSkeleton className="w-full" />
+                    <TextSkeleton className="w-11/12" />
+                    <TextSkeleton className="w-2/3" />
+                  </Loading>
                 </>
               ) : null}
               {ask.error ? <ErrorNote error={ask.error} /> : null}
@@ -461,6 +476,11 @@ function Conversations({
         <div className="p-4">
           <ErrorNote error={error} />
         </div>
+      ) : null}
+      {threads.isLoading ? (
+        <Loading label="Loading conversations" className="divide-y divide-rule">
+          <RowsSkeleton rows={5} className="px-4 py-3" />
+        </Loading>
       ) : null}
       {threads.data && list.length === 0 ? <p className="p-5 text-sm text-ink-muted">No conversations yet.</p> : null}
       <ul className="divide-y divide-rule">

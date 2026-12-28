@@ -1,4 +1,5 @@
 import {
+  BoxSkeleton,
   Button,
   ButtonGroup,
   DropdownMenu,
@@ -7,6 +8,7 @@ import {
   DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
+  cn,
   useToast,
 } from '@ew/ui/components';
 import type { LayoutElement } from '@ew/shared/contracts';
@@ -55,7 +57,7 @@ export function RecordActions({
 }): ReactElement {
   const { meta } = useWorkspace();
   const toast = useToast();
-  const moves = useTransitions(record);
+  const { moves, loading } = useTransitions(record);
   const move = useWrite<{ object: string; id: string; version: number; event: string; field: string }, RecordJson>('records.transition');
   const start = useWorkflowRun();
   const manual = meta
@@ -118,6 +120,7 @@ export function RecordActions({
 
   return (
     <ButtonGroup aria-label="Actions">
+      {loading && canChange ? <BoxSkeleton className={cn('w-28 rounded-lg', size === 'sm' ? 'h-7' : 'h-8')} /> : null}
       {primary !== undefined ? (
         <Button
           size={size}

@@ -1,4 +1,4 @@
-import { InputGroup, InputGroupAddon, InputGroupInput, Spinner, cn } from '@ew/ui/components';
+import { InputGroup, InputGroupAddon, InputGroupInput, TextSkeleton, cn, skeletonWidth, times } from '@ew/ui/components';
 import { Search } from 'lucide-react';
 import type { ReactElement, ReactNode } from 'react';
 import { describeError } from '../api';
@@ -8,15 +8,6 @@ export function ErrorNote({ error }: { error: unknown }): ReactElement {
     <p role="alert" className="rounded-lg bg-refused-soft px-3 py-2 text-sm text-refused">
       {describeError(error)}
     </p>
-  );
-}
-
-export function Loading({ label }: { label?: string }): ReactElement {
-  return (
-    <div role="status" className="flex items-center gap-2 px-6 py-6 text-ink-muted">
-      <Spinner />
-      <span className="sr-only">{label ?? 'Loading'}</span>
-    </div>
   );
 }
 
@@ -139,6 +130,7 @@ export function DataTable<T>({
   columns,
   rows,
   rowKey,
+  loading = false,
   marked,
   minWidth = 900,
   label,
@@ -146,6 +138,8 @@ export function DataTable<T>({
   columns: readonly Column<T>[];
   rows: readonly T[];
   rowKey: (row: T) => string;
+  /** Its rows are on their way: the table shows its columns and the shape of a few rows. */
+  loading?: boolean;
   marked?: (row: T) => boolean;
   minWidth?: number;
   label: string;
@@ -194,8 +188,27 @@ export function DataTable<T>({
               </tr>
             );
           })}
+          {loading
+            ? times(8).map((n) => (
+                <tr key={n} aria-hidden className="h-[52px]">
+                  {columns.map((c, i) => (
+                    <td
+                      key={c.key}
+                      className={cn('border-b border-neutral-soft px-3 py-2', i === 0 && 'pl-6', i === columns.length - 1 && 'pr-6')}
+                    >
+                      <TextSkeleton className={cn(skeletonWidth(n + i), c.numeric === true && 'ml-auto w-8')} />
+                    </td>
+                  ))}
+                </tr>
+              ))
+            : null}
         </tbody>
       </table>
+      {loading ? (
+        <span role="status" className="sr-only">
+          Loading {label.toLowerCase()}
+        </span>
+      ) : null}
     </div>
   );
 }

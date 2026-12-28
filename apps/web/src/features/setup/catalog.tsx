@@ -1,11 +1,11 @@
-import { Button, Checkbox, cn, useToast } from '@ew/ui/components';
+import { Button, Checkbox, cn, useToast, Loading, BoxSkeleton, TextSkeleton, skeletonWidth, times } from '@ew/ui/components';
 import { ArrowLeft } from 'lucide-react';
 import { useMemo, useState, type ReactElement } from 'react';
 import { useNavigate } from 'react-router';
-import { ErrorNote, Loading } from '../../shared/ui/page';
+import { ErrorNote } from '../../shared/ui/page';
 import { useRead, useWorkspace, useWrite } from '../../shared/workspace/workspace';
 import type { ChangeOp } from '../../shared/metadata/changes';
-import { ModuleDetail } from './details';
+import { DetailLoading, ModuleDetail } from './details';
 import { SetupBar } from './setup-page';
 import { type Listing } from '../module-catalog';
 
@@ -44,7 +44,7 @@ export function CatalogBrowser({ chosen, onChange }: { chosen: readonly string[]
   const installed = useMemo(() => new Set(meta.resolved.modules.map((m) => m.key)), [meta]);
   const withNeeds = installOrder(chosen, offer, installed).map((m) => m.key);
   const shown = looking ?? offer[0]?.key;
-  if (loading) return <Loading label="Loading modules" />;
+  if (loading) return <CatalogLoading />;
   if (error) return <ErrorNote error={error} />;
   return (
     <div className="flex min-h-0 flex-1 flex-wrap gap-3">
@@ -103,6 +103,34 @@ export function CatalogBrowser({ chosen, onChange }: { chosen: readonly string[]
         )}
       </nav>
       {shown !== undefined ? <ModuleDetail key={shown} moduleKey={shown} /> : null}
+    </div>
+  );
+}
+
+/** The catalog on its way: its list of modules, and the first one beside it. */
+function CatalogLoading(): ReactElement {
+  return (
+    <div className="flex min-h-0 flex-1 flex-wrap gap-3">
+      <Loading label="Loading modules" className="flex min-h-0 min-w-56 flex-[0_1_20rem] flex-col rounded-2xl bg-paper shadow-sheet">
+        <div className="border-b border-rule px-4 py-3.5">
+          <b className="font-semibold text-ink">Modules</b>
+          <span className="block text-[12.5px] text-ink-muted">All modules are free</span>
+        </div>
+        <div className="p-1.5">
+          {times(7).map((n) => (
+            <div key={n} className="grid grid-cols-[18px_1fr] items-start gap-2.5 px-2.5 py-2.5">
+              <BoxSkeleton className="mt-0.5 size-4 rounded-[4px] opacity-60" />
+              <div className="min-w-0">
+                <TextSkeleton className={skeletonWidth(n)} />
+                <div className="text-[12.5px] leading-snug">
+                  <TextSkeleton className="w-full opacity-60" />
+                </div>
+              </div>
+            </div>
+          ))}
+        </div>
+      </Loading>
+      <DetailLoading />
     </div>
   );
 }

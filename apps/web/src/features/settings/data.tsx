@@ -1,7 +1,8 @@
-import { Button, FormField, Input, SimpleDialog, formatDate, formatDateTime, useToast } from '@ew/ui/components';
+import { Button, FormField, Input, SimpleDialog, formatDate, formatDateTime, useToast, Loading } from '@ew/ui/components';
 import { useQuery } from '@tanstack/react-query';
 import { useState, type ReactElement } from 'react';
-import { ErrorNote, Loading } from '../../shared/ui/page';
+import { ErrorNote } from '../../shared/ui/page';
+import { SettingsLoading } from '../../shared/ui/page-loading';
 import { saveFile } from '../../shared/ui/save-file';
 import { useSession } from '../../shared/workspace/session';
 import { useRead, useWorkspace, useWrite } from '../../shared/workspace/workspace';
@@ -44,7 +45,12 @@ export function DataSettings(): ReactElement {
     }
   };
 
-  if (me.isLoading || deletion.isLoading) return <Loading />;
+  if (me.isLoading || deletion.isLoading)
+    return (
+      <Loading>
+        <SettingsLoading groups={2} rows={2} />
+      </Loading>
+    );
   const due = deletion.data?.deletion ?? null;
   return (
     <SettingsPage>

@@ -14,12 +14,12 @@ import {
   FieldRow,
   ListFooter,
   ListHeader,
-  Loading,
   Panel,
   Person,
   Pill,
   RecordBody,
   RecordHeader,
+  RecordLoading,
   RecordTabs,
   StepList,
   Tiles,
@@ -103,47 +103,44 @@ export function Review(): ReactElement {
           <ErrorNote error={list.error} />
         </div>
       ) : null}
-      {list.isLoading ? (
-        <Loading />
-      ) : (
-        <div className="pt-3">
-          <DataTable<QueueItem>
-            label="Versions"
-            rows={rows}
-            rowKey={(v) => `${v.key}@${v.version}`}
-            marked={(v) => tab === 'waiting' && rows[0] === v}
-            columns={[
-              {
-                key: 'module',
-                label: 'Module',
-                cell: (v) => (
-                  <Link to={`/modules/${v.key}/${v.version}`} className="font-semibold text-ink hover:underline">
-                    {v.name} <span className="ew-figures font-normal text-ink-muted">{v.version}</span>
-                  </Link>
+      <div className="pt-3">
+        <DataTable<QueueItem>
+          label="Versions"
+          rows={rows}
+          loading={list.isLoading}
+          rowKey={(v) => `${v.key}@${v.version}`}
+          marked={(v) => tab === 'waiting' && rows[0] === v}
+          columns={[
+            {
+              key: 'module',
+              label: 'Module',
+              cell: (v) => (
+                <Link to={`/modules/${v.key}/${v.version}`} className="font-semibold text-ink hover:underline">
+                  {v.name} <span className="ew-figures font-normal text-ink-muted">{v.version}</span>
+                </Link>
+              ),
+            },
+            { key: 'publisher', label: 'Publisher', cell: (v) => <Person name={v.publisher} /> },
+            {
+              key: 'label',
+              label: 'Label',
+              cell: (v) => (v.verified ? <Pill tone="settled">Verified</Pill> : <Pill tone="neutral">Community</Pill>),
+            },
+            { key: 'ask', label: 'Permissions', cell: askPill },
+            { key: 'what', label: 'What changed', cell: (v) => <span className="text-neutral-ink">{changeText(v)}</span> },
+            {
+              key: 'when',
+              label: tab === 'waiting' ? 'Uploaded' : 'Status',
+              cell: (v) =>
+                tab === 'waiting' ? (
+                  <span className="text-ink-muted">{when(v.uploadedAt)}</span>
+                ) : (
+                  <Pill tone={VERSION[v.status].tone}>{VERSION[v.status].label}</Pill>
                 ),
-              },
-              { key: 'publisher', label: 'Publisher', cell: (v) => <Person name={v.publisher} /> },
-              {
-                key: 'label',
-                label: 'Label',
-                cell: (v) => (v.verified ? <Pill tone="settled">Verified</Pill> : <Pill tone="neutral">Community</Pill>),
-              },
-              { key: 'ask', label: 'Permissions', cell: askPill },
-              { key: 'what', label: 'What changed', cell: (v) => <span className="text-neutral-ink">{changeText(v)}</span> },
-              {
-                key: 'when',
-                label: tab === 'waiting' ? 'Uploaded' : 'Status',
-                cell: (v) =>
-                  tab === 'waiting' ? (
-                    <span className="text-ink-muted">{when(v.uploadedAt)}</span>
-                  ) : (
-                    <Pill tone={VERSION[v.status].tone}>{VERSION[v.status].label}</Pill>
-                  ),
-              },
-            ]}
-          />
-        </div>
-      )}
+            },
+          ]}
+        />
+      </div>
       {!list.isLoading && rows.length === 0 ? <p className="px-6 py-4 text-sm text-ink-muted">Nothing here.</p> : null}
       <ListFooter left="Every version passed the checks and a trial install before it reached this list." />
     </div>
@@ -190,7 +187,7 @@ export function VersionPage(): ReactElement {
     await qc.invalidateQueries({ queryKey: ['version', key, version] });
     await qc.invalidateQueries({ queryKey: ['queue'] });
   };
-  if (data.isLoading) return <Loading />;
+  if (data.isLoading) return <RecordLoading crumb="Module review" />;
   if (data.error || !data.data)
     return (
       <div className="p-6">

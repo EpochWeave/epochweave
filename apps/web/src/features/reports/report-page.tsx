@@ -5,9 +5,10 @@ import { useState, type ReactElement } from 'react';
 import { Link, Navigate, useParams } from 'react-router';
 import { paletteCss, useStyle } from '../../shared/workspace/appearance';
 import { useEditMode } from '../../shared/workspace/edit-mode';
-import { ErrorNote, Loading } from '../../shared/ui/page';
+import { ErrorNote } from '../../shared/ui/page';
 import { useRead, useWorkspace } from '../../shared/workspace/workspace';
 import { ReportBlockView } from './blocks';
+import { BlocksLoading } from './blocks/block-loading';
 import { ReportEditPanel, blockEdits } from './editor';
 import { downloadCsv, downloadWorkbook } from './export';
 import { resolvePalette } from '../../shared/ui/palette';
@@ -178,7 +179,7 @@ export function ReportPage(): ReactElement {
           {result.error ? <ErrorNote error={result.error} /> : null}
           {props?.palette ? <ReportPalette palette={props.palette} /> : null}
           {result.isLoading && !result.data ? (
-            <Loading />
+            <BlocksLoading blocks={blocks} />
           ) : (
             <div
               data-report-palette={props?.palette ? 'on' : undefined}

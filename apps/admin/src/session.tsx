@@ -2,7 +2,7 @@ import { useQuery, type UseQueryResult } from '@tanstack/react-query';
 import { createContext, useContext, type ReactElement, type ReactNode } from 'react';
 import { Navigate, Outlet, useLocation } from 'react-router';
 import { ApiError, ConsoleApi, type Me } from './api';
-import { ErrorNote, Loading } from './kit';
+import { ConsoleLoading, ErrorNote } from './kit';
 
 const ApiContext = createContext<ConsoleApi>(new ConsoleApi());
 
@@ -29,7 +29,7 @@ export function useCan(): (capability: string) => boolean {
 export function RequireStaff(): ReactElement {
   const me = useMe();
   const loc = useLocation();
-  if (me.isLoading) return <Loading label="Opening the console" />;
+  if (me.isLoading) return <ConsoleLoading />;
   if (me.error instanceof ApiError && me.error.status === 401)
     return <Navigate to={`/sign-in?next=${encodeURIComponent(loc.pathname + loc.search)}`} replace />;
   if (me.error)

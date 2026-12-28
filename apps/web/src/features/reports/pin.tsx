@@ -9,6 +9,8 @@ import {
   RadioGroupItem,
   Switch,
   useToast,
+  Loading,
+  RowsSkeleton,
 } from '@ew/ui/components';
 import { Pin } from 'lucide-react';
 import { useState, type ReactElement } from 'react';
@@ -88,7 +90,12 @@ export function PinToDashboard({ report, block, title }: { report: string; block
           <h3 className="text-[15px] font-semibold text-ink">Pin “{title}”</h3>
           <p className="text-[12.5px] leading-snug text-ink-muted">It stays linked to this report and follows the dashboard’s period.</p>
         </div>
-        <RadioGroup aria-label="Dashboard" value={picked} onValueChange={setChoice} className="gap-0 px-2 py-1">
+        <RadioGroup aria-label="Dashboard" value={dashboards.isLoading ? '' : picked} onValueChange={setChoice} className="gap-0 px-2 py-1">
+          {dashboards.isLoading ? (
+            <Loading label="Loading dashboards">
+              <RowsSkeleton rows={2} lead="icon" className="px-2 py-1.5 text-sm" />
+            </Loading>
+          ) : null}
           {choices.map((d) => (
             <Label key={d.id} className="flex cursor-pointer items-center gap-2.5 rounded-lg px-2 py-2 font-normal hover:bg-sunken/60">
               <RadioGroupItem value={d.id} />
@@ -105,7 +112,7 @@ export function PinToDashboard({ report, block, title }: { report: string; block
             <span className="flex-1 font-medium text-ink">New dashboard</span>
           </Label>
         </RadioGroup>
-        {isNew ? (
+        {isNew && !dashboards.isLoading ? (
           <div className="flex flex-col gap-2.5 px-4 pb-2">
             <Input
               aria-label="Dashboard name"
@@ -138,7 +145,7 @@ export function PinToDashboard({ report, block, title }: { report: string; block
           >
             Cancel
           </Button>
-          <Button disabled={pin.isPending || (isNew && name.trim() === '')} onClick={submit}>
+          <Button disabled={pin.isPending || dashboards.isLoading || (isNew && name.trim() === '')} onClick={submit}>
             <Pin aria-hidden />
             Pin
           </Button>

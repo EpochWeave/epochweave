@@ -23,12 +23,14 @@ import {
   InputGroup,
   InputGroupAddon,
   InputGroupInput,
+  Loading,
   OptionSelect,
   Popover,
   PopoverAnchor,
   PopoverContent,
   PopoverTrigger,
   SimpleDialog,
+  TextSkeleton,
   ToggleGroup,
   ToggleGroupItem,
   notify,
@@ -315,9 +317,18 @@ export function ViewBar({ object, views, search, onSearchChange }: ViewBarProps)
 
   return (
     <div className="flex flex-col">
-      <div className="flex flex-wrap items-end gap-x-1 border-b px-6">
-        <nav aria-label="Views" className="-mb-px flex min-w-0 flex-wrap items-end">
-          {tabs.map((v) => (
+      <div className="flex flex-wrap items-end gap-x-1 border-b px-6 max-sm:flex-nowrap">
+        <nav
+          aria-label="Views"
+          className="-mb-px flex min-w-0 flex-wrap items-end max-sm:flex-nowrap max-sm:overflow-x-auto max-sm:[scrollbar-width:none]"
+        >
+          {views.loading ? (
+            <Loading label="Loading views" className="flex h-10 items-center gap-6 px-3 text-sm pointer-coarse:h-11">
+              <TextSkeleton className="w-24" />
+              <TextSkeleton className="w-20 opacity-60" />
+            </Loading>
+          ) : null}
+          {(views.loading ? [] : tabs).map((v) => (
             <ViewTab
               key={v.key}
               view={v}
@@ -381,7 +392,7 @@ export function ViewBar({ object, views, search, onSearchChange }: ViewBarProps)
         />
       </div>
 
-      <div className="flex flex-wrap items-center gap-2 px-6 py-2.5">
+      <div className="flex flex-wrap items-center gap-2 px-6 py-2.5 max-sm:gap-x-1">
         <InputGroup className="h-[34px] w-full rounded-[9px] sm:w-[260px]">
           <InputGroupAddon>
             <Search aria-hidden />
@@ -467,7 +478,7 @@ export function ViewBar({ object, views, search, onSearchChange }: ViewBarProps)
         ))}
         <Popover open={sortOpen} onOpenChange={setSortOpen}>
           <PopoverTrigger asChild>
-            <Button variant="ghost" className="h-[34px] rounded-[9px] px-[11px] font-normal text-ink-muted">
+            <Button variant="ghost" className="h-[34px] rounded-[9px] px-[11px] max-sm:px-1.5 font-normal text-ink-muted">
               Sort
             </Button>
           </PopoverTrigger>
@@ -504,7 +515,7 @@ export function ViewBar({ object, views, search, onSearchChange }: ViewBarProps)
 
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button variant="ghost" className="h-[34px] rounded-[9px] px-[11px] font-normal text-ink-muted">
+            <Button variant="ghost" className="h-[34px] rounded-[9px] px-[11px] max-sm:px-1.5 font-normal text-ink-muted">
               Columns
             </Button>
           </DropdownMenuTrigger>
@@ -763,7 +774,9 @@ function ViewTab({
   return (
     <Popover open={editing} onOpenChange={setEditing}>
       <PopoverAnchor asChild>
-        <div className={`group/tab relative flex h-10 items-center border-b-2 ${on ? 'border-ink' : 'border-transparent'}`}>
+        <div
+          className={`group/tab relative flex h-10 shrink-0 items-center whitespace-nowrap border-b-2 ${on ? 'border-ink' : 'border-transparent'}`}
+        >
           <button
             type="button"
             aria-current={on ? 'page' : undefined}

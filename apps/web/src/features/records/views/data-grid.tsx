@@ -18,7 +18,7 @@ import {
   DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
-  Spinner,
+  TextSkeleton,
   cn,
   notify,
 } from '@ew/ui/components';
@@ -29,7 +29,7 @@ import { describeError } from '../../../shared/api/client';
 import { usePhone } from '../../../shared/ui/phone';
 import { useRead, useWorkspace, useWrite } from '../../../shared/workspace/workspace';
 import { isFileField } from '../../../shared/format/files';
-import type { FieldInfo } from '../../../shared/metadata/metadata';
+import { NUMERIC, type FieldInfo } from '../../../shared/metadata/metadata';
 import { useFileLinks } from '../fields/files';
 import { displayValue, fromDraft, toDraft, type Draft, type RecordJson } from '../../../shared/format/values';
 import { FieldInput } from '../fields/field-input';
@@ -37,9 +37,12 @@ import type { ViewColumn, ViewState } from './view-model';
 import { CellValue } from './cell-value';
 import { OptionMark } from '../../../shared/ui/option-mark';
 import { RecordCards } from './record-cards';
+import { CardsLoading, GridRowsLoading } from './view-loading';
 
 const DEFAULT_WIDTH = 180;
-const NUMERIC = new Set(['integer', 'decimal', 'money']);
+/** Placeholder rows: about a screen at first, a few below what is already there. */
+const FIRST_ROWS = 10;
+const MORE_ROWS = 3;
 /** Field types edited by choosing, which save as soon as a choice is made. */
 const PICKED = new Set(['select', 'multiSelect', 'boolean', 'relation', 'date']);
 
@@ -85,8 +88,10 @@ function StatusCell({ record, field, text }: { record: RecordJson; field: FieldI
       <DropdownMenuContent align="start" className="w-60">
         <DropdownMenuLabel>Move to</DropdownMenuLabel>
         {options.isLoading ? (
-          <div className="px-2 py-1.5">
-            <Spinner />
+          <div role="status" className="flex flex-col gap-2 px-2 py-1.5">
+            <span className="sr-only">Loading</span>
+            <TextSkeleton className="w-24" />
+            <TextSkeleton className="w-32" />
           </div>
         ) : null}
         {options.data && moves.length === 0 ? <p className="px-2 py-1.5 text-muted-foreground">No moves from here.</p> : null}
@@ -735,21 +740,28 @@ export function DataGrid({
                       ))}
                 </tbody>
               ))}
+              {loading ? (
+                <GridRowsLoading
+                  meta={meta}
+                  columns={visible.flatMap((c) => meta.field(object, c.field) ?? [])}
+                  rows={rows.length === 0 ? FIRST_ROWS : MORE_ROWS}
+                />
+              ) : null}
             </table>
           </DndContext>
         )}
         {!loading && rows.length === 0 ? <p className="px-6 py-10 text-center text-muted-foreground">Nothing matches this view.</p> : null}
+        {loading && phone ? <CardsLoading cards={rows.length === 0 ? FIRST_ROWS : MORE_ROWS} /> : null}
         {loading ? (
-          <div role="status" className="flex items-center gap-2 px-6 py-3 text-muted-foreground">
-            <Spinner />
-            <span className="sr-only">Loading</span>
-          </div>
+          <span role="status" className="sr-only">
+            Loading
+          </span>
         ) : null}
       </div>
       <div className="flex items-center gap-3 px-7 py-3 text-xs text-ink-muted">
         <span aria-live="polite">
           {total === undefined
-            ? ''
+            ? loading && <TextSkeleton className="w-16" />
             : `${total.toLocaleString()} ${(total === 1 ? o?.props.labelSingular : o?.props.labelPlural)?.toLowerCase() ?? 'records'}`}
         </span>
         {hasMore ? (

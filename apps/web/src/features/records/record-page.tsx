@@ -1,11 +1,12 @@
 import type { ThreadState } from '@ew/ui/components';
 import type { ReactElement } from 'react';
 import { useParams } from 'react-router';
-import { ErrorNote, Loading } from '../../shared/ui/page';
+import { ErrorNote } from '../../shared/ui/page';
 import { useRead, useWorkspace } from '../../shared/workspace/workspace';
 import { flowStates, type FlowInfo } from '../../shared/metadata/metadata';
 import type { RecordJson } from '../../shared/format/values';
 import { RecordFrame } from './page/frame';
+import { RecordLoading } from './record-loading';
 
 /** A flow's states for the status thread. */
 export function flowOrder(flow: FlowInfo): ThreadState[] {
@@ -29,6 +30,6 @@ export function RecordPage(): ReactElement {
         <ErrorNote error={record.error} />
       </div>
     );
-  if (!record.data) return <Loading />;
+  if (!record.data) return <RecordLoading object={object} />;
   return <RecordFrame key={record.data.id} loaded={record.data} />;
 }

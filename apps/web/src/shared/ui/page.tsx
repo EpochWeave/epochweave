@@ -1,4 +1,3 @@
-import { Spinner } from '@ew/ui/components';
 import type { ReactElement, ReactNode } from 'react';
 import { describeError } from '../api/client';
 
@@ -35,15 +34,6 @@ export function ErrorNote({ error }: { error: unknown }): ReactElement {
     <p role="alert" className="rounded-control border border-refused/20 bg-refused-soft px-3 py-2 text-sm text-refused">
       {describeError(error)}
     </p>
-  );
-}
-
-export function Loading({ label }: { label?: string }): ReactElement {
-  return (
-    <div role="status" className="flex items-center gap-2 px-6 py-6 text-muted-foreground">
-      <Spinner />
-      <span className="sr-only">{label ?? 'Loading'}</span>
-    </div>
   );
 }
 
