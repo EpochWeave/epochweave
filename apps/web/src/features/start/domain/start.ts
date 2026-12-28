@@ -1,5 +1,6 @@
 import type { WorkspaceMeta } from '../../../shared/metadata/metadata';
-import { reportPath, type NavEntry } from '../../sidebar/domain/navigation';
+import { reportPath } from '../../../shared/metadata/report-path';
+import { type NavEntry } from '../../sidebar';
 
 const PAGES: Readonly<Record<string, string>> = { approvals: '/approvals', reports: '/reports', workflows: '/workflows' };
 

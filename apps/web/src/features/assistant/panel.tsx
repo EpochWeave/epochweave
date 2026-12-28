@@ -5,8 +5,8 @@ import { Link, useLocation, useNavigate } from 'react-router';
 import { useSession } from '../../shared/workspace/session';
 import { ErrorNote } from '../../shared/ui/page';
 import { useRead, useWorkspace, useWrite } from '../../shared/workspace/workspace';
-import { ago } from '../approvals/domain/approvals';
-import { openProposal } from '../setup/build-with-ai';
+import { ago } from '../../shared/format/dates';
+import { openProposal } from '../setup';
 
 /** One message of a conversation, as `assistant.ask` and `assistant.thread` return it. */
 export interface ChatMessage {

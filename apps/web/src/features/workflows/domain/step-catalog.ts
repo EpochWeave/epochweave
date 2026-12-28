@@ -6,8 +6,8 @@ import {
   type WorkflowStep,
   type WorkflowTrigger,
 } from '@ew/shared/contracts';
-import type { AvailableConnector } from '../../connectors/domain/connectors';
 import { STEP_LABEL, TRIGGER_LABEL, type FormStep } from './workflows';
+import { type AvailableConnector } from '../../connectors';
 
 /**
  * The step panel (ADR 0040): built-in steps by purpose, apps with their triggers and actions

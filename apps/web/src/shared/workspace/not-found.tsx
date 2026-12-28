@@ -1,8 +1,8 @@
 import { Button, Mark } from '@ew/ui/components';
 import type { ReactElement } from 'react';
 import { Link, isRouteErrorResponse, useParams, useRouteError } from 'react-router';
-import { useWorkspace } from '../shared/workspace/workspace';
-import { changesSetup } from '../shared/workspace/access';
+import { useWorkspace } from './workspace';
+import { changesSetup } from './access';
 
 /** An address that leads nowhere: say so, and offer the way back. */
 export function NotFound(): ReactElement {

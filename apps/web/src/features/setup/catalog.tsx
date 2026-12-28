@@ -5,9 +5,9 @@ import { useNavigate } from 'react-router';
 import { ErrorNote, Loading } from '../../shared/ui/page';
 import { useRead, useWorkspace, useWrite } from '../../shared/workspace/workspace';
 import type { ChangeOp } from '../../shared/metadata/changes';
-import type { Listing } from '../modules/modules';
 import { ModuleDetail } from './details';
 import { SetupBar } from './setup-page';
+import { type Listing } from '../module-catalog';
 
 /** Modules on offer that a workspace can add: not system ones, not withdrawn, not installed. */
 export function useOffer(): { offer: Listing[]; loading: boolean; error: unknown } {

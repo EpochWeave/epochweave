@@ -4,8 +4,9 @@ import { useState, type ReactElement } from 'react';
 import { Link } from 'react-router';
 import { ErrorNote } from '../../../shared/ui/page';
 import { useRead, useWorkspace, useWrite } from '../../../shared/workspace/workspace';
-import { ago, waitingOn, type Approval } from '../../approvals/domain/approvals';
-import { usePeople } from '../../approvals/approvals';
+import { ago } from '../../../shared/format/dates';
+import { usePeople } from '../../../shared/workspace/people';
+import { waitingOn, type Approval } from '../../approvals';
 
 /**
  * Approvals on a record (spec workspace-start section 3): the ones waiting on you, to decide here,

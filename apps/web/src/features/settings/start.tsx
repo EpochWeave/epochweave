@@ -4,8 +4,8 @@ import { useState, type ReactElement } from 'react';
 import { IconByName } from '../../shared/ui/icons';
 import { ErrorNote } from '../../shared/ui/page';
 import { useWorkspace, useWrite } from '../../shared/workspace/workspace';
-import { entryTarget, startPath } from '../start/domain/start';
-import { useNavEntries } from '../sidebar/sidebar';
+import { entryTarget, startPath } from '../start';
+import { useNavEntries } from '../sidebar';
 
 interface Choice {
   readonly value: string;

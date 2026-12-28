@@ -18,9 +18,9 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { useState, type ReactElement, type ReactNode } from 'react';
-import { CATEGORY_LABEL, connectorLook, type AvailableConnector } from '../connectors/domain/connectors';
 import { BUILTIN_GROUPS, BUILTIN_TRIGGERS, grouped, searchPanel, type BuiltinStep, type PanelHit } from './domain/step-catalog';
 import { ModuleTile } from '../../shared/ui/module-art';
+import { CATEGORY_LABEL, connectorLook, type AvailableConnector } from '../connectors';
 
 type Action = ConnectorDefinition['actions'][number];
 type Trigger = ConnectorDefinition['triggers'][number];

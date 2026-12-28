@@ -5,8 +5,8 @@ import { Link } from 'react-router';
 import { IconByName } from '../../shared/ui/icons';
 import { ErrorNote, PageHeader } from '../../shared/ui/page';
 import { useRead, useWorkspace } from '../../shared/workspace/workspace';
-import { reportPath } from '../sidebar/domain/navigation';
 import { dashboardPath, type DashboardSummary } from './pin';
+import { reportPath } from '../../shared/metadata/report-path';
 
 function Row({ to, icon, name, note }: { to: string; icon: string; name: string; note: string }): ReactElement {
   return (

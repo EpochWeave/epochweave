@@ -34,11 +34,11 @@ import {
 } from './domain/calculations';
 import { removeComponent } from '../../shared/metadata/changes';
 import type { FieldInfo, WorkspaceMeta } from '../../shared/metadata/metadata';
-import { countOf } from '../../shared/format/sample-data';
+import { countOf } from '../../shared/metadata/sample-data';
 import { displayValue, type RecordJson } from '../../shared/format/values';
-import { recordTitle } from '../records/record-list';
 import { Part, Ticks } from './parts';
 import { ProofSheet } from './proof-sheet';
+import { recordTitle } from '../../shared/metadata/record-title';
 
 /** Make or change a calculated field: its formula, checked and tried on a record while it is written. */
 export function CalculationEditor({

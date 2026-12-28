@@ -8,7 +8,7 @@ import type { FieldInfo } from '../../../shared/metadata/metadata';
 import { displayValue, fromDraft, toDraft, type Draft } from '../../../shared/format/values';
 import { LinkChip, OptionPill } from '../../../shared/ui/option-mark';
 import { FieldInput } from './field-input';
-import { useRelationTitles } from '../record-list';
+import { useRelationTitles } from '../views/relation-titles';
 import { SaveHint } from './save-hint';
 import { FileInput, FilesShown } from './files';
 

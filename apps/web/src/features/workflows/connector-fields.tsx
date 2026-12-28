@@ -3,11 +3,11 @@ import { Button, FormField, Input, OptionSelect, SimpleDialog, StatusBadge } fro
 import { useState, type ReactElement } from 'react';
 import { Link } from 'react-router';
 import { useRead, useWorkspace } from '../../shared/workspace/workspace';
-import { connectorLook, outputTypes, type AvailableConnector } from '../connectors/domain/connectors';
 import { groupsOf, newerVersion, shapeOf, stepChange, type StepChange } from './domain/step-catalog';
 import type { Variable } from './domain/workflows';
 import { ModuleTile } from '../../shared/ui/module-art';
 import { ValueInput } from './fields';
+import { connectorLook, outputTypes, type AvailableConnector } from '../connectors';
 
 type Step = WorkflowStep & Record<string, unknown>;
 type ConnectorTrigger = Extract<WorkflowTrigger, { type: 'connector' }>;

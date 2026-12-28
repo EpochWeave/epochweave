@@ -3,11 +3,11 @@ import { Button, cn, StatusBadge } from '@ew/ui/components';
 import { Plus, Zap } from 'lucide-react';
 import { Fragment, type ReactElement } from 'react';
 import { useWorkspace } from '../../shared/workspace/workspace';
-import { connectorLook, type AvailableConnector } from '../connectors/domain/connectors';
 import { STEP_STATUS_LABEL, type StepStatus } from './domain/run-inspect';
 import { newerVersion } from './domain/step-catalog';
 import { STEP_LABEL, stepText, triggerText } from './domain/workflows';
 import { ModuleTile } from '../../shared/ui/module-art';
+import { connectorLook, type AvailableConnector } from '../connectors';
 
 /** What the canvas has selected: the trigger, or a step by its place. */
 export type Selection = { kind: 'trigger' } | { kind: 'step'; index: number };

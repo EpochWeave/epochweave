@@ -20,8 +20,8 @@ import { useRelationTitles } from './views/relation-titles';
 import { useSession } from '../../shared/workspace/session';
 import { ErrorNote, Loading } from '../../shared/ui/page';
 import { useRead, useWorkspace, useWrite } from '../../shared/workspace/workspace';
-import { flowStates, type FieldInfo, type WorkspaceMeta } from '../../shared/metadata/metadata';
-import { asText, type RecordJson } from '../../shared/format/values';
+import { flowStates, type FieldInfo } from '../../shared/metadata/metadata';
+import { type RecordJson } from '../../shared/format/values';
 import { DataGrid } from './views/data-grid';
 import { Kanban } from './views/kanban';
 import { useViews } from './views/use-views';
@@ -31,25 +31,11 @@ import { RecordFields, useRecordForm } from './record-form';
 import { ImportSheet } from './views/import-sheet';
 import { RecentlyDeleted } from './recently-deleted';
 import { RecordFrame } from './page/frame';
+import { recordTitle } from '../../shared/metadata/record-title';
 
 interface Page {
   readonly records: RecordJson[];
   readonly next?: string;
-}
-
-export { useRelationTitles } from './views/relation-titles';
-
-export function recordTitle(meta: WorkspaceMeta, r: RecordJson): string {
-  const t = meta.titleField(r.object);
-  const v = t ? r.values[t.props.key] : undefined;
-  const text = asText(v);
-  if (text) return text;
-  // Not named yet (a draft that gets its number when posted): say what it is and where it stands.
-  const flow = meta.flows(r.object)[0];
-  const state = flow ? r.values[flow.props.field] : undefined;
-  const label = typeof state === 'string' ? flow?.props.states[state]?.label : undefined;
-  const kind = meta.object(r.object)?.props.labelSingular.toLowerCase();
-  return label !== undefined && kind !== undefined ? `${label} ${kind}` : 'Untitled';
 }
 
 export function RecordList(): ReactElement {

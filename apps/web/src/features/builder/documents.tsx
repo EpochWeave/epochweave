@@ -10,11 +10,11 @@ import { changeProps, keyFromLabel, removeComponent } from '../../shared/metadat
 import { columnChoices, detailChoices, partyChoices, suggestDocument, totalChoices, type Choice } from '../../shared/metadata/documents';
 import { flowStates, layerName, type DocumentInfo } from '../../shared/metadata/metadata';
 import type { RecordJson } from '../../shared/format/values';
-import { useMakePdf } from '../records/page/documents';
-import { recordTitle } from '../records/record-list';
 import { Paper, type Region } from './paper';
 import { Part, Ticks } from './parts';
 import { ProofSheet } from './proof-sheet';
+import { recordTitle } from '../../shared/metadata/record-title';
+import { useMakePdf } from '../../shared/workspace/make-pdf';
 
 const NONE = 'none';
 

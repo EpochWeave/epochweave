@@ -6,8 +6,8 @@ import { useSession } from '../../shared/workspace/session';
 import { ErrorNote } from '../../shared/ui/page';
 import { useWorkspace, useWrite } from '../../shared/workspace/workspace';
 import { SettingRow, SettingsGroup } from '../../shared/ui/settings-rows';
-import { dateOptions, numberOptions, timeOptions } from '../settings/general';
 import { AccountSecurity } from './profile-security';
+import { dateOptions, numberOptions, timeOptions } from '../../shared/format/format-options';
 
 const WORKSPACE = 'workspace';
 type Theme = UserPreferences['theme'];

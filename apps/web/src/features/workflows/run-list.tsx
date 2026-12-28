@@ -3,10 +3,9 @@ import { useState, type ReactElement } from 'react';
 import { Link } from 'react-router';
 import { ErrorNote } from '../../shared/ui/page';
 import { useRead, useWorkspace } from '../../shared/workspace/workspace';
-import { ago } from '../approvals/domain/approvals';
 import { RUN_LABEL, RUN_TONE, startedBy, took, type RunRow } from './domain/runs';
 import { changesSetup } from '../../shared/workspace/access';
-import { formatMoment } from '../../shared/format/dates';
+import { formatMoment, ago } from '../../shared/format/dates';
 
 const SHOW = [
   { value: 'all', label: 'All runs' },

@@ -14,9 +14,10 @@ import { asText, displayValue, fromDraft, sumAmounts, toDraft, type Draft, type 
 import { ImportSheet } from '../views/import-sheet';
 import { LinkChip, OptionPill, RecordAvatar } from '../../../shared/ui/option-mark';
 import { FieldInput } from '../fields/field-input';
-import { recordTitle, useRelationTitles } from '../record-list';
+import { useRelationTitles } from '../views/relation-titles';
 import { useWho } from './stage';
 import { formatMoment } from '../../../shared/format/dates';
+import { recordTitle } from '../../../shared/metadata/record-title';
 
 interface Page {
   readonly records: RecordJson[];

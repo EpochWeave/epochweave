@@ -1,5 +1,6 @@
 import type { NavigationElement } from '@ew/shared/contracts';
 import type { WorkspaceMeta } from '../../../shared/metadata/metadata';
+import { reportPath } from '../../../shared/metadata/report-path';
 
 /** A sidebar entry ready to draw: where it goes, what it is called, what it shows. */
 export interface NavEntry {
@@ -34,12 +35,6 @@ const PLATFORM_PAGES: readonly NavigationElement[] = [
   { id: 'reports', kind: 'page', page: 'reports' },
   { id: 'runs', kind: 'page', page: 'workflows' },
 ];
-
-/** Where a report opens: dashboards on the dashboard page, others on the report page. */
-export function reportPath(r: { id: string; props: { kind?: string } }): string {
-  const key = r.id.slice('report:'.length);
-  return r.props.kind === 'dashboard' ? `/d/${key}` : `/r/${key}`;
-}
 
 /** "module:equipment-hire" as people read it: "Equipment hire". Nothing for what the workspace made itself. */
 function moduleOf(definedBy: string | undefined): { readonly group: string; readonly label: string } | undefined {

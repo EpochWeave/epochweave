@@ -1,24 +1,12 @@
 import { Button, EmptyState, FormField, Input, Textarea, cn, useToast } from '@ew/ui/components';
 import { Bell, Check, X } from 'lucide-react';
-import { useMemo, useState, type ReactElement } from 'react';
+import { useState, type ReactElement } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { ErrorNote, Loading, PageHeader } from '../../shared/ui/page';
 import { useRead, useWorkspace, useWrite } from '../../shared/workspace/workspace';
-import { APPROVAL_TABS, ago, isApprovalTab, outcome, since, waitingOn, type Approval, type ApprovalTab } from './domain/approvals';
-import { formatMoment } from '../../shared/format/dates';
-
-/** Members' names and role labels, to say who a task waits on. */
-export function usePeople(): { names: ReadonlyMap<string, string>; roles: ReadonlyMap<string, string> } {
-  const members = useRead<{ user: { id: string; displayName: string } }[]>('members.list');
-  const roles = useRead<{ key: string; label: string }[]>('roles.list');
-  return useMemo(
-    () => ({
-      names: new Map((members.data ?? []).map((m) => [m.user.id, m.user.displayName])),
-      roles: new Map((roles.data ?? []).map((r) => [r.key, r.label])),
-    }),
-    [members.data, roles.data],
-  );
-}
+import { APPROVAL_TABS, isApprovalTab, outcome, waitingOn, type Approval, type ApprovalTab } from './domain/approvals';
+import { formatMoment, ago, since } from '../../shared/format/dates';
+import { usePeople } from '../../shared/workspace/people';
 
 /**
  * Approvals (spec workspace-start section 3): what workflows wait on you for, what you asked for,

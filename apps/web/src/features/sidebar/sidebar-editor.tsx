@@ -34,7 +34,7 @@ import {
   sidebarRows,
   type NavEntry,
 } from './domain/navigation';
-import { RenameText } from '../records/page/edit-layout';
+import { RenameText } from '../../shared/ui/rename-text';
 
 const TOOL =
   'grid size-7 shrink-0 place-items-center rounded-md pointer-coarse:size-11 text-night-muted outline-none hover:bg-white/[0.08] hover:text-white focus-visible:ring-2 focus-visible:ring-brand/70';

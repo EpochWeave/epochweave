@@ -10,8 +10,8 @@ import { ErrorNote } from '../../shared/ui/page';
 import { useRead, useWorkspace, useWrite } from '../../shared/workspace/workspace';
 import { initials } from '../../shared/metadata/layout';
 import { asText, displayValue, type RecordJson } from '../../shared/format/values';
-import { recordTitle } from '../records/record-list';
-import { useTransitions } from '../records/page/stage';
+import { recordTitle } from '../../shared/metadata/record-title';
+import { useTransitions } from '../records';
 
 interface Page {
   readonly records: RecordJson[];

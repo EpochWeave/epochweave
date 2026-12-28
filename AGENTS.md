@@ -19,7 +19,7 @@ the ADR and are kept working but not extended. After WP-51, stop and report to t
 - apps/worker: a NestJS application context (no HTTP routes) whose jobs are providers: outbox
   relay, event handlers (inbox; they start workflows), the workflow loop, schedules, the permission
   flush, exchange rates and workspace purges, on the shared composition `@ew/runtime/server`. Stateless.
-- apps/web: React SPA (Vite). apps/admin and apps/admin-api: the operator console, staff only (ADR 0031). apps/mobile: Expo +
+- apps/web: React SPA (Vite), one folder per feature (apps/web/README.md says what goes where). apps/admin and apps/admin-api: the operator console, staff only (ADR 0031). apps/mobile: Expo +
   PowerSync (writes go through api).
 - Infra (infra/compose.yml): PostgreSQL, Valkey (Redis protocol, BSD licence),
   OpenFGA, PowerSync, ClickHouse. Object storage is S3-compatible and configured per

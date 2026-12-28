@@ -22,11 +22,8 @@ import type { ReactElement } from 'react';
 import { Link, NavLink, useNavigate, useParams } from 'react-router';
 import { useRead, useWorkspace } from '../../shared/workspace/workspace';
 import { AiSettingsPage } from './ai';
-import { Connections } from '../connectors/connections';
-import { Connectors } from '../connectors/connectors';
 import { Currencies } from './currencies';
 import { BrandingSettings, GeneralSettings, RegionalSettings } from './general';
-import { ModuleDetail, Modules, useListing } from '../modules/modules';
 import { Agents, Members } from './people';
 import { Roles } from './roles';
 import { SampleDataSettings } from './sample-data';
@@ -35,6 +32,8 @@ import { StartSettings } from './start';
 import { SupportAccess } from './support-access';
 import { DataSettings } from './data';
 import { changesSetup } from '../../shared/workspace/access';
+import { Connections, Connectors } from '../connectors';
+import { ModuleDetail, Modules, useListing } from '../module-catalog';
 
 interface Page {
   readonly key: string;

@@ -21,7 +21,6 @@ import { ErrorNote, Loading, PageHeader } from '../../shared/ui/page';
 import { useQuietCommand, useRead, useWorkspace, useWrite } from '../../shared/workspace/workspace';
 import { keyFromLabel, type ChangeOp } from '../../shared/metadata/changes';
 import type { WorkflowInfo } from '../../shared/metadata/metadata';
-import { outputTypes, type AvailableConnector } from '../connectors/domain/connectors';
 import { stepStatuses, type InspectedRun } from './domain/run-inspect';
 import { RUN_LABEL, RUN_TONE, type RunRow } from './domain/runs';
 import { newStep, newStepId, newTrigger, newWorkflow, newWorkflowId, STEP_LABEL, variablesAt, type FormStep } from './domain/workflows';
@@ -30,6 +29,7 @@ import { RunBar, RunStepPanel, parentOf } from './run-view';
 import { StepForm, TriggerForm } from './forms';
 import { StepPanel, type PanelPick } from './step-panel';
 import { formatMoment } from '../../shared/format/dates';
+import { outputTypes, type AvailableConnector } from '../connectors';
 
 interface Version {
   readonly version: number;

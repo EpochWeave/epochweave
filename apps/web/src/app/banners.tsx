@@ -5,7 +5,7 @@ import { useEffect, useRef, useState, type ReactElement } from 'react';
 import { Link } from 'react-router';
 import { useSession } from '../shared/workspace/session';
 import { useRead, useWorkspace } from '../shared/workspace/workspace';
-import type { SampleStatus } from '../shared/format/sample-data';
+import type { SampleStatus } from '../shared/metadata/sample-data';
 import { changesSetup } from '../shared/workspace/access';
 
 const DISMISSED = 'ew.dismissed-announcements';

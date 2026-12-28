@@ -1,5 +1,5 @@
 import { samplePropsSchema } from '@ew/shared/contracts';
-import type { WorkspaceMeta } from '../metadata/metadata';
+import type { WorkspaceMeta } from './metadata';
 
 /** Sample data as `sampleData.status` and `sampleData.preview` return it (ADR 0045). */
 export interface SampleStatus {

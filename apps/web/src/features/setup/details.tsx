@@ -5,8 +5,8 @@ import { useState, type ReactElement, type ReactNode } from 'react';
 import { IconByName } from '../../shared/ui/icons';
 import { ErrorNote, Loading } from '../../shared/ui/page';
 import { useRead } from '../../shared/workspace/workspace';
-import { TRIGGER_LABEL } from '../workflows/domain/workflows';
 import { FIELD_TYPE_LABEL, ruleText } from './domain/blueprint-words';
+import { TRIGGER_LABEL } from '../workflows';
 
 /** What `modules.contents` says a module adds. */
 interface Contents {

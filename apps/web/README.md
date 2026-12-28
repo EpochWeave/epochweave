@@ -1,19 +1,53 @@
-# web
+# The web app
 
-The EpochWeave web app: a single-page app (Vite, React) that draws every screen from the
-workspace's metadata and does everything through the platform's commands (ADR 0015).
+What customers use: a single-page app (Vite, React) that draws every screen from the workspace's metadata and does
+everything through the platform's commands (ADR 0015). Ctrl K opens the command menu from anywhere.
 
-- Records: views (docs/specs/views.md) with a view bar for search, filters, sorts, grouping,
-  fields and layout; a grid edited like a spreadsheet; a kanban board; saved views for you or the
-  workspace. Record pages with the status thread of each flow, history and sharing.
-- Work: the inbox of approvals and forms workflows wait on, and recent workflow runs.
-- Builder (people who manage metadata): objects and fields, layer-aware: changes to module
-  components are kept as workspace patches and can be undone; history with roll back.
-- Settings: time zone, members and invitations, roles and their grants, agents, connections.
-- Ctrl+K (⌘K) opens the command menu from anywhere.
+Run: start the API (`pnpm nx serve api`), then `pnpm nx serve web` and open http://localhost:5173. `EW_API_URL`
+points the development proxy at another API. Build: `pnpm nx build web` (to `dist/apps/web`); serve it and `/v1`
+from one origin.
 
-Run: start the API (`pnpm nx serve api`), then `pnpm nx serve web` and open http://localhost:5173.
-`EW_API_URL` points the development proxy at another API. Build: `pnpm nx build web` (to
-`dist/apps/web`); serve it and `/v1` from one origin.
+```
+src/
+  main.tsx      starts it
+  app/          the frame around every page: routes, providers, the shell, banners
+  features/     one folder per thing people do; its screens and its logic together
+  shared/       what several features use
+tests/          unit and screen tests, against a fake API
+e2e/            browser journeys at phone size, against the real one
+```
 
-Tests (`pnpm nx test web`) render the real routes against an in-memory stand-in for the API.
+| Feature        | What is in it                                                        |
+| -------------- | -------------------------------------------------------------------- |
+| account        | signing in, invitations, your profile and its security               |
+| approvals      | what waits on you, and notifications                                 |
+| assistant      | the chat beside the page                                             |
+| builder        | objects, fields, calculations and document layouts                   |
+| connectors     | outside services: the catalog, connections, making your own          |
+| module-catalog | modules: installing them, their settings, publishing your own        |
+| records        | lists and their views, forms, the record page and editing its layout |
+| reports        | reports and dashboards, and editing them                             |
+| screens        | full-window screens such as a till                                   |
+| settings       | the workspace's settings                                             |
+| setup          | setting a workspace up, by hand or with AI                           |
+| sidebar        | the sidebar and editing it                                           |
+| start          | where a workspace opens                                              |
+| workflows      | workflows, their editor and their runs                               |
+
+| Shared    | What is in it                                                |
+| --------- | ------------------------------------------------------------ |
+| api       | calls to the server and uploads                              |
+| format    | values, dates, files and countries as people read them       |
+| metadata  | the workspace's objects, fields, layouts and changes to them |
+| ui        | parts the design system does not have                        |
+| workspace | who you are, where you are, what you may do, edit mode       |
+
+## Where things go
+
+- New code goes in the feature it belongs to. It moves to `shared/` when a second feature needs it.
+- Logic without React goes in the feature's `domain/`, or beside the one screen that uses it.
+- A feature uses another only through its `index.ts`, and never in a circle.
+- `shared/` uses no feature. Neither uses `app/`; only the router reaches into a feature, to load its pages when
+  they are opened.
+
+`tests/structure.test.ts` checks these rules.

@@ -14,8 +14,8 @@ import { resolvePalette } from '../../shared/ui/palette';
 import { describePeriod, usePeriod } from './period';
 import { PinToDashboard } from './pin';
 import { blockSpan, defaultWidth, type ReportResult } from './domain/result';
-import { RenameText } from '../records/page/edit-layout';
-import { NotFound } from '../../app/not-found';
+import { NotFound } from '../../shared/workspace/not-found';
+import { RenameText } from '../../shared/ui/rename-text';
 
 /**
  * A report, calculated when opened: its blocks for the period and comparison chosen (kept in the

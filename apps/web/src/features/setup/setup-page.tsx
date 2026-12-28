@@ -6,10 +6,11 @@ import { Link, Navigate, useNavigate, useSearchParams } from 'react-router';
 import { ErrorNote, Loading } from '../../shared/ui/page';
 import { useRead, useWorkspace, useWrite } from '../../shared/workspace/workspace';
 import { COUNTRIES, COUNTRY_DEFAULTS, countryName, currencyCodes, currencyName, timeZones } from '../../shared/format/countries';
-import { dateOptions, numberOptions, timeOptions, weekOptions, Logo } from '../settings/general';
-import { useOnboardingSeen, type SetupStatus } from '../start/start-page';
 import { Assistant } from './build-with-ai';
 import { Catalog } from './catalog';
+import { dateOptions, numberOptions, timeOptions, weekOptions } from '../../shared/format/format-options';
+import { useOnboardingSeen, type SetupStatus } from '../start';
+import { Logo } from '../settings';
 
 /** The onboarding steps (spec workspace-start section 2). The fourth opens the assistant or the catalog. */
 const STEPS = ['business', 'place', 'money', 'work'] as const;

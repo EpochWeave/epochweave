@@ -7,8 +7,8 @@ import { useSession } from '../../shared/workspace/session';
 import { ErrorNote, Loading } from '../../shared/ui/page';
 import { useWorkspace, useWrite } from '../../shared/workspace/workspace';
 import type { RecordJson } from '../../shared/format/values';
-import { recordTitle } from './record-list';
 import { formatMoment } from '../../shared/format/dates';
+import { recordTitle } from '../../shared/metadata/record-title';
 
 interface DeletedRecord {
   readonly record: RecordJson;

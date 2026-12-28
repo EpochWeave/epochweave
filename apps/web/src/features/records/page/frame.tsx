@@ -16,7 +16,6 @@ import { childrenOf, layoutFor, moveElement, pictureKind, sectionFields, shows, 
 import { isFileField } from '../../../shared/format/files';
 import { asText, type RecordJson } from '../../../shared/format/values';
 import { RecordAvatar } from '../../../shared/ui/option-mark';
-import { recordTitle } from '../record-list';
 import { RecordApprovals } from './approvals';
 import { RecordActions } from './actions';
 import { Block } from './blocks';
@@ -26,6 +25,7 @@ import { canEditField, RecordRightsProvider, useRecordEditor, useRecordRights, u
 import { StageList } from './stage';
 import { SaveHint } from '../fields/save-hint';
 import { ShareDialog } from './share';
+import { recordTitle } from '../../../shared/metadata/record-title';
 
 /** Where the record sits in the list it was opened from, for previous and next. */
 function useListPosition(ws: string, object: string, id: string): { at: number; total: number; prev?: string; next?: string } | undefined {

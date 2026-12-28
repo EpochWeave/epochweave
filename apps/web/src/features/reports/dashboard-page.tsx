@@ -19,8 +19,8 @@ import { ReportBlockView } from './blocks';
 import { blockEdits } from './editor';
 import { describePeriod, usePeriod } from './period';
 import { blockSpan, defaultWidth, type ReportResult } from './domain/result';
-import { NotFound } from '../../app/not-found';
-import { RenameText } from '../records/page/edit-layout';
+import { NotFound } from '../../shared/workspace/not-found';
+import { RenameText } from '../../shared/ui/rename-text';
 
 const WIDTHS = [3, 4, 6, 8, 12] as const;
 const WIDTH_LABEL: Record<(typeof WIDTHS)[number], string> = {

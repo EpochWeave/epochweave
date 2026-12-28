@@ -8,7 +8,7 @@ import { Approvals } from '../features/approvals/approvals';
 import { Home, RequireSession, WorkspaceShell } from './shell';
 import { StartPage } from '../features/start/start-page';
 import { ScreenPage } from '../features/screens/screen-page';
-import { NotFound, RouteError, SetupOnly } from './not-found';
+import { NotFound, RouteError, SetupOnly } from '../shared/workspace/not-found';
 
 /** A page only people who change setup open (ADR 0043); others see why it is not for them. */
 const setupOnly = (Page: () => ReactElement) => (): ReactElement => (
@@ -35,7 +35,7 @@ const profile = async (): Promise<{ Component: () => ReactElement }> => ({
   Component: (await import('../features/account/profile')).Profile,
 });
 const publishing = async (): Promise<{ Component: () => ReactElement }> => ({
-  Component: (await import('../features/modules/publishing')).Publishing,
+  Component: (await import('../features/module-catalog/publishing')).Publishing,
 });
 const setup = async (): Promise<{ Component: () => ReactElement }> => ({ Component: (await import('../features/setup/setup-page')).Setup });
 const reports = async (): Promise<{ Component: () => ReactElement }> => ({

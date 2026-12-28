@@ -4,7 +4,7 @@ import { Link } from 'react-router';
 import { IconByName } from '../../shared/ui/icons';
 import { ErrorNote, Loading } from '../../shared/ui/page';
 import { useRead, useWorkspace, useWrite } from '../../shared/workspace/workspace';
-import { countOf, sampleKinds, totalRecords, type SamplePreview, type SampleStatus } from '../../shared/format/sample-data';
+import { countOf, sampleKinds, totalRecords, type SamplePreview, type SampleStatus } from '../../shared/metadata/sample-data';
 import { SettingsPage } from '../../shared/ui/settings-rows';
 
 const RUNNING = { load: 'Loading sample data', reset: 'Resetting sample data', remove: 'Removing sample data' } as const;

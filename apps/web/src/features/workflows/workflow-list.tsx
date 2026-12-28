@@ -3,12 +3,11 @@ import { useMemo, type ReactElement } from 'react';
 import { Link, NavLink } from 'react-router';
 import { ErrorNote } from '../../shared/ui/page';
 import { useRead, useWorkspace } from '../../shared/workspace/workspace';
-import { formatMoment } from '../../shared/format/dates';
-import { ago } from '../approvals/domain/approvals';
-import type { AvailableConnector } from '../connectors/domain/connectors';
+import { formatMoment, ago } from '../../shared/format/dates';
 import { RUN_LABEL, RUN_TONE, byLastRun, type Activity } from './domain/runs';
 import { outdated } from './domain/step-catalog';
 import { triggerText } from './domain/workflows';
+import { type AvailableConnector } from '../connectors';
 
 /** Only what needs attention: a workflow that is on and up to date says nothing. */
 function Notes({ off, draft, toUpdate }: { off: boolean; draft: boolean; toUpdate: number }): ReactElement {

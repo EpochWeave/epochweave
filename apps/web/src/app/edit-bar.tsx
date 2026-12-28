@@ -4,9 +4,9 @@ import { useState, type ReactElement } from 'react';
 import { useBlocker } from 'react-router';
 import { describeError } from '../shared/api/client';
 import { pluralNames } from '../shared/metadata/layout';
-import { RenameText } from '../features/records/page/edit-layout';
 import { useEditMode } from '../shared/workspace/edit-mode';
 import { useRead, useWorkspace } from '../shared/workspace/workspace';
+import { RenameText } from '../shared/ui/rename-text';
 
 /** How many records a layout reaches, for the edit bar's warning. */
 function RecordCount({ objects }: { objects: readonly string[] }): ReactElement | null {

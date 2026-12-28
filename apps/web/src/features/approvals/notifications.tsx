@@ -3,7 +3,7 @@ import { Bell } from 'lucide-react';
 import { useState, type ReactElement } from 'react';
 import { useNavigate } from 'react-router';
 import { useRead, useWorkspace, useWrite } from '../../shared/workspace/workspace';
-import { ago } from './domain/approvals';
+import { ago } from '../../shared/format/dates';
 
 interface Notice {
   readonly id: string;
