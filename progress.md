@@ -1,11 +1,21 @@
 # Progress
 
-Last updated: 2026-12-28. Branch: `build/sidebar`, on `build/wp-51-equipment-hire`, on `build/wp-50-phone`, on
-`build/wp-49-calculations`, on `build/wp-48-documents`, on `build/wp-47-files`, on `build/wp-46-sample-data`, on
-`build/wp-45-ready-to-host`.
+Last updated: 2026-12-28. Everything up to pull request #32 is on `main`.
 Status of every package, with notes: [work-packages.json](work-packages.json).
 
-## Latest session (2026-12-28): the sidebar
+## Latest session (2026-12-28): pull requests #25 to #32 merged
+
+The owner asked for all open pull requests to be merged, knowing that CI could not run (GitHub billing). They went
+in order with merge commits, #25 first, each with `main` as its base. The files on `main` are the same as on
+`build/sidebar`, which passed the gates, the phone journeys and the production smoke test on the built bundles
+without Docker.
+
+Never run on this code, and first to do once billing works, by running CI on `main`:
+
+- the clean-room provenance check, which needs the reference codebase and runs only in CI;
+- the production images and the container smoke test. WP-45 stays partial until they pass.
+
+## Earlier session (2026-12-28): the sidebar
 
 At the owner's request, docs/specs/sidebar.md. The icon rail became a sidebar that opens and folds, with groups
 the workspace arranges, room for many entries, and the logo of epochweave.com everywhere (app, staff console,
