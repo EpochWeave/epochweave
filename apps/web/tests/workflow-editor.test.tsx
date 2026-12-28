@@ -55,7 +55,7 @@ afterEach(() => {
 
 describe('the workflow editor', () => {
   it('saves changes as a draft on its own, keeps them across visits, and discards them from the menu', async () => {
-    open(`/w/${WS}/builder/workflow/workflow:custom.welcome`);
+    open(`/w/${WS}/workflows/workflow:custom.welcome`);
     const name = await screen.findByLabelText('Workflow name');
     expect(screen.queryByRole('button', { name: 'Edit as JSON' })).toBeNull();
     expect(screen.getByRole('status').textContent).toBe('Published');
@@ -73,7 +73,7 @@ describe('the workflow editor', () => {
     expect(screen.getByText('Unpublished changes')).toBeTruthy();
     cleanup();
 
-    open(`/w/${WS}/builder/workflow/workflow:custom.welcome`);
+    open(`/w/${WS}/workflows/workflow:custom.welcome`);
     expect((await screen.findByLabelText<HTMLInputElement>('Workflow name')).value).toBe('Welcome new deals');
     await menu('Discard changes');
     expect((await screen.findByLabelText<HTMLInputElement>('Workflow name')).value).toBe('Welcome deals');
@@ -84,7 +84,7 @@ describe('the workflow editor', () => {
   });
 
   it('saves now with Ctrl+S, publishes and drops the draft, and turns the workflow off from the menu', async () => {
-    open(`/w/${WS}/builder/workflow/workflow:custom.welcome`);
+    open(`/w/${WS}/workflows/workflow:custom.welcome`);
     fireEvent.change(await screen.findByLabelText('Workflow name'), { target: { value: 'Welcome every deal' } });
     fireEvent.keyDown(window, { key: 's', ctrlKey: true });
     await waitFor(() => {
@@ -110,7 +110,7 @@ describe('the workflow editor', () => {
   });
 
   it('gives a new workflow its id on the first save and lists it as not published; duplicates one as a draft', async () => {
-    open(`/w/${WS}/builder/workflow/new`);
+    open(`/w/${WS}/workflows/new`);
     fireEvent.change(await screen.findByLabelText('Workflow name'), { target: { value: 'Follow up quotes' } });
     await waitFor(
       () => {
@@ -122,12 +122,12 @@ describe('the workflow editor', () => {
       { timeout: 3000 },
     );
     cleanup();
-    open(`/w/${WS}/builder/~/workflows`);
+    open(`/w/${WS}/workflows`);
     expect(await screen.findByText('Not published yet')).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Follow up quotes' })).toBeTruthy();
     cleanup();
 
-    open(`/w/${WS}/builder/workflow/workflow:custom.welcome`);
+    open(`/w/${WS}/workflows/workflow:custom.welcome`);
     await screen.findByLabelText('Workflow name');
     await menu('Duplicate');
     await waitFor(() => {
@@ -200,7 +200,7 @@ describe('the workflow editor', () => {
         ],
       },
     ];
-    open(`/w/${WS}/builder/workflow/workflow:custom.welcome?run=run-1`);
+    open(`/w/${WS}/workflows/workflow:custom.welcome?run=run-1`);
     const bar = await screen.findByRole('region', { name: 'Run' });
     expect(within(bar).getByText('Failed')).toBeTruthy();
     expect(within(bar).getByText(/Call a web API \(post\) failed: chat answered 500/)).toBeTruthy();

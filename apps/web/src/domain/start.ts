@@ -1,7 +1,7 @@
 import type { WorkspaceMeta } from './metadata';
 import { reportPath, type NavEntry } from './navigation';
 
-const PAGES: Readonly<Record<string, string>> = { approvals: '/approvals', reports: '/reports', workflows: '/runs' };
+const PAGES: Readonly<Record<string, string>> = { approvals: '/approvals', reports: '/reports', workflows: '/workflows' };
 
 /**
  * Where a start page target opens (spec workspace-start section 4), or undefined when what it

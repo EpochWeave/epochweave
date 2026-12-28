@@ -1,11 +1,10 @@
-import { Button, InputGroup, InputGroupAddon, InputGroupInput, cn, useToast } from '@ew/ui/components';
+import { Button, InputGroup, InputGroupAddon, InputGroupInput, cn, useToast, Mark } from '@ew/ui/components';
 import type { ScreenElement } from '@ew/shared/contracts';
 import { Minus, Plus, Search, ShoppingBasket } from 'lucide-react';
 import { useEffect, useId, useState, type ReactElement } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useParams } from 'react-router';
 import { describeError } from '../api/client';
-import { Mark } from '../app/mark';
 import { useSession } from '../app/session';
 import { ErrorNote } from '../app/ui';
 import { useRead, useWorkspace, useWrite } from '../app/workspace';

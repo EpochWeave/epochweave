@@ -133,6 +133,19 @@ export interface WorkflowRun {
   readonly error?: { readonly step?: string; readonly code: string; readonly message: string };
 }
 
+/** A run with the record that started it, when there is one, for lists of runs. */
+export interface RunView extends WorkflowRun {
+  readonly about?: { readonly object: string; readonly id: string; readonly label: string };
+}
+
+/** How one workflow is doing: its last run, and what ran since a moment. */
+export interface WorkflowActivity {
+  readonly workflow: string;
+  readonly last?: { readonly id: string; readonly status: RunStatus; readonly startedAt: string; readonly message?: string };
+  readonly runs: number;
+  readonly failed: number;
+}
+
 /** One journal entry of a run, as the run inspector shows it (ADR 0041). */
 export interface RunStep {
   /** The step's id; inside a branch `branch/1/step`, inside a loop `loop[2]/step`. */
@@ -268,6 +281,10 @@ const toTask = (r: TaskRow): WorkflowTask => ({
 });
 
 const personOf = (a: Actor): string | undefined => (a.type === 'user' ? a.id : a.type === 'agent' ? a.onBehalfOf : undefined);
+
+/** Runs a person caused, themselves or through their agent (the runs table as `r`). */
+const causedBy = (person: string) =>
+  sql<boolean>`((r.actor->>'type' = 'user' AND r.actor->>'id' = ${person}) OR r.actor->>'onBehalfOf' = ${person})`;
 
 /**
  * Durable workflows on Postgres. A run replays its steps from the start each time it is woken:
@@ -662,7 +679,7 @@ export class WorkflowEngine {
         .innerJoin('ew.workflow_runs as r', 'r.id', 't.run_id')
         .selectAll('t')
         .select(['r.workflow as run_workflow', 'r.definition as run_definition', 'r.trigger as run_trigger', 'r.actor as run_actor']);
-      const mineRun = sql<boolean>`((r.actor->>'type' = 'user' AND r.actor->>'id' = ${person ?? ''}) OR r.actor->>'onBehalfOf' = ${person ?? ''})`;
+      const mineRun = causedBy(person ?? '');
       if (filter === 'decided') {
         const mineAnswer = sql<boolean>`(t.decided_by->>'id' = ${person ?? ''} OR t.decided_by->>'onBehalfOf' = ${person ?? ''})`;
         query = query.where('t.status', '=', 'done').where((eb) => eb.or([eb(mineAnswer, '=', true), eb(mineRun, '=', true)]));
@@ -810,17 +827,70 @@ export class WorkflowEngine {
 
   // ---------------------------------------------------------------- reading and stopping
 
-  async runs(tenantId: string, filter: { workflow?: string; status?: RunStatus; limit?: number } = {}): Promise<WorkflowRun[]> {
+  /** The newest runs, all of them or those one person caused. */
+  async runs(
+    tenantId: string,
+    filter: { workflow?: string; status?: RunStatus; person?: string; limit?: number } = {},
+  ): Promise<RunView[]> {
     const rows = await this.deps.db.tx(tenantId, (q) => {
-      let query = q.selectFrom('ew.workflow_runs').selectAll();
-      if (filter.workflow !== undefined) query = query.where('workflow', '=', filter.workflow);
-      if (filter.status !== undefined) query = query.where('status', '=', filter.status);
+      let query = q.selectFrom('ew.workflow_runs as r').selectAll('r');
+      if (filter.workflow !== undefined) query = query.where('r.workflow', '=', filter.workflow);
+      if (filter.status !== undefined) query = query.where('r.status', '=', filter.status);
+      if (filter.person !== undefined) query = query.where(causedBy(filter.person), '=', true);
       return query
-        .orderBy('started_at', 'desc')
+        .orderBy('r.started_at', 'desc')
         .limit(Math.min(filter.limit ?? 50, 500))
         .execute();
     });
-    return rows.map((r) => toRun(asRun(r)));
+    const components = await this.deps.components(tenantId);
+    return rows.map((row) => {
+      const r = toRun(asRun(row));
+      return { ...r, ...aboutOf(r.trigger, components) };
+    });
+  }
+
+  /** How each workflow of the workspace is doing: its last run whenever that was, and counts since `since`. */
+  async activity(tenantId: string, since: Date): Promise<WorkflowActivity[]> {
+    const components = await this.deps.components(tenantId);
+    const ids = [...components.values()].filter((c) => c.type === 'workflow').map((c) => c.id);
+    if (ids.length === 0) return [];
+    // One index range per workflow, so a long history of runs is not read.
+    const { rows } = await this.deps.db.tx(tenantId, (q) =>
+      sql<{
+        workflow: string;
+        id: string | null;
+        status: RunStatus | null;
+        started_at: Date | null;
+        message: string | null;
+        runs: number;
+        failed: number;
+      }>`
+        SELECT w.workflow, l.id, l.status, l.started_at, l.message, c.runs, c.failed
+        FROM unnest(${ids}::text[]) AS w(workflow)
+        LEFT JOIN LATERAL (
+          SELECT r.id, r.status, r.started_at, r.error->>'message' AS message FROM ew.workflow_runs r
+          WHERE r.workflow = w.workflow ORDER BY r.started_at DESC LIMIT 1
+        ) l ON true
+        CROSS JOIN LATERAL (
+          SELECT count(*)::int AS runs, (count(*) FILTER (WHERE r.status = 'failed'))::int AS failed FROM ew.workflow_runs r
+          WHERE r.workflow = w.workflow AND r.started_at >= ${since}
+        ) c`.execute(q),
+    );
+    return rows.map((r) => ({
+      workflow: r.workflow,
+      runs: r.runs,
+      failed: r.failed,
+      ...(r.id !== null && r.status !== null && r.started_at !== null
+        ? {
+            last: {
+              id: r.id,
+              status: r.status,
+              startedAt: new Date(r.started_at).toISOString(),
+              ...(r.message !== null ? { message: r.message } : {}),
+            },
+          }
+        : {}),
+    }));
   }
 
   /** A run with its journal: which steps ran, what they gave, what it waits for. */
@@ -1547,7 +1617,11 @@ class Execution {
   }
 
   /** The documents an email carries, made now. One that cannot be made stops the email. */
-  private async documents(wanted: EmailAttachment[] | undefined, scope: Scope, path: string): Promise<{ name: string; bytes: Uint8Array }[]> {
+  private async documents(
+    wanted: EmailAttachment[] | undefined,
+    scope: Scope,
+    path: string,
+  ): Promise<{ name: string; bytes: Uint8Array }[]> {
     const out: { name: string; bytes: Uint8Array }[] = [];
     for (const a of wanted ?? []) {
       const make = this.w.internals.document;

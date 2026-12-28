@@ -113,7 +113,9 @@ describe('a client uses the system without its setup', () => {
     open(`/w/${WS}/o/crm.deal`);
     await screen.findByRole('heading', { name: 'Deals' });
     expect(screen.queryByRole('button', { name: 'Assistant' })).toBeNull();
-    fireEvent.pointerDown(screen.getAllByRole('button', { name: /workspace menu/ })[0] as HTMLElement, { button: 0, ctrlKey: false });
+    expect(screen.queryByRole('button', { name: /workspace menu/ })).toBeNull();
+    for (const page of ['Builder', 'Settings']) expect(screen.queryByRole('link', { name: page })).toBeNull();
+    fireEvent.pointerDown(screen.getByRole('button', { name: /your account/ }), { button: 0, ctrlKey: false });
     const menu = await screen.findByRole('menu');
     const items = within(menu)
       .getAllByRole('menuitem')

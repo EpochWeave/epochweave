@@ -565,7 +565,7 @@ describe('web app', () => {
   });
 
   it('builds a workflow on the canvas and publishes it as a checked change', async () => {
-    open(`/w/${WS}/builder/workflow/new`);
+    open(`/w/${WS}/workflows/new`);
     fireEvent.change(await screen.findByLabelText('Workflow name'), { target: { value: 'Welcome deals' } });
     fireEvent.click(screen.getByRole('button', { name: /Create a deal/ }));
     fireEvent.change(await screen.findByLabelText(/^Name/), { target: { value: 'Hello' } });

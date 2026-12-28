@@ -1,10 +1,9 @@
-import { Button, FormField, Input, Separator } from '@ew/ui/components';
+import { Button, FormField, Input, Separator, Mark } from '@ew/ui/components';
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useRef, useState, type ReactElement, type ReactNode } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import type { ApiClient } from '../api/client';
 import { useSession } from '../app/session';
-import { Mark } from '../app/mark';
 import { ErrorNote } from '../app/ui';
 
 /** The frame of the sign-in pages: a centred card with a title and a footer link. */

@@ -13,7 +13,8 @@ const count = (id: string, label: string, ...filter: unknown[]) => ({
 export const today: Entry = define(`report:${NS}.today`, 'report', {
   name: 'Today',
   description: 'What is out, due back and late, and the money still to come in.',
-  icon: 'layout-dashboard',
+  icon: 'dashboard',
+  front: true,
   period: 'none',
   datasets: {
     out: count('out', 'Bookings out', OUT),

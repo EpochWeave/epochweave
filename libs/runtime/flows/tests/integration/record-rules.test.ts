@@ -154,6 +154,9 @@ describe('record rules', () => {
     const submitted = { ...draft, reason: 'Team grew', status: 'submitted' };
     expect(await code(rules.transition(O, fields, submitted, 'approve', nobody))).toBe('FORBIDDEN');
     expect(await code(rules.transition(O, fields, submitted, 'submit', approver))).toBe('CONFLICT');
+    await expect(rules.transition(O, fields, submitted, 'submit', approver)).rejects.toThrow(
+      /^"Submit" is not possible while the status is Submitted$/i,
+    );
     expect((await rules.transition(O, fields, submitted, 'approve', approver)).to).toBe('approved');
     const big = { ...submitted, amount: kes('5000') };
     expect(await code(rules.transition(O, fields, big, 'approve', approver))).toBe('VALIDATION_FAILED');

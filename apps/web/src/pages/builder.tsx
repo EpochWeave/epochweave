@@ -20,7 +20,6 @@ import { NavLink, useNavigate, useParams } from 'react-router';
 import { useApply } from '../app/apply';
 import { CalculationEditor, RecalculationNote } from './builder/calculation';
 import { Documents } from './builder/documents';
-import { WorkflowList } from './workflows/list';
 import { ErrorNote, PageHeader, Section } from '../app/ui';
 import { useRead, useWorkspace, useWrite } from '../app/workspace';
 import { changeProps, defineField, defineObject, keyFromLabel, removeComponent, restoreProps, type ChangeOp } from '../domain/changes';
@@ -65,7 +64,7 @@ export function Builder(): ReactElement {
     <>
       <PageHeader
         title="Builder"
-        description="The objects, fields, status flows and workflows of this workspace. Each change is checked first and becomes a version you can roll back."
+        description="The objects, fields and status flows of this workspace. Each change is checked first and becomes a version you can roll back."
         actions={
           <Button asChild variant="outline">
             <NavLink to={`/w/${id}/compose`}>Build with AI</NavLink>
@@ -75,14 +74,10 @@ export function Builder(): ReactElement {
       <Tabs value={tab} onValueChange={(t) => void navigate(`/w/${id}/builder${t === 'objects' ? '' : `/~/${t}`}`)} className="px-6">
         <TabsList variant="line" aria-label="Builder">
           <TabsTrigger value="objects">Objects</TabsTrigger>
-          <TabsTrigger value="workflows">Workflows</TabsTrigger>
           <TabsTrigger value="history">History</TabsTrigger>
         </TabsList>
         <TabsContent value="objects" className="py-6">
           <Objects />
-        </TabsContent>
-        <TabsContent value="workflows" className="py-6">
-          <WorkflowList />
         </TabsContent>
         <TabsContent value="history" className="py-6">
           <MetadataHistory />

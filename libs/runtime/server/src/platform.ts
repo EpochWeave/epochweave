@@ -1253,6 +1253,7 @@ export async function createPlatform(params: PlatformParams): Promise<Platform> 
         rotateWebhookSecret: (tenantId, workflow) => triggers.rotateWebhookSecret(tenantId, workflow),
         connectorHook: (tenantId, workflow) => triggers.connectorHook(tenantId, workflow),
       },
+      clock,
     }),
     ...connectionCommands({
       connections: {

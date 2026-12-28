@@ -22,7 +22,7 @@ const PAGE: Readonly<Record<Exclude<PageName, 'home'>, { label: string; icon: st
   // Older sidebars named the approvals page "inbox".
   inbox: { label: 'Approvals', icon: 'approvals', to: '/approvals' },
   reports: { label: 'Reports', icon: 'chart', to: '/reports' },
-  workflows: { label: 'Workflow runs', icon: 'workflow', to: '/runs' },
+  workflows: { label: 'Workflows', icon: 'workflow', to: '/workflows' },
   builder: { label: 'Builder', icon: 'shapes', to: '/builder' },
   compose: { label: 'Build with AI', icon: 'sparkles', to: '/compose' },
   settings: { label: 'Settings', icon: 'settings', to: '/settings' },
@@ -41,17 +41,45 @@ export function reportPath(r: { id: string; props: { kind?: string } }): string 
   return r.props.kind === 'dashboard' ? `/d/${key}` : `/r/${key}`;
 }
 
+/** "module:equipment-hire" as people read it: "Equipment hire". Nothing for what the workspace made itself. */
+function moduleOf(definedBy: string | undefined): { readonly group: string; readonly label: string } | undefined {
+  const key = /^module:(.+)$/.exec(definedBy ?? '')?.[1];
+  if (key === undefined) return undefined;
+  const words = key.replaceAll('-', ' ');
+  return { group: `m_${key.replaceAll('-', '_')}`, label: words.charAt(0).toUpperCase() + words.slice(1) };
+}
+
 /**
  * The sidebar when nobody arranged it: every object people can open, every screen, every report
- * and shared dashboard, then Approvals, Reports and Workflow runs.
+ * and shared dashboard, then Approvals, Reports and Workflows. A module's front report comes before
+ * its records. When entries come from two modules or more, each module's are a group.
  */
 export function defaultNavigation(meta: WorkspaceMeta): NavigationElement[] {
+  const reports = meta.reports().map((r) => ({
+    front: r.props.front === true,
+    from: r.definedBy,
+    el: { id: reportNavId(r.id), kind: 'report', report: r.id } satisfies NavigationElement,
+  }));
+  const own: { from: string; el: NavigationElement }[] = [
+    ...reports.filter((r) => r.front),
+    ...meta.objects().map((o) => ({
+      from: o.definedBy,
+      el: { id: `o_${o.props.key.replace('.', '_')}`, kind: 'object', object: o.props.key } satisfies NavigationElement,
+    })),
+    ...meta.screens().map((s) => ({
+      from: s.definedBy,
+      el: { id: `s_${s.id.slice('screen:'.length).replace('.', '_')}`, kind: 'screen', screen: s.id } satisfies NavigationElement,
+    })),
+    ...reports.filter((r) => !r.front),
+  ];
+  const groups = new Map(own.flatMap(({ from }) => [moduleOf(from)].flatMap((m) => (m ? [[m.group, m.label] as const] : []))));
+  const grouped = groups.size > 1;
   const els: NavigationElement[] = [
-    ...meta.objects().map<NavigationElement>((o) => ({ id: `o_${o.props.key.replace('.', '_')}`, kind: 'object', object: o.props.key })),
-    ...meta
-      .screens()
-      .map<NavigationElement>((s) => ({ id: `s_${s.id.slice('screen:'.length).replace('.', '_')}`, kind: 'screen', screen: s.id })),
-    ...meta.reports().map<NavigationElement>((r) => ({ id: reportNavId(r.id), kind: 'report', report: r.id })),
+    ...own.map(({ from, el }) => {
+      const parent = grouped ? moduleOf(from)?.group : undefined;
+      return parent === undefined ? el : { ...el, parent };
+    }),
+    ...(grouped ? [...groups].map<NavigationElement>(([id, label]) => ({ id, kind: 'folder', label })) : []),
     ...PLATFORM_PAGES,
   ];
   return els.map((e, i) => ({ ...e, position: i }));
@@ -76,7 +104,15 @@ export function navigationElements(meta: WorkspaceMeta): NavigationElement[] {
       (e.kind === 'page' && !pages.has(e.page ?? '')),
   );
   const ids = new Set(saved.map((e) => e.id));
-  return [...saved, ...extra.filter((e) => !ids.has(e.id)).map((e, i) => ({ ...e, position: saved.length + i }))];
+  const fresh = extra.filter((e) => !ids.has(e.id));
+  // A module added since brings its group; one whose entries were arranged already just gets the new ones.
+  const arranged = new Set(
+    defaultNavigation(meta).flatMap((e) => (e.parent !== undefined && !fresh.some((f) => f.id === e.id) ? [e.parent] : [])),
+  );
+  const joins = (group: string): boolean => ids.has(group) || !arranged.has(group);
+  const added = fresh.map(({ parent, ...e }): NavigationElement => (parent !== undefined && joins(parent) ? { ...e, parent } : e));
+  const brought = defaultNavigation(meta).filter((e) => e.kind === 'folder' && !ids.has(e.id) && added.some((x) => x.parent === e.id));
+  return [...saved, ...[...added, ...brought].map((e, i) => ({ ...e, position: saved.length + i }))];
 }
 
 /** Sidebar entries in order, folders holding their children. Objects and screens that are gone are left out. */
@@ -167,28 +203,98 @@ function sorted(els: readonly NavigationElement[]): NavigationElement[] {
     .map(({ e }) => e);
 }
 
-/** Move an entry among its siblings (same parent); positions renumber. */
-export function moveNav(elements: readonly NavigationElement[], id: string, to: number): NavigationElement[] {
-  const me = elements.find((e) => e.id === id);
-  if (!me) return [...elements];
-  const siblings = sorted(elements.filter((e) => e.parent === me.parent));
-  const from = siblings.findIndex((e) => e.id === id);
-  const target = Math.max(0, Math.min(siblings.length - 1, to));
-  if (from < 0 || from === target) return [...elements];
-  const order = [...siblings];
-  const [m] = order.splice(from, 1);
-  if (m) order.splice(target, 0, m);
-  const pos = new Map(order.map((e, i) => [e.id, i]));
-  return elements.map((e) => (pos.has(e.id) ? { ...e, position: pos.get(e.id) ?? 0 } : e));
+/** The parts of the sidebar: the workspace's own entries, loose ones and then groups, and the platform's pages. */
+export interface SidebarParts {
+  readonly loose: readonly NavEntry[];
+  readonly groups: readonly NavEntry[];
+  /** Always in their own place, whatever folder an older sidebar kept them in. */
+  readonly pages: readonly NavEntry[];
 }
 
-/** Put an entry in a folder (or back at the top level with undefined), last. */
-export function moveNavInto(elements: readonly NavigationElement[], id: string, parent: string | undefined): NavigationElement[] {
-  const last = elements.filter((e) => e.parent === parent && e.id !== id).length;
+export function sidebarParts(tree: readonly NavEntry[]): SidebarParts {
+  const isPage = (e: NavEntry): boolean => e.kind === 'page';
+  return {
+    loose: tree.filter((e) => !isPage(e) && e.kind !== 'folder'),
+    groups: tree.filter((e) => e.kind === 'folder').map((g) => ({ ...g, children: g.children.filter((c) => !isPage(c)) })),
+    pages: tree.flatMap((e) => (e.kind === 'folder' ? e.children : [e])).filter(isPage),
+  };
+}
+
+/** Entries people made themselves can be renamed, given an icon and removed; the rest only arranged and hidden. */
+export function isCustom(e: Pick<NavEntry, 'kind'>): boolean {
+  return e.kind === 'folder' || e.kind === 'link' || e.kind === 'view';
+}
+
+/** The sidebar as one list to arrange: loose entries, then each group followed by its entries. */
+export function sidebarRows(tree: readonly NavEntry[]): NavEntry[] {
+  const { loose, groups } = sidebarParts(tree);
+  return [...loose, ...groups.flatMap((g) => [g, ...g.children])];
+}
+
+/**
+ * Move a row of that list to where another one is. An entry belongs to the group it lands under; a
+ * group takes its entries along and lands before or after another group, never inside one.
+ */
+export function moveRow(elements: readonly NavigationElement[], rows: readonly NavEntry[], id: string, over: string): NavigationElement[] {
+  const moved = rows.find((r) => r.id === id);
+  const from = rows.findIndex((r) => r.id === id);
+  const to = rows.findIndex((r) => r.id === over);
+  if (!moved || to < 0 || from === to) return [...elements];
+  const groupAt = (i: number): NavEntry | undefined => rows.slice(0, i + 1).findLast((r) => r.kind === 'folder');
+  if (moved.kind === 'folder') {
+    const groups = rows.filter((r) => r.kind === 'folder');
+    const target = groupAt(to) ?? groups[0];
+    const order = shifted(groups, groups.indexOf(moved), target ? groups.indexOf(target) : 0);
+    return placed(elements, [
+      ...rows.filter((r) => r.kind !== 'folder' && groupOf(rows, r) === undefined),
+      ...order.flatMap((g) => [g, ...inside(rows, g)]),
+    ]);
+  }
+  return placed(elements, shifted(rows, from, to));
+}
+
+/** Put an entry into a group, or into none, last. */
+export function moveToGroup(
+  elements: readonly NavigationElement[],
+  rows: readonly NavEntry[],
+  id: string,
+  group: string | undefined,
+): NavigationElement[] {
+  const moved = rows.find((r) => r.id === id);
+  if (!moved || moved.kind === 'folder') return [...elements];
+  const rest = rows.filter((r) => r.id !== id);
+  const header = rest.findIndex((r) => r.id === group);
+  const after = header < 0 ? rest : rest.slice(header + 1);
+  const next = after.findIndex((r) => r.kind === 'folder');
+  const at = (header < 0 ? 0 : header + 1) + (next < 0 ? after.length : next);
+  return placed(elements, [...rest.slice(0, at), moved, ...rest.slice(at)]);
+}
+
+const inside = (rows: readonly NavEntry[], group: NavEntry): NavEntry[] => rows.filter((r) => groupOf(rows, r) === group);
+
+function groupOf(rows: readonly NavEntry[], row: NavEntry): NavEntry | undefined {
+  return row.kind === 'folder' ? undefined : rows.slice(0, rows.indexOf(row)).findLast((r) => r.kind === 'folder');
+}
+
+function shifted(list: readonly NavEntry[], from: number, to: number): NavEntry[] {
+  const out = [...list];
+  out.splice(to, 0, ...out.splice(from, 1));
+  return out;
+}
+
+/** The elements with the order and the groups that a list of rows shows. */
+function placed(elements: readonly NavigationElement[], rows: readonly NavEntry[]): NavigationElement[] {
+  const place = new Map<string, { readonly position: number; readonly parent: string | undefined }>();
+  let group: string | undefined;
+  rows.forEach((r, position) => {
+    if (r.kind === 'folder') group = r.id;
+    place.set(r.id, { position, parent: r.kind === 'folder' ? undefined : group });
+  });
   return elements.map((e) => {
-    if (e.id !== id) return e;
+    const at = place.get(e.id);
+    if (!at) return e;
     const { parent: _old, ...rest } = e;
-    return parent === undefined ? { ...rest, position: last } : { ...rest, parent, position: last };
+    return { ...rest, position: at.position, ...(at.parent !== undefined ? { parent: at.parent } : {}) };
   });
 }
 
@@ -201,7 +307,13 @@ export function addNav(elements: readonly NavigationElement[], e: Omit<Navigatio
   return [...elements, { ...e, id, position }];
 }
 
-/** Remove an entry; a folder's entries move to the top level. */
+/** Remove an entry; a group's entries stay, in no group. */
 export function removeNav(elements: readonly NavigationElement[], id: string): NavigationElement[] {
-  return elements.filter((e) => e.id !== id).map((e) => (e.parent === id ? (moveNavInto([e], e.id, undefined)[0] ?? e) : e));
+  return elements
+    .filter((e) => e.id !== id)
+    .map((e) => {
+      if (e.parent !== id) return e;
+      const { parent: _gone, ...rest } = e;
+      return rest;
+    });
 }

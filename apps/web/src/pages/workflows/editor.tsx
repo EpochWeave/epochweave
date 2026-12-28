@@ -23,6 +23,7 @@ import { keyFromLabel, type ChangeOp } from '../../domain/changes';
 import type { WorkflowInfo } from '../../domain/metadata';
 import { outputTypes, type Abilities, type AvailableConnector } from '../../domain/connectors';
 import { stepStatuses, type InspectedRun } from '../../domain/run-inspect';
+import { RUN_LABEL, RUN_TONE } from '../../domain/runs';
 import { newStep, newStepId, newTrigger, newWorkflow, newWorkflowId, STEP_LABEL, variablesAt, type FormStep } from '../../domain/workflows';
 import { WorkflowCanvas, type Selection } from './canvas';
 import { RunBar, RunStepPanel, parentOf } from './run-view';
@@ -42,9 +43,6 @@ interface Version {
   readonly title: string;
   readonly ops: readonly { op: string; id?: string; entry?: { id: string; op: string; props?: Record<string, unknown> } }[];
 }
-
-const RUN_TONE = { running: 'thread', waiting: 'attention', completed: 'settled', failed: 'refused', cancelled: 'neutral' } as const;
-const RUN_LABEL = { running: 'Running', waiting: 'Waiting', completed: 'Completed', failed: 'Failed', cancelled: 'Cancelled' } as const;
 
 interface SavedDraft {
   readonly props: WorkflowProps;
@@ -148,7 +146,7 @@ function Editor({ workflowId, saved }: { workflowId: string | undefined; saved: 
       setSaveState({ kind: 'saved', ...(at !== undefined ? { at } : {}) });
       if (id === undefined) {
         setId(target);
-        void navigate(`/w/${workspace}/builder/workflow/${target}`, {
+        void navigate(`/w/${workspace}/workflows/${target}`, {
           replace: true,
           state: { draft: { props: latest.current, savedAt: at ?? new Date().toISOString() } satisfies SavedDraft },
         });
@@ -241,7 +239,7 @@ function Editor({ workflowId, saved }: { workflowId: string | undefined; saved: 
       lastSaved.current = content(draft);
       void command('workflows.discardDraft', { workflow: target }).catch(() => undefined);
       toast({ tone: 'settled', message: `Published ${draft.name}` });
-      if (!existing) void navigate(`/w/${workspace}/builder/workflow/${target}`, { replace: true });
+      if (!existing) void navigate(`/w/${workspace}/workflows/${target}`, { replace: true });
     });
   };
   const discard = (): void => {
@@ -265,7 +263,7 @@ function Editor({ workflowId, saved }: { workflowId: string | undefined; saved: 
     void command<{ savedAt: string }>('workflows.saveDraft', { workflow: target, props }).then(
       (r) => {
         toast({ tone: 'settled', message: `Made ${name}: publish it to use it` });
-        void navigate(`/w/${workspace}/builder/workflow/${target}`, {
+        void navigate(`/w/${workspace}/workflows/${target}`, {
           state: { draft: { props: { ...draft, name }, savedAt: r.savedAt } satisfies SavedDraft },
         });
       },
@@ -279,7 +277,7 @@ function Editor({ workflowId, saved }: { workflowId: string | undefined; saved: 
     lastSaved.current = content(draft);
     void command('workflows.discardDraft', { workflow: id }).then(() => {
       toast({ tone: 'neutral', message: `Deleted the draft ${draft.name}` });
-      void navigate(`/w/${workspace}/builder/~/workflows`);
+      void navigate(`/w/${workspace}/workflows`);
     });
   };
   const toggle = (): void => {
@@ -301,7 +299,7 @@ function Editor({ workflowId, saved }: { workflowId: string | undefined; saved: 
     run(`Remove workflow ${existing.props.name}`, [{ op: 'removeEntry', id: existing.id }], () => {
       lastSaved.current = content(draft);
       void command('workflows.discardDraft', { workflow: existing.id }).catch(() => undefined);
-      void navigate(`/w/${workspace}/builder/~/workflows`);
+      void navigate(`/w/${workspace}/workflows`);
     });
   };
   const addStep = (index: number, type: FormStep | 'branch'): void => {

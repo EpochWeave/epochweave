@@ -1,9 +1,9 @@
-import { Button, FormField, Input } from '@ew/ui/components';
+import { Button, FormField, Input, Mark } from '@ew/ui/components';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import QRCode from 'qrcode';
 import { useEffect, useState, type ReactElement, type ReactNode } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
-import { CodeBoxes, ErrorNote, Loading, Mark } from '../kit';
+import { CodeBoxes, ErrorNote, Loading } from '../kit';
 import { useApi } from '../session';
 
 /** The console's door: what it is on the left, the form on the right. */

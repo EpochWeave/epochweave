@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { systemClock } from '@ew/shared/utils';
 import type { FieldProps, ObjectProps } from '@ew/shared/contracts';
 import {
   agentCommands,
@@ -52,11 +53,13 @@ const registry = new CommandRegistry().register(
       tasksFor: unused,
       answer: unused,
       runs: unused,
+      activity: unused,
       run: unused,
       cancel: unused,
       webhookSecret: unused,
       rotateWebhookSecret: unused,
     },
+    clock: systemClock,
   }),
   ...workspaceCommands({
     settings: { get: unused, setTimeZone: unused, update: unused, logo: unused, setLogo: unused },

@@ -6,7 +6,7 @@ import { Loading } from '../app/ui';
 import { useRead, useWorkspace, useWrite } from '../app/workspace';
 import { countryName } from '../domain/countries';
 import { resolveStart } from '../domain/start';
-import { useNavEntries } from './nav';
+import { useNavEntries } from './sidebar';
 
 /** What `setup.status` says: the owners' checklist (spec workspace-start section 2). */
 export interface SetupStatus {

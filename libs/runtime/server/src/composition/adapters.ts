@@ -11,12 +11,12 @@ export function workflowsPort(
   /** Throws unless the person may read the record; approvals on a record show only to its readers. */
   mayRead: (ctx: CommandContext, object: string, id: string) => Promise<void>,
 ): Omit<Parameters<typeof workflowCommands>[0]['workflows'], 'webhookSecret' | 'rotateWebhookSecret'> {
+  const whoIn = (people: ReadonlyMap<string, string>) => (a: Actor | undefined) => {
+    const id = a?.type === 'user' ? a.id : a?.type === 'agent' ? a.onBehalfOf : undefined;
+    return id !== undefined ? { id, name: people.get(id) ?? 'A former member' } : null;
+  };
   const named = async (tenantId: string, tasks: readonly TaskView[]) => {
-    const people = await names(tenantId);
-    const who = (a: Actor | undefined) => {
-      const id = a?.type === 'user' ? a.id : a?.type === 'agent' ? a.onBehalfOf : undefined;
-      return id !== undefined ? { id, name: people.get(id) ?? 'A former member' } : null;
-    };
+    const who = whoIn(await names(tenantId));
     return tasks.map((t) => ({ ...t, askedBy: who(t.askedBy), decidedBy: who(t.decidedBy) }));
   };
   return {
@@ -27,7 +27,12 @@ export function workflowsPort(
       return named(ctx.tenantId, await w.tasksFor(ctx, object, id));
     },
     answer: (ctx, taskId, answer) => w.answer(ctx, taskId, answer),
-    runs: (tenantId, filter) => w.runs(tenantId, filter),
+    runs: async (tenantId, filter) => {
+      const runs = await w.runs(tenantId, filter);
+      const who = whoIn(await names(tenantId));
+      return runs.map((r) => ({ ...r, startedBy: who(r.actor) }));
+    },
+    activity: (tenantId, since) => w.activity(tenantId, since),
     run: (tenantId, runId) => w.run(tenantId, runId),
     cancel: (tenantId, runId) => w.cancel(tenantId, runId),
   };

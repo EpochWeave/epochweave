@@ -444,8 +444,16 @@ export class RecordRules {
     );
     const [hit, ...more] = matches;
     if (!hit) {
-      const where = candidates.map((f) => `${f.field} is ${JSON.stringify(values[f.field] ?? null)}`).join(', ');
-      throw new DomainError('CONFLICT', `"${event}" is not possible now (${where})`, { event });
+      // In the names people know from the buttons and the status, not the keys.
+      const label = candidates.flatMap((f) => [...f.states.values()].flatMap((s) => s.transitions)).find((t) => t.event === event)?.label;
+      const where = candidates
+        .map((f) => {
+          const state = values[f.field];
+          const named = typeof state === 'string' ? (f.states.get(state)?.label ?? state) : 'empty';
+          return `the ${fields.find((x) => x.key === f.field)?.label.toLowerCase() ?? f.field} is ${named}`;
+        })
+        .join(' and ');
+      throw new DomainError('CONFLICT', `"${label ?? event}" is not possible while ${where}`, { event });
     }
     if (more.length > 0)
       throw new DomainError('VALIDATION_FAILED', `"${event}" exists in several flows of ${object}; say which field`, { event });
