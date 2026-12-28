@@ -1,6 +1,6 @@
-import type { ResolvedMetadata } from '../src/domain/metadata';
-import type { FileLinks, StoredFile } from '../src/domain/files';
-import type { RecordJson } from '../src/domain/values';
+import type { ResolvedMetadata } from '../src/shared/metadata/metadata';
+import type { FileLinks, StoredFile } from '../src/shared/format/files';
+import type { RecordJson } from '../src/shared/format/values';
 
 const arrived = (id: string): StoredFile => ({
   id,

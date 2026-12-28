@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { flowPropsSchema, startingValue } from '@ew/shared/contracts';
-import { freeQuestion, takesNow } from '../src/domain/free';
-import { stagesOf, type FlowInfo } from '../src/domain/metadata';
-import { blockSpan } from '../src/reports/result';
+import { freeQuestion, takesNow } from '../src/features/records/page/free';
+import { stagesOf, type FlowInfo } from '../src/shared/metadata/metadata';
+import { blockSpan } from '../src/features/reports/domain/result';
 
 const capacity = {
   resource: 'room',

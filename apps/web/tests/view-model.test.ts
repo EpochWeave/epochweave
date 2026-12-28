@@ -1,6 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { WorkspaceMeta, type Component } from '../src/domain/metadata';
-import { CONDITIONS, defaultView, fromProps, hasValue, prefillFromFilters, sameView, toApiFilter, toProps } from '../src/views/view-model';
+import { WorkspaceMeta, type Component } from '../src/shared/metadata/metadata';
+import {
+  CONDITIONS,
+  defaultView,
+  fromProps,
+  hasValue,
+  prefillFromFilters,
+  sameView,
+  toApiFilter,
+  toProps,
+} from '../src/features/records/views/view-model';
 
 const c = (id: string, type: Component['type'], props: Record<string, unknown>): Component => ({
   id,

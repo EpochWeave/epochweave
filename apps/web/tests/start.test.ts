@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { ago, outcome, since, waitingOn, type Approval } from '../src/domain/approvals';
-import { WorkspaceMeta, type Component } from '../src/domain/metadata';
-import { navigationElements, navigationTree } from '../src/domain/navigation';
-import { entryTarget, resolveStart, startPath } from '../src/domain/start';
+import { outcome, waitingOn, type Approval } from '../src/features/approvals/domain/approvals';
+import { WorkspaceMeta, type Component } from '../src/shared/metadata/metadata';
+import { navigationElements, navigationTree } from '../src/features/sidebar/domain/navigation';
+import { entryTarget, resolveStart, startPath } from '../src/features/start/domain/start';
+import { ago, since } from '../src/shared/format/dates';
 
 const c = (id: string, type: Component['type'], props: Record<string, unknown>): Component => ({
   id,

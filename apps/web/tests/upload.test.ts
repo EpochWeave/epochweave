@@ -1,7 +1,7 @@
 /** Uploads over a weak connection: what is tried again, and what is not. */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ApiError } from '../src/api/client';
-import { SendError, upload } from '../src/api/upload';
+import { ApiError } from '../src/shared/api/client';
+import { SendError, upload } from '../src/shared/api/upload';
 import { FakeStorage } from './fake-storage';
 
 const FILE = new Blob(['photo']);

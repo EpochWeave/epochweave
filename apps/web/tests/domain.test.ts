@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { changeProps, defineField, keyFromLabel, removeComponent, restoreProps } from '../src/domain/changes';
-import { WorkspaceMeta, layerName, optionMark, type Component, type ResolvedMetadata } from '../src/domain/metadata';
-import { displayValue, fromDraft, toDraft } from '../src/domain/values';
-import { durationText, newStepId, stepText, triggerText, valueFrom, variablesAt } from '../src/domain/workflows';
-import { flowOrder } from '../src/pages/record';
+import { changeProps, defineField, keyFromLabel, removeComponent, restoreProps } from '../src/shared/metadata/changes';
+import { WorkspaceMeta, layerName, optionMark, type Component, type ResolvedMetadata } from '../src/shared/metadata/metadata';
+import { displayValue, fromDraft, toDraft } from '../src/shared/format/values';
+import { durationText, newStepId, stepText, triggerText, valueFrom, variablesAt } from '../src/features/workflows/domain/workflows';
+import { flowOrder } from '../src/features/records/record-page';
 
 const c = (
   id: string,

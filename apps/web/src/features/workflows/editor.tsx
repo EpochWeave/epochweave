@@ -1,0 +1,806 @@
+import type { ConnectionAbilities, WorkflowProps, WorkflowStep } from '@ew/shared/contracts';
+import {
+  ActionMenu,
+  Button,
+  ButtonGroup,
+  FormField,
+  Input,
+  LedgerTable,
+  StatusBadge,
+  Tabs,
+  TabsContent,
+  TabsList,
+  TabsTrigger,
+  useToast,
+} from '@ew/ui/components';
+import { ChevronDown } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from 'react';
+import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
+import { useApply } from '../../shared/metadata/apply';
+import { ErrorNote, Loading, PageHeader } from '../../shared/ui/page';
+import { useQuietCommand, useRead, useWorkspace, useWrite } from '../../shared/workspace/workspace';
+import { keyFromLabel, type ChangeOp } from '../../shared/metadata/changes';
+import type { WorkflowInfo } from '../../shared/metadata/metadata';
+import { stepStatuses, type InspectedRun } from './domain/run-inspect';
+import { RUN_LABEL, RUN_TONE, type RunRow } from './domain/runs';
+import { newStep, newStepId, newTrigger, newWorkflow, newWorkflowId, STEP_LABEL, variablesAt, type FormStep } from './domain/workflows';
+import { WorkflowCanvas, type Selection } from './canvas';
+import { RunBar, RunStepPanel, parentOf } from './run-view';
+import { StepForm, TriggerForm } from './forms';
+import { StepPanel, type PanelPick } from './step-panel';
+import { formatMoment } from '../../shared/format/dates';
+import { outputTypes, type AvailableConnector } from '../connectors';
+
+interface Version {
+  readonly version: number;
+  readonly at: string;
+  readonly title: string;
+  readonly ops: readonly { op: string; id?: string; entry?: { id: string; op: string; props?: Record<string, unknown> } }[];
+}
+
+interface SavedDraft {
+  readonly props: WorkflowProps;
+  readonly savedAt: string;
+}
+type SaveState = { kind: 'saved'; at?: string } | { kind: 'saving' } | { kind: 'pending' } | { kind: 'failed' };
+
+/** A workflow's content: being on or off is live state, never part of a draft. */
+function content(w: WorkflowProps | undefined): string {
+  if (w === undefined) return '';
+  const { enabled: _e, ...rest } = w;
+  return JSON.stringify(rest);
+}
+
+/** How long after the last change the draft is saved on its own. */
+const AUTOSAVE_MS = 1000;
+
+/**
+ * A workflow on a canvas: the trigger and steps top to bottom, the selected one's settings beside
+ * them, with its runs and versions. Changes are saved as a draft on the server as you edit (and
+ * with Save or Ctrl+S); publishing is a checked metadata change, so it can be rolled back.
+ */
+export function WorkflowEditor(): ReactElement {
+  const { workflowId = 'new' } = useParams();
+  const { meta, can } = useWorkspace();
+  const location = useLocation();
+  // A new workflow's first save gives it an id; its editor carries on with the draft it had.
+  const carried = (location.state as { draft?: SavedDraft } | null)?.draft;
+  const isNew = workflowId === 'new';
+  const draft = useRead<SavedDraft | null>(
+    'workflows.draft',
+    { workflow: workflowId },
+    { enabled: !isNew && carried === undefined && can('manageMetadata') },
+  );
+  if (!isNew && carried === undefined && can('manageMetadata') && draft.isLoading) return <Loading />;
+  // A new published version starts the editor afresh.
+  return (
+    <Editor
+      key={`${workflowId}:${String(meta.version)}`}
+      workflowId={isNew ? undefined : workflowId}
+      saved={carried ?? draft.data ?? undefined}
+    />
+  );
+}
+
+function Editor({ workflowId, saved }: { workflowId: string | undefined; saved: SavedDraft | undefined }): ReactElement {
+  const { id: workspace, meta, can } = useWorkspace();
+  const existing = workflowId === undefined ? undefined : (meta.component(workflowId) as WorkflowInfo | undefined);
+  const published = useMemo(() => existing?.props ?? newWorkflow(meta), [existing, meta]);
+  // A draft that matches what is published (as right after publishing) is no draft.
+  const start = saved !== undefined && content(saved.props) !== content(existing?.props) ? saved : undefined;
+  const [draft, setDraft] = useState<WorkflowProps>(() => (start ? { ...start.props, enabled: published.enabled } : published));
+  const [selected, setSelected] = useState<Selection | undefined>({ kind: 'trigger' });
+  const [tab, setTab] = useState('settings');
+  // The run being looked at is in the address (?run=), so it can be shared (ADR 0041).
+  const [params, setParams] = useSearchParams();
+  const here = useLocation();
+  const runId = params.get('run') ?? undefined;
+  const setRunId = (id: string | undefined): void => {
+    setParams(id !== undefined ? { run: id } : {}, { replace: true, state: here.state as unknown });
+  };
+  const [runPath, setRunPath] = useState<string>('trigger');
+  // The step panel: where a picked step goes, or the trigger (ADR 0040).
+  const [panel, setPanel] = useState<{ mode: 'step'; index: number } | { mode: 'trigger' } | undefined>(undefined);
+  const catalog = useRead<AvailableConnector[]>('connectors.catalog');
+  const abilities = useRead<ConnectionAbilities[]>('connections.actions', {}, { enabled: can('useConnections') });
+  const navigate = useNavigate();
+  const toast = useToast();
+  const { run, error, busy, confirm } = useApply();
+  const startRun = useWrite<{ workflow: string }, { runId: string }>('workflows.start');
+  const command = useQuietCommand();
+  const editable = can('manageMetadata');
+
+  // Unpublished changes: anything differing from what is published, or a workflow never published.
+  const changed = existing === undefined || content(draft) !== content(published);
+  const [id, setId] = useState<string | undefined>(existing?.id ?? workflowId);
+  const [saveState, setSaveState] = useState<SaveState>({ kind: 'saved', ...(start ? { at: start.savedAt } : {}) });
+  const lastSaved = useRef(content(start?.props ?? published));
+  const latest = useRef(draft);
+  useEffect(() => {
+    latest.current = draft;
+  }, [draft]);
+
+  /** Save the draft now (or drop it when it matches what is published). */
+  const save = useCallback(async (): Promise<void> => {
+    if (!editable) return;
+    const { enabled: _e, ...w } = latest.current;
+    const json = content(latest.current);
+    if (json === lastSaved.current) {
+      setSaveState((s) => (s.kind === 'pending' ? { kind: 'saved' } : s));
+      return;
+    }
+    // A new workflow gets its id from its name on the first save.
+    const target = id ?? newWorkflowId(meta, keyFromLabel(w.name));
+    setSaveState({ kind: 'saving' });
+    try {
+      let at: string | undefined;
+      if (existing && json === content(existing.props)) await command('workflows.discardDraft', { workflow: target });
+      else at = (await command<{ savedAt: string }>('workflows.saveDraft', { workflow: target, props: w })).savedAt;
+      lastSaved.current = json;
+      setSaveState({ kind: 'saved', ...(at !== undefined ? { at } : {}) });
+      if (id === undefined) {
+        setId(target);
+        void navigate(`/w/${workspace}/workflows/${target}`, {
+          replace: true,
+          state: { draft: { props: latest.current, savedAt: at ?? new Date().toISOString() } satisfies SavedDraft },
+        });
+      }
+    } catch {
+      setSaveState({ kind: 'failed' });
+    }
+  }, [command, editable, existing, id, meta, navigate, workspace]);
+
+  // Autosave a moment after the last change.
+  useEffect(() => {
+    if (!editable || content(draft) === lastSaved.current) return;
+    setSaveState((s) => (s.kind === 'saving' ? s : { kind: 'pending' }));
+    const t = setTimeout(() => void save(), AUTOSAVE_MS);
+    return () => {
+      clearTimeout(t);
+    };
+  }, [draft, editable, save]);
+  // Leaving the page saves what is not saved yet.
+  const saveRef = useRef(save);
+  useEffect(() => {
+    saveRef.current = save;
+  }, [save]);
+  useEffect(
+    () => () => {
+      void saveRef.current();
+    },
+    [],
+  );
+  // Ctrl+S or Cmd+S saves now.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent): void => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+        e.preventDefault();
+        void save();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [save]);
+
+  // Running and waiting runs refresh on their own; finished ones stop asking.
+  const detail = useRead<InspectedRun>(
+    'workflows.run',
+    { runId },
+    { enabled: runId !== undefined, every: (r) => (r === undefined || r.status === 'running' || r.status === 'waiting' ? 2000 : false) },
+  );
+  const shown = runId !== undefined && detail.data?.id === runId ? detail.data : undefined;
+  // Opening a run starts at the step that failed, else at the trigger.
+  const [openedRun, setOpenedRun] = useState<string | undefined>(undefined);
+  if (shown && openedRun !== shown.id) {
+    setOpenedRun(shown.id);
+    setRunPath(shown.error?.step ?? 'trigger');
+    setTab('run');
+  }
+  // A run watched live that fails moves to the failed step, unless you have picked another.
+  const [failedSeen, setFailedSeen] = useState<string | undefined>(undefined);
+  if (shown?.error?.step !== undefined && failedSeen !== shown.id) {
+    setFailedSeen(shown.id);
+    if (runPath === 'trigger') setRunPath(shown.error.step);
+  }
+  const statuses = useMemo(() => (shown ? stepStatuses(shown) : undefined), [shown]);
+  const runWorkflow = shown?.definition;
+  // The canvas shows top-level steps; a nested step lights up its block.
+  const runTop = (path: string): string => {
+    let p = path;
+    for (let up = parentOf(p); up !== undefined; up = parentOf(p)) p = up;
+    return p;
+  };
+  const runSelection: Selection | undefined =
+    shown && runWorkflow
+      ? runPath === 'trigger'
+        ? { kind: 'trigger' }
+        : { kind: 'step', index: runWorkflow.steps.findIndex((x) => x.id === runTop(runPath)) }
+      : undefined;
+
+  if (workflowId !== undefined && !existing && saved === undefined)
+    return <ErrorNote error={new Error(`There is no workflow ${workflowId}`)} />;
+
+  const publish = (): void => {
+    const target = existing?.id ?? id ?? newWorkflowId(meta, keyFromLabel(draft.name));
+    const props = { ...draft, enabled: existing ? existing.props.enabled !== false : true } as unknown as Record<string, unknown>;
+    const op: ChangeOp =
+      existing && existing.definedBy !== 'tenant'
+        ? { op: 'upsertEntry', entry: { op: 'patch', id: target, props } }
+        : { op: 'upsertEntry', entry: { op: 'define', id: target, type: 'workflow', props } };
+    run(`${existing ? 'Change' : 'Add'} workflow ${draft.name}`, [op], () => {
+      lastSaved.current = content(draft);
+      void command('workflows.discardDraft', { workflow: target }).catch(() => undefined);
+      toast({ tone: 'settled', message: `Published ${draft.name}` });
+      if (!existing) void navigate(`/w/${workspace}/workflows/${target}`, { replace: true });
+    });
+  };
+  const discard = (): void => {
+    if (!existing) return;
+    lastSaved.current = content(published);
+    setDraft(published);
+    setSaveState({ kind: 'saved' });
+    void command('workflows.discardDraft', { workflow: existing.id }).then(
+      () => {
+        toast({ tone: 'neutral', message: 'Changes discarded' });
+      },
+      () => {
+        setSaveState({ kind: 'failed' });
+      },
+    );
+  };
+  const duplicate = (): void => {
+    const name = `Copy of ${draft.name}`;
+    const target = newWorkflowId(meta, keyFromLabel(name));
+    const { enabled: _e, ...props } = { ...draft, name };
+    void command<{ savedAt: string }>('workflows.saveDraft', { workflow: target, props }).then(
+      (r) => {
+        toast({ tone: 'settled', message: `Made ${name}: publish it to use it` });
+        void navigate(`/w/${workspace}/workflows/${target}`, {
+          state: { draft: { props: { ...draft, name }, savedAt: r.savedAt } satisfies SavedDraft },
+        });
+      },
+      () => {
+        setSaveState({ kind: 'failed' });
+      },
+    );
+  };
+  const deleteDraft = (): void => {
+    if (existing || id === undefined) return;
+    lastSaved.current = content(draft);
+    void command('workflows.discardDraft', { workflow: id }).then(() => {
+      toast({ tone: 'neutral', message: `Deleted the draft ${draft.name}` });
+      void navigate(`/w/${workspace}/workflows`);
+    });
+  };
+  const toggle = (): void => {
+    if (!existing) return;
+    const enabled = existing.props.enabled === false;
+    const props = { ...existing.props, enabled } as unknown as Record<string, unknown>;
+    run(`${enabled ? 'Turn on' : 'Turn off'} workflow ${existing.props.name}`, [
+      {
+        op: 'upsertEntry',
+        entry:
+          existing.definedBy === 'tenant'
+            ? { op: 'define', id: existing.id, type: 'workflow', props }
+            : { op: 'patch', id: existing.id, props: { enabled } },
+      },
+    ]);
+  };
+  const remove = (): void => {
+    if (!existing || existing.definedBy !== 'tenant') return;
+    run(`Remove workflow ${existing.props.name}`, [{ op: 'removeEntry', id: existing.id }], () => {
+      lastSaved.current = content(draft);
+      void command('workflows.discardDraft', { workflow: existing.id }).catch(() => undefined);
+      void navigate(`/w/${workspace}/workflows`);
+    });
+  };
+  const addStep = (index: number, type: FormStep | 'branch'): void => {
+    const step: WorkflowStep =
+      type === 'branch'
+        ? { id: newStepId(draft.steps, 'branch'), type: 'branch', branches: [{ when: 'TRUE', label: 'Path 1', steps: [] }] }
+        : newStep(meta, draft.steps, type);
+    setDraft({ ...draft, steps: [...draft.steps.slice(0, index), step, ...draft.steps.slice(index)] });
+    setSelected({ kind: 'step', index });
+    setTab('settings');
+  };
+  const pickFromPanel = (p: PanelPick): void => {
+    const firstConnection = (key: string) => (abilities.data ?? []).find((a) => a.connector.key === key)?.connection ?? '';
+    if (p.kind === 'builtinTrigger' || p.kind === 'trigger') {
+      const trigger =
+        p.kind === 'builtinTrigger'
+          ? newTrigger(meta, p.type)
+          : {
+              type: 'connector' as const,
+              connection: firstConnection(p.app.definition.key),
+              connector: p.app.definition.key,
+              version: p.app.definition.version,
+              trigger: p.trigger.key,
+              fields: outputTypes(p.trigger.output),
+            };
+      setDraft({ ...draft, trigger });
+      setSelected({ kind: 'trigger' });
+      setTab('settings');
+      return;
+    }
+    const index = panel?.mode === 'step' ? panel.index : draft.steps.length;
+    if (p.kind === 'builtin') {
+      addStep(index, p.type);
+      return;
+    }
+    const outputs = outputTypes(p.action.output?.fields ?? []);
+    const step: WorkflowStep = {
+      id: newStepId(draft.steps, 'connectorAction'),
+      type: 'connectorAction',
+      connection: firstConnection(p.app.definition.key),
+      connector: p.app.definition.key,
+      version: p.app.definition.version,
+      action: p.action.key,
+      input: {},
+      ...(Object.keys(outputs).length > 0 ? { outputs } : {}),
+    };
+    setDraft({ ...draft, steps: [...draft.steps.slice(0, index), step, ...draft.steps.slice(index)] });
+    setSelected({ kind: 'step', index });
+    setTab('settings');
+  };
+  const status = existing === undefined ? 'Not published' : existing.props.enabled === false ? 'Off' : 'Active';
+  const step = selected?.kind === 'step' ? draft.steps[selected.index] : undefined;
+  const savedText =
+    saveState.kind === 'saving'
+      ? 'Saving…'
+      : saveState.kind === 'pending'
+        ? 'Unsaved changes'
+        : saveState.kind === 'failed'
+          ? 'Not saved'
+          : !changed
+            ? existing
+              ? 'Published'
+              : ''
+            : saveState.at !== undefined
+              ? `Draft saved ${new Date(saveState.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`
+              : 'Draft saved';
+  const canTest = existing !== undefined && existing.props.trigger.type === 'manual' && existing.props.trigger.object === undefined;
+  const menu = [
+    {
+      label: 'Save now (Ctrl+S)',
+      disabled: saveState.kind === 'saved' || saveState.kind === 'saving',
+      onSelect: () => void save(),
+    },
+    ...(existing && changed ? [{ label: 'Discard changes', onSelect: discard }] : []),
+    ...(existing
+      ? [{ label: existing.props.enabled === false ? 'Turn on' : 'Turn off', separated: true, disabled: busy, onSelect: toggle }]
+      : []),
+    { label: 'Duplicate', ...(existing ? {} : { separated: true }), onSelect: duplicate },
+    ...(existing?.definedBy === 'tenant' ? [{ label: 'Remove workflow', separated: true, danger: true, onSelect: remove }] : []),
+    ...(!existing && id !== undefined ? [{ label: 'Delete draft', separated: true, danger: true, onSelect: deleteDraft }] : []),
+  ];
+
+  return (
+    <div className="flex h-full min-h-0 flex-col">
+      <PageHeader
+        title={
+          <span className="flex items-center gap-3">
+            <Input
+              aria-label="Workflow name"
+              className="h-8 w-72 text-md font-semibold"
+              value={draft.name}
+              disabled={!editable}
+              onChange={(e) => {
+                setDraft({ ...draft, name: e.target.value });
+              }}
+            />
+            <StatusBadge tone={status === 'Active' ? 'settled' : status === 'Off' ? 'neutral' : 'thread'}>{status}</StatusBadge>
+            {changed && existing ? <StatusBadge tone="attention">Unpublished changes</StatusBadge> : null}
+          </span>
+        }
+        actions={
+          <div className="flex items-center gap-3">
+            {editable && savedText !== '' ? (
+              saveState.kind === 'failed' ? (
+                <button type="button" className="text-sm text-refused hover:underline" onClick={() => void save()}>
+                  Not saved: try again
+                </button>
+              ) : (
+                <span role="status" className="text-sm text-ink-muted">
+                  {savedText}
+                </span>
+              )
+            ) : null}
+            {canTest ? (
+              <Button
+                variant="outline"
+                disabled={startRun.isPending || changed}
+                title={changed ? 'Publish first: a test run uses the published workflow' : undefined}
+                onClick={() => {
+                  startRun.mutate(
+                    { workflow: existing.id },
+                    {
+                      onSuccess: (r) => {
+                        toast({ tone: 'settled', message: 'Test run started' });
+                        setRunId(r.runId);
+                        setTab('run');
+                      },
+                    },
+                  );
+                }}
+              >
+                Test run
+              </Button>
+            ) : null}
+            {editable ? (
+              <ButtonGroup aria-label="Workflow actions">
+                <Button disabled={!changed || busy} onClick={publish}>
+                  {changed || !existing ? 'Publish' : 'Published'}
+                </Button>
+                <ActionMenu
+                  label="More workflow actions"
+                  trigger={
+                    <Button size="icon" aria-label="More workflow actions">
+                      <ChevronDown aria-hidden />
+                    </Button>
+                  }
+                  items={menu}
+                />
+              </ButtonGroup>
+            ) : null}
+          </div>
+        }
+      />
+      {error || startRun.error ? (
+        <div className="px-6 pt-3">
+          <ErrorNote error={error ?? startRun.error} />
+        </div>
+      ) : null}
+      {confirm}
+      <StepPanel
+        open={panel !== undefined}
+        mode={panel?.mode ?? 'step'}
+        apps={catalog.data ?? []}
+        abilities={abilities.data ?? []}
+        onOpenChange={(o) => {
+          if (!o) setPanel(undefined);
+        }}
+        onPick={pickFromPanel}
+      />
+      <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_26rem] border-t border-rule">
+        <div className="min-h-0 overflow-auto">
+          {shown ? (
+            <RunBar
+              run={shown}
+              onClose={() => {
+                setRunId(undefined);
+              }}
+            />
+          ) : null}
+          <WorkflowCanvas
+            workflow={runWorkflow ?? draft}
+            selected={runSelection ?? selected}
+            readOnly={!editable || runWorkflow !== undefined}
+            {...(statuses ? { statuses } : {})}
+            onSelect={(s) => {
+              if (shown && runWorkflow) {
+                setRunPath(s.kind === 'trigger' ? 'trigger' : (runWorkflow.steps[s.index]?.id ?? 'trigger'));
+                setTab('run');
+                return;
+              }
+              setSelected(s);
+              setTab('settings');
+            }}
+            apps={catalog.data ?? []}
+            onAdd={(index) => {
+              setPanel({ mode: 'step', index });
+            }}
+          />
+        </div>
+        <aside className="min-h-0 overflow-auto border-l border-rule bg-background">
+          <Tabs value={tab} onValueChange={setTab} className="px-4 pt-3">
+            <TabsList variant="line" aria-label="Workflow panel">
+              {shown ? <TabsTrigger value="run">This run</TabsTrigger> : null}
+              <TabsTrigger value="settings">Settings</TabsTrigger>
+              <TabsTrigger value="runs" disabled={!existing}>
+                Runs
+              </TabsTrigger>
+              <TabsTrigger value="versions" disabled={!existing}>
+                Versions
+              </TabsTrigger>
+            </TabsList>
+            {shown && statuses ? (
+              <TabsContent value="run">
+                <RunStepPanel run={shown} path={runPath} statuses={statuses} onSelect={setRunPath} />
+              </TabsContent>
+            ) : null}
+            <TabsContent value="settings" className="py-4">
+              {selected?.kind === 'trigger' ? (
+                <div className="flex flex-col gap-6">
+                  <TriggerForm
+                    trigger={draft.trigger}
+                    {...(editable
+                      ? {
+                          onChoose: () => {
+                            setPanel({ mode: 'trigger' });
+                          },
+                        }
+                      : {})}
+                    onChange={(trigger) => {
+                      setDraft({ ...draft, trigger });
+                    }}
+                  />
+                  {existing?.props.trigger.type === 'webhook' ? <Webhook workflow={existing} /> : null}
+                  {existing?.props.trigger.type === 'connector' ? <ConnectorHook workflow={existing} /> : null}
+                </div>
+              ) : step && selected?.kind === 'step' ? (
+                <div className="flex flex-col gap-4" key={step.id}>
+                  <p className="text-sm font-medium">{STEP_LABEL[step.type]}</p>
+                  <StepForm
+                    step={step}
+                    variables={variablesAt(meta, draft, selected.index)}
+                    onChange={(s) => {
+                      setDraft({ ...draft, steps: draft.steps.map((x, i) => (i === selected.index ? s : x)) });
+                    }}
+                  />
+                  <Button
+                    variant="ghost"
+                    className="self-start text-refused"
+                    disabled={!editable}
+                    onClick={() => {
+                      setDraft({ ...draft, steps: draft.steps.filter((_, i) => i !== selected.index) });
+                      setSelected({ kind: 'trigger' });
+                    }}
+                  >
+                    Remove this step
+                  </Button>
+                </div>
+              ) : (
+                <p className="text-sm text-ink-muted">Select the trigger or a step to change it.</p>
+              )}
+            </TabsContent>
+            <TabsContent value="runs" className="py-4">
+              {existing ? (
+                <RunsPanel
+                  workflow={existing.id}
+                  selected={runId}
+                  onSelect={(id) => {
+                    setRunId(id);
+                    if (id !== undefined) setTab('run');
+                  }}
+                />
+              ) : null}
+            </TabsContent>
+            <TabsContent value="versions" className="py-4">
+              {existing ? (
+                <VersionsPanel
+                  workflow={existing.id}
+                  onRestore={(props) => {
+                    setDraft(props);
+                    setTab('settings');
+                    toast({ tone: 'neutral', message: 'Restored into the draft: publish it to use it' });
+                  }}
+                />
+              ) : null}
+            </TabsContent>
+          </Tabs>
+        </aside>
+      </div>
+    </div>
+  );
+}
+
+/** Runs of this workflow; choosing one marks its steps on the canvas. */
+function RunsPanel({
+  workflow,
+  selected,
+  onSelect,
+}: {
+  workflow: string;
+  selected: string | undefined;
+  onSelect: (id: string | undefined) => void;
+}): ReactElement {
+  const { settings } = useWorkspace();
+  const runs = useRead<RunRow[]>('workflows.runs', { workflow, limit: 50 });
+  const cancel = useWrite<{ runId: string }>('workflows.cancel');
+  const when = (at: string): string => formatMoment(at, settings.timeZone);
+  return (
+    <div className="flex flex-col gap-3">
+      {runs.error || cancel.error ? <ErrorNote error={runs.error ?? cancel.error} /> : null}
+      {selected !== undefined ? (
+        <Button
+          variant="ghost"
+          size="sm"
+          className="self-start"
+          onClick={() => {
+            onSelect(undefined);
+          }}
+        >
+          Stop showing the run on the canvas
+        </Button>
+      ) : null}
+      <LedgerTable
+        caption="Runs of this workflow"
+        rows={runs.data ?? []}
+        rowKey={(r) => r.id}
+        loading={runs.isLoading}
+        empty="It has not run yet."
+        columns={[
+          {
+            key: 'status',
+            label: 'Status',
+            render: (r) => (
+              <button
+                type="button"
+                className="text-left underline-offset-2 hover:underline"
+                aria-pressed={r.id === selected}
+                onClick={() => {
+                  onSelect(r.id);
+                }}
+              >
+                <StatusBadge tone={RUN_TONE[r.status]}>{RUN_LABEL[r.status]}</StatusBadge>
+              </button>
+            ),
+          },
+          { key: 'started', label: 'Started', render: (r) => when(r.startedAt) },
+          {
+            key: 'actions',
+            label: '',
+            render: (r) =>
+              r.status === 'running' || r.status === 'waiting' ? (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  disabled={cancel.isPending}
+                  onClick={() => {
+                    cancel.mutate({ runId: r.id });
+                  }}
+                >
+                  Cancel
+                </Button>
+              ) : r.error ? (
+                <span className="text-xs text-refused">{r.error.message}</span>
+              ) : null,
+          },
+        ]}
+      />
+    </div>
+  );
+}
+
+/** Published versions of this workflow, from the workspace's metadata history. */
+function VersionsPanel({ workflow, onRestore }: { workflow: string; onRestore: (props: WorkflowProps) => void }): ReactElement {
+  const { settings } = useWorkspace();
+  const history = useRead<Version[]>('metadata.history');
+  const versions = [...(history.data ?? [])].reverse().flatMap((v) => {
+    const op = v.ops.find((o) => o.entry?.id === workflow || o.id === workflow);
+    return op ? [{ v, props: op.entry?.props }] : [];
+  });
+  const when = (at: string): string => formatMoment(at, settings.timeZone);
+  return (
+    <div className="flex flex-col gap-3">
+      {history.error ? <ErrorNote error={history.error} /> : null}
+      <LedgerTable
+        caption="Versions of this workflow"
+        rows={versions}
+        rowKey={(x) => String(x.v.version)}
+        loading={history.isLoading}
+        empty="No versions yet."
+        columns={[
+          { key: 'version', label: 'Version', render: (x) => `${String(x.v.version)} · ${when(x.v.at)}` },
+          { key: 'title', label: 'Change', render: (x) => x.v.title },
+          {
+            key: 'restore',
+            label: '',
+            render: (x) =>
+              x.props && typeof x.props['name'] === 'string' ? (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => {
+                    onRestore(x.props as unknown as WorkflowProps);
+                  }}
+                >
+                  Restore
+                </Button>
+              ) : null,
+          },
+        ]}
+      />
+    </div>
+  );
+}
+
+/** A connector trigger the service sends to: its secret address, shown on request (polled triggers need none). */
+function ConnectorHook({ workflow }: { workflow: WorkflowInfo }): ReactElement {
+  const [path, setPath] = useState<string>();
+  const reveal = useWrite<{ workflow: string }, { path: string }>('workflows.connectorHook');
+  return (
+    <div className="flex flex-col gap-3 rounded-md border border-rule p-3">
+      <p className="text-sm text-ink-muted">
+        If this trigger is sent by the service, give it this address. Anyone with the address can send to it, so keep it in the
+        service&apos;s settings only.
+      </p>
+      {path !== undefined ? (
+        <FormField label="Address">
+          {(p) => <Input {...p} readOnly value={`${location.origin}${path}`} className="font-mono text-xs" />}
+        </FormField>
+      ) : null}
+      {reveal.error ? <ErrorNote error={reveal.error} /> : null}
+      {path === undefined ? (
+        <Button
+          variant="outline"
+          size="sm"
+          className="self-start"
+          disabled={reveal.isPending}
+          onClick={() => {
+            reveal.mutate(
+              { workflow: workflow.id },
+              {
+                onSuccess: (r) => {
+                  setPath(r.path);
+                },
+              },
+            );
+          }}
+        >
+          Show the address
+        </Button>
+      ) : null}
+    </div>
+  );
+}
+
+/** Where other systems send requests, and the secret they sign them with. */
+function Webhook({ workflow }: { workflow: WorkflowInfo }): ReactElement {
+  const { id } = useWorkspace();
+  const [secret, setSecret] = useState<string>();
+  const reveal = useWrite<{ workflow: string }, { path: string; secret: string }>('workflows.webhookSecret');
+  const rotate = useWrite<{ workflow: string }, { path: string; secret: string }>('workflows.rotateWebhookSecret');
+  const path = workflow.props.trigger.type === 'webhook' ? workflow.props.trigger.path : '';
+  return (
+    <div className="flex flex-col gap-3 rounded-md border border-rule p-3">
+      <FormField label="Address" hint="POST JSON here, signed with the secret (HMAC-SHA256 of the exact body)">
+        {(p) => <Input {...p} readOnly value={`${location.origin}/v1/hooks/${id}/${path}`} className="font-mono text-xs" />}
+      </FormField>
+      {secret !== undefined ? (
+        <FormField label="Secret" hint="Keep it in the sending system only">
+          {(p) => <Input {...p} readOnly value={secret} className="font-mono text-xs" />}
+        </FormField>
+      ) : null}
+      {reveal.error || rotate.error ? <ErrorNote error={reveal.error ?? rotate.error} /> : null}
+      <div className="flex gap-2">
+        <Button
+          variant="outline"
+          size="sm"
+          disabled={reveal.isPending}
+          onClick={() => {
+            reveal.mutate(
+              { workflow: workflow.id },
+              {
+                onSuccess: (r) => {
+                  setSecret(r.secret);
+                },
+              },
+            );
+          }}
+        >
+          Show the secret
+        </Button>
+        <Button
+          variant="ghost"
+          size="sm"
+          disabled={rotate.isPending}
+          onClick={() => {
+            rotate.mutate(
+              { workflow: workflow.id },
+              {
+                onSuccess: (r) => {
+                  setSecret(r.secret);
+                },
+              },
+            );
+          }}
+        >
+          Make a new secret
+        </Button>
+      </div>
+    </div>
+  );
+}

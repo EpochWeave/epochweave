@@ -5,8 +5,8 @@ import { calculationId, calculationModel, type Calculation, type FieldProps } fr
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { Providers } from '../src/app/providers';
 import { routes } from '../src/app/router';
-import { calculationOf, fieldChoices, freeKey, linkedChoices, sumLabel, sumName } from '../src/domain/calculations';
-import { WorkspaceMeta, type Component, type ResolvedMetadata } from '../src/domain/metadata';
+import { calculationOf, fieldChoices, freeKey, linkedChoices, sumLabel, sumName } from '../src/features/builder/domain/calculations';
+import { WorkspaceMeta, type Component, type ResolvedMetadata } from '../src/shared/metadata/metadata';
 import { FakeApi } from './fake-api';
 
 const WS = '0190f5a2-0000-7000-8000-000000000001';

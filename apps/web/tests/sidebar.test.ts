@@ -1,7 +1,7 @@
 /** What the sidebar holds and in which order: modules as groups, arranging, and what may be changed. */
 import { describe, expect, it } from 'vitest';
 import type { NavigationElement } from '@ew/shared/contracts';
-import { WorkspaceMeta, type Component } from '../src/domain/metadata';
+import { WorkspaceMeta, type Component } from '../src/shared/metadata/metadata';
 import {
   isCustom,
   moveRow,
@@ -12,7 +12,7 @@ import {
   sidebarParts,
   sidebarRows,
   type NavEntry,
-} from '../src/domain/navigation';
+} from '../src/features/sidebar/domain/navigation';
 
 const c = (id: string, type: Component['type'], props: Record<string, unknown>, from: string): Component => ({
   id,
