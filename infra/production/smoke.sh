@@ -1,0 +1,63 @@
+#!/usr/bin/env bash
+# Builds the production images, starts the whole stack on this machine, and uses it as people would:
+# HTTPS, security headers, health, sign-up, joining by invitation, the console owner, then a backup
+# restored into a fresh database with an empty permission store. Everything it makes is thrown away.
+#   infra/production/smoke.sh
+# Needs Docker with Compose, Node, OpenSSL, and ports 80 and 443 free. CI runs it (images.yml).
+set -euo pipefail
+here="$(cd "$(dirname "$0")" && pwd)"
+work="$(mktemp -d)"
+export COMPOSE_FILE="$here/compose.yml" COMPOSE_PROJECT_NAME=epochweave-smoke COMPOSE_ENV_FILES="$work/env"
+
+finish() {
+  local status=$?
+  if [ "$status" -ne 0 ]; then
+    docker compose ps -a || true
+    docker compose logs --no-color --tail 80 || true
+  fi
+  docker compose down --volumes --remove-orphans >/dev/null 2>&1 || true
+  # The backup container writes its files as root.
+  docker run --rm -v "$work:/work" --entrypoint rm epochweave/backup:smoke -rf /work/backups >/dev/null 2>&1 || true
+  rm -rf "$work"
+  exit "$status"
+}
+trap finish EXIT
+
+random() { openssl rand -hex 20; }
+# Names under .localhost get certificates from Caddy's own authority, so nothing leaves the machine.
+cat > "$work/env" <<ENV
+APP_DOMAIN=app.localhost
+CONSOLE_DOMAIN=console.localhost
+CONSOLE_ALLOWED_IPS=172.16.0.0/12,192.168.0.0/16
+ACME_EMAIL=smoke@example.test
+POSTGRES_PASSWORD=$(random)
+EW_OWNER_PASSWORD=$(random)
+EW_APP_PASSWORD=$(random)
+OPENFGA_TOKEN=$(random)
+SECRETS_KEYS=k1:$(openssl rand -base64 32)
+SMTP_URL=smtp://127.0.0.1:2525
+MAIL_FROM=EpochWeave <smoke@example.test>
+METRICS_TOKEN=
+BACKUP_HOST_DIR=$work/backups
+EW_VERSION=smoke
+ENV
+
+step() { printf '\n== %s\n' "$1"; }
+check() { SMOKE_DIR="$work" node "$here/smoke.mjs" "$@"; }
+
+step 'Build the images and start the stack'
+docker compose up -d --build --wait --wait-timeout 300
+docker compose cp proxy:/data/caddy/pki/authorities/local/root.crt "$work/ca.crt"
+
+step 'Use the app and the console'
+link="$(docker compose exec -T admin-api node dist/apps/admin-api/create-owner.mjs --email=owner@example.test --name='Smoke Owner' | grep '^https://')"
+CONSOLE_INVITE="$link" check use
+
+step 'Back up, then restore into a fresh database'
+docker compose exec -T backup /opt/ew/backup-loop.sh once
+check change
+backup="$(basename "$(ls "$work"/backups/ew-*.dump)")"
+"$here/restore.sh" "$backup"
+check restored
+
+step 'Every check passed'

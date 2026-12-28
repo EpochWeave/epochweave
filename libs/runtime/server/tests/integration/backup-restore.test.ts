@@ -53,6 +53,7 @@ beforeAll(async () => {
      VALUES ($1, $2, now(), '{"type":"user","id":"u1"}', 'crm.deal', $3, 'create', '{"name":"Mill"}')`,
     [randomUUID(), tenantId, randomUUID()],
   );
+  await source.db.owner.query('INSERT INTO ew.authz_changes (tenant_id, applied_at, attempts) VALUES ($1, now(), 1)', [tenantId]);
   const log = new StaffLog(source.db.ownerDb);
   await source.db.ownerTx(async (q) => {
     for (const action of ['client.note', 'client.suspend', 'client.restore'])
@@ -91,6 +92,11 @@ describe('backup and restore', () => {
         WHERE n.nspname = 'ew' AND c.relkind = 'r' AND c.relname IN ('audit_log', 'outbox', 'workspace_metadata') AND NOT c.relrowsecurity`,
     );
     expect(unprotected.rows).toEqual([]);
+
+    // OpenFGA is not in the backup: every permission change waits to be applied to an empty store.
+    expect((await target.query<{ n: number }>('SELECT count(*)::int AS n FROM ew.authz_changes WHERE applied_at IS NULL')).rows[0]?.n).toBe(
+      1,
+    );
 
     // The runtime login still works on the restored copy, inside row-level security.
     const appUrl = Object.assign(new URL(urlOf(targetName)), { username: 'ew_app', password: 'ew_app_dev' }).toString();

@@ -1,0 +1,56 @@
+# Caddy gets and renews HTTPS certificates for both names by itself (Let's Encrypt), as long as
+# ports 80 and 443 reach this server and both names point at it.
+{
+	email {$ACME_EMAIL}
+}
+
+(common) {
+	encode zstd gzip
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		X-Frame-Options "DENY"
+		Permissions-Policy "camera=(self), microphone=(), geolocation=()"
+		Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+		-Server
+	}
+	log {
+		output stdout
+		format json
+	}
+}
+
+# The web app and its API on one origin: the session cookie is same-site strict.
+{$APP_DOMAIN} {
+	import common
+	handle /v1/* {
+		reverse_proxy api:3000
+	}
+	handle /health/* {
+		reverse_proxy api:3000
+	}
+	handle {
+		root * /srv/web
+		@assets path /assets/*
+		header @assets Cache-Control "public, max-age=31536000, immutable"
+		try_files {path} /index.html
+		file_server
+	}
+}
+
+# The operator console and its API. Its API also refuses addresses outside ADMIN_ALLOWED_IPS.
+{$CONSOLE_DOMAIN} {
+	import common
+	handle /v1/* {
+		reverse_proxy admin-api:3100
+	}
+	handle /health {
+		reverse_proxy admin-api:3100
+	}
+	handle {
+		root * /srv/admin
+		try_files {path} /index.html
+		file_server
+	}
+}

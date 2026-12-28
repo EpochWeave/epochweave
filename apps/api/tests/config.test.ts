@@ -29,6 +29,11 @@ describe('production configuration', () => {
     expect(() => loadConfig({ ...production, ...change })).toThrow(message);
   });
 
+  it('treats an empty metrics token as unset and refuses a short one', () => {
+    expect(loadConfig({ ...production, METRICS_TOKEN: '' }).METRICS_TOKEN).toBeUndefined();
+    expect(() => loadConfig({ ...production, METRICS_TOKEN: 'short' })).toThrow(/METRICS_TOKEN/);
+  });
+
   it('allows development settings outside production', () => {
     expect(() =>
       loadConfig({ ...production, NODE_ENV: 'development', COOKIE_SECURE: 'false', WEB_URL: 'http://localhost:5173' }),

@@ -1,0 +1,20 @@
+# Keep the build context small and free of local state and secrets.
+.git
+**/node_modules
+dist
+tmp
+coverage
+.nx
+.ew
+**/target
+libs/kernel/kernel-rs/pkg
+playwright-report
+test-results
+**/.env
+**/.env.*
+!**/.env.example
+*.log
+.keys
+*.ewpkg
+modules/*/src/module.mjs
+infra/production/backups

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { optionalSecret } from '@ew/runtime/http';
 import { oidcProvidersSchema, type OidcProvider } from '@ew/platform/identity';
 
 /** Every setting comes from the environment and is checked at start-up. */
@@ -41,8 +42,8 @@ const schema = z.object({
    * versions. The private key lives only with the operator console's API (ADR 0031).
    */
   REGISTRY_PUBLIC_KEY: z.string().optional(),
-  /** Bearer secret for GET /metrics (Prometheus). Unset: the endpoint answers 404. */
-  METRICS_TOKEN: z.string().min(24).optional(),
+  /** Bearer secret for GET /metrics (Prometheus). Unset or empty: the endpoint answers 404. */
+  METRICS_TOKEN: optionalSecret(24),
   /** Log one line per request (method, route, status, time, request id); never bodies or headers. */
   ACCESS_LOG: z.enum(['on', 'off']).default('on'),
   /** Where rate-limit counts live: postgres (shared by every instance) or memory (one process). */

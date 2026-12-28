@@ -18,3 +18,7 @@ test-results/
 # Module packages and signing keys (ew-module)
 *.ewpkg
 .keys/
+
+# Built module entries (tools/build/modules.mjs); production images build them
+modules/*/src/module.mjs
+infra/production/backups/

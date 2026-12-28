@@ -569,10 +569,10 @@
         "WP-31",
         "WP-44"
       ],
-      "status": "todo",
-      "review": "none",
-      "test": "",
-      "notes": "Finding (2026-12-26): infra/compose.yml runs local services; there are no Dockerfiles or production deployment files. One modest server preferred. The go-live checklist carries WP-36 as an open risk."
+      "status": "partial",
+      "review": "pending",
+      "test": "infra/production/smoke.sh (needs Docker; images workflow in CI)",
+      "notes": "Finding (2026-12-26): infra/compose.yml runs local services; there are no Dockerfiles or production deployment files. One modest server preferred. The go-live checklist carries WP-36 as an open risk. Partial 2026-12-27 (ADR 0044, docs/operations/hosting.md, go-live.md): Dockerfile with server, proxy and backup images; compose for one server; Caddy HTTPS and headers; database logins (owner not a superuser); nightly backups with off-site copies and alerts; restore tested from a real backup file; modules built to JavaScript for production. Afternoon: smoke.sh and the images workflow added with the owner's approval; restore.sh; permissions rebuilt after a restore; empty METRICS_TOKEN and CONSOLE_ALLOWED_IPS start-up faults fixed; every smoke check passes natively. Not met yet: the workflow has not run, because GitHub Actions is blocked by account billing."
     },
     {
       "id": "WP-46",
