@@ -1,9 +1,9 @@
-# Every push and pull request runs every gate in AGENTS.md. A red CI blocks merge.
+# Every pull request, and every push to main, runs every gate in AGENTS.md. A red CI blocks merge.
 name: ci
 
 on:
   push:
-    branches: [main, 'build/**']
+    branches: [main]
   pull_request:
 
 concurrency:
@@ -177,14 +177,18 @@ jobs:
       # Reference only: compared automatically, never read or copied (AGENTS.md "Clean-room rules").
       - name: Fetch reference codebase
         env:
-          # The repository's address lives in a repository variable, not in our code.
-          REFERENCE_REPO: ${{ vars.PROVENANCE_REFERENCE_REPO }}
+          # A secret, so that GitHub hides the address in the log.
+          REFERENCE_REPO: ${{ secrets.PROVENANCE_REFERENCE_REPO }}
         run: |
           if [ -z "$REFERENCE_REPO" ]; then
-            echo "::error::Set the repository variable PROVENANCE_REFERENCE_REPO to the reference codebase's git address."
+            echo "::error::Set the repository secret PROVENANCE_REFERENCE_REPO to the reference codebase's git address."
             exit 1
           fi
-          git clone --depth 1 --filter=blob:limit=1m "$REFERENCE_REPO" "$RUNNER_TEMP/reference"
+          # Git's own messages can name parts of the address, which GitHub does not hide.
+          if ! git clone --quiet --depth 1 --filter=blob:limit=1m "$REFERENCE_REPO" "$RUNNER_TEMP/reference" 2>/dev/null; then
+            echo "::error::The reference codebase could not be fetched. Check the secret PROVENANCE_REFERENCE_REPO."
+            exit 1
+          fi
 
       - name: Compare
         env:
