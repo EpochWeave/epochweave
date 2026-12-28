@@ -82,6 +82,17 @@ export function weakContrast(hex: string): ('light' | 'dark')[] {
 export function inkOn(hex: string): string {
   return contrast(hex, '#000000') >= contrast(hex, '#ffffff') ? '#000000' : '#ffffff';
 }
+/** The colour itself where it stands out enough on `on`, else the nearest shade of it that does. */
+export function readable(hex: string, on: string, ratio: number): string {
+  const [h, s, l] = rgbToHsl(hexToRgb(hex));
+  const step = contrast(on, '#000000') >= contrast(on, '#ffffff') ? -0.01 : 0.01;
+  let out = hex;
+  for (let at = l; contrast(out, on) < ratio && (step < 0 ? at > 0 : at < 1);) {
+    at = clamp(at + step);
+    out = hsl(h, s, at);
+  }
+  return out;
+}
 export const isHex = (v: string): boolean => /^#[0-9a-fA-F]{6}$/.test(v);
 
 // --- Presets ------------------------------------------------------------------------------------
@@ -188,8 +199,17 @@ function brand(accent: string): Modes {
   };
 }
 
+/** The default colours with the workspace's own in front, where ink stands without one. */
+function ledBy(accent: string): Modes {
+  const { light, dark } = EPOCHWEAVE;
+  return {
+    light: { ...light, series: [readable(accent, CARD.light, 3), ...light.series.slice(1)] },
+    dark: { ...dark, series: [readable(accent, CARD.dark, 3), ...dark.series.slice(1)] },
+  };
+}
+
 export const PRESETS: readonly { id: PresetId; label: string; description: string }[] = [
-  { id: 'epochweave', label: 'EpochWeave', description: 'The default: ink, amber and calm blues' },
+  { id: 'epochweave', label: 'EpochWeave', description: 'The default: ink or your accent, amber and calm blues' },
   { id: 'colourBlindSafe', label: 'Colour-blind safe', description: 'Okabe and Ito’s eight, told apart by everyone' },
   { id: 'calm', label: 'Calm', description: 'Muted tones for long reading' },
   { id: 'highContrast', label: 'High contrast', description: 'Strong colours for projectors and print' },
@@ -212,13 +232,13 @@ export function presetModes(id: PresetId, accent?: string): Modes {
     case 'brand':
       return brand(accent ?? DEFAULT_ACCENT);
     default:
-      return EPOCHWEAVE;
+      return accent === undefined ? EPOCHWEAVE : ledBy(accent);
   }
 }
 
 /** A palette's colours in both modes: its preset, then the slots it sets itself. */
 export function resolvePalette(p: Partial<Palette> | undefined, accent?: string, below?: Modes): Modes {
-  const base = p?.preset !== undefined ? presetModes(p.preset, accent) : (below ?? EPOCHWEAVE);
+  const base = p?.preset !== undefined ? presetModes(p.preset, accent) : (below ?? presetModes('epochweave', accent));
   const apply = (s: Slots): Slots => ({
     series: p?.series && p.series.length > 0 ? [...p.series, ...s.series.slice(p.series.length)] : s.series,
     sequential: p?.sequential ?? s.sequential,
