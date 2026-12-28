@@ -1,10 +1,43 @@
 # Progress
 
-Last updated: 2026-12-28. Everything up to pull request #38 is on `main`.
+Last updated: 2026-12-28. Everything up to pull request #40 is on `main`.
 Status of every package, with notes: [work-packages.json](work-packages.json).
 Older session notes, with what each asked approval for: [docs/progress](docs/progress).
 
-## Latest session (2026-12-28): the production database login
+## Latest session (2026-12-28): a laundry built as a client would have it
+
+At the owner's request the platform was tried by building a real system on it, "Nguo Safi", from an empty workspace: price
+list with bulk prices, orders by stage, payments, running costs, stock, profit by month, a receipt and a role for an
+attendant. 9 objects, 77 fields and 17 calculations. Fields, calculations, the receipt and the role were made on the screens;
+stage rules, numbering, filled-in prices, layouts, reports and workflows were one change set, as Build with AI would make,
+because no screen makes them. It ran on the local stack with 86 orders, and every total matched a separate count.
+
+Found and fixed:
+
+- **Workflows failed on any record with a photo, file or structured field**, also without a condition: the formula engine
+  refused the record. Formulas now get only what they can read.
+- **A saved view with "more than" was read as "is"**, so "not fully paid" listed the orders that were paid. The filter bar now
+  has more than, less than and after.
+- **Stages and moves of a flow the workspace made came in the wrong order** on record pages. They follow the status
+  field's choices, as the board does.
+- **The highlighted move could be "Cancel"** while the next step still needed something. It now stays on the next step.
+- **Roles could not be given access to lists that are not in the menu**, so nobody with a limited role could add lines.
+
+Found, not fixed:
+
+- The Builder has no screen for stage rules, numbering, prices taken from a linked record, or new reports.
+- The counter screen cannot ask for the customer.
+- A failed workflow run cannot be tried again from the screen.
+- Starting values are filled in by the form only, not by an import or a workflow.
+- The menu shows lists that a role may not read; they open empty.
+- A report cannot subtract one list from another (costs from payments). A record per month does it instead.
+- A chart by stage is in alphabetical order.
+
+Needs human approval:
+
+- **Permissions:** the roles screen offers more lists. What a role allows is enforced as before.
+
+## Earlier session (2026-12-28): the production database login
 
 CI ran on `main` for the first time since #25: gates, phone tests and the provenance check passed. The container test
 failed when a client joined by invitation. The cause was the production owner login, `ew_owner`. It is not a superuser,
@@ -47,33 +80,6 @@ of the shadcn Skeleton, instead of a spinner. How: "While data is on its way" in
   First load 461.0 to 470.4 KB (+2.0 %).
 - Not done: a real phone, CI (blocked by billing). The staff console was looked at with its answers held back, not
   against its API.
-
-## Earlier session (2026-12-28): the file structure
-
-The owner asked for the structure to be made easier to find things in, to maintain and to grow. Nothing changes
-for the people who use the platform. Five pull requests, merged the same day without CI, as the owner asked:
-
-- #33: these notes, after the merge of #25 to #32.
-- #34, tidying: one date formatter instead of about eleven, five empty libraries and two unused screen parts gone,
-  other repeated helpers shared, older session notes moved to `docs/progress`.
-- #35, the web app by feature: `apps/web/src/{app,features,shared}`. A feature is used through its `index.ts`, and
-  `apps/web/tests/structure.test.ts` fails when that is not kept. How to find things: `apps/web/README.md`.
-- #36, the server library: what can be installed is `@ew/runtime/registry`, what staff do is `@ew/runtime/console`,
-  and the rest is sorted into `composition`, `saving` and `workspace`.
-- #37, the three largest files: the workflow engine (1,691 lines, now 11 files), the metadata contracts
-  (1,427, now 13) and the platform's start-up (1,416, now 11). The API and the worker share their common settings.
-- Checks on the last one, which holds all five: gates 147 of 147, `pnpm check`, the production smoke test on the built
-  bundles without Docker, 11 phone journeys. First load of the web app 458.7 to 461.0 KB (+0.5 %).
-- 26 other source files are still over 600 lines, the largest `record-repository.ts` (1,169).
-- Not done: CI (blocked by billing), so no provenance check and no containers; real phones; no load test.
-
-Needs human approval (code that moved, meant to behave as before):
-
-- **Money and every save of a record:** `libs/runtime/server/src/saving` holds numbering, currency conversion,
-  calculated fields, locks and capacity. `modules/accounting/src/ledger/mirror.ts` holds the lines of a reversal;
-  the built accounting module is the same to the byte.
-- **Production safety checks** of the settings (`composition/environment.ts`) are now one function for the API and
-  the worker. The refusals are the same.
 
 ## Done
 

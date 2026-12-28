@@ -155,7 +155,8 @@ function RoleEditor({ role, onClose }: { role: Role | undefined; onClose: () => 
   const [description, setDescription] = useState(role?.description ?? '');
   const [caps, setCaps] = useState<string[]>(role?.grants.capabilities ?? []);
   const [objects, setObjects] = useState<Record<string, ObjectGrant>>(role?.grants.objects ?? {});
-  const keys = ['*', ...meta.objects().map((o) => o.props.key)];
+  // Lists kept out of the menu too: whoever takes an order has to be let into its lines.
+  const keys = ['*', ...meta.allObjects().map((o) => o.props.key)];
   const setGrant = (k: string, g: ObjectGrant): void => {
     const clean: ObjectGrant = Object.fromEntries(Object.entries(g).filter(([, v]) => v !== undefined && v !== false));
     const { [k]: _old, ...rest } = objects;

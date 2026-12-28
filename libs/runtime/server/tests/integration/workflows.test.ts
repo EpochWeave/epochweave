@@ -335,6 +335,54 @@ describe('workflows', () => {
     expect(await code(run(requester, 'workflows.activity', {}))).toBe('FORBIDDEN');
   });
 
+  it('reads records that hold photos, files and structured data, in conditions and in steps', async () => {
+    const history = (await run(owner, 'metadata.history', {})) as { version: number }[];
+    await run(owner, 'metadata.apply', {
+      expectedVersion: Math.max(...history.map((h) => h.version)),
+      changeSet: {
+        title: 'Costs with receipts',
+        source: 'user',
+        ops: [
+          def('object:custom.cost', 'object', { key: 'custom.cost', labelSingular: 'Cost', labelPlural: 'Costs' }),
+          field('custom.cost', 'title', 'text'),
+          field('custom.cost', 'copyOf', 'text'),
+          field('custom.cost', 'receipt', 'image'),
+          field('custom.cost', 'papers', 'file'),
+          field('custom.cost', 'raw', 'json'),
+          def('workflow:custom.copyCost', 'workflow', {
+            name: 'Copy a cost',
+            trigger: { type: 'recordEvent', object: 'custom.cost', event: 'created', condition: 'ISBLANK(record.copyOf)' },
+            steps: [
+              {
+                id: 'same',
+                type: 'recordFind',
+                object: 'custom.cost',
+                filter: [{ field: 'title', op: 'eq', value: { $formula: 'record.title' } }],
+              },
+              {
+                id: 'each',
+                type: 'iterator',
+                over: { $formula: 'same' },
+                steps: [
+                  {
+                    id: 'copy',
+                    type: 'recordCreate',
+                    object: 'custom.cost',
+                    values: { title: 'Copy', copyOf: { $formula: 'item.title' } },
+                  },
+                ],
+              },
+            ],
+          }),
+        ],
+      },
+    });
+    await run(owner, 'records.create', { object: 'custom.cost', values: { title: 'Soap', raw: { litres: 20 } } });
+    await settle();
+    const { records } = (await run(owner, 'records.list', { object: 'custom.cost' })) as { records: { values: Record<string, unknown> }[] };
+    expect(records.map((r) => r.values['copyOf']).filter(Boolean)).toEqual(['Soap']);
+  });
+
   it('workflows that start each other stop at the depth limit', async () => {
     const history = (await run(owner, 'metadata.history', {})) as { version: number }[];
     await run(owner, 'metadata.apply', {

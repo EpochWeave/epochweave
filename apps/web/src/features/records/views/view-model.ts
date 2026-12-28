@@ -7,9 +7,12 @@ export type Condition =
   | 'notContains'
   | 'is'
   | 'isNot'
+  | 'moreThan'
   | 'atLeast'
+  | 'lessThan'
   | 'atMost'
   | 'before'
+  | 'after'
   | 'onOrAfter'
   | 'anyOf'
   | 'noneOf'
@@ -49,8 +52,8 @@ export interface ViewState {
 
 const TEXT: readonly Condition[] = ['contains', 'notContains', 'is', 'isNot', 'isEmpty', 'isNotEmpty'];
 const CONTACT: readonly Condition[] = ['contains', 'notContains', 'isEmpty', 'isNotEmpty'];
-const NUMBER: readonly Condition[] = ['is', 'isNot', 'atLeast', 'atMost', 'isEmpty', 'isNotEmpty'];
-const DATE: readonly Condition[] = ['is', 'before', 'onOrAfter', 'isEmpty', 'isNotEmpty'];
+const NUMBER: readonly Condition[] = ['is', 'isNot', 'moreThan', 'atLeast', 'lessThan', 'atMost', 'isEmpty', 'isNotEmpty'];
+const DATE: readonly Condition[] = ['is', 'before', 'after', 'onOrAfter', 'isEmpty', 'isNotEmpty'];
 const CHOICE: readonly Condition[] = ['anyOf', 'noneOf', 'isEmpty', 'isNotEmpty'];
 
 /** The conditions offered for each field type (docs/specs/views.md §2). */
@@ -80,9 +83,12 @@ export const CONDITION_LABEL: Readonly<Record<Condition, string>> = {
   notContains: 'doesn’t contain',
   is: 'is',
   isNot: 'is not',
+  moreThan: 'is more than',
   atLeast: 'is at least',
+  lessThan: 'is less than',
   atMost: 'is at most',
   before: 'is before',
+  after: 'is after',
   onOrAfter: 'is on or after',
   anyOf: 'is any of',
   noneOf: 'is none of',
@@ -107,7 +113,7 @@ export function hasValue(f: ViewFilter): boolean {
 
 export type ApiFilter = {
   field: string;
-  op: 'eq' | 'neq' | 'gte' | 'lt' | 'lte' | 'contains' | 'notContains' | 'in' | 'notIn' | 'isNull';
+  op: 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'contains' | 'notContains' | 'in' | 'notIn' | 'isNull';
   value?: unknown;
 };
 
@@ -140,6 +146,11 @@ export function toApiFilter(filters: readonly ViewFilter[], fieldType: (field: s
       case 'atMost':
         out.push({ field: f.field, op: 'lte', value: typed });
         break;
+      case 'moreThan':
+      case 'after':
+        out.push({ field: f.field, op: 'gt', value: typed });
+        break;
+      case 'lessThan':
       case 'before':
         out.push({ field: f.field, op: 'lt', value: typed });
         break;
@@ -167,17 +178,20 @@ export function toApiFilter(filters: readonly ViewFilter[], fieldType: (field: s
   return out;
 }
 
-const API_TO_CONDITION: Readonly<Record<string, Condition>> = {
+/** Each filter a view can store, so that none is read as another. A yes or no and an empty value are read before. */
+const API_TO_CONDITION: Readonly<Record<Exclude<NonNullable<ViewProps['filter']>[number]['op'], 'isNull'>, Condition>> = {
   contains: 'contains',
   notContains: 'notContains',
   eq: 'is',
   neq: 'isNot',
+  gt: 'moreThan',
   gte: 'atLeast',
   lte: 'atMost',
-  lt: 'before',
+  lt: 'lessThan',
   in: 'anyOf',
   notIn: 'noneOf',
 };
+const ON_DATES: Readonly<Record<string, Condition>> = { gt: 'after', gte: 'onOrAfter', lt: 'before' };
 
 /** A view's stored props as screen state; a missing view gives the object's default. */
 export function fromProps(meta: WorkspaceMeta, object: string, props: ViewProps | undefined): ViewState {
@@ -189,8 +203,8 @@ export function fromProps(meta: WorkspaceMeta, object: string, props: ViewProps 
     if (f.op === 'isNull') return { field: f.field, condition: f.value === false ? 'isNotEmpty' : 'isEmpty' };
     // A checkbox is yes when it equals true or is not false; anything else means no (empty included).
     if (type === 'boolean') return { field: f.field, condition: (f.op === 'neq') !== (f.value === true) ? 'isYes' : 'isNo' };
-    let condition = API_TO_CONDITION[f.op] ?? 'is';
-    if (type === 'date' || type === 'datetime') condition = f.op === 'gte' ? 'onOrAfter' : condition;
+    let condition = API_TO_CONDITION[f.op];
+    if (type === 'date' || type === 'datetime') condition = ON_DATES[f.op] ?? condition;
     if (type === 'multiSelect' && f.op === 'contains') condition = 'anyOf';
     const value = Array.isArray(f.value)
       ? f.value.map(String)

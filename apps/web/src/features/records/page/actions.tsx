@@ -78,8 +78,8 @@ export function RecordActions({
   const shownMoves = canChange ? allMoves : [];
   const shownRuns = canChange ? allRuns : [];
   const label = meta.object(record.object)?.props.labelSingular.toLowerCase() ?? 'record';
-  const primary = shownMoves.find((m) => m.allowed) ?? shownMoves[0];
-  const others = shownMoves.filter((m) => m !== primary);
+  // The next step keeps its place while something is missing: another move in it, such as cancelling, would be taken for it.
+  const [primary, ...others] = shownMoves;
   // A phone has room for the next move and the document; the rest goes in the menu.
   const phone = usePhone();
   const beside = phone ? [] : others.slice(0, 1);

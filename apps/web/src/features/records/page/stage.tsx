@@ -2,7 +2,7 @@ import { TextSkeleton, cn } from '@ew/ui/components';
 import { Check, Circle } from 'lucide-react';
 import type { ReactElement } from 'react';
 import { useRead, useWorkspace } from '../../../shared/workspace/workspace';
-import { stagesOf, type FlowInfo } from '../../../shared/metadata/metadata';
+import { movesInOrder, stagesOf, type FlowInfo } from '../../../shared/metadata/metadata';
 import type { RecordJson } from '../../../shared/format/values';
 import { formatMoment } from '../../../shared/format/dates';
 
@@ -26,13 +26,22 @@ export interface TransitionOption {
 /** The moves out of a record's current stage, each with whether you may make it and why not. */
 export function useTransitions(record: RecordJson): { readonly moves: readonly TransitionOption[]; readonly loading: boolean } {
   const { meta } = useWorkspace();
-  const hasFlow = meta.flows(record.object).length > 0;
+  const flows = meta.flows(record.object);
   const t = useRead<TransitionOption[]>(
     'records.transitions',
     { object: record.object, id: record.id, v: record.version },
-    { enabled: hasFlow },
+    { enabled: flows.length > 0 },
   );
-  return { moves: t.data ?? [], loading: t.isLoading };
+  const moves = t.data ?? [];
+  return {
+    moves: flows.flatMap((f) =>
+      movesInOrder(
+        f,
+        moves.filter((m) => m.field === (f.props.field ?? 'status')),
+      ),
+    ),
+    loading: t.isLoading,
+  };
 }
 
 /** Who someone is, by the members list. */
