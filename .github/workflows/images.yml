@@ -1,12 +1,15 @@
 # Builds the production images and uses the whole stack as people would (infra/production/smoke.sh):
 # HTTPS, headers, health, sign-up, an invitation, the console owner, files, and a backup restored into
 # a fresh database. Its secrets are made during the run and thrown away; nothing is published.
+# It takes long, so pull requests run it only when they touch what it is there to test.
 name: images
 
 on:
   push:
     branches: [main]
   pull_request:
+    paths: ['infra/production/**', 'tools/ops/**', 'pnpm-lock.yaml']
+  workflow_dispatch:
 
 concurrency:
   group: images-${{ github.ref }}
