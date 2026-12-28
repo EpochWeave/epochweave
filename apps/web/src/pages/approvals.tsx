@@ -5,9 +5,7 @@ import { Link, useSearchParams } from 'react-router';
 import { ErrorNote, Loading, PageHeader } from '../app/ui';
 import { useRead, useWorkspace, useWrite } from '../app/workspace';
 import { APPROVAL_TABS, ago, isApprovalTab, outcome, since, waitingOn, type Approval, type ApprovalTab } from '../domain/approvals';
-
-const when = (at: string, timeZone: string): string =>
-  new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short', timeZone }).format(new Date(at));
+import { formatMoment } from '../domain/dates';
 
 /** Members' names and role labels, to say who a task waits on. */
 export function usePeople(): { names: ReadonlyMap<string, string>; roles: ReadonlyMap<string, string> } {
@@ -217,14 +215,14 @@ function ApprovalTable({
                       : (t.askedBy?.name ?? 'A workflow')}
                 </td>
                 <td data-label={decided ? 'When' : 'Waiting'} className="whitespace-nowrap px-4 py-3 text-ink-muted max-sm:px-6">
-                  {decided ? when(t.decidedAt ?? t.createdAt, settings.timeZone) : since(t.createdAt)}
+                  {decided ? formatMoment(t.decidedAt ?? t.createdAt, settings.timeZone) : since(t.createdAt)}
                 </td>
                 {decided ? null : (
                   <td
                     data-label="Due"
                     className={cn('whitespace-nowrap py-3 pl-4 pr-6 max-sm:pl-6', overdue ? 'font-medium text-refused' : 'text-ink-muted')}
                   >
-                    {t.dueAt !== undefined ? when(t.dueAt, settings.timeZone) : 'No date'}
+                    {t.dueAt !== undefined ? formatMoment(t.dueAt, settings.timeZone) : 'No date'}
                   </td>
                 )}
               </tr>
@@ -275,11 +273,11 @@ function ApprovalPanel({ task, onClose }: { task: Approval; onClose: () => void 
         ) : null}
         <Fact label="Asked by">{`${task.askedBy?.name ?? 'A workflow'}, ${ago(task.createdAt)}`}</Fact>
         {task.status === 'open' ? <Fact label="Waiting on">{waitingOn(task, people.names, people.roles)}</Fact> : null}
-        {task.dueAt !== undefined ? <Fact label="Due">{when(task.dueAt, settings.timeZone)}</Fact> : null}
+        {task.dueAt !== undefined ? <Fact label="Due">{formatMoment(task.dueAt, settings.timeZone)}</Fact> : null}
         {task.status !== 'open' ? (
           <>
             <Fact label="Outcome">{`${outcome(task)}${task.decidedBy ? ` by ${task.decidedBy.name}` : ''}`}</Fact>
-            {task.decidedAt !== undefined ? <Fact label="When">{when(task.decidedAt, settings.timeZone)}</Fact> : null}
+            {task.decidedAt !== undefined ? <Fact label="When">{formatMoment(task.decidedAt, settings.timeZone)}</Fact> : null}
             {comment !== '' ? <Fact label="Comment">{comment}</Fact> : null}
           </>
         ) : null}

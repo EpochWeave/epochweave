@@ -6,6 +6,7 @@ import { useRead, useWorkspace } from '../../app/workspace';
 import { ago } from '../../domain/approvals';
 import { RUN_LABEL, RUN_TONE, startedBy, took, type RunRow } from '../../domain/runs';
 import { changesSetup } from '../../domain/setup';
+import { formatMoment } from '../../domain/dates';
 
 const SHOW = [
   { value: 'all', label: 'All runs' },
@@ -25,8 +26,7 @@ export function RunList(): ReactElement {
     const name = meta.component(workflow)?.props['name'];
     return typeof name === 'string' ? name : workflow.replace(/^workflow:/, '');
   };
-  const exactly = (at: string): string =>
-    new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short', timeZone: settings.timeZone }).format(new Date(at));
+  const exactly = (at: string): string => formatMoment(at, settings.timeZone);
   return (
     <div className="flex flex-col gap-3">
       <OptionSelect aria-label="Show" className="w-40" value={show} onValueChange={setShow} options={SHOW} />

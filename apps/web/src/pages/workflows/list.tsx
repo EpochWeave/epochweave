@@ -3,6 +3,7 @@ import { useMemo, type ReactElement } from 'react';
 import { Link, NavLink } from 'react-router';
 import { ErrorNote } from '../../app/ui';
 import { useRead, useWorkspace } from '../../app/workspace';
+import { formatMoment } from '../../domain/dates';
 import { ago } from '../../domain/approvals';
 import type { AvailableConnector } from '../../domain/connectors';
 import { RUN_LABEL, RUN_TONE, byLastRun, type Activity } from '../../domain/runs';
@@ -24,7 +25,7 @@ function Notes({ off, draft, toUpdate }: { off: boolean; draft: boolean; toUpdat
 
 /** The workspace's workflows, the ones that ran last first: what starts each and how it is doing. */
 export function WorkflowList(): ReactElement {
-  const { id, meta, can } = useWorkspace();
+  const { id, meta, can, settings } = useWorkspace();
   const doing = useRead<Activity[]>('workflows.activity');
   const activity = useMemo(() => new Map((doing.data ?? []).map((a) => [a.workflow, a])), [doing.data]);
   const catalog = useRead<AvailableConnector[]>('connectors.catalog');
@@ -43,7 +44,7 @@ export function WorkflowList(): ReactElement {
                 <NavLink className="font-medium underline-offset-2 hover:underline" to={`/w/${id}/workflows/${d.workflow}`}>
                   {d.name}
                 </NavLink>
-                <span className="text-ink-muted">draft saved {new Date(d.savedAt).toLocaleString()}</span>
+                <span className="text-ink-muted">draft saved {formatMoment(d.savedAt, settings.timeZone)}</span>
               </li>
             ))}
           </ul>

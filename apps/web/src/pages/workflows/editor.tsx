@@ -1,4 +1,4 @@
-import type { WorkflowProps, WorkflowStep } from '@ew/shared/contracts';
+import type { ConnectionAbilities, WorkflowProps, WorkflowStep } from '@ew/shared/contracts';
 import {
   ActionMenu,
   Button,
@@ -21,22 +21,16 @@ import { ErrorNote, Loading, PageHeader } from '../../app/ui';
 import { useQuietCommand, useRead, useWorkspace, useWrite } from '../../app/workspace';
 import { keyFromLabel, type ChangeOp } from '../../domain/changes';
 import type { WorkflowInfo } from '../../domain/metadata';
-import { outputTypes, type Abilities, type AvailableConnector } from '../../domain/connectors';
+import { outputTypes, type AvailableConnector } from '../../domain/connectors';
 import { stepStatuses, type InspectedRun } from '../../domain/run-inspect';
-import { RUN_LABEL, RUN_TONE } from '../../domain/runs';
+import { RUN_LABEL, RUN_TONE, type RunRow } from '../../domain/runs';
 import { newStep, newStepId, newTrigger, newWorkflow, newWorkflowId, STEP_LABEL, variablesAt, type FormStep } from '../../domain/workflows';
 import { WorkflowCanvas, type Selection } from './canvas';
 import { RunBar, RunStepPanel, parentOf } from './run-view';
 import { StepForm, TriggerForm } from './forms';
 import { StepPanel, type PanelPick } from './step-panel';
+import { formatMoment } from '../../domain/dates';
 
-interface Run {
-  readonly id: string;
-  readonly workflow: string;
-  readonly status: 'running' | 'waiting' | 'completed' | 'failed' | 'cancelled';
-  readonly startedAt: string;
-  readonly error?: { step?: string; code: string; message: string };
-}
 interface Version {
   readonly version: number;
   readonly at: string;
@@ -108,7 +102,7 @@ function Editor({ workflowId, saved }: { workflowId: string | undefined; saved: 
   // The step panel: where a picked step goes, or the trigger (ADR 0040).
   const [panel, setPanel] = useState<{ mode: 'step'; index: number } | { mode: 'trigger' } | undefined>(undefined);
   const catalog = useRead<AvailableConnector[]>('connectors.catalog');
-  const abilities = useRead<Abilities[]>('connections.actions', {}, { enabled: can('useConnections') });
+  const abilities = useRead<ConnectionAbilities[]>('connections.actions', {}, { enabled: can('useConnections') });
   const navigate = useNavigate();
   const toast = useToast();
   const { run, error, busy, confirm } = useApply();
@@ -603,10 +597,9 @@ function RunsPanel({
   onSelect: (id: string | undefined) => void;
 }): ReactElement {
   const { settings } = useWorkspace();
-  const runs = useRead<Run[]>('workflows.runs', { workflow, limit: 50 });
+  const runs = useRead<RunRow[]>('workflows.runs', { workflow, limit: 50 });
   const cancel = useWrite<{ runId: string }>('workflows.cancel');
-  const when = (at: string): string =>
-    new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short', timeZone: settings.timeZone }).format(new Date(at));
+  const when = (at: string): string => formatMoment(at, settings.timeZone);
   return (
     <div className="flex flex-col gap-3">
       {runs.error || cancel.error ? <ErrorNote error={runs.error ?? cancel.error} /> : null}
@@ -679,8 +672,7 @@ function VersionsPanel({ workflow, onRestore }: { workflow: string; onRestore: (
     const op = v.ops.find((o) => o.entry?.id === workflow || o.id === workflow);
     return op ? [{ v, props: op.entry?.props }] : [];
   });
-  const when = (at: string): string =>
-    new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short', timeZone: settings.timeZone }).format(new Date(at));
+  const when = (at: string): string => formatMoment(at, settings.timeZone);
   return (
     <div className="flex flex-col gap-3">
       {history.error ? <ErrorNote error={history.error} /> : null}

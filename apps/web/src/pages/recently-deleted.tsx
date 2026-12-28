@@ -8,6 +8,7 @@ import { ErrorNote, Loading } from '../app/ui';
 import { useWorkspace, useWrite } from '../app/workspace';
 import type { RecordJson } from '../domain/values';
 import { recordTitle } from './records';
+import { formatMoment } from '../domain/dates';
 
 interface DeletedRecord {
   readonly record: RecordJson;
@@ -47,7 +48,6 @@ export function RecentlyDeleted({
     getNextPageParam: (p) => p.next,
   });
   const restore = useWrite<{ object: string; id: string; version: number }>('records.restore');
-  const when = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short', timeZone: settings.timeZone });
   const rows = list.data?.pages.flatMap((p) => p.records) ?? [];
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
@@ -71,7 +71,7 @@ export function RecentlyDeleted({
                   <li key={d.record.id} className="flex items-center gap-3 py-3">
                     <div className="min-w-0 flex-1">
                       <p className="truncate font-medium text-ink">{title}</p>
-                      <p className="text-sm text-ink-muted">Deleted {when.format(new Date(d.deletedAt))}</p>
+                      <p className="text-sm text-ink-muted">Deleted {formatMoment(d.deletedAt, settings.timeZone)}</p>
                     </div>
                     <Button
                       variant="outline"
