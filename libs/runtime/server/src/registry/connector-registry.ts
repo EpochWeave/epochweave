@@ -10,7 +10,6 @@ import {
 } from '@ew/platform/connections';
 import { jsonb, type Query, type TenantDatabase } from '@ew/platform/tenancy';
 import {
-  compareVersions,
   digestOf,
   packConnector,
   parseConnectorPackage,
@@ -19,7 +18,7 @@ import {
   verifyPackage,
   type SignedConnectorPackage,
 } from '@ew/runtime/module-host';
-import { connectorDefinitionSchema, type ConnectorDefinition } from '@ew/shared/contracts';
+import { compareVersions, connectorDefinitionSchema, type ConnectorDefinition } from '@ew/shared/contracts';
 import { DomainError, sha256, type Clock } from '@ew/shared/utils';
 
 export type ConnectorVersionStatus = 'draft' | 'waiting' | 'approved' | 'rejected' | 'pulled';

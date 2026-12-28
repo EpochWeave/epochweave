@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { moduleManifestSchema, type ModuleManifest } from '@ew/shared/contracts';
 import { InstallPlanError, planInstall } from '../../src/domain/install-plan';
-import { compareVersions, satisfies } from '../../src/domain/semver';
+import { compareVersions } from '@ew/shared/contracts';
+import { satisfies } from '../../src/domain/semver';
 
 const m = (
   key: string,

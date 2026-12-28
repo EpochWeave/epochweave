@@ -1,9 +1,9 @@
-import type { ConnectorDefinition, WorkflowStep, WorkflowTrigger, WorkflowValue } from '@ew/shared/contracts';
+import type { ConnectionAbilities, ConnectorDefinition, WorkflowStep, WorkflowTrigger, WorkflowValue } from '@ew/shared/contracts';
 import { Button, FormField, Input, OptionSelect, SimpleDialog, StatusBadge } from '@ew/ui/components';
 import { useState, type ReactElement } from 'react';
 import { Link } from 'react-router';
 import { useRead, useWorkspace } from '../../app/workspace';
-import { connectorLook, outputTypes, type Abilities, type AvailableConnector } from '../../domain/connectors';
+import { connectorLook, outputTypes, type AvailableConnector } from '../../domain/connectors';
 import { groupsOf, newerVersion, shapeOf, stepChange, type StepChange } from '../../domain/step-panel';
 import type { Variable } from '../../domain/workflows';
 import { ModuleTile } from '../settings/module-art';
@@ -150,7 +150,7 @@ function ConnectionChoice({
   onChange,
 }: {
   app: AvailableConnector | undefined;
-  abilities: readonly Abilities[];
+  abilities: readonly ConnectionAbilities[];
   value: string;
   onChange: (key: string) => void;
 }): ReactElement {
@@ -187,7 +187,7 @@ export function ConnectorActionFields({
   variables,
 }: {
   st: Step;
-  abilities: readonly Abilities[];
+  abilities: readonly ConnectionAbilities[];
   onChange: (s: WorkflowStep) => void;
   variables: readonly Variable[];
 }): ReactElement {
@@ -302,7 +302,7 @@ export function ConnectorTriggerFields({
   condition,
 }: {
   trigger: ConnectorTrigger;
-  abilities: readonly Abilities[];
+  abilities: readonly ConnectionAbilities[];
   onChange: (t: WorkflowTrigger) => void;
   condition: (t: ConnectorTrigger) => ReactElement;
 }): ReactElement {

@@ -2,11 +2,10 @@ import 'reflect-metadata';
 import { Logger } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { FastifyAdapter, type NestFastifyApplication } from '@nestjs/platform-fastify';
-import { allowList, allowed, apiSecurityHeaders, fromOrigin, isSafeMethod, refuse } from '@ew/runtime/http';
+import { ErrorFilter, allowList, allowed, apiSecurityHeaders, fromOrigin, isSafeMethod, refuse } from '@ew/runtime/http';
 import type { Platform } from '@ew/runtime/server';
 import type { AppConfig } from '../config';
 import { AppModule } from './app-module';
-import { ErrorFilter } from './errors';
 
 /**
  * The console's API (ADR 0031). Every answer is uncacheable and unframeable; every call that changes

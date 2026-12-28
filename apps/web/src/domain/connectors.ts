@@ -39,30 +39,6 @@ export interface ConnectionView {
   readonly signIn?: { readonly signedInAt?: string; readonly expiresAt?: string; readonly scope?: string; readonly by?: string };
 }
 
-/** What a connection can do (connections.actions). */
-export interface Abilities {
-  readonly connection: string;
-  readonly name: string;
-  readonly connector: { readonly key: string; readonly name: string; readonly source: 'platform' | 'workspace' };
-  readonly actions: readonly {
-    readonly key: string;
-    readonly name: string;
-    readonly description?: string;
-    readonly kind: 'read' | 'write';
-    readonly destructive: boolean;
-    readonly input: readonly ConnectorParam[];
-    readonly output: readonly ConnectorParam[];
-  }[];
-  readonly triggers: readonly {
-    readonly key: string;
-    readonly name: string;
-    readonly description?: string;
-    readonly kind: 'poll' | 'webhook';
-    readonly input: readonly ConnectorParam[];
-    readonly output: readonly ConnectorParam[];
-  }[];
-}
-
 export const CATEGORY_LABEL: Readonly<Record<string, string>> = {
   payments: 'Payments',
   messaging: 'Messaging',

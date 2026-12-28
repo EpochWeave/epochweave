@@ -1,10 +1,10 @@
+import { compareVersions } from '@ew/shared/contracts';
 import { sql, type Expression, type ExpressionBuilder, type SqlBool } from 'kysely';
 import { ChangePipeline, MemoryMetadataStore, type ChangeReport } from '@ew/platform/change-pipeline';
 import { jsonb, type Database, type Query, type TenantDatabase } from '@ew/platform/tenancy';
 import type { Engine } from '@ew/kernel';
 import {
   CombinedModuleSource,
-  compareVersions,
   keyIdOf,
   MemoryModuleSource,
   modulePermissions,

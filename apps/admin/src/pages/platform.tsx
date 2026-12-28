@@ -105,6 +105,44 @@ function HealthView(): ReactElement {
   );
 }
 
+/** Workspaces where a feature is not as the platform has it, each with a way back. */
+function Exceptions({
+  word,
+  of,
+  onFollow,
+}: {
+  word: 'On' | 'Off';
+  of: Switch['onIn'];
+  onFollow: ((w: Switch['onIn'][number]) => void) | undefined;
+}): ReactElement | null {
+  if (of.length === 0) return null;
+  return (
+    <ul className="flex flex-col gap-1 rounded-lg bg-sunken px-3 py-2 text-[13px]">
+      {of.map((w) => (
+        <li key={w.tenantId} className="flex items-center gap-2">
+          <span className="flex-1">
+            {word} for{' '}
+            <Link to={`/clients/${w.tenantId}`} className="font-medium text-ink hover:underline">
+              {w.name}
+            </Link>
+          </span>
+          {onFollow !== undefined ? (
+            <Button
+              variant="ghost"
+              className="h-7 rounded-md px-2 text-[13px] font-medium"
+              onClick={() => {
+                onFollow(w);
+              }}
+            >
+              Follow the platform
+            </Button>
+          ) : null}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 type SwitchDialog = { kind: 'platform'; s: Switch } | { kind: 'workspace'; s: Switch; tenantId: string; name: string };
 
 function Switches(): ReactElement {
@@ -119,6 +157,11 @@ function Switches(): ReactElement {
   if (list.isLoading) return <Loading />;
   if (list.error || !list.data) return <ErrorNote error={list.error} />;
   const manage = can('platform.switches');
+  const follow =
+    (s: Switch) =>
+    (w: { tenantId: string; name: string }): void => {
+      setDialog({ kind: 'workspace', s, tenantId: w.tenantId, name: w.name });
+    };
   const turningOff = dialog?.kind === 'platform' && dialog.s.enabled;
   return (
     <Block title="Features">
@@ -158,56 +201,8 @@ function Switches(): ReactElement {
                 </Button>
               ) : null}
             </div>
-            {s.onIn.length > 0 ? (
-              <ul className="flex flex-col gap-1 rounded-lg bg-sunken px-3 py-2 text-[13px]">
-                {s.onIn.map((w) => (
-                  <li key={w.tenantId} className="flex items-center gap-2">
-                    <span className="flex-1">
-                      On for{' '}
-                      <Link to={`/clients/${w.tenantId}`} className="font-medium text-ink hover:underline">
-                        {w.name}
-                      </Link>
-                    </span>
-                    {manage ? (
-                      <Button
-                        variant="ghost"
-                        className="h-7 rounded-md px-2 text-[13px] font-medium"
-                        onClick={() => {
-                          setDialog({ kind: 'workspace', s, tenantId: w.tenantId, name: w.name });
-                        }}
-                      >
-                        Follow the platform
-                      </Button>
-                    ) : null}
-                  </li>
-                ))}
-              </ul>
-            ) : null}
-            {s.offIn.length > 0 ? (
-              <ul className="flex flex-col gap-1 rounded-lg bg-sunken px-3 py-2 text-[13px]">
-                {s.offIn.map((w) => (
-                  <li key={w.tenantId} className="flex items-center gap-2">
-                    <span className="flex-1">
-                      Off for{' '}
-                      <Link to={`/clients/${w.tenantId}`} className="font-medium text-ink hover:underline">
-                        {w.name}
-                      </Link>
-                    </span>
-                    {manage ? (
-                      <Button
-                        variant="ghost"
-                        className="h-7 rounded-md px-2 text-[13px] font-medium"
-                        onClick={() => {
-                          setDialog({ kind: 'workspace', s, tenantId: w.tenantId, name: w.name });
-                        }}
-                      >
-                        Follow the platform
-                      </Button>
-                    ) : null}
-                  </li>
-                ))}
-              </ul>
-            ) : null}
+            <Exceptions word="On" of={s.onIn} onFollow={manage ? follow(s) : undefined} />
+            <Exceptions word="Off" of={s.offIn} onFollow={manage ? follow(s) : undefined} />
           </div>
         ))}
       </Panel>

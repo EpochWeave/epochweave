@@ -1,10 +1,9 @@
-import type { WorkflowStep, WorkflowTrigger, WorkflowValue } from '@ew/shared/contracts';
+import type { ConnectionAbilities, WorkflowStep, WorkflowTrigger, WorkflowValue } from '@ew/shared/contracts';
 import { Button, FormField, Input, OptionSelect, Textarea } from '@ew/ui/components';
 import { useState, type ReactElement } from 'react';
 import { useRead, useWorkspace } from '../../app/workspace';
 import { isFileField } from '../../domain/files';
 import { flowStates } from '../../domain/metadata';
-import type { Abilities } from '../../domain/connectors';
 import { durationText, FORM_STEPS, TRIGGER_LABEL, type FormStep, type Variable } from '../../domain/workflows';
 import { Attachments, type Attachment } from './attachments';
 import { ConnectorActionFields, ConnectorTriggerFields } from './connector-fields';
@@ -30,7 +29,7 @@ export function TriggerForm({
   onChoose?: () => void;
 }): ReactElement {
   const { meta, can } = useWorkspace();
-  const abilities = useRead<Abilities[]>('connections.actions', {}, { enabled: can('useConnections') });
+  const abilities = useRead<ConnectionAbilities[]>('connections.actions', {}, { enabled: can('useConnections') });
   const objects = meta.objects().map((o) => ({ value: o.props.key, label: o.props.labelPlural }));
   const events = meta
     .events()
@@ -297,7 +296,11 @@ function FormStepFields({
 }): ReactElement {
   const { meta, can } = useWorkspace();
   const roles = useRead<Role[]>('roles.list', {}, { enabled: type === 'approval' });
-  const abilities = useRead<Abilities[]>('connections.actions', {}, { enabled: type === 'connectorAction' && can('useConnections') });
+  const abilities = useRead<ConnectionAbilities[]>(
+    'connections.actions',
+    {},
+    { enabled: type === 'connectorAction' && can('useConnections') },
+  );
   const connections = useRead<Connection[]>('connections.list', {}, { enabled: type === 'sendEmail' || type === 'httpRequest' });
   const set = (patch: Record<string, unknown>): void => {
     onChange({ ...st, ...patch });
