@@ -7,13 +7,11 @@ import { IDENTITY_MIGRATIONS } from '@ew/platform/identity';
 import { STAFF_MIGRATIONS } from '@ew/platform/staff';
 import { PLATFORM_MIGRATIONS } from '@ew/platform/tenancy';
 import { WORKFLOW_MIGRATIONS } from '@ew/runtime/workflows';
-import { CONSOLE_MIGRATIONS } from '../console/console';
-import { ANNOUNCEMENT_MIGRATIONS } from '../operations/announcements';
-import { SWITCH_MIGRATIONS } from '../operations/switches';
-import { SETUP_MIGRATIONS } from '../operations/workspace-setup';
-import { ASSISTANT_MIGRATIONS } from '../operations/assistant-threads';
-import { NOTIFICATION_MIGRATIONS } from '../operations/notifications';
-import { REGISTRY_MIGRATIONS } from '../registry/migrations';
+import { ANNOUNCEMENT_MIGRATIONS, CONSOLE_MIGRATIONS, SWITCH_MIGRATIONS } from '@ew/runtime/console';
+import { SETUP_MIGRATIONS } from '../workspace/setup';
+import { ASSISTANT_MIGRATIONS } from '../workspace/assistant-threads';
+import { NOTIFICATION_MIGRATIONS } from '../workspace/notifications';
+import { REGISTRY_MIGRATIONS } from '@ew/runtime/registry';
 
 /** Every migration the platform owns, in the order they must apply (later lists reference earlier tables). */
 export const ALL_MIGRATIONS = [

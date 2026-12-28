@@ -1,9 +1,10 @@
+import { passwordResetMail } from '@ew/platform/identity';
 import { Body, Controller, Get, Headers, HttpCode, Inject, Ip, Param, Post, Req, Res } from '@nestjs/common';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { DomainError, isUuid } from '@ew/shared/utils';
 import { parseBody } from '@ew/runtime/http';
-import { passwordResetMail, type Platform } from '@ew/runtime/server';
+import { type Platform } from '@ew/runtime/server';
 import type { Session } from '@ew/platform/identity';
 import type { ApiConfig } from '../config';
 import { bearer } from './auth';

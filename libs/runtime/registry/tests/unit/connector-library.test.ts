@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { checkConnectorDefinition } from '@ew/platform/connections';
-import { libraryLogo, readConnectorLibrary } from '../../src/registry/connector-library';
+import { libraryLogo, readConnectorLibrary } from '../../src/infrastructure/connector-library';
 
 const LIBRARY = fileURLToPath(new URL('../../../../../connectors/library/', import.meta.url));
 const library = readConnectorLibrary(LIBRARY) as { key: string; version: string }[];

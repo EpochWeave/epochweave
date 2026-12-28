@@ -9,7 +9,7 @@ import {
 import { checkReason, requireCapability, type StaffActor, type StaffService } from '@ew/platform/staff';
 import { parseConnectorPackage } from '@ew/runtime/module-host';
 import { DomainError } from '@ew/shared/utils';
-import type { ConnectorListing, ConnectorRegistry, ConnectorVersionInfo, ConnectorVersionStatus } from '../registry/connector-registry';
+import type { ConnectorListing, ConnectorRegistry, ConnectorVersionInfo, ConnectorVersionStatus } from '@ew/runtime/registry';
 
 /**
  * Connectors in the operator console (ADR 0039): staff write, import, test and publish them, review

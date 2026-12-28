@@ -11,7 +11,7 @@ import {
 } from '@ew/runtime/module-host';
 import type { Engine } from '@ew/kernel';
 import type { Clock } from '@ew/shared/utils';
-import { ModuleRegistry } from '../registry/registry';
+import { ModuleRegistry } from '@ew/runtime/registry';
 
 export interface ModuleSources {
   readonly marketplace: ModuleRegistry;

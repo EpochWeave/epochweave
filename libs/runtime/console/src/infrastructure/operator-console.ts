@@ -11,7 +11,7 @@ import {
 } from '@ew/platform/staff';
 import type { WorkflowEngine, WorkflowRun } from '@ew/runtime/workflows';
 import { DomainError, isUuid, uuidv7, type Clock } from '@ew/shared/utils';
-import type { ModuleRegistry, PublisherInfo, VersionDiff, VersionInfo, VersionStatus } from '../registry/registry';
+import type { ModuleRegistry, PublisherInfo, VersionDiff, VersionInfo, VersionStatus } from '@ew/runtime/registry';
 
 /** Staff-only notes about a workspace. Never shown to the customer. */
 export const CONSOLE_MIGRATIONS: readonly Migration[] = [

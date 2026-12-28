@@ -8,9 +8,9 @@ import { exportJWK, generateKeyPair, SignJWT, type JWK } from 'jose';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { NestFastifyApplication } from '@nestjs/platform-fastify';
 import { SecretBox } from '@ew/platform/secrets';
-import { base32Decode, hotp, totpStep } from '@ew/platform/identity';
+import { base32Decode, hotp, totpStep, logMailer } from '@ew/platform/identity';
 import { createTestDatabase, type TestDatabase } from '@ew/platform/tenancy';
-import { createPlatform, logMailer, type Platform } from '@ew/runtime/server';
+import { createPlatform, type Platform } from '@ew/runtime/server';
 import { createApp } from '../src/http/create-app';
 
 const ISSUER = 'https://id.example.test';

@@ -1,10 +1,11 @@
+import { logMailer, smtpMailer } from '@ew/platform/identity';
 import { fileURLToPath } from 'node:url';
 import pino from 'pino';
 import { REDACTED_LOG_PATHS } from '@ew/runtime/http';
 import { loadConfig, oidcProviders } from './config';
 import { createApp } from './http/create-app';
 import { SecretBox } from '@ew/platform/secrets';
-import { connectorOauthApps, createPlatform, fileStorage, logMailer, smtpMailer } from '@ew/runtime/server';
+import { connectorOauthApps, createPlatform, fileStorage } from '@ew/runtime/server';
 import { FrankfurterProvider } from '@ew/platform/data';
 import { assistantCommands, composerCommands } from '@ew/composer/interview';
 

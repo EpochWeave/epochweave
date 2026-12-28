@@ -35,7 +35,8 @@ the ADR and are kept working but not extended. After WP-51, stop and report to t
 
 apps/ api, worker, web, admin, admin-api, module-cli, mobile (thin: wiring and config only)
 libs/platform/ identity layering change-pipeline tenancy data api-gen authz events commands ai-gateway
-libs/runtime/ flows workflows wasm-host module-host
+libs/runtime/ flows workflows wasm-host module-host registry (what can be installed) console (what staff do)
+server (wires it all for the API and the worker) http observability
 libs/kernel/ logic engine: kernel-rs (Rust -> one WebAssembly build), kernel-ts (import as @ew/kernel)
 libs/composer/ interview blueprint matching scenario-gen
 libs/ui/ tokens components
