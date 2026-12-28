@@ -15,8 +15,13 @@ browser tabs).
   are moved, grouped and hidden, and keep their own names.
 - A workspace with two or more modules and no saved arrangement now starts with a group per module.
 - The sidebar can be edited on a phone, which was not possible before.
+- Workflows and their runs share one entry with two tabs, at `/workflows`; the Builder no longer lists workflows,
+  and old addresses lead to the new ones. People who cannot change workflows see only their runs, without links
+  to an editor they cannot open (those links were broken before).
+- Editing a layout, report or dashboard no longer opens the sidebar for editing under the same Save. A group's
+  "…" renames it, adds a link to it or starts editing.
 - Checks: gates 156 of 156; 11 phone journeys, one new (an owner makes a group by touch, a client sees it);
-  walked on a laptop as owner and client, with 54 entries in 6 groups. First load 454.8 to 458.3 KB (+0.8 %).
+  walked on a laptop as owner and client, with 54 entries in 6 groups. First load 454.8 to 458.4 KB (+0.8 %).
   No load test and no new production smoke test: the API was not touched.
 - Not done: real phones, CI (blocked by billing).
 
