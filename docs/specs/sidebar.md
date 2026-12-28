@@ -54,7 +54,29 @@ Entries and groups are dragged, or moved from their menu.
 
 One entry, "Workflows", for whoever may change them: a tab with all workflows and one with their runs. The
 Builder no longer lists workflows. Everybody else sees "Workflow runs", with only their own runs and no links to
-the editor. Old addresses (`/runs`, `/builder/~/workflows`, `/builder/workflow/...`) lead to the new ones.
+the editor.
+
+| All workflows | Says                                                                          |
+| ------------- | ----------------------------------------------------------------------------- |
+| Workflow      | its name, and only when it applies: off, unpublished changes, steps to update |
+| Starts        | what sets it off, schedules in words                                          |
+| Last run      | how it ended and how long ago; opens that run                                 |
+| Last 30 days  | how many ran and how many failed                                              |
+
+The one that ran last comes first. Steps and the module it came from are in the editor, not in the list.
+
+| Runs       | Says                                                   |
+| ---------- | ------------------------------------------------------ |
+| Workflow   | opens the run                                          |
+| Ran on     | the record, linked                                     |
+| Result     | how it ended, with how long it took or what went wrong |
+| Started by | the person, the schedule or the outside service        |
+| Started    | how long ago; the exact time on hover                  |
+
+The runs can be narrowed to one result. People who see only their own get their latest 200, whatever others ran
+(`workflows.runs`); the counts come from `workflows.activity`, for `manageMetadata` only.
+
+Old addresses (`/runs`, `/builder/~/workflows`, `/builder/workflow/...`) lead to the new ones.
 
 ## The logo
 
@@ -73,4 +95,5 @@ on dark. A workspace's own logo still takes its place in that workspace.
 7. Editing a report does not open the sidebar for editing; going to another page ends the edit.
 8. A group's "…" opens with its name ready to change, or adds a link that lands in it.
 9. Workflows and runs share an entry; without `manageMetadata` only runs show, without editor links.
-10. All of it works by touch at 390 px, with controls of 44 px.
+10. The workflow list shows each last run and the counts of 30 days; runs name the record and who started them.
+11. All of it works by touch at 390 px, with controls of 44 px.

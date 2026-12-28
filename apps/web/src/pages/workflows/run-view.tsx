@@ -13,6 +13,7 @@ import {
   type InspectedRun,
   type StepStatus,
 } from '../../domain/run-inspect';
+import { RUN_LABEL, RUN_TONE } from '../../domain/runs';
 import { STEP_LABEL, stepText, triggerText } from '../../domain/workflows';
 import { JsonView } from './json-view';
 
@@ -30,8 +31,6 @@ const DOT: Readonly<Record<StepStatus, string>> = {
   notStarted: 'bg-rule',
   skipped: 'bg-rule',
 };
-const RUN_TONE = { running: 'thread', waiting: 'attention', completed: 'settled', failed: 'refused', cancelled: 'neutral' } as const;
-const RUN_LABEL = { running: 'Running', waiting: 'Waiting', completed: 'Completed', failed: 'Failed', cancelled: 'Cancelled' } as const;
 
 /** Above the canvas while a run is shown: when it ran, how it ended, and the way back. */
 export function RunBar({ run, onClose }: { run: InspectedRun; onClose: () => void }): ReactElement {

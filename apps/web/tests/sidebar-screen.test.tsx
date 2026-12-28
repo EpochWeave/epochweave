@@ -160,7 +160,16 @@ describe('editing the sidebar', () => {
 
 describe('workflows and their runs', () => {
   beforeEach(() => {
-    api.runs = [{ id: 'run-1', workflow: 'workflow:crm.welcome', status: 'completed', startedAt: '2026-12-01T08:00:00Z' }];
+    api.runs = [
+      {
+        id: 'run-1',
+        workflow: 'workflow:crm.welcome',
+        status: 'completed',
+        trigger: { type: 'manual' },
+        startedBy: { id: 'u1', name: 'Amina' },
+        startedAt: '2026-12-01T08:00:00Z',
+      },
+    ];
   });
 
   it('are one entry with a tab each for whoever may change them, and old addresses still work', async () => {

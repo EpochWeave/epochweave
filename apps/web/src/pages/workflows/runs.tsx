@@ -1,43 +1,42 @@
-import { LedgerTable, StatusBadge } from '@ew/ui/components';
-import type { ReactElement } from 'react';
+import { LedgerTable, OptionSelect, StatusBadge } from '@ew/ui/components';
+import { useState, type ReactElement } from 'react';
 import { Link } from 'react-router';
 import { ErrorNote } from '../../app/ui';
 import { useRead, useWorkspace } from '../../app/workspace';
+import { ago } from '../../domain/approvals';
+import { RUN_LABEL, RUN_TONE, startedBy, took, type RunRow } from '../../domain/runs';
 import { changesSetup } from '../../domain/setup';
 
-interface Run {
-  readonly id: string;
-  readonly workflow: string;
-  readonly status: 'running' | 'waiting' | 'completed' | 'failed' | 'cancelled';
-  readonly startedAt: string;
-  readonly finishedAt?: string;
-  readonly error?: { step?: string; code: string; message: string };
-}
+const SHOW = [
+  { value: 'all', label: 'All runs' },
+  { value: 'failed', label: 'Failed' },
+  { value: 'waiting', label: 'Waiting' },
+  { value: 'running', label: 'Running' },
+  { value: 'completed', label: 'Completed' },
+  { value: 'cancelled', label: 'Cancelled' },
+];
 
-const when = (at: string, timeZone: string): string =>
-  new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short', timeZone }).format(new Date(at));
-
-const STATUS_TONE = { running: 'thread', waiting: 'attention', completed: 'settled', failed: 'refused', cancelled: 'neutral' } as const;
-const STATUS_LABEL = { running: 'Running', waiting: 'Waiting', completed: 'Completed', failed: 'Failed', cancelled: 'Cancelled' } as const;
-
-/** Recent workflow runs and how they ended. */
+/** Recent workflow runs: what ran, on which record, who started it and how it ended. */
 export function RunList(): ReactElement {
   const { id, meta, settings, can } = useWorkspace();
-  const runs = useRead<Run[]>('workflows.runs', { limit: 200 });
-  const nameOf = (id: string): string => {
-    const c = meta.component(id);
-    const name = c?.props['name'];
-    return typeof name === 'string' ? name : id.replace(/^workflow:/, '');
+  const [show, setShow] = useState('all');
+  const runs = useRead<RunRow[]>('workflows.runs', { limit: 200, ...(show === 'all' ? {} : { status: show }) }, { keepPrevious: true });
+  const nameOf = (workflow: string): string => {
+    const name = meta.component(workflow)?.props['name'];
+    return typeof name === 'string' ? name : workflow.replace(/^workflow:/, '');
   };
+  const exactly = (at: string): string =>
+    new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short', timeZone: settings.timeZone }).format(new Date(at));
   return (
-    <>
+    <div className="flex flex-col gap-3">
+      <OptionSelect aria-label="Show" className="w-40" value={show} onValueChange={setShow} options={SHOW} />
       {runs.error ? <ErrorNote error={runs.error} /> : null}
       <LedgerTable
         caption="Workflow runs"
         rows={runs.data ?? []}
         rowKey={(r) => r.id}
         loading={runs.isLoading}
-        empty="No workflow has run yet."
+        empty={show === 'all' ? 'No workflow has run yet.' : 'No runs like that.'}
         columns={[
           {
             key: 'workflow',
@@ -45,26 +44,54 @@ export function RunList(): ReactElement {
             // A run opens in the workflow's editor, which is only for people who may change workflows.
             render: (r) =>
               changesSetup(can) ? (
-                <Link className="underline-offset-2 hover:underline" to={`/w/${id}/workflows/${r.workflow}?run=${r.id}`}>
+                <Link className="font-medium underline-offset-2 hover:underline" to={`/w/${id}/workflows/${r.workflow}?run=${r.id}`}>
                   {nameOf(r.workflow)}
                 </Link>
               ) : (
-                nameOf(r.workflow)
+                <span className="font-medium">{nameOf(r.workflow)}</span>
               ),
           },
           {
-            key: 'status',
-            label: 'Status',
-            render: (r) => <StatusBadge tone={STATUS_TONE[r.status]}>{STATUS_LABEL[r.status]}</StatusBadge>,
+            key: 'about',
+            label: 'Ran on',
+            render: (r) =>
+              r.about === undefined ? null : meta.object(r.about.object) === undefined ? (
+                r.about.label
+              ) : (
+                <Link className="underline-offset-2 hover:underline" to={`/w/${id}/o/${r.about.object}/${r.about.id}`}>
+                  {r.about.label}
+                </Link>
+              ),
           },
-          { key: 'started', label: 'Started', render: (r) => when(r.startedAt, settings.timeZone) },
           {
-            key: 'error',
-            label: 'Problem',
-            render: (r) => (r.error ? `${r.error.step !== undefined ? `${r.error.step}: ` : ''}${r.error.message}` : ''),
+            key: 'result',
+            label: 'Result',
+            render: (r) => {
+              const time = took(r);
+              return (
+                <span className="flex flex-wrap items-center gap-x-2.5 gap-y-1 max-md:justify-end">
+                  <StatusBadge tone={RUN_TONE[r.status]}>{RUN_LABEL[r.status]}</StatusBadge>
+                  {r.error !== undefined ? (
+                    <span className="whitespace-normal text-refused">{r.error.message}</span>
+                  ) : r.status === 'completed' && time !== undefined ? (
+                    <span className="text-ink-muted">in {time}</span>
+                  ) : null}
+                </span>
+              );
+            },
+          },
+          { key: 'by', label: 'Started by', render: (r) => startedBy(r) },
+          {
+            key: 'started',
+            label: 'Started',
+            render: (r) => (
+              <time dateTime={r.startedAt} title={exactly(r.startedAt)}>
+                {ago(r.startedAt)}
+              </time>
+            ),
           },
         ]}
       />
-    </>
+    </div>
   );
 }

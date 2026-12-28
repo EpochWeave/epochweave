@@ -8,6 +8,8 @@ export type {
   WorkflowEngineDeps,
   RunStep,
   WorkflowRun,
+  RunView,
+  WorkflowActivity,
   WorkflowTask,
   RunStatus,
   RunTrigger,

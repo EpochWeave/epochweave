@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { DomainError } from '@ew/shared/utils';
+import { DomainError, type Clock } from '@ew/shared/utils';
 import { defineCommand, type AnyCommand, type CommandContext } from '../../domain/command';
 import { values } from './schemas';
 
@@ -15,8 +15,11 @@ export interface WorkflowsPort {
   ): Promise<unknown>;
   runs(
     tenantId: string,
-    filter: { workflow?: string; status?: 'running' | 'waiting' | 'completed' | 'failed' | 'cancelled'; limit?: number },
-  ): Promise<{ actor: CommandContext['actor'] }[]>;
+    /** `person`: only the runs that person caused. */
+    filter: { workflow?: string; status?: 'running' | 'waiting' | 'completed' | 'failed' | 'cancelled'; person?: string; limit?: number },
+  ): Promise<unknown[]>;
+  /** Each workflow's last run, and how many ran and failed since a moment. */
+  activity(tenantId: string, since: Date): Promise<unknown[]>;
   run(tenantId: string, runId: string): Promise<{ actor: CommandContext['actor'] }>;
   cancel(tenantId: string, runId: string): Promise<void>;
   webhookSecret(tenantId: string, workflow: string): Promise<{ path: string; secret: string; rotatedAt: string }>;
@@ -25,11 +28,13 @@ export interface WorkflowsPort {
   connectorHook?(tenantId: string, workflow: string): Promise<{ path: string }>;
 }
 
+const ACTIVITY_DAYS = 30;
+
 /**
  * Workflows: start one by hand, see runs, answer approvals and forms, cancel. People see the runs
  * they caused; those who manage metadata see all.
  */
-export function workflowCommands(deps: { workflows: WorkflowsPort }): AnyCommand[] {
+export function workflowCommands(deps: { workflows: WorkflowsPort; clock: Clock }): AnyCommand[] {
   const person = (a: CommandContext['actor']): string | undefined =>
     a.type === 'user' ? a.id : a.type === 'agent' ? a.onBehalfOf : undefined;
   const mine = (ctx: CommandContext, r: { actor: CommandContext['actor'] }): boolean =>
@@ -54,16 +59,28 @@ export function workflowCommands(deps: { workflows: WorkflowsPort }): AnyCommand
       requires: 'member',
       readOnly: true,
       ai: true,
-      surfaces: { ui: 'Automations > Runs', ai: true },
+      surfaces: { ui: 'Workflows > Runs', ai: true },
       input: z.object({
         workflow: z.string().max(200).optional(),
         status: z.enum(['running', 'waiting', 'completed', 'failed', 'cancelled']).optional(),
         limit: z.number().int().min(1).max(500).optional(),
       }),
       handler: async (ctx, i) => {
-        const runs = await deps.workflows.runs(ctx.tenantId, i);
-        return (await seeAll(ctx)) ? runs : runs.filter((r) => mine(ctx, r));
+        if (await seeAll(ctx)) return deps.workflows.runs(ctx.tenantId, i);
+        const me = person(ctx.actor);
+        return me === undefined ? [] : deps.workflows.runs(ctx.tenantId, { ...i, person: me });
       },
+    }),
+    defineCommand({
+      name: 'workflows.activity',
+      title: 'How workflows are doing',
+      description: 'Each workflow’s last run and how it ended, with how many ran and failed in the last 30 days.',
+      requires: 'manageMetadata',
+      readOnly: true,
+      ai: true,
+      surfaces: { ui: 'Workflows', ai: true },
+      input: z.object({}),
+      handler: (ctx) => deps.workflows.activity(ctx.tenantId, new Date(deps.clock.now().getTime() - ACTIVITY_DAYS * 86_400_000)),
     }),
     defineCommand({
       name: 'workflows.run',

@@ -302,8 +302,37 @@ describe('workflows', () => {
     await settle();
     const [failed] = (await run(owner, 'workflows.runs', { status: 'failed' })) as { error: { step: string; code: string } }[];
     expect(failed?.error).toMatchObject({ step: 'decide/0/todo', code: 'FORBIDDEN' });
-    // People see their own runs only.
-    expect(((await run(requester, 'workflows.runs', {})) as unknown[]).length).toBe(1);
+    // People see their own runs only, however many others ran since; each says who and what it was about.
+    await run(owner, 'records.create', { object: 'custom.request', values: { title: 'Later one', amount: kes('80000') } });
+    await settle();
+    expect(await run(requester, 'workflows.runs', { limit: 1 })).toMatchObject([
+      { startedBy: { id: requester, name: 'requester@wf.test' }, about: { object: 'custom.request', label: 'Car' } },
+    ]);
+  });
+
+  it('says how each workflow is doing, to those who manage workflows', async () => {
+    type Row = { workflow: string; runs: number; failed: number; last?: { status: string; startedAt: string } };
+    const read = async (): Promise<Map<string, Row>> =>
+      new Map(((await run(owner, 'workflows.activity', {})) as Row[]).map((r) => [r.workflow, r]));
+    const all = (await run(owner, 'workflows.runs', { limit: 500 })) as { workflow: string; status: string; startedAt: string }[];
+    const before = await read();
+    for (const [workflow, row] of before) {
+      const mine = all.filter((r) => r.workflow === workflow);
+      expect(row).toMatchObject({ runs: mine.length, failed: mine.filter((r) => r.status === 'failed').length });
+      expect(row.last?.startedAt).toBe(mine[0]?.startedAt);
+    }
+    expect([...before.values()].some((r) => r.failed > 0)).toBe(true);
+    expect([...before.values()].some((r) => r.last === undefined && r.runs === 0)).toBe(true);
+    // Counts cover 30 days; the last run stays known after that.
+    await t.db.owner.query("UPDATE ew.workflow_runs SET started_at = started_at - interval '31 days' WHERE tenant_id = $1", [tenant]);
+    const later = await read();
+    await t.db.owner.query("UPDATE ew.workflow_runs SET started_at = started_at + interval '31 days' WHERE tenant_id = $1", [tenant]);
+    for (const [workflow, row] of later) {
+      expect(row.runs).toBe(0);
+      expect(row.last === undefined).toBe(before.get(workflow)?.last === undefined);
+    }
+    const requester = (await p.identity.members(tenant)).find((m) => m.role === 'requester')?.user.id ?? '';
+    expect(await code(run(requester, 'workflows.activity', {}))).toBe('FORBIDDEN');
   });
 
   it('workflows that start each other stop at the depth limit', async () => {

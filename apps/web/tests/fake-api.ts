@@ -284,6 +284,8 @@ export class FakeApi {
   documentRefusal: string | undefined;
   /** Workflow runs with their journal (workflows.runs, workflows.run). */
   runs: Record<string, unknown>[] = [];
+  /** How each workflow is doing (workflows.activity). */
+  activity: Record<string, unknown>[] = [];
   /** Workflow drafts saved by the editor, keyed by workflow id. */
   workflowDrafts: Record<string, { props: Record<string, unknown>; savedAt: string }> = {};
   /** What the workspace's connections can do (connections.actions). */
@@ -714,7 +716,11 @@ export class FakeApi {
       case 'metadata.history':
         return [];
       case 'workflows.runs':
-        return this.runs.map(({ steps: _s, definition: _d, ...r }) => r);
+        return this.runs
+          .filter((r) => i['status'] === undefined || r['status'] === i['status'])
+          .map(({ steps: _s, definition: _d, ...r }) => r);
+      case 'workflows.activity':
+        return this.activity;
       case 'workflows.start':
         return { runId: String(this.runs[0]?.['id']) };
       case 'workflows.run': {

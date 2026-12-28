@@ -83,15 +83,37 @@ function objectLabel(meta: WorkspaceMeta, key: string | undefined, plural = fals
   return plural ? o.props.labelPlural : o.props.labelSingular;
 }
 
+const a = (noun: string): string => `${/^[aeio]/i.test(noun) ? 'an' : 'a'} ${noun}`;
+
+const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+
+/** A schedule in words where it is a plain one ("Every weekday at 08:00"); undefined for the rest. */
+export function scheduleText(cron: string): string | undefined {
+  const [minute = '', hour = '', date = '', month = '', day = ''] = cron.trim().split(/\s+/);
+  if (month !== '*') return undefined;
+  const everyDay = date === '*' && day === '*';
+  const step = /^\*\/(\d+)$/.exec(minute)?.[1];
+  if (step !== undefined && hour === '*' && everyDay) return `Every ${step} minutes`;
+  if (!/^\d+$/.test(minute)) return undefined;
+  if (hour === '*' && everyDay) return 'Every hour';
+  if (!/^\d+$/.test(hour)) return undefined;
+  const at = `at ${hour.padStart(2, '0')}:${minute.padStart(2, '0')}`;
+  if (everyDay) return `Every day ${at}`;
+  if (date === '*' && day === '1-5') return `Every weekday ${at}`;
+  if (date === '*' && /^[0-7]$/.test(day)) return `Every ${DAYS[Number(day)] ?? ''} ${at}`;
+  if (day === '*' && /^\d+$/.test(date)) return `On day ${date} of each month ${at}`;
+  return undefined;
+}
+
 /** The trigger in words: "When a Lease is created". */
 export function triggerText(meta: WorkspaceMeta, t: WorkflowTrigger): string {
   switch (t.type) {
     case 'recordEvent':
-      return `When a ${objectLabel(meta, t.object).toLowerCase()} ${RECORD_EVENT_LABEL[t.event]}${t.condition !== undefined ? ' (with a condition)' : ''}`;
+      return `When ${a(objectLabel(meta, t.object).toLowerCase())} ${RECORD_EVENT_LABEL[t.event]}${t.condition !== undefined ? ' (with a condition)' : ''}`;
     case 'manual':
-      return t.object !== undefined ? `Run by hand on a ${objectLabel(meta, t.object).toLowerCase()}` : 'Run by hand';
+      return t.object !== undefined ? `Run by hand on ${a(objectLabel(meta, t.object).toLowerCase())}` : 'Run by hand';
     case 'schedule':
-      return `On the schedule ${t.cron}${t.timeZone !== undefined ? ` (${t.timeZone})` : ''}`;
+      return `${scheduleText(t.cron) ?? `On the schedule ${t.cron}`}${t.timeZone !== undefined ? ` (${t.timeZone})` : ''}`;
     case 'webhook':
       return `When a signed request arrives at /${t.path}`;
     case 'moduleEvent': {

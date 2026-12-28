@@ -23,6 +23,7 @@ import { keyFromLabel, type ChangeOp } from '../../domain/changes';
 import type { WorkflowInfo } from '../../domain/metadata';
 import { outputTypes, type Abilities, type AvailableConnector } from '../../domain/connectors';
 import { stepStatuses, type InspectedRun } from '../../domain/run-inspect';
+import { RUN_LABEL, RUN_TONE } from '../../domain/runs';
 import { newStep, newStepId, newTrigger, newWorkflow, newWorkflowId, STEP_LABEL, variablesAt, type FormStep } from '../../domain/workflows';
 import { WorkflowCanvas, type Selection } from './canvas';
 import { RunBar, RunStepPanel, parentOf } from './run-view';
@@ -42,9 +43,6 @@ interface Version {
   readonly title: string;
   readonly ops: readonly { op: string; id?: string; entry?: { id: string; op: string; props?: Record<string, unknown> } }[];
 }
-
-const RUN_TONE = { running: 'thread', waiting: 'attention', completed: 'settled', failed: 'refused', cancelled: 'neutral' } as const;
-const RUN_LABEL = { running: 'Running', waiting: 'Waiting', completed: 'Completed', failed: 'Failed', cancelled: 'Cancelled' } as const;
 
 interface SavedDraft {
   readonly props: WorkflowProps;
