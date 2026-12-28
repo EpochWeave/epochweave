@@ -9,6 +9,7 @@ import { displayValue, fromDraft, toDraft, type Draft } from '../../domain/value
 import { LinkChip, OptionPill } from '../../views/option-mark';
 import { FieldInput } from '../field-input';
 import { useRelationTitles } from '../records';
+import { SaveHint } from './save-hint';
 import { FileInput, FilesShown } from './files';
 
 /** Field types whose control saves as soon as a choice is made. */
@@ -97,6 +98,10 @@ function InlineValue({ field, value, editable, calculated, onSave, compact }: In
     setError(undefined);
     setEditing(true);
   };
+  const cancel = (): void => {
+    setEditing(false);
+    setError(undefined);
+  };
   const commit = async (d: Draft = draft): Promise<void> => {
     const parsed = fromDraft(f, d);
     if (!parsed.ok) {
@@ -119,8 +124,7 @@ function InlineValue({ field, value, editable, calculated, onSave, compact }: In
     if (e.key === 'Escape') {
       e.preventDefault();
       e.stopPropagation();
-      setEditing(false);
-      setError(undefined);
+      cancel();
     } else if (e.key === 'Enter' && (f.type !== 'longText' || e.metaKey || e.ctrlKey)) {
       e.preventDefault();
       void commit();
@@ -205,7 +209,7 @@ function InlineValue({ field, value, editable, calculated, onSave, compact }: In
             </p>
           ) : null}
           {!SAVES_ON_CHOICE.has(f.type) ? (
-            <p className="text-xs text-ink-faint">{f.type === 'longText' ? 'Ctrl Enter saves' : 'Enter saves'}, Esc cancels</p>
+            <SaveHint keys={f.type === 'longText' ? 'Ctrl Enter' : 'Enter'} busy={busy} onSave={() => void commit()} onCancel={cancel} />
           ) : null}
         </div>
       ) : canEdit ? (
@@ -214,7 +218,7 @@ function InlineValue({ field, value, editable, calculated, onSave, compact }: In
           type="button"
           onClick={open}
           aria-label={`${f.label}: ${text || 'empty'}. Change it`}
-          className="group/field flex min-h-[22px] min-w-0 cursor-text items-center justify-between gap-2 text-left text-ink pointer-coarse:min-h-9"
+          className="group/field touch flex min-w-0 cursor-text pointer-fine:min-h-[22px] items-center justify-between gap-2 text-left text-ink"
         >
           <span className="min-w-0 truncate">{shown}</span>
           <Pencil

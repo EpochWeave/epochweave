@@ -1,10 +1,11 @@
-import { Button, SimpleDialog, Spinner } from '@ew/ui/components';
-import { useState, type ReactElement } from 'react';
+import { Button, SimpleDialog, Spinner, cn } from '@ew/ui/components';
+import { useState, type ReactElement, type ReactNode } from 'react';
 import { Link } from 'react-router';
+import { IconByName } from '../../app/icons';
 import { ErrorNote, Loading } from '../../app/ui';
 import { useRead, useWorkspace, useWrite } from '../../app/workspace';
-import { countOf, totalRecords, type SamplePreview, type SampleStatus } from '../../domain/sample-data';
-import { SettingRow, SettingsGroup, SettingsPage } from './rows';
+import { countOf, sampleKinds, totalRecords, type SamplePreview, type SampleStatus } from '../../domain/sample-data';
+import { SettingsPage } from './rows';
 
 const RUNNING = { load: 'Loading sample data', reset: 'Resetting sample data', remove: 'Removing sample data' } as const;
 
@@ -13,6 +14,7 @@ const RUNNING = { load: 'Loading sample data', reset: 'Resetting sample data', r
  * put them back as they were after one, and remove them before handing over.
  */
 export function SampleDataSettings(): ReactElement {
+  const { id, meta } = useWorkspace();
   const status = useRead<SampleStatus>('sampleData.status');
   const load = useWrite<Record<string, never>>('sampleData.load');
   const [asking, setAsking] = useState<'reset' | 'remove'>();
@@ -25,70 +27,93 @@ export function SampleDataSettings(): ReactElement {
         Nothing in this workspace’s setup defines sample data. A module can bring some, or a change to the setup can add it.
       </p>
     );
+  const busy = running !== null;
   return (
     <SettingsPage>
-      <SettingsGroup
-        title="Sample data"
-        description="Believable records for a demo. Loading them sends no email or message, and starts no workflow."
-      >
-        {defined.map((s) => (
-          <SettingRow key={s.id} label={s.name} description={s.description}>
-            {() => <span className="text-ink-muted">{countOf(s.records, 'record')}</span>}
-          </SettingRow>
-        ))}
-        <div className="flex flex-wrap items-center gap-3 px-[18px] py-3.5">
-          {running !== null ? (
-            <p role="status" className="flex items-center gap-2 text-ink-muted">
+      {defined.map((set) => (
+        <section key={set.id} aria-label={set.name} className="flex max-w-[880px] flex-col rounded-xl border border-hairline bg-surface">
+          <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3 px-5 pb-4 pt-5">
+            <div className="min-w-0 flex-[1_1_18rem]">
+              <h3 className="text-lg font-semibold tracking-tight text-ink">{set.name}</h3>
+              {set.description !== undefined ? <p className="mt-0.5 max-w-[60ch] text-ink-muted">{set.description}</p> : null}
+            </div>
+            <span className="ew-figures text-ink-muted">{countOf(set.records, 'record')}</span>
+          </div>
+          {/* Once loaded, what is there says the same. */}
+          {loaded.length === 0 ? <Kinds kinds={sampleKinds(meta, set.id)} className="border-t border-hairline" /> : null}
+        </section>
+      ))}
+      {busy || loaded.length === 0 || load.error !== null || error !== null ? (
+        <section aria-label="What to do" className="flex max-w-[880px] flex-col gap-3">
+          {busy ? (
+            <p role="status" className="flex items-center gap-2.5 rounded-xl bg-attention-soft px-5 py-4 text-ink">
               <Spinner />
               {RUNNING[running]}. You can leave this page.
             </p>
           ) : loaded.length === 0 ? (
-            <Button
-              disabled={load.isPending}
-              onClick={() => {
-                load.mutate({});
-              }}
-            >
-              Load sample data
-            </Button>
-          ) : (
-            <>
-              {defined.length > 0 ? (
-                <Button
-                  variant="outline"
-                  onClick={() => {
-                    setAsking('reset');
-                  }}
-                >
-                  Reset
-                </Button>
-              ) : null}
+            <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
               <Button
-                variant="destructive"
+                disabled={load.isPending}
                 onClick={() => {
-                  setAsking('remove');
+                  load.mutate({});
                 }}
               >
-                Remove
+                Load sample data
               </Button>
-            </>
-          )}
-        </div>
-      </SettingsGroup>
-      {load.error ? <ErrorNote error={load.error} /> : null}
-      {error !== null ? (
-        <p role="alert" className="max-w-[880px] rounded-control border border-refused/20 bg-refused-soft px-3 py-2 text-sm text-refused">
-          The last request changed nothing. {error}
-        </p>
+              <p className="max-w-[48ch] flex-[1_1_16rem] text-ink-muted">
+                Dates fall around today. Nobody gets an email or a message, and no workflow starts.
+              </p>
+            </div>
+          ) : null}
+          {load.error ? <ErrorNote error={load.error} /> : null}
+          {error !== null ? (
+            <p role="alert" className="rounded-control border border-refused/20 bg-refused-soft px-3 py-2 text-sm text-refused">
+              The last request changed nothing. {error}
+            </p>
+          ) : null}
+        </section>
       ) : null}
       {loaded.length > 0 ? (
-        <SettingsGroup title={`In the workspace now: ${countOf(totalRecords(loaded), 'sample record')}`}>
-          {loaded.map((o) => (
-            <SettingRow key={o.object} label={o.label}>
-              {() => <span className="text-ink-muted">{countOf(o.records, 'record')}</span>}
-            </SettingRow>
-          ))}
-        </SettingsGroup>
+        <section className="flex max-w-[880px] flex-col gap-3">
+          <h3 className="text-[15px] font-semibold text-ink">In the workspace now: {countOf(totalRecords(loaded), 'sample record')}</h3>
+          <Kinds
+            kinds={loaded.map((o) => ({
+              object: o.object,
+              label: o.records === 1 ? (meta.object(o.object)?.props.labelSingular ?? o.label) : o.label,
+              records: o.records,
+              icon: meta.object(o.object)?.props.icon,
+              // Lines and messages have no list of their own.
+              to: meta.object(o.object)?.props.hidden === true ? undefined : `/w/${id}/o/${o.object}`,
+            }))}
+            className="rounded-xl border border-hairline bg-surface"
+          />
+          {busy ? null : (
+            <div className="grid gap-3 sm:grid-cols-2">
+              {defined.length > 0 ? (
+                <Choice text="Put everything back as it was, with dates around today. Do this before each demo.">
+                  <Button
+                    variant="outline"
+                    onClick={() => {
+                      setAsking('reset');
+                    }}
+                  >
+                    Reset
+                  </Button>
+                </Choice>
+              ) : null}
+              <Choice text="Take the sample records out before you hand over. What people entered stays.">
+                <Button
+                  variant="destructive"
+                  onClick={() => {
+                    setAsking('remove');
+                  }}
+                >
+                  Remove
+                </Button>
+              </Choice>
+            </div>
+          )}
+        </section>
       ) : null}
       {asking !== undefined ? (
         <RemovalDialog
@@ -101,6 +126,54 @@ export function SampleDataSettings(): ReactElement {
     </SettingsPage>
   );
 }
+
+interface Kind {
+  readonly object: string;
+  readonly label: string;
+  readonly records: number;
+  readonly icon: string | undefined;
+  readonly to?: string | undefined;
+}
+
+/** How many records of each kind, a tile each; those with a list open it. */
+function Kinds({ kinds, className }: { kinds: readonly Kind[]; className?: string }): ReactElement | null {
+  if (kinds.length === 0) return null;
+  const tile = 'flex h-full items-center gap-3 px-5 py-3.5';
+  return (
+    <ul className={cn('grid grid-cols-2 overflow-hidden sm:grid-cols-3 lg:grid-cols-4', className)}>
+      {kinds.map((k) => {
+        const body = (
+          <>
+            <IconByName name={k.icon} className="size-5 shrink-0 text-ink-muted" strokeWidth={1.6} />
+            <span className="min-w-0">
+              <span className="ew-figures block text-xl font-semibold leading-tight text-ink">{k.records.toLocaleString('en')}</span>
+              <span className="block truncate text-ink-muted">{k.label}</span>
+            </span>
+          </>
+        );
+        return (
+          <li key={k.object} className="min-w-0">
+            {k.to !== undefined ? (
+              <Link to={k.to} className={cn(tile, 'transition-colors hover:bg-sunken')}>
+                {body}
+              </Link>
+            ) : (
+              <div className={tile}>{body}</div>
+            )}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+/** An action with what comes of it. */
+const Choice = ({ text, children }: { text: string; children: ReactNode }): ReactElement => (
+  <div className="flex items-center justify-between gap-4 rounded-xl border border-hairline bg-surface px-5 py-4">
+    <p className="max-w-[36ch] text-ink-muted">{text}</p>
+    <span className="shrink-0">{children}</span>
+  </div>
+);
 
 /** What removing or resetting would do, and the decision when people's records use sample records. */
 function RemovalDialog({ action, onClose }: { action: 'reset' | 'remove'; onClose: () => void }): ReactElement {

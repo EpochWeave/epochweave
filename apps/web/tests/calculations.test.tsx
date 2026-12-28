@@ -129,7 +129,7 @@ describe('what can be chosen', () => {
       only: { field: 'status', values: ['done'] },
     } as const;
     expect(sumName(meta, 'shop.order', paid, ['paymentsPaid'])).toBe('paymentsPaid2');
-    expect(sumLabel(meta, paid)).toBe('Paid of Payments, added up, only Settled');
+    expect(sumLabel(meta, paid)).toBe('Payments: Paid, added up, only Settled');
   });
 
   it('opens only calculations made here', () => {
@@ -157,7 +157,10 @@ describe('writing a calculation', () => {
     await waitFor(() => {
       expect(add).toHaveProperty('disabled', false);
     });
-    expect(within(sheet).getByText('Result').nextElementSibling?.textContent).toContain('900');
+    // The formula with its real values, and the result under the field's own name.
+    const example = within(sheet).getByRole('region', { name: 'Example' });
+    expect(within(example).getByText('Total').nextElementSibling?.textContent).toMatch(/^KES\s900\.00$/);
+    expect(within(example).getAllByText('KES 900.00')).toHaveLength(3);
     fireEvent.click(add);
     await waitFor(() => {
       expect(applied()).toEqual([
@@ -197,7 +200,7 @@ describe('a calculated field', () => {
     expect(screen.getByText('Calculated')).toBeTruthy();
     fireEvent.click(row);
     const sheet = await screen.findByRole('dialog', { name: 'Calculated field: Total' });
-    expect(within(sheet).getByText(/Amount of Lines, added up/)).toBeTruthy();
+    expect(within(sheet).getByRole('button', { name: 'Insert linesAmount' })).toBeTruthy();
     fireEvent.click(within(sheet).getByRole('button', { name: 'Delete field' }));
     await waitFor(() => {
       expect(applied()).toEqual([

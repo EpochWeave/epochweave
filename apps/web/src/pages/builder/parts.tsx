@@ -3,9 +3,20 @@ import type { ReactElement, ReactNode } from 'react';
 import type { Choice } from '../../domain/documents';
 
 /** A titled part of an editor. */
-export function Part({ title, hint, children }: { title: string; hint?: string; children: ReactNode }): ReactElement {
+export function Part({
+  title,
+  hint,
+  children,
+  onEnter,
+}: {
+  title: string;
+  hint?: string;
+  children: ReactNode;
+  /** Someone started on this part, to mark what it changes. */
+  onEnter?: () => void;
+}): ReactElement {
   return (
-    <fieldset className="flex flex-col gap-2">
+    <fieldset className="flex min-w-0 flex-col gap-2" onFocusCapture={onEnter} onPointerEnter={onEnter}>
       <legend className="mb-2 font-medium">{title}</legend>
       {hint !== undefined ? <p className="-mt-1 text-xs text-ink-muted">{hint}</p> : null}
       {children}

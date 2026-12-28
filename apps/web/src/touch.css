@@ -1,0 +1,97 @@
+/*
+ * Under a finger, everything to tap is at least 44 px high, and text fields use 16 px text: with less, an
+ * iPhone zooms in on the field. It follows the pointer, not the width of the screen.
+ */
+@utility touch {
+  @media (pointer: coarse) {
+    min-height: 2.75rem;
+    min-width: 2.75rem;
+  }
+}
+
+@media (pointer: coarse) {
+  /* A button that opens a menu carries the menu's slot, and still its own size. */
+  :is([data-slot='button'], button[data-size]),
+  [data-slot='input'],
+  [data-slot='input-group'],
+  [data-slot='textarea'],
+  [data-slot='select-trigger'],
+  [data-slot='select-item'],
+  [data-slot='tabs-trigger'],
+  [data-slot='toggle-group-item'],
+  [data-slot='command-item'],
+  [data-slot='dropdown-menu-item'],
+  [data-slot='dropdown-menu-checkbox-item'],
+  [data-slot='dropdown-menu-radio-item'],
+  [data-slot='dropdown-menu-sub-trigger'],
+  /* A tick is tapped by its label. */
+  label:has(> [data-slot='checkbox']) {
+    min-height: 2.75rem;
+  }
+  button[data-size^='icon'],
+  a[data-slot='button'][data-size^='icon'] {
+    min-width: 2.75rem;
+  }
+  input,
+  textarea,
+  select {
+    font-size: 1rem;
+  }
+}
+
+/*
+ * A table whose rows are cards on a phone. A cell with a `data-label` shows it before its value; the first
+ * cell has none and is the card's title.
+ */
+@media (width < 40rem) {
+  .cards-on-phone,
+  .cards-on-phone :is(tbody, tfoot, tr, td) {
+    display: block;
+  }
+  .cards-on-phone thead {
+    position: absolute;
+    clip-path: inset(50%);
+  }
+  .cards-on-phone tr {
+    height: auto;
+    padding-block: 0.625rem;
+  }
+  .cards-on-phone td {
+    height: auto;
+    width: auto;
+    max-width: none;
+    padding-block: 0.1875rem;
+    white-space: normal;
+    overflow-wrap: break-word;
+  }
+  .cards-on-phone td:first-child {
+    text-align: left;
+  }
+  .cards-on-phone td[data-label] {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 1rem;
+    text-align: right;
+  }
+  .cards-on-phone td[data-label]::before {
+    content: attr(data-label);
+    flex: none;
+    min-width: 5.5rem;
+    text-align: left;
+    color: var(--ew-ink-muted);
+    font-weight: 400;
+  }
+  /* The card's title opens it from anywhere on the card. */
+  .cards-on-phone tbody tr:has(> :first-child > :is(a, button):only-child) {
+    position: relative;
+  }
+  .cards-on-phone tbody td:first-child > :is(a, button):only-child::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+  }
+  .cards-on-phone td:empty {
+    display: none;
+  }
+}

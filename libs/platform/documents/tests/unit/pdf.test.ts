@@ -1,6 +1,7 @@
 import { Transformer } from '@napi-rs/image';
 import { describe, expect, it } from 'vitest';
-import { drawPdf, type PrintedDocument } from '../../src';
+import type { PrintedDocument } from '@ew/shared/contracts';
+import { drawPdf } from '../../src';
 import { readPdf } from '../../src/testing';
 
 const QUOTE: PrintedDocument = {

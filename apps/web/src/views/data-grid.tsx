@@ -26,15 +26,17 @@ import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, EyeOff, GripVertical, Pe
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactElement } from 'react';
 import { useNavigate } from 'react-router';
 import { describeError } from '../api/client';
+import { usePhone } from '../app/phone';
 import { useRead, useWorkspace, useWrite } from '../app/workspace';
 import { isFileField } from '../domain/files';
 import type { FieldInfo } from '../domain/metadata';
-import { Thumbs, useFileLinks } from '../pages/record/files';
+import { useFileLinks } from '../pages/record/files';
 import { displayValue, fromDraft, toDraft, type Draft, type RecordJson } from '../domain/values';
 import { FieldInput } from '../pages/field-input';
 import type { ViewColumn, ViewState } from './view-model';
-import { LinkChip, OptionMark, OptionPill } from './option-mark';
-import { pictureKind } from '../domain/layout';
+import { CellValue } from './cell-value';
+import { OptionMark } from './option-mark';
+import { RecordCards } from './record-cards';
 
 const DEFAULT_WIDTH = 180;
 const NUMERIC = new Set(['integer', 'decimal', 'money']);
@@ -169,7 +171,7 @@ function HeaderCell({
       aria-sort={sort === 'asc' ? 'ascending' : sort === 'desc' ? 'descending' : undefined}
       style={{ width, transform: CSS.Translate.toString(transform), transition, zIndex: isDragging ? 2 : undefined }}
       className={cn(
-        'group relative h-10 border-y border-hairline bg-head-band p-0 text-left text-xs font-medium text-ink-muted pointer-coarse:h-11',
+        'group relative h-10 border-y border-hairline bg-head-band p-0 text-left text-xs font-medium text-ink-muted',
         // The name column stays put when a narrow screen scrolls the others sideways.
         first && 'sticky left-10 z-20 shadow-[1px_0_0_var(--color-rule)]',
         isDragging && 'opacity-80',
@@ -514,6 +516,11 @@ export function DataGrid({
     );
   };
   const o = meta.object(object);
+  const phone = usePhone();
+  const openRecord = (id: string): void => {
+    if (onOpen) onOpen(id);
+    else void navigate(`/w/${ws}/o/${object}/${id}`);
+  };
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -541,203 +548,196 @@ export function DataGrid({
         </div>
       ) : null}
       <div ref={gridRef} className="relative min-h-0 flex-1 overflow-auto" onKeyDown={onKey}>
-        <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
-          <table
-            role="grid"
-            aria-label={o?.props.labelPlural}
-            aria-rowcount={total ?? rows.length}
-            className="w-max min-w-full table-fixed border-collapse text-sm"
-          >
-            <thead className="sticky top-0 z-10 bg-head-band">
-              <tr>
-                <th scope="col" className="sticky left-0 z-20 h-10 w-10 border-y border-hairline bg-head-band pl-6">
-                  <Checkbox
-                    aria-label="Select all"
-                    checked={allSelected}
-                    onCheckedChange={(v) => {
-                      setSelected(v === true ? new Set(rows.map((r) => r.id)) : new Set());
-                    }}
-                  />
-                </th>
-                <SortableContext items={visible.map((c) => c.field)} strategy={horizontalListSortingStrategy}>
-                  {visible.map((c, i) => {
-                    const f = meta.field(object, c.field);
-                    if (!f) return null;
-                    return (
-                      <HeaderCell
-                        key={c.field}
-                        field={f}
-                        first={i === 0}
-                        width={widthOf(c, i)}
-                        sort={sortOf(c.field)}
-                        onResize={(w, done) => {
-                          resize(c.field, w, done);
-                        }}
-                        onSort={(direction) => {
-                          onStateChange({ ...state, sorts: [{ field: c.field, direction }] });
-                        }}
-                        onHide={() => {
-                          onStateChange({
-                            ...state,
-                            columns: state.columns.map((x) => (x.field === c.field ? { ...x, hidden: true } : x)),
-                          });
-                        }}
-                        onEdit={
-                          can('manageMetadata')
-                            ? () => {
-                                void navigate(`/w/${ws}/builder/${object}`);
-                              }
-                            : undefined
-                        }
-                      />
-                    );
-                  })}
-                </SortableContext>
-                <th className="border-y border-hairline bg-head-band" aria-hidden />
-              </tr>
-            </thead>
-            {groups.map((g) => (
-              <tbody key={g.key}>
-                {groupField ? (
-                  <tr>
-                    <td colSpan={visible.length + 2} className="border-b bg-muted/20 px-2 py-1">
-                      <button
-                        type="button"
-                        aria-expanded={!collapsed.has(g.key)}
-                        className="inline-flex items-center gap-1 text-sm font-medium"
-                        onClick={() => {
-                          const next = new Set(collapsed);
-                          if (next.has(g.key)) next.delete(g.key);
-                          else next.add(g.key);
-                          setCollapsed(next);
-                        }}
-                      >
-                        {collapsed.has(g.key) ? (
-                          <ChevronRight className="size-3.5" aria-hidden />
-                        ) : (
-                          <ChevronDown className="size-3.5" aria-hidden />
-                        )}
-                        {g.label}
-                        <span className="font-normal text-muted-foreground">{g.rows.length}</span>
-                      </button>
-                    </td>
-                  </tr>
-                ) : null}
-                {collapsed.has(g.key)
-                  ? null
-                  : g.rows.map(({ r, i: rowIndex }) => (
-                      <tr
-                        key={r.id}
-                        aria-selected={selected.has(r.id)}
-                        className={cn(
-                          'group/row h-[45px] transition-colors hover:bg-sunken',
-                          (selected.has(r.id) || r.id === openId) && 'bg-row-open hover:bg-row-open',
-                        )}
-                      >
-                        <td
+        {phone ? (
+          <RecordCards
+            label={o?.props.labelPlural}
+            groups={groups}
+            fields={visible.flatMap((c) => meta.field(object, c.field) ?? [])}
+            links={links}
+            relationTitle={relationTitle}
+            onOpen={openRecord}
+          />
+        ) : (
+          <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
+            <table
+              role="grid"
+              aria-label={o?.props.labelPlural}
+              aria-rowcount={total ?? rows.length}
+              className="w-max min-w-full table-fixed border-collapse text-sm"
+            >
+              <thead className="sticky top-0 z-10 bg-head-band">
+                <tr>
+                  <th scope="col" className="sticky left-0 z-20 h-10 w-10 border-y border-hairline bg-head-band pl-6">
+                    <Checkbox
+                      aria-label="Select all"
+                      checked={allSelected}
+                      onCheckedChange={(v) => {
+                        setSelected(v === true ? new Set(rows.map((r) => r.id)) : new Set());
+                      }}
+                    />
+                  </th>
+                  <SortableContext items={visible.map((c) => c.field)} strategy={horizontalListSortingStrategy}>
+                    {visible.map((c, i) => {
+                      const f = meta.field(object, c.field);
+                      if (!f) return null;
+                      return (
+                        <HeaderCell
+                          key={c.field}
+                          field={f}
+                          first={i === 0}
+                          width={widthOf(c, i)}
+                          sort={sortOf(c.field)}
+                          onResize={(w, done) => {
+                            resize(c.field, w, done);
+                          }}
+                          onSort={(direction) => {
+                            onStateChange({ ...state, sorts: [{ field: c.field, direction }] });
+                          }}
+                          onHide={() => {
+                            onStateChange({
+                              ...state,
+                              columns: state.columns.map((x) => (x.field === c.field ? { ...x, hidden: true } : x)),
+                            });
+                          }}
+                          onEdit={
+                            can('manageMetadata')
+                              ? () => {
+                                  void navigate(`/w/${ws}/builder/${object}`);
+                                }
+                              : undefined
+                          }
+                        />
+                      );
+                    })}
+                  </SortableContext>
+                  <th className="border-y border-hairline bg-head-band" aria-hidden />
+                </tr>
+              </thead>
+              {groups.map((g) => (
+                <tbody key={g.key}>
+                  {groupField ? (
+                    <tr>
+                      <td colSpan={visible.length + 2} className="border-b bg-muted/20 px-2 py-1">
+                        <button
+                          type="button"
+                          aria-expanded={!collapsed.has(g.key)}
+                          className="inline-flex items-center gap-1 text-sm font-medium"
+                          onClick={() => {
+                            const next = new Set(collapsed);
+                            if (next.has(g.key)) next.delete(g.key);
+                            else next.add(g.key);
+                            setCollapsed(next);
+                          }}
+                        >
+                          {collapsed.has(g.key) ? (
+                            <ChevronRight className="size-3.5" aria-hidden />
+                          ) : (
+                            <ChevronDown className="size-3.5" aria-hidden />
+                          )}
+                          {g.label}
+                          <span className="font-normal text-muted-foreground">{g.rows.length}</span>
+                        </button>
+                      </td>
+                    </tr>
+                  ) : null}
+                  {collapsed.has(g.key)
+                    ? null
+                    : g.rows.map(({ r, i: rowIndex }) => (
+                        <tr
+                          key={r.id}
+                          aria-selected={selected.has(r.id)}
                           className={cn(
-                            'sticky left-0 z-[1] border-b border-neutral-soft pl-6',
-                            stuck(selected.has(r.id) || r.id === openId),
-                            r.id === openId && 'shadow-[inset_3px_0_0_var(--color-dot-attention)]',
+                            'group/row h-[45px] transition-colors hover:bg-sunken',
+                            (selected.has(r.id) || r.id === openId) && 'bg-row-open hover:bg-row-open',
                           )}
                         >
-                          <Checkbox
-                            aria-label={`Select row ${String(rowIndex + 1)}`}
-                            checked={selected.has(r.id)}
-                            onCheckedChange={(v) => {
-                              const next = new Set(selected);
-                              if (v === true) next.add(r.id);
-                              else next.delete(r.id);
-                              setSelected(next);
-                            }}
-                          />
-                        </td>
-                        {visible.map((c, col) => {
-                          const f = meta.field(object, c.field);
-                          if (!f) return null;
-                          const text = displayValue(f.props, r.values[f.props.key], ctx);
-                          const isActive = active?.row === rowIndex && active.col === col;
-                          const isEditing = editing?.row === rowIndex && editing.col === col;
-                          return (
-                            <td
-                              key={c.field}
-                              data-cell={`${String(rowIndex)}:${String(col)}`}
-                              tabIndex={isActive || (!active && rowIndex === 0 && col === 0) ? 0 : -1}
-                              onClick={() => {
-                                setActive({ row: rowIndex, col });
+                          <td
+                            className={cn(
+                              'sticky left-0 z-[1] border-b border-neutral-soft pl-6',
+                              stuck(selected.has(r.id) || r.id === openId),
+                              r.id === openId && 'shadow-[inset_3px_0_0_var(--color-dot-attention)]',
+                            )}
+                          >
+                            <Checkbox
+                              aria-label={`Select row ${String(rowIndex + 1)}`}
+                              checked={selected.has(r.id)}
+                              onCheckedChange={(v) => {
+                                const next = new Set(selected);
+                                if (v === true) next.add(r.id);
+                                else next.delete(r.id);
+                                setSelected(next);
                               }}
-                              onDoubleClick={() => {
-                                if (editable(col)) setEditing({ row: rowIndex, col });
-                              }}
-                              className={cn(
-                                'h-[45px] max-w-0 truncate border-b border-neutral-soft px-3 outline-none',
-                                col === 0 &&
-                                  cn(
-                                    'sticky left-10 z-[1] shadow-[1px_0_0_var(--color-rule)]',
-                                    stuck(selected.has(r.id) || r.id === openId),
-                                  ),
-                                NUMERIC.has(f.props.type) && 'text-right',
-                                isActive && !isEditing && 'ring-2 ring-thread/60 ring-inset',
-                                isEditing && 'p-0',
-                              )}
-                            >
-                              {isEditing ? (
-                                <CellEditor
-                                  field={f}
-                                  record={r}
-                                  {...(editing.seed !== undefined ? { seed: editing.seed } : {})}
-                                  onDone={(moved) => {
-                                    setEditing(undefined);
-                                    if (moved === 'down') move(rowIndex + 1, col);
-                                    else if (moved === 'right') move(rowIndex, col + 1);
-                                    else move(rowIndex, col);
-                                  }}
-                                />
-                              ) : col === 0 ? (
-                                <button
-                                  type="button"
-                                  tabIndex={-1}
-                                  className="max-w-full truncate font-semibold hover:underline"
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    if (onOpen) onOpen(r.id);
-                                    else void navigate(`/w/${ws}/o/${object}/${r.id}`);
-                                  }}
-                                >
-                                  {text || 'Untitled'}
-                                </button>
-                              ) : f.props.type === 'status' ? (
-                                <StatusCell record={r} field={f} text={text} />
-                              ) : f.props.type === 'select' && text !== '' ? (
-                                <OptionPill color={f.props.options?.find((o) => o.id === r.values[f.props.key])?.color}>{text}</OptionPill>
-                              ) : f.props.type === 'multiSelect' && Array.isArray(r.values[f.props.key]) ? (
-                                <span className="flex gap-1 overflow-hidden">
-                                  {(r.values[f.props.key] as string[]).map((v) => {
-                                    const o = f.props.options?.find((x) => x.id === v);
-                                    return (
-                                      <OptionPill key={v} color={o?.color}>
-                                        {o?.label ?? v}
-                                      </OptionPill>
-                                    );
-                                  })}
-                                </span>
-                              ) : f.props.type === 'relation' && text !== '' ? (
-                                <LinkChip picture={pictureKind(meta, f.props.target ?? '')}>{text}</LinkChip>
-                              ) : f.props.type === 'image' && text !== '' ? (
-                                <Thumbs value={r.values[f.props.key]} links={links} />
-                              ) : (
-                                text
-                              )}
-                            </td>
-                          );
-                        })}
-                        <td className="border-b border-neutral-soft" aria-hidden />
-                      </tr>
-                    ))}
-              </tbody>
-            ))}
-          </table>
-        </DndContext>
+                            />
+                          </td>
+                          {visible.map((c, col) => {
+                            const f = meta.field(object, c.field);
+                            if (!f) return null;
+                            const text = displayValue(f.props, r.values[f.props.key], ctx);
+                            const isActive = active?.row === rowIndex && active.col === col;
+                            const isEditing = editing?.row === rowIndex && editing.col === col;
+                            return (
+                              <td
+                                key={c.field}
+                                data-cell={`${String(rowIndex)}:${String(col)}`}
+                                tabIndex={isActive || (!active && rowIndex === 0 && col === 0) ? 0 : -1}
+                                onClick={() => {
+                                  setActive({ row: rowIndex, col });
+                                }}
+                                onDoubleClick={() => {
+                                  if (editable(col)) setEditing({ row: rowIndex, col });
+                                }}
+                                className={cn(
+                                  'h-[45px] max-w-0 truncate border-b border-neutral-soft px-3 outline-none',
+                                  col === 0 &&
+                                    cn(
+                                      'sticky left-10 z-[1] shadow-[1px_0_0_var(--color-rule)]',
+                                      stuck(selected.has(r.id) || r.id === openId),
+                                    ),
+                                  NUMERIC.has(f.props.type) && 'text-right',
+                                  isActive && !isEditing && 'ring-2 ring-thread/60 ring-inset',
+                                  isEditing && 'p-0',
+                                )}
+                              >
+                                {isEditing ? (
+                                  <CellEditor
+                                    field={f}
+                                    record={r}
+                                    {...(editing.seed !== undefined ? { seed: editing.seed } : {})}
+                                    onDone={(moved) => {
+                                      setEditing(undefined);
+                                      if (moved === 'down') move(rowIndex + 1, col);
+                                      else if (moved === 'right') move(rowIndex, col + 1);
+                                      else move(rowIndex, col);
+                                    }}
+                                  />
+                                ) : col === 0 ? (
+                                  <button
+                                    type="button"
+                                    tabIndex={-1}
+                                    className="max-w-full truncate font-semibold hover:underline"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      openRecord(r.id);
+                                    }}
+                                  >
+                                    {text || 'Untitled'}
+                                  </button>
+                                ) : f.props.type === 'status' ? (
+                                  <StatusCell record={r} field={f} text={text} />
+                                ) : (
+                                  <CellValue meta={meta} field={f} value={r.values[f.props.key]} text={text} links={links} />
+                                )}
+                              </td>
+                            );
+                          })}
+                          <td className="border-b border-neutral-soft" aria-hidden />
+                        </tr>
+                      ))}
+                </tbody>
+              ))}
+            </table>
+          </DndContext>
+        )}
         {!loading && rows.length === 0 ? <p className="px-6 py-10 text-center text-muted-foreground">Nothing matches this view.</p> : null}
         {loading ? (
           <div role="status" className="flex items-center gap-2 px-6 py-3 text-muted-foreground">

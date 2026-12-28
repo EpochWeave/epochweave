@@ -99,6 +99,70 @@ jobs:
       - name: Typecheck, lint (incl. clippy) and test, including the engine conformance suite on WebAssembly
         run: pnpm gates
 
+  phone:
+    name: browser tests at phone size
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: ew_owner
+          POSTGRES_PASSWORD: ew_owner_dev
+          POSTGRES_DB: epochweave
+        ports: ['55432:5432']
+        options: >-
+          --health-cmd "pg_isready -U ew_owner -d epochweave" --health-interval 2s --health-timeout 3s --health-retries 30
+    env:
+      EW_TEST_ADMIN_URL: postgres://ew_owner:ew_owner_dev@localhost:55432/postgres
+      EW_TEST_OPENFGA_URL: http://localhost:58080
+      EW_TEST_S3_URL: http://localhost:58333
+    steps:
+      - uses: actions/checkout@v4
+
+      # The same services as in the gates.
+      - name: OpenFGA and file storage
+        run: |
+          docker run -d --name openfga -p 58080:8080 openfga/openfga:v1.23.1 run
+          docker run -d --name storage -p 58333:8333 -e AWS_ACCESS_KEY_ID=ew_dev -e AWS_SECRET_ACCESS_KEY=ew_dev_secret \
+            --entrypoint weed chrislusf/seaweedfs:4.05 server -dir=/data -ip=127.0.0.1 -ip.bind=0.0.0.0 -s3 -volume.max=100 -master.volumeSizeLimitMB=256
+          for at in 58080 58333; do
+            for i in $(seq 1 90); do curl -fsS "http://localhost:$at/healthz" && break; sleep 1; done
+            curl -fsS "http://localhost:$at/healthz"
+          done
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: libs/kernel/kernel-rs
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Build the logic engine (WebAssembly)
+        run: pnpm kernel:build
+
+      - run: pnpm exec playwright install --with-deps chromium
+
+      - run: pnpm nx run web:e2e
+
+      - name: Keep what a failed test saw
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: phone-tests
+          path: dist/e2e/web
+          retention-days: 7
+
   provenance:
     name: clean-room provenance (vs the reference codebase)
     runs-on: ubuntu-latest

@@ -143,7 +143,15 @@ describe('in the Builder', () => {
       notes: [],
       signatures: ['Received by'],
     };
-    fireEvent.click(await form.findByRole('button', { name: 'Preview' }));
+    // The page beside the form follows it, and marks the part being edited.
+    api.documentPage = { ...api.documentPage, totals: [{ label: 'Total', value: 'KES 900.00' }] };
+    await waitFor(() => {
+      expect(sentTo('documents.page').at(-1)).toEqual({ layout: wanted, id: DEAL });
+    });
+    const page = await form.findByRole('article', { name: 'Quote Q-1' });
+    fireEvent.focus(form.getByRole('group', { name: 'Totals' }));
+    expect((await within(page).findByText('KES 900.00')).closest('[data-active]')).toBeTruthy();
+    fireEvent.click(form.getByRole('button', { name: 'PDF' }));
     await waitFor(() => {
       expect(sentTo('documents.preview')).toEqual([{ layout: wanted, id: DEAL }]);
     });

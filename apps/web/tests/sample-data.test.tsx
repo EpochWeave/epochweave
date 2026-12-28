@@ -4,6 +4,7 @@ import { RouterProvider, createMemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { Providers } from '../src/app/providers';
 import { routes } from '../src/app/router';
+import type { Component } from '../src/domain/metadata';
 import { FakeApi } from './fake-api';
 
 const WS = '0190f5a2-0000-7000-8000-000000000001';
@@ -41,6 +42,36 @@ describe('Settings > Sample data', () => {
     api.sampleData = { defined: DEFINED, loaded: LOADED, running: null, error: null };
     expect(await screen.findByText(/This workspace holds sample data/, {}, { timeout: 3000 })).toBeTruthy();
     expect(screen.getByRole('heading', { name: 'In the workspace now: 12 sample records' })).toBeTruthy();
+  });
+
+  it('says how many records of each kind it makes', async () => {
+    const component = (id: string, type: 'object' | 'sample', props: object): Component => ({
+      id,
+      type,
+      props: { ...props },
+      ownership: {},
+      definedBy: 'tenant',
+      propSources: {},
+    });
+    const deal = (id: string) => ({ id, object: 'crm.deal', values: {} });
+    const elements = [deal('a'), deal('b'), { id: 'c', change: 'a', events: ['win'] }];
+    api = new FakeApi({
+      version: 1,
+      modules: [],
+      components: [
+        component('object:crm.deal', 'object', { key: 'crm.deal', labelSingular: 'Deal', labelPlural: 'Deals' }),
+        component('sample:crm.demo', 'sample', { name: 'A month of deals', elements }),
+      ],
+      tenantEntries: [],
+    });
+    api.sampleData = { defined: DEFINED, loaded: [], running: null, error: null };
+    open('settings/sample-data');
+    const set = await screen.findByRole('region', { name: 'A month of deals' });
+    expect(
+      within(set)
+        .getAllByRole('listitem')
+        .map((x) => x.textContent),
+    ).toEqual(['2Deals']);
   });
 
   it('explains why a request failed', async () => {

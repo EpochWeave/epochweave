@@ -625,10 +625,10 @@
         "WP-46",
         "WP-47"
       ],
-      "status": "todo",
+      "status": "done",
       "review": "none",
-      "test": "",
-      "notes": "Sign-in, lists, search, a record, create and edit, status changes, approvals, dashboards and the photo field, with no sideways scrolling and no hidden buttons."
+      "test": "apps/web/e2e/phone.spec.ts",
+      "notes": "Sign-in, lists, search, a record, create and edit, status changes, approvals, dashboards and the photo field, with no sideways scrolling and no hidden buttons. Done 2026-12-27 (docs/specs/WP-50-phone.md): checked at 360 and 390 px, cards for tables, 44 px controls, browser tests in CI, and the screens of WP-46 to WP-49 redrawn."
     },
     {
       "id": "WP-51",

@@ -215,7 +215,7 @@ export function NavList({ base, onPick, fixed }: { base: string; onPick: () => v
         ]
       : mine;
   const row =
-    'flex h-10 items-center gap-2.5 rounded-lg px-2.5 text-ink hover:bg-sunken aria-[current=page]:bg-sunken aria-[current=page]:font-semibold';
+    'touch flex h-10 items-center gap-2.5 rounded-lg px-2.5 text-ink hover:bg-sunken aria-[current=page]:bg-sunken aria-[current=page]:font-semibold';
   return (
     <nav aria-label="Workspace" className="flex flex-col gap-0.5">
       {entries.map((e) =>

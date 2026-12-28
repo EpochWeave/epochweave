@@ -100,7 +100,7 @@ function FileRow({
         <span className="flex min-w-0 flex-1 items-center gap-2.5">{body}</span>
       )}
       {link?.view !== undefined ? (
-        <Button asChild variant="ghost" size="icon" className="pointer-coarse:size-11">
+        <Button asChild variant="ghost" size="icon">
           <a href={link.download} aria-label={`Download ${file.name}`}>
             <Download aria-hidden />
           </a>
@@ -111,13 +111,67 @@ function FileRow({
   );
 }
 
+/** A photo as a tile: opens in full, says when it is not ready, and has its own way out in the corner. */
+function PhotoTile({
+  file,
+  link,
+  local,
+  children,
+}: {
+  file: StoredFile;
+  link?: FileLinks | undefined;
+  local?: string | undefined;
+  children?: ReactNode;
+}): ReactElement {
+  const open = link?.view ?? link?.download;
+  const src = link?.preview ?? local;
+  const note = link !== undefined && link.state !== 'ready' ? detail(file, link) : undefined;
+  const picture = (
+    <>
+      <Thumb file={file} link={link} local={local} className="size-full rounded-lg" />
+      <span
+        className={
+          src === undefined || note !== undefined
+            ? 'absolute inset-x-0 bottom-0 truncate rounded-b-lg bg-night/75 px-2 py-1 text-xs text-white'
+            : 'sr-only'
+        }
+      >
+        {note ?? file.name}
+      </span>
+    </>
+  );
+  return (
+    <li className="relative aspect-square min-w-0">
+      {open !== undefined ? (
+        <a
+          href={open}
+          target="_blank"
+          rel="noreferrer"
+          aria-label={file.name}
+          className="block size-full rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+        >
+          {picture}
+        </a>
+      ) : (
+        picture
+      )}
+      {children}
+    </li>
+  );
+}
+const TILES = 'grid min-w-0 grid-cols-[repeat(auto-fill,minmax(6rem,1fr))] gap-2';
+const CORNER = 'absolute right-0 top-0 items-start justify-end p-1 hover:bg-transparent';
+
 /** The files of a record's field, to open. */
 export function FilesShown({ object, record, value }: { object: string; record: string; value: unknown }): ReactElement {
   const links = useFileLinks(object, [record], filesOf(value).length > 0);
+  const files = filesOf(value);
+  const pictures = files.every(isPicture);
+  const Item = pictures ? PhotoTile : FileRow;
   return (
-    <ul className="flex w-full min-w-0 flex-col gap-2">
-      {filesOf(value).map((f) => (
-        <FileRow key={f.id} file={f} link={links[f.id]} />
+    <ul className={pictures ? cn(TILES, 'w-full') : 'flex w-full min-w-0 flex-col gap-2'}>
+      {files.map((f) => (
+        <Item key={f.id} file={f} link={links[f.id]} />
       ))}
     </ul>
   );
@@ -227,6 +281,7 @@ export function FileInput({
 
   const f = field.props;
   const pictures = f.type === 'image';
+  const Item = pictures ? PhotoTile : FileRow;
   const accept = ACCEPT[pictures ? 'image' : 'file'];
   const room = maxFiles(f) - value.files.length - sending.length;
   const update = (key: string, patch: Partial<Sending>): void => {
@@ -277,26 +332,34 @@ export function FileInput({
   return (
     <div className="flex w-full min-w-0 flex-col gap-2.5">
       {value.files.length + sending.length > 0 ? (
-        <ul className="flex min-w-0 flex-col gap-2">
+        <ul className={pictures ? TILES : 'flex min-w-0 flex-col gap-2'}>
           {value.files.map((file) => (
-            <FileRow key={file.id} file={file} link={links[file.id]} local={local[file.id]}>
+            <Item key={file.id} file={file} link={links[file.id]} local={local[file.id]}>
               <Button
                 type="button"
                 variant="ghost"
                 size="icon"
-                className="pointer-coarse:size-11"
+                className={pictures ? CORNER : undefined}
+
                 aria-label={`Remove ${file.name}`}
                 disabled={disabled}
                 onClick={() => {
                   change({ ...latest.current, files: latest.current.files.filter((x) => x.id !== file.id) });
                 }}
               >
-                <X aria-hidden />
+                {pictures ? (
+                  // The mark is small, so the photo stays in sight; what takes the finger is larger.
+                  <span className="grid size-6 place-items-center rounded-full bg-night/75 text-white">
+                    <X aria-hidden className="size-3.5" />
+                  </span>
+                ) : (
+                  <X aria-hidden />
+                )}
               </Button>
-            </FileRow>
+            </Item>
           ))}
           {sending.map((s) => (
-            <li key={s.key} className="flex min-w-0 items-center gap-2">
+            <li key={s.key} className={cn('flex min-w-0 items-center gap-2', pictures && 'col-span-full rounded-lg bg-sunken p-2.5')}>
               <span className="flex min-w-0 flex-1 flex-col gap-1">
                 <span className="truncate font-medium text-ink">{s.file.name}</span>
                 {s.error !== undefined ? (
@@ -311,7 +374,7 @@ export function FileInput({
                 <Button
                   type="button"
                   variant="outline"
-                  className="pointer-coarse:h-11"
+
                   onClick={() => {
                     update(s.key, { error: undefined });
                     enqueue(s.key, s.file);
@@ -325,7 +388,7 @@ export function FileInput({
                 type="button"
                 variant="ghost"
                 size="icon"
-                className="pointer-coarse:size-11"
+
                 aria-label={`Do not add ${s.file.name}`}
                 onClick={() => {
                   drop(s.key);
@@ -343,7 +406,7 @@ export function FileInput({
           <Button
             type="button"
             variant="outline"
-            className="pointer-coarse:h-11"
+
             disabled={disabled}
             id={control.id}
             aria-label={`Add ${control['aria-label'] ?? f.label}`}
@@ -358,7 +421,7 @@ export function FileInput({
             <Button
               type="button"
               variant="outline"
-              className="hidden pointer-coarse:inline-flex pointer-coarse:h-11"
+              className="hidden pointer-coarse:inline-flex"
               disabled={disabled}
               onClick={() => camera.current?.click()}
             >

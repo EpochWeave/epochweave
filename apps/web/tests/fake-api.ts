@@ -270,6 +270,16 @@ export class FakeApi {
   /** What calculations.try answers, by formula, and how far the existing records are. */
   calculations: Record<string, unknown> = {};
   recalculating: Record<string, unknown>[] = [];
+  /** What documents.page says a layout prints. */
+  documentPage: Record<string, unknown> = {
+    heading: 'Quote',
+    number: 'Q-1',
+    business: { name: 'Acme', lines: [] },
+    details: [],
+    totals: [],
+    notes: [],
+    signatures: [],
+  };
   /** Why documents.render and documents.preview refuse, if they do. */
   documentRefusal: string | undefined;
   /** Workflow runs with their journal (workflows.runs, workflows.run). */
@@ -547,6 +557,8 @@ export class FakeApi {
         );
       case 'calculations.status':
         return { objects: this.recalculating };
+      case 'documents.page':
+        return this.documentPage;
       case 'documents.render':
       case 'documents.preview':
         if (this.documentRefusal !== undefined) return json(422, { code: 'VALIDATION_FAILED', message: this.documentRefusal });

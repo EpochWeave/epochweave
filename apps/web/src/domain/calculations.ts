@@ -93,11 +93,11 @@ export function stageChoices(
   return flow && { field: flow.props.field, stages: flowStates(flow).map((s) => ({ value: s.key, label: s.label })) };
 }
 
-/** "Total of Invoices, only Sent". */
+/** "Invoices: Total, added up, only Sent". */
 export function sumLabel(meta: WorkspaceMeta, s: LinkedSum): string {
   const many = meta.object(s.object)?.props.labelPlural ?? s.object;
   const what =
-    s.measure === 'count' ? `Number of ${many}` : `${meta.field(s.object, s.field ?? '')?.props.label ?? 'Total'} of ${many}, added up`;
+    s.measure === 'count' ? `Number of ${many}` : `${many}: ${meta.field(s.object, s.field ?? '')?.props.label ?? 'total'}, added up`;
   const stages = stageChoices(meta, s.object)?.stages ?? [];
   const only = (s.only?.values ?? []).map((v) => stages.find((x) => x.value === v)?.label ?? v);
   return only.length > 0 ? `${what}, only ${only.join(' or ')}` : what;

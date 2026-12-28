@@ -7,6 +7,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { RecordJson } from '@ew/platform/data';
 import { SecretBox } from '@ew/platform/secrets';
 import { createTestDatabase, tenantSchema, type TestDatabase } from '@ew/platform/tenancy';
+import type { PrintedDocument } from '@ew/shared/contracts';
 import { DomainError } from '@ew/shared/utils';
 import { readPdf } from '@ew/platform/documents/testing';
 import { createPlatform, type Platform } from '../../src';
@@ -150,9 +151,7 @@ describe('what a document prints', () => {
   it('adds nothing up and rounds nothing: a stored total that is wrong prints as stored', async () => {
     const q = await quote(who, 1);
     const table = (await p.workspace(who.ws)).models.get(`${NS}.quote`)?.table.table ?? '';
-    await t.db.withTenant(who.ws, (c) =>
-      c.query(`UPDATE "${tenantSchema(who.ws)}"."${table}" SET total = 1.2345 WHERE id = $1`, [q.id]),
-    );
+    await t.db.withTenant(who.ws, (c) => c.query(`UPDATE "${tenantSchema(who.ws)}"."${table}" SET total = 1.2345 WHERE id = $1`, [q.id]));
     expect((await pages(await make(who, `${NS}.quote`, q.id))).flat()).toContain('Total KES 1.2345');
   });
 
@@ -242,6 +241,7 @@ describe('who may make one', () => {
     expect((await failure(make(who, 'custom.none', q.id))).code).toBe('NOT_FOUND');
     const layout = { name: 'X', object: Q };
     expect((await failure(run(viewer, 'documents.preview', { layout, id: q.id }))).code).toBe('FORBIDDEN');
+    expect((await failure(run(viewer, 'documents.page', { layout, id: q.id }))).code).toBe('FORBIDDEN');
     await run(who, 'records.delete', { object: Q, id: q.id, version: q.version });
     expect((await failure(make(who, Q, q.id))).code).toBe('NOT_FOUND');
   });
@@ -276,6 +276,14 @@ describe('a layout', () => {
     expect((await pages(await run(who, 'documents.preview', { layout: { ...good, stages: ['accepted'] }, id: q.id }))).flat()).toContain(
       'Total KES 2,501.00',
     );
+    // The page beside the form says the same, and refuses the same.
+    const page = await run<PrintedDocument>(who, 'documents.page', { layout: { ...good, stages: ['accepted'] }, id: q.id });
+    expect(page).toMatchObject({
+      heading: 'Offer',
+      number: 'Q-7/A',
+      totals: [{ label: 'Total', value: expect.stringMatching(/^KES\s2,501\.00$/) as string }],
+    });
+    expect((await failure(run(who, 'documents.page', { layout: bad, id: q.id }))).message).toBe(tried.message);
     const before = await version(who);
     await apply(who, define('document:custom.offer', 'document', good), field('x', 'y', 'text', 'Y'), object('x', 'X', 'Xs'));
     expect((await make(who, 'custom.offer', q.id)).name).toBe('Offer Q-7-A.pdf');

@@ -145,6 +145,38 @@ describe('a record that is there', () => {
     });
   });
 
+  it('shows a photo whose links were asked for just before it was saved', async () => {
+    deal({});
+    // The first answer is from before the save and arrives after it.
+    let saved: (() => void) | undefined;
+    const isSaved = new Promise<void>((r) => (saved = r));
+    let asked = 0;
+    const slow = async (path: string, init: RequestInit): Promise<Response> => {
+      const answer = await api.fetch(path, init);
+      if (path.endsWith('/records.update')) {
+        await new Promise((r) => setTimeout(r, 30));
+        setTimeout(() => saved?.(), 20);
+      }
+      if (!path.endsWith('/files.links')) return answer;
+      asked += 1;
+      if (asked === 1) {
+        await isSaved;
+        return answer;
+      }
+      return Response.json({
+        result: { files: { [PHOTO.id]: { state: 'ready', download: 'https://storage.test/o' } } },
+      });
+    };
+    render(
+      <Providers fetchImpl={slow}>
+        <RouterProvider router={createMemoryRouter(routes, { initialEntries: [`/w/${WS}/o/crm.deal/${DEAL}`] })} />
+      </Providers>,
+    );
+    await screen.findByLabelText('Choose files for Photos', { selector: 'input' });
+    pick('Choose files for Photos', 'tent.jpg');
+    expect(await screen.findByRole('link', { name: /^tent\.jpg/ })).toBeTruthy();
+  });
+
   it('says when a picture is not ready or cannot be read, and offers no change without the right', async () => {
     deal({ photos: [PHOTO, { ...PHOTO, id: 'x', name: 'half.jpg' }] });
     api.recordRights = { update: false, delete: false };

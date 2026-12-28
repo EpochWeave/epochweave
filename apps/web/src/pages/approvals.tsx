@@ -81,7 +81,7 @@ export function Approvals(): ReactElement {
                     go({ tab: t.id });
                   }}
                   className={cn(
-                    'inline-flex h-10 shrink-0 items-center gap-2 border-b-2 px-3 text-sm transition-colors',
+                    'touch inline-flex h-10 shrink-0 items-center gap-2 border-b-2 px-3 text-sm transition-colors',
                     active ? 'border-ink font-semibold text-ink' : 'border-transparent text-ink-muted hover:text-ink',
                   )}
                 >
@@ -155,7 +155,7 @@ function ApprovalTable({
   const [now] = useState(() => Date.now());
   return (
     <div className="overflow-x-auto">
-      <table className="w-full border-collapse text-sm">
+      <table className="cards-on-phone w-full border-collapse text-sm">
         <caption className="sr-only">Approvals</caption>
         <thead>
           <tr className="text-left text-[12.5px] text-ink-muted">
@@ -182,7 +182,7 @@ function ApprovalTable({
             return (
               <tr
                 key={t.id}
-                className={cn('cursor-pointer border-t border-rule hover:bg-sunken/50', on && 'bg-brand-soft/60')}
+                className={cn('relative cursor-pointer border-t border-rule hover:bg-sunken/50', on && 'bg-brand-soft/60')}
                 onClick={() => {
                   onPick(t.id);
                 }}
@@ -190,7 +190,7 @@ function ApprovalTable({
                 <td className="py-3 pl-6 pr-4">
                   <button
                     type="button"
-                    className="text-left font-semibold text-ink hover:underline focus-visible:underline"
+                    className="text-left font-semibold text-ink after:absolute after:inset-0 hover:underline focus-visible:underline sm:after:hidden"
                     aria-current={on ? 'true' : undefined}
                     onClick={(e) => {
                       e.stopPropagation();
@@ -206,18 +206,24 @@ function ApprovalTable({
                     {t.about ? `${t.title}, ${t.workflow.name}` : t.workflow.name}
                   </span>
                 </td>
-                <td className="whitespace-nowrap px-4 py-3">
+                <td
+                  data-label={tab === 'asked' ? 'Waiting on' : decided ? 'Outcome' : 'Asked by'}
+                  className="whitespace-nowrap px-4 py-3 max-sm:px-6"
+                >
                   {tab === 'asked'
                     ? waitingOn(t, people.names, people.roles)
                     : decided
                       ? `${outcome(t)}${t.decidedBy ? ` by ${t.decidedBy.name}` : ''}`
                       : (t.askedBy?.name ?? 'A workflow')}
                 </td>
-                <td className="whitespace-nowrap px-4 py-3 text-ink-muted">
+                <td data-label={decided ? 'When' : 'Waiting'} className="whitespace-nowrap px-4 py-3 text-ink-muted max-sm:px-6">
                   {decided ? when(t.decidedAt ?? t.createdAt, settings.timeZone) : since(t.createdAt)}
                 </td>
                 {decided ? null : (
-                  <td className={cn('whitespace-nowrap py-3 pl-4 pr-6', overdue ? 'font-medium text-refused' : 'text-ink-muted')}>
+                  <td
+                    data-label="Due"
+                    className={cn('whitespace-nowrap py-3 pl-4 pr-6 max-sm:pl-6', overdue ? 'font-medium text-refused' : 'text-ink-muted')}
+                  >
                     {t.dueAt !== undefined ? when(t.dueAt, settings.timeZone) : 'No date'}
                   </td>
                 )}
