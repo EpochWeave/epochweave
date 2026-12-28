@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { byLastRun, startedBy, took, type Activity } from '../src/domain/runs';
-import { scheduleText } from '../src/domain/workflows';
+import { byLastRun, startedBy, took, type Activity } from '../src/features/workflows/domain/runs';
+import { scheduleText } from '../src/features/workflows/domain/workflows';
 
 describe('workflow runs in words', () => {
   it('says how long a run took', () => {

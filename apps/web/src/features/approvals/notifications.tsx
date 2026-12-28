@@ -1,0 +1,105 @@
+import { Button, Hint, Popover, PopoverContent, PopoverTrigger, cn } from '@ew/ui/components';
+import { Bell } from 'lucide-react';
+import { useState, type ReactElement } from 'react';
+import { useNavigate } from 'react-router';
+import { useRead, useWorkspace, useWrite } from '../../shared/workspace/workspace';
+import { ago } from './domain/approvals';
+
+interface Notice {
+  readonly id: string;
+  readonly kind: 'approvalAssigned' | 'approvalDecided';
+  readonly title: string;
+  readonly body: string;
+  readonly link?: { task?: string; tab?: 'waiting' | 'forms'; object?: string; record?: string };
+  readonly createdAt: string;
+  readonly read: boolean;
+}
+
+/** Where a notification opens: the record a decision was about, or the task in Approvals. */
+export function noticePath(n: Pick<Notice, 'link'>): string {
+  const l = n.link;
+  if (l?.object !== undefined && l.record !== undefined) return `/o/${l.object}/${l.record}`;
+  if (l?.task !== undefined) return `/approvals?tab=${l.tab ?? 'waiting'}&task=${l.task}`;
+  return '/approvals';
+}
+
+/** The bell on the rail: approvals given to you and decisions on what you asked for. */
+export function NotificationBell(): ReactElement {
+  const { id } = useWorkspace();
+  const navigate = useNavigate();
+  const [open, setOpen] = useState(false);
+  const notices = useRead<{ items: Notice[]; unread: number }>('notifications.list', {}, { every: 60_000 });
+  const read = useWrite<{ ids?: string[] }>('notifications.read');
+  const unread = notices.data?.unread ?? 0;
+  const items = notices.data?.items ?? [];
+  const pick = (n: Notice): void => {
+    if (!n.read) read.mutate({ ids: [n.id] });
+    setOpen(false);
+    void navigate(`/w/${id}${noticePath(n)}`);
+  };
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <Hint content="Notifications" side="right">
+        <PopoverTrigger asChild>
+          <button
+            type="button"
+            aria-label={unread > 0 ? `Notifications, ${String(unread)} unread` : 'Notifications'}
+            className={cn(
+              'touch relative grid size-10 place-items-center rounded-[11px] transition-colors hover:bg-night-raised hover:text-white',
+              open ? 'bg-night-raised text-white' : 'text-night-muted',
+            )}
+          >
+            <Bell aria-hidden className="size-[1.15rem]" strokeWidth={1.8} />
+            {unread > 0 ? <span aria-hidden className="absolute right-2 top-2 size-2 rounded-full bg-brand ring-2 ring-night" /> : null}
+          </button>
+        </PopoverTrigger>
+      </Hint>
+      <PopoverContent side="right" align="end" className="w-[22rem] max-w-[calc(100vw-1rem)] p-0">
+        <div className="flex items-center gap-2 border-b border-rule px-4 py-3">
+          <h2 className="flex-1 text-sm font-semibold text-ink">Notifications</h2>
+          {unread > 0 ? (
+            <Button
+              variant="ghost"
+              size="sm"
+              disabled={read.isPending}
+              onClick={() => {
+                read.mutate({});
+              }}
+            >
+              Mark all read
+            </Button>
+          ) : null}
+        </div>
+        {items.length === 0 ? (
+          <p className="px-4 py-6 text-sm text-ink-muted">
+            Nothing yet. Approvals given to you and decisions on what you asked for show here.
+          </p>
+        ) : (
+          <ul className="max-h-[26rem] divide-y divide-rule overflow-y-auto">
+            {items.map((n) => (
+              <li key={n.id}>
+                <button
+                  type="button"
+                  className="flex w-full gap-3 px-4 py-3 text-left hover:bg-sunken/60 focus-visible:bg-sunken/60 focus-visible:outline-none"
+                  onClick={() => {
+                    pick(n);
+                  }}
+                >
+                  <span aria-hidden className={cn('mt-1.5 size-2 shrink-0 rounded-full', n.read ? 'bg-transparent' : 'bg-brand')} />
+                  <span className="min-w-0 flex-1">
+                    <span className={cn('block text-sm text-ink', !n.read && 'font-semibold')}>{n.title}</span>
+                    {n.body !== '' ? <span className="mt-0.5 block text-[13px] text-ink-muted">{n.body}</span> : null}
+                    <span className="mt-1 block text-xs text-ink-faint">
+                      {ago(n.createdAt)}
+                      {n.read ? '' : <span className="sr-only">, unread</span>}
+                    </span>
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </PopoverContent>
+    </Popover>
+  );
+}

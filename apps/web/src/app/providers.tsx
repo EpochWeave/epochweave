@@ -1,8 +1,8 @@
 import { UiProvider } from '@ew/ui/components';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useState, type ReactElement, type ReactNode } from 'react';
-import { ApiError, type Fetch } from '../api/client';
-import { SessionProvider } from './session';
+import { ApiError, type Fetch } from '../shared/api/client';
+import { SessionProvider } from '../shared/workspace/session';
 
 /** Retry only what retrying can fix: network trouble and server errors, never refusals. */
 function retry(failures: number, e: unknown): boolean {

@@ -2,11 +2,11 @@ import { Button, SimpleDialog } from '@ew/ui/components';
 import { Undo2 } from 'lucide-react';
 import { useState, type ReactElement } from 'react';
 import { useBlocker } from 'react-router';
-import { describeError } from '../api/client';
-import { pluralNames } from '../domain/layout';
-import { RenameText } from '../pages/record/edit';
-import { useEditMode } from './edit-mode';
-import { useRead, useWorkspace } from './workspace';
+import { describeError } from '../shared/api/client';
+import { pluralNames } from '../shared/metadata/layout';
+import { RenameText } from '../features/records/page/edit-layout';
+import { useEditMode } from '../shared/workspace/edit-mode';
+import { useRead, useWorkspace } from '../shared/workspace/workspace';
 
 /** How many records a layout reaches, for the edit bar's warning. */
 function RecordCount({ objects }: { objects: readonly string[] }): ReactElement | null {

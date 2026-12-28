@@ -1,14 +1,14 @@
 import type { ReactElement } from 'react';
 import { Navigate, createBrowserRouter, useLocation, type RouteObject } from 'react-router';
-import { ForgotPassword, ResetPassword, SignIn, SignUp, SsoReturn } from '../pages/auth';
-import { AcceptInvitation } from '../pages/invite';
-import { RecordPage } from '../pages/record';
-import { RecordList } from '../pages/records';
-import { Approvals } from '../pages/approvals';
-import { Home, RequireSession, WorkspaceShell } from '../pages/shell';
-import { StartPage } from '../pages/start';
-import { ScreenPage } from '../pages/screen';
-import { NotFound, RouteError, SetupOnly } from '../pages/not-found';
+import { ForgotPassword, ResetPassword, SignIn, SignUp, SsoReturn } from '../features/account/sign-in';
+import { AcceptInvitation } from '../features/account/invite';
+import { RecordPage } from '../features/records/record-page';
+import { RecordList } from '../features/records/record-list';
+import { Approvals } from '../features/approvals/approvals';
+import { Home, RequireSession, WorkspaceShell } from './shell';
+import { StartPage } from '../features/start/start-page';
+import { ScreenPage } from '../features/screens/screen-page';
+import { NotFound, RouteError, SetupOnly } from './not-found';
 
 /** A page only people who change setup open (ADR 0043); others see why it is not for them. */
 const setupOnly = (Page: () => ReactElement) => (): ReactElement => (
@@ -17,34 +17,38 @@ const setupOnly = (Page: () => ReactElement) => (): ReactElement => (
   </SetupOnly>
 );
 const builder = async (): Promise<{ Component: () => ReactElement }> => ({
-  Component: setupOnly((await import('../pages/builder')).Builder),
+  Component: setupOnly((await import('../features/builder/builder')).Builder),
 });
 const workflows = async (): Promise<{ Component: () => ReactElement }> => ({
-  Component: (await import('../pages/workflows/page')).Workflows,
+  Component: (await import('../features/workflows/page')).Workflows,
 });
 const workflow = async (): Promise<{ Component: () => ReactElement }> => ({
-  Component: setupOnly((await import('../pages/workflows/editor')).WorkflowEditor),
+  Component: setupOnly((await import('../features/workflows/editor')).WorkflowEditor),
 });
 const compose = async (): Promise<{ Component: () => ReactElement }> => ({
-  Component: setupOnly((await import('../pages/setup/assistant')).BuildWithAi),
+  Component: setupOnly((await import('../features/setup/build-with-ai')).BuildWithAi),
 });
-const report = async (): Promise<{ Component: () => ReactElement }> => ({ Component: (await import('../pages/report')).ReportPage });
-const profile = async (): Promise<{ Component: () => ReactElement }> => ({ Component: (await import('../pages/profile')).Profile });
+const report = async (): Promise<{ Component: () => ReactElement }> => ({
+  Component: (await import('../features/reports/report-page')).ReportPage,
+});
+const profile = async (): Promise<{ Component: () => ReactElement }> => ({
+  Component: (await import('../features/account/profile')).Profile,
+});
 const publishing = async (): Promise<{ Component: () => ReactElement }> => ({
-  Component: (await import('../pages/publishing')).Publishing,
+  Component: (await import('../features/modules/publishing')).Publishing,
 });
-const setup = async (): Promise<{ Component: () => ReactElement }> => ({ Component: (await import('../pages/setup/setup')).Setup });
+const setup = async (): Promise<{ Component: () => ReactElement }> => ({ Component: (await import('../features/setup/setup-page')).Setup });
 const reports = async (): Promise<{ Component: () => ReactElement }> => ({
-  Component: (await import('../pages/reports-list')).ReportsList,
+  Component: (await import('../features/reports/report-list')).ReportsList,
 });
 const dashboard = async (): Promise<{ Component: () => ReactElement }> => ({
-  Component: (await import('../pages/dashboard')).DashboardPage,
+  Component: (await import('../features/reports/dashboard-page')).DashboardPage,
 });
 const oauthCallback = async (): Promise<{ Component: () => ReactElement }> => ({
-  Component: (await import('../pages/oauth-callback')).OAuthCallback,
+  Component: (await import('../features/account/oauth-callback')).OAuthCallback,
 });
 const settings = async (): Promise<{ Component: () => ReactElement }> => ({
-  Component: (await import('../pages/settings/settings')).Settings,
+  Component: (await import('../features/settings/settings-page')).Settings,
 });
 
 /** Links from before a page moved: the same address with its old part replaced. */

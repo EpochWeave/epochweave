@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { looseName, parseCsv } from '../src/domain/csv';
+import { looseName, parseCsv } from '../src/shared/format/csv';
 
 describe('reading CSV files', () => {
   it('reads quoted commas, doubled quotes, line breaks inside quotes and Windows line ends', () => {

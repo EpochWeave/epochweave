@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { asOfFor, rangeFor, todayIn } from '../src/domain/periods';
+import { asOfFor, rangeFor, todayIn } from '../src/shared/format/periods';
 
 describe('report periods', () => {
   it('give months, quarters and years around a day, across year ends and leap years', () => {

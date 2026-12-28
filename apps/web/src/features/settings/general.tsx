@@ -1,0 +1,675 @@
+import { Button, FormField, Input, OptionSelect, useToast } from '@ew/ui/components';
+import { DATE_FORMATS, NUMBER_FORMATS, type WorkspaceSettingsChange } from '@ew/shared/contracts';
+import { useEffect, useState, type ReactElement } from 'react';
+import { ErrorNote } from '../../shared/ui/page';
+import { SettingRow, SettingsGroup, SettingsPage } from '../../shared/ui/settings-rows';
+import { useRead, useWorkspace, useWrite, type WorkspaceSettings } from '../../shared/workspace/workspace';
+import { COUNTRIES, countryName, currencyCodes, currencyName, timeZones } from '../../shared/format/countries';
+import { contrast, inkOn, isHex, PRESETS, presetModes, resolvePalette, weakContrast } from '../../shared/ui/palette';
+
+const zones = timeZones;
+const currencies = currencyCodes;
+const MONTH_NAMES = [
+  'January',
+  'February',
+  'March',
+  'April',
+  'May',
+  'June',
+  'July',
+  'August',
+  'September',
+  'October',
+  'November',
+  'December',
+];
+/** What a format looks like, shown beside its name. */
+const DATE_EXAMPLE: Record<(typeof DATE_FORMATS)[number], string> = {
+  'DD/MM/YYYY': '24/12/2026',
+  'MM/DD/YYYY': '12/24/2026',
+  'YYYY-MM-DD': '2026-12-24',
+  'D MMM YYYY': '24 Dec 2026',
+};
+export const dateOptions = DATE_FORMATS.map((d) => ({ value: d, label: DATE_EXAMPLE[d] }));
+export const numberOptions = NUMBER_FORMATS.map((n) => ({ value: n, label: n.replace(' ', ' ') }));
+export const timeOptions = [
+  { value: '24h', label: '24-hour (14:30)' },
+  { value: '12h', label: '12-hour (2:30 PM)' },
+];
+export const weekOptions = [
+  { value: 'monday', label: 'Monday' },
+  { value: 'sunday', label: 'Sunday' },
+  { value: 'saturday', label: 'Saturday' },
+];
+
+/**
+ * Save part of the workspace settings. The row that changed says "Saved" for a moment; an error
+ * names the field.
+ */
+function useSettingsSave(): { save: (change: WorkspaceSettingsChange, key: string) => void; saved: string | undefined; error: unknown } {
+  const write = useWrite<WorkspaceSettingsChange, WorkspaceSettings>('workspace.update');
+  const [saved, setSaved] = useState<string>();
+  useEffect(() => {
+    if (saved === undefined) return;
+    const t = setTimeout(() => {
+      setSaved(undefined);
+    }, 2500);
+    return () => {
+      clearTimeout(t);
+    };
+  }, [saved]);
+  return {
+    save: (change, key) => {
+      setSaved(undefined);
+      write.mutate(change, {
+        onSuccess: () => {
+          setSaved(key);
+        },
+      });
+    },
+    saved,
+    error: write.error,
+  };
+}
+
+/** A text input saved when you leave it, if it changed. */
+function TextInput({
+  p,
+  value,
+  onSave,
+  disabled,
+  type = 'text',
+  placeholder,
+}: {
+  p: { id: string; 'aria-describedby'?: string };
+  value: string | undefined;
+  onSave: (v: string) => void;
+  disabled: boolean;
+  type?: string;
+  placeholder?: string;
+}): ReactElement {
+  const [draft, setDraft] = useState(value ?? '');
+  return (
+    <Input
+      {...p}
+      type={type}
+      value={draft}
+      disabled={disabled}
+      {...(placeholder !== undefined ? { placeholder } : {})}
+      onChange={(e) => {
+        setDraft(e.target.value);
+      }}
+      onBlur={() => {
+        if (draft.trim() !== (value ?? '')) onSave(draft.trim());
+      }}
+    />
+  );
+}
+
+/** Settings > General: who the business is and how to reach it, beside how an invoice shows it. */
+export function GeneralSettings(): ReactElement {
+  const { settings, can } = useWorkspace();
+  const { save, saved, error } = useSettingsSave();
+  const off = !can('manageMetadata');
+  const b = settings.business;
+  const a = b.address ?? {};
+  const text = (
+    key: string,
+    label: string,
+    value: string | undefined,
+    onSave: (v: string) => void,
+    extra: { description?: string; type?: string; placeholder?: string } = {},
+  ) => (
+    <SettingRow label={label} description={extra.description} saved={saved === key}>
+      {(p) => (
+        <TextInput
+          p={p}
+          value={value}
+          disabled={off}
+          onSave={onSave}
+          {...(extra.type !== undefined ? { type: extra.type } : {})}
+          {...(extra.placeholder !== undefined ? { placeholder: extra.placeholder } : {})}
+        />
+      )}
+    </SettingRow>
+  );
+  const address = (k: keyof typeof a) => (v: string) => {
+    save({ business: { address: { ...a, [k]: v || undefined } } }, 'address');
+  };
+  return (
+    <SettingsPage>
+      <div className="grid items-start gap-8">
+        <div className="flex min-w-0 flex-col gap-8">
+          <SettingsGroup title="Business">
+            {text(
+              'name',
+              'Workspace name',
+              settings.name,
+              (v) => {
+                save({ name: v }, 'name');
+              },
+              {},
+            )}
+            {text('legalName', 'Legal name', b.legalName, (v) => {
+              save({ business: { legalName: v } }, 'legalName');
+            })}
+            {text(
+              'tradingName',
+              'Trading name',
+              b.tradingName,
+              (v) => {
+                save({ business: { tradingName: v } }, 'tradingName');
+              },
+              {},
+            )}
+            {text(
+              'taxNumber',
+              'Tax number',
+              b.taxNumber,
+              (v) => {
+                save({ business: { taxNumber: v } }, 'taxNumber');
+              },
+              { description: 'KRA PIN in Kenya.' },
+            )}
+            {text('registrationNumber', 'Registration number', b.registrationNumber, (v) => {
+              save({ business: { registrationNumber: v } }, 'registrationNumber');
+            })}
+          </SettingsGroup>
+          <SettingsGroup title="Contact">
+            {text(
+              'email',
+              'Email',
+              b.email,
+              (v) => {
+                save({ business: { email: v } }, 'email');
+              },
+              { type: 'email' },
+            )}
+            {text(
+              'phone',
+              'Phone',
+              b.phone,
+              (v) => {
+                save({ business: { phone: v } }, 'phone');
+              },
+              { type: 'tel' },
+            )}
+            {text(
+              'website',
+              'Website',
+              b.website,
+              (v) => {
+                save({ business: { website: v } }, 'website');
+              },
+              {
+                type: 'url',
+                placeholder: 'https://',
+              },
+            )}
+            <SettingRow label="Address" saved={saved === 'address'} top>
+              {(p) => (
+                <div className="grid gap-2">
+                  <TextInput p={p} value={a.line1} disabled={off} onSave={address('line1')} placeholder="Building and street" />
+                  <Input
+                    aria-label="Address, second line"
+                    defaultValue={a.line2 ?? ''}
+                    disabled={off}
+                    placeholder="Second line"
+                    onBlur={(e) => {
+                      if (e.target.value.trim() !== (a.line2 ?? '')) address('line2')(e.target.value.trim());
+                    }}
+                  />
+                  <div className="grid grid-cols-2 gap-2">
+                    <Input
+                      aria-label="City"
+                      defaultValue={a.city ?? ''}
+                      disabled={off}
+                      placeholder="City"
+                      onBlur={(e) => {
+                        if (e.target.value.trim() !== (a.city ?? '')) address('city')(e.target.value.trim());
+                      }}
+                    />
+                    <Input
+                      aria-label="Postal code"
+                      defaultValue={a.postalCode ?? ''}
+                      disabled={off}
+                      placeholder="Postal code"
+                      onBlur={(e) => {
+                        if (e.target.value.trim() !== (a.postalCode ?? '')) address('postalCode')(e.target.value.trim());
+                      }}
+                    />
+                  </div>
+                  <OptionSelect
+                    aria-label="Country of the address"
+                    disabled={off}
+                    value={a.country ?? ''}
+                    placeholder="Country"
+                    onValueChange={(v) => {
+                      save({ business: { address: { ...a, country: v } } }, 'address');
+                    }}
+                    options={COUNTRIES.map((c) => ({ value: c, label: countryName(c) }))}
+                  />
+                </div>
+              )}
+            </SettingRow>
+          </SettingsGroup>
+          {error ? <ErrorNote error={error} /> : null}
+        </div>
+      </div>
+    </SettingsPage>
+  );
+}
+
+/** Settings > Regional and currency: the base currency, the calendar and the formats. */
+export function RegionalSettings(): ReactElement {
+  const { settings, can } = useWorkspace();
+  const { save, saved, error } = useSettingsSave();
+  const off = !can('manageMetadata');
+  const l = settings.locale;
+  const [month = '01', day = '01'] = l.fiscalYearStart.split('-');
+  const select = (
+    key: string,
+    label: string,
+    value: string,
+    options: { value: string; label: string }[],
+    onChange: (v: string) => void,
+    description?: string,
+  ) => (
+    <SettingRow label={label} description={description} saved={saved === key}>
+      {(p) => <OptionSelect {...p} disabled={off} value={value} onValueChange={onChange} options={options} />}
+    </SettingRow>
+  );
+  return (
+    <SettingsPage>
+      <SettingsGroup title="Currency" description="Reports are always in the base currency.">
+        {select(
+          'baseCurrency',
+          'Base currency',
+          l.baseCurrency,
+          currencies().map((c) => ({ value: c, label: `${c} · ${currencyName(c)}` })),
+          (v) => {
+            save({ locale: { baseCurrency: v } }, 'baseCurrency');
+          },
+          'Fixed once amounts are converted to it.',
+        )}
+      </SettingsGroup>
+      <SettingsGroup title="Time and calendar">
+        {select(
+          'country',
+          'Country',
+          l.country ?? '',
+          COUNTRIES.map((c) => ({ value: c, label: countryName(c) })),
+          (v) => {
+            save({ locale: { country: v } }, 'country');
+          },
+          undefined,
+        )}
+        {select(
+          'timeZone',
+          'Time zone',
+          l.timeZone,
+          [...new Set([l.timeZone, ...zones()])].map((z) => ({ value: z, label: z.replace(/_/g, ' ').replace('/', ' / ') })),
+          (v) => {
+            save({ locale: { timeZone: v } }, 'timeZone');
+          },
+          'Schedules run by this clock.',
+        )}
+        <SettingRow label="Fiscal year starts" saved={saved === 'fiscal'}>
+          {(p) => (
+            <div className="grid grid-cols-[1fr_6rem] gap-2">
+              <OptionSelect
+                {...p}
+                disabled={off}
+                value={month}
+                onValueChange={(m) => {
+                  save({ locale: { fiscalYearStart: `${m}-${day}` } }, 'fiscal');
+                }}
+                options={MONTH_NAMES.map((n, i) => ({ value: String(i + 1).padStart(2, '0'), label: n }))}
+              />
+              <OptionSelect
+                aria-label="Day"
+                disabled={off}
+                value={day}
+                onValueChange={(d) => {
+                  save({ locale: { fiscalYearStart: `${month}-${d}` } }, 'fiscal');
+                }}
+                options={Array.from({ length: 31 }, (_, i) => String(i + 1).padStart(2, '0')).map((d) => ({
+                  value: d,
+                  label: String(Number(d)),
+                }))}
+              />
+            </div>
+          )}
+        </SettingRow>
+        {select('weekStart', 'Weeks start on', l.weekStart, weekOptions, (v) => {
+          save({ locale: { weekStart: v as typeof l.weekStart } }, 'weekStart');
+        })}
+      </SettingsGroup>
+      <SettingsGroup title="Formats" description="Each person can choose their own in their profile.">
+        {select('dateFormat', 'Dates', l.dateFormat, dateOptions, (v) => {
+          save({ locale: { dateFormat: v as typeof l.dateFormat } }, 'dateFormat');
+        })}
+        {select('timeFormat', 'Times', l.timeFormat, timeOptions, (v) => {
+          save({ locale: { timeFormat: v as typeof l.timeFormat } }, 'timeFormat');
+        })}
+        {select('numberFormat', 'Numbers', l.numberFormat, numberOptions, (v) => {
+          save({ locale: { numberFormat: v as typeof l.numberFormat } }, 'numberFormat');
+        })}
+      </SettingsGroup>
+      {error ? <ErrorNote error={error} /> : null}
+    </SettingsPage>
+  );
+}
+
+/** Settings > Branding: logo, accent and the colours charts draw with. */
+export function BrandingSettings(): ReactElement {
+  const { settings, can } = useWorkspace();
+  const { save: saveKeyed, error } = useSettingsSave();
+  const save = (change: WorkspaceSettingsChange): void => {
+    saveKeyed(change, 'branding');
+  };
+  const off = !can('manageMetadata');
+  const br = settings.branding;
+  const [accent, setAccent] = useState(br.accent ?? '');
+  const accentWeak = isHex(accent) ? weakContrast(accent) : [];
+  const modes = resolvePalette(br.palette, br.accent);
+  const [pinLabel, setPinLabel] = useState('');
+  const [pinColour, setPinColour] = useState('#2563eb');
+  return (
+    <SettingsPage>
+      <SettingsGroup title="Logo and accent">
+        <div className="px-[18px] py-3.5">
+          <Logo disabled={off} />
+        </div>
+        <div className="px-[18px] py-3.5">
+          <FormField label="Accent colour" hint={accentWeak.length > 0 ? `Low contrast on ${accentWeak.join(' and ')} cards` : undefined}>
+            {(p) => (
+              <div className="flex max-w-md items-center gap-2">
+                <input
+                  type="color"
+                  aria-label="Pick the accent colour"
+                  disabled={off}
+                  value={isHex(accent) ? accent : '#1b252f'}
+                  onChange={(e) => {
+                    setAccent(e.target.value);
+                  }}
+                  onBlur={() => {
+                    if (isHex(accent) && accent !== br.accent) save({ branding: { accent } });
+                  }}
+                  className="size-9 shrink-0 cursor-pointer rounded-control border border-rule bg-transparent p-0.5"
+                />
+                <Input
+                  {...p}
+                  value={accent}
+                  disabled={off}
+                  placeholder="#1b252f"
+                  onChange={(e) => {
+                    setAccent(e.target.value);
+                  }}
+                  onBlur={() => {
+                    if (accent === '' && br.accent !== undefined) save({ branding: { accent: '' } });
+                    else if (isHex(accent) && accent !== br.accent) save({ branding: { accent } });
+                  }}
+                />
+                {isHex(accent) ? (
+                  <span
+                    className="shrink-0 rounded-control px-3 py-1.5 text-sm font-medium"
+                    style={{ background: accent, color: inkOn(accent) }}
+                  >
+                    Button
+                  </span>
+                ) : null}
+              </div>
+            )}
+          </FormField>
+        </div>
+      </SettingsGroup>
+      <div className="flex max-w-[880px] flex-col gap-3">
+        <h3 className="text-[15px] font-semibold">Report colours</h3>
+        <p className="text-[13.5px] text-ink-muted">Pick a preset, or change any colour below it.</p>
+        <ul aria-label="Colour presets" className="grid max-w-[880px] gap-2 sm:grid-cols-2">
+          {PRESETS.map((pr) => {
+            const swatch = presetModes(pr.id, br.accent).light.series;
+            const chosen = (br.palette.preset ?? 'epochweave') === pr.id;
+            return (
+              <li key={pr.id}>
+                <button
+                  type="button"
+                  disabled={off}
+                  aria-pressed={chosen}
+                  onClick={() => {
+                    save({ branding: { palette: { preset: pr.id } } });
+                  }}
+                  className={`flex w-full flex-col gap-2 rounded-card border p-3 text-left transition-colors ${chosen ? 'border-ink bg-ink/[0.03]' : 'border-rule hover:border-ink/30'}`}
+                >
+                  <span className="flex gap-1" aria-hidden>
+                    {swatch.map((c, i) => (
+                      <span key={i} className="h-5 flex-1 rounded-[3px]" style={{ background: c }} />
+                    ))}
+                  </span>
+                  <span className="text-sm font-medium">{pr.label}</span>
+                  <span className="text-xs text-ink-muted">{pr.description}</span>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+        <SeriesColours
+          disabled={off}
+          series={modes.light.series}
+          custom={br.palette.series}
+          onSave={(series) => {
+            save({ branding: { palette: { ...br.palette, ...(series ? { series } : { series: undefined }) } } });
+          }}
+        />
+      </div>
+      <div className="flex max-w-[880px] flex-col gap-3">
+        <h3 className="text-[15px] font-semibold">Pinned colours</h3>
+        <p className="max-w-prose text-sm text-ink-muted">
+          A value that should look the same in every chart, such as a region or a product line. Choices with their own colour (statuses)
+          keep it.
+        </p>
+        <ul aria-label="Pinned colours" className="flex max-w-2xl flex-col gap-1">
+          {Object.entries(br.pins).map(([label, colour]) => (
+            <li key={label} className="flex items-center gap-2 text-sm">
+              <span className="size-3.5 rounded-[3px]" style={{ background: colour }} aria-hidden />
+              <span className="flex-1">{label}</span>
+              {off ? null : (
+                <Button
+                  size="xs"
+                  variant="ghost"
+                  onClick={() => {
+                    const pins = { ...br.pins };
+                    Reflect.deleteProperty(pins, label);
+                    save({ branding: { pins } });
+                  }}
+                >
+                  Remove
+                </Button>
+              )}
+            </li>
+          ))}
+        </ul>
+        {off ? null : (
+          <div className="flex max-w-md items-end gap-2">
+            <FormField label="Value" className="flex-1">
+              {(p) => (
+                <Input
+                  {...p}
+                  value={pinLabel}
+                  placeholder="Coast"
+                  onChange={(e) => {
+                    setPinLabel(e.target.value);
+                  }}
+                />
+              )}
+            </FormField>
+            <input
+              type="color"
+              aria-label="Its colour"
+              value={pinColour}
+              onChange={(e) => {
+                setPinColour(e.target.value);
+              }}
+              className="size-9 shrink-0 cursor-pointer rounded-control border border-rule bg-transparent p-0.5"
+            />
+            <Button
+              variant="outline"
+              disabled={pinLabel.trim() === ''}
+              onClick={() => {
+                save({ branding: { pins: { ...br.pins, [pinLabel.trim()]: pinColour } } });
+                setPinLabel('');
+              }}
+            >
+              Pin colour
+            </Button>
+          </div>
+        )}
+      </div>
+      {error ? <ErrorNote error={error} /> : null}
+    </SettingsPage>
+  );
+}
+
+/** The eight series colours, each one changeable; changed ones replace the preset's. */
+export function SeriesColours({
+  series,
+  custom,
+  onSave,
+  disabled,
+}: {
+  series: readonly string[];
+  custom: readonly string[] | undefined;
+  onSave: (series: string[] | undefined) => void;
+  disabled: boolean;
+}): ReactElement {
+  const [draft, setDraft] = useState<string[]>([...series]);
+  // A new preset brings new colours: start the draft again from them.
+  const [shown, setShown] = useState(series.join());
+  if (shown !== series.join()) {
+    setShown(series.join());
+    setDraft([...series]);
+  }
+  // Only colours someone chose are checked: the presets are made to be seen.
+  const changed = custom !== undefined && custom.length > 0;
+  const weak = draft.map((c) => (changed || draft.join() !== series.join() ? weakContrast(c) : []));
+  return (
+    <div className="flex flex-col gap-1.5">
+      <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Series colours">
+        {draft.map((c, i) => (
+          <input
+            key={i}
+            type="color"
+            aria-label={`Series ${String(i + 1)} colour`}
+            disabled={disabled}
+            value={c}
+            onChange={(e) => {
+              const next = [...draft];
+              next[i] = e.target.value;
+              setDraft(next);
+            }}
+            onBlur={() => {
+              if (draft.join() !== series.join()) onSave(draft);
+            }}
+            className={`size-8 cursor-pointer rounded-control border bg-transparent p-0.5 ${weak[i]?.length ? 'border-attention' : 'border-rule'}`}
+          />
+        ))}
+        {custom && custom.length > 0 && !disabled ? (
+          <Button
+            size="xs"
+            variant="ghost"
+            onClick={() => {
+              onSave(undefined);
+            }}
+          >
+            Use the preset’s colours
+          </Button>
+        ) : null}
+      </div>
+      {weak.some((w) => w.length > 0) ? (
+        <p className="text-xs text-attention">
+          Outlined colours have less than 3:1 contrast with the {weak.some((w) => w.includes('light')) ? 'light' : 'dark'} card and may be
+          hard to see. Lowest: {Math.min(...draft.map((c) => Math.min(contrast(c, '#ffffff'), contrast(c, '#1a2230')))).toFixed(1)}:1.
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+/** The workspace logo: PNG, JPEG or WebP up to 256 KB. */
+export function Logo({ disabled }: { disabled: boolean }): ReactElement {
+  const logo = useRead<{ logo: string | null }>('workspace.logo');
+  const set = useWrite<{ logo: string | null }>('workspace.setLogo');
+  const toast = useToast();
+  const [problem, setProblem] = useState<string>();
+  const upload = (file: File): void => {
+    setProblem(undefined);
+    if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type)) {
+      setProblem('Use a PNG, JPEG or WebP image.');
+      return;
+    }
+    if (file.size > 262_144) {
+      setProblem('The logo must be 256 KB or smaller.');
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      set.mutate(
+        { logo: typeof reader.result === 'string' ? reader.result : '' },
+        {
+          onSuccess: () => {
+            toast({ tone: 'settled', message: 'Logo saved' });
+          },
+        },
+      );
+    };
+    reader.readAsDataURL(file);
+  };
+  const src = logo.data?.logo ?? null;
+  return (
+    <div className="flex items-center gap-4">
+      <div className="flex size-16 items-center justify-center overflow-hidden rounded-card border border-rule bg-sunken">
+        {src ? (
+          <img src={src} alt="Workspace logo" className="max-h-full max-w-full object-contain" />
+        ) : (
+          <span className="text-xs text-ink-muted">No logo</span>
+        )}
+      </div>
+      {disabled ? null : (
+        <div className="flex flex-col gap-1">
+          <div className="flex gap-2">
+            <Button variant="outline" size="sm" asChild>
+              <label>
+                {src ? 'Replace logo' : 'Upload logo'}
+                <input
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp"
+                  className="sr-only"
+                  onChange={(e) => {
+                    const f = e.target.files?.[0];
+                    if (f) upload(f);
+                    e.target.value = '';
+                  }}
+                />
+              </label>
+            </Button>
+            {src ? (
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => {
+                  set.mutate({ logo: null });
+                }}
+              >
+                Remove
+              </Button>
+            ) : null}
+          </div>
+          <p className="text-xs text-ink-muted">PNG, JPEG or WebP, up to 256 KB</p>
+        </div>
+      )}
+      {problem ? <p className="text-sm text-refused">{problem}</p> : null}
+      {set.error ? <ErrorNote error={set.error} /> : null}
+    </div>
+  );
+}

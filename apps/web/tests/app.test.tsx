@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { displayFormats } from '@ew/ui/components';
 import { Providers } from '../src/app/providers';
 import { routes } from '../src/app/router';
-import type { Component, ResolvedMetadata } from '../src/domain/metadata';
+import type { Component, ResolvedMetadata } from '../src/shared/metadata/metadata';
 import { FakeApi } from './fake-api';
 
 const WS = '0190f5a2-0000-7000-8000-000000000001';

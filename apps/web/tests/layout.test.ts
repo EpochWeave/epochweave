@@ -14,9 +14,9 @@ import {
   sectionFields,
   shows,
   templateFor,
-} from '../src/domain/layout';
-import { WorkspaceMeta, type Component } from '../src/domain/metadata';
-import { addNav, defaultNavigation, navigationElements, navigationTree, removeNav } from '../src/domain/navigation';
+} from '../src/shared/metadata/layout';
+import { WorkspaceMeta, type Component } from '../src/shared/metadata/metadata';
+import { addNav, defaultNavigation, navigationElements, navigationTree, removeNav } from '../src/features/sidebar/domain/navigation';
 
 const c = (id: string, type: Component['type'], props: Record<string, unknown>, definedBy = 'module:shop'): Component => ({
   id,
@@ -301,7 +301,7 @@ describe('the sidebar', () => {
 
 describe('column totals', () => {
   it('add amounts exactly, per currency', async () => {
-    const { sumAmounts } = await import('../src/domain/values');
+    const { sumAmounts } = await import('../src/shared/format/values');
     const kes = (amount: string) => ({ amount, currency: 'KES' });
     expect(sumAmounts([kes('0.1'), kes('0.2'), kes('45000'), null, 'x'])).toEqual([kes('45000.3')]);
     expect(sumAmounts([kes('19.99'), kes('-20'), { amount: '1.5', currency: 'USD' }])).toEqual([
@@ -314,7 +314,7 @@ describe('column totals', () => {
 
 describe('values as text', () => {
   it('turn numbers, true and false into text without looping', async () => {
-    const { asText } = await import('../src/domain/values');
+    const { asText } = await import('../src/shared/format/values');
     expect(asText(3)).toBe('3');
     expect(asText(false)).toBe('false');
     expect(asText(null)).toBe('');

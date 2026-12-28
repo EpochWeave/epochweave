@@ -4,7 +4,7 @@ import { RouterProvider, createMemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Providers } from '../src/app/providers';
 import { routes } from '../src/app/router';
-import type { Component } from '../src/domain/metadata';
+import type { Component } from '../src/shared/metadata/metadata';
 import { FakeApi } from './fake-api';
 import { FakeStorage } from './fake-storage';
 

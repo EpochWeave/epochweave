@@ -4,8 +4,8 @@ import { RouterProvider, createMemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Providers } from '../src/app/providers';
 import { routes } from '../src/app/router';
-import { suggestDocument } from '../src/domain/documents';
-import { WorkspaceMeta, type Component, type ResolvedMetadata } from '../src/domain/metadata';
+import { suggestDocument } from '../src/shared/metadata/documents';
+import { WorkspaceMeta, type Component, type ResolvedMetadata } from '../src/shared/metadata/metadata';
 import { FakeApi } from './fake-api';
 
 const WS = '0190f5a2-0000-7000-8000-000000000001';
