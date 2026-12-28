@@ -10,9 +10,10 @@ Framework-free; the apps add HTTP or loops on top.
 ## Layout
 
 - `src/platform.ts`: `createPlatform`, which builds everything and hands it over
-- `src/composition`: the parts of that wiring
-- `src/saving`: what happens when a record is saved: values taken from links, calculations, capacity, working
-  existing records out again
+- `src/composition`: the parts of that wiring: the settings it starts from (`environment.ts`), each workspace's
+  metadata (`workspace-view.ts`), the commands (`commands.ts`), what the composer builds on (`services.ts`)
+- `src/saving`: what happens when a record is saved: `record-rules.ts` has the order of it, and each step has a file
+  (values taken from links, numbers, currency conversion, calculations, capacity, working existing records out again)
 - `src/workspace`: what belongs to one workspace: its set-up, deletion, notifications, sample data, sandboxes,
   the assistant's conversations, exports
 - `src/extensions.ts`: a module's WebAssembly at its extension points

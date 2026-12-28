@@ -4,7 +4,32 @@ Last updated: 2026-12-28. Everything up to pull request #32 is on `main`.
 Status of every package, with notes: [work-packages.json](work-packages.json).
 Older session notes, with what each asked approval for: [docs/progress](docs/progress).
 
-## Latest session (2026-12-28): pull requests #25 to #32 merged
+## Latest session (2026-12-28): the file structure
+
+The owner asked for the structure to be made easier to find things in, to maintain and to grow. Nothing changes
+for the people who use the platform. Five pull requests, each on top of the one before, to be merged in order:
+
+- #33: these notes, after the merge of #25 to #32.
+- #34, tidying: one date formatter instead of about eleven, five empty libraries and two unused screen parts gone,
+  other repeated helpers shared, older session notes moved to `docs/progress`.
+- #35, the web app by feature: `apps/web/src/{app,features,shared}`. A feature is used through its `index.ts`, and
+  `apps/web/tests/structure.test.ts` fails when that is not kept. How to find things: `apps/web/README.md`.
+- #36, the server library: what can be installed is `@ew/runtime/registry`, what staff do is `@ew/runtime/console`,
+  and the rest is sorted into `composition`, `saving` and `workspace`.
+- The last one, the three largest files: the workflow engine (1,691 lines, now 11 files), the metadata contracts
+  (1,427, now 13) and the platform's start-up (1,416, now 11). The API and the worker share their common settings.
+- Checks: CHECKS_HERE
+- Not done: CI (blocked by billing), so no provenance check and no containers; real phones; no load test.
+
+Needs human approval (code that moved, meant to behave as before):
+
+- **Money and every save of a record:** `libs/runtime/server/src/saving` holds numbering, currency conversion,
+  calculated fields, locks and capacity. `modules/accounting/src/ledger/mirror.ts` holds the lines of a reversal;
+  the built accounting module is the same to the byte.
+- **Production safety checks** of the settings (`composition/environment.ts`) are now one function for the API and
+  the worker. The refusals are the same.
+
+## Earlier session (2026-12-28): pull requests #25 to #32 merged
 
 The owner asked for all open pull requests to be merged, knowing that CI could not run (GitHub billing). They went
 in order with merge commits, #25 first, each with `main` as its base. The files on `main` are the same as on
@@ -43,39 +68,6 @@ browser tabs).
 
 Nothing here widens what anyone may see or do: saving goes through `navigation.save` and `manageViews` as
 before, and report definitions gained one optional mark (`front`).
-
-## Earlier session (2026-12-27, night): WP-51, equipment hire, the first demo
-
-docs/specs/WP-51-equipment-hire.md, ADR 0049 and 0050. `modules/equipment-hire` is a normal module: bookings
-that never promise the same thing twice, hand-over, returns in parts, charges, deposits, payments, papers, a
-first screen and a sample week. No hire concept is in the platform. The timed report with the ranked gaps is
-docs/reports/WP-51-first-demo.md; the script to show it, docs/demo-equipment-hire.md.
-
-- The platform gained capacity (things that can run out, counted under a lock), fields that take their value
-  from the linked record, dates that start as today, and a page that stays with a workflow until it is done.
-- **Found while testing, and fixed:** on an owner's phone no record could be opened below the setup
-  checklist; a workflow button made the page wider than the phone; "Cancelled" was ticked on records that
-  were never cancelled; blank amounts were printed.
-- Checks: gates 156 of 156; 39 module tests, among them 20 bookings at once for 7 tents (it fails without
-  the lock in most runs); 10 phone journeys; the demo script followed step by step; production smoke test;
-  load against WP-50 in two rounds, p95 within 5 % either way. This machine still misses the targets (reads
-  about 400 to 440 ms, writes 500 to 600 ms). First load 453.1 to 454.8 KB (+0.4 %).
-- **A freeze found by the double booking test, and fixed:** a save read the workspace's settings on a second
-  database connection while holding its first. Twenty at once waited for each other until they timed out
-  after 10 s. It could also happen since WP-49 in accounting. Settings are now read on the save's own
-  connection; the new test fails every time without that.
-- A capacity check takes about 20 ms beside 120,000 booked lines.
-- Not done: real phones, CI (blocked by billing), a real hire business.
-
-Needs human approval:
-
-- **Money:** how a booking's total, late, damage and missing charges, and the customer's balance are worked
-  out, and that a settled booking keeps them. A filled price stays when the price list changes.
-- **Every save of a record** now also checks capacity, in its transaction, for objects that declare one.
-- **Permissions:** `capacity.free` counts records the person may not read and tells only how many are free.
-- **Change pipeline:** it refuses capacity and filled fields that name fields that do not fit.
-
-Phase 1 stops here for the owner, except WP-45, which waits for CI.
 
 ## Done
 

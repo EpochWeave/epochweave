@@ -13,8 +13,12 @@ Durable workflows on Postgres ([ADR 0012](../../../docs/adr/0012-workflows-on-po
 - Steps: record create, update, transition and find; command; branch; iterator; delay; approval;
   form. Values may contain `{ "$formula": "..." }` evaluated by the logic engine with `record`,
   `before`, earlier step outputs, `item` and `today` in scope.
-- `tasks`, `answer`, `runs`, `run`, `cancel`, `startManually`: used by the workflow commands.
+- `WorkflowEngine.startManually`, `.tasks` (`WorkflowTasks`: approvals and forms) and `.history` (`RunHistory`:
+  runs, their steps, cancelling): used by the workflow commands.
 - `WorkflowTriggers`: schedules (`fire`, five-field cron in a time zone) and signed webhooks
   (`receive`, secrets sealed with `@ew/platform/secrets`), kept in line with metadata by `sync`
   (after each change) and `heal` (worker).
 - `WORKFLOW_MIGRATIONS`: runs, journal and tasks under row-level security.
+
+The engine starts and picks up runs (`workflow-engine.ts`); `execution.ts` takes one run through its steps and
+`journal.ts` remembers what is finished.
