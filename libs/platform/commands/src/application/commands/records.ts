@@ -33,6 +33,13 @@ export interface StatusMove {
   readonly to: string;
 }
 
+/** A record that was just saved, with what it held before (nothing for a new one). */
+export interface SavedRecord {
+  readonly id: string;
+  readonly before: Readonly<Record<string, unknown>> | null;
+  readonly after: Readonly<Record<string, unknown>>;
+}
+
 /**
  * Record rules of the workspace: status flows and validation models (implemented by
  * @ew/runtime/flows and wired by the app). Without it, records have no rules beyond field types.
@@ -67,6 +74,8 @@ export interface RecordRulesPort {
    * the records they are part of or that sum them (ADR 0048).
    */
   afterChange?(ctx: CommandContext, m: ObjectModel, held: readonly (Readonly<Record<string, unknown>> | null)[]): Promise<void>;
+  /** After records were saved, in the same transaction: refuse when they take more of something than there is (ADR 0049). */
+  withinCapacity?(ctx: CommandContext, m: ObjectModel, saved: readonly SavedRecord[]): Promise<void>;
   /** Save a change and all that follows from it, or nothing. It can run `save` again when others were in its way. */
   together?<T>(ctx: CommandContext, save: () => Promise<T>): Promise<T>;
 }
@@ -93,6 +102,15 @@ export function recordCommands(deps: {
     return m;
   };
   const together = <T>(ctx: CommandContext, save: () => Promise<T>): Promise<T> => deps.rules?.together?.(ctx, save) ?? save();
+  /** What follows from saved records, in their transaction: totals, and that nothing runs out. */
+  const follow = async (ctx: CommandContext, m: ObjectModel, saved: readonly SavedRecord[]): Promise<void> => {
+    await deps.rules?.afterChange?.(
+      ctx,
+      m,
+      saved.flatMap((s) => (s.before === null ? [s.after] : [s.after, s.before])),
+    );
+    await deps.rules?.withinCapacity?.(ctx, m, saved);
+  };
   const rc = (ctx: CommandContext): { tenantId: string; actor: CommandContext['actor'] } => ({ tenantId: ctx.tenantId, actor: ctx.actor });
   /**
    * Relation columns of imported rows may name their record instead of giving its id: by the
@@ -190,7 +208,7 @@ export function recordCommands(deps: {
             ...(i.id !== undefined ? { id: i.id } : {}),
             ...(guards !== undefined ? { guards } : {}),
           });
-          await deps.rules?.afterChange?.(ctx, m, [created.values]);
+          await follow(ctx, m, [{ id: created.id, before: null, after: created.values }]);
           return created;
         });
       },
@@ -212,7 +230,7 @@ export function recordCommands(deps: {
         const guards = alsoSaving(await deps.rules?.guards?.(ctx, m, 'update', { ...current.values, ...changes }, current.values), files);
         return together(ctx, async () => {
           const updated = await deps.repo.update(rc(ctx), m, i.id, i.version, changes, guards);
-          await deps.rules?.afterChange?.(ctx, m, [updated.values, current.values]);
+          await follow(ctx, m, [{ id: i.id, before: current.values, after: updated.values }]);
           return updated;
         });
       },
@@ -311,10 +329,10 @@ export function recordCommands(deps: {
         }
         const created = await together(ctx, async () => {
           const saved = await deps.repo.createMany(rc(ctx), m, rows);
-          await deps.rules?.afterChange?.(
+          await follow(
             ctx,
             m,
-            saved.map((r) => r.values),
+            saved.map((r) => ({ id: r.id, before: null, after: r.values })),
           );
           return saved.length;
         });
@@ -384,7 +402,7 @@ export function recordCommands(deps: {
           const back = await deps.repo.restore(rc(ctx), m, i.id, i.version, guards?.parents ? { parents: guards.parents } : undefined);
           // What it sums may have changed while it was gone.
           const settled = (await deps.rules?.recalculate?.(ctx, m, back)) ?? back;
-          await deps.rules?.afterChange?.(ctx, m, [settled.values]);
+          await follow(ctx, m, [{ id: i.id, before: null, after: settled.values }]);
           return settled;
         });
       },
@@ -569,7 +587,7 @@ export function recordCommands(deps: {
           const moved = await deps.repo.transition(rc(ctx), m, i.id, i.version, move, guards);
           // A calculation may use the stage, here or in the records that sum this one.
           const settled = (await deps.rules?.afterMove?.(ctx, m, moved, move.field)) ?? moved;
-          await deps.rules?.afterChange?.(ctx, m, [settled.values, r.values]);
+          await follow(ctx, m, [{ id: i.id, before: r.values, after: settled.values }]);
           return settled;
         });
       },

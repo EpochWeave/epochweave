@@ -1,0 +1,88 @@
+import { check, define, type Entry, field, history, input, KES, NS, object, options, shown, value } from '../shared/build';
+
+/** Something that is hired out, counted and not tracked piece by piece. */
+export const item: Entry[] = [
+  object('item', 'Item', 'Equipment', { titleField: 'name', icon: 'package', layout: `layout:${NS}.item` }),
+  field('item', 'photo', 'image', 'Photo', { maxFiles: 4 }),
+  field('item', 'name', 'text', 'Name', { required: true, unique: true }),
+  field('item', 'kind', 'select', 'Kind', {
+    required: true,
+    ...options(['tents', 'Tents', 'green'], ['seating', 'Seating', 'blue'], ['sound', 'Sound', 'red'], ['tools', 'Tools', 'amber']),
+  }),
+  field('item', 'dailyRate', 'money', 'Price per day', { required: true, ...KES }),
+  field('item', 'replacementPrice', 'money', 'Replacement price', { required: true, ...KES }),
+  field('item', 'owned', 'integer', 'Owned', { required: true }),
+  field('item', 'inRepair', 'integer', 'In repair'),
+  field('item', 'lost', 'integer', 'Lost'),
+  field('item', 'fit', 'integer', 'Fit for hire'),
+  field('item', 'notes', 'longText', 'Notes'),
+  define(`model:${NS}.itemStock`, 'model', {
+    name: 'Fit for hire',
+    description: 'What is owned, less what is being repaired and what never came back.',
+    object: `${NS}.item`,
+    purpose: 'calculation',
+    on: 'save',
+    aggregates: {
+      damaged: { measure: 'sum', object: `${NS}.line`, field: 'inRepair', where: [{ field: 'item', op: 'eq', this: 'id' }] },
+      missing: { measure: 'sum', object: `${NS}.line`, field: 'missing', where: [{ field: 'item', op: 'eq', this: 'id' }] },
+    },
+    emptyIsZero: ['owned', 'damaged', 'missing'],
+    elements: [
+      input('owned', 'number'),
+      input('damaged', 'number'),
+      input('missing', 'number'),
+      value('inRepair', 'damaged'),
+      value('lost', 'missing'),
+      value('fit', 'owned - damaged - missing'),
+    ],
+  }),
+  define(`model:${NS}.itemRules`, 'model', {
+    name: 'Item rules',
+    object: `${NS}.item`,
+    purpose: 'validation',
+    on: 'save',
+    elements: [
+      input('owned', 'number'),
+      input('dailyRate', 'money'),
+      input('replacementPrice', 'money'),
+      check('owned', 'ISBLANK(owned) OR owned >= 0', 'How many are owned cannot be less than none'),
+      check('rate', 'ISBLANK(dailyRate) OR AMOUNT(dailyRate) >= 0', 'The price per day cannot be less than nothing'),
+      check(
+        'replacement',
+        'ISBLANK(replacementPrice) OR AMOUNT(replacementPrice) >= 0',
+        'The replacement price cannot be less than nothing',
+      ),
+    ],
+  }),
+  define(`view:${NS}.items`, 'view', {
+    object: `${NS}.item`,
+    name: 'All equipment',
+    kind: 'table',
+    elements: ['name', 'photo', 'kind', 'dailyRate', 'fit', 'owned', 'inRepair'].map((key) => ({ id: key, field: key })),
+    sort: [{ field: 'name', direction: 'asc' }],
+  }),
+  define(`layout:${NS}.item`, 'layout', {
+    name: 'Item',
+    template: 'standard',
+    elements: [
+      { id: 'about', kind: 'section', label: 'Item' },
+      ...shown('about', 'photo', 'name', 'kind', 'notes'),
+      { id: 'prices', kind: 'section', label: 'Prices' },
+      ...shown('prices', 'dailyRate', 'replacementPrice'),
+      { id: 'stock', kind: 'section', label: 'Stock' },
+      ...shown('stock', 'owned', 'inRepair', 'lost', 'fit'),
+      { id: 'hiredTab', kind: 'tab', label: 'Bookings' },
+      {
+        id: 'hired',
+        kind: 'block',
+        parent: 'hiredTab',
+        block: 'related',
+        object: `${NS}.line`,
+        via: 'item',
+        columns: ['booking', 'quantity', 'returned', 'held'],
+        add: false,
+      },
+      ...history,
+    ],
+  }),
+];

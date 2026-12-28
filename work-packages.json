@@ -640,10 +640,10 @@
         "WP-49",
         "WP-50"
       ],
-      "status": "todo",
-      "review": "none",
-      "test": "",
-      "notes": "Equipment hire is a test case, not the product: no hire concept enters the platform or engine. After WP-51, stop and report to the owner; Phase 2 starts only when he says so (ADR 0043)."
+      "status": "done",
+      "review": "pending",
+      "test": "modules/equipment-hire/tests",
+      "notes": "Equipment hire is a test case, not the product: no hire concept enters the platform or engine. After WP-51, stop and report to the owner; Phase 2 starts only when he says so (ADR 0043). Done 2026-12-27 (docs/specs/WP-51-equipment-hire.md, docs/reports/WP-51-first-demo.md, docs/demo-equipment-hire.md): 80 minutes of agent time; the platform gained capacity (ADR 0049) and values taken from a link (ADR 0050)."
     }
   ]
 }

@@ -712,8 +712,11 @@ export class FakeApi {
       case 'records.history':
       case 'members.list':
       case 'metadata.history':
+        return [];
       case 'workflows.runs':
         return this.runs.map(({ steps: _s, definition: _d, ...r }) => r);
+      case 'workflows.start':
+        return { runId: String(this.runs[0]?.['id']) };
       case 'workflows.run': {
         const found = this.runs.find((r) => r['id'] === i['runId']);
         if (!found) return json(404, { code: 'NOT_FOUND', message: 'No run' });

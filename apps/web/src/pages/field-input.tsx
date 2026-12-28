@@ -35,6 +35,8 @@ export function FieldInput({
 }): ReactElement {
   const f = field.props;
   const text = typeof value === 'string' ? value : '';
+  // Left empty, it takes its value from the record that is picked beside it.
+  const blank = f.fillFrom !== undefined ? { placeholder: 'Automatic' } : {};
   const common = { ...control, ...(disabled !== undefined ? { disabled } : {}) };
   switch (f.type) {
     case 'longText':
@@ -79,6 +81,7 @@ export function FieldInput({
       return (
         <Input
           {...common}
+          {...blank}
           inputMode="decimal"
           className="text-right"
           value={text}
@@ -206,6 +209,7 @@ export function FieldInput({
         <div className="flex gap-2">
           <Input
             {...common}
+            {...blank}
             inputMode="decimal"
             className="text-right"
             value={m.amount}

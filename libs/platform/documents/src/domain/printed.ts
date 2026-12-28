@@ -9,17 +9,17 @@ export interface PrintedValues {
   readonly table?: PrintedDocument['table'];
 }
 
-/** Put a layout and its values together. Details without a value are left out. */
+/** Put a layout and its values together. Details and totals without a value are left out. */
 export function printed(layout: DocumentProps, values: PrintedValues, settings: WorkspaceSettingsDoc): PrintedDocument {
   const labelled = (list: readonly { readonly field: string; readonly label?: string | undefined }[] | undefined): Labelled[] =>
-    (list ?? []).map((f) => ({ label: f.label ?? values.label(f.field), value: values.text(f.field) }));
+    (list ?? []).map((f) => ({ label: f.label ?? values.label(f.field), value: values.text(f.field) })).filter((l) => l.value !== '');
   return {
     heading: layout.heading ?? layout.name,
     number: values.number,
     business: businessBlock(settings),
     accent: settings.branding.accent,
     party: values.party,
-    details: labelled(layout.fields).filter((d) => d.value !== ''),
+    details: labelled(layout.fields),
     table: values.table,
     totals: labelled(layout.totals),
     notes: (layout.notes ?? [])

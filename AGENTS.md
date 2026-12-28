@@ -88,7 +88,7 @@ Dependency rules are enforced by @nx/enforce-module-boundaries (eslint.config.mj
   everything about it (fields, flow, models, workflows, layout); builders in `src/shared/`;
   starter data as plain data in `src/data/`.
 - Product modules may live in this repository (owner's decision, 2026-12-24, ADR 0020), built
-  exactly like any module: create with `pnpm nx g @ew/tools:module`, imports only from sdk,
+  exactly like any module: create with `pnpm new-module <key> "<description>"`, imports only from sdk,
   contracts and shared, installed per workspace through the change pipeline, tested through the
   install path, with a spec in docs/specs/ that records the research behind it. Their rules are
   data. When a module needs something the platform lacks, add a generic block (spec, tests, ADR);

@@ -18,17 +18,10 @@ import { useRead, useWorkspace, useWrite } from '../app/workspace';
 import { ReportBlockView } from '../reports/blocks';
 import { blockEdits } from '../reports/editor';
 import { describePeriod, usePeriod } from '../reports/period';
-import { defaultWidth, type ReportResult } from '../reports/result';
+import { blockSpan, defaultWidth, type ReportResult } from '../reports/result';
 import { NotFound } from './not-found';
 import { RenameText } from './record/edit';
 
-const SPAN: Record<number, string> = {
-  3: 'md:col-span-6 lg:col-span-3',
-  4: 'md:col-span-6 lg:col-span-4',
-  6: 'lg:col-span-6',
-  8: 'lg:col-span-8',
-  12: 'lg:col-span-12',
-};
 const WIDTHS = [3, 4, 6, 8, 12] as const;
 const WIDTH_LABEL: Record<(typeof WIDTHS)[number], string> = {
   3: 'A quarter',
@@ -190,8 +183,8 @@ export function DashboardPage(): ReactElement {
                 <div
                   key={b.id}
                   className={cn(
-                    'relative col-span-12 flex min-w-0 flex-col',
-                    SPAN[width],
+                    'relative flex min-w-0 flex-col',
+                    blockSpan(width, b.kind),
                     editing && 'rounded-xl outline-offset-[6px] outline-[1.5px] outline-dashed outline-rule-strong',
                     dragging === b.id && 'opacity-50',
                   )}

@@ -47,7 +47,8 @@ export class WorkspaceSettingsStore {
   constructor(private readonly db: TenantDatabase) {}
 
   async get(tenantId: string): Promise<WorkspaceSettings> {
-    const r = await this.db.appDb
+    const r = await this.db
+      .appDbFor(tenantId)
       .selectFrom('ew.tenants')
       .select(['name', 'time_zone', 'settings'])
       .where('id', '=', tenantId)

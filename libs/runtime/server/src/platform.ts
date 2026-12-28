@@ -46,6 +46,7 @@ import {
   fileCommands,
   documentCommands,
   calculationCommands,
+  capacityCommands,
   type ReportDeps,
   type AnyCommand,
   type CommandContext,
@@ -55,6 +56,7 @@ import {
 import {
   metadataStorage,
   objectModels,
+  CapacityBook,
   PersonalViews,
   PersonalDashboards,
   RecordRepository,
@@ -105,6 +107,8 @@ import { ConsoleAccounts } from './console/accounts';
 import { PlatformOperations } from './console/platform-ops';
 import { validateModule } from '@ew/runtime/module-host';
 import { Announcements } from './operations/announcements';
+import { refuseShortages } from './operations/capacity';
+import { filledFromLinks } from './operations/fill-from';
 import { WorkspaceLifecycle } from './operations/lifecycle';
 import { PlatformSwitches } from './operations/switches';
 import { WorkspaceSetupStore } from './operations/workspace-setup';
@@ -383,6 +387,7 @@ export async function createPlatform(params: PlatformParams): Promise<Platform> 
     },
   });
   const repo = new RecordRepository(db, clock);
+  const capacity = new CapacityBook(db, clock);
   const files = new FileService(db, params.files && ('store' in params.files ? params.files.store : new S3Store(params.files)), clock);
 
   const documents = new DocumentService({
@@ -770,17 +775,27 @@ export async function createPlatform(params: PlatformParams): Promise<Platform> 
       return [...new Set(targets)].filter((t) => rules.calculatedFields(t, models.get(t)?.fields ?? []).length > 0);
     },
   });
+  const filled = async (
+    ctx: CommandContext,
+    m: ObjectModel,
+    values: Readonly<Record<string, unknown>>,
+    typed: Readonly<Record<string, unknown>>,
+    before?: Readonly<Record<string, unknown>>,
+  ): Promise<Record<string, unknown>> =>
+    filledFromLinks({ repo, models: (await workspace(ctx.tenantId)).models }, ctx, m, values, typed, before);
   const rulesPort: RecordRulesPort = {
     // Order on save: extensions prepare values, flows and validation models check, extensions validate.
     prepareCreate: async (ctx, m, values) => {
-      const prepared = await extensions.prepare(ctx, m.object.key, 'create', values);
+      const given = await extensions.prepare(ctx, m.object.key, 'create', values);
+      const prepared = { ...given, ...(await filled(ctx, m, given, given)) };
       const ruled = (await rulesOf(ctx.tenantId)).prepareCreate(m.object.key, m.fields, prepared, await linkedFor(ctx, m, prepared));
       const out = { ...ruled, ...(await conversions(ctx, m, ruled, { typed: new Set(Object.keys(values)) })) };
       await extensions.validate(ctx, m.object.key, 'create', out);
       return out;
     },
     checkUpdate: async (ctx, m, current, changes) => {
-      const merged = await extensions.prepare(ctx, m.object.key, 'update', { ...current.values, ...changes }, current.values);
+      const given = await extensions.prepare(ctx, m.object.key, 'update', { ...current.values, ...changes }, current.values);
+      const merged = { ...given, ...(await filled(ctx, m, given, changes, current.values)) };
       const next: Record<string, unknown> = { ...changes };
       for (const [k, v] of Object.entries(merged)) if (JSON.stringify(v) !== JSON.stringify(current.values[k])) next[k] = v;
       const saved = (await rulesOf(ctx.tenantId)).checkUpdate(
@@ -805,6 +820,17 @@ export async function createPlatform(params: PlatformParams): Promise<Platform> 
     afterMove: async (ctx, m, r, field) =>
       (await rulesOf(ctx.tenantId)).calculatesWith(m.object.key, field) ? ((await workOut(ctx, m, r)) ?? r) : r,
     afterChange,
+    withinCapacity: async (ctx, m, saved) =>
+      refuseShortages(
+        {
+          book: capacity,
+          models: (await workspace(ctx.tenantId)).models,
+          timeZone: async () => (await settings.get(ctx.tenantId)).timeZone,
+        },
+        ctx,
+        m,
+        saved,
+      ),
     together,
     // ADR 0021: locked records and their lines, numbers from sequences.
     guards: async (ctx, m, kind, values, before) => {
@@ -1113,6 +1139,12 @@ export async function createPlatform(params: PlatformParams): Promise<Platform> 
   });
   const registry = new CommandRegistry().register(
     ...recordCommands({ repo, models: async (tenantId) => (await workspace(tenantId)).models, rules: rulesPort, files }),
+    ...capacityCommands({
+      book: capacity,
+      repo,
+      models: async (tenantId) => (await workspace(tenantId)).models,
+      timeZone: async (tenantId) => (await settings.get(tenantId)).timeZone,
+    }),
     ...calculationCommands({
       repo,
       models: async (tenantId) => (await workspace(tenantId)).models,

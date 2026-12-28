@@ -15,6 +15,10 @@ export { metadataStorage } from './infrastructure/storage-sync';
 export { RecordRepository } from './infrastructure/record-repository';
 export { SampleRecords } from './infrastructure/sample-records';
 export type { NamedRecord, SamplePlan, UsedSample } from './infrastructure/sample-records';
+export { capacityOf, shortageError, takesMore } from './domain/capacity';
+export type { CapacityModel, Period, Shortage } from './domain/capacity';
+export { CapacityBook } from './infrastructure/capacity-book';
+export type { Claimants, FreeResource } from './infrastructure/capacity-book';
 export { ExchangeRates, FrankfurterProvider, refreshRates } from './infrastructure/exchange-rates';
 export type { RateRow, RateProvider } from './infrastructure/exchange-rates';
 export type {

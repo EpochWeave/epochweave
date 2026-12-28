@@ -34,21 +34,46 @@ const define = (id: string, type: string, props: Record<string, unknown>) => ({
   entry: { op: 'define', id, type, props },
 });
 
-/** A workspace of its own with the showcase module, quotes that need approval, and a dashboard. */
-export async function owner(request: APIRequestContext): Promise<Person> {
+type Apply = (ops: readonly unknown[]) => Promise<unknown>;
+
+/** A new workspace that keeps its books in shillings, and a way to change its setup. */
+async function workspace(request: APIRequestContext, workspaceName: string): Promise<{ readonly who: Person; readonly apply: Apply }> {
   const email = `vincent-${randomUUID()}@example.test`;
   const s = await post<{ workspaceId: string; token: string }>(request, '/v1/auth/sign-up', {
     email,
     password: PASSWORD,
     displayName: 'Vincent',
-    workspaceName: 'Mwangaza Properties and Event Hire',
+    workspaceName,
   });
   const who = { workspace: s.workspaceId, email, token: s.token };
-  const apply = async (ops: unknown[]): Promise<unknown> => {
-    const { version } = await command<{ version: number }>(request, who, 'metadata.resolved');
-    return command(request, who, 'metadata.apply', { expectedVersion: version, changeSet: { title: 'Set up', source: 'user', ops } });
-  };
   await command(request, who, 'workspace.update', { locale: { baseCurrency: 'KES' }, timeZone: 'Africa/Nairobi' });
+  return {
+    who,
+    apply: async (ops) => {
+      const { version } = await command<{ version: number }>(request, who, 'metadata.resolved');
+      return command(request, who, 'metadata.apply', { expectedVersion: version, changeSet: { title: 'Set up', source: 'user', ops } });
+    },
+  };
+}
+
+/** A workspace of a business that hires out equipment, with a customer, chairs and a tent. */
+export async function hireBusiness(request: APIRequestContext): Promise<Person> {
+  const { who, apply } = await workspace(request, 'Tamasha Hire');
+  await apply([{ op: 'installModule', module: 'equipment-hire', version: '0.1.0' }]);
+  const make = (object: string, values: Record<string, unknown>): Promise<RecordJson> =>
+    command(request, who, 'records.create', { object: `equipmenthire.${object}`, values });
+  await make('customer', { name: 'Wanjiru Kamau', phone: '+254700000101' });
+  for (const [name, kind, owned, rate, replacement] of [
+    ['Plastic chair, white', 'seating', 200, '15', '1200'],
+    ['Cheese tent, 100 seats', 'tents', 2, '6500', '85000'],
+  ] as const)
+    await make('item', { name, kind, owned, dailyRate: KES(rate), replacementPrice: KES(replacement) });
+  return who;
+}
+
+/** A workspace of its own with the showcase module, quotes that need approval, and a dashboard. */
+export async function owner(request: APIRequestContext): Promise<Person> {
+  const { who, apply } = await workspace(request, 'Mwangaza Properties and Event Hire');
   await apply([{ op: 'installModule', module: 'fixture-showcase', version: '1.0.0' }]);
   await apply([
     define('workflow:custom.quotes', 'workflow', {

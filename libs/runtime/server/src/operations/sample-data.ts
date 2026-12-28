@@ -10,6 +10,7 @@ import {
   samplePropsSchema,
   sampleRefSchema,
   sampleSteps,
+  startingValue,
   type Actor,
   type SampleElement,
   type SampleProps,
@@ -247,7 +248,7 @@ export class SampleData implements SampleDataPort {
     const record = earlier ?? { object, id: '', version: 0 };
     let saved: RecordJson | undefined;
     if (!earlier) {
-      const values = { ...defaultsOf(models.get(object), rules), ...given };
+      const values = { ...defaultsOf(models.get(object), rules, day(0)), ...given };
       saved = (await this.deps.execute(ctx, 'records.create', { object, values })) as RecordJson;
     } else if (Object.keys(given).length > 0) {
       const { id, version } = await this.current(ctx, record);
@@ -298,12 +299,12 @@ function samplesOf(components: ReadonlyMap<string, ResolvedComponent>): { id: st
 }
 
 /** What the form would have filled in. */
-function defaultsOf(m: ObjectModel | undefined, rules: RecordRules): Record<string, unknown> {
+function defaultsOf(m: ObjectModel | undefined, rules: RecordRules, today: string): Record<string, unknown> {
   if (!m) return {};
   const calculated = new Set(rules.calculatedFields(m.object.key, m.fields));
   return Object.fromEntries(
     m.fields.flatMap((f) =>
-      f.defaultValue !== undefined && f.type !== 'status' && !calculated.has(f.key) ? [[f.key, f.defaultValue]] : [],
+      f.defaultValue !== undefined && f.type !== 'status' && !calculated.has(f.key) ? [[f.key, startingValue(f, today)]] : [],
     ),
   );
 }

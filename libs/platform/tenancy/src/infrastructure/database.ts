@@ -340,6 +340,16 @@ export class TenantDatabase {
     return this.current.getStore()?.tenantId === tenantId;
   }
 
+  /**
+   * Typed queries as the runtime role, on the connection of the joined transaction if the workspace's
+   * work is part of one. A save that waited for a second connection while holding its first could wait
+   * for other saves that do the same.
+   */
+  appDbFor(tenantId: string): Query {
+    const joined = this.current.getStore();
+    return joined?.tenantId === tenantId ? kyselyOn(joined.client) : this.appDb;
+  }
+
   /** Run `fn` outside the joined transaction it is called in, for writes that must last if that one is undone. */
   apart<T>(fn: () => Promise<T>): Promise<T> {
     return this.current.exit(fn);

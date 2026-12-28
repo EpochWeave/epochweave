@@ -1,0 +1,12 @@
+{
+  "name": "module-equipment-hire",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "modules/equipment-hire/src",
+  "projectType": "library",
+  "tags": ["scope:module", "type:module", "tier:partner"],
+  "targets": {
+    "typecheck": {},
+    "lint": {},
+    "test": {}
+  }
+}

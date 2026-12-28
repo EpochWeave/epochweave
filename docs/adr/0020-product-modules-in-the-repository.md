@@ -15,7 +15,7 @@ building one proves the module system. The first is Accounting, built in depth
 - A product module lives in `modules/<key>/` and is a normal module package: `src/module.ts`
   default-exports `defineModule({ manifest, layer, server? })`. It imports only `@ew/sdk`,
   `@ew/contracts/*` and `@ew/shared/*` (lint-enforced, as for fixtures). Nothing imports it.
-- It is created with the module generator (`pnpm nx g @ew/tools:module`), installed per workspace
+- It is created with the module generator (`pnpm new-module`), installed per workspace
   through the change pipeline (`installModule`, from the Modules page or a change set) and loaded
   from the registry at runtime. Tests go through the install path (`@ew/sdk/testing` and the live
   server), never by importing its source from elsewhere.
