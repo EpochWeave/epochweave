@@ -205,8 +205,8 @@ human review) -> Wasm at an extension point. Module code only maps inputs and ou
 - Never open the reference CRM's source. Build from its public product behaviour and our own specs.
 - Never copy code, names, comments or tests from the reference CRM or any AGPL/GPL project.
 - Never name the reference CRM anywhere in the repository: code, comments, docs, commit messages
-  or tests. The provenance check reads its address from the repository variable
-  `PROVENANCE_REFERENCE_REPO`.
+  or tests. The provenance check reads its address from the repository secret
+  `PROVENANCE_REFERENCE_REPO`, and nothing may print it: logs can be public.
 
 ## Architecture rules (never break)
 
@@ -259,7 +259,7 @@ human review) -> Wasm at an extension point. Module code only maps inputs and ou
   (proves forbidden imports are rejected) and `check:provenance` (clean-room fingerprint
   comparison; needs `REFERENCE_SRC`, otherwise skipped locally; `--self-test` checks the detector).
   Reviewed false positives go in tools/provenance/allowlist.json with a reason and human review.
-- CI: .github/workflows/ci.yml runs every gate on each push and PR, builds the engine as
+- CI: .github/workflows/ci.yml runs every gate on each PR and each push to `main`, builds the engine as
   WebAssembly and runs the conformance suite on it, and runs provenance against the reference
   codebase. The kernel lint target also runs `cargo clippy -- -D warnings`.
 - Module install path end to end: `pnpm nx test module-fixture-calc-extension`

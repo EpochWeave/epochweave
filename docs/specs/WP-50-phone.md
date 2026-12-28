@@ -47,7 +47,7 @@ visit 2.0 s, opening a record 0.6 s.
 
 `pnpm nx run web:e2e` starts the API, the worker and the built web app on a database of its own, and
 drives a phone-size browser through the client's day. It needs the same services as the other tests. CI
-runs it for every push. Each test makes what it needs, so they can run alone and in any order.
+runs it for every pull request. Each test makes what it needs, so they can run alone and in any order.
 
 ## Acceptance tests
 
