@@ -4,6 +4,7 @@ import { Invite, SignIn } from './pages/auth';
 import { ClientPage, Clients, MyAccess } from './pages/clients';
 import { ConnectorPage, Connectors } from './pages/connectors';
 import { Log } from './pages/log';
+import { Interfaces } from './pages/interfaces';
 import { Review, VersionPage } from './pages/modules';
 import { PublisherPage, Publishers } from './pages/publishers';
 import { Platform } from './pages/platform';
@@ -31,6 +32,7 @@ export const routes: RouteObject[] = [
           { path: '/modules/:key/:version', element: <VersionPage /> },
           { path: '/connectors', element: <Connectors /> },
           { path: '/connectors/:key', element: <ConnectorPage /> },
+          { path: '/interfaces', element: <Interfaces /> },
           { path: '/publishers', element: <Publishers /> },
           { path: '/publishers/:id', element: <PublisherPage /> },
           { path: '/staff', element: <Staff /> },

@@ -17,6 +17,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Activity,
   Building2,
+  LayoutTemplate,
   LifeBuoy,
   LogOut,
   Menu as MenuIcon,
@@ -47,6 +48,7 @@ const ITEMS: readonly Item[] = [
   { to: '/access', label: 'My support access', icon: LifeBuoy, needs: 'support.access' },
   { to: '/modules', label: 'Module review', icon: PackageCheck, needs: 'modules.review' },
   { to: '/connectors', label: 'Connectors', icon: Plug, needs: 'connectors.manage' },
+  { to: '/interfaces', label: 'Interfaces', icon: LayoutTemplate, needs: 'interfaces.review' },
   { to: '/publishers', label: 'Publishers', icon: Store, needs: 'publishers.manage' },
   { to: '/staff', label: 'Staff', icon: Users, needs: 'staff.manage' },
   { to: '/platform', label: 'Platform', icon: Activity, needs: 'health.read' },
