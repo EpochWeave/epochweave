@@ -38,20 +38,21 @@
 | 0034 | [Console part B: customer accounts, switches, notices, health, and a workspace's end of life](0034-console-operations-and-workspace-lifecycle.md) | Accepted, pending human review  |
 | 0035 | [Typed queries for fixed tables (Kysely), generated table types, the worker on NestJS](0035-typed-queries-and-the-worker-on-nest.md)              | Accepted                        |
 | 0036 | [Workspace start: platform pages in the sidebar, onboarding state, approvals with notifications, dashboards as reports](0036-workspace-start.md)  | Accepted, pending human review  |
-| 0037 | [The assistant: one panel for questions and changes; changes run only when the person confirms](0037-assistant.md)  | Accepted, pending human review  |
-| 0038 | [Connectors: services described as JSON, connected per workspace, used by workflows and the assistant](0038-connectors.md)  | Accepted, pending human review  |
-| 0039 | [Connectors are written, tested and published in the console; workspaces connect](0039-published-connectors.md)  | Accepted, pending human review  |
-| 0040 | [Connector actions in a side panel, grouped by domain; each step keeps its connector version](0040-connector-steps-panel.md) | Accepted, pending human review |
-| 0041 | [Workflow runs are inspected on the canvas: each step's status, input and output](0041-workflow-run-inspector.md) | Accepted |
-| 0042 | [A library of common connectors arrives in the console as drafts](0042-connector-library.md) | Accepted |
-| 0043 | [EpochWeave is the tool Vincent uses to deliver client systems](0043-a-tool-for-delivering-client-systems.md) | Accepted |
-| 0044 | [Production runs on one server with Docker Compose and Caddy](0044-hosting-on-one-server.md) | Accepted |
-| 0045 | [Sample data is a component, loaded in one joined transaction without events](0045-sample-data.md) | Accepted, pending human review |
-| 0046 | [Files go straight to S3-compatible storage; the database decides who may touch them](0046-files.md) | Accepted, pending human review |
-| 0047 | [Documents are data, rendered to PDF by pdfmake in the server](0047-branded-documents.md)           | Accepted, pending human review |
-| 0048 | [Calculated fields made in the Builder, kept right across records](0048-calculations-without-code.md) | Accepted, pending human review |
-| 0049 | [Things that can run out are counted by the platform, under a lock](0049-capacity.md) | Accepted, pending human review |
-| 0050 | [A field can take its value from the linked record, and keep it](0050-values-taken-from-a-link.md) | Accepted, pending human review |
+| 0037 | [The assistant: one panel for questions and changes; changes run only when the person confirms](0037-assistant.md)                                | Accepted, pending human review  |
+| 0038 | [Connectors: services described as JSON, connected per workspace, used by workflows and the assistant](0038-connectors.md)                        | Accepted, pending human review  |
+| 0039 | [Connectors are written, tested and published in the console; workspaces connect](0039-published-connectors.md)                                   | Accepted, pending human review  |
+| 0040 | [Connector actions in a side panel, grouped by domain; each step keeps its connector version](0040-connector-steps-panel.md)                      | Accepted, pending human review  |
+| 0041 | [Workflow runs are inspected on the canvas: each step's status, input and output](0041-workflow-run-inspector.md)                                 | Accepted                        |
+| 0042 | [A library of common connectors arrives in the console as drafts](0042-connector-library.md)                                                      | Accepted                        |
+| 0043 | [EpochWeave is the tool Vincent uses to deliver client systems](0043-a-tool-for-delivering-client-systems.md)                                     | Accepted                        |
+| 0044 | [Production runs on one server with Docker Compose and Caddy](0044-hosting-on-one-server.md)                                                      | Accepted                        |
+| 0045 | [Sample data is a component, loaded in one joined transaction without events](0045-sample-data.md)                                                | Accepted, pending human review  |
+| 0046 | [Files go straight to S3-compatible storage; the database decides who may touch them](0046-files.md)                                              | Accepted, pending human review  |
+| 0047 | [Documents are data, rendered to PDF by pdfmake in the server](0047-branded-documents.md)                                                         | Accepted, pending human review  |
+| 0048 | [Calculated fields made in the Builder, kept right across records](0048-calculations-without-code.md)                                             | Accepted, pending human review  |
+| 0049 | [Things that can run out are counted by the platform, under a lock](0049-capacity.md)                                                             | Accepted, pending human review  |
+| 0050 | [A field can take its value from the linked record, and keep it](0050-values-taken-from-a-link.md)                                                | Accepted, pending human review  |
+| 0051 | [Records can wait in a queue on a work screen](0051-queues.md)                                                                                    | Accepted, pending human review  |
 
 Statuses: Proposed, Accepted, Superseded by NNNN. "Pending human review" means an agent made the
 decision under the owner's standing "proceed and flag" instruction (2026-12-20); a human confirms it.

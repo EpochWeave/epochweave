@@ -89,8 +89,16 @@ A `screen` is a full-window page made of screen blocks, for work that is not a r
   field. Choosing one adds a line to the basket.
 - `basket`: the open record of an object (the first stage of its flow, created by me), its lines,
   its total, and its transitions as big buttons (for a till: "Paid by M-Pesa", "Paid in cash").
+  `fields` are filled in on it, such as the table or a note: a choice is saved at once, text when it is
+  left. A basket starts with the same values as a form for that record.
+- `queue`: the records in some stages, first come first served, each as a card with its fields, its lines
+  and the transitions that can be made now (a kitchen, a packing desk). `first` names the field that says
+  who is first, such as a number given in the stage that joins the queue; the oldest record otherwise.
+  `lines.only` names a yes/no field of the lines to show. It asks again every five seconds and shows 40
+  cards, with how many wait behind them ([ADR 0051](../adr/0051-queues.md)).
 
-A sale made on a screen is an ordinary record with its own record page.
+What is made or moved on a screen is an ordinary record with its own record page. Screens carry the
+workspace's logo.
 
 ## Calculated fields (ADR 0019)
 

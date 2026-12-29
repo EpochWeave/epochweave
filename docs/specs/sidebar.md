@@ -24,6 +24,13 @@ component of ADR 0018; nothing changes in how it is stored.
 | Groups, their names and icons, the order, links, what is hidden | the workspace (`navigation.save`, needs `manageViews`) |
 | Open or folded, which groups are folded                         | the person, on that device                             |
 
+## What is shown to whom
+
+Everyone sees the entries they can use: lists they may read (all records or their own), screens whose records
+they may read and, for a basket, create, and reports whose figures they may all read. A group with nothing left
+goes too. While arranging, everything is shown. This only tidies the screen: the server still decides what may be
+read. The start page follows the same list, so a cook opens the kitchen and a cashier the bills.
+
 ## Groups
 
 - Without a saved arrangement, a workspace with one module shows its entries without groups. With two or more,
