@@ -15,3 +15,4 @@ export * from './domain/calculation';
 export * from './domain/printed-document';
 export * from './domain/versions';
 export * from './domain/interface';
+export * from './domain/interface-rules';

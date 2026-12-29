@@ -35,6 +35,8 @@ const use: InterfaceUse = {
   object: 'shop.book',
   fields: { name: { field: 'title' }, price: { field: 'cost' }, free: { field: 'lentTo', is: '' } },
   options: { look: 'tall' },
+  extra: [],
+  rules: [],
   saves: { object: 'shop.loan', fields: { thing: 'book', who: 'person' } },
 };
 
@@ -62,6 +64,26 @@ describe('interfaceProblems', () => {
       '"The thing" cannot be kept in due',
       '"Who" is saved in "nobody", which shop.loan does not have',
       'Shelf does not send "when"',
+    ]);
+  });
+
+  it('refuses rules that could not run', () => {
+    const ruled = { ...manifest, rules: { when: { shown: 'one is shown' }, start: [] } };
+    const rules = [
+      { id: 'a', on: 'shown' as const, if: { field: 'pages', op: 'min' as const, value: 'many' }, do: 'hide' as const },
+      { id: 'b', on: 'shown' as const, do: 'label' as const, with: ' ' },
+      { id: 'c', on: 'total' as const, do: 'off' as const, with: '120' },
+      { id: 'd', on: 'sent' as const, do: 'reduce' as const, field: 'title' },
+    ];
+    expect(interfaceProblems(ruled, { ...use, extra: ['colour'], rules }, fieldsOf)).toEqual([
+      '"colour" is also shown, and shop.book does not have it',
+      'A rule looks at "pages", which shop.book does not have',
+      'A rule compares with something that is not a number',
+      'A rule has nothing to say',
+      'Shelf has no rule that does "off" there',
+      'A rule takes off more than 100%',
+      'Shelf has no rule that does "reduce" there',
+      'A rule changes "title", which it cannot',
     ]);
   });
 });
