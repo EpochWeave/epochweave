@@ -157,6 +157,37 @@ describe('navigation and screen checks', () => {
   });
 });
 
+describe('interface checks', () => {
+  const use = (fields: Record<string, unknown>, saves: Record<string, unknown>, more: Record<string, unknown> = {}) =>
+    c('screen:t.shelf', 'screen', {
+      name: 'Shelf',
+      elements: [],
+      interface: { key: 'acme.shelf', version: '1.0.0', object: 't.invoice', fields, options: {}, saves, ...more },
+    });
+  it('keep a field that a screen shows or saves in from being removed', () => {
+    const good = use({ name: { field: 'customer' } }, { object: 't.quote', fields: { who: 'customer' } });
+    expect(referenceIssues(new Map([...base, good])).filter((i) => i.componentId === 'screen:t.shelf')).toEqual([]);
+    const bad = use({ name: { field: 'gone' } }, { object: 't.lost', fields: { who: 'customer' } });
+    expect(
+      referenceIssues(new Map([...base, bad]))
+        .filter((i) => i.componentId === 'screen:t.shelf')
+        .map((i) => i.message),
+    ).toEqual(['screen:t.shelf: "gone" is not a field of t.invoice', 'screen:t.shelf: its interface uses "t.lost", which does not exist']);
+    const ruled = use(
+      { name: { field: 'customer' } },
+      { object: 't.quote', fields: {}, lines: { object: 't.line', parent: 'was', fields: {} } },
+      {
+        extra: ['seen'],
+        rules: [{ id: 'a', on: 'sent', if: { field: 'looked', op: 'is', value: 'x' }, do: 'set', field: 'changed', with: 'y' }],
+      },
+    );
+    const said = referenceIssues(new Map([...base, ruled])).filter((i) => i.componentId === 'screen:t.shelf');
+    for (const f of ['seen', 'looked', 'changed'])
+      expect(said.map((i) => i.message).join()).toContain(`"${f}" is not a field of t.invoice`);
+    expect(said.map((i) => i.message).join()).toMatch(/"was" is not a field of t\.line|"t\.line", which does not exist/);
+  });
+});
+
 describe('lines block columns', () => {
   const lineLayout = c('layout:t.entry', 'layout', {
     name: 'Entry',

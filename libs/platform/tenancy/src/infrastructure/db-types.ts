@@ -348,6 +348,25 @@ export interface EwRegistryEndorsements {
   staff_id: string;
 }
 
+export interface EwRegistryInterfaces {
+  created_at: Generated<Timestamp>;
+  key: string;
+  publisher_id: string;
+}
+
+export interface EwRegistryInterfaceVersions {
+  digest: string;
+  key: string;
+  package: Json;
+  reason: string | null;
+  reviewed_at: Timestamp | null;
+  reviewed_by: string | null;
+  status: string;
+  uploaded_at: Timestamp;
+  uploaded_by_user: string;
+  version: string;
+}
+
 export interface EwRegistryKeys {
   added_at: Generated<Timestamp>;
   added_by: string;
@@ -780,6 +799,8 @@ export interface DB {
   "ew.registry_connector_versions": EwRegistryConnectorVersions;
   "ew.registry_connectors": EwRegistryConnectors;
   "ew.registry_endorsements": EwRegistryEndorsements;
+  "ew.registry_interface_versions": EwRegistryInterfaceVersions;
+  "ew.registry_interfaces": EwRegistryInterfaces;
   "ew.registry_keys": EwRegistryKeys;
   "ew.registry_library_seeded": EwRegistryLibrarySeeded;
   "ew.registry_modules": EwRegistryModules;

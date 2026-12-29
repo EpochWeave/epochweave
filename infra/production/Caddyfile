@@ -7,13 +7,19 @@
 # The argument: another address the pages may send to, if any.
 (common) {
 	encode zstd gzip
+	# An interface's page sets its own, stricter rules and is shown inside the app (ADR 0051).
+	@pages not path_regexp ^/v1/interfaces/[^/]+/[^/]+/frame$
+	header @pages {
+		# Set last, in place of the API's own; without this both are sent.
+		defer
+		X-Frame-Options "DENY"
+		Permissions-Policy "camera=(self), microphone=(), geolocation=()"
+		Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' {args[0]}; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+	}
 	header {
 		Strict-Transport-Security "max-age=31536000; includeSubDomains"
 		X-Content-Type-Options "nosniff"
 		Referrer-Policy "strict-origin-when-cross-origin"
-		X-Frame-Options "DENY"
-		Permissions-Policy "camera=(self), microphone=(), geolocation=()"
-		Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' {args[0]}; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
 		-Server
 	}
 	log {

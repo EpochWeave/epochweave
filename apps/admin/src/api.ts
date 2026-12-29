@@ -1,4 +1,5 @@
 /** The operator console's API (ADR 0031): same origin, a session cookie, and the console header on changes. */
+import type { InterfaceManifest } from '@ew/shared/contracts';
 
 export class ApiError extends Error {
   constructor(
@@ -289,6 +290,15 @@ export interface ConnectorIssue {
   readonly path: string;
   readonly message: string;
 }
+export interface InterfaceVersion {
+  readonly key: string;
+  readonly version: string;
+  readonly publisher: string;
+  readonly bytes: number;
+  readonly uploadedAt: string;
+  readonly manifest: InterfaceManifest;
+}
+export type InterfaceStep = 'approve' | 'reject' | 'pull';
 export type ConnectorStatus = 'draft' | 'waiting' | 'approved' | 'rejected' | 'pulled';
 export interface ConnectorVersion {
   readonly key: string;
@@ -439,6 +449,10 @@ export class ConsoleApi {
   health = (): Promise<Health> => this.request('GET', '/v1/platform/health');
 
   // Modules
+  interfaces = async (status: VersionStatus): Promise<InterfaceVersion[]> =>
+    (await this.request<{ versions: InterfaceVersion[] }>('GET', `/v1/interfaces?status=${status}`)).versions;
+  reviewInterface = (key: string, version: string, step: InterfaceStep, reason: string): Promise<void> =>
+    this.request('POST', `/v1/interfaces/${key}/${version}/${step}`, { reason });
   queue = async (status: VersionStatus | 'featured'): Promise<QueueItem[]> =>
     (await this.request<{ versions: QueueItem[] }>('GET', `/v1/modules/review?status=${status}`)).versions;
   version = (

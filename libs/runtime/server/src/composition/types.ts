@@ -16,12 +16,13 @@ import type {
   Announcements,
   ConsoleAccounts,
   ConsoleConnectors,
+  ConsoleInterfaces,
   OperatorConsole,
   PlatformOperations,
   PlatformSwitches,
 } from '@ew/runtime/console';
 import type { RecordRules } from '@ew/runtime/flows';
-import type { ConnectorRegistry, ModuleRegistry } from '@ew/runtime/registry';
+import type { ConnectorRegistry, InterfaceRegistry, ModuleRegistry } from '@ew/runtime/registry';
 import type { WorkflowEngine, WorkflowTriggers } from '@ew/runtime/workflows';
 import type { LayerEntry, ModuleManifest, ScenarioInput, ScenarioResult } from '@ew/shared/contracts';
 import type { Clock } from '@ew/shared/utils';
@@ -59,6 +60,9 @@ export interface Platform {
   readonly connectorRegistry: ConnectorRegistry;
   /** Connectors in the operator console (ADR 0039). */
   readonly consoleConnectors: ConsoleConnectors;
+  /** The interface registry (ADR 0051): uploads, review and the code screens are drawn with. */
+  readonly interfaces: InterfaceRegistry;
+  readonly consoleInterfaces: ConsoleInterfaces;
   readonly settings: WorkspaceSettingsStore;
   /** Exchange rates: lookups, workspace rates, and the shared rates the worker fetches. */
   readonly rates: ExchangeRates;

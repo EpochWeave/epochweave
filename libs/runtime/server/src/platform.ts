@@ -25,11 +25,12 @@ import {
   Announcements,
   ConsoleAccounts,
   ConsoleConnectors,
+  ConsoleInterfaces,
   OperatorConsole,
   PlatformOperations,
   PlatformSwitches,
 } from '@ew/runtime/console';
-import { ConnectorRegistry } from '@ew/runtime/registry';
+import { ConnectorRegistry, InterfaceRegistry } from '@ew/runtime/registry';
 import { CodeRunner, PluginHost } from '@ew/runtime/wasm-host';
 import { WorkflowDrafts, WorkflowEngine, WorkflowTriggers } from '@ew/runtime/workflows';
 import { documentPropsSchema, type DocumentProps } from '@ew/shared/contracts';
@@ -102,6 +103,12 @@ export async function createPlatform(params: PlatformParams): Promise<Platform> 
     clock,
     engine: new ConnectorEngine({ clock, oauthApp, redirectUri, ...network }),
     ...(params.secrets ? { box: params.secrets } : {}),
+    ...(params.registrySigningKey !== undefined ? { signingKey: params.registrySigningKey } : {}),
+    ...(params.registryPublicKey !== undefined ? { publicKey: params.registryPublicKey } : {}),
+  });
+  const interfaces = new InterfaceRegistry({
+    db,
+    clock,
     ...(params.registrySigningKey !== undefined ? { signingKey: params.registrySigningKey } : {}),
     ...(params.registryPublicKey !== undefined ? { publicKey: params.registryPublicKey } : {}),
   });
@@ -289,6 +296,7 @@ export async function createPlatform(params: PlatformParams): Promise<Platform> 
     modules,
     source,
     marketplace,
+    interfaces,
     repo,
     rules,
     linkedFor,
@@ -316,6 +324,7 @@ export async function createPlatform(params: PlatformParams): Promise<Platform> 
     triggers,
     connectors,
     connectorRegistry,
+    interfaces,
     settings,
     rates,
     refreshRates: async () => (rateProvider ? refreshRates(rates, rateProvider) : { stored: 0, failed: [] }),
@@ -346,6 +355,7 @@ export async function createPlatform(params: PlatformParams): Promise<Platform> 
     }),
     operations: new PlatformOperations({ db, clock, staff, switches, announcements }),
     consoleConnectors: new ConsoleConnectors({ staff, registry: connectorRegistry, network }),
+    consoleInterfaces: new ConsoleInterfaces({ staff, registry: interfaces }),
     switches,
     announcements,
     lifecycle,

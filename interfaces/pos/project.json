@@ -1,0 +1,12 @@
+{
+  "name": "interface-pos",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "interfaces/pos/src",
+  "projectType": "library",
+  "tags": ["scope:interface", "type:interface"],
+  "targets": {
+    "typecheck": {},
+    "lint": {},
+    "test": {}
+  }
+}

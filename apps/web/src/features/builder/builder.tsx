@@ -19,6 +19,7 @@ import {
 import { FIELD_TYPES, type FieldType } from '@ew/shared/contracts';
 import { useState, type ReactElement } from 'react';
 import { NavLink, useNavigate, useParams } from 'react-router';
+import { InterfaceGallery } from '../interfaces';
 import { useApply } from '../../shared/metadata/apply';
 import { CalculationEditor, RecalculationNote } from './calculation';
 import { Documents } from './documents';
@@ -81,10 +82,14 @@ export function Builder(): ReactElement {
       <Tabs value={tab} onValueChange={(t) => void navigate(`/w/${id}/builder${t === 'objects' ? '' : `/~/${t}`}`)} className="px-6">
         <TabsList variant="line" aria-label="Builder">
           <TabsTrigger value="objects">Objects</TabsTrigger>
+          <TabsTrigger value="interfaces">Interfaces</TabsTrigger>
           <TabsTrigger value="history">History</TabsTrigger>
         </TabsList>
         <TabsContent value="objects" className="py-6">
           <Objects />
+        </TabsContent>
+        <TabsContent value="interfaces" className="py-6">
+          <InterfaceGallery />
         </TabsContent>
         <TabsContent value="history" className="py-6">
           <MetadataHistory />

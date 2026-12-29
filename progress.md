@@ -1,10 +1,41 @@
 # Progress
 
-Last updated: 2026-12-29. Everything up to pull request #42 is on `main`.
+Last updated: 2026-12-29. Everything up to pull request #45 is on `main`.
 Status of every package, with notes: [work-packages.json](work-packages.json).
 Older session notes, with what each asked approval for: [docs/progress](docs/progress).
 
-## Latest session (2026-12-29): faults a restaurant showed
+## Latest session (2026-12-29): interfaces as packages, as a test
+
+The owner asked for client pages that are not written into the app: React packages, published like modules and connectors,
+matched to each client's own objects, customisable in look and logic. Built on `feat/interface-packages` as an end-to-end test
+([ADR 0051](docs/adr/0051-interface-packages.md), [spec](docs/specs/interfaces.md)). The first sample, a drawn
+building, was not what he wanted; he approved a design of two common screens, and those replaced it.
+
+- **Packages:** `interfaces/listing` (listing and visits) and `interfaces/pos` (point of sale), written with
+  `@ew/ui/interface-kit`. `ew-module interface pack` builds and signs, `publish` uploads, staff approve in the console.
+- **Use:** Builder > Interfaces, then Edit screen: Data, Look and Logic.
+- **Server:** `interfaces.send` saves a booking or an order with its lines and the stock together, at its own reading of prices
+  and rules.
+- **Tried live** with the production page policy: homes and meeting rooms on one package, a bakery with pictures and a hardware
+  shop with codes on the other. Totals, change, stock and lines matched a separate count. The same time or last item was never
+  given twice. Laptop, phone and dark.
+- **A hostile package** could not read the app, call anything, get a photo of another record or save by itself. It was given one
+  value that only a server rule needed. Closed, with a test.
+
+Not in it: pages the public can open without signing in, more than 500 records, printing a receipt from the till, a module that
+brings an interface along already matched.
+
+Needs human approval:
+
+- **Money:** discounts, charges and totals of a sale (`interface-rules.ts`, `interface-send.ts`).
+- **Permissions:** rules act as the person. Someone who sells needs the right to change items, and so could change a price. A new
+  staff right, `interfaces.review`, for owners and reviewers.
+- **Sandbox:** other people's browser code runs in the app, in an isolated frame. An outside look before others publish.
+- **Signing:** a third kind of signed package with the same keys.
+- **Page policy and storage:** `infra/production/Caddyfile` leaves an interface's page to its own, stricter headers, which the
+  container test checks. The storage bucket's CORS rule gains `GET`.
+
+## Earlier session (2026-12-29): faults a restaurant showed
 
 At the owner's request a second client system, a restaurant, was built from an empty workspace and two weeks of trade (730
 orders) ran through it. Every day's sales, food cost and leftovers equalled books kept separately. This branch holds only the
@@ -39,39 +70,6 @@ page. The rules are now in [apps/web/README.md](apps/web/README.md) and [libs/ui
 - **The workflow editor on a phone** ran off the screen; its steps now stand above their settings.
 
 No server code, permissions, money or data changed. The staff console has the new focus ring, nothing else.
-
-## Earlier session (2026-12-28): a laundry built as a client would have it
-
-At the owner's request the platform was tried by building a real system on it, "Nguo Safi", from an empty workspace: price
-list with bulk prices, orders by stage, payments, running costs, stock, profit by month, a receipt and a role for an
-attendant. 9 objects, 77 fields and 17 calculations. Fields, calculations, the receipt and the role were made on the screens;
-stage rules, numbering, filled-in prices, layouts, reports and workflows were one change set, as Build with AI would make,
-because no screen makes them. It ran on the local stack with 86 orders, and every total matched a separate count.
-
-Found and fixed:
-
-- **Workflows failed on any record with a photo, file or structured field**, also without a condition: the formula engine
-  refused the record. Formulas now get only what they can read.
-- **A saved view with "more than" was read as "is"**, so "not fully paid" listed the orders that were paid. The filter bar now
-  has more than, less than and after.
-- **Stages and moves of a flow the workspace made came in the wrong order** on record pages. They follow the status
-  field's choices, as the board does.
-- **The highlighted move could be "Cancel"** while the next step still needed something. It now stays on the next step.
-- **Roles could not be given access to lists that are not in the menu**, so nobody with a limited role could add lines.
-
-Found, not fixed:
-
-- The Builder has no screen for stage rules, numbering, prices taken from a linked record, or new reports.
-- The counter screen cannot ask for the customer.
-- A failed workflow run cannot be tried again from the screen.
-- Starting values are filled in by the form only, not by an import or a workflow.
-- The menu shows lists that a role may not read; they open empty.
-- A report cannot subtract one list from another (costs from payments). A record per month does it instead.
-- A chart by stage is in alphabetical order.
-
-Needs human approval:
-
-- **Permissions:** the roles screen offers more lists. What a role allows is enforced as before.
 
 ## Done
 

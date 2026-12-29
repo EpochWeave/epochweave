@@ -646,6 +646,28 @@ function reportIssues(components: Components): Issue[] {
   return out;
 }
 
+const isEl = (v: unknown): v is El => typeof v === 'object' && v !== null && !Array.isArray(v);
+
+/** Every field a screen's interface shows, saves in, or has rules about, by object. */
+function interfaceFields(use: El): { readonly object: string; readonly fields: readonly string[] }[] {
+  const names = (v: unknown): string[] => Object.values(isEl(v) ? v : {}).flatMap((m) => str(isEl(m) ? m['field'] : m) ?? []);
+  const rules = (Array.isArray(use['rules']) ? use['rules'] : []).filter(isEl).flatMap((r) => {
+    const about = isEl(r['if']) ? str(r['if']['field']) : undefined;
+    return [
+      ...(about !== undefined && !about.startsWith('~') ? [about] : []),
+      ...(str(r['field']) !== undefined ? [str(r['field']) ?? ''] : []),
+    ];
+  });
+  const extra = Array.isArray(use['extra']) ? use['extra'].flatMap((k) => str(k) ?? []) : [];
+  const saves = use['saves'];
+  const lines = isEl(saves) ? saves['lines'] : undefined;
+  return [
+    { object: str(use['object']) ?? '', fields: [...names(use['fields']), ...extra, ...rules] },
+    ...(isEl(saves) ? [{ object: str(saves['object']) ?? '', fields: names(saves['fields']) }] : []),
+    ...(isEl(lines) ? [{ object: str(lines['object']) ?? '', fields: [str(lines['parent']) ?? '', ...names(lines['fields'])] }] : []),
+  ];
+}
+
 function screenIssues(components: Components): Issue[] {
   const out: Issue[] = [];
   for (const c of components.values()) {
@@ -653,6 +675,12 @@ function screenIssues(components: Components): Issue[] {
     const bad = (message: string): void => {
       out.push({ severity: 'error', code: 'BROKEN_REFERENCE', componentId: c.id, message: `${c.id}: ${message}` });
     };
+    const use = c.props['interface'];
+    if (isEl(use))
+      for (const { object, fields } of interfaceFields(use)) {
+        if (!components.has(`object:${object}`)) bad(`its interface uses "${object}", which does not exist`);
+        else for (const f of fields) if (!components.has(`field:${object}.${f}`)) bad(`"${f}" is not a field of ${object}`);
+      }
     for (const e of elementsOf(c)) {
       const object = str(e['object']) ?? '';
       if (!components.has(`object:${object}`)) {

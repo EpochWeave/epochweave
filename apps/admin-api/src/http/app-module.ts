@@ -14,6 +14,7 @@ import {
   StaffController,
 } from './controllers';
 import { ConnectorsController } from './connectors';
+import { InterfacesController } from './interfaces';
 import { AccountsController, OwnershipController, PlatformController } from './operations';
 import { CONFIG, PLATFORM, SIGN_IN_LIMITER } from './tokens';
 
@@ -36,6 +37,7 @@ export class AppModule {
         OwnershipController,
         PlatformController,
         ConnectorsController,
+        InterfacesController,
       ],
       providers: [
         { provide: PLATFORM, useValue: platform },

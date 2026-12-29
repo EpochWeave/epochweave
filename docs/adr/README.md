@@ -52,6 +52,7 @@
 | 0048 | [Calculated fields made in the Builder, kept right across records](0048-calculations-without-code.md) | Accepted, pending human review |
 | 0049 | [Things that can run out are counted by the platform, under a lock](0049-capacity.md) | Accepted, pending human review |
 | 0050 | [A field can take its value from the linked record, and keep it](0050-values-taken-from-a-link.md) | Accepted, pending human review |
+| 0051 | [Interfaces are their own packages, matched to each client's fields](0051-interface-packages.md) | Accepted as a test, pending human review |
 
 Statuses: Proposed, Accepted, Superseded by NNNN. "Pending human review" means an agent made the
 decision under the owner's standing "proceed and flag" instruction (2026-12-20); a human confirms it.

@@ -60,6 +60,19 @@ export class RegistryController {
     return this.p.connectorRegistry.publish(bearer(auth), (req as { rawBody?: string }).rawBody ?? '');
   }
 
+  /** Upload a signed interface package (`ew-module interface publish`), with a publishing token (ADR 0051). */
+  @Post('interfaces')
+  @HttpCode(201)
+  async publishInterface(
+    @Headers('authorization') auth: string | undefined,
+    @Req() req: FastifyRequest,
+    @Ip() ip: string,
+  ): Promise<unknown> {
+    await this.limiter.hit(`publish:${ip}`);
+    await this.p.switches.require('publishing');
+    return this.p.interfaces.publish(bearer(auth), (req as { rawBody?: string }).rawBody ?? '');
+  }
+
   @Get('versions/mine')
   async myVersions(@Headers('authorization') auth: string | undefined): Promise<unknown> {
     return { versions: await this.p.marketplace.myVersions(await this.user(auth)) };

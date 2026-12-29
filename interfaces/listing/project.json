@@ -1,0 +1,12 @@
+{
+  "name": "interface-listing",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "interfaces/listing/src",
+  "projectType": "library",
+  "tags": ["scope:interface", "type:interface"],
+  "targets": {
+    "typecheck": {},
+    "lint": {},
+    "test": {}
+  }
+}

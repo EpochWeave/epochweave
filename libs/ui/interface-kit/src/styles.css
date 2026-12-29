@@ -1,0 +1,29 @@
+@import '../../tokens/src/tokens.css';
+@import '../../tokens/src/touch.css';
+@source '../../components/src';
+@source './';
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+/* What just arrived, so people see what changed. */
+@keyframes arrive {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+.arrive {
+  animation: arrive 0.22s ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}

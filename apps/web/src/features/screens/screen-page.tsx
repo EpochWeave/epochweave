@@ -14,7 +14,7 @@ import {
 } from '@ew/ui/components';
 import type { ScreenElement } from '@ew/shared/contracts';
 import { Minus, Plus, Search, ShoppingBasket } from 'lucide-react';
-import { useEffect, useId, useState, type ReactElement } from 'react';
+import { Suspense, useEffect, useId, useState, type ReactElement } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useParams } from 'react-router';
 import { describeError } from '../../shared/api/client';
@@ -24,6 +24,7 @@ import { useRead, useWorkspace, useWrite } from '../../shared/workspace/workspac
 import { initials } from '../../shared/metadata/layout';
 import { asText, displayValue, type RecordJson } from '../../shared/format/values';
 import { recordTitle } from '../../shared/metadata/record-title';
+import { ScreenInterface } from '../interfaces';
 import { useTransitions } from '../records';
 
 interface Page {
@@ -67,6 +68,12 @@ export function ScreenPage(): ReactElement {
       <div className="p-6">
         <ErrorNote error={new Error(`This workspace has no screen "${screen}".`)} />
       </div>
+    );
+  if (s.props.interface)
+    return (
+      <Suspense fallback={null}>
+        <ScreenInterface key={s.id} id={s.id} name={s.props.name} saved={s.props.interface} />
+      </Suspense>
     );
   const blocks = [...s.props.elements].filter((e) => e.hidden !== true).sort((a, b) => (a.position ?? 0) - (b.position ?? 0));
   const basket = blocks.find((b) => b.kind === 'basket');

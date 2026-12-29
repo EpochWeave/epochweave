@@ -152,6 +152,9 @@
       ],
       "@ew/platform/files": [
         "./libs/platform/files/src/index.ts"
+      ],
+      "@ew/ui/interface-kit": [
+        "./libs/ui/interface-kit/src/index.ts"
       ]
     },
     "allowImportingTsExtensions": true

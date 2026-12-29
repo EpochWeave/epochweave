@@ -28,6 +28,8 @@ const allowedByScope = [
     sourceTag: 'scope:composer',
     onlyDependOnLibsWithTags: ['scope:composer', 'scope:sdk', 'expose:composer', 'scope:shared'],
   },
+  // Interfaces (top-level interfaces/) are React packages: the shared components and nothing of the app.
+  { sourceTag: 'scope:interface', onlyDependOnLibsWithTags: ['scope:ui', 'scope:shared'] },
   { sourceTag: 'scope:ui', onlyDependOnLibsWithTags: ['scope:ui', 'scope:shared'] },
   { sourceTag: 'type:app', notDependOnLibsWithTags: ['type:app'] },
 ];
@@ -35,6 +37,10 @@ const allowedByScope = [
 const noModuleImports = {
   regex: '(^|/)modules/|^@ew/modules',
   message: 'Never import a module. Install it through the module registry; share types via @ew/contracts/*.',
+};
+const noInterfaceImports = {
+  regex: '(^|\\.\\./)interfaces/[a-z-]+/src',
+  message: 'Never import an interface. It is published and loaded at run time (ADR 0051).',
 };
 
 export default tseslint.config(
@@ -57,7 +63,10 @@ export default tseslint.config(
   js.configs.recommended,
   ...tseslint.configs.strictTypeChecked,
   // React code follows the rules of hooks (and the React Compiler's checks).
-  { files: ['libs/ui/**/*.{ts,tsx}', 'apps/web/**/*.{ts,tsx}'], ...reactHooks.configs.flat['recommended-latest'] },
+  {
+    files: ['libs/ui/**/*.{ts,tsx}', 'apps/web/**/*.{ts,tsx}', 'interfaces/**/*.{ts,tsx}'],
+    ...reactHooks.configs.flat['recommended-latest'],
+  },
   {
     languageOptions: {
       parserOptions: { projectService: true, tsconfigRootDir: import.meta.dirname },
@@ -87,20 +96,21 @@ export default tseslint.config(
       'no-restricted-imports': [
         'error',
         {
-          patterns: [noModuleImports],
+          patterns: [noModuleImports, noInterfaceImports],
         },
       ],
     },
   },
   {
     // The browser app cannot load Node-only code: @ew/shared/utils uses node:crypto.
-    files: ['apps/web/src/**/*.{ts,tsx}', 'libs/ui/*/src/**/*.{ts,tsx}'],
+    files: ['apps/web/src/**/*.{ts,tsx}', 'libs/ui/*/src/**/*.{ts,tsx}', 'interfaces/*/src/**/*.{ts,tsx}'],
     rules: {
       'no-restricted-imports': [
         'error',
         {
           patterns: [
             noModuleImports,
+            noInterfaceImports,
             { group: ['@ew/shared/utils', 'node:*'], message: 'Node-only code does not load in the browser; write a browser-safe helper.' },
           ],
         },
