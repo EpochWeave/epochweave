@@ -101,13 +101,13 @@ SeaweedFS. With Cloudflare R2:
 2. Make an API token with **Object Read & Write** for that bucket only. It gives the two keys, and the
    endpoint `https://<account id>.r2.cloudflarestorage.com`.
 3. In the bucket's settings, add this CORS rule with your own address, so that only your app's pages
-   may send to it:
+   may send to it, and hand its pictures to the interfaces they show:
 
    ```json
    [
      {
        "AllowedOrigins": ["https://app.example.co.ke"],
-       "AllowedMethods": ["PUT"],
+       "AllowedMethods": ["PUT", "GET"],
        "AllowedHeaders": ["content-type"],
        "MaxAgeSeconds": 3600
      }

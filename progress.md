@@ -7,29 +7,33 @@ Older session notes, with what each asked approval for: [docs/progress](docs/pro
 ## Latest session (2026-12-29): interfaces as packages, as a test
 
 The owner asked for client pages that are not written into the app: React packages, published like modules and connectors,
-matched to each client's own objects and still customisable. Built on `feat/interface-packages` as an end-to-end test
-([ADR 0051](docs/adr/0051-interface-packages.md), [spec](docs/specs/interfaces.md)); not merged.
+matched to each client's own objects, customisable in look and logic. Built on `feat/interface-packages` as an end-to-end test
+([ADR 0051](docs/adr/0051-interface-packages.md), [spec](docs/specs/interfaces.md)); not merged. The first sample, a drawn
+building, was not what he wanted; he approved a design of two common screens, and those replaced it.
 
-- **Package:** `interfaces/building`, written with `@ew/ui/interface-kit` and the shared components. `ew-module interface
-pack` builds and signs it; `publish` uploads it; staff approve it under Interfaces in the console.
-- **Use:** Builder > Interfaces, then Match fields and Customise. It is kept on a `screen`, so roles, the sidebar, history
-  and rollback work.
-- **Tried live** with the production page policy: one package for flats (House, Viewing) and for storage lockers (Locker,
-  Rental request), with other field names, types, words, drawing and colour. A booking in each became a real record. Version
-  1.1.0 was offered to both; the client without the field it asks for could not save it and stayed on 1.0.0.
-- **A hostile package** could not read the app, storage or cookies, call or load any address, run text as code, or go to
-  another page. It could save a record by itself after a press elsewhere in the app. Closed, with a test.
+- **Packages:** `interfaces/listing` (listing and visits) and `interfaces/pos` (point of sale), written with
+  `@ew/ui/interface-kit`. `ew-module interface pack` builds and signs, `publish` uploads, staff approve in the console.
+- **Use:** Builder > Interfaces, then Edit screen: Data, Look and Logic.
+- **Server:** `interfaces.send` saves a booking or an order with its lines and the stock together, at its own reading of prices
+  and rules.
+- **Tried live** with the production page policy: homes and meeting rooms on one package, a bakery with pictures and a hardware
+  shop with codes on the other. Totals, change, stock and lines matched a separate count. The same time or last item was never
+  given twice. Laptop, phone and dark.
+- **A hostile package** could not read the app, call anything, get a photo of another record or save by itself. It was given one
+  value that only a server rule needed. Closed, with a test.
 
-Not in it: pages the public can open without signing in, more than 500 records, changing records, photos, more than one
-object, and a module that brings an interface along already matched.
+Not in it: pages the public can open without signing in, more than 500 records, printing a receipt from the till, a module that
+brings an interface along already matched.
 
 Needs human approval:
 
+- **Money:** discounts, charges and totals of a sale (`interface-rules.ts`, `interface-send.ts`).
+- **Permissions:** rules act as the person. Someone who sells needs the right to change items, and so could change a price. A new
+  staff right, `interfaces.review`, for owners and reviewers.
 - **Sandbox:** other people's browser code runs in the app, in an isolated frame. An outside look before others publish.
 - **Signing:** a third kind of signed package with the same keys.
-- **Page policy:** `infra/production/Caddyfile` leaves an interface's page to its own, stricter headers. The container test
-  checks it.
-- **Permissions:** a new staff right, `interfaces.review`, for owners and reviewers.
+- **Page policy and storage:** `infra/production/Caddyfile` leaves an interface's page to its own, stricter headers, which the
+  container test checks. The storage bucket's CORS rule gains `GET`.
 
 ## Earlier session (2026-12-28): one look for every action
 

@@ -654,7 +654,7 @@
       "status": "in_progress",
       "review": "pending",
       "test": "apps/web/tests/interfaces.test.tsx",
-      "notes": "Asked for by the owner on 2026-12-29 (docs/adr/0051-interface-packages.md, docs/specs/interfaces.md). Works end to end for two clients; not merged. Open: pages for the public, larger lists, modules that bring an interface, an outside look at the isolation."
+      "notes": "Asked for by the owner on 2026-12-29 (docs/adr/0051-interface-packages.md, docs/specs/interfaces.md). Two screens, a listing with visits and a point of sale, each work end to end for two clients; not merged. Open: pages for the public, larger lists, modules that bring an interface, an outside look at the isolation."
     }
   ]
 }
