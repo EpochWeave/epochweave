@@ -17,22 +17,23 @@ tests/          unit and screen tests, against a fake API
 e2e/            browser journeys at phone size, against the real one
 ```
 
-| Feature        | What is in it                                                        |
-| -------------- | -------------------------------------------------------------------- |
-| account        | signing in, invitations, your profile and its security               |
-| approvals      | what waits on you, and notifications                                 |
-| assistant      | the chat beside the page                                             |
-| builder        | objects, fields, calculations and document layouts                   |
-| connectors     | outside services: the catalog, connections, making your own          |
-| module-catalog | modules: installing them, their settings, publishing your own        |
-| records        | lists and their views, forms, the record page and editing its layout |
-| reports        | reports and dashboards, and editing them                             |
-| screens        | full-window screens such as a till                                   |
-| settings       | the workspace's settings                                             |
-| setup          | setting a workspace up, by hand or with AI                           |
-| sidebar        | the sidebar and editing it                                           |
-| start          | where a workspace opens                                              |
-| workflows      | workflows, their editor and their runs                               |
+| Feature        | What is in it                                                         |
+| -------------- | --------------------------------------------------------------------- |
+| account        | signing in, invitations, your profile and its security                |
+| approvals      | what waits on you, and notifications                                  |
+| assistant      | the chat beside the page                                              |
+| builder        | objects, fields, calculations and document layouts                    |
+| connectors     | outside services: the catalog, connections, making your own           |
+| interfaces     | pages drawn by published interfaces: matching, customising, the frame |
+| module-catalog | modules: installing them, their settings, publishing your own         |
+| records        | lists and their views, forms, the record page and editing its layout  |
+| reports        | reports and dashboards, and editing them                              |
+| screens        | full-window screens such as a till                                    |
+| settings       | the workspace's settings                                              |
+| setup          | setting a workspace up, by hand or with AI                            |
+| sidebar        | the sidebar and editing it                                            |
+| start          | where a workspace opens                                               |
+| workflows      | workflows, their editor and their runs                                |
 
 | Shared    | What is in it                                                |
 | --------- | ------------------------------------------------------------ |

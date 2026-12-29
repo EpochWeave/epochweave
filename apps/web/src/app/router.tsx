@@ -39,6 +39,9 @@ const publishing = async (): Promise<{ Component: () => ReactElement }> => ({
   Component: (await import('../features/module-catalog/publishing')).Publishing,
 });
 const setup = async (): Promise<{ Component: () => ReactElement }> => ({ Component: (await import('../features/setup/setup-page')).Setup });
+const newInterface = async (): Promise<{ Component: () => ReactElement }> => ({
+  Component: setupOnly((await import('../features/interfaces/interface-page')).NewInterface),
+});
 const reports = async (): Promise<{ Component: () => ReactElement }> => ({
   Component: (await import('../features/reports/report-list')).ReportsList,
 });
@@ -90,6 +93,7 @@ export const routes: RouteObject[] = [
               { path: 'setup', lazy: setup, hydrateFallbackElement },
               { path: 'o/:object', element: <RecordList /> },
               { path: 'o/:object/:id', element: <RecordPage /> },
+              { path: 's/new/:interface', lazy: newInterface, hydrateFallbackElement },
               { path: 's/:screen', element: <ScreenPage /> },
               { path: 'r/:report', lazy: report, hydrateFallbackElement },
               { path: 'd/:dashboard', lazy: dashboard, hydrateFallbackElement },
