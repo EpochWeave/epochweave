@@ -28,7 +28,7 @@ const change = (name: string): Record<string, unknown> => ({ object: 'crm.custom
 
 beforeAll(async () => {
   t = await createTestDatabase();
-  await t.db.migrate([...PLATFORM_MIGRATIONS, ...EVENTS_MIGRATIONS]);
+  await t.schemas.migrate([...PLATFORM_MIGRATIONS, ...EVENTS_MIGRATIONS]);
   await t.db.provisionTenant(A, 'A');
   await t.db.provisionTenant(B, 'B');
 });
@@ -56,7 +56,7 @@ describe('outbox relay and inbox', () => {
       { tenant: B, name: 'b1', settingTenant: B },
     ]);
     // Delivered again (e.g. a crash before marking published): the inbox stops a second run.
-    await t.db.owner.query('UPDATE ew.outbox SET published_at = NULL');
+    await t.owner.query('UPDATE ew.outbox SET published_at = NULL');
     expect(await bus.relay()).toEqual({ published: 2, handled: 0, failed: 0 });
     expect(seen).toHaveLength(2);
   });
@@ -79,7 +79,7 @@ describe('outbox relay and inbox', () => {
     expect((await bus.retryFailed()).failed).toBe(1);
     clock.advance(10_000);
     expect((await bus.retryFailed()).handled).toBe(1);
-    expect((await t.db.owner.query('SELECT * FROM ew.event_failures WHERE event_id = $1', [id])).rowCount).toBe(0);
+    expect((await t.owner.query('SELECT * FROM ew.event_failures WHERE event_id = $1', [id])).rowCount).toBe(0);
   });
 
   it('refuses events whose payload breaks their contract', async () => {
@@ -91,7 +91,7 @@ describe('outbox relay and inbox', () => {
     });
     const id = await emit(A, { object: 'x' }, 'record.deleted');
     expect((await bus.relay()).failed).toBe(1);
-    const f = (await t.db.owner.query<{ last_error: string }>('SELECT last_error FROM ew.event_failures WHERE event_id = $1', [id]))
+    const f = (await t.owner.query<{ last_error: string }>('SELECT last_error FROM ew.event_failures WHERE event_id = $1', [id]))
       .rows[0];
     expect(f?.last_error).toMatch(/invalid payload/);
   });

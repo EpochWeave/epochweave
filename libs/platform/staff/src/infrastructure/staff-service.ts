@@ -67,7 +67,7 @@ const SIGN_IN_FAILED = (): DomainError => new DomainError('UNAUTHENTICATED', 'Th
 /**
  * Staff accounts for the operator console (ADR 0031): invites, sign-in with a required
  * authenticator code, short sessions, fresh codes for sensitive actions, and staff management.
- * Uses the owner connection: staff tables are not visible to the customer runtime role.
+ * Uses the system connection: staff tables are not visible to the customer runtime role.
  */
 export class StaffService {
   readonly log: StaffLog;
@@ -77,7 +77,7 @@ export class StaffService {
     private readonly secrets: Sealer | undefined,
     private readonly clock: Clock = systemClock,
   ) {
-    this.log = new StaffLog(db.ownerDb);
+    this.log = new StaffLog(db.systemDb);
   }
 
   private sealer(): Sealer {
@@ -90,9 +90,9 @@ export class StaffService {
     return this.clock.now();
   }
 
-  /** Run fn in one transaction on the owner connection. */
+  /** Run fn in one transaction on the system connection. */
   tx<T>(fn: (q: Query, client: PoolClient) => Promise<T>): Promise<T> {
-    return this.db.ownerTx(fn);
+    return this.db.systemTx(fn);
   }
 
   /** Append to the action log inside a transaction, stamped with the service's clock. */
@@ -200,7 +200,7 @@ export class StaffService {
 
   async list(actor: StaffActor): Promise<StaffMember[]> {
     requireCapability(actor.staff.roles, 'staff.manage');
-    return (await this.db.ownerDb.selectFrom('ew.staff').selectAll().orderBy('created_at').execute()).map(toMember);
+    return (await this.db.systemDb.selectFrom('ew.staff').selectAll().orderBy('created_at').execute()).map(toMember);
   }
 
   /** Owners keep at least one other active owner before they can be demoted or suspended. */
@@ -384,7 +384,7 @@ export class StaffService {
 
   private async fail(staffId: string): Promise<void> {
     const lockedUntil = new Date(this.now().getTime() + STAFF_LIMITS.lockMinutes * 60_000);
-    await this.db.ownerDb
+    await this.db.systemDb
       .updateTable('ew.staff')
       .set((eb) => ({
         failed_attempts: eb('failed_attempts', '+', 1),
@@ -411,7 +411,7 @@ export class StaffService {
     } catch {
       throw SIGN_IN_FAILED();
     }
-    const s = await this.db.ownerDb.selectFrom('ew.staff').selectAll().where('email', '=', email).executeTakeFirst();
+    const s = await this.db.systemDb.selectFrom('ew.staff').selectAll().where('email', '=', email).executeTakeFirst();
     // Hash anyway, so a missing account takes as long as a wrong password.
     let ok = false;
     if (s?.password_hash) ok = await verify(s.password_hash, password);
@@ -423,7 +423,7 @@ export class StaffService {
       throw SIGN_IN_FAILED();
     }
     const challenge = randomToken();
-    await this.db.ownerDb
+    await this.db.systemDb
       .insertInto('ew.staff_challenges')
       .values({
         token_hash: sha256(challenge),
@@ -515,7 +515,7 @@ export class StaffService {
   async authenticate(token: string): Promise<StaffSession> {
     if (!token.startsWith(STAFF_TOKEN_PREFIX)) throw new DomainError('UNAUTHENTICATED', 'Sign in to the console');
     const now = this.now();
-    const r = await this.db.ownerDb
+    const r = await this.db.systemDb
       .selectFrom('ew.staff_sessions as x')
       .innerJoin('ew.staff as s', 's.id', 'x.staff_id')
       .selectAll('s')
@@ -526,12 +526,12 @@ export class StaffService {
     if (!r || r.ended_at !== null || new Date(r.expires_at) <= now || idleUntil <= now || r.status !== 'active')
       throw new DomainError('UNAUTHENTICATED', 'Your console session ended; sign in again');
     if (now.getTime() - new Date(r.last_seen_at).getTime() > 30_000)
-      await this.db.ownerDb.updateTable('ew.staff_sessions').set({ last_seen_at: now }).where('id', '=', r.session_id).execute();
+      await this.db.systemDb.updateTable('ew.staff_sessions').set({ last_seen_at: now }).where('id', '=', r.session_id).execute();
     return { staff: toMember(r), sessionId: r.session_id, expiresAt: new Date(r.expires_at).toISOString() };
   }
 
   async signOut(token: string): Promise<void> {
-    await this.db.ownerDb
+    await this.db.systemDb
       .updateTable('ew.staff_sessions')
       .set({ ended_at: this.now() })
       .where('token_hash', '=', sha256(token))

@@ -8,7 +8,7 @@ const A = randomUUID();
 const B = randomUUID();
 beforeAll(async () => {
   t = await createTestDatabase();
-  await t.db.migrate();
+  await t.schemas.migrate();
   for (const id of [A, B]) await t.db.provisionTenant(id, 'W');
 });
 afterAll(async () => {

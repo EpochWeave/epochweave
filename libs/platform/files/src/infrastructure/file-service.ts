@@ -318,7 +318,7 @@ export class FileService {
   async tick(): Promise<{ readonly handled: number }> {
     if (!this.store) return { handled: 0 };
     let handled = 0;
-    const waiting = await this.db.ownerDb
+    const waiting = await this.db.systemDb
       .selectFrom('ew.files')
       .select(['tenant_id', 'id'])
       .where((eb) => eb.or([eb('status', '=', 'processing'), eb('copy_from', 'is not', null)]))
@@ -338,7 +338,7 @@ export class FileService {
    */
   private async prepare(tenantId: string, id: string): Promise<boolean> {
     let unexpected: unknown;
-    const done = await this.db.ownerTx(async (q) => {
+    const done = await this.db.systemTx(async (q) => {
       const row = await q
         .selectFrom('ew.files')
         .select([...ROW, 'attempts'])
@@ -389,7 +389,7 @@ export class FileService {
 
   private async dropAbandoned(): Promise<number> {
     const old = new Date(this.clock.now().getTime() - ABANDONED_AFTER_MS);
-    return this.db.ownerTx(async (q) => {
+    return this.db.systemTx(async (q) => {
       const rows = await q
         .selectFrom('ew.files')
         .select(['tenant_id', 'id'])
@@ -411,7 +411,7 @@ export class FileService {
   }
 
   private async emptyStorage(): Promise<number> {
-    return this.db.ownerTx(async (q) => {
+    return this.db.systemTx(async (q) => {
       const rows = await q
         .selectFrom('ew.file_removals')
         .select(['id', 'prefix'])

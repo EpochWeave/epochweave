@@ -9,7 +9,7 @@ import { resolveLayers } from '@ew/platform/layering';
 import { createTestDatabase, type TestDatabase } from '@ew/platform/tenancy';
 import { Engine } from '@ew/kernel';
 import { DomainError, FixedClock } from '@ew/shared/utils';
-import { metadataStorage, objectModels, RecordRepository } from '../../src';
+import { metadataStorage, objectModels, RecordRepository, recordTables } from '../../src';
 
 const T = '00000000-0000-7000-8000-0000000000a4';
 const user = { type: 'user' as const, id: '00000000-0000-7000-8000-0000000000c4' };
@@ -31,7 +31,7 @@ beforeAll(async () => {
     modules: noModules,
     engine,
     clock: new FixedClock(new Date('2026-12-22T00:00:00Z')),
-    storage: metadataStorage(t.db),
+    storage: metadataStorage(recordTables(t.owner)),
   });
 });
 afterAll(async () => {
@@ -95,7 +95,7 @@ describe('metadata to storage', () => {
     );
     const r = await pipeline.apply(T, { ...drop, approveDestructive: true }, user, 1);
     expect(r.version).toBe(2);
-    const cols = await t.db.owner.query<{ column_name: string }>(
+    const cols = await t.owner.query<{ column_name: string }>(
       "SELECT column_name FROM information_schema.columns WHERE table_schema = $1 AND table_name = 'custom__project'",
       [`t_${T.replace(/-/g, '')}`],
     );

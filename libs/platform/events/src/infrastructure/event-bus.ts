@@ -61,7 +61,7 @@ export class EventBus {
     let published = 0;
     let handled = 0;
     let failed = 0;
-    await this.db.ownerTx(async (q) => {
+    await this.db.systemTx(async (q) => {
       const rows = await q
         .selectFrom('ew.outbox')
         .selectAll()
@@ -92,7 +92,7 @@ export class EventBus {
 
   /** Retry failed deliveries whose backoff has passed. After 8 attempts a delivery is dead. */
   async retryFailed(): Promise<RelayResult> {
-    const q = this.db.ownerDb;
+    const q = this.db.systemDb;
     const due = await q
       .selectFrom('ew.event_failures as f')
       .innerJoin('ew.outbox as o', 'o.id', 'f.event_id')

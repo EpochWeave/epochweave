@@ -8,8 +8,8 @@ const actor = { type: 'user' as const, id: '00000000-0000-7000-8000-0000000000c1
 let t: TestDatabase;
 beforeAll(async () => {
   t = await createTestDatabase();
-  await t.db.migrate([...PLATFORM_MIGRATIONS, ...AI_MIGRATIONS]);
-  for (const id of [A, B]) await t.db.owner.query('INSERT INTO ew.tenants (id, name) VALUES ($1, $2)', [id, id]);
+  await t.schemas.migrate([...PLATFORM_MIGRATIONS, ...AI_MIGRATIONS]);
+  for (const id of [A, B]) await t.owner.query('INSERT INTO ew.tenants (id, name) VALUES ($1, $2)', [id, id]);
 });
 afterAll(async () => {
   await t.drop();

@@ -139,6 +139,7 @@ export default tseslint.config(
     files: ['apps/**/src/**/*.ts', 'libs/**/src/**/*.ts'],
     ignores: [
       'libs/platform/tenancy/src/infrastructure/database.ts',
+      'libs/platform/tenancy/src/infrastructure/schema-owner.ts',
       'libs/platform/tenancy/src/infrastructure/test-database.ts',
       'libs/platform/data/src/infrastructure/record-repository.ts',
       'libs/platform/data/src/infrastructure/schema-sync.ts',
@@ -148,7 +149,7 @@ export default tseslint.config(
         'error',
         {
           selector: "CallExpression[callee.property.name='query'][arguments.0.type=/^(Literal|TemplateLiteral)$/]",
-          message: 'Query fixed tables with the typed builder (db.tx, db.ownerDb, db.appDb; ADR 0035), not SQL text.',
+          message: 'Query fixed tables with the typed builder (db.tx, db.systemDb, db.appDb; ADR 0035), not SQL text.',
         },
       ],
     },

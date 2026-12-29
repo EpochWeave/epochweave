@@ -13,7 +13,7 @@ import {
 let t: TestDatabase;
 beforeAll(async () => {
   t = await createTestDatabase();
-  await t.db.migrate(PLATFORM_MIGRATIONS);
+  await t.schemas.migrate(PLATFORM_MIGRATIONS);
 });
 afterAll(async () => {
   await t.drop();

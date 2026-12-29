@@ -50,7 +50,7 @@ let owner: StaffActor;
 
 beforeAll(async () => {
   t = await createTestDatabase();
-  await t.db.migrate([...PLATFORM_MIGRATIONS, ...IDENTITY_MIGRATIONS, ...STAFF_MIGRATIONS]);
+  await t.schemas.migrate([...PLATFORM_MIGRATIONS, ...IDENTITY_MIGRATIONS, ...STAFF_MIGRATIONS]);
   staff = new StaffService(t.db, box, clock);
   grants = new SupportGrants(t.db, staff, clock);
   ids = new IdentityService(t.db, clock);
@@ -165,13 +165,13 @@ describe('the action log', () => {
   });
 
   it('cannot be edited or deleted, even by the owner connection', async () => {
-    await expect(t.db.owner.query("UPDATE ew.staff_log SET reason = 'nothing' WHERE seq = 1")).rejects.toThrow(/append-only/);
-    await expect(t.db.owner.query('DELETE FROM ew.staff_log WHERE seq = 1')).rejects.toThrow(/append-only/);
-    await expect(t.db.owner.query('TRUNCATE ew.staff_log')).rejects.toThrow(/append-only/);
+    await expect(t.owner.query("UPDATE ew.staff_log SET reason = 'nothing' WHERE seq = 1")).rejects.toThrow(/append-only/);
+    await expect(t.owner.query('DELETE FROM ew.staff_log WHERE seq = 1')).rejects.toThrow(/append-only/);
+    await expect(t.owner.query('TRUNCATE ew.staff_log')).rejects.toThrow(/append-only/);
   });
 
   it('notices a changed entry when the trigger is bypassed', async () => {
-    const c = await t.db.owner.connect();
+    const c = await t.owner.connect();
     try {
       await c.query('BEGIN');
       await c.query('ALTER TABLE ew.staff_log DISABLE TRIGGER staff_log_append_only');

@@ -202,7 +202,7 @@ export class ExchangeRates {
 
   /** Base currencies and other currencies used by any workspace. */
   async inUse(): Promise<{ bases: string[]; currencies: string[] }> {
-    const tenants = await this.db.ownerDb.selectFrom('ew.tenants').select('settings').execute();
+    const tenants = await this.db.systemDb.selectFrom('ew.tenants').select('settings').execute();
     const bases = new Set<string>();
     const currencies = new Set<string>();
     for (const row of tenants) {
@@ -219,7 +219,7 @@ export class ExchangeRates {
   async store(rows: readonly RateRow[]): Promise<number> {
     const ok = rows.filter((r) => isCurrencyCode(r.from) && isCurrencyCode(r.to) && r.from !== r.to && Number(r.rate) > 0);
     if (ok.length === 0) return 0;
-    await this.db.ownerDb
+    await this.db.systemDb
       .insertInto('ew.exchange_rates')
       .values(ok.map((r) => ({ from_currency: r.from, to_currency: r.to, day: r.day, source: r.source, rate: r.rate })))
       .onConflict((oc) =>
@@ -233,7 +233,7 @@ export class ExchangeRates {
 
   /** The newest day any published rate was fetched for, or null. */
   async newestFetchedDay(): Promise<string | null> {
-    const r = await this.db.ownerDb
+    const r = await this.db.systemDb
       .selectFrom('ew.exchange_rates')
       .select((eb) => eb.fn.max('day').as('d'))
       .executeTakeFirst();

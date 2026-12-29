@@ -17,7 +17,7 @@ const PASS = 'a long and memorable passphrase';
 
 beforeAll(async () => {
   t = await createTestDatabase();
-  await t.db.migrate([...PLATFORM_MIGRATIONS, ...IDENTITY_MIGRATIONS, ...AUTHZ_MIGRATIONS]);
+  await t.schemas.migrate([...PLATFORM_MIGRATIONS, ...IDENTITY_MIGRATIONS, ...AUTHZ_MIGRATIONS]);
   const store = await OpenFgaStore.connect({
     apiUrl: process.env['EW_TEST_OPENFGA_URL'] ?? 'http://localhost:58080',
     storeName: `ew-test-${randomBytes(6).toString('hex')}`,
@@ -211,7 +211,7 @@ describe('access control', () => {
   describe('when another process holds the queue', () => {
     /** Hold the queue's turn in a transaction of its own, as a busy worker would. */
     async function hold(): Promise<() => Promise<void>> {
-      const c = await t.db.owner.connect();
+      const c = await t.owner.connect();
       await c.query('BEGIN');
       await c.query('SELECT pg_advisory_xact_lock(7465747)');
       return async () => {

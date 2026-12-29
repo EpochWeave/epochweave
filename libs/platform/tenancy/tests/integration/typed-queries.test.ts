@@ -19,10 +19,10 @@ const entry = (tenantId: string, object: string) => ({
 
 beforeAll(async () => {
   t = await createTestDatabase();
-  await t.db.migrate(PLATFORM_MIGRATIONS);
+  await t.schemas.migrate(PLATFORM_MIGRATIONS);
   await t.db.provisionTenant(a, 'Workspace A');
   await t.db.provisionTenant(b, 'Workspace B');
-  await t.db.ownerDb
+  await t.db.systemDb
     .insertInto('ew.audit_log')
     .values([entry(a, 'crm.deal'), entry(b, 'crm.lead')])
     .execute();
@@ -47,7 +47,7 @@ describe('typed queries (ADR 0035)', () => {
 
   it('see nothing as the runtime role outside a workspace, and everything as the owner', async () => {
     expect(await t.db.appDb.selectFrom('ew.audit_log').select('object').execute()).toEqual([]);
-    expect((await t.db.ownerDb.selectFrom('ew.audit_log').select('object').orderBy('object').execute()).map((r) => r.object)).toEqual([
+    expect((await t.db.systemDb.selectFrom('ew.audit_log').select('object').orderBy('object').execute()).map((r) => r.object)).toEqual([
       'crm.deal',
       'crm.lead',
     ]);
@@ -62,7 +62,7 @@ describe('typed queries (ADR 0035)', () => {
         throw new Error('stop');
       }),
     ).rejects.toThrow('stop');
-    expect(await t.db.ownerDb.selectFrom('ew.audit_log').select('id').where('object', '=', 'crm.rolled').execute()).toEqual([]);
+    expect(await t.db.systemDb.selectFrom('ew.audit_log').select('id').where('object', '=', 'crm.rolled').execute()).toEqual([]);
   });
 
   it('refuse to write another workspace’s rows from inside a workspace', async () => {
@@ -73,11 +73,11 @@ describe('typed queries (ADR 0035)', () => {
 
   it('commit owner transactions as one unit', async () => {
     await expect(
-      t.db.ownerTx(async (q) => {
+      t.db.systemTx(async (q) => {
         await q.insertInto('ew.audit_log').values(entry(b, 'crm.half')).execute();
         throw new Error('stop');
       }),
     ).rejects.toThrow('stop');
-    expect(await t.db.ownerDb.selectFrom('ew.audit_log').select('id').where('object', '=', 'crm.half').execute()).toEqual([]);
+    expect(await t.db.systemDb.selectFrom('ew.audit_log').select('id').where('object', '=', 'crm.half').execute()).toEqual([]);
   });
 });
