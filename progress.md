@@ -27,8 +27,8 @@ Needs human approval:
 
 - **Sandbox:** other people's browser code runs in the app, in an isolated frame. An outside look before others publish.
 - **Signing:** a third kind of signed package with the same keys.
-- **Page policy:** `infra/production/Caddyfile` leaves an interface's page to its own, stricter headers. Caddy itself was not
-  run; the live test used its page policy.
+- **Page policy:** `infra/production/Caddyfile` leaves an interface's page to its own, stricter headers. The container test
+  checks it.
 - **Permissions:** a new staff right, `interfaces.review`, for owners and reviewers.
 
 ## Earlier session (2026-12-28): one look for every action
