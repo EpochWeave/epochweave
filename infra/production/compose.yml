@@ -16,9 +16,12 @@ x-server: &server
   depends_on:
     postgres: { condition: service_healthy }
     openfga: { condition: service_healthy }
+    schema: { condition: service_healthy }
 
 x-database: &database
-  DATABASE_OWNER_URL: postgres://ew_owner:${EW_OWNER_PASSWORD:?set EW_OWNER_PASSWORD}@postgres:5432/epochweave
+  SCHEMA_URL: http://schema:3200
+  SCHEMA_TOKEN: ${SCHEMA_TOKEN:?set SCHEMA_TOKEN}
+  DATABASE_SYSTEM_URL: postgres://ew_system:${EW_SYSTEM_PASSWORD:?set EW_SYSTEM_PASSWORD}@postgres:5432/epochweave
   DATABASE_APP_URL: postgres://ew_app:${EW_APP_PASSWORD:?set EW_APP_PASSWORD}@postgres:5432/epochweave
   OPENFGA_URL: http://openfga:8080
   OPENFGA_TOKEN: ${OPENFGA_TOKEN:?set OPENFGA_TOKEN}
@@ -43,6 +46,9 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
       EW_OWNER_PASSWORD: ${EW_OWNER_PASSWORD}
       EW_APP_PASSWORD: ${EW_APP_PASSWORD}
+      EW_SYSTEM_PASSWORD: ${EW_SYSTEM_PASSWORD}
+      EW_CONSOLE_PASSWORD: ${EW_CONSOLE_PASSWORD:?set EW_CONSOLE_PASSWORD}
+      EW_OPENFGA_PASSWORD: ${EW_OPENFGA_PASSWORD:?set EW_OPENFGA_PASSWORD}
     volumes:
       - pgdata:/var/lib/postgresql/data
       - ./postgres/init-roles.sh:/docker-entrypoint-initdb.d/10-roles.sh:ro
@@ -58,7 +64,7 @@ services:
     command: migrate
     environment:
       OPENFGA_DATASTORE_ENGINE: postgres
-      OPENFGA_DATASTORE_URI: postgres://ew_owner:${EW_OWNER_PASSWORD}@postgres:5432/openfga?sslmode=disable
+      OPENFGA_DATASTORE_URI: postgres://ew_openfga:${EW_OPENFGA_PASSWORD}@postgres:5432/openfga?sslmode=disable
     depends_on:
       postgres: { condition: service_healthy }
 
@@ -69,7 +75,7 @@ services:
     logging: *logging
     environment:
       OPENFGA_DATASTORE_ENGINE: postgres
-      OPENFGA_DATASTORE_URI: postgres://ew_owner:${EW_OWNER_PASSWORD}@postgres:5432/openfga?sslmode=disable
+      OPENFGA_DATASTORE_URI: postgres://ew_openfga:${EW_OPENFGA_PASSWORD}@postgres:5432/openfga?sslmode=disable
       OPENFGA_AUTHN_METHOD: preshared
       OPENFGA_AUTHN_PRESHARED_KEYS: ${OPENFGA_TOKEN}
       OPENFGA_PLAYGROUND_ENABLED: 'false'
@@ -82,8 +88,28 @@ services:
       timeout: 3s
       retries: 30
 
-  # Runs the database migrations when it starts (they wait on a lock, so several services may start
-  # together). Take a backup before every upgrade.
+  # The only service with the login that owns the tables (ADR 0052). It runs the migrations when it
+  # starts, and the others wait for it. Take a backup before every upgrade.
+  schema:
+    <<: *server
+    command: ['node', 'dist/apps/schema/main.mjs']
+    stop_grace_period: 60s
+    depends_on:
+      postgres: { condition: service_healthy }
+    environment:
+      DATABASE_OWNER_URL: postgres://ew_owner:${EW_OWNER_PASSWORD:?set EW_OWNER_PASSWORD}@postgres:5432/epochweave
+      SCHEMA_TOKEN: ${SCHEMA_TOKEN}
+      HOST: 0.0.0.0
+      PORT: '3200'
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+    healthcheck:
+      test:
+        ['CMD', 'node', '-e', "fetch('http://127.0.0.1:3200/health/ready').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+      interval: 3s
+      timeout: 5s
+      start_period: 60s
+      retries: 6
+
   api:
     <<: *server
     command: ['node', 'dist/apps/api/main.mjs']
@@ -128,6 +154,7 @@ services:
     command: ['node', 'dist/apps/admin-api/main.mjs']
     environment:
       <<: *database
+      DATABASE_SYSTEM_URL: postgres://ew_console:${EW_CONSOLE_PASSWORD}@postgres:5432/epochweave
       HOST: 0.0.0.0
       PORT: '3100'
       ADMIN_WEB_URL: https://${CONSOLE_DOMAIN:?set CONSOLE_DOMAIN}

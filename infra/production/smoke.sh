@@ -35,6 +35,10 @@ ACME_EMAIL=smoke@example.test
 POSTGRES_PASSWORD=$(random)
 EW_OWNER_PASSWORD=$(random)
 EW_APP_PASSWORD=$(random)
+EW_SYSTEM_PASSWORD=$(random)
+EW_CONSOLE_PASSWORD=$(random)
+EW_OPENFGA_PASSWORD=$(random)
+SCHEMA_TOKEN=$(random)
 OPENFGA_TOKEN=$(random)
 SECRETS_KEYS=k1:$(openssl rand -base64 32)
 SMTP_URL=smtp://127.0.0.1:2525
@@ -79,6 +83,21 @@ step 'Use the app and the console'
 link="$(docker compose exec -T admin-api node dist/apps/admin-api/create-owner.mjs --email=owner@example.test --name='Smoke Owner' | grep '^https://')"
 CONSOLE_INVITE="$link" check use
 events_published
+
+# Only the schema service holds the owner's password; nobody else's login reaches a record or a table.
+owner_password="$(sed -n 's/^EW_OWNER_PASSWORD=//p' "$work/env")"
+for service in api worker admin-api openfga; do
+  if docker inspect "$(docker compose ps -q "$service")" --format '{{json .Config.Env}}' | grep -q "$owner_password"; then
+    echo "smoke: $service has the owner's login" >&2
+    exit 1
+  fi
+done
+docker compose exec -T postgres bash /docker-entrypoint-initdb.d/10-roles.sh
+reach="$(docker compose exec -T postgres psql -v ON_ERROR_STOP=1 -U postgres -d epochweave -qtAc \
+  "SELECT count(*) FROM pg_namespace n, (VALUES ('ew_system'), ('ew_console')) AS l(login)
+    WHERE n.nspname LIKE 't\\_%' AND has_schema_privilege(l.login, n.oid, 'USAGE')")"
+[ "$reach" = 0 ] || { echo "smoke: a system login reaches $reach workspace schemas" >&2; exit 1; }
+echo 'ok: only the schema service owns the tables, and making the logins again changes nothing'
 
 step 'Back up, then restore into a fresh database'
 docker compose exec -T backup /opt/ew/backup-loop.sh once
