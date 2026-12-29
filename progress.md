@@ -13,6 +13,7 @@ one before.
   owner of the tables. The API, the worker and the console have logins that reach no records and change no table.
 - **Calendar view** (WP-53, [spec](docs/specs/views.md)): a month or a week, records over several days, dragging to another day, a
   list by day on a phone.
+- **Search across all records** (WP-54): the search box finds records of every kind, by name first, and only what the person may read.
 
 Needs human approval:
 

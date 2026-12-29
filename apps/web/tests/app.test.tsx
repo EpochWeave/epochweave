@@ -619,7 +619,7 @@ describe('web app', () => {
     open(`/w/${WS}/o/crm.deal`);
     await screen.findByRole('heading', { name: 'Deals', level: 1 });
     fireEvent.keyDown(window, { key: 'k', ctrlKey: true });
-    const box = await screen.findByRole('combobox', { name: 'Find a page or an action' });
+    const box = await screen.findByRole('combobox', { name: 'Find a record, a page or an action' });
     fireEvent.change(box, { target: { value: 'settings' } });
     fireEvent.keyDown(box, { key: 'Enter' });
     expect(await screen.findByRole('navigation', { name: 'Settings' })).toBeTruthy();
