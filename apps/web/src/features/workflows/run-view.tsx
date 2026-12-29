@@ -13,6 +13,7 @@ import {
   type InspectedRun,
   type StepStatus,
 } from './domain/run-inspect';
+import { TryAgain } from './try-again';
 import { RUN_LABEL, RUN_TONE } from './domain/runs';
 import { STEP_LABEL, stepText, triggerText } from './domain/workflows';
 import { JsonView } from './json-view';
@@ -50,7 +51,9 @@ export function RunBar({ run, onClose }: { run: InspectedRun; onClose: () => voi
         </span>
       ) : null}
       {run.status === 'running' || run.status === 'waiting' ? <span className="text-ink-muted">Updates as it goes</span> : null}
-      <Button variant="ghost" size="sm" className="ml-auto" onClick={onClose}>
+      <span className="ml-auto" />
+      {run.status === 'failed' ? <TryAgain run={run.id} /> : null}
+      <Button variant="ghost" size="sm" onClick={onClose}>
         <X aria-hidden />
         Back to editing
       </Button>

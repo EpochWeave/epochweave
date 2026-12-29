@@ -57,6 +57,7 @@ const registry = new CommandRegistry().register(
       activity: unused,
       run: unused,
       cancel: unused,
+      tryAgain: unused,
       webhookSecret: unused,
       rotateWebhookSecret: unused,
     },

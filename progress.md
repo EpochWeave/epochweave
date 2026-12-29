@@ -24,6 +24,7 @@ one before.
 - WP-59 (ADR 0055): a role can hide fields. The server leaves them out of every read and refuses to filter, sort, group or write by them; Settings > Roles chooses them.
 - WP-60 (ADR 0056): forms as screens, made in the Builder; a form or an interface screen can be made public at `/p/<address>`, with narrow rights and limits.
 - WP-61 (ADR 0057): the Builder makes stages with their conditions and roles, checks, numbering, starting and copied values, lines, and what can run out; Reports makes new reports.
+- WP-62 (ADR 0058): a failed run is tried again from the step that failed, without repeating the finished ones, from Runs, the workflow's own runs and the run itself.
 
 Needs human approval:
 
