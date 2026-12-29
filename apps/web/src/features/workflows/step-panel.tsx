@@ -2,6 +2,7 @@ import type { ConnectionAbilities, ConnectorDefinition, WorkflowTrigger } from '
 import { Input, Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, StatusBadge, cn } from '@ew/ui/components';
 import {
   ArrowLeft,
+  Bell,
   Blocks,
   Bot,
   Clock,
@@ -40,6 +41,7 @@ const STEP_ICON: Readonly<Record<BuiltinStep['type'], LucideIcon>> = {
   branch: GitBranch,
   delay: Clock,
   aiAgent: Bot,
+  notify: Bell,
   sendEmail: Mail,
   httpRequest: Globe,
   connectorAction: Blocks,

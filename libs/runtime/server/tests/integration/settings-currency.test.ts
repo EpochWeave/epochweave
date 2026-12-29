@@ -152,15 +152,16 @@ describe('workspace settings', () => {
 
 describe('personal preferences', () => {
   it('belong to the person and fall back to the workspace when cleared', async () => {
-    expect(await run('me.preferences', {}, member)).toEqual({ theme: 'system', notifyByEmail: true });
+    expect(await run('me.preferences', {}, member)).toEqual({ theme: 'system', notifyByEmail: true, quiet: [] });
     expect(await run('me.setPreferences', { theme: 'dark', dateFormat: 'MM/DD/YYYY' }, member)).toEqual({
       theme: 'dark',
       dateFormat: 'MM/DD/YYYY',
       notifyByEmail: true,
+      quiet: [],
     });
     // Someone else's preferences are untouched.
-    expect(await run('me.preferences', {}, owner)).toEqual({ theme: 'system', notifyByEmail: true });
-    expect(await run('me.setPreferences', { dateFormat: null }, member)).toEqual({ theme: 'dark', notifyByEmail: true });
+    expect(await run('me.preferences', {}, owner)).toEqual({ theme: 'system', notifyByEmail: true, quiet: [] });
+    expect(await run('me.setPreferences', { dateFormat: null }, member)).toEqual({ theme: 'dark', notifyByEmail: true, quiet: [] });
     expect((await failure(run('me.setPreferences', { dateFormat: 'DD.MM.YY' }, member))).code).toBe('VALIDATION_FAILED');
   });
 });

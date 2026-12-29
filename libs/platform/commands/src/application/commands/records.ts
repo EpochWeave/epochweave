@@ -85,6 +85,22 @@ export interface RecordRulesPort {
   together?<T>(ctx: CommandContext, save: () => Promise<T>): Promise<T>;
 }
 
+export interface RecordCommandDeps {
+  repo: RecordStore;
+  models: (tenantId: string) => Promise<ReadonlyMap<string, ObjectModel>>;
+  rules?: RecordRulesPort;
+  files?: RecordFilesPort;
+  /** Told after a record was shared. */
+  shared?: (
+    ctx: CommandContext,
+    m: ObjectModel,
+    record: RecordJson,
+    target: { type: 'user'; id: string } | { type: 'role'; key: string },
+  ) => Promise<void>;
+  /** The workspace's people, for files that name them. */
+  people?: (tenantId: string) => Promise<readonly { readonly id: string; readonly name: string; readonly email: string }[]>;
+}
+
 /** What record writes need of the files service (ADR 0046). */
 export interface RecordFilesPort {
   changes(
@@ -95,14 +111,7 @@ export interface RecordFilesPort {
   ): Promise<FileChanges>;
 }
 
-export function recordCommands(deps: {
-  repo: RecordStore;
-  models: (tenantId: string) => Promise<ReadonlyMap<string, ObjectModel>>;
-  rules?: RecordRulesPort;
-  files?: RecordFilesPort;
-  /** The workspace's people, for files that name them. */
-  people?: (tenantId: string) => Promise<readonly { readonly id: string; readonly name: string; readonly email: string }[]>;
-}): AnyCommand[] {
+export function recordCommands(deps: RecordCommandDeps): AnyCommand[] {
   const model = async (ctx: CommandContext, object: string): Promise<ObjectModel> => {
     const m = (await deps.models(ctx.tenantId)).get(object);
     if (!m) throw new DomainError('NOT_FOUND', `This workspace has no object "${object}"`);
@@ -756,8 +765,10 @@ export function recordCommands(deps: {
       surfaces: { ui: 'Record > Share', ai: true },
       input: z.object({ object: objectKey, id: z.uuid(), with: target, level: z.enum(['viewer', 'editor']) }),
       handler: async (ctx, i) => {
-        const r = await load(ctx, await model(ctx, i.object), i.id, 'update');
+        const m = await model(ctx, i.object);
+        const r = await load(ctx, m, i.id, 'update');
         await ctx.access.share(i.object, ref(r), i.with, i.level);
+        await deps.shared?.(ctx, m, r, i.with);
         return { shared: true };
       },
     }),

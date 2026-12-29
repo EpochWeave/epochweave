@@ -1,5 +1,5 @@
 import { OptionSelect, Switch, formatDateTime, formatMoney, TextSkeleton } from '@ew/ui/components';
-import type { UserPreferences } from '@ew/shared/contracts';
+import type { QuietKind, UserPreferences } from '@ew/shared/contracts';
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useState, type ReactElement } from 'react';
 import { useSession } from '../../shared/workspace/session';
@@ -8,6 +8,15 @@ import { useWorkspace, useWrite } from '../../shared/workspace/workspace';
 import { SettingRow, SettingsGroup } from '../../shared/ui/settings-rows';
 import { AccountSecurity } from './profile-security';
 import { dateOptions, numberOptions, timeOptions } from '../../shared/format/format-options';
+
+const NOTICES: readonly { readonly kind: QuietKind; readonly label: string; readonly description: string }[] = [
+  { kind: 'assigned', label: 'Records assigned to me', description: 'When someone gives you a record to work on' },
+  { kind: 'moved', label: 'Stage changes on my records', description: 'When someone else moves a record you made or are assigned' },
+  { kind: 'shared', label: 'Records shared with me', description: 'When someone lets you see or edit a record' },
+  { kind: 'reminder', label: 'Reminders', description: 'In the morning, about dates on your records' },
+  { kind: 'message', label: 'Messages from workflows', description: 'When a workflow notifies you' },
+  { kind: 'runFailed', label: 'Workflows that failed', description: 'If you can change workflows' },
+];
 
 const WORKSPACE = 'workspace';
 type Theme = UserPreferences['theme'];
@@ -155,10 +164,7 @@ export function Profile(): ReactElement {
           </div>
         </SettingsGroup>
         <div id="notifications" className="scroll-mt-4">
-          <SettingsGroup
-            title="Notifications"
-            description="Approvals given to you and decisions on what you asked for always show under the bell."
-          >
+          <SettingsGroup title="Notifications" description="Shown under the bell. Approvals always come, because work waits on them.">
             <SettingRow label="Email them to me too" description={`To ${user?.email ?? 'your email'}`} saved={saved === 'notifyByEmail'}>
               {(p) => (
                 <Switch
@@ -170,6 +176,19 @@ export function Profile(): ReactElement {
                 />
               )}
             </SettingRow>
+            {NOTICES.map(({ kind, label, description }) => (
+              <SettingRow key={kind} label={label} description={description} saved={saved === kind}>
+                {(p) => (
+                  <Switch
+                    {...p}
+                    checked={!prefs.quiet.includes(kind)}
+                    onCheckedChange={(on) => {
+                      save(kind, { quiet: on ? prefs.quiet.filter((k) => k !== kind) : [...prefs.quiet, kind] });
+                    }}
+                  />
+                )}
+              </SettingRow>
+            ))}
           </SettingsGroup>
         </div>
 

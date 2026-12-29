@@ -677,7 +677,7 @@ describe('web app', () => {
         expect(document.documentElement.dataset['theme']).toBe('dark');
       });
       expect(displayFormats().dateFormat).toBe('DD/MM/YYYY');
-      api.prefs = { theme: 'dark', dateFormat: 'MM/DD/YYYY' };
+      api.prefs = { theme: 'dark', quiet: [], dateFormat: 'MM/DD/YYYY' };
       fireEvent.click(screen.getByRole('radio', { name: 'Match my device' }));
       await waitFor(() => {
         expect(api.calls.filter((c) => c.name === 'me.setPreferences').map((c) => c.input)).toEqual([

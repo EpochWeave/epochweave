@@ -14,7 +14,15 @@ import {
   loadConnectorDir,
   type OAuthApp,
 } from '@ew/platform/connections';
-import { metadataStorage, CapacityBook, RecordRepository, ExchangeRates, FrankfurterProvider, refreshRates } from '@ew/platform/data';
+import {
+  metadataStorage,
+  CapacityBook,
+  RecordRepository,
+  ExchangeRates,
+  FrankfurterProvider,
+  refreshRates,
+  type RecordJson,
+} from '@ew/platform/data';
 import { DocumentService, drawPdf } from '@ew/platform/documents';
 import { EventBus, EventRegistry, PLATFORM_EVENTS, moduleEventContract } from '@ew/platform/events';
 import { FileService, S3Store } from '@ew/platform/files';
@@ -32,7 +40,7 @@ import {
 } from '@ew/runtime/console';
 import { ConnectorRegistry, InterfaceRegistry } from '@ew/runtime/registry';
 import { CodeRunner, PluginHost } from '@ew/runtime/wasm-host';
-import { WorkflowDrafts, WorkflowEngine, WorkflowTriggers } from '@ew/runtime/workflows';
+import { stableUuid, WorkflowDrafts, WorkflowEngine, WorkflowTriggers } from '@ew/runtime/workflows';
 import { documentPropsSchema, type DocumentProps } from '@ew/shared/contracts';
 import { DomainError, systemClock } from '@ew/shared/utils';
 import { httpCall } from './composition/adapters';
@@ -51,6 +59,7 @@ import { recordRules } from './saving/record-rules';
 import { ownSchemaWork, remoteSchemaWork } from './schema/schema-work';
 import { WorkspaceLifecycle } from './workspace/lifecycle';
 import { NotificationStore, Notifier } from './workspace/notifications';
+import { isUnseen, RecordNotices } from './workspace/record-notices';
 import { SampleData } from './workspace/sample-data';
 
 /** Everything the API and the worker need, wired once. Framework-free so it can be tested and reused. */
@@ -204,12 +213,35 @@ export async function createPlatform(params: PlatformParams): Promise<Platform> 
   const notifier = new Notifier({
     store: notifications,
     members: (tenantId) => identity.members(tenantId),
-    emailWanted: async (userId) => (await preferences.get(userId)).notifyByEmail,
+    wishes: (userId) => preferences.get(userId),
     workspaceName: async (tenantId) => (await settings.get(tenantId)).name,
     mail: (to, subject, text) => mailer.send({ to, subject, text }),
     webUrl: params.webUrl ?? 'http://localhost:5173',
     now: () => clock.now(),
   });
+  const recordNotices = new RecordNotices({
+    db,
+    clock,
+    records: repo,
+    workspace,
+    timeZone: async (tenantId) => (await settings.get(tenantId)).timeZone,
+    seenBy: async (tenantId, id, object, record) => {
+      const actor = { type: 'user' as const, id };
+      try {
+        return (await execute({ tenantId, actor, access: access.for(tenantId, actor) }, 'records.get', {
+          object,
+          id: record,
+        })) as RecordJson;
+      } catch (e) {
+        if (isUnseen(e)) return undefined;
+        throw e;
+      }
+    },
+    nameOf: async (tenantId, id) => (await people(tenantId)).find((x) => x.id === id)?.name,
+    tell: (tenantId, userIds, n) => notifier.tell(tenantId, userIds, n),
+  });
+  const holding = async (tenantId: string, roles: readonly string[]): Promise<string[]> =>
+    (await identity.members(tenantId)).filter((m) => roles.includes(m.role)).map((m) => m.user.id);
   const workflows = new WorkflowEngine({
     db,
     execute,
@@ -231,6 +263,24 @@ export async function createPlatform(params: PlatformParams): Promise<Platform> 
       assigned: (tenantId, task) => notifier.assigned(tenantId, task),
       decided: (tenantId, task) => notifier.decided(tenantId, task),
     },
+    notify: async (tenantId, n) => {
+      const to = [...new Set([...n.people, ...(await holding(tenantId, n.roles))])];
+      await notifier.tell(tenantId, to, {
+        kind: 'message',
+        title: n.title,
+        body: n.text,
+        ...(n.opens ? { link: n.opens } : {}),
+        idFor: (u) => stableUuid(n.key, u),
+      });
+      return to.length;
+    },
+    // Whoever may change workflows can do something about one that stopped.
+    runFailed: async (tenantId, run) => {
+      const able: string[] = [];
+      for (const m of await identity.members(tenantId))
+        if (await access.for(tenantId, { type: 'user', id: m.user.id }).can('manageMetadata')) able.push(m.user.id);
+      await notifier.runFailed(tenantId, able, run);
+    },
   });
   const workflowDrafts = new WorkflowDrafts({ db, clock });
   const triggers = new WorkflowTriggers({
@@ -248,7 +298,7 @@ export async function createPlatform(params: PlatformParams): Promise<Platform> 
   });
   followers.triggers = triggers;
   const events = new EventBus(db, new EventRegistry().register(...PLATFORM_EVENTS, ...moduleEvents.map(moduleEventContract)), clock);
-  for (const h of [...workflows.triggerHandlers(), ...workflows.moduleEventHandlers()]) events.subscribe(h);
+  for (const h of [...workflows.triggerHandlers(), ...workflows.moduleEventHandlers(), ...recordNotices.handlers()]) events.subscribe(h);
 
   const aiStore = new AiStore(db, clock);
   const ai = new AiGateway({
@@ -308,6 +358,10 @@ export async function createPlatform(params: PlatformParams): Promise<Platform> 
     linkedFor,
     capacity,
     recalculations,
+    shared: async (ctx, m, record, target) => {
+      const to = target.type === 'user' ? [target.id] : await holding(ctx.tenantId, [target.key]);
+      await recordNotices.shared(ctx.tenantId, ctx.actor, m, record, to);
+    },
     files,
     documents,
     people,
@@ -368,6 +422,7 @@ export async function createPlatform(params: PlatformParams): Promise<Platform> 
     lifecycle,
     sampleData,
     recalculations,
+    remind: () => recordNotices.remind(),
     files,
     records: repo,
     workspaceSuspended,

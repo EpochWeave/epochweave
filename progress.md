@@ -20,11 +20,13 @@ one before.
   saved or none. Excel files are read directly, and a list downloads as Excel.
 - **Assigning** (WP-57, [ADR 0053](docs/adr/0053-records-assigned-to-people.md)): a field for a person of the workspace, who then works on
   the record as if they had made it; "Me" in filters; a page My work.
+- WP-58 (ADR 0054): the bell and email now cover records assigned, moved and shared, reminders on date fields, failed workflows and a Notify people step. Each person turns kinds off.
 
 Needs human approval:
 
 - **Tenant isolation:** the split of the database logins, and the list of what each may touch (`login-rights.ts`).
 - **Permissions:** whoever a record is assigned to has the rights of its maker (`access-control.ts`, `record-repository.ts`).
+- WP-58: who is told what about records (ADR 0054), and the new table `ew.reminder_days`.
 
 ## Earlier session (2026-12-29): interfaces as packages, as a test
 

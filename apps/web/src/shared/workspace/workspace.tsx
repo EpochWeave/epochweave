@@ -163,7 +163,7 @@ function WorkspaceLoader({
       meta: new WorkspaceMeta(meta.data),
       access: access.data,
       settings: withDefaults(settings.data),
-      prefs: prefs.data ?? { theme: 'system', notifyByEmail: true },
+      prefs: prefs.data ?? { theme: 'system', notifyByEmail: true, quiet: [] },
       can: (c) => caps.has(c),
     };
   }, [id, meta.data, access.data, settings.data, prefs.data]);

@@ -90,6 +90,11 @@ export const fieldPropsSchema = z.object({
    * open and change it when the role says "their own".
    */
   assigns: z.boolean().optional(),
+  /**
+   * date and datetime: how many days before to remind whoever the record is assigned to, or its maker when it is
+   * assigned to nobody. 0 is on the day.
+   */
+  remind: z.number().int().min(0).max(365).optional(),
   /** relation: the record is part of its target (lines of an invoice, messages of a ticket). */
   parent: z.boolean().optional(),
   /**

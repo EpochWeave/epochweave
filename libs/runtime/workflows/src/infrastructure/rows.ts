@@ -91,6 +91,12 @@ export function stripVia(a: Actor): Actor {
 }
 
 /** The record a run is about, named by its title field (or its first text field). */
+/** The record that started a run, when one did. */
+export function subjectOf(trigger: RunTrigger): { object: string; record: string } | undefined {
+  const id = (trigger.record ?? trigger.before)?.['id'];
+  return trigger.object !== undefined && typeof id === 'string' ? { object: trigger.object, record: id } : undefined;
+}
+
 export function aboutOf(trigger: RunTrigger, components: ReadonlyMap<string, ResolvedComponent>): Pick<TaskView, 'about'> {
   const record = trigger.record ?? trigger.before;
   if (trigger.object === undefined || !record || typeof record['id'] !== 'string') return {};

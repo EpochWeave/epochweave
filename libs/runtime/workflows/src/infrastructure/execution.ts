@@ -14,13 +14,13 @@ import {
   type WorkflowValue,
   parseModuleEventRef,
 } from '@ew/shared/contracts';
-import { DomainError, isDomainError, type Clock } from '@ew/shared/utils';
+import { DomainError, isDomainError, isUuid, type Clock } from '@ew/shared/utils';
 import { conform } from '../domain/answers';
 import { Scope, fieldsOf, asVariable, groupVariable } from '../domain/variables';
 import type { WorkflowEngineDeps } from './engine-deps';
 import type { Formulas } from './formulas';
 import type { Journal } from './journal';
-import type { RunRow, JournalEntry, TaskRow } from './rows';
+import { subjectOf, type RunRow, type JournalEntry, type TaskRow } from './rows';
 import type { WorkflowTasks } from './tasks';
 
 const MAX_ITEMS = 100;
@@ -432,6 +432,33 @@ export class Execution {
         await this.done(path, out);
         return scope.with(step.id, this.outputType(st), out);
       }
+      case 'notify': {
+        const { notify } = this.w.deps;
+        if (!notify) throw new DomainError('NOT_CONFIGURED', 'Notifications are not set up on this server');
+        const text = async (v: unknown): Promise<string> => {
+          const r = await this.resolve(v as WorkflowValue, scope);
+          return typeof r === 'string' ? r : r === null || r === undefined ? '' : JSON.stringify(r);
+        };
+        const to = st['to'] as { roles?: string[]; people?: WorkflowValue[] };
+        const named = await Promise.all((to.people ?? []).map((p) => this.resolve(p, scope)));
+        const asked = st['opens'] as { object: string; record: WorkflowValue } | undefined;
+        const record = asked ? await text(asked.record) : '';
+        const started = subjectOf(this.run.trigger);
+        const opens = asked && isUuid(record) ? { object: asked.object, record } : started;
+        const message = {
+          roles: to.roles ?? [],
+          // A person field that is empty names nobody.
+          people: named.flat().filter((id): id is string => typeof id === 'string' && isUuid(id)),
+          title: (await text(st['title'])).trim() || this.run.definition.name,
+          text: st['text'] !== undefined ? await text(st['text']) : '',
+          ...(opens ? { opens } : {}),
+        };
+        this.given(path, message);
+        const told = await notify(this.run.tenant_id, { ...message, key: stableUuid(this.run.id, path) });
+        const out = { told: String(told) };
+        await this.done(path, out);
+        return scope.with(step.id, this.outputType(st), out);
+      }
       case 'sendEmail': {
         const email = this.w.deps.email;
         if (!email) throw new DomainError('NOT_CONFIGURED', 'Email steps are not set up on this server');
@@ -562,6 +589,8 @@ export class Execution {
       }
       case 'aiAgent':
         return { record: { text: 'text' } };
+      case 'notify':
+        return { record: { told: 'number' } };
       case 'sendEmail':
         return { record: { messageId: 'text' } };
       case 'publishEvent':

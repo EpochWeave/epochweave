@@ -2,6 +2,7 @@ import { z } from 'zod';
 import {
   DATE_FORMATS,
   NUMBER_FORMATS,
+  QUIET_KINDS,
   settingsPropsSchema,
   settingValueIssue,
   settingValueOf,
@@ -229,7 +230,7 @@ export function workspaceCommands(deps: {
         name: 'me.setPreferences',
         title: 'Change my preferences',
         description:
-          'Change your theme, display formats, or whether notifications are also emailed. A format set to null follows the workspace again. Only changes what you see.',
+          'Change your theme, display formats, which notifications you get, or whether they are also emailed. A format set to null follows the workspace again. Only changes what you see.',
         requires: 'member',
         readOnly: false,
         ai: true,
@@ -241,6 +242,7 @@ export function workspaceCommands(deps: {
           numberFormat: z.enum(NUMBER_FORMATS).nullable().optional(),
           weekStart: z.enum(WEEK_STARTS).nullable().optional(),
           notifyByEmail: z.boolean().optional(),
+          quiet: z.array(z.enum(QUIET_KINDS)).max(QUIET_KINDS.length).optional(),
         }),
         handler: (ctx, i) => prefs.set(personOf(ctx.actor), i),
       }),
