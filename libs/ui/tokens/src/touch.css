@@ -11,7 +11,7 @@
 
 @media (pointer: coarse) {
   /* A button that opens a menu carries the menu's slot, and still its own size. */
-  :is([data-slot='button'], button[data-size]),
+  :is([data-slot='button'], button[data-size]:not([data-slot='switch'])),
   [data-slot='input'],
   [data-slot='input-group'],
   [data-slot='textarea'],
@@ -93,5 +93,12 @@
   }
   .cards-on-phone td:empty {
     display: none;
+  }
+}
+
+/* A switch keeps its shape; what a finger hits around it is larger. */
+@media (pointer: coarse) {
+  [data-slot='switch']::after {
+    inset-block: -0.85rem;
   }
 }

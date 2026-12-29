@@ -1177,7 +1177,7 @@ function KindFields({
         {pick('Columns from', choices, choice.groupBy, (groupBy) => {
           onChange({ ...choice, groupBy });
         })}
-        {columns.length > 0 ? <p className="truncate text-xs text-ink-muted">{columns.map((o) => o.label).join(', ')}</p> : null}
+        {columns.length > 0 ? <p className="text-xs text-ink-muted">{columns.map((o) => o.label).join(', ')}</p> : null}
       </div>
     );
   }
