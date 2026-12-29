@@ -90,6 +90,19 @@ describe('view model', () => {
     ]);
   });
 
+  it('reads one choice as a choice of one, so that it shows by its label', () => {
+    const read = (op: 'eq' | 'neq') =>
+      fromProps(meta, 'crm.deal', {
+        object: 'crm.deal',
+        name: 'V',
+        kind: 'table',
+        elements: [],
+        filter: [{ field: 'size', op, value: 's' }],
+      }).filters[0];
+    expect(read('eq')).toEqual({ field: 'size', condition: 'anyOf', value: ['s'] });
+    expect(read('neq')).toEqual({ field: 'size', condition: 'noneOf', value: ['s'] });
+  });
+
   it('asks for exactly what a view stored, whatever the comparison', () => {
     const filter = (['eq', 'neq', 'gt', 'gte', 'lt', 'lte'] as const).flatMap((op) => [
       { field: 'amount', op, value: '0' },
