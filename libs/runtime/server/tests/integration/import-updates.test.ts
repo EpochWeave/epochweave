@@ -17,8 +17,11 @@ const kes = (amount: string) => ({ amount, currency: 'KES' });
 const load = (rows: Record<string, string>[], more: Record<string, unknown> = {}, who?: Person): Promise<Result> =>
   lodge.run<Result>('records.import', { object: ROOM, rows, match: { field: 'code', others: 'create' }, ...more }, who);
 const rooms = async (): Promise<Record<string, unknown>> =>
-  Object.fromEntries(
-    (await lodge.run<{ records: RecordJson[] }>('records.list', { object: ROOM })).records.map((r) => [r.values['code'], r.values['rate']]),
+  Object.fromEntries<unknown>(
+    (await lodge.run<{ records: RecordJson[] }>('records.list', { object: ROOM })).records.map((r) => [
+      String(r.values['code']),
+      r.values['rate'],
+    ]),
   );
 
 beforeAll(async () => {
@@ -29,7 +32,7 @@ beforeAll(async () => {
 afterAll(() => lodge.close());
 
 describe('an import that updates', () => {
-  const rows = [
+  const rows: Record<string, string>[] = [
     { code: ' aca ', name: 'Acacia tent', rate: '9,500.00' },
     { code: 'FIG', name: '', rate: 'KES 17,500' },
     { code: 'OLI', name: 'Olive cottage', rate: '16000', kind: 'Cottage' },
