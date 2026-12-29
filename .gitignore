@@ -15,8 +15,9 @@ test-results/
 *.log
 .taste-skill/
 
-# Module packages and signing keys (ew-module)
+# Module, connector and interface packages and signing keys (ew-module)
 *.ewpkg
+*.ewui
 .keys/
 
 # Built module entries (tools/build/modules.mjs); production images build them
