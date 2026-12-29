@@ -16,6 +16,8 @@ export interface CommandMenuItem {
   /** Heading the command is listed under (e.g. "Go to", "Create"). */
   readonly group: string;
   readonly hint?: string;
+  /** A fainter line under the label. */
+  readonly detail?: string;
   /** Other words people may type for it. */
   readonly keywords?: readonly string[];
   readonly run: () => void;
@@ -37,53 +39,78 @@ export function useCommandShortcut(open: (value: boolean) => void): void {
   }, [open]);
 }
 
-/** Everything you can do or open, one keystroke away: type to filter, arrows to choose, Enter to run. */
+/**
+ * Everything you can do or open, one keystroke away: type to filter, arrows to choose, Enter to run.
+ * `found` are things looked up elsewhere for what was typed, so they are listed whatever they say.
+ */
 export function CommandMenu({
   open,
   onOpenChange,
   commands,
+  found = [],
+  searching = false,
+  onQuery,
+  placeholder = 'Find a page or an action',
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   commands: readonly CommandMenuItem[];
+  found?: readonly CommandMenuItem[];
+  /** More may still be found. */
+  searching?: boolean;
+  onQuery?: (query: string) => void;
+  placeholder?: string;
 }): ReactElement {
   const [query, setQuery] = useState('');
-  const groups = [...new Set(commands.map((c) => c.group))];
+  const all = [...found, ...commands];
+  const groups = [...new Set(all.map((c) => c.group))];
+  const looked = new Set(found.map((f) => f.id));
+  const type = (next: string): void => {
+    setQuery(next);
+    onQuery?.(next);
+  };
   // Each opening starts with an empty search.
   const change = (next: boolean): void => {
-    if (!next) setQuery('');
+    if (!next) type('');
     onOpenChange(next);
   };
   return (
     <Dialog open={open} onOpenChange={change}>
       <DialogContent className="overflow-hidden p-0" showCloseButton={false}>
         <DialogHeader className="sr-only">
-          <DialogTitle>Find a page or an action</DialogTitle>
+          <DialogTitle>{placeholder}</DialogTitle>
           <DialogDescription>Type to filter, use the arrow keys to choose, and press Enter.</DialogDescription>
         </DialogHeader>
         {/* The label names the search box for screen readers. */}
         <CommandRoot
-          label="Find a page or an action"
+          label={placeholder}
           className="[&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:text-muted-foreground [&_[cmdk-item]]:py-2"
         >
-          <CommandInput placeholder="Find a page or an action" value={query} onValueChange={setQuery} />
+          <CommandInput placeholder={placeholder} value={query} onValueChange={type} />
           <CommandList>
-            <CommandEmpty>Nothing matches “{query}”.</CommandEmpty>
+            <CommandEmpty>{searching ? 'Searching' : `Nothing matches “${query}”.`}</CommandEmpty>
             {groups.map((g) => (
               <CommandGroup key={g} heading={g}>
-                {commands
+                {all
                   .filter((c) => c.group === g)
                   .map((c) => (
                     <CommandItem
                       key={c.id}
                       value={`${c.label} ${c.id}`}
-                      keywords={[c.group, ...(c.keywords ?? [])]}
+                      keywords={looked.has(c.id) ? [query] : [c.group, ...(c.keywords ?? [])]}
                       onSelect={() => {
                         change(false);
                         c.run();
                       }}
                     >
-                      {c.label}
+                      {c.detail === undefined ? (
+                        c.label
+                      ) : (
+                        <span className="min-w-0">
+                          <span className="block truncate">{c.label}</span>
+                          <span className="block truncate text-xs text-muted-foreground">{c.detail}</span>
+                        </span>
+                      )}
                       {c.hint !== undefined ? <CommandShortcut>{c.hint}</CommandShortcut> : null}
                     </CommandItem>
                   ))}

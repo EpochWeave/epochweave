@@ -14,8 +14,11 @@ describe('connection pools', () => {
   it('survive an idle connection the server ends, and report it', async () => {
     const url = (t.db.app.options as { connectionString: string }).connectionString;
     const seen: Error[] = [];
-    const db = new TenantDatabase(new Pool({ connectionString: url, max: 1 }), new Pool({ connectionString: url, max: 1 }), t.schemas, (e) =>
-      seen.push(e),
+    const db = new TenantDatabase(
+      new Pool({ connectionString: url, max: 1 }),
+      new Pool({ connectionString: url, max: 1 }),
+      t.schemas,
+      (e) => seen.push(e),
     );
     const pid = (await db.app.query<{ pid: number }>('SELECT pg_backend_pid() AS pid')).rows[0]?.pid;
     // End the now idle connection from another session, as a restart or failover would.

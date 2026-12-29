@@ -91,8 +91,7 @@ describe('outbox relay and inbox', () => {
     });
     const id = await emit(A, { object: 'x' }, 'record.deleted');
     expect((await bus.relay()).failed).toBe(1);
-    const f = (await t.owner.query<{ last_error: string }>('SELECT last_error FROM ew.event_failures WHERE event_id = $1', [id]))
-      .rows[0];
+    const f = (await t.owner.query<{ last_error: string }>('SELECT last_error FROM ew.event_failures WHERE event_id = $1', [id])).rows[0];
     expect(f?.last_error).toMatch(/invalid payload/);
   });
 
