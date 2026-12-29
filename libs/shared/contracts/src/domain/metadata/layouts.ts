@@ -1,5 +1,6 @@
 /** Record layouts, the sidebar and full-window screens. */
 import { z } from 'zod';
+import { interfaceUseSchema } from '../interface';
 import { identSchema, objectKeySchema } from './names';
 
 /** What a layout element is: a field panel section, a field in it, a tab, a block in a tab, an action. */
@@ -116,9 +117,13 @@ export const screenElementSchema = z.object({
 });
 export type ScreenElement = z.infer<typeof screenElementSchema>;
 
-export const screenPropsSchema = z.object({
-  name: z.string().min(1).max(120),
-  icon: z.string().max(40).optional(),
-  elements: z.array(screenElementSchema).min(1).max(20),
-});
+export const screenPropsSchema = z
+  .object({
+    name: z.string().min(1).max(120),
+    icon: z.string().max(40).optional(),
+    elements: z.array(screenElementSchema).max(20),
+    /** Drawn by a published interface instead of blocks (ADR 0051). */
+    interface: interfaceUseSchema.optional(),
+  })
+  .refine((s) => (s.interface === undefined ? s.elements.length > 0 : s.elements.length === 0), 'A screen has blocks, or an interface');
 export type ScreenProps = z.infer<typeof screenPropsSchema>;

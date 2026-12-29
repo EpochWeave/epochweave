@@ -646,6 +646,8 @@ function reportIssues(components: Components): Issue[] {
   return out;
 }
 
+const isEl = (v: unknown): v is El => typeof v === 'object' && v !== null && !Array.isArray(v);
+
 function screenIssues(components: Components): Issue[] {
   const out: Issue[] = [];
   for (const c of components.values()) {
@@ -653,6 +655,21 @@ function screenIssues(components: Components): Issue[] {
     const bad = (message: string): void => {
       out.push({ severity: 'error', code: 'BROKEN_REFERENCE', componentId: c.id, message: `${c.id}: ${message}` });
     };
+    const use = c.props['interface'];
+    if (isEl(use)) {
+      const saves = use['saves'];
+      for (const at of [use, ...(isEl(saves) ? [saves] : [])]) {
+        const object = str(at['object']) ?? '';
+        if (!components.has(`object:${object}`)) {
+          bad(`its interface uses "${object}", which does not exist`);
+          continue;
+        }
+        for (const m of Object.values(isEl(at['fields']) ? at['fields'] : {})) {
+          const f = str(isEl(m) ? m['field'] : m) ?? '';
+          if (!components.has(`field:${object}.${f}`)) bad(`"${f}" is not a field of ${object}`);
+        }
+      }
+    }
     for (const e of elementsOf(c)) {
       const object = str(e['object']) ?? '';
       if (!components.has(`object:${object}`)) {
