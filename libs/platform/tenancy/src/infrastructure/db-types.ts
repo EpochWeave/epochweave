@@ -296,6 +296,17 @@ export interface EwPlatformSwitches {
   updated_by: string | null;
 }
 
+export interface EwPublicPages {
+  address: string;
+  id: string;
+  props: Json;
+  published_at: Timestamp;
+  published_by: string;
+  received: Generated<number>;
+  screen: string;
+  tenant_id: string;
+}
+
 export interface EwRateLimits {
   count: number;
   key: string;
@@ -801,6 +812,7 @@ export interface DB {
   "ew.personal_dashboards": EwPersonalDashboards;
   "ew.personal_views": EwPersonalViews;
   "ew.platform_switches": EwPlatformSwitches;
+  "ew.public_pages": EwPublicPages;
   "ew.rate_limits": EwRateLimits;
   "ew.recalculations": EwRecalculations;
   "ew.registry_connector_versions": EwRegistryConnectorVersions;

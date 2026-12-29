@@ -1,7 +1,7 @@
 import type { CommandContext, workflowCommands } from '@ew/platform/commands';
 import type { HttpCall } from '@ew/platform/connections';
 import type { TaskView, WorkflowEngine } from '@ew/runtime/workflows';
-import type { Actor } from '@ew/shared/contracts';
+import { isPublicActor, memberBehind, type Actor } from '@ew/shared/contracts';
 
 /** The engine's methods the workflow commands use (bound, so they keep `this`). */
 export function workflowsPort(
@@ -12,7 +12,8 @@ export function workflowsPort(
   mayRead: (ctx: CommandContext, object: string, id: string) => Promise<void>,
 ): Omit<Parameters<typeof workflowCommands>[0]['workflows'], 'webhookSecret' | 'rotateWebhookSecret'> {
   const whoIn = (people: ReadonlyMap<string, string>) => (a: Actor | undefined) => {
-    const id = a?.type === 'user' ? a.id : a?.type === 'agent' ? a.onBehalfOf : undefined;
+    if (a && isPublicActor(a)) return { id: a.id, name: 'A public page' };
+    const id = a && memberBehind(a);
     return id !== undefined ? { id, name: people.get(id) ?? 'A former member' } : null;
   };
   const named = async (tenantId: string, tasks: readonly TaskView[]) => {

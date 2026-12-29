@@ -244,7 +244,7 @@ export interface NotifierDeps {
 }
 
 const personOf = (a: NotifiedTask['askedBy']): string | undefined =>
-  a === undefined ? undefined : a.type === 'user' ? a.id : a.type === 'agent' ? a.onBehalfOf : undefined;
+  a?.type === 'user' ? a.id : a?.type === 'agent' && !(a.id?.startsWith('public:') ?? false) ? a.onBehalfOf : undefined;
 
 /**
  * Turns task changes into notifications (ADR 0036): stored for each person it concerns, and emailed

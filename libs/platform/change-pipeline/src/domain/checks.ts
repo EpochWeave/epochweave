@@ -1,5 +1,9 @@
 import {
   FIELD_ENGINE_TYPE,
+  fieldPropsSchema,
+  formProblems,
+  formUseSchema,
+  type FieldProps,
   flowPropsSchema,
   PROPS_SCHEMA_BY_TYPE,
   settingsPropsSchema,
@@ -681,6 +685,17 @@ function screenIssues(components: Components): Issue[] {
         if (!components.has(`object:${object}`)) bad(`its interface uses "${object}", which does not exist`);
         else for (const f of fields) if (!components.has(`field:${object}.${f}`)) bad(`"${f}" is not a field of ${object}`);
       }
+    const form = formUseSchema.safeParse(c.props['form']);
+    if (form.success) {
+      const { object } = form.data;
+      const fieldsOf = (o: string): FieldProps[] =>
+        [...components.values()].flatMap((x) => {
+          const f = x.type === 'field' && x.props['object'] === o ? fieldPropsSchema.safeParse(x.props) : undefined;
+          return f?.success === true ? [f.data] : [];
+        });
+      if (!components.has(`object:${object}`)) bad(`its form makes "${object}", which does not exist`);
+      else formProblems(form.data, fieldsOf).forEach(bad);
+    }
     for (const e of elementsOf(c)) {
       const object = str(e['object']) ?? '';
       if (!components.has(`object:${object}`)) {

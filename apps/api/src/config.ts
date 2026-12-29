@@ -28,6 +28,11 @@ const schema = z.object({
   WORKSPACE_RATE_LIMIT: z.coerce.number().int().min(1).max(10_000_000).default(3000),
   /** Requests per minute per client for sign-in and sign-up. */
   AUTH_RATE_LIMIT: z.coerce.number().int().min(1).max(10_000).default(10),
+  /** Public pages, per client: opened in a minute, and sent in a minute. */
+  PUBLIC_READ_RATE_LIMIT: z.coerce.number().int().min(1).max(100_000).default(120),
+  PUBLIC_SEND_RATE_LIMIT: z.coerce.number().int().min(1).max(10_000).default(5),
+  /** What one public page takes in an hour, from everybody together. */
+  PUBLIC_PAGE_HOURLY_LIMIT: z.coerce.number().int().min(1).max(1_000_000).default(300),
 });
 
 export type ApiConfig = z.infer<typeof schema>;
@@ -76,6 +81,9 @@ export type AppConfig = Pick<ApiConfig, 'AUTH_RATE_LIMIT' | 'WEB_URL'> &
       | 'RATE_LIMIT_STORE'
       | 'COMMAND_READ_RATE_LIMIT'
       | 'COMMAND_WRITE_RATE_LIMIT'
+      | 'PUBLIC_READ_RATE_LIMIT'
+      | 'PUBLIC_SEND_RATE_LIMIT'
+      | 'PUBLIC_PAGE_HOURLY_LIMIT'
       | 'WORKSPACE_RATE_LIMIT'
     >
   >;

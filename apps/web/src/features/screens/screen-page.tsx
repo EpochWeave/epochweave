@@ -24,6 +24,7 @@ import { useRead, useWorkspace, useWrite } from '../../shared/workspace/workspac
 import { initials } from '../../shared/metadata/layout';
 import { asText, displayValue, type RecordJson } from '../../shared/format/values';
 import { recordTitle } from '../../shared/metadata/record-title';
+import { ScreenForm } from '../forms';
 import { ScreenInterface } from '../interfaces';
 import { useTransitions } from '../records';
 
@@ -68,6 +69,12 @@ export function ScreenPage(): ReactElement {
       <div className="p-6">
         <ErrorNote error={new Error(`This workspace has no screen "${screen}".`)} />
       </div>
+    );
+  if (s.props.form)
+    return (
+      <Suspense fallback={null}>
+        <ScreenForm key={s.id} id={s.id} name={s.props.name} saved={s.props.form} />
+      </Suspense>
     );
   if (s.props.interface)
     return (

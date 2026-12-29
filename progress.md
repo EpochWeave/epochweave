@@ -22,6 +22,7 @@ one before.
   the record as if they had made it; "Me" in filters; a page My work.
 - WP-58 (ADR 0054): the bell and email now cover records assigned, moved and shared, reminders on date fields, failed workflows and a Notify people step. Each person turns kinds off.
 - WP-59 (ADR 0055): a role can hide fields. The server leaves them out of every read and refuses to filter, sort, group or write by them; Settings > Roles chooses them.
+- WP-60 (ADR 0056): forms as screens, made in the Builder; a form or an interface screen can be made public at `/p/<address>`, with narrow rights and limits.
 
 Needs human approval:
 
@@ -29,6 +30,7 @@ Needs human approval:
 - **Permissions:** whoever a record is assigned to has the rights of its maker (`access-control.ts`, `record-repository.ts`).
 - WP-58: who is told what about records (ADR 0054), and the new table `ew.reminder_days`.
 - WP-59: permissions. Fields hidden by role, and that workflow steps see every field (ADR 0055).
+- WP-60: pages without sign-in (ADR 0056): `v1/public`, `PublicAccess`, the `public:` actor and the new table `ew.public_pages`.
 
 ## Earlier session (2026-12-29): interfaces as packages, as a test
 

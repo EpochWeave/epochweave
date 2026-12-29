@@ -1,5 +1,5 @@
 import { sql } from 'kysely';
-import type { Actor } from '@ew/shared/contracts';
+import { isPublicActor, type Actor } from '@ew/shared/contracts';
 import type { IdentityHooks } from '@ew/platform/identity';
 import { jsonb, type Query, type TableRow, type TenantDatabase } from '@ew/platform/tenancy';
 import { DomainError } from '@ew/shared/utils';
@@ -370,6 +370,9 @@ export class Access {
     private readonly sharedListLimit: number,
   ) {
     if (actor.type === 'user') this.principals = [ids.user(actor.id)];
+    // A public page has no rights here: what its visitors may do is worked out where it is served. What a workflow
+    // does next because of them has the rights of whoever published it.
+    else if (actor.type === 'agent' && isPublicActor(actor)) this.principals = actor.via ? [ids.user(actor.onBehalfOf)] : [];
     // The person first: "shared with me" lists start from them and are then narrowed to the agent.
     else if (actor.type === 'agent') this.principals = [ids.user(actor.onBehalfOf), ids.agent(actor.id)];
     else this.principals = [];
@@ -473,7 +476,7 @@ export class Access {
   async hiddenFields(objectKey: string): Promise<ReadonlySet<string>> {
     const { actor, userId } = this;
     if (userId === undefined || (actor.type !== 'user' && actor.type !== 'agent') || actor.via !== undefined) return NONE;
-    this.held ??= this.control.grantsOf(this.tenantId, userId, actor.type === 'agent' ? actor.id : undefined);
+    this.held ??= this.control.grantsOf(this.tenantId, userId, actor.type === 'agent' && !isPublicActor(actor) ? actor.id : undefined);
     const hidden = (await this.held).flatMap((g) => g.objects[objectKey]?.hide ?? []);
     return hidden.length === 0 ? NONE : new Set(hidden);
   }

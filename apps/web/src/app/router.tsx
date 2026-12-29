@@ -43,6 +43,12 @@ const setup = async (): Promise<{ Component: () => ReactElement }> => ({ Compone
 const newInterface = async (): Promise<{ Component: () => ReactElement }> => ({
   Component: setupOnly((await import('../features/interfaces/interface-page')).NewInterface),
 });
+const newForm = async (): Promise<{ Component: () => ReactElement }> => ({
+  Component: setupOnly((await import('../features/forms/form-page')).NewForm),
+});
+const publicPage = async (): Promise<{ Component: () => ReactElement }> => ({
+  Component: (await import('../features/forms/public-page')).PublicPageView,
+});
 const reports = async (): Promise<{ Component: () => ReactElement }> => ({
   Component: (await import('../features/reports/report-list')).ReportsList,
 });
@@ -76,6 +82,8 @@ export const routes: RouteObject[] = [
   { path: '/forgot-password', element: <ForgotPassword /> },
   { path: '/reset-password', element: <ResetPassword /> },
   { path: '/invite/:token', element: <AcceptInvitation /> },
+  // For anybody with the address: no session is asked for (ADR 0056).
+  { path: '/p/:address', lazy: publicPage, hydrateFallbackElement: <div /> },
   {
     element: <RequireSession />,
     children: [
@@ -94,6 +102,7 @@ export const routes: RouteObject[] = [
               { path: 'setup', lazy: setup, hydrateFallbackElement },
               { path: 'o/:object', element: <RecordList /> },
               { path: 'o/:object/:id', element: <RecordPage /> },
+              { path: 's/new-form', lazy: newForm, hydrateFallbackElement },
               { path: 's/new/:interface', lazy: newInterface, hydrateFallbackElement },
               { path: 's/:screen', element: <ScreenPage /> },
               { path: 'r/:report', lazy: report, hydrateFallbackElement },

@@ -1,4 +1,12 @@
-import { assignedTo, flowPropsSchema, type Actor, type EventEnvelope, type FieldProps } from '@ew/shared/contracts';
+import {
+  assignedTo,
+  flowPropsSchema,
+  isPublicActor,
+  memberBehind,
+  type Actor,
+  type EventEnvelope,
+  type FieldProps,
+} from '@ew/shared/contracts';
 import type { EventHandler } from '@ew/platform/events';
 import type { ObjectModel, RecordContext, RecordJson, RecordRepository } from '@ew/platform/data';
 import type { ResolvedComponent } from '@ew/platform/layering';
@@ -44,9 +52,6 @@ export interface RecordNoticesDeps {
   readonly tell: (tenantId: string, userIds: readonly string[], n: GroupedInput) => Promise<void>;
 }
 
-/** The person behind an actor: themselves, or whoever the agent works for. */
-const personOf = (a: Actor): string | undefined => (a.type === 'user' ? a.id : a.type === 'agent' ? a.onBehalfOf : undefined);
-
 const without = (people: readonly (string | undefined)[], who: string | undefined): string[] => [
   ...new Set(people.filter((p): p is string => p !== undefined && p !== who)),
 ];
@@ -82,7 +87,7 @@ export class RecordNotices {
     const { models, components } = await this.deps.workspace(e.tenantId);
     const m = models.get(change.object);
     if (!m || !change.after) return;
-    const by = personOf(e.actor);
+    const by = memberBehind(e.actor);
     const now = assignedTo(m.fields, change.after);
     const before = change.before ? assignedTo(m.fields, change.before) : [];
     const given = without(
@@ -99,7 +104,7 @@ export class RecordNotices {
   private async given(e: EventEnvelope, m: ObjectModel, id: string, person: string, by: string | undefined): Promise<void> {
     const r = await this.deps.seenBy(e.tenantId, person, m.object.key, id);
     if (!r) return;
-    const from = by === undefined ? undefined : await this.deps.nameOf(e.tenantId, by);
+    const from = isPublicActor(e.actor) ? 'a public page' : by === undefined ? undefined : await this.deps.nameOf(e.tenantId, by);
     const body = from === undefined ? m.object.labelSingular : `${m.object.labelSingular}, from ${from}`;
     await this.deps.tell(e.tenantId, [person], {
       kind: 'assigned',
@@ -140,11 +145,11 @@ export class RecordNotices {
   private async maker(tenantId: string, m: ObjectModel, id: string): Promise<string | undefined> {
     const found = await this.deps.records.list(system(tenantId), m, { filter: [{ field: 'id', op: 'eq', value: id }], limit: 1 });
     const made = found.records[0]?.createdBy;
-    return made && personOf(made);
+    return made && memberBehind(made);
   }
 
   async shared(tenantId: string, by: Actor, m: ObjectModel, r: RecordJson, people: readonly string[]): Promise<void> {
-    const sharer = personOf(by);
+    const sharer = memberBehind(by);
     const name = sharer === undefined ? undefined : await this.deps.nameOf(tenantId, sharer);
     for (const person of without(people, sharer)) {
       const seen = await this.deps.seenBy(tenantId, person, m.object.key, r.id);
@@ -206,7 +211,7 @@ export class RecordNotices {
         for (const record of await this.on(tenantId, m, field, addDays(today, field.remind), zone)) {
           if (isOver(m, components, record)) continue;
           const assigned = assignedTo(m.fields, record.values);
-          for (const person of without(assigned.length > 0 ? assigned : [personOf(record.createdBy)], undefined))
+          for (const person of without(assigned.length > 0 ? assigned : [memberBehind(record.createdBy)], undefined))
             due.set(person, [...(due.get(person) ?? []), { record, field, m }]);
         }
       }

@@ -2,7 +2,7 @@ import type { Engine } from '@ew/kernel';
 import type { AiGateway, DirectModel } from '@ew/platform/ai-gateway';
 import type { GraphqlPlan, McpTool } from '@ew/platform/api-gen';
 import type { AccessControl, RelationshipStore } from '@ew/platform/authz';
-import type { CommandBus, CommandRegistry, AnyCommand, CommandContext, MetadataPipeline } from '@ew/platform/commands';
+import type { CommandBus, CommandRegistry, AnyCommand, CommandContext, MetadataPipeline, PublicPages } from '@ew/platform/commands';
 import type { ConnectorRuntime, OAuthApp } from '@ew/platform/connections';
 import { type RecordRepository, type ObjectModel, type ExchangeRates, type RateProvider } from '@ew/platform/data';
 import type { EventBus } from '@ew/platform/events';
@@ -90,6 +90,8 @@ export interface Platform {
   readonly sampleData: SampleData;
   /** Existing records worked out again after a calculation changed (ADR 0048). */
   readonly recalculations: Recalculations;
+  /** Forms and interface screens that anybody may open (ADR 0056). */
+  readonly publicPages: Pick<PublicPages, 'open' | 'pictures' | 'submit' | 'send'>;
   /** Send the day's reminders where the morning has come; returns how many workspaces had their turn. */
   remind(): Promise<number>;
   /** Files and photos of records (ADR 0046); the worker calls `tick`. */

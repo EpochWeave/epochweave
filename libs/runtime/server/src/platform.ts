@@ -3,7 +3,7 @@ import { AiGateway, AiStore } from '@ew/platform/ai-gateway';
 import { mcpTools, openApi } from '@ew/platform/api-gen';
 import { AccessControl, OpenFgaStore } from '@ew/platform/authz';
 import { ChangePipeline, PgMetadataStore } from '@ew/platform/change-pipeline';
-import { CommandBus, CommandRegistry } from '@ew/platform/commands';
+import { CommandBus, CommandRegistry, PublicPages } from '@ew/platform/commands';
 import {
   Connections,
   ConnectorEngine,
@@ -59,6 +59,7 @@ import { recordRules } from './saving/record-rules';
 import { ownSchemaWork, remoteSchemaWork } from './schema/schema-work';
 import { WorkspaceLifecycle } from './workspace/lifecycle';
 import { NotificationStore, Notifier } from './workspace/notifications';
+import { PgPublicPages } from './workspace/public-pages';
 import { isUnseen, RecordNotices } from './workspace/record-notices';
 import { SampleData } from './workspace/sample-data';
 
@@ -328,6 +329,26 @@ export async function createPlatform(params: PlatformParams): Promise<Platform> 
     files,
     moduleFile: (key, version, path) => source.readFile(key, version, path),
   });
+  const sending = {
+    interfaces,
+    pipeline,
+    repo,
+    execute,
+    models: async (tenantId: string) => (await workspace(tenantId)).models,
+    together: <T>(ctx: Parameters<CommandBus['execute']>[0], save: () => Promise<T>) => rules.together?.(ctx, save) ?? save(),
+    currency: async (tenantId: string) => (await settings.get(tenantId)).locale.baseCurrency,
+  };
+  const publicPages = new PublicPages({
+    ...sending,
+    store: new PgPublicPages(db),
+    clock,
+    access: (tenantId, id) => access.for(tenantId, { type: 'user', id }),
+    settings: (tenantId) => settings.get(tenantId),
+    logo: (tenantId) => settings.logo(tenantId),
+    closed: async (tenantId) => (await workspaceSuspended(tenantId)) !== null,
+    nameOf: async (tenantId, id) => (await people(tenantId)).find((x) => x.id === id)?.name,
+    webUrl: params.webUrl ?? 'http://localhost:5173',
+  });
   const registry = platformCommands({
     params,
     db,
@@ -358,6 +379,8 @@ export async function createPlatform(params: PlatformParams): Promise<Platform> 
     linkedFor,
     capacity,
     recalculations,
+    sending,
+    publicPages,
     shared: async (ctx, m, record, target) => {
       const to = target.type === 'user' ? [target.id] : await holding(ctx.tenantId, [target.key]);
       await recordNotices.shared(ctx.tenantId, ctx.actor, m, record, to);
@@ -422,6 +445,7 @@ export async function createPlatform(params: PlatformParams): Promise<Platform> 
     lifecycle,
     sampleData,
     recalculations,
+    publicPages,
     remind: () => recordNotices.remind(),
     files,
     records: repo,

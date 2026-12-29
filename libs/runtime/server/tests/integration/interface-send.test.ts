@@ -324,3 +324,60 @@ describe('a booking', () => {
     ).not.toBe('saved');
   });
 });
+
+describe('a public booking page', () => {
+  const day = '2099-01-04';
+  const visit = (place: string, time: string) => ({ id: randomUUID(), values: { place, person: 'Visitor', day, time }, lines: [] });
+  let address: string;
+  beforeAll(async () => {
+    // This file runs as the console's login, to fill the registry; addresses are looked up with the API's.
+    await t.owner.query('GRANT SELECT ON ew.public_pages TO ew_console');
+    const { url } = await run<{ url: string }>('publicPages.publish', { screen: 'screen:custom.visits' });
+    address = url.slice(url.lastIndexOf('/') + 1);
+  });
+
+  it('shows what the screen matches, not the records, nor who booked', async () => {
+    const flat = await item('Garden flat', '77123.00', 1);
+    await item('Hidden', '1.00', 1);
+    await p.publicPages.send(address, visit(flat, '9:00'));
+    const page = await p.publicPages.open(address);
+    if (page.kind !== 'interface') throw new Error('not an interface');
+    expect(page.content.rows.find((r) => r.id === flat)).toEqual({
+      id: flat,
+      cells: { name: 'Garden flat' },
+      extra: {},
+      labels: [],
+      facts: {},
+    });
+    expect(page.content.rows.some((r) => r.cells['name'] === 'Hidden')).toBe(false);
+    expect(page.content.taken).toContainEqual({ place: flat, day, time: '9:00' });
+    expect(page.content.rules).toEqual([]);
+    const text = JSON.stringify(page);
+    for (const secret of ['77123', 'Visitor', 'Amina', 'booked', ws.id, ws.owner]) expect(text).not.toContain(secret);
+  });
+
+  it('takes a time once, by the rules of the screen, and changes only what they change', async () => {
+    const flat = await item('Lake flat', '1.00', 1);
+    const both = await Promise.all([
+      said(p.publicPages.send(address, visit(flat, '10:00'))),
+      said(p.publicPages.send(address, visit(flat, '10:00'))),
+    ]);
+    expect(both.filter((x) => x === 'saved')).toHaveLength(1);
+    expect((await run<RecordJson>('records.get', { object: 'custom.item', id: flat })).values).toMatchObject({
+      state: 'booked',
+      stock: '1',
+    });
+    const same = visit(flat, '11:00');
+    expect([await said(p.publicPages.send(address, same)), await said(p.publicPages.send(address, same))]).not.toContain(
+      'This page is not open',
+    );
+    expect((await all('custom.visit')).filter((v) => v.values['item'] === flat && v.values['at'] === '11:00')).toHaveLength(1);
+  });
+
+  it('refuses what is hidden or not a form, and shows no picture of what it does not show', async () => {
+    const hidden = (await all('custom.item')).find((r) => r.values['name'] === 'Hidden')?.id ?? '';
+    expect(await said(p.publicPages.send(address, visit(hidden, '9:00')))).toMatch(/not on offer/);
+    expect(await said(p.publicPages.submit(address, randomUUID(), { name: 'x' }))).toBe('This page is not open');
+    expect(await p.publicPages.pictures(address, [hidden])).toEqual({});
+  });
+});

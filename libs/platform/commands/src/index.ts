@@ -96,3 +96,6 @@ export { supportCommands } from './application/support-commands';
 export type { SupportPort, SupportRequestInfo, SupportActivity } from './application/support-commands';
 export { lifecycleCommands } from './application/lifecycle-commands';
 export type { LifecyclePort, DeletionInfo } from './application/lifecycle-commands';
+
+export { PublicPages } from './application/public-pages';
+export type { PublicPageStore, PublishedPage } from './application/public-pages';

@@ -19,6 +19,7 @@ import {
 import { FIELD_TYPES, type FieldType } from '@ew/shared/contracts';
 import { useState, type ReactElement } from 'react';
 import { NavLink, useNavigate, useParams } from 'react-router';
+import { FormList } from '../forms';
 import { InterfaceGallery } from '../interfaces';
 import { useApply } from '../../shared/metadata/apply';
 import { CalculationEditor, RecalculationNote } from './calculation';
@@ -84,6 +85,7 @@ export function Builder(): ReactElement {
         <TabsList variant="line" aria-label="Builder">
           <TabsTrigger value="objects">Objects</TabsTrigger>
           <TabsTrigger value="interfaces">Interfaces</TabsTrigger>
+          <TabsTrigger value="forms">Forms and public pages</TabsTrigger>
           <TabsTrigger value="history">History</TabsTrigger>
         </TabsList>
         <TabsContent value="objects" className="py-6">
@@ -91,6 +93,9 @@ export function Builder(): ReactElement {
         </TabsContent>
         <TabsContent value="interfaces" className="py-6">
           <InterfaceGallery />
+        </TabsContent>
+        <TabsContent value="forms" className="py-6">
+          <FormList />
         </TabsContent>
         <TabsContent value="history" className="py-6">
           <MetadataHistory />

@@ -41,9 +41,9 @@ The code is another developer's, so it is held apart:
 - A person's names and numbers are safe from the package, but not from what it draws: it could show a wrong price. Review
   still matters.
 - It shows at most 500 records of one object.
-- Rules act with the rights of the person: whoever sells must be allowed to change the item whose stock goes down. There are no
-  rights per field, so they could change its price too.
+- Rules act with the rights of the person: whoever sells must be allowed to change the item whose stock goes down. They can
+  change its price too, unless their role hides it (ADR 0055).
 - A booking that is cancelled still holds its time until it is deleted.
 - The storage bucket must let the app read pictures (`GET` in its CORS rule).
-- Only signed-in people can open one. A page for the public needs its own decision.
+- Only signed-in people could open one; ADR 0056 adds pages for the public.
 - Every package carries React and the shared components (about 640 KB before compression).

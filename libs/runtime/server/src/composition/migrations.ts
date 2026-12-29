@@ -10,6 +10,7 @@ import { WORKFLOW_MIGRATIONS } from '@ew/runtime/workflows';
 import { ANNOUNCEMENT_MIGRATIONS, CONSOLE_MIGRATIONS, SWITCH_MIGRATIONS } from '@ew/runtime/console';
 import { SETUP_MIGRATIONS } from '../workspace/setup';
 import { ASSISTANT_MIGRATIONS } from '../workspace/assistant-threads';
+import { PUBLIC_PAGE_MIGRATIONS } from '../workspace/public-pages';
 import { NOTIFICATION_MIGRATIONS } from '../workspace/notifications';
 import { LOGIN_RIGHTS_MIGRATIONS } from '../schema/login-rights';
 import { REGISTRY_MIGRATIONS } from '@ew/runtime/registry';
@@ -34,4 +35,6 @@ export const ALL_MIGRATIONS = [
   ...PERSONAL_DASHBOARDS_MIGRATIONS,
   ...ASSISTANT_MIGRATIONS,
   ...LOGIN_RIGHTS_MIGRATIONS,
+  // After the logins it grants to.
+  ...PUBLIC_PAGE_MIGRATIONS,
 ];

@@ -17,6 +17,7 @@ import {
   workflowCommands,
   connectorCommands,
   interfaceCommands,
+  type PublicPages,
   workflowBuilderCommands,
   workspaceCommands,
   settingsCommands,
@@ -129,6 +130,8 @@ interface CommandParts {
   readonly linkedFor: LinkedFor;
   readonly capacity: CapacityBook;
   readonly recalculations: Recalculations;
+  readonly sending: Parameters<typeof interfaceCommands>[0];
+  readonly publicPages: PublicPages;
   readonly shared: NonNullable<RecordCommandDeps['shared']>;
   readonly files: FileService;
   readonly documents: DocumentService;
@@ -361,15 +364,8 @@ export function platformCommands(parts: CommandParts): CommandRegistry {
         },
       },
     }),
-    ...interfaceCommands({
-      interfaces,
-      pipeline,
-      repo,
-      execute,
-      models: async (tenantId) => (await workspace(tenantId)).models,
-      together: (ctx, save) => parts.rules.together?.(ctx, save) ?? save(),
-      currency: async (tenantId) => (await settings.get(tenantId)).locale.baseCurrency,
-    }),
+    ...interfaceCommands(parts.sending),
+    ...parts.publicPages.commands(),
     ...connectorCommands({
       connectors: {
         list: (tenantId) => connectorStore.list(tenantId),

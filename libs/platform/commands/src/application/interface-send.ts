@@ -53,11 +53,14 @@ const refuse = (message: string): never => {
  * order, its lines and the records the rules change are saved together or not at all, each with the
  * rights of the person.
  */
-export async function sendFromInterface(deps: InterfaceSendDeps, ctx: CommandContext, i: InterfaceSent): Promise<InterfaceSaved> {
-  const { components } = await deps.pipeline.resolved(ctx.tenantId);
-  const parsed = interfaceUseSchema.safeParse(components.find((c) => c.id === i.screen && c.type === 'screen')?.props['interface']);
-  if (!parsed.success) throw new DomainError('NOT_FOUND', 'This workspace has no such screen');
-  const use = parsed.data;
+export async function sendFromInterface(
+  deps: InterfaceSendDeps,
+  ctx: CommandContext,
+  i: InterfaceSent,
+  /** The match to go by, for a page that was published with one; else the screen's own. */
+  published?: InterfaceUse,
+): Promise<InterfaceSaved> {
+  const use = published ?? (await matchOf(deps, ctx.tenantId, i.screen));
   const { manifest: m } = await deps.interfaces.load(use.key, use.version);
   const { saves } = use;
   if (!m.sends || !saves) return refuse('Nobody has chosen where this is kept yet.');
@@ -171,6 +174,13 @@ export async function sendFromInterface(deps: InterfaceSendDeps, ctx: CommandCon
     }
     return { object: saves.object, id: i.id, total: totals.total, extras: totals.extras };
   });
+}
+
+async function matchOf(deps: InterfaceSendDeps, tenantId: string, screen: string): Promise<InterfaceUse> {
+  const { components } = await deps.pipeline.resolved(tenantId);
+  const parsed = interfaceUseSchema.safeParse(components.find((c) => c.id === screen && c.type === 'screen')?.props['interface']);
+  if (!parsed.success) throw new DomainError('NOT_FOUND', 'This workspace has no such screen');
+  return parsed.data;
 }
 
 const fieldOf = (m: ObjectModel, key: string | undefined): FieldProps | undefined => m.fields.find((f) => f.key === key);

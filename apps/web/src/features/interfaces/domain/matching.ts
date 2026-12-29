@@ -1,27 +1,26 @@
 import {
-  countsField,
-  factOf,
+  interfaceRows,
+  interfaceTaken,
   lineTakes,
   LINE_PARTS,
   needTakes,
-  rulesFor,
   sendFits,
   type FieldProps,
-  type InterfaceCell,
+  type InterfaceDraft,
   type InterfaceManifest,
   type InterfaceNeed,
   type InterfaceRow,
   type InterfaceRule,
+  type InterfaceSource,
   type LinePart,
   type InterfaceUse,
 } from '@ew/shared/contracts';
 import type { RecordJson } from '../../../shared/format/values';
-import { asText, displayValue } from '../../../shared/format/values';
-import { filesOf } from '../../../shared/format/files';
+import { displayValue } from '../../../shared/format/values';
 import type { WorkspaceMeta } from '../../../shared/metadata/metadata';
 
 /** What a person is choosing: like what is saved, but the objects may still be open. */
-export type Draft = Omit<InterfaceUse, 'object'> & { readonly object: string | undefined };
+export type Draft = InterfaceDraft;
 
 const words = (f: FieldProps): string[] =>
   `${f.key.replace(/([A-Z])/g, ' $1')} ${f.label}`
@@ -236,81 +235,19 @@ const ordered = (v: unknown): unknown =>
 /** Whether two choices are the same, whatever order they were made in. */
 export const sameUse = (a: Draft, b: Draft): boolean => JSON.stringify(ordered(a)) === JSON.stringify(ordered(b));
 
-function cell(need: InterfaceNeed, f: FieldProps, is: string | undefined, v: unknown): InterfaceCell {
-  if (need.type === 'state') return asText(v) === (is ?? '');
-  if (need.type === 'photos') return filesOf(v).map((x) => x.id);
-  if (v === null || v === undefined || v === '') return null;
-  if (need.type === 'number' || need.type === 'money') {
-    const n = Number(factOf(v));
-    return factOf(v) !== '' && Number.isFinite(n) ? n : null;
-  }
-  if (need.type === 'date') return asText(v).slice(0, 10);
-  return f.options?.find((o) => o.id === v)?.label ?? asText(v);
-}
+/** The workspace as interfaces read it. */
+export const sourceFor = (meta: WorkspaceMeta, timeZone: string): InterfaceSource => ({
+  field: (object, key) => meta.field(object, key)?.props,
+  say: (f, v) => displayValue(f, v, { timeZone }),
+});
 
-/**
- * Records as the interface sees them: only what it asked for, under its own names, the fields the
- * workspace chose to show, and the values its rules look at. Hidden ones are left out here.
- */
-export function rowsFor(
+export const rowsFor = (
   meta: WorkspaceMeta,
   m: InterfaceManifest,
   d: Draft,
   records: readonly RecordJson[],
   timeZone: string,
-): InterfaceRow[] {
-  const object = d.object ?? '';
-  const fieldOf = (key: string): FieldProps | undefined => meta.field(object, key)?.props;
-  const matched = Object.entries(m.needs).flatMap(([k, need]) => {
-    const at = d.fields[k];
-    const f = at ? fieldOf(at.field) : undefined;
-    return f ? [{ k, need, f, is: at?.is }] : [];
-  });
-  const counts = countsField(m, d);
-  // Rules about sending run on the platform, so the page is not told what they look at.
-  const looked = new Set(
-    d.rules.flatMap((r) => (r.on === 'shown' || r.on === 'sent' || !r.if || r.if.field.startsWith('~') ? [] : [r.if.field])),
-  );
-  if (counts !== undefined) looked.add(counts);
-  return records.flatMap((r) => {
-    const facts = Object.fromEntries(Object.entries(r.values).map(([k, v]) => [k, factOf(v)]));
-    const said = rulesFor(d.rules, 'shown', facts);
-    if (said.some((x) => x.do === 'hide')) return [];
-    const cells = matched.flatMap(({ k, need, f, is }) => {
-      const v = cell(need, f, is, r.values[f.key]);
-      return v === null ? [] : [[k, v] as const];
-    });
-    return [
-      {
-        id: r.id,
-        cells: Object.fromEntries(cells),
-        extra: Object.fromEntries(
-          d.extra.flatMap((k) => {
-            const f = fieldOf(k);
-            return f ? [[k, displayValue(f, r.values[k], { timeZone })]] : [];
-          }),
-        ),
-        labels: said.flatMap((x) => (x.do === 'label' && x.with !== undefined ? [x.with] : [])),
-        facts: Object.fromEntries([...looked].map((k) => [k, facts[k] ?? ''])),
-      },
-    ];
-  });
-}
+): InterfaceRow[] => interfaceRows(sourceFor(meta, timeZone), m, d, records);
 
-/** What others already have, of answers only one person can have together. Nothing else of those records is passed on. */
-export function takenFrom(meta: WorkspaceMeta, m: InterfaceManifest, d: Draft, kept: readonly RecordJson[]): Record<string, string>[] {
-  const { saves } = d;
-  if (!saves || !m.sends?.once) return [];
-  const { once, fields } = m.sends;
-  if (once.some((k) => saves.fields[k] === undefined)) return [];
-  return kept.map((r) =>
-    Object.fromEntries(
-      once.map((k) => {
-        const key = saves.fields[k] ?? '';
-        const v = factOf(r.values[key]);
-        const f = meta.field(saves.object, key)?.props;
-        return [k, fields[k]?.type === 'row' ? v : (f?.options?.find((o) => o.id === v)?.label ?? v)];
-      }),
-    ),
-  );
-}
+export const takenFrom = (meta: WorkspaceMeta, m: InterfaceManifest, d: Draft, kept: readonly RecordJson[]): Record<string, string>[] =>
+  interfaceTaken(sourceFor(meta, 'UTC'), m, d, kept);

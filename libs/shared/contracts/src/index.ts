@@ -16,3 +16,5 @@ export * from './domain/printed-document';
 export * from './domain/versions';
 export * from './domain/interface';
 export * from './domain/interface-rules';
+export * from './domain/interface-rows';
+export * from './domain/public-pages';
