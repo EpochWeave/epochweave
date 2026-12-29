@@ -579,8 +579,11 @@ export class FakeApi {
       }
       case 'files.links':
         return { files: this.fileLinks };
-      case 'records.list':
-        return { records: this.matching(i) };
+      case 'records.list': {
+        const all = this.matching(i);
+        const limit = typeof i['limit'] === 'number' ? i['limit'] : 100;
+        return { records: all.slice(0, limit), next: all.length > limit ? 'more' : null };
+      }
       case 'records.countEach': {
         // Enough of the server's filters for the tests: equals and one-of.
         const of = this.records.filter((r) => r.object === i['object']);
@@ -685,7 +688,7 @@ export class FakeApi {
         return this.records.find((r) => r.id === i['id']) ?? json(404, { code: 'NOT_FOUND', message: 'No such record' });
       case 'records.create': {
         const r: RecordJson = {
-          id: String(i['id'] ?? `new-${String(this.records.length + 1)}`),
+          id: typeof i['id'] === 'string' ? i['id'] : `new-${String(this.records.length + 1)}`,
           object: String(i['object']),
           version: 1,
           createdAt: now,

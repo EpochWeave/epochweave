@@ -1,9 +1,9 @@
 import { Checkbox, Input, OptionSelect, Switch, Textarea, cn } from '@ew/ui/components';
 import type { ReactElement } from 'react';
-import { useRead, useWorkspace } from '../../../shared/workspace/workspace';
 import type { FieldInfo } from '../../../shared/metadata/metadata';
 import { FileInput } from './files';
-import { asText, filesDraft, type Draft, type RecordJson } from '../../../shared/format/values';
+import { RelationInput } from './relation-input';
+import { filesDraft, type Draft } from '../../../shared/format/values';
 
 interface ControlProps {
   id: string;
@@ -225,33 +225,4 @@ export function FieldInput({
         />
       );
   }
-}
-
-/** Pick a related record by its title. */
-function RelationInput({
-  field,
-  value,
-  onChange,
-  control,
-}: {
-  field: FieldInfo;
-  value: string;
-  onChange: (d: Draft) => void;
-  control: ControlProps & { disabled?: boolean };
-}): ReactElement {
-  const { meta } = useWorkspace();
-  const target = field.props.target ?? '';
-  const list = useRead<{ records: RecordJson[] }>('records.list', { object: target, limit: 200 }, { enabled: target !== '' });
-  const title = meta.titleField(target);
-  const options = (list.data?.records ?? []).map((r) => ({ value: r.id, label: title ? asText(r.values[title.props.key]) || r.id : r.id }));
-  return (
-    <OptionSelect
-      {...control}
-      value={value === '' ? undefined : value}
-      onValueChange={onChange}
-      options={options}
-      placeholder="Choose"
-      loading={list.isLoading}
-    />
-  );
 }

@@ -183,3 +183,19 @@ it('a form shows what a field left empty will take from the record picked beside
     expect(within(form).getByLabelText('Price').getAttribute('placeholder')).toBe('350');
   });
 });
+
+it('finds a record to link to by searching when there are more than a list holds, and shows the chosen one', async () => {
+  api.records = Array.from({ length: 230 }, (_, i) => record('meal', `m${String(i)}`, { name: `Meal ${String(i)}` }));
+  open('o/cafe.item?new=1&meal=m225');
+  const form = await screen.findByRole('dialog');
+  const pick = (): HTMLElement => within(form).getByRole('combobox', { name: /Meal/ });
+  await waitFor(() => {
+    expect(pick().textContent).toBe('Meal 225');
+  });
+  fireEvent.click(pick());
+  fireEvent.change(await screen.findByPlaceholderText('Find in meals'), { target: { value: 'Meal 219' } });
+  fireEvent.click(await screen.findByRole('option', { name: 'Meal 219' }));
+  await waitFor(() => {
+    expect(pick().textContent).toBe('Meal 219');
+  });
+});
