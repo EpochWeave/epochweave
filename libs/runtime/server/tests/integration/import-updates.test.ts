@@ -13,13 +13,14 @@ interface Result {
   readonly errors: readonly { row: number; message: string }[];
 }
 let lodge: Lodge;
+const text = (v: unknown): string => (typeof v === 'string' ? v : '');
 const kes = (amount: string) => ({ amount, currency: 'KES' });
 const load = (rows: Record<string, string>[], more: Record<string, unknown> = {}, who?: Person): Promise<Result> =>
   lodge.run<Result>('records.import', { object: ROOM, rows, match: { field: 'code', others: 'create' }, ...more }, who);
 const rooms = async (): Promise<Record<string, unknown>> =>
   Object.fromEntries<unknown>(
     (await lodge.run<{ records: RecordJson[] }>('records.list', { object: ROOM })).records.map((r) => [
-      String(r.values['code']),
+      text(r.values['code']),
       r.values['rate'],
     ]),
   );

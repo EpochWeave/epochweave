@@ -141,7 +141,11 @@ export async function createPlatform(params: PlatformParams): Promise<Platform> 
   const files = new FileService(db, params.files && ('store' in params.files ? params.files.store : new S3Store(params.files)), clock);
 
   const workspace = workspaceViews({ store, modules, source, engine, clock });
+  /** Who belongs to a workspace, by the name others know them by. */
+  const people = async (tenantId: string) =>
+    (await identity.members(tenantId)).map((m) => ({ id: m.user.id, name: m.user.displayName, email: m.user.email }));
   const documents = new DocumentService({
+    people,
     records: repo,
     models: async (tenantId) => (await workspace(tenantId)).models,
     settings: (tenantId) => settings.get(tenantId),
@@ -306,6 +310,7 @@ export async function createPlatform(params: PlatformParams): Promise<Platform> 
     recalculations,
     files,
     documents,
+    people,
     documentLayout,
     workflows,
     workflowDrafts,

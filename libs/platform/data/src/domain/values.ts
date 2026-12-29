@@ -84,6 +84,8 @@ export function encodeField(f: FieldProps, col: ColumnSpec, v: unknown): { error
     }
     case 'relation':
       return typeof v === 'string' && isUuid(v) ? one(v) : { error: 'must be the id of a record' };
+    case 'person':
+      return typeof v === 'string' && isUuid(v) ? one(v) : { error: 'must be someone of this workspace' };
     case 'file':
     case 'image':
       // The files service has checked the list and written it (ADR 0046).

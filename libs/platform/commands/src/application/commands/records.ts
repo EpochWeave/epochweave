@@ -100,13 +100,19 @@ export function recordCommands(deps: {
   models: (tenantId: string) => Promise<ReadonlyMap<string, ObjectModel>>;
   rules?: RecordRulesPort;
   files?: RecordFilesPort;
+  /** The workspace's people, for files that name them. */
+  people?: (tenantId: string) => Promise<readonly { readonly id: string; readonly name: string; readonly email: string }[]>;
 }): AnyCommand[] {
   const model = async (ctx: CommandContext, object: string): Promise<ObjectModel> => {
     const m = (await deps.models(ctx.tenantId)).get(object);
     if (!m) throw new DomainError('NOT_FOUND', `This workspace has no object "${object}"`);
     return m;
   };
-  const ref = (r: RecordJson): RecordRef => ({ id: r.id, createdBy: r.createdBy });
+  const ref = (r: RecordJson): RecordRef => ({
+    id: r.id,
+    createdBy: r.createdBy,
+    ...(r.assignedTo !== undefined ? { assignedTo: r.assignedTo } : {}),
+  });
   const together = <T>(ctx: CommandContext, save: () => Promise<T>): Promise<T> => deps.rules?.together?.(ctx, save) ?? save();
   /** What follows from saved records, in their transaction: totals, and that nothing runs out. */
   const follow = async (ctx: CommandContext, m: ObjectModel, saved: readonly SavedRecord[]): Promise<void> => {
@@ -129,6 +135,20 @@ export function recordCommands(deps: {
     rows: readonly Record<string, unknown>[],
   ): Promise<Map<string, { label: string; noun: string; ids: Map<string, string[]> }>> => {
     const out = new Map<string, { label: string; noun: string; ids: Map<string, string[]> }>();
+    if (m.fields.some((f) => f.type === 'person' && rows.some((r) => typeof r[f.key] === 'string'))) {
+      const people = (await deps.people?.(ctx.tenantId)) ?? [];
+      const same = (a: string, b: string): boolean => a.toLowerCase() === b.toLowerCase();
+      for (const f of m.fields) {
+        if (f.type !== 'person') continue;
+        const texts = rows
+          .map((r) => r[f.key])
+          .filter((v): v is string => typeof v === 'string' && v.trim() !== '' && !isUuid(v.trim().toLowerCase()));
+        const ids = new Map(
+          texts.map((t) => [t.trim(), people.filter((x) => same(x.email, t.trim()) || same(x.name, t.trim())).map((x) => x.id)]),
+        );
+        out.set(f.key, { label: f.label, noun: 'person', ids });
+      }
+    }
     for (const f of m.fields) {
       if (f.type !== 'relation' || f.target === undefined) continue;
       const texts = [

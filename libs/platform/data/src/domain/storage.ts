@@ -46,6 +46,7 @@ const SQL_TYPE: Readonly<Record<FieldProps['type'], string>> = {
   phone: 'text',
   url: 'text',
   relation: 'uuid',
+  person: 'uuid',
   status: 'text',
   json: 'jsonb',
   file: 'jsonb',

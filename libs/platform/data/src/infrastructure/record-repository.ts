@@ -1,5 +1,5 @@
 import type { PoolClient } from 'pg';
-import type { Actor } from '@ew/shared/contracts';
+import { assignedTo, ME, type Actor } from '@ew/shared/contracts';
 import { ident, kyselyOn, tenantSchema, type Query, type TenantDatabase } from '@ew/platform/tenancy';
 import { currencyExponent, DomainError, systemClock, uuidv7, type Clock } from '@ew/shared/utils';
 import type { ObjectModel } from '../domain/object-model';
@@ -20,6 +20,8 @@ export interface RecordJson {
   readonly createdBy: Actor;
   readonly updatedBy: Actor;
   readonly values: Record<string, FieldValue>;
+  /** People it is assigned to, who have the rights of its maker. Left out when there is nobody. */
+  readonly assignedTo?: readonly string[];
 }
 
 export type FilterOp = 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'contains' | 'notContains' | 'in' | 'notIn' | 'isNull';
@@ -183,6 +185,8 @@ export class RecordRepository {
   }
 
   private toJson(m: ObjectModel, row: Record<string, unknown>): RecordJson {
+    const values = decodeValues(m.fields, m.table.columns, row);
+    const people = assignedTo(m.fields, values);
     return {
       id: String(row['id']),
       object: m.object.key,
@@ -191,8 +195,27 @@ export class RecordRepository {
       updatedAt: new Date(String(row['updated_at'])).toISOString(),
       createdBy: row['created_by'] as Actor,
       updatedBy: row['updated_by'] as Actor,
-      values: decodeValues(m.fields, m.table.columns, row),
+      values,
+      ...(people.length > 0 ? { assignedTo: people } : {}),
     };
+  }
+
+  /** People written on a record must belong to the workspace, as links must point at a record. */
+  private async members(c: PoolClient, ctx: RecordContext, m: ObjectModel, cols: Readonly<Record<string, unknown>>): Promise<void> {
+    const named = m.fields.flatMap((f) => {
+      const id = f.type === 'person' ? cols[m.table.columns.find((x) => x.field === f.key)?.column ?? ''] : undefined;
+      return typeof id === 'string' ? [{ f, id }] : [];
+    });
+    if (named.length === 0) return;
+    const { rows } = await c.query<{ user_id: string }>(
+      'SELECT user_id FROM ew.memberships WHERE tenant_id = $1 AND user_id = ANY($2::uuid[])',
+      [ctx.tenantId, named.map((x) => x.id)],
+    );
+    const missing = named.find((x) => !rows.some((r) => r.user_id === x.id));
+    if (missing)
+      throw new DomainError('VALIDATION_FAILED', `${missing.f.label}: choose someone of this workspace`, {
+        fields: { [missing.f.key]: 'must be someone of this workspace' },
+      });
   }
 
   /** Run a write's guards on its connection; returns the numbers given to sequence fields. */
@@ -296,6 +319,7 @@ export class RecordRepository {
       .withTenant(ctx.tenantId, async (c) => {
         const numbers = await this.guard(c, ctx, opts.guards);
         const cols = encodeValues(m.fields, m.table.columns, { ...input, ...numbers }, false);
+        await this.members(c, ctx, m, cols);
         const names = Object.keys(cols);
         const params: unknown[] = [id, ctx.tenantId, actor, actor, ...names.map((n) => cols[n])];
         const sql = `INSERT INTO ${this.table(ctx, m)} (id, tenant_id, created_by, updated_by${names.map((n) => `, ${ident(n)}`).join('')})
@@ -328,6 +352,7 @@ export class RecordRepository {
         for (const r of rows) {
           const numbers = await this.guard(c, ctx, r.guards);
           const cols = encodeValues(m.fields, m.table.columns, { ...r.values, ...numbers }, false);
+          await this.members(c, ctx, m, cols);
           const names = Object.keys(cols);
           const id = uuidv7();
           const row = (
@@ -393,6 +418,7 @@ export class RecordRepository {
           );
         }
         await this.guard(c, ctx, guards);
+        await this.members(c, ctx, m, cols);
         const sets = names.map((n, i) => `${ident(n)} = $${i + 3}`);
         const row = (
           await c.query<Record<string, unknown>>(
@@ -567,7 +593,7 @@ export class RecordRepository {
   ): Promise<{ records: DeletedRecord[]; next?: string }> {
     const limit = Math.min(Math.max(q.limit ?? 50, 1), 500);
     const params: unknown[] = [];
-    const where = this.conditions(m, q.restrict !== undefined ? { restrict: q.restrict } : {}, params, true);
+    const where = this.conditions(ctx, m, q.restrict !== undefined ? { restrict: q.restrict } : {}, params, true);
     where.push(`NOT EXISTS (SELECT 1 FROM ew.sample_records s WHERE s.record_id = ${this.table(ctx, m)}.id AND s.removed)`);
     if (q.after !== undefined) {
       const at = parseCursor<[string, string]>(
@@ -596,6 +622,7 @@ export class RecordRepository {
 
   /** SQL conditions for a query: filters, search and the caller's read restriction. */
   private conditions(
+    ctx: Pick<RecordContext, 'actor'>,
     m: ObjectModel,
     q: Pick<ListQuery, 'filter' | 'search' | 'restrict'>,
     params: unknown[],
@@ -624,8 +651,8 @@ export class RecordRepository {
       }
       if (UNCOMPARED.has(type))
         throw new DomainError('VALIDATION_FAILED', `Records can be filtered by whether ${fl.field} is empty, not by its value`);
-      const value =
-        type === 'money' && typeof fl.value === 'object' && fl.value !== null ? (fl.value as { amount?: unknown }).amount : fl.value;
+      const asked = type === 'person' ? asWho(fl.value, ctx.actor) : fl.value;
+      const value = type === 'money' && typeof asked === 'object' && asked !== null ? (asked as { amount?: unknown }).amount : asked;
       if (fl.op === 'in' || fl.op === 'notIn') {
         if (!Array.isArray(value)) throw new DomainError('VALIDATION_FAILED', `"${fl.op}" needs a list for ${fl.field}`);
         params.push(value);
@@ -672,6 +699,10 @@ export class RecordRepository {
         any.push(
           `(${p}created_by->>'type' = 'user' AND ${p}created_by->>'id' = $${params.length})`,
           `(${p}created_by->>'type' = 'agent' AND ${p}created_by->>'onBehalfOf' = $${params.length})`,
+          // What is assigned to someone is as much theirs as what they made.
+          ...m.fields
+            .filter((f) => f.type === 'person' && f.assigns === true)
+            .map((f) => `${p}${ident(col(f.key).column)}::text = $${params.length}`),
         );
       }
       if (q.restrict.ids.length > 0) {
@@ -764,6 +795,7 @@ export class RecordRepository {
         rateDate?.type === 'datetime' ? `(${rateDate.sql} AT TIME ZONE ${tz})::date` : `(b.created_at AT TIME ZONE ${tz})::date`);
     };
     const where = this.conditions(
+      ctx,
       m,
       { filter: q.filter.filter((x) => !x.via), ...(q.restrict ? { restrict: q.restrict } : {}) },
       params,
@@ -780,6 +812,7 @@ export class RecordRepository {
       if (!relCol) throw new DomainError('VALIDATION_FAILED', `${m.object.key} has no field "${relation}"`);
       const restrict = q.relatedRestrict?.[relation];
       const conds = this.conditions(
+        ctx,
         j.model,
         { filter: q.filter.filter((x) => x.via?.relation === relation), ...(restrict ? { restrict } : {}) },
         params,
@@ -799,11 +832,12 @@ export class RecordRepository {
         // A conditional measure: only the records that pass its filter count.
         for (const fl of x.filter) join(fl);
         const conds = [
-          ...this.conditions(m, { filter: x.filter.filter((fl) => !fl.via) }, params, false, 'b').slice(1),
+          ...this.conditions(ctx, m, { filter: x.filter.filter((fl) => !fl.via) }, params, false, 'b').slice(1),
           ...x.filter
             .filter((fl) => fl.via)
             .flatMap((fl) =>
               this.conditions(
+                ctx,
                 fl.via?.model ?? m,
                 { filter: [{ field: fl.field, op: fl.op, value: fl.value }] },
                 params,
@@ -904,7 +938,7 @@ export class RecordRepository {
 
   private async aggregateOn(c: PoolClient, ctx: RecordContext, m: ObjectModel, a: AggregateQuery): Promise<AggregateValue> {
     const params: unknown[] = [];
-    const where = this.conditions(m, { filter: a.filter ?? [] }, params);
+    const where = this.conditions(ctx, m, { filter: a.filter ?? [] }, params);
     if (a.exclude !== undefined) {
       params.push(a.exclude);
       where.push(`id <> $${params.length}::uuid`);
@@ -952,13 +986,13 @@ export class RecordRepository {
     q: Pick<ListQuery, 'filter' | 'search' | 'restrict'> & { readonly groupBy?: string } = {},
   ): Promise<{ total: number; groups?: { value: string | null; count: number }[] }> {
     const params: unknown[] = [];
-    const where = this.conditions(m, q, params);
+    const where = this.conditions(ctx, m, q, params);
     let group: string | undefined;
     if (q.groupBy !== undefined) {
       const f = m.fields.find((x) => x.key === q.groupBy);
       const c = m.table.columns.find((x) => x.field === q.groupBy);
       if (!f || !c) throw new DomainError('VALIDATION_FAILED', `${m.object.key} has no field "${q.groupBy}"`);
-      if (!['select', 'status', 'boolean', 'relation', 'text'].includes(f.type))
+      if (!['select', 'status', 'boolean', 'relation', 'person', 'text'].includes(f.type))
         throw new DomainError('VALIDATION_FAILED', `Records cannot be grouped by a ${f.type} field`);
       group = ident(c.column);
     }
@@ -991,9 +1025,10 @@ export class RecordRepository {
   ): Promise<number[]> {
     if (queries.length === 0) return [];
     const params: unknown[] = [];
-    const base = this.conditions(m, restrict !== undefined ? { restrict } : {}, params);
+    const base = this.conditions(ctx, m, restrict !== undefined ? { restrict } : {}, params);
     const counts = queries.map((q, i) => {
       const own = this.conditions(
+        ctx,
         m,
         { ...(q.filter !== undefined ? { filter: q.filter } : {}), ...(q.search !== undefined ? { search: q.search } : {}) },
         params,
@@ -1024,7 +1059,7 @@ export class RecordRepository {
     const key = m.object.titleField ?? m.fields.find((f) => f.type === 'text')?.key;
     const column = m.table.columns.find((x) => x.field === key)?.column;
     const params: unknown[] = [];
-    const where = this.conditions(m, restrict !== undefined ? { restrict } : {}, params);
+    const where = this.conditions(ctx, m, restrict !== undefined ? { restrict } : {}, params);
     params.push([...new Set(ids)]);
     where.push(`id = ANY($${String(params.length)}::uuid[])`);
     const title = column !== undefined ? `${ident(column)}::text` : 'NULL';
@@ -1050,7 +1085,7 @@ export class RecordRepository {
       const key = m.object.titleField ?? m.fields.find((f) => f.type === 'text')?.key;
       const column = (k: string | undefined): string | undefined => m.table.columns.find((c) => c.field === k)?.column;
       if (texts.length === 0) return [];
-      const where = this.conditions(m, { search, ...(restrict !== undefined ? { restrict } : {}) }, params);
+      const where = this.conditions(ctx, m, { search, ...(restrict !== undefined ? { restrict } : {}) }, params);
       const own = column(key);
       const title = own !== undefined ? `coalesce(${ident(own)}::text, '')` : `''`;
       params.push(words.join(' ').toLowerCase());
@@ -1091,7 +1126,7 @@ export class RecordRepository {
   async list(ctx: RecordContext, m: ObjectModel, q: ListQuery = {}): Promise<{ records: RecordJson[]; next?: string }> {
     const limit = Math.min(Math.max(q.limit ?? 50, 1), 500);
     const params: unknown[] = [];
-    const where = this.conditions(m, q, params);
+    const where = this.conditions(ctx, m, q, params);
     const col = (field: string): ColumnSpec => {
       const c = m.table.columns.find((x) => x.field === field);
       if (!c || !m.fields.some((f) => f.key === field))
@@ -1246,4 +1281,11 @@ function around(text: string, word: string): string {
   if (line.length <= 90) return line;
   const at = Math.max(0, line.toLowerCase().indexOf(word.toLowerCase()) - 30);
   return `${at > 0 ? '…' : ''}${line.slice(at, at + 90).trim()}${at + 90 < line.length ? '…' : ''}`;
+}
+
+/** Who a filter on a person means: "@me" is the person who asks, also through an agent of theirs. */
+function asWho(value: unknown, actor: Actor): unknown {
+  const me = actor.type === 'user' ? actor.id : actor.type === 'agent' ? actor.onBehalfOf : null;
+  if (Array.isArray(value)) return value.map((v) => (v === ME ? me : (v as unknown)));
+  return value === ME ? me : value;
 }

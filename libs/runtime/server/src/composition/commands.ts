@@ -130,6 +130,7 @@ interface CommandParts {
   readonly recalculations: Recalculations;
   readonly files: FileService;
   readonly documents: DocumentService;
+  readonly people: (tenantId: string) => Promise<readonly { readonly id: string; readonly name: string; readonly email: string }[]>;
   readonly documentLayout: (tenantId: string, id: string) => Promise<DocumentProps>;
   // Automation and outside services
   readonly workflows: WorkflowEngine;
@@ -145,7 +146,7 @@ interface CommandParts {
 /** Every command of the platform, and those the apps add. */
 export function platformCommands(parts: CommandParts): CommandRegistry {
   const { params, db, clock, engine, workspace, execute, services } = parts;
-  const { identity, preferences, access, grants } = parts;
+  const { identity, preferences, access, grants, people } = parts;
   const { settings, rates, rateProvider, notifications, lifecycle, sampleData, switches } = parts;
   const { store, pipeline, modules, source, marketplace, interfaces } = parts;
   const { repo, linkedFor, capacity, recalculations, files, documents, documentLayout } = parts;
@@ -179,6 +180,7 @@ export function platformCommands(parts: CommandParts): CommandRegistry {
   };
   const reportDeps: ReportDeps = {
     repo,
+    people,
     models: async (tenantId) => (await workspace(tenantId)).models,
     reports: async (tenantId) => {
       const out = new Map<string, ReportProps>();
@@ -206,7 +208,7 @@ export function platformCommands(parts: CommandParts): CommandRegistry {
   // A workspace may ask for fresh rates at most once a minute.
   const lastRefresh = new Map<string, number>();
   return new CommandRegistry().register(
-    ...recordCommands({ repo, models: async (tenantId) => (await workspace(tenantId)).models, rules: parts.rules, files }),
+    ...recordCommands({ repo, models: async (tenantId) => (await workspace(tenantId)).models, rules: parts.rules, files, people }),
     ...bulkCommands({ models: async (tenantId) => (await workspace(tenantId)).models, execute }),
     ...capacityCommands({
       book: capacity,

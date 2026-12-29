@@ -24,6 +24,8 @@ export interface DocumentDeps {
   readonly records: Pick<RecordRepository, 'get' | 'list' | 'count' | 'titles'>;
   readonly models: (tenantId: string) => Promise<ReadonlyMap<string, ObjectModel>>;
   readonly settings: (tenantId: string) => Promise<WorkspaceSettingsDoc>;
+  /** The workspace's people, for fields that name one. */
+  readonly people: (tenantId: string) => Promise<readonly { readonly id: string; readonly name: string }[]>;
   /** The logo as it was saved, or null. */
   readonly logo: (tenantId: string) => Promise<string | null>;
   readonly draw: (document: PrintedDocument, logo: string | null) => Promise<Uint8Array>;
@@ -50,7 +52,7 @@ export class DocumentService {
   /** What the document says, before it is drawn. */
   async print(ctx: RecordContext, access: DocumentAccess, layout: DocumentProps, recordId: string): Promise<PrintedDocument> {
     const [models, settings] = await Promise.all([this.deps.models(ctx.tenantId), this.deps.settings(ctx.tenantId)]);
-    const values = await new Reading(this.deps.records, models, settings, ctx, access, layout).read(recordId);
+    const values = await new Reading(this.deps, models, settings, ctx, access, layout).read(recordId);
     return printed(layout, values, settings);
   }
 }
@@ -59,9 +61,10 @@ export class DocumentService {
 class Reading {
   private readonly records = new Map<string, Promise<RecordJson | undefined>>();
   private readonly names = new Map<string, string>();
+  private peopleRead = false;
 
   constructor(
-    private readonly repo: DocumentDeps['records'],
+    private readonly deps: Pick<DocumentDeps, 'records' | 'people'>,
     private readonly models: ReadonlyMap<string, ObjectModel>,
     private readonly settings: WorkspaceSettingsDoc,
     private readonly ctx: RecordContext,
@@ -115,9 +118,9 @@ class Reading {
 
   private async load(object: string, id: string): Promise<RecordJson | undefined> {
     const m = this.model(object);
-    const record = await this.repo.get(this.ctx, m, id);
+    const record = await this.deps.records.get(this.ctx, m, id);
     if (!record) return undefined;
-    const names = await this.repo.titles(this.ctx, m, [id], await this.scope(object));
+    const names = await this.deps.records.titles(this.ctx, m, [id], await this.scope(object));
     if (names[id] === undefined) throw this.refused(m);
     return record;
   }
@@ -171,14 +174,18 @@ class Reading {
 
   /** The names of the records these fields link to, in one query for each object. */
   private async readNames(fields: readonly FieldProps[], rows: readonly Readonly<Record<string, unknown>>[]): Promise<void> {
+    if (fields.some((f) => f.type === 'person') && !this.peopleRead) {
+      this.peopleRead = true;
+      for (const p of await this.deps.people(this.ctx.tenantId)) this.names.set(p.id, p.name);
+    }
     for (const f of fields) {
       if (f.type !== 'relation' || f.target === undefined) continue;
       const ids = [...new Set(rows.map((r) => r[f.key]).filter((id): id is string => typeof id === 'string' && !this.names.has(id)))];
       if (ids.length === 0) continue;
       const m = this.model(f.target);
       const scope = await this.scope(f.target);
-      const all = await this.repo.titles(this.ctx, m, ids);
-      const seen = scope === undefined ? all : await this.repo.titles(this.ctx, m, ids, scope);
+      const all = await this.deps.records.titles(this.ctx, m, ids);
+      const seen = scope === undefined ? all : await this.deps.records.titles(this.ctx, m, ids, scope);
       if (Object.keys(all).some((id) => seen[id] === undefined)) throw this.refused(m);
       for (const [id, title] of Object.entries(all)) this.names.set(id, title);
     }
@@ -186,7 +193,7 @@ class Reading {
 
   private async nameOf(record: RecordJson): Promise<string> {
     const m = this.model(record.object);
-    return (await this.repo.titles(this.ctx, m, [record.id]))[record.id] ?? '';
+    return (await this.deps.records.titles(this.ctx, m, [record.id]))[record.id] ?? '';
   }
 
   private async party(record: RecordJson): Promise<PrintedValues['party']> {
@@ -206,14 +213,14 @@ class Reading {
     const m = this.model(lines.object);
     const plural = m.object.labelPlural.toLowerCase();
     const filter = [{ field: lines.via, op: 'eq' as const, value: record.id }];
-    const { total } = await this.repo.count(this.ctx, m, { filter });
+    const { total } = await this.deps.records.count(this.ctx, m, { filter });
     if (total > MAX_LINES)
       throw new DomainError('VALIDATION_FAILED', `A document takes at most ${String(MAX_LINES)} ${plural}; this one has ${String(total)}`);
     const restrict = await this.scope(lines.object);
-    if (restrict !== undefined && (await this.repo.count(this.ctx, m, { filter, restrict })).total !== total)
+    if (restrict !== undefined && (await this.deps.records.count(this.ctx, m, { filter, restrict })).total !== total)
       throw new DomainError('FORBIDDEN', `This document lists ${plural} you may not read`);
     const columns = lines.columns.map((c) => ({ ...c, props: this.follow(c.field, lines.object).field }));
-    const rows = (await this.repo.list(this.ctx, m, { filter, limit: MAX_LINES })).records.map((r) => r.values);
+    const rows = (await this.deps.records.list(this.ctx, m, { filter, limit: MAX_LINES })).records.map((r) => r.values);
     await this.readNames(
       columns.map((c) => c.props),
       rows,
