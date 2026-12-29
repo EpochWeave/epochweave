@@ -206,9 +206,11 @@ export function fromProps(meta: WorkspaceMeta, object: string, props: ViewProps 
     let condition = API_TO_CONDITION[f.op];
     if (type === 'date' || type === 'datetime') condition = ON_DATES[f.op] ?? condition;
     if (type === 'multiSelect' && f.op === 'contains') condition = 'anyOf';
+    // One of several choices is a choice of one, so that it reads by its label.
+    if (type === 'select' || type === 'status') condition = f.op === 'eq' ? 'anyOf' : f.op === 'neq' ? 'noneOf' : condition;
     const value = Array.isArray(f.value)
       ? f.value.map(String)
-      : condition === 'anyOf'
+      : condition === 'anyOf' || condition === 'noneOf'
         ? [String(f.value)]
         : typeof f.value === 'string' || typeof f.value === 'number'
           ? String(f.value)

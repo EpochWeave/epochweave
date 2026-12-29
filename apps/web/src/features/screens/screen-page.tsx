@@ -214,11 +214,19 @@ function Tiles({
   );
 }
 
+/** A quantity as its field takes it: a whole number, or an exact decimal written as text. */
+function useCounted(lines: ScreenElement['lines']): (n: number) => number | string {
+  const { meta } = useWorkspace();
+  const exact = lines?.quantity !== undefined && meta.field(lines.object, lines.quantity)?.props.type === 'decimal';
+  return (n) => (exact ? String(n) : n);
+}
+
 /** Add a record to the basket's lines: one more of it, starting the basket when there is none. */
 function useAdd(basket: ScreenElement | undefined, basketId: string | undefined, onBasket: (id: string) => void) {
   const create = useWrite<{ object: string; values: Record<string, unknown> }, RecordJson>('records.create');
   const update = useWrite<{ object: string; id: string; version: number; values: Record<string, unknown> }, RecordJson>('records.update');
   const lines = basket?.lines;
+  const counted = useCounted(lines);
   const current = useRead<Page>(
     'records.list',
     { object: lines?.object ?? '', filter: [{ field: lines?.via ?? '', op: 'eq', value: basketId ?? '' }], limit: 500 },
@@ -235,11 +243,16 @@ function useAdd(basket: ScreenElement | undefined, basketId: string | undefined,
       const existing = basketId !== undefined ? current.data?.records.find((l) => l.values[lines.item] === item.id) : undefined;
       if (existing && lines.quantity !== undefined) {
         const q = Number(asText(existing.values[lines.quantity]) || '0');
-        await update.mutateAsync({ object: lines.object, id: existing.id, version: existing.version, values: { [lines.quantity]: q + 1 } });
+        await update.mutateAsync({
+          object: lines.object,
+          id: existing.id,
+          version: existing.version,
+          values: { [lines.quantity]: counted(q + 1) },
+        });
       } else {
         await create.mutateAsync({
           object: lines.object,
-          values: { [lines.via]: id, [lines.item]: item.id, ...(lines.quantity !== undefined ? { [lines.quantity]: 1 } : {}) },
+          values: { [lines.via]: id, [lines.item]: item.id, ...(lines.quantity !== undefined ? { [lines.quantity]: counted(1) } : {}) },
         });
       }
       return undefined;
@@ -263,6 +276,7 @@ function Basket({
   const { meta, settings } = useWorkspace();
   const toast = useToast();
   const lines = element.lines;
+  const counted = useCounted(lines);
   const record = useRead<RecordJson>('records.get', { object: element.object, id: basketId ?? '' }, { enabled: basketId !== undefined });
   const list = useRead<Page>(
     'records.list',
@@ -308,7 +322,7 @@ function Basket({
       },
     };
     if (q <= 0) remove.mutate({ object: lines.object, id: r.id, version: r.version }, done);
-    else update.mutate({ object: lines.object, id: r.id, version: r.version, values: { [lines.quantity]: q } }, done);
+    else update.mutate({ object: lines.object, id: r.id, version: r.version, values: { [lines.quantity]: counted(q) } }, done);
   };
   return (
     <aside

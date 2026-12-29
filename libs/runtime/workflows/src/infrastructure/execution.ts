@@ -24,6 +24,8 @@ import type { RunRow, JournalEntry, TaskRow } from './rows';
 import type { WorkflowTasks } from './tasks';
 
 const MAX_ITEMS = 100;
+/** Tries to change a record that others are saving too. */
+const WRITE_ATTEMPTS = 5;
 
 /** What a run's steps act through. */
 export interface ExecutionParts {
@@ -132,26 +134,33 @@ export class Execution {
       case 'recordTransition': {
         const id = await this.w.formulas.evaluate((st['record'] as { $formula: string }).$formula, scope);
         if (typeof id !== 'string') throw new DomainError('VALIDATION_FAILED', `${path}: the record formula gave no id`);
-        const current = (await this.exec('records.get', { object, id })) as { version: number };
-        // Started before a restart and the record moved on since: the step already happened.
-        if (entry?.status === 'started' && current.version !== (entry.output as { version: number }).version) {
-          const out = asVariable(current);
-          await this.done(path, out);
-          return scope.with(step.id, this.recordType(object ?? ''), out);
+        for (let attempt = 1; ; attempt += 1) {
+          const current = (await this.exec('records.get', { object, id })) as { version: number };
+          // Started before a restart and the record moved on since: the step already happened.
+          if (attempt === 1 && entry?.status === 'started' && current.version !== (entry.output as { version: number }).version) {
+            const out = asVariable(current);
+            await this.done(path, out);
+            return scope.with(step.id, this.recordType(object ?? ''), out);
+          }
+          const values = step.type === 'recordUpdate' ? await this.resolve(st['values'] as WorkflowValue, scope) : undefined;
+          const input = this.given(
+            path,
+            step.type === 'recordUpdate' ? { object, record: id, values } : { object, record: id, event: st['event'] },
+          );
+          await this.w.journal.record(this.run, path, 'started', { version: current.version }, undefined, { input });
+          try {
+            const rec =
+              step.type === 'recordUpdate'
+                ? await this.exec('records.update', { object, id, version: current.version, values })
+                : await this.exec('records.transition', { object, id, version: current.version, event: st['event'] });
+            const out = asVariable(rec);
+            await this.done(path, out);
+            return scope.with(step.id, this.recordType(object ?? ''), out);
+          } catch (e) {
+            // Someone saved the record between reading and writing it, so nothing was written: look again.
+            if (!(isDomainError(e) && e.code === 'VERSION_CONFLICT') || attempt === WRITE_ATTEMPTS) throw e;
+          }
         }
-        const values = step.type === 'recordUpdate' ? await this.resolve(st['values'] as WorkflowValue, scope) : undefined;
-        const input = this.given(
-          path,
-          step.type === 'recordUpdate' ? { object, record: id, values } : { object, record: id, event: st['event'] },
-        );
-        await this.w.journal.record(this.run, path, 'started', { version: current.version }, undefined, { input });
-        const rec =
-          step.type === 'recordUpdate'
-            ? await this.exec('records.update', { object, id, version: current.version, values })
-            : await this.exec('records.transition', { object, id, version: current.version, event: st['event'] });
-        const out = asVariable(rec);
-        await this.done(path, out);
-        return scope.with(step.id, this.recordType(object ?? ''), out);
       }
       case 'recordFind': {
         const filter = await Promise.all(
