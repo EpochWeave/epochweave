@@ -296,18 +296,15 @@ function useAdd(basket: ScreenElement | undefined, basketId: string | undefined,
   return { add, busy: create.isPending || update.isPending };
 }
 
-/** Whether the top of an element is on the screen, so that nothing need lead to it. */
+/** Whether an element is on the screen, so that nothing need lead to it. */
 function useInSight(id: string): boolean {
   const [seen, setSeen] = useState(false);
   useEffect(() => {
     const el = document.getElementById(id);
     if (!el || typeof IntersectionObserver !== 'function') return;
-    const o = new IntersectionObserver(
-      ([e]) => {
-        setSeen(e?.isIntersecting === true);
-      },
-      { rootMargin: '0px 0px -35% 0px' },
-    );
+    const o = new IntersectionObserver(([e]) => {
+      setSeen(e?.isIntersecting === true);
+    });
     o.observe(el);
     return () => {
       o.disconnect();
@@ -450,7 +447,8 @@ function Basket({
   const rows = basketId !== undefined ? [...(list.data?.records ?? [])].sort((a, b) => a.createdAt.localeCompare(b.createdAt)) : [];
   const totalField = element.total !== undefined ? meta.field(element.object, element.total) : undefined;
   const saleId = useId();
-  const inSight = useInSight(saleId);
+  const movesId = useId();
+  const inSight = useInSight(movesId);
   // An empty basket still shows its currency: "KES 0.00", not "0".
   const totalText = (() => {
     if (!totalField) return '';
@@ -560,39 +558,41 @@ function Basket({
           <span className="ew-figures">{totalText}</span>
         </p>
       ) : null}
-      {record.data !== undefined && open ? (
-        <Moves
-          record={record.data}
-          events={element.events ?? []}
-          busy={move.isPending || rows.length === 0}
-          onMove={(m) => {
-            const r = record.data;
-            if (!r) return;
-            move.mutate(
-              { object: r.object, id: r.id, version: r.version, event: m.event, field: m.field },
-              {
-                onSuccess: () => {
-                  toast({ tone: 'settled', message: `${o?.props.labelSingular ?? 'Done'}: ${m.label ?? m.event}` });
-                  onBasket(undefined);
-                  // On a phone, back up to the tiles for the next one.
-                  document.getElementById(saleId)?.parentElement?.scrollTo({ top: 0, behavior: 'smooth' });
+      <div id={movesId}>
+        {record.data !== undefined && open ? (
+          <Moves
+            record={record.data}
+            events={element.events ?? []}
+            busy={move.isPending || rows.length === 0}
+            onMove={(m) => {
+              const r = record.data;
+              if (!r) return;
+              move.mutate(
+                { object: r.object, id: r.id, version: r.version, event: m.event, field: m.field },
+                {
+                  onSuccess: () => {
+                    toast({ tone: 'settled', message: `${o?.props.labelSingular ?? 'Done'}: ${m.label ?? m.event}` });
+                    onBasket(undefined);
+                    // On a phone, back up to the tiles for the next one.
+                    document.getElementById(saleId)?.parentElement?.scrollTo({ top: 0, behavior: 'smooth' });
+                  },
+                  onError: (e) => {
+                    toast({ tone: 'refused', message: describeError(e) });
+                  },
                 },
-                onError: (e) => {
-                  toast({ tone: 'refused', message: describeError(e) });
-                },
-              },
-            );
-          }}
-        />
-      ) : (
-        <div className="grid grid-cols-2 gap-2.5">
-          {(element.events ?? []).map((e) => (
-            <Button key={e} disabled className="h-[60px] rounded-xl px-3 text-[17px] leading-tight font-semibold whitespace-normal">
-              {flow?.props.states[flow.props.initial]?.on?.[e]?.label ?? e}
-            </Button>
-          ))}
-        </div>
-      )}
+              );
+            }}
+          />
+        ) : (
+          <div className="grid grid-cols-2 gap-2.5">
+            {(element.events ?? []).map((e) => (
+              <Button key={e} disabled className="h-[60px] rounded-xl px-3 text-[17px] leading-tight font-semibold whitespace-normal">
+                {flow?.props.states[flow.props.initial]?.on?.[e]?.label ?? e}
+              </Button>
+            ))}
+          </div>
+        )}
+      </div>
       {basketId !== undefined ? (
         <Button
           variant="outline"
