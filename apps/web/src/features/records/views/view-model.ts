@@ -1,4 +1,4 @@
-import type { FieldType, ViewProps } from '@ew/shared/contracts';
+import { ME, type FieldType, type ViewProps } from '@ew/shared/contracts';
 import type { FieldInfo, WorkspaceMeta } from '../../../shared/metadata/metadata';
 
 /** A filter condition as people pick it; turned into the API's filter by `toApiFilter`. */
@@ -76,6 +76,7 @@ export const CONDITIONS: Readonly<Record<FieldType, readonly Condition[]>> = {
   select: CHOICE,
   status: CHOICE,
   relation: CHOICE,
+  person: CHOICE,
   multiSelect: ['anyOf', 'isEmpty', 'isNotEmpty'],
   boolean: ['isYes', 'isNo'],
   json: ['isEmpty', 'isNotEmpty'],
@@ -306,13 +307,20 @@ export function sameView(a: ViewState, b: ViewState): boolean {
  * Values a new record gets from the filters you are looking at, so it appears in the list you
  * add it from: "Stage is any of Open" gives Stage = Open. Status fields are left to their flow.
  */
-export function prefillFromFilters(filters: readonly ViewFilter[], field: (key: string) => FieldInfo | undefined): Record<string, unknown> {
+export function prefillFromFilters(
+  filters: readonly ViewFilter[],
+  field: (key: string) => FieldInfo | undefined,
+  me?: string,
+): Record<string, unknown> {
   const out: Record<string, unknown> = {};
   for (const f of filters) {
     const info = field(f.field);
     if (!info || !hasValue(f) || info.props.type === 'status') continue;
     const list = valueList(f.value);
-    if (f.condition === 'anyOf' && list.length === 1) out[f.field] = info.props.type === 'multiSelect' ? [...list] : list[0];
+    if (info.props.type === 'person') {
+      const who = f.condition === 'anyOf' && list.length === 1 ? (list[0] === ME ? me : list[0]) : undefined;
+      if (who !== undefined) out[f.field] = who;
+    } else if (f.condition === 'anyOf' && list.length === 1) out[f.field] = info.props.type === 'multiSelect' ? [...list] : list[0];
     else if (f.condition === 'is' && typeof f.value === 'string') out[f.field] = f.value;
     else if (f.condition === 'isYes') out[f.field] = true;
     else if (f.condition === 'isNo') out[f.field] = false;

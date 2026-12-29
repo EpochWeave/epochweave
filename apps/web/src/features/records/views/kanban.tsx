@@ -106,7 +106,7 @@ export function Kanban({ object, state, filters, search, onNew }: KanbanProps): 
   // Names of linked records on the cards: only those on screen, one request per linked object.
   const linked = state.columns
     .map((c) => meta.field(object, c.field))
-    .filter((f): f is FieldInfo => f !== undefined && f.props.type === 'relation');
+    .filter((f): f is FieldInfo => f !== undefined && (f.props.type === 'relation' || f.props.type === 'person'));
   const relationTitle = useRelationTitles(
     linked,
     results.flatMap((r) => r.data?.records ?? []).map((r) => r.values),

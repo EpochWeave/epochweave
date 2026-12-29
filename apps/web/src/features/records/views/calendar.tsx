@@ -129,7 +129,7 @@ export function Calendar({ object, state, filters, search, onOpen, onNew }: Cale
   const title = meta.titleField(object);
   const colour = state.groupBy !== undefined ? meta.field(object, state.groupBy) : undefined;
   const linked = [title, ...state.columns.map((c) => (c.hidden === true ? undefined : meta.field(object, c.field)))].filter(
-    (f): f is FieldInfo => f?.props.type === 'relation',
+    (f): f is FieldInfo => f?.props.type === 'relation' || f?.props.type === 'person',
   );
   // Beside its name, what the view shows of a record, as far as the days do not say it already.
   const beside = state.columns

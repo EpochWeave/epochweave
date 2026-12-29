@@ -34,6 +34,7 @@ export function CellValue({
       </span>
     );
   if (type === 'relation') return <LinkChip picture={pictureKind(meta, target ?? '')}>{text}</LinkChip>;
+  if (type === 'person') return <LinkChip picture="person">{text}</LinkChip>;
   if (type === 'image') return <Thumbs value={value} links={links} />;
   return text;
 }

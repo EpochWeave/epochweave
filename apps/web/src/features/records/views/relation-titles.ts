@@ -1,10 +1,14 @@
 import { keepPreviousData, useQueries } from '@tanstack/react-query';
 import { useSession } from '../../../shared/workspace/session';
+import { useMembers } from '../../../shared/workspace/people';
 import { useWorkspace } from '../../../shared/workspace/workspace';
 import type { FieldInfo } from '../../../shared/metadata/metadata';
 
+/** Said of a linked record that this person may not read. */
+export const NOT_VISIBLE = 'Not visible to you';
+
 /**
- * Names of the records that relation fields point at, so lists show names rather than ids. Only the
+ * Names of the records and people that fields point at, so lists show names rather than ids. Only the
  * ids on screen are asked for, one request per linked object (never one per row), and the answer
  * from the last ids stays shown while new ones load.
  */
@@ -14,6 +18,8 @@ export function useRelationTitles(
 ): (id: string) => string | undefined {
   const { id: ws } = useWorkspace();
   const { api } = useSession();
+  const withPeople = fields.some((f) => f.props.type === 'person');
+  const people = useMembers(withPeople);
   const wanted = new Map<string, Set<string>>();
   for (const f of fields) {
     const target = f.props.type === 'relation' ? f.props.target : undefined;
@@ -40,6 +46,14 @@ export function useRelationTitles(
     })),
   });
   const titles = new Map<string, string>();
-  for (const r of results) for (const [id, t] of Object.entries(r.data?.titles ?? {})) titles.set(id, t);
-  return (id: string) => titles.get(id);
+  for (const [i, r] of results.entries()) {
+    if (!r.data || r.isPlaceholderData) continue;
+    // What was asked for and not named is a record this person may not read, or one that was deleted.
+    for (const id of asks[i]?.ids ?? []) titles.set(id, r.data.titles[id] ?? NOT_VISIBLE);
+  }
+  for (const r of results) if (r.isPlaceholderData) for (const [id, t] of Object.entries(r.data?.titles ?? {})) titles.set(id, t);
+  for (const p of people ?? []) titles.set(p.id, p.name);
+  // Until they are known, nobody is said to have left.
+  const waiting = withPeople && people === undefined;
+  return (id: string) => titles.get(id) ?? (waiting ? '' : undefined);
 }

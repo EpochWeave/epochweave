@@ -37,6 +37,8 @@ import {
 } from '@ew/ui/components';
 import { ArrowDown, ArrowUp, CalendarDays, ChevronDown, MoreHorizontal, Plus, Search, SquareKanban, Table2, X } from 'lucide-react';
 import { useRef, useState, type ReactElement } from 'react';
+import { ME } from '@ew/shared/contracts';
+import { useMembers } from '../../../shared/workspace/people';
 import { describeError } from '../../../shared/api/client';
 import { useRead, useWorkspace } from '../../../shared/workspace/workspace';
 import type { FieldInfo } from '../../../shared/metadata/metadata';
@@ -65,7 +67,10 @@ function useChoices(field: FieldInfo | undefined): { value: string; label: strin
   const { meta } = useWorkspace();
   const target = field?.props.type === 'relation' ? (field.props.target ?? '') : '';
   const related = useRead<{ records: RecordJson[] }>('records.list', { object: target, limit: 200 }, { enabled: target !== '' });
+  const members = useMembers(field?.props.type === 'person');
   if (!field) return [];
+  // "Me" is whoever looks, so one view of everyone's own jobs serves the whole team.
+  if (field.props.type === 'person') return [{ value: ME, label: 'Me' }, ...(members ?? []).map((m) => ({ value: m.id, label: m.name }))];
   if (field.props.type === 'relation') {
     const title = meta.titleField(target);
     return (related.data?.records ?? []).map((r) => ({ value: r.id, label: (title ? asText(r.values[title.props.key]) : '') || r.id }));
