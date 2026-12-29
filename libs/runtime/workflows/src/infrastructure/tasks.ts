@@ -213,6 +213,26 @@ export class WorkflowTasks {
   }
 
   /** Nobody answered in time. */
+  /** Ask again what nobody answered in time, with as long to answer as before. People are told again. */
+  async reopen(run: RunRow, path: string): Promise<void> {
+    const task = await this.at(run, path);
+    if (!task || (task.status !== 'expired' && task.status !== 'cancelled')) return;
+    const now = this.clock.now();
+    const asked = await this.deps.db.tx(run.tenant_id, (q) =>
+      q
+        .updateTable('ew.workflow_tasks')
+        .set((eb) => ({
+          status: 'open',
+          created_at: now,
+          decided_at: null,
+          due_at: sql<Date | null>`${now}::timestamptz + (${eb.ref('due_at')} - ${eb.ref('created_at')})`,
+        }))
+        .where('id', '=', task.id)
+        .execute(),
+    );
+    if (asked.length > 0) await this.tell(run.tenant_id, task.id, 'assigned');
+  }
+
   async expire(run: RunRow, taskId: string): Promise<void> {
     await this.deps.db.tx(run.tenant_id, (q) =>
       q

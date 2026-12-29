@@ -744,6 +744,17 @@
       "review": "pending",
       "test": "libs/runtime/server/tests/integration/builder-checks.test.ts, libs/shared/contracts/tests/checks.test.ts, apps/web/tests/stages.test.ts, apps/web/tests/figures.test.ts",
       "notes": "Rules as sentences (ADR 0057); records from before a flow start in its first stage."
+    },
+    {
+      "id": "WP-62",
+      "title": "Try a failed workflow run again",
+      "deps": [
+        "WP-61"
+      ],
+      "status": "done",
+      "review": "pending",
+      "test": "libs/runtime/server/tests/integration/retry-runs.test.ts",
+      "notes": "`workflows.retry` wakes the same run at the step that failed, with the current workflow when it still fits (ADR 0058)."
     }
   ]
 }
