@@ -1,6 +1,8 @@
-import { fromInterfaceSchema, INTERFACE_WIRE, type InterfaceState, type ToInterface } from '@ew/shared/contracts';
+import { fromInterfaceSchema, INTERFACE_WIRE, type FromInterface, type InterfaceState, type ToInterface } from '@ew/shared/contracts';
 import { useEffect, useRef, useState, type ReactElement } from 'react';
 import { describeError } from '../../shared/api/client';
+
+export type Sent = Pick<Extract<FromInterface, { type: 'send' }>, 'values' | 'lines' | 'total'>;
 
 /** How long a browser counts a press as recent (user activation). */
 const PRESS_LASTS_MS = 5000;
@@ -15,16 +17,19 @@ export function InterfaceFrame({
   state,
   onPick,
   onSend,
+  onPhoto,
 }: {
   name: string;
   /** Which package: key and version. */
   at: { readonly key: string; readonly version: string };
   state: InterfaceState;
   onPick: (need: string) => void;
-  onSend: (values: Readonly<Record<string, string>>) => Promise<void>;
+  onSend: (sent: Sent) => Promise<void>;
+  /** A picture of a record it was given; nothing when there is none to show. */
+  onPhoto: (photo: string, large: boolean) => Promise<Blob | null>;
 }): ReactElement {
   const frame = useRef<HTMLIFrameElement>(null);
-  const latest = useRef({ state, onPick, onSend });
+  const latest = useRef({ state, onPick, onSend, onPhoto });
   const [ready, setReady] = useState(false);
   const [left, setLeft] = useState(false);
   const loads = useRef(0);
@@ -32,9 +37,9 @@ export function InterfaceFrame({
   const appPressed = useRef(0);
 
   useEffect(() => {
-    latest.current = { state, onPick, onSend };
+    latest.current = { state, onPick, onSend, onPhoto };
     if (ready) say(frame.current, { wire: INTERFACE_WIRE, type: 'show', state });
-  }, [state, onPick, onSend, ready]);
+  }, [state, onPick, onSend, onPhoto, ready]);
 
   useEffect(() => {
     const hear = (e: MessageEvent<unknown>): void => {
@@ -45,8 +50,16 @@ export function InterfaceFrame({
         setReady(true);
         say(frame.current, { wire: INTERFACE_WIRE, type: 'show', state: latest.current.state });
       } else if (m.data.type === 'pick') latest.current.onPick(m.data.need);
-      else {
-        const { id, values } = m.data;
+      else if (m.data.type === 'photo') {
+        const { photo, large } = m.data;
+        const give = (picture: Blob | null): void => {
+          say(frame.current, { wire: INTERFACE_WIRE, type: 'photo', photo, large, picture });
+        };
+        latest.current.onPhoto(photo, large).then(give, () => {
+          give(null);
+        });
+      } else {
+        const { id, values, lines, total } = m.data;
         const answer = (ok: boolean, message?: string): void => {
           say(frame.current, { wire: INTERFACE_WIRE, type: 'sent', id, ok, ...(message !== undefined ? { message } : {}) });
         };
@@ -59,7 +72,7 @@ export function InterfaceFrame({
         }
         sending.current = true;
         latest.current
-          .onSend(values)
+          .onSend({ values, lines, ...(total !== undefined ? { total } : {}) })
           .then(
             () => {
               answer(true);
