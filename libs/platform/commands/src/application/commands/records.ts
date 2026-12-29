@@ -435,7 +435,7 @@ export function recordCommands(deps: {
           .max(5)
           .optional(),
         limit: z.number().int().min(1).max(500).optional(),
-        after: z.string().max(100).optional(),
+        after: z.string().max(2000).optional(),
       }),
       handler: async (ctx, i) => {
         const { object, ...q } = i;
