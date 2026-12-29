@@ -59,7 +59,7 @@ export function RoleEditor({
   return (
     <form
       aria-label={role ? `Edit ${role.label}` : 'New role'}
-      className="flex max-w-4xl flex-col gap-8"
+      className="relative flex max-w-4xl flex-col gap-8"
       onSubmit={(e) => {
         e.preventDefault();
         save();
