@@ -2,6 +2,7 @@
  * The platform's built-in commands, one file per family under ./commands.
  */
 export * from './records';
+export * from './bulk';
 export * from './metadata';
 export * from './reports';
 export * from './modules';

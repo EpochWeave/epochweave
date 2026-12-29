@@ -11,6 +11,7 @@ import {
   moduleCommands,
   reportCommands,
   recordCommands,
+  bulkCommands,
   roleCommands,
   workflowCommands,
   connectorCommands,
@@ -206,6 +207,7 @@ export function platformCommands(parts: CommandParts): CommandRegistry {
   const lastRefresh = new Map<string, number>();
   return new CommandRegistry().register(
     ...recordCommands({ repo, models: async (tenantId) => (await workspace(tenantId)).models, rules: parts.rules, files }),
+    ...bulkCommands({ models: async (tenantId) => (await workspace(tenantId)).models, execute }),
     ...capacityCommands({
       book: capacity,
       repo,
