@@ -336,19 +336,29 @@ export const kindOf = (props: Pick<ViewProps, 'kind'> | undefined): ViewKind =>
 export const calendarFields = (meta: WorkspaceMeta, object: string): FieldInfo[] =>
   meta.fields(object).filter((f) => f.props.type === 'date' || f.props.type === 'datetime');
 
-/** What a view needs once it becomes this kind: the columns of a board, the date of a calendar. */
-export function forKind(
-  meta: WorkspaceMeta,
-  object: string,
-  kind: ViewKind,
-  now: Pick<ViewState, 'groupBy' | 'dateField'>,
-): Pick<ViewState, 'kind' | 'groupBy' | 'dateField'> {
-  const groupBy = now.groupBy ?? groupableFields(meta, object)[0]?.props.key;
-  const dateField = now.dateField ?? calendarFields(meta, object)[0]?.props.key;
+/** A view's kind, with the fields that kind is drawn from. */
+export type KindChoice = Pick<ViewState, 'kind' | 'groupBy' | 'dateField' | 'endField'>;
+
+/** Whether it names the field its kind cannot be drawn without. */
+export const isComplete = (c: KindChoice): boolean => c.kind === 'table' || (c.kind === 'kanban' ? c.groupBy : c.dateField) !== undefined;
+
+/** Only what its kind uses. */
+export function keptBy(c: KindChoice): KindChoice {
   return {
+    kind: c.kind,
+    ...(c.groupBy !== undefined ? { groupBy: c.groupBy } : {}),
+    ...(c.kind === 'calendar' && c.dateField !== undefined ? { dateField: c.dateField } : {}),
+    ...(c.kind === 'calendar' && c.endField !== undefined && c.endField !== c.dateField ? { endField: c.endField } : {}),
+  };
+}
+
+/** What to start with when a view becomes this kind: the fields it had, else the first that can. */
+export function forKind(meta: WorkspaceMeta, object: string, kind: ViewKind, now: Omit<KindChoice, 'kind'>): KindChoice {
+  return {
+    ...now,
     kind,
-    ...(kind !== 'table' && groupBy !== undefined ? { groupBy } : {}),
-    ...(kind === 'calendar' && dateField !== undefined ? { dateField } : {}),
+    groupBy: now.groupBy ?? (kind === 'table' ? undefined : groupableFields(meta, object)[0]?.props.key),
+    dateField: now.dateField ?? calendarFields(meta, object)[0]?.props.key,
   };
 }
 

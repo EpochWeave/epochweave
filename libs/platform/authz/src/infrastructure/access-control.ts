@@ -30,8 +30,6 @@ import {
 export interface RecordRef {
   readonly id: string;
   readonly createdBy: Actor;
-  /** People it is assigned to: they have the rights of its maker. */
-  readonly assignedTo?: readonly string[];
 }
 
 /** Who a record may be shared with. */
@@ -395,9 +393,7 @@ export class Access {
     const object = ids.record(this.tenantId, objectKey, rec.id);
     const ctx = [...this.objectContext(objectKey), { user: ids.object(this.tenantId, objectKey), relation: 'parent', object }];
     const owner = recordOwner(rec.createdBy);
-    const { userId } = this;
-    if (userId !== undefined && (owner === userId || rec.assignedTo?.includes(userId) === true))
-      ctx.push({ user: principal, relation: 'owner', object });
+    if (owner !== undefined && owner === this.userId) ctx.push({ user: principal, relation: 'owner', object });
     return ctx;
   }
 

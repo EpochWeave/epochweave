@@ -150,6 +150,37 @@ describe('web app', () => {
     expect(await within(open_).findByRole('button', { name: 'Acme mill' })).toBeTruthy();
   });
 
+  it('asks a calendar view for its dates, and says when there is no date to use', async () => {
+    const m = metadata();
+    const date = (key: string, label: string) => comp(`field:crm.deal.${key}`, 'field', { object: 'crm.deal', key, label, type: 'date' });
+    api = new FakeApi({ ...m, components: [...m.components, date('starts', 'Starts'), date('ends', 'Ends')] });
+    open(`/w/${WS}/o/crm.deal`);
+    await screen.findByRole('grid', { name: 'Deals' });
+    fireEvent.click(screen.getByRole('button', { name: 'Add view' }));
+    fireEvent.change(await screen.findByLabelText('Name'), { target: { value: 'By day' } });
+    expect(screen.queryByLabelText('Starts on')).toBeNull();
+    fireEvent.click(screen.getByRole('radio', { name: 'Calendar' }));
+    expect(screen.getByLabelText('Starts on').textContent).toContain('Starts');
+    expect(screen.getByLabelText('Ends on').textContent).toContain('The same day');
+    fireEvent.click(screen.getByRole('radio', { name: 'Board' }));
+    expect(screen.getByLabelText('Columns from').textContent).toContain('Stage');
+    fireEvent.click(screen.getByRole('radio', { name: 'Calendar' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save view' }));
+    await waitFor(() => {
+      expect(api.calls.find((c) => c.name === 'views.save')?.input).toMatchObject({ props: { kind: 'calendar', dateField: 'starts' } });
+    });
+  });
+
+  it('does not save a calendar of records without a date', async () => {
+    open(`/w/${WS}/o/crm.deal`);
+    await screen.findByRole('grid', { name: 'Deals' });
+    fireEvent.click(screen.getByRole('button', { name: 'Add view' }));
+    fireEvent.change(await screen.findByLabelText('Name'), { target: { value: 'By day' } });
+    fireEvent.click(screen.getByRole('radio', { name: 'Calendar' }));
+    expect(screen.getByText(/Deals have no date field/)).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Save view' }).hasAttribute('disabled')).toBe(true);
+  });
+
   it('counts every view tab in one request, the open one with the filters on screen', async () => {
     api.personalViews = [
       {
@@ -293,8 +324,32 @@ describe('web app', () => {
     api = new FakeApi({ ...m, components: [...m.components, comp('object:crm.dealLine', 'object', line)] });
     open(`/w/${WS}/settings/roles`);
     fireEvent.click(await screen.findByRole('button', { name: 'New role' }));
-    expect(await screen.findByRole('rowheader', { name: 'Deal lines' })).toBeTruthy();
-    expect(screen.getByRole('checkbox', { name: 'create crm.dealLine' })).toBeTruthy();
+    fireEvent.click(await screen.findByRole('button', { name: /^Deal lines/ }));
+    expect(screen.getByRole('switch', { name: 'Add, Deal lines' })).toBeTruthy();
+  });
+
+  it('hides a field from a role with its eye, and makes the key from the name', async () => {
+    open(`/w/${WS}/settings/roles`);
+    fireEvent.click(await screen.findByRole('button', { name: 'New role' }));
+    fireEvent.change(await screen.findByLabelText('Name'), { target: { value: 'Front desk' } });
+    fireEvent.click(screen.getByRole('button', { name: /^Deals/ }));
+    fireEvent.click(within(screen.getByRole('radiogroup', { name: 'See, Deals' })).getByRole('radio', { name: 'All' }));
+    const eye = screen.getByRole('switch', { name: 'Stage' });
+    expect(eye.getAttribute('aria-checked')).toBe('true');
+    fireEvent.click(eye);
+    expect(screen.getByRole('switch', { name: 'Stage' }).getAttribute('aria-checked')).toBe('false');
+    expect(screen.getByRole('button', { name: /^Deals.*1\s?hidden/ })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Save role' }));
+    await waitFor(() => {
+      expect(api.calls.find((c) => c.name === 'roles.define')?.input).toEqual({
+        role: {
+          key: 'front_desk',
+          label: 'Front desk',
+          description: '',
+          grants: { capabilities: [], objects: { 'crm.deal': { read: 'all', hide: ['status'] } } },
+        },
+      });
+    });
   });
 
   it('installs, upgrades and removes modules from Settings as checked changes', async () => {

@@ -18,9 +18,8 @@ what it pays. Leaving a field off a page hid nothing: lists, search, reports and
    so it is refused with "your role does not see". A money field takes its amount in the workspace's currency with it.
 4. **A report shows what it can.** Blocks made of a hidden field are left out and say why; a list of records loses the column. A
    document that prints one is refused, since a document is whole or not made (ADR 0047).
-5. **What depends on the field still works.** Rules, calculations and numbering use the whole record. Someone assigned to a record
-   by a field they do not see keeps their rights on it. The steps of a workflow see every field: whoever built it chose what it
-   reads and where that goes.
+5. **What depends on the field still works.** Rules, calculations and numbering use the whole record. The steps of a workflow see
+   every field: whoever built it chose what it reads and where that goes.
 6. **Nobody opens to others what is kept from them:** a role made or changed by someone must hide what theirs hides.
 
 ## Consequences

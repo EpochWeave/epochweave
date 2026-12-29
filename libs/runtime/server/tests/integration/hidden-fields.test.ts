@@ -22,7 +22,7 @@ beforeAll(async () => {
   await lodge.apply(
     object(JOB, 'Job', 'Jobs', 'title'),
     field(JOB, 'title', 'text', 'Job'),
-    field(JOB, 'doer', 'person', 'Done by', { assigns: true }),
+    field(JOB, 'doer', 'person', 'Done by'),
     field(JOB, 'pay', 'integer', 'Pay'),
     define('report:custom.costs', 'report', {
       name: 'Rooms',
@@ -55,7 +55,7 @@ beforeAll(async () => {
     capabilities: ['manageRoles', 'manageViews'],
     objects: { '*': all, [ROOM]: { hide: ['cost'] }, [GUEST]: { hide: ['notes', 'phone'] } },
   });
-  clean = await lodge.staff('Cleaner', { objects: { [JOB]: { read: 'own', update: 'own', hide: ['doer', 'pay'] } } });
+  clean = await lodge.staff('Cleaner', { objects: { [JOB]: { read: 'all', update: 'all', hide: ['doer', 'pay'] } } });
   room = await lodge.add(ROOM, { name: 'Fig', code: 'F1', kind: 'tent', rate: kes('9000'), cost: kes(SECRET) });
   guest = await lodge.add(GUEST, { name: 'Amina', phone: `+2547${SECRET}0000`, notes: `Owes ${SECRET}` });
   booking = await lodge.add(BOOKING, { reference: 'ML-1', guest: guest.id, room: room.id });
@@ -157,11 +157,10 @@ describe('a hidden field', () => {
 });
 
 describe('what depends on a hidden field still works', () => {
-  it('for whoever a record is assigned to, though they do not see by which field', async () => {
+  it('for whoever changes a record without seeing all of it', async () => {
     const job = await lodge.add(JOB, { title: 'Clean Fig', doer: clean.id, pay: 500 });
     const { records } = await lodge.run<{ records: RecordJson[] }>('records.list', { object: JOB }, clean);
     expect(records.map((r) => r.values)).toEqual([{ title: 'Clean Fig' }]);
-    expect(records[0]?.assignedTo).toBeUndefined();
     await lodge.run('records.update', { object: JOB, id: job.id, version: 1, values: { title: 'Fig is clean' } }, clean);
     expect((await get(JOB, job.id)).values).toMatchObject({ doer: clean.id, pay: '500' });
   });

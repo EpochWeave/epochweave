@@ -125,11 +125,7 @@ export function recordCommands(deps: RecordCommandDeps): AnyCommand[] {
   /** The object as the caller sees it, for whatever is read for them. */
   const seen = async (ctx: CommandContext, object: string): Promise<ObjectModel> => seenModel(ctx, await model(ctx, object));
   const shown = async (ctx: CommandContext, m: ObjectModel, r: RecordJson): Promise<RecordJson> => seenRecord(await seenModel(ctx, m), r);
-  const ref = (r: RecordJson): RecordRef => ({
-    id: r.id,
-    createdBy: r.createdBy,
-    ...(r.assignedTo !== undefined ? { assignedTo: r.assignedTo } : {}),
-  });
+  const ref = (r: RecordJson): RecordRef => ({ id: r.id, createdBy: r.createdBy });
   const together = <T>(ctx: CommandContext, save: () => Promise<T>): Promise<T> => deps.rules?.together?.(ctx, save) ?? save();
   /** What follows from saved records, in their transaction: totals, and that nothing runs out. */
   const follow = async (ctx: CommandContext, m: ObjectModel, saved: readonly SavedRecord[]): Promise<void> => {

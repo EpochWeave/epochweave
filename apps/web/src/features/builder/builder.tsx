@@ -478,7 +478,6 @@ function FieldEditor({
   const [description, setDescription] = useState(p0?.description ?? '');
   const [required, setRequired] = useState(p0?.required === true);
   const [hidden, setHidden] = useState(p0?.hidden === true);
-  const [assigns, setAssigns] = useState(p0 === undefined || p0.assigns === true);
   const [more, setMore] = useState(() => readMore(p0));
   const [remind, setRemind] = useState(p0?.remind === undefined ? '' : String(p0.remind));
   const [options, setOptions] = useState((p0?.options ?? []).map((o) => o.label).join('\n'));
@@ -501,7 +500,6 @@ function FieldEditor({
     hidden,
     ...(withOptions ? { options: optionList } : {}),
     ...(type === 'relation' && target !== undefined ? { target } : {}),
-    ...(type === 'person' ? { assigns } : {}),
     // Undefined takes an earlier reminder off again.
     ...(type === 'date' || type === 'datetime' ? { remind: remind === '' ? undefined : Number(remind) } : {}),
     ...moreProps(more, p0),
@@ -515,9 +513,7 @@ function FieldEditor({
         Object.entries(props).filter(
           ([k, v]) =>
             JSON.stringify(v) !==
-            JSON.stringify(
-              (field.props as Record<string, unknown>)[k] ?? (k === 'required' || k === 'hidden' || k === 'assigns' ? false : undefined),
-            ),
+            JSON.stringify((field.props as Record<string, unknown>)[k] ?? (k === 'required' || k === 'hidden' ? false : undefined)),
         ),
       );
       if (Object.keys(changed).length === 0) onClose();
@@ -650,28 +646,10 @@ function FieldEditor({
             )}
           </FormField>
         ) : null}
-        {type === 'person' ? (
-          <label className="flex items-start gap-2">
-            <Checkbox
-              className="mt-0.5"
-              disabled={locked('assigns')}
-              checked={assigns}
-              onCheckedChange={(v) => {
-                setAssigns(v === true);
-              }}
-            />
-            <span>
-              The record is theirs to work on
-              <span className="block text-sm text-ink-muted">
-                It shows in their My work, and roles that see only their own records see it too.
-              </span>
-            </span>
-          </label>
-        ) : null}
         {type === 'date' || type === 'datetime' ? (
           <FormField
             label="Remind, days before"
-            hint="In the morning: whoever the record is assigned to, or its maker. 0 is on the day; leave empty for no reminder."
+            hint="In the morning: the people named on the record, or its maker. 0 is on the day; leave empty for no reminder."
           >
             {(p) => (
               <Input

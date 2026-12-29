@@ -3,7 +3,7 @@ import { useCallback, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { useRead, useWorkspace, useWrite } from '../../../shared/workspace/workspace';
 import { keyFromLabel } from '../../../shared/metadata/changes';
-import { defaultView, forKind, fromProps, sameView, toProps, type ViewKind, type ViewState } from './view-model';
+import { defaultView, fromProps, keptBy, sameView, toProps, type KindChoice, type ViewState } from './view-model';
 
 interface ViewsList {
   readonly metadataVersion: number;
@@ -136,8 +136,9 @@ export function useViews(object: string) {
       setDraft(undefined);
     },
     /** Keep the current state as a new view, for you or for everyone. */
-    saveAs: async (name: string, visibility: 'personal' | 'workspace', kind: ViewKind = state.kind): Promise<void> => {
-      const props = toProps(object, { ...state, name, ...forKind(meta, object, kind, state) }, typeOf);
+    saveAs: async (name: string, visibility: 'personal' | 'workspace', choice: KindChoice = state): Promise<void> => {
+      const { groupBy: _g, dateField: _d, endField: _e, ...rest } = state;
+      const props = toProps(object, { ...rest, name, ...keptBy(choice) }, typeOf);
       if (visibility === 'personal') {
         const r = await save.mutateAsync({ visibility: 'personal', props });
         if (r.id !== undefined) select(`me:${r.id}`);
@@ -149,15 +150,15 @@ export function useViews(object: string) {
       setDraft(undefined);
     },
     /**
-     * Change a stored view's name and kind. A board needs a field to group by and a calendar a date:
-     * the view's own, else the first that can.
+     * Change a stored view's name and kind, with the fields the kind is drawn from.
      */
-    edit: async (view: SavedView, change: { name: string; kind: ViewKind }): Promise<void> => {
+    edit: async (view: SavedView, change: { name: string; choice: KindChoice }): Promise<void> => {
       if (!view.props || view.id === undefined) return;
+      const { groupBy: _g, dateField: _d, endField: _e, ...rest } = view.props;
       const props: ViewProps = {
-        ...view.props,
+        ...rest,
         name: change.name,
-        ...forKind(meta, object, change.kind, view.props),
+        ...keptBy(change.choice),
       };
       if (view.visibility === 'personal')
         await save.mutateAsync({

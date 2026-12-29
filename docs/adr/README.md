@@ -54,7 +54,7 @@
 | 0050 | [A field can take its value from the linked record, and keep it](0050-values-taken-from-a-link.md) | Accepted, pending human review |
 | 0051 | [Interfaces are their own packages, matched to each client's fields](0051-interface-packages.md) | Accepted as a test, pending human review |
 | 0052 | [One small service owns the tables; every other login is narrow](0052-one-owner-of-the-tables.md) | Accepted, pending human review |
-| 0053 | [A record can be assigned to people, who then have its maker's rights](0053-records-assigned-to-people.md) | Accepted, pending human review |
+| 0053 | [A record is assigned with a field that names a person](0053-records-assigned-to-people.md)                                   | Accepted, pending human review |
 | 0054 | [People are told about records that concern them](0054-telling-people-about-their-records.md)                                             | Accepted, pending human review |
 | 0055 | [A role can hide fields, and hidden values leave the server for nobody who holds it](0055-fields-a-role-does-not-see.md)          | Accepted, pending human review |
 | 0057 | [Rules are made in the Builder as sentences](0057-rules-as-sentences.md)                                                     | Accepted, pending human review |

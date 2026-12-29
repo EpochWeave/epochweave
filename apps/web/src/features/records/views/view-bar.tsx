@@ -33,10 +33,14 @@ import {
   TextSkeleton,
   ToggleGroup,
   ToggleGroupItem,
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
   notify,
 } from '@ew/ui/components';
 import { ArrowDown, ArrowUp, CalendarDays, ChevronDown, MoreHorizontal, Plus, Search, SquareKanban, Table2, X } from 'lucide-react';
 import { useRef, useState, type ReactElement } from 'react';
+import { Link } from 'react-router';
 import { ME } from '@ew/shared/contracts';
 import { useMembers } from '../../../shared/workspace/people';
 import { describeError } from '../../../shared/api/client';
@@ -53,10 +57,13 @@ import {
   fromProps,
   groupableFields,
   hasValue,
+  isComplete,
+  keptBy,
   kindOf as storedKind,
   toApiFilter,
   valueList,
   type Condition,
+  type KindChoice,
   type ViewFilter,
   type ViewKind,
   type ViewState,
@@ -277,7 +284,6 @@ export function ViewBar({ object, views, search, onSearchChange }: ViewBarProps)
   };
 
   const dates = calendarFields(meta, object);
-  const offers: Offers = { table: true, kanban: groupable.length > 0, calendar: dates.length > 0 };
   const deleteView = (v: SavedView): void => {
     void views.remove(v).then(
       () => {
@@ -289,14 +295,14 @@ export function ViewBar({ object, views, search, onSearchChange }: ViewBarProps)
     );
   };
   /** Keep a name and kind: on the stored view where you may, else on what you see until you save it. */
-  const saveEdit = async (v: SavedView, change: { name: string; kind: ViewKind }): Promise<void> => {
+  const saveEdit = async (v: SavedView, change: { name: string; choice: KindChoice }): Promise<void> => {
     if (v.editable && v.props) {
       await views.edit(v, change);
       notify({ tone: 'settled', message: 'View saved' });
       return;
     }
     if (v.key !== views.current.key) views.select(v.key);
-    set(forKind(meta, object, change.kind, s));
+    set({ groupBy: undefined, dateField: undefined, endField: undefined, ...keptBy(change.choice) });
   };
   // Views show as tabs; past a handful the rest wait in a menu, the current one always shows.
   const MAX_TABS = 5;
@@ -322,7 +328,11 @@ export function ViewBar({ object, views, search, onSearchChange }: ViewBarProps)
     const at = counted.findIndex((c) => c.key === v.key);
     return at < 0 ? undefined : counts.data?.counts[at];
   };
-  // The kind shown for a view: what you see for the open one (it may be changed and not saved yet).
+  // What is shown for a view: what you see for the open one (it may be changed and not saved yet).
+  const choiceOf = (v: SavedView): KindChoice => {
+    const from = v.key === views.current.key ? s : fromProps(meta, object, v.props);
+    return { kind: from.kind, groupBy: from.groupBy, dateField: from.dateField, endField: from.endField };
+  };
   const kindOf = (v: SavedView): ViewKind => (v.key === views.current.key ? s.kind : storedKind(v.props));
 
   return (
@@ -342,10 +352,10 @@ export function ViewBar({ object, views, search, onSearchChange }: ViewBarProps)
             <ViewTab
               key={v.key}
               view={v}
-              kind={kindOf(v)}
+              object={object}
+              choice={choiceOf(v)}
               count={countOf(v)}
               on={v.key === views.current.key}
-              offers={offers}
               onSelect={() => {
                 views.select(v.key);
               }}
@@ -393,10 +403,10 @@ export function ViewBar({ object, views, search, onSearchChange }: ViewBarProps)
           ) : null}
         </nav>
         <NewView
-          offers={offers}
+          object={object}
           canManage={views.canManage}
-          onSave={async (name, kind, visibility) => {
-            await views.saveAs(name, visibility, kind);
+          onSave={async (name, choice, visibility) => {
+            await views.saveAs(name, visibility, choice);
             notify({ tone: 'settled', message: `View “${name}” saved` });
           }}
         />
@@ -538,7 +548,7 @@ export function ViewBar({ object, views, search, onSearchChange }: ViewBarProps)
             {s.kind === 'calendar' ? (
               <>
                 <DateChoice
-                  label="Date"
+                  label="Starts on"
                   fields={dates}
                   value={s.dateField}
                   onChange={(dateField) => {
@@ -546,8 +556,8 @@ export function ViewBar({ object, views, search, onSearchChange }: ViewBarProps)
                   }}
                 />
                 <DateChoice
-                  label="Last day"
-                  none="Only one day"
+                  label="Ends on"
+                  none="The same day"
                   fields={dates.filter((f) => f.props.key !== s.dateField)}
                   value={s.endField}
                   onChange={(endField) => {
@@ -566,7 +576,7 @@ export function ViewBar({ object, views, search, onSearchChange }: ViewBarProps)
                   }}
                 >
                   {s.kind === 'kanban' ? null : (
-                    <DropdownMenuRadioItem value="">{s.kind === 'calendar' ? 'No mark' : 'No grouping'}</DropdownMenuRadioItem>
+                    <DropdownMenuRadioItem value="">{s.kind === 'calendar' ? 'Nothing' : 'No grouping'}</DropdownMenuRadioItem>
                   )}
                   {groupable.map((f) => (
                     <DropdownMenuRadioItem key={f.id} value={f.props.key}>
@@ -809,15 +819,18 @@ function DateChoice({
   );
 }
 
-const GROUP_LABEL: Readonly<Record<ViewKind, string>> = { table: 'Group by', kanban: 'Columns from', calendar: 'Marked by' };
+const GROUP_LABEL: Readonly<Record<ViewKind, string>> = { table: 'Group by', kanban: 'Columns from', calendar: 'Coloured by' };
 
 /** Field types that have no order. */
 const UNSORTED: ReadonlySet<string> = new Set(['multiSelect', 'json', 'file', 'image']);
 const VIEW_KINDS = ['table', 'kanban', 'calendar'] as const satisfies readonly ViewKind[];
 const KIND_ICON = { table: Table2, kanban: SquareKanban, calendar: CalendarDays } as const;
-/** Which kinds an object's fields allow. */
-type Offers = Readonly<Record<ViewKind, boolean>>;
 const KIND_LABEL: Readonly<Record<ViewKind, string>> = { table: 'Table', kanban: 'Board', calendar: 'Calendar' };
+const KIND_HINT: Readonly<Record<ViewKind, string>> = {
+  table: 'Table: rows and columns',
+  kanban: 'Board: a column per stage or choice',
+  calendar: 'Calendar: records on their dates',
+};
 
 /** The icon of a view's kind. */
 function KindIcon({ kind, className }: { kind: ViewKind; className?: string }): ReactElement {
@@ -831,22 +844,22 @@ function KindIcon({ kind, className }: { kind: ViewKind; className?: string }): 
  */
 function ViewTab({
   view,
-  kind,
+  object,
+  choice,
   count,
   on,
-  offers,
   onSelect,
   onSave,
   onCopy,
   onDelete,
 }: {
   view: SavedView;
-  kind: ViewKind;
+  object: string;
+  choice: KindChoice;
   count: number | undefined;
   on: boolean;
-  offers: Offers;
   onSelect: () => void;
-  onSave: (change: { name: string; kind: ViewKind }) => Promise<void>;
+  onSave: (change: { name: string; choice: KindChoice }) => Promise<void>;
   onCopy: () => void;
   onDelete?: () => void;
 }): ReactElement {
@@ -864,7 +877,7 @@ function ViewTab({
             onClick={onSelect}
             className={`touch flex h-full items-center gap-1.5 pl-3 pr-1 text-sm transition-colors ${on ? 'font-semibold text-ink' : 'text-ink-muted hover:text-ink'}`}
           >
-            <KindIcon kind={kind} className={`size-4 shrink-0 ${on ? 'text-ink' : 'text-ink-faint'}`} />
+            <KindIcon kind={choice.kind} className={`size-4 shrink-0 ${on ? 'text-ink' : 'text-ink-faint'}`} />
             <span>{view.name}</span>
             {view.visibility === 'personal' ? <span className="text-xs font-normal text-ink-faint">only me</span> : null}
             <CountBadge count={count} on={on} />
@@ -909,18 +922,18 @@ function ViewTab({
           </DropdownMenu>
         </div>
       </PopoverAnchor>
-      <PopoverContent align="start" className="w-80 p-0">
+      <PopoverContent align="start" className="w-[22rem] max-w-[calc(100vw-1.5rem)] p-0">
         <ViewForm
           title="Edit view"
           initialName={view.name}
-          initialKind={kind}
-          offers={offers}
+          object={object}
+          initial={choice}
           nameLocked={!view.editable || view.props === undefined}
           onCancel={() => {
             setEditing(false);
           }}
-          onSave={async (name, k) => {
-            await onSave({ name, kind: k });
+          onSave={async (name, picked) => {
+            await onSave({ name, choice: picked });
             setEditing(false);
           }}
         />
@@ -931,13 +944,13 @@ function ViewTab({
 
 /** The + after the tabs: a new view with its name, kind and who sees it, in the same panel. */
 function NewView({
-  offers,
+  object,
   canManage,
   onSave,
 }: {
-  offers: Offers;
+  object: string;
   canManage: boolean;
-  onSave: (name: string, kind: ViewKind, visibility: 'personal' | 'workspace') => Promise<void>;
+  onSave: (name: string, choice: KindChoice, visibility: 'personal' | 'workspace') => Promise<void>;
 }): ReactElement {
   const [open, setOpen] = useState(false);
   return (
@@ -947,18 +960,18 @@ function NewView({
           <Plus aria-hidden />
         </Button>
       </PopoverTrigger>
-      <PopoverContent align="start" className="w-80 p-0">
+      <PopoverContent align="start" className="w-[22rem] max-w-[calc(100vw-1.5rem)] p-0">
         <ViewForm
           title="New view"
           initialName=""
-          initialKind="table"
-          offers={offers}
+          object={object}
+          initial={{ kind: 'table' }}
           canManage={canManage}
           onCancel={() => {
             setOpen(false);
           }}
-          onSave={async (name, kind, visibility) => {
-            await onSave(name, kind, visibility ?? 'personal');
+          onSave={async (name, choice, visibility) => {
+            await onSave(name, choice, visibility ?? 'personal');
             setOpen(false);
           }}
         />
@@ -967,39 +980,40 @@ function NewView({
   );
 }
 
-/** A view's name and kind, and for a new view who sees it. */
+/** A view's name, how it is shown with the fields that needs, and for a new view who sees it. */
 function ViewForm({
   title,
+  object,
   initialName,
-  initialKind,
-  offers,
+  initial,
   nameLocked,
   canManage,
   onCancel,
   onSave,
 }: {
   title: string;
+  object: string;
   initialName: string;
-  initialKind: ViewKind;
-  offers: Offers;
-  /** The name is not yours to change: only the kind applies, to what you see until you save it. */
+  initial: KindChoice;
+  /** The name is not yours to change: only how it is shown applies, to what you see until you save it. */
   nameLocked?: boolean;
   /** Given for a new view: whether you may also save it for everyone. */
   canManage?: boolean;
   onCancel: () => void;
-  onSave: (name: string, kind: ViewKind, visibility?: 'personal' | 'workspace') => Promise<void>;
+  onSave: (name: string, choice: KindChoice, visibility?: 'personal' | 'workspace') => Promise<void>;
 }): ReactElement {
   const [name, setName] = useState(initialName);
-  const [kind, setKind] = useState<ViewKind>(initialKind);
+  const { meta } = useWorkspace();
+  const [choice, setChoice] = useState<KindChoice>(initial);
   const [visibility, setVisibility] = useState<'personal' | 'workspace'>('personal');
   const [error, setError] = useState<unknown>();
   const [busy, setBusy] = useState(false);
   const submit = async (): Promise<void> => {
-    if (name.trim() === '') return;
+    if (name.trim() === '' || !isComplete(choice)) return;
     setBusy(true);
     setError(undefined);
     try {
-      await onSave(name.trim(), kind, canManage !== undefined ? visibility : undefined);
+      await onSave(name.trim(), choice, canManage !== undefined ? visibility : undefined);
     } catch (e) {
       setError(e);
     } finally {
@@ -1028,33 +1042,42 @@ function ViewForm({
           />
         )}
       </FormField>
-      <div role="radiogroup" aria-label="Kind" className="flex flex-col gap-1.5">
-        <span className="text-sm font-medium text-ink">Kind</span>
-        <div className="grid grid-cols-3 gap-1.5">
-          {VIEW_KINDS.map((k) => {
-            const chosen = kind === k;
-            return (
-              <button
-                key={k}
-                type="button"
-                role="radio"
-                aria-checked={chosen}
-                disabled={!offers[k]}
-                onClick={() => {
-                  setKind(k);
-                }}
-                className={`flex h-9 items-center justify-center gap-1.5 rounded-[9px] border font-medium transition-colors disabled:opacity-50 ${chosen ? 'border-primary bg-primary text-primary-ink' : 'border-rule bg-paper text-ink hover:bg-sunken'}`}
-              >
-                <KindIcon kind={k} />
-                {KIND_LABEL[k]}
-              </button>
-            );
-          })}
+      <div className="flex flex-col gap-3 rounded-xl border border-rule p-3">
+        <div className="flex items-center justify-between gap-3">
+          <span className="text-sm">
+            <span className="text-ink-muted">Shown as</span> <span className="font-medium text-ink">{KIND_LABEL[choice.kind]}</span>
+          </span>
+          <ToggleGroup
+            type="single"
+            variant="outline"
+            spacing={0}
+            aria-label="Shown as"
+            value={choice.kind}
+            onValueChange={(v) => {
+              const kind = VIEW_KINDS.find((k) => k === v);
+              if (kind !== undefined) setChoice(forKind(meta, object, kind, choice));
+            }}
+          >
+            {VIEW_KINDS.map((k) => (
+              <Tooltip key={k}>
+                <TooltipTrigger asChild>
+                  {/* The tooltip's own data-state would hide which one is on, so the choice is read from aria-checked. */}
+                  <ToggleGroupItem
+                    value={k}
+                    aria-label={KIND_LABEL[k]}
+                    className="w-10 aria-checked:bg-primary aria-checked:text-primary-ink pointer-coarse:h-10 pointer-coarse:w-12"
+                  >
+                    <KindIcon kind={k} />
+                  </ToggleGroupItem>
+                </TooltipTrigger>
+                <TooltipContent>{KIND_HINT[k]}</TooltipContent>
+              </Tooltip>
+            ))}
+          </ToggleGroup>
         </div>
-        {!offers.kanban ? <p className="text-xs text-ink-muted">A board needs a stage or choice field to group by.</p> : null}
-        {!offers.calendar ? <p className="text-xs text-ink-muted">A calendar needs a date field.</p> : null}
+        <KindFields object={object} choice={choice} onChange={setChoice} />
         {nameLocked === true ? (
-          <p className="text-xs text-ink-muted">The kind changes what you see; save it as a new view to keep it.</p>
+          <p className="text-xs text-ink-muted">This changes what you see; save it as a new view to keep it.</p>
         ) : null}
       </div>
       {canManage === true ? (
@@ -1087,10 +1110,109 @@ function ViewForm({
         <Button type="button" variant="outline" onClick={onCancel}>
           Cancel
         </Button>
-        <Button type="submit" disabled={busy || name.trim() === ''}>
+        <Button type="submit" disabled={busy || name.trim() === '' || !isComplete(choice)}>
           {nameLocked === true ? 'Apply' : 'Save view'}
         </Button>
       </div>
     </form>
   );
+}
+
+const NO_FIELD = 'none';
+
+/** The fields a board or a calendar is drawn from, or what to add when there is none. */
+function KindFields({
+  object,
+  choice,
+  onChange,
+}: {
+  object: string;
+  choice: KindChoice;
+  onChange: (c: KindChoice) => void;
+}): ReactElement | null {
+  const { id: ws, meta, can } = useWorkspace();
+  const many = meta.object(object)?.props.labelPlural ?? 'Records';
+  const pick = (
+    label: string,
+    fields: readonly FieldInfo[],
+    value: string | undefined,
+    set: (field: string | undefined) => void,
+    none?: string,
+  ): ReactElement => (
+    <FormField label={label}>
+      {(p) => (
+        <OptionSelect
+          {...p}
+          value={value ?? (none !== undefined ? NO_FIELD : undefined)}
+          placeholder="Choose a field"
+          options={[
+            ...(none !== undefined ? [{ value: NO_FIELD, label: none }] : []),
+            ...fields.map((f) => ({ value: f.props.key, label: f.props.label })),
+          ]}
+          onValueChange={(v) => {
+            set(v === NO_FIELD ? undefined : v);
+          }}
+        />
+      )}
+    </FormField>
+  );
+  const missing = (needs: string): ReactElement => (
+    <p className="text-sm text-ink-muted">
+      {many} have no {needs} field.{' '}
+      {can('manageMetadata') ? (
+        <Link className="font-medium text-thread underline-offset-4 hover:underline" to={`/w/${ws}/builder/${object}`}>
+          Add one in the Builder
+        </Link>
+      ) : (
+        'Ask whoever sets up this workspace to add one.'
+      )}
+    </p>
+  );
+  const choices = groupableFields(meta, object);
+  if (choice.kind === 'kanban') {
+    if (choices.length === 0) return missing('stage or choice');
+    const columns = meta.field(object, choice.groupBy ?? '')?.props.options ?? [];
+    return (
+      <div className="flex flex-col gap-2">
+        {pick('Columns from', choices, choice.groupBy, (groupBy) => {
+          onChange({ ...choice, groupBy });
+        })}
+        {columns.length > 0 ? <p className="truncate text-xs text-ink-muted">{columns.map((o) => o.label).join(', ')}</p> : null}
+      </div>
+    );
+  }
+  if (choice.kind === 'calendar') {
+    const dates = calendarFields(meta, object);
+    if (dates.length === 0) return missing('date');
+    return (
+      <div className="flex flex-col gap-3">
+        <div className="grid grid-cols-2 gap-3">
+          {pick('Starts on', dates, choice.dateField, (dateField) => {
+            onChange({ ...choice, dateField, endField: choice.endField === dateField ? undefined : choice.endField });
+          })}
+          {pick(
+            'Ends on',
+            dates.filter((f) => f.props.key !== choice.dateField),
+            choice.endField,
+            (endField) => {
+              onChange({ ...choice, endField });
+            },
+            'The same day',
+          )}
+        </div>
+        {choices.length > 0
+          ? pick(
+              'Coloured by',
+              choices,
+              choice.groupBy,
+              (groupBy) => {
+                onChange({ ...choice, groupBy });
+              },
+              'Nothing',
+            )
+          : null}
+      </div>
+    );
+  }
+  return null;
 }
