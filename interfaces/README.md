@@ -5,8 +5,8 @@ objects, rules, workflows and reports. The app never imports an interface. It is
 like a connector.
 
 ```sh
-pnpm ew-module interface pack interfaces/building --key .keys/publisher.key
-EW_PUBLISH_TOKEN=... pnpm ew-module interface publish interfaces/building/dist/epochweave.building-1.0.0.ewui --registry https://...
+pnpm ew-module interface pack interfaces/listing --key .keys/publisher.key
+EW_PUBLISH_TOKEN=... pnpm ew-module interface publish interfaces/listing/dist/epochweave.listing-1.0.0.ewui --registry https://...
 ```
 
 An interface names no client, object or field. It says what it needs; each workspace matches that to its own fields.
