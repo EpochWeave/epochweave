@@ -332,6 +332,29 @@ describe('API', () => {
     );
   });
 
+  it('a list goes on page after page to its last record, in any order', async () => {
+    const read = async (input: Record<string, unknown>) =>
+      (await call('POST', ws('commands/records.list'), { object: 'custom.task', ...input }, owner.token)).json['result'] as {
+        records: { id: string }[];
+        next?: string;
+      };
+    const long = 'A title long enough to make the marker of its page long too. '.repeat(4);
+    for (const n of [1, 2, 3])
+      await call('POST', ws('commands/records.create'), { object: 'custom.task', values: { title: `${long}${String(n)}` } }, owner.token);
+    for (const input of [{}, { sort: [{ field: 'title', direction: 'desc' }] }]) {
+      const whole = (await read({ ...input, limit: 500 })).records.map((r) => r.id);
+      expect(whole.length).toBeGreaterThan(3);
+      const paged: string[] = [];
+      let after: string | undefined;
+      do {
+        const page = await read({ ...input, limit: 2, ...(after !== undefined ? { after } : {}) });
+        paged.push(...page.records.map((r) => r.id));
+        after = page.next;
+      } while (after !== undefined);
+      expect(paged).toEqual(whole);
+    }
+  });
+
   it('views: personal views stay private; workspace views need manageViews and become metadata', async () => {
     const inv = await call('POST', ws('commands/members.invite'), { email: 'member@views.test', role: 'member' }, owner.token);
     const s = await call('POST', '/v1/auth/sign-up', { email: 'member@views.test', password: PASS, displayName: 'M', workspaceName: 'M' });
