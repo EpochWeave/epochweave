@@ -722,6 +722,17 @@
       "review": "pending",
       "test": "libs/runtime/server/tests/integration/notices.test.ts",
       "notes": "Assigned, moved, shared, reminders, failed runs, and a Notify people step; per-kind preferences (ADR 0054)."
+    },
+    {
+      "id": "WP-59",
+      "title": "Fields a role does not see",
+      "deps": [
+        "WP-57"
+      ],
+      "status": "done",
+      "review": "pending",
+      "test": "libs/runtime/server/tests/integration/hidden-fields.test.ts",
+      "notes": "`hide` per object in a role's grants, enforced by reading with a narrower object model (ADR 0055)."
     }
   ]
 }

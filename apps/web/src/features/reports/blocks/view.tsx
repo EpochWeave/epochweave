@@ -17,6 +17,7 @@ export function ReportBlockView({
   data,
   ws,
   compared,
+  withheld = false,
   editing = false,
   actions,
 }: {
@@ -24,6 +25,8 @@ export function ReportBlockView({
   data: DatasetResult | undefined;
   ws: string;
   compared: boolean;
+  /** The report left out blocks that use fields the reader's role does not see. */
+  withheld?: boolean;
   editing?: boolean;
   /** Controls at the right of the block's title (pin to a dashboard, or edit-mode controls). */
   actions?: ReactNode;
@@ -82,7 +85,7 @@ export function ReportBlockView({
           {actions}
         </div>
         {block.description !== undefined ? <p className="-mt-1 text-[13px] text-ink-muted">{block.description}</p> : null}
-        <BlockBody block={block} data={data} ws={ws} compared={compared} asTable={asTable} title={title} />
+        <BlockBody block={block} data={data} withheld={withheld} ws={ws} compared={compared} asTable={asTable} title={title} />
       </section>
     </ColourContext.Provider>
   );
@@ -91,6 +94,7 @@ export function ReportBlockView({
 function BlockBody({
   block,
   data,
+  withheld,
   ws,
   compared,
   asTable,
@@ -98,13 +102,14 @@ function BlockBody({
 }: {
   block: ReportBlock;
   data: DatasetResult | undefined;
+  withheld: boolean;
   ws: string;
   compared: boolean;
   asTable: boolean;
   title: string;
 }): ReactElement {
   if (block.kind === 'text') return <p className="whitespace-pre-line text-sm text-ink">{block.options?.text ?? ''}</p>;
-  if (!data) return <p className="text-sm text-ink-muted">No data.</p>;
+  if (!data) return <p className="text-sm text-ink-muted">{withheld ? 'Your role does not see these figures.' : 'No data.'}</p>;
   if (data.kind === 'statement') {
     if (block.kind === 'waterfall') return <Waterfall block={block} statement={data} />;
     return <Statement result={data} ws={ws} title={title} />;

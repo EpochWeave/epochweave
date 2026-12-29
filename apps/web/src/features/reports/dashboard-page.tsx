@@ -266,6 +266,7 @@ export function DashboardPage(): ReactElement {
                     <ReportBlockView
                       block={b}
                       data={b.dataset !== undefined ? result.data?.datasets[b.dataset] : undefined}
+                      withheld={result.data?.withheld === true}
                       ws={ws}
                       compared={compare !== 'none'}
                       editing={editing !== undefined}

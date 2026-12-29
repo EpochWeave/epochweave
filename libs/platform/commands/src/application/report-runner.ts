@@ -1,5 +1,6 @@
 import type { GroupsDataset, RecordsDataset, ReportBlock, ReportElement, ReportProps, StatementDataset } from '@ew/shared/contracts';
-import { DomainError } from '@ew/shared/utils';
+import { DomainError, isDomainError } from '@ew/shared/utils';
+import { noSuchField } from '@ew/platform/data';
 import type { FieldPath, GroupBucket, GroupKey, GroupMeasure, GroupQuery, GroupRow, ListQuery, ObjectModel } from '@ew/platform/data';
 
 /** Exact decimal text arithmetic for report cells ("-1250.5"); never through floating point. */
@@ -148,6 +149,8 @@ export interface ReportResult {
   readonly previous?: ReportPeriod;
   readonly blocks: readonly ReportBlock[];
   readonly datasets: Readonly<Record<string, DatasetResult>>;
+  /** Blocks were left out because they use fields that the reader's role does not see. */
+  readonly withheld?: true;
 }
 
 /** What the runner needs from the data layer, already limited to what the caller may read. */
@@ -276,6 +279,7 @@ function pathsFor(m: ObjectModel, data: ReportData, object: string) {
     if (second === undefined) return { field: first };
     const target = m.fields.find((f) => f.key === first)?.target;
     const tm = target !== undefined ? data.model(target) : undefined;
+    if (m.withheld?.keys.has(first) === true) throw noSuchField(m, first);
     if (!tm) throw new DomainError('VALIDATION_FAILED', `${object} has no relation "${first}"`);
     return { field: second, via: { relation: first, model: tm } };
   };
@@ -729,10 +733,12 @@ async function runRecords(ds: RecordsDataset, ctx: Ctx): Promise<RecordsResult> 
     limit: ds.limit ?? 20,
     ...(restrict ? { restrict } : {}),
   });
-  const columns = ds.fields.map((k) => {
-    const f = m.fields.find((x) => x.key === k);
-    return { key: k, label: f?.label ?? k, type: f?.type ?? 'text' };
-  });
+  const columns = ds.fields
+    .filter((k) => m.withheld?.keys.has(k) !== true)
+    .map((k) => {
+      const f = m.fields.find((x) => x.key === k);
+      return { key: k, label: f?.label ?? k, type: f?.type ?? 'text' };
+    });
   const names = new Map<string, ReadonlyMap<string, string>>();
   for (const c of columns) {
     const f = m.fields.find((x) => x.key === c.key);
@@ -781,11 +787,18 @@ export async function runReport(
   const blocks = [...r.elements].filter((b) => b.hidden !== true);
   const ctx: Ctx = { period: r.period, current, ...(previous ? { previous } : {}), data };
   const datasets: Record<string, DatasetResult> = {};
+  const withheld = new Set<string>();
   for (const dsId of new Set(blocks.map((b) => b.dataset).filter((d): d is string => d !== undefined))) {
     const ds = r.datasets[dsId];
     if (!ds) continue;
-    datasets[dsId] =
-      ds.kind === 'groups' ? await runGroups(ds, ctx) : ds.kind === 'statement' ? await runStatement(ds, ctx) : await runRecords(ds, ctx);
+    try {
+      datasets[dsId] =
+        ds.kind === 'groups' ? await runGroups(ds, ctx) : ds.kind === 'statement' ? await runStatement(ds, ctx) : await runRecords(ds, ctx);
+    } catch (e) {
+      // Figures made of a field the reader does not see are left out, and the rest still shows.
+      if (!isDomainError(e) || e.details['hidden'] !== true) throw e;
+      withheld.add(dsId);
+    }
   }
   return {
     report: id,
@@ -795,8 +808,9 @@ export async function runReport(
     current,
     compare: previous ? compare : 'none',
     ...(previous ? { previous } : {}),
-    blocks,
+    blocks: blocks.filter((b) => b.dataset === undefined || !withheld.has(b.dataset)),
     datasets,
+    ...(withheld.size > 0 ? { withheld: true } : {}),
   };
 }
 

@@ -137,6 +137,19 @@ describe('adding and opening', () => {
     expect(Buffer.from(await got.arrayBuffer())).toEqual(PDF);
   });
 
+  it('files of a field that a role hides are neither linked nor started by its holders', async () => {
+    const who = await owner('Hidden');
+    await run(who, 'roles.define', {
+      role: { key: 'guard', label: 'Guard', grants: { objects: { '*': { read: 'all', update: 'all' }, [TICKET]: { hide: ['papers'] } } } },
+    });
+    const guard = await member(who, 'guard');
+    const file = await add(who, 'papers', 'Pay slip.pdf', PDF);
+    const saved = await ticket(who, { papers: [{ id: file.id }] });
+    expect(Object.keys(await links(who, saved.id))).toEqual([file.id]);
+    expect(await links(guard, saved.id)).toEqual({});
+    await expect(start(guard, 'papers', 'x.pdf', 10, saved.id)).rejects.toThrow('has no file field');
+  });
+
   it('a photo: nobody can open it until it was written again, upright and without its location', async () => {
     const who = await owner('Photos');
     expect((await new Transformer(TAP).metadata(true)).exif).toMatchObject({ 'GPS latitude ref': 'S' });

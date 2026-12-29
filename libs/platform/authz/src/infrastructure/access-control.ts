@@ -10,6 +10,7 @@ import {
   roleInputSchema,
   STARTER_ROLES,
   type Capability,
+  type Grants,
   type RecordAction,
   type Role,
   type RoleInput,
@@ -289,6 +290,26 @@ export class AccessControl {
     await this.settle();
   }
 
+  /** The grants of the roles a person and their agent hold now. */
+  async grantsOf(tenantId: string, userId: string, agentId: string | undefined): Promise<Grants[]> {
+    return this.db.tx(tenantId, async (q) => {
+      const member = await q
+        .selectFrom('ew.memberships')
+        .select('role')
+        .where('tenant_id', '=', tenantId)
+        .where('user_id', '=', userId)
+        .executeTakeFirst();
+      const agent =
+        agentId === undefined
+          ? undefined
+          : await q.selectFrom('ew.agents').select('role').where('tenant_id', '=', tenantId).where('id', '=', agentId).executeTakeFirst();
+      const held = [member?.role, agent?.role].filter((r): r is string => typeof r === 'string');
+      if (held.length === 0) return [];
+      const rows = await q.selectFrom('ew.roles').select('grants').where('key', 'in', held).execute();
+      return rows.map((r) => grantsSchema.parse(r.grants));
+    });
+  }
+
   /** The checks for one actor in one workspace. */
   for(tenantId: string, actor: Actor): Access {
     return new Access(this, this.store, tenantId, actor, this.opts.sharedListLimit ?? 1000);
@@ -332,6 +353,8 @@ export function recordOwner(createdBy: Actor): string | undefined {
   return undefined;
 }
 
+const NONE: ReadonlySet<string> = new Set();
+
 /**
  * Permission checks for one actor. A user is checked as themselves. An agent is checked as
  * itself and as its user, and is allowed only what both are: an agent never exceeds its user.
@@ -351,6 +374,8 @@ export class Access {
     else if (actor.type === 'agent') this.principals = [ids.user(actor.onBehalfOf), ids.agent(actor.id)];
     else this.principals = [];
   }
+
+  private held: Promise<Grants[]> | undefined;
 
   private get userId(): string | undefined {
     return this.actor.type === 'user' ? this.actor.id : this.actor.type === 'agent' ? this.actor.onBehalfOf : undefined;
@@ -439,6 +464,18 @@ export class Access {
     }
     const owner = this.userId;
     return { all: false, ...(own && owner ? { ownedBy: owner } : {}), ids: shared.map((o) => o.slice(prefix.length)) };
+  }
+
+  /**
+   * Fields of an object that this actor neither sees nor changes: what their role hides and, for an agent, what its
+   * own role hides too. The steps of a workflow see every field: whoever built it chose what it reads and where that goes.
+   */
+  async hiddenFields(objectKey: string): Promise<ReadonlySet<string>> {
+    const { actor, userId } = this;
+    if (userId === undefined || (actor.type !== 'user' && actor.type !== 'agent') || actor.via !== undefined) return NONE;
+    this.held ??= this.control.grantsOf(this.tenantId, userId, actor.type === 'agent' ? actor.id : undefined);
+    const hidden = (await this.held).flatMap((g) => g.objects[objectKey]?.hide ?? []);
+    return hidden.length === 0 ? NONE : new Set(hidden);
   }
 
   /** Share a record. Needs update rights on it. */

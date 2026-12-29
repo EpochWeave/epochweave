@@ -29,6 +29,7 @@ function access(caps: readonly Capability[]): CommandAccess {
     canRecord: no,
     assertRecord: no,
     readScope: no,
+    hiddenFields: no,
     share: no,
     unshare: no,
     shares: no,

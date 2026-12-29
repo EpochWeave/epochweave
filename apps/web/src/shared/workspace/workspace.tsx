@@ -17,6 +17,8 @@ import { useSession } from './session';
 export interface MyAccess {
   readonly capabilities: readonly string[];
   readonly canCreate: readonly string[];
+  /** Fields your role neither sees nor changes, by object. */
+  readonly hidden?: Readonly<Record<string, readonly string[]>>;
 }
 
 /** The workspace's settings (ADR 0025), with its time zone also at the top. */
@@ -160,7 +162,7 @@ function WorkspaceLoader({
     const caps = new Set(access.data.capabilities);
     return {
       id,
-      meta: new WorkspaceMeta(meta.data),
+      meta: new WorkspaceMeta(withoutHidden(meta.data, access.data.hidden ?? {})),
       access: access.data,
       settings: withDefaults(settings.data),
       prefs: prefs.data ?? { theme: 'system', notifyByEmail: true, quiet: [] },
@@ -175,6 +177,17 @@ function WorkspaceLoader({
       {children}
     </WorkspaceContext.Provider>
   );
+}
+
+/** The workspace without the fields kept from you, so that no screen offers a place for them. */
+function withoutHidden(meta: ResolvedMetadata, hidden: Readonly<Record<string, readonly string[]>>): ResolvedMetadata {
+  if (Object.keys(hidden).length === 0) return meta;
+  const isHidden = ({ type, props }: ResolvedMetadata['components'][number]): boolean =>
+    type === 'field' &&
+    typeof props['object'] === 'string' &&
+    typeof props['key'] === 'string' &&
+    hidden[props['object']]?.includes(props['key']) === true;
+  return { ...meta, components: meta.components.filter((c) => !isHidden(c)) };
 }
 
 /** Settings as an older server may send them (name and time zone only) filled with defaults. */

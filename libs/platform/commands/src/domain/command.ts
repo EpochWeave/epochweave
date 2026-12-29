@@ -12,6 +12,7 @@ export type CommandAccess = Pick<
   | 'canRecord'
   | 'assertRecord'
   | 'readScope'
+  | 'hiddenFields'
   | 'share'
   | 'unshare'
   | 'shares'

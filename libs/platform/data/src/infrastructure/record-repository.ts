@@ -2,7 +2,7 @@ import type { PoolClient } from 'pg';
 import { assignedTo, ME, type Actor } from '@ew/shared/contracts';
 import { ident, kyselyOn, tenantSchema, type Query, type TenantDatabase } from '@ew/platform/tenancy';
 import { currencyExponent, DomainError, systemClock, uuidv7, type Clock } from '@ew/shared/utils';
-import type { ObjectModel } from '../domain/object-model';
+import { noSuchField, type ObjectModel } from '../domain/object-model';
 import type { ColumnSpec } from '../domain/storage';
 import { decodeValues, encodeValues, type FieldValue } from '../domain/values';
 
@@ -186,7 +186,10 @@ export class RecordRepository {
 
   private toJson(m: ObjectModel, row: Record<string, unknown>): RecordJson {
     const values = decodeValues(m.fields, m.table.columns, row);
+    const all = m.withheld?.all;
     const people = assignedTo(m.fields, values);
+    // Whose it is decides what they may do with it, whether or not they see the field that says so.
+    const theirs = all ? assignedTo(all, decodeValues(all, m.table.columns, row)) : people;
     return {
       id: String(row['id']),
       object: m.object.key,
@@ -196,7 +199,7 @@ export class RecordRepository {
       createdBy: row['created_by'] as Actor,
       updatedBy: row['updated_by'] as Actor,
       values,
-      ...(people.length > 0 ? { assignedTo: people } : {}),
+      ...(theirs.length > 0 ? { assignedTo: theirs } : {}),
     };
   }
 
@@ -637,7 +640,7 @@ export class RecordRepository {
       if (field === 'id' && !m.fields.some((x) => x.key === 'id')) return { column: 'id', type: 'uuid' };
       const f = m.fields.find((x) => x.key === field);
       const c = m.table.columns.find((x) => x.field === field);
-      if (!f || !c) throw new DomainError('VALIDATION_FAILED', `${m.object.key} has no field "${field}"`);
+      if (!f || !c) throw noSuchField(m, field);
       return { column: c.column, type: f.type };
     };
     const like = (v: unknown): string => `%${String(v).replace(/[\\%_]/g, (x) => `\\${x}`)}%`;
@@ -700,9 +703,10 @@ export class RecordRepository {
           `(${p}created_by->>'type' = 'user' AND ${p}created_by->>'id' = $${params.length})`,
           `(${p}created_by->>'type' = 'agent' AND ${p}created_by->>'onBehalfOf' = $${params.length})`,
           // What is assigned to someone is as much theirs as what they made.
-          ...m.fields
+          ...(m.withheld?.all ?? m.fields)
             .filter((f) => f.type === 'person' && f.assigns === true)
-            .map((f) => `${p}${ident(col(f.key).column)}::text = $${params.length}`),
+            .flatMap((f) => m.table.columns.filter((x) => x.field === f.key))
+            .map((x) => `${p}${ident(x.column)}::text = $${params.length}`),
         );
       }
       if (q.restrict.ids.length > 0) {
@@ -746,6 +750,7 @@ export class RecordRepository {
       const found = joins.get(path.via.relation);
       if (found) return found.alias;
       const rel = m.fields.find((f) => f.key === path.via?.relation);
+      if (!rel && m.withheld?.keys.has(path.via.relation) === true) throw noSuchField(m, path.via.relation);
       if (rel?.type !== 'relation' || rel.target !== path.via.model.object.key)
         throw new DomainError(
           'VALIDATION_FAILED',
@@ -759,7 +764,7 @@ export class RecordRepository {
       const model = path.via?.model ?? m;
       const f = model.fields.find((x) => x.key === path.field);
       const c = model.table.columns.find((x) => x.field === path.field);
-      if (!f || !c) throw new DomainError('VALIDATION_FAILED', `${model.object.key} has no field "${path.field}"`);
+      if (!f || !c) throw noSuchField(model, path.field);
       if (f.type === 'multiSelect' || UNCOMPARED.has(f.type)) throw new DomainError('VALIDATION_FAILED', `${f.label} cannot be grouped`);
       return { sql: `${join(path)}.${ident(c.column)}`, type: f.type };
     };
@@ -851,7 +856,7 @@ export class RecordRepository {
       if (x.op === 'count') return { name: x.name, label: x.name, sql: `count(*)${only}`, currency: undefined, only, fixed: undefined };
       const f = m.fields.find((y) => y.key === x.field);
       const c = m.table.columns.find((y) => y.field === x.field);
-      if (!f || !c) throw new DomainError('VALIDATION_FAILED', `${m.object.key} has no field "${x.field ?? ''}"`);
+      if (!f || !c) throw noSuchField(m, x.field ?? '');
       const value = `b.${ident(c.column)}`;
       if (x.op === 'countDistinct')
         return { name: x.name, label: f.label, sql: `count(DISTINCT ${value})${only}`, currency: undefined, only, fixed: undefined };
@@ -991,7 +996,7 @@ export class RecordRepository {
     if (q.groupBy !== undefined) {
       const f = m.fields.find((x) => x.key === q.groupBy);
       const c = m.table.columns.find((x) => x.field === q.groupBy);
-      if (!f || !c) throw new DomainError('VALIDATION_FAILED', `${m.object.key} has no field "${q.groupBy}"`);
+      if (!f || !c) throw noSuchField(m, q.groupBy);
       if (!['select', 'status', 'boolean', 'relation', 'person', 'text'].includes(f.type))
         throw new DomainError('VALIDATION_FAILED', `Records cannot be grouped by a ${f.type} field`);
       group = ident(c.column);
@@ -1129,8 +1134,7 @@ export class RecordRepository {
     const where = this.conditions(ctx, m, q, params);
     const col = (field: string): ColumnSpec => {
       const c = m.table.columns.find((x) => x.field === field);
-      if (!c || !m.fields.some((f) => f.key === field))
-        throw new DomainError('VALIDATION_FAILED', `${m.object.key} has no field "${field}"`);
+      if (!c || !m.fields.some((f) => f.key === field)) throw noSuchField(m, field);
       if (UNCOMPARED.has(m.fields.find((f) => f.key === field)?.type ?? ''))
         throw new DomainError('VALIDATION_FAILED', `Records cannot be sorted by ${field}`);
       return c;

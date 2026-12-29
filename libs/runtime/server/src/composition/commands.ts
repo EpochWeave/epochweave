@@ -317,7 +317,7 @@ export function platformCommands(parts: CommandParts): CommandRegistry {
     ...dashboardCommands({ ...reportDeps, personal: new PersonalDashboards(db, clock), pipeline }),
     ...viewCommands({ pipeline, personal: new PersonalViews(db, clock) }),
     ...layoutCommands({ pipeline, interfaces }),
-    ...roleCommands({ roles: access }),
+    ...roleCommands({ roles: access, models: async (tenantId) => (await workspace(tenantId)).models }),
     ...memberCommands({ members: identity, roles: access }),
     ...agentCommands({ agents: identity, roles: access }),
     ...workflowCommands({

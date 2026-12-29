@@ -2,7 +2,7 @@ import { z } from 'zod';
 
 /**
  * Access is data. A workspace defines its own roles; each role carries grants. Grants only add
- * access (there is no deny), so a person's access is the union of what their roles grant, and an
+ * access to records (there is no deny), and `hide` keeps fields of them back (ADR 0055), so a person's access is the union of what their roles grant, and an
  * agent's is the intersection of its own role with its user's.
  */
 
@@ -23,7 +23,17 @@ export type RecordAction = (typeof RECORD_ACTIONS)[number];
 
 const scope = z.enum(['all', 'own']);
 export const objectGrantSchema = z
-  .object({ read: scope.optional(), create: z.boolean().optional(), update: scope.optional(), delete: scope.optional() })
+  .object({
+    read: scope.optional(),
+    create: z.boolean().optional(),
+    update: scope.optional(),
+    delete: scope.optional(),
+    /** Fields holders of the role neither see nor change, by key. */
+    hide: z
+      .array(z.string().regex(/^[a-z][a-zA-Z0-9]{0,62}$/))
+      .max(200)
+      .optional(),
+  })
   .strict();
 export type ObjectGrant = z.infer<typeof objectGrantSchema>;
 

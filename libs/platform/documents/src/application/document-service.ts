@@ -8,6 +8,7 @@ import {
   type WorkspaceSettingsDoc,
 } from '@ew/shared/contracts';
 import type { Access } from '@ew/platform/authz';
+import { withoutFields } from '@ew/platform/data';
 import type { ObjectModel, RecordContext, RecordJson, RecordRepository } from '@ew/platform/data';
 import { cleanName } from '@ew/platform/files';
 import { DomainError } from '@ew/shared/utils';
@@ -18,7 +19,7 @@ const MAX_LINES = 500;
 const AMOUNTS: ReadonlySet<string> = new Set(['money', 'decimal', 'integer']);
 
 /** Which records the reader may see. */
-export type DocumentAccess = Pick<Access, 'readScope'>;
+export type DocumentAccess = Pick<Access, 'readScope' | 'hiddenFields'>;
 
 export interface DocumentDeps {
   readonly records: Pick<RecordRepository, 'get' | 'list' | 'count' | 'titles'>;
@@ -38,7 +39,7 @@ export interface MadeDocument {
 
 /**
  * Makes documents of records (ADR 0047). A document is whole or refused: it never leaves out a line or
- * a linked record its reader may not see without saying so.
+ * a linked record or a field its reader may not see without saying so.
  */
 export class DocumentService {
   constructor(private readonly deps: DocumentDeps) {}
@@ -52,7 +53,10 @@ export class DocumentService {
   /** What the document says, before it is drawn. */
   async print(ctx: RecordContext, access: DocumentAccess, layout: DocumentProps, recordId: string): Promise<PrintedDocument> {
     const [models, settings] = await Promise.all([this.deps.models(ctx.tenantId), this.deps.settings(ctx.tenantId)]);
-    const values = await new Reading(this.deps, models, settings, ctx, access, layout).read(recordId);
+    const seen = new Map(
+      await Promise.all([...models].map(async ([key, m]) => [key, withoutFields(m, await access.hiddenFields(key))] as const)),
+    );
+    const values = await new Reading(this.deps, seen, settings, ctx, access, layout).read(recordId);
     return printed(layout, values, settings);
   }
 }
@@ -103,9 +107,19 @@ class Reading {
 
   private follow(path: string, object: string): { links: readonly FieldProps[]; field: FieldProps } {
     const found = followPath(path, object, (o) => this.models.get(o)?.fields ?? []);
+    if (!found && this.usesHidden(path, object))
+      throw new DomainError('FORBIDDEN', `The document "${this.layout.name}" prints a field that your role does not see`);
     if (!found)
       throw new DomainError('VALIDATION_FAILED', `The document "${this.layout.name}" prints "${path}", which is not there any more`);
     return found;
+  }
+
+  private usesHidden(path: string, object: string): boolean {
+    const whole = followPath(path, object, (o) => {
+      const m = this.models.get(o);
+      return m?.withheld?.all ?? m?.fields ?? [];
+    });
+    return whole !== undefined;
   }
 
   /** A record the reader may see; undefined when it was deleted, refused when it is not theirs to see. */

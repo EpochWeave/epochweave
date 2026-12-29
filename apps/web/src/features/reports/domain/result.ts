@@ -69,6 +69,8 @@ export interface ReportResult {
   readonly compare: 'none' | 'previous' | 'lastYear';
   readonly blocks: readonly ReportBlock[];
   readonly datasets: Readonly<Record<string, DatasetResult>>;
+  /** Blocks were left out because they use fields that your role does not see. */
+  readonly withheld?: true;
 }
 
 const DECIMAL = /^-?\d+(\.\d+)?$/;

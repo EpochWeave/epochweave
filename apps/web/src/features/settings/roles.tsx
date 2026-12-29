@@ -11,7 +11,7 @@ import {
   Loading,
   RowsSkeleton,
 } from '@ew/ui/components';
-import { useState, type ReactElement } from 'react';
+import { Fragment, useState, type ReactElement } from 'react';
 import { ErrorNote, Section } from '../../shared/ui/page';
 import { useRead, useWorkspace, useWrite } from '../../shared/workspace/workspace';
 
@@ -21,6 +21,7 @@ interface ObjectGrant {
   create?: boolean;
   update?: Scope;
   delete?: Scope;
+  hide?: string[];
 }
 interface Role {
   readonly key: string;
@@ -43,13 +44,15 @@ const CAPABILITY_LABEL: Record<string, string> = {
 const scopeText = (s: Scope | undefined): string => (s === 'all' ? 'all' : s === 'own' ? 'own' : 'none');
 
 /** What a role grants, in one line per object. */
-function summary(role: Role, objectLabel: (k: string) => string): string[] {
+function summary(role: Role, objectLabel: (k: string) => string, fieldLabel: (k: string, field: string) => string): string[] {
   return Object.entries(role.grants.objects).map(([k, g]) => {
     const parts = [
-      `read ${scopeText(g.read)}`,
+      // An object named only for what it hides gets its rights from "Every object".
+      g.read !== undefined || (g.hide ?? []).length === 0 ? `read ${scopeText(g.read)}` : '',
       g.create === true ? 'create' : '',
       g.update !== undefined ? `edit ${g.update}` : '',
       g.delete !== undefined ? `delete ${g.delete}` : '',
+      g.hide !== undefined && g.hide.length > 0 ? `does not see ${g.hide.map((f) => fieldLabel(k, f)).join(', ')}` : '',
     ].filter(Boolean);
     return `${k === '*' ? 'Every object' : objectLabel(k)}: ${parts.join(', ')}`;
   });
@@ -62,6 +65,7 @@ export function Roles(): ReactElement {
   const [editing, setEditing] = useState<Role | 'new'>();
   const manage = can('manageRoles');
   const objectLabel = (k: string): string => meta.object(k)?.props.labelPlural ?? k;
+  const fieldLabel = (k: string, field: string): string => meta.fields(k).find((f) => f.props.key === field)?.props.label ?? field;
   return (
     <Section
       title="Roles"
@@ -98,7 +102,7 @@ export function Roles(): ReactElement {
                 {r.grants.capabilities.map((c) => (
                   <li key={c}>{CAPABILITY_LABEL[c] ?? c}</li>
                 ))}
-                {summary(r, objectLabel).map((s) => (
+                {summary(r, objectLabel, fieldLabel).map((s) => (
                   <li key={s}>{s}</li>
                 ))}
               </ul>
@@ -155,10 +159,14 @@ function RoleEditor({ role, onClose }: { role: Role | undefined; onClose: () => 
   const [description, setDescription] = useState(role?.description ?? '');
   const [caps, setCaps] = useState<string[]>(role?.grants.capabilities ?? []);
   const [objects, setObjects] = useState<Record<string, ObjectGrant>>(role?.grants.objects ?? {});
+  /** The object whose fields are being chosen. */
+  const [choosing, setChoosing] = useState<string>();
   // Lists kept out of the menu too: whoever takes an order has to be let into its lines.
   const keys = ['*', ...meta.allObjects().map((o) => o.props.key)];
   const setGrant = (k: string, g: ObjectGrant): void => {
-    const clean: ObjectGrant = Object.fromEntries(Object.entries(g).filter(([, v]) => v !== undefined && v !== false));
+    const clean: ObjectGrant = Object.fromEntries(
+      Object.entries(g).filter(([, v]) => v !== undefined && v !== false && !(Array.isArray(v) && v.length === 0)),
+    );
     const { [k]: _old, ...rest } = objects;
     setObjects(Object.keys(clean).length > 0 ? { ...rest, [k]: clean } : rest);
   };
@@ -265,28 +273,77 @@ function RoleEditor({ role, onClose }: { role: Role | undefined; onClose: () => 
                 <th className="px-2 font-medium">Create</th>
                 <th className="px-2 font-medium">Edit</th>
                 <th className="px-2 font-medium">Delete</th>
+                <th className="px-2 font-medium">Fields</th>
               </tr>
             </thead>
             <tbody>
-              {keys.map((k) => (
-                <tr key={k} className="border-b border-rule">
-                  <th scope="row" className="py-1.5 pr-2 font-normal">
-                    {k === '*' ? 'Every object (also new ones)' : (meta.object(k)?.props.labelPlural ?? k)}
-                  </th>
-                  <td className="w-32 px-2">{scopeSelect(k, 'read')}</td>
-                  <td className="px-2 text-center">
-                    <Checkbox
-                      aria-label={`create ${k}`}
-                      checked={objects[k]?.create === true}
-                      onCheckedChange={(v) => {
-                        setGrant(k, { ...objects[k], create: v === true });
-                      }}
-                    />
-                  </td>
-                  <td className="w-32 px-2">{scopeSelect(k, 'update')}</td>
-                  <td className="w-32 px-2">{scopeSelect(k, 'delete')}</td>
-                </tr>
-              ))}
+              {keys.map((k) => {
+                const hidden = objects[k]?.hide ?? [];
+                return (
+                  <Fragment key={k}>
+                    <tr className="border-b border-rule">
+                      <th scope="row" className="py-1.5 pr-2 font-normal">
+                        {k === '*' ? 'Every object (also new ones)' : (meta.object(k)?.props.labelPlural ?? k)}
+                      </th>
+                      <td className="w-32 px-2">{scopeSelect(k, 'read')}</td>
+                      <td className="px-2 text-center">
+                        <Checkbox
+                          aria-label={`create ${k}`}
+                          checked={objects[k]?.create === true}
+                          onCheckedChange={(v) => {
+                            setGrant(k, { ...objects[k], create: v === true });
+                          }}
+                        />
+                      </td>
+                      <td className="w-32 px-2">{scopeSelect(k, 'update')}</td>
+                      <td className="w-32 px-2">{scopeSelect(k, 'delete')}</td>
+                      <td className="px-2">
+                        {k === '*' ? null : (
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            aria-expanded={choosing === k}
+                            aria-label={`Fields of ${meta.object(k)?.props.labelPlural ?? k}: ${hidden.length === 0 ? 'all shown' : `${String(hidden.length)} hidden`}`}
+                            onClick={() => {
+                              setChoosing(choosing === k ? undefined : k);
+                            }}
+                          >
+                            {hidden.length === 0 ? 'All shown' : `${String(hidden.length)} hidden`}
+                          </Button>
+                        )}
+                      </td>
+                    </tr>
+                    {choosing === k ? (
+                      <tr className="border-b border-rule bg-sunken/50">
+                        <td colSpan={6} className="px-3 py-3">
+                          <fieldset>
+                            <legend className="mb-2 text-sm text-ink-muted">
+                              Untick what this role must not see. It is left out everywhere: lists, search, reports, files, history and
+                              exports.
+                            </legend>
+                            <div className="grid gap-x-6 gap-y-2 sm:grid-cols-2 lg:grid-cols-3">
+                              {meta.fields(k).map((f) => (
+                                <label key={f.props.key} className="flex items-center gap-2.5 text-sm">
+                                  <Checkbox
+                                    checked={!hidden.includes(f.props.key)}
+                                    onCheckedChange={(on) => {
+                                      setGrant(k, {
+                                        ...objects[k],
+                                        hide: on === true ? hidden.filter((x) => x !== f.props.key) : [...hidden, f.props.key],
+                                      });
+                                    }}
+                                  />
+                                  {f.props.label}
+                                </label>
+                              ))}
+                            </div>
+                          </fieldset>
+                        </td>
+                      </tr>
+                    ) : null}
+                  </Fragment>
+                );
+              })}
             </tbody>
           </table>
         </div>

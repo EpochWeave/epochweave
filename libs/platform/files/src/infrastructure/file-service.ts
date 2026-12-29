@@ -242,13 +242,19 @@ export class FileService {
     return new Map(rows.map((r) => [r.id, stored(r)]));
   }
 
-  /** Links to every file of the given records, by file id. */
-  async links(tenantId: string, object: string, recordIds: readonly string[]): Promise<Record<string, FileLinks>> {
-    if (recordIds.length === 0) return {};
+  /** Links to the files that these fields of the given records hold, by file id. */
+  async links(
+    tenantId: string,
+    object: string,
+    recordIds: readonly string[],
+    fields: readonly string[],
+  ): Promise<Record<string, FileLinks>> {
+    if (recordIds.length === 0 || fields.length === 0) return {};
     const rows = await this.db.tx(tenantId, (q) =>
       q
         .selectFrom('ew.files')
         .select(ROW)
+        .where('field', 'in', [...fields])
         .where('record_id', 'in', [...recordIds])
         .where('object', '=', object)
         .execute(),
