@@ -348,7 +348,15 @@ export function platformCommands(parts: CommandParts): CommandRegistry {
         },
       },
     }),
-    ...interfaceCommands({ interfaces }),
+    ...interfaceCommands({
+      interfaces,
+      pipeline,
+      repo,
+      execute,
+      models: async (tenantId) => (await workspace(tenantId)).models,
+      together: (ctx, save) => parts.rules.together?.(ctx, save) ?? save(),
+      currency: async (tenantId) => (await settings.get(tenantId)).locale.baseCurrency,
+    }),
     ...connectorCommands({
       connectors: {
         list: (tenantId) => connectorStore.list(tenantId),

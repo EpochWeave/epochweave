@@ -30,7 +30,8 @@ export class InterfaceFrameController {
       "default-src 'none'",
       `script-src ${sourceOf(script)}`,
       "style-src 'unsafe-inline'",
-      'img-src data:',
+      // Pictures come as messages from the app, never from an address.
+      'img-src data: blob:',
       "base-uri 'none'",
       "form-action 'none'",
       "frame-ancestors 'self'",
