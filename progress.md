@@ -1,10 +1,37 @@
 # Progress
 
-Last updated: 2026-12-28. Everything up to pull request #40 is on `main`.
+Last updated: 2026-12-29. Everything up to pull request #40 is on `main`.
 Status of every package, with notes: [work-packages.json](work-packages.json).
 Older session notes, with what each asked approval for: [docs/progress](docs/progress).
 
-## Latest session (2026-12-28): one look for every action
+## Latest session (2026-12-29): interfaces as packages, as a test
+
+The owner asked for client pages that are not written into the app: React packages, published like modules and connectors,
+matched to each client's own objects and still customisable. Built on `feat/interface-packages` as an end-to-end test
+([ADR 0051](docs/adr/0051-interface-packages.md), [spec](docs/specs/interfaces.md)); not merged.
+
+- **Package:** `interfaces/building`, written with `@ew/ui/interface-kit` and the shared components. `ew-module interface
+pack` builds and signs it; `publish` uploads it; staff approve it under Interfaces in the console.
+- **Use:** Builder > Interfaces, then Match fields and Customise. It is kept on a `screen`, so roles, the sidebar, history
+  and rollback work.
+- **Tried live** with the production page policy: one package for flats (House, Viewing) and for storage lockers (Locker,
+  Rental request), with other field names, types, words, drawing and colour. A booking in each became a real record. Version
+  1.1.0 was offered to both; the client without the field it asks for could not save it and stayed on 1.0.0.
+- **A hostile package** could not read the app, storage or cookies, call or load any address, run text as code, or go to
+  another page. It could save a record by itself after a press elsewhere in the app. Closed, with a test.
+
+Not in it: pages the public can open without signing in, more than 500 records, changing records, photos, more than one
+object, and a module that brings an interface along already matched.
+
+Needs human approval:
+
+- **Sandbox:** other people's browser code runs in the app, in an isolated frame. An outside look before others publish.
+- **Signing:** a third kind of signed package with the same keys.
+- **Page policy:** `infra/production/Caddyfile` leaves an interface's page to its own, stricter headers. Caddy itself was not
+  run; the live test used its page policy.
+- **Permissions:** a new staff right, `interfaces.review`, for owners and reviewers.
+
+## Earlier session (2026-12-28): one look for every action
 
 The owner found yellow, black and the client's colour side by side, and actions placed and drawn differently from page to
 page. The rules are now in [apps/web/README.md](apps/web/README.md) and [libs/ui/tokens/README.md](libs/ui/tokens/README.md):
@@ -52,32 +79,6 @@ Found, not fixed:
 Needs human approval:
 
 - **Permissions:** the roles screen offers more lists. What a role allows is enforced as before.
-
-## Earlier session (2026-12-28): the production database login
-
-CI ran on `main` for the first time since #25: gates, phone tests and the provenance check passed. The container test
-failed when a client joined by invitation. The cause was the production owner login, `ew_owner`. It is not a superuser,
-and workspace tables force row-level security on their owner too, so its queries across workspaces found no rows and
-raised no error. Development and tests use a superuser, which hid it.
-
-- **Fixed:** `ew_owner` is made with `BYPASSRLS` (`infra/production/postgres/init-roles.sh`). It is still not a
-  superuser, `ew_app` still has no `BYPASSRLS`, and every table keeps its forced row-level security.
-- **It cannot come back unseen:** the API, the worker and the console API refuse to start with an owner login that
-  row-level security applies to, in every environment, and print the command to run. The container test waits
-  for every event to be published, after first use and after the restore.
-- `libs/runtime/server/tests/integration/owner-login.test.ts` owns its database as in production: joining by invitation,
-  an event reaching a workflow, a file, a recalculation and a schedule. With `BYPASSRLS` taken away all five fail.
-- All database tests were also run once with such a login in place of the superuser. Nothing in the product
-  needed a superuser.
-- **WP-45 is done:** on pull request #39 `ci` and `images` are green, and the backup and restore steps ran in containers
-  for the first time ([run](https://github.com/EpochWeave/epochweave/actions/runs/52334783619)).
-- **Found, not fixed:** a workflow with a condition on its trigger never starts for an object that has a file or photo
-  field. The formula engine refuses the record: `record: unknown field "photos"`.
-
-Needs human approval:
-
-- **Tenant isolation and permissions:** `BYPASSRLS` for `ew_owner`. Approved by Vincent on 2026-12-28, in his brief for this
-  fix. That login can read and change every workspace; see WP-36 in [go-live.md](docs/operations/go-live.md).
 
 ## Done
 

@@ -39,12 +39,13 @@ libs/runtime/ flows workflows wasm-host module-host registry (what can be instal
 server (wires it all for the API and the worker) http observability
 libs/kernel/ logic engine: kernel-rs (Rust -> one WebAssembly build), kernel-ts (import as @ew/kernel)
 libs/composer/ interview blueprint matching scenario-gen
-libs/ui/ tokens components
+libs/ui/ tokens components interface-kit (what an interface is written with)
 libs/sdk/ public module SDK (@ew/sdk) and module test harness (@ew/sdk/testing)
 libs/contracts/ types shared by modules and platform, one package per contract (@ew/contracts/<name>)
 libs/shared/ contracts (platform schemas) utils
 modules/ development registry: product modules built as real modules (accounting) and test
 fixtures (fixture-*). See docs/adr/0020-product-modules-in-the-repository.md.
+interfaces/ React pages published on their own and matched to each client's fields (ADR 0051)
 templates/ evals/ infra/ tools/generators/ docs/ specs/
 
 Import paths: `@ew/<scope>/<name>` (see tsconfig.base.json). Nx project names: `<scope>-<name>`.
@@ -58,6 +59,7 @@ Dependency rules are enforced by @nx/enforce-module-boundaries (eslint.config.mj
   modules. Calculation models reach a module through ctx.models.
 - Nothing imports from modules/ (lint-enforced) except that module's own tests. Modules are
   installed per workspace and loaded at runtime from the module registry.
+- interfaces -> ui, shared only. Nothing imports from interfaces/; the app shows them in an isolated frame.
 - platform -> platform, kernel, shared. runtime -> platform, runtime, kernel, shared.
   Never modules, ui, composer.
 - composer -> composer, sdk, libs tagged expose:composer (change-pipeline, ai-gateway), shared.

@@ -644,6 +644,17 @@
       "review": "pending",
       "test": "modules/equipment-hire/tests",
       "notes": "Equipment hire is a test case, not the product: no hire concept enters the platform or engine. After WP-51, stop and report to the owner; Phase 2 starts only when he says so (ADR 0043). Done 2026-12-27 (docs/specs/WP-51-equipment-hire.md, docs/reports/WP-51-first-demo.md, docs/demo-equipment-hire.md): 80 minutes of agent time; the platform gained capacity (ADR 0049) and values taken from a link (ADR 0050)."
+    },
+    {
+      "id": "WP-52",
+      "title": "Interface packages, as a test: React pages published on their own, matched to each client's objects and customised",
+      "deps": [
+        "WP-27"
+      ],
+      "status": "in_progress",
+      "review": "pending",
+      "test": "apps/web/tests/interfaces.test.tsx",
+      "notes": "Asked for by the owner on 2026-12-29 (docs/adr/0051-interface-packages.md, docs/specs/interfaces.md). Works end to end for two clients; not merged. Open: pages for the public, larger lists, modules that bring an interface, an outside look at the isolation."
     }
   ]
 }
