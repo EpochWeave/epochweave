@@ -31,6 +31,7 @@ clients need a stack Vincent can run alone, cheaply, with backups he can trust.
    database. Row-level security then hid every workspace's rows from it without an error: nobody could
    join by invitation, and events, schedules, files and recalculations stood still. The API, the worker
    and the console API now refuse to start with such a login.
+   _Changed on 2026-12-29:_ `ew_owner` belongs to the schema service alone, and the others have narrow logins (ADR 0052).
 6. **Nightly logical backups** with a checksum, kept 60 days, copied off site with rclone, reported
    to a healthchecks-style URL (start, success, failure, disk over 85 %). Continuous WAL archiving is
    left for when a client needs minutes rather than a day of recovery point.

@@ -75,21 +75,39 @@ ew exec backup /opt/ew/backup-loop.sh once     # a backup first, every time
 ew up -d --build --wait
 ```
 
-The API applies new migrations when it starts. They wait on a lock, so the other services start
-safely beside it. If a release goes wrong, restore the backup you just took (below) and check out
+The schema service applies new migrations when it starts, and the other services wait for it. If a release goes wrong, restore the backup you just took (below) and check out
 the previous release.
 
 ## Secrets
 
 - All of them live in `infra/production/.env` on the server (root only, `chmod 600`), and in your
   password manager. Nothing secret is in the repository or the images.
-- Database logins: `postgres` (superuser, used only by backups and restores), `ew_owner` (owns the
-  schema, runs migrations, and does the work that spans workspaces) and `ew_app` (the runtime login,
-  under row-level security). They are made the first time the database starts. `ew_owner` is not a
-  superuser but has `BYPASSRLS`: it can read every workspace, so guard its password like the
-  superuser's. The services refuse to start without that right and print the command that gives it.
+- Database logins are listed below. Guard `ew_owner`'s password like the superuser's: it can read every
+  workspace. Only the schema service has it.
 - Rotating `SECRETS_KEYS`: put the new key first and keep the old one after it, restart, then
   re-save connections and two-factor setups. See [runbook.md](runbook.md).
+
+## Database logins
+
+| Login        | Who has it          | What it can do                                                                              |
+| ------------ | ------------------- | ------------------------------------------------------------------------------------------- |
+| `postgres`   | backup, restore     | Superuser                                                                                   |
+| `ew_owner`   | the schema service  | Owns the tables: migrations, making and changing the tables of workspaces                   |
+| `ew_system`  | the API, the worker | The platform's own tables, for work that spans workspaces. No records, no changes to tables |
+| `ew_console` | the console         | The same, with the staff's tables                                                           |
+| `ew_app`     | all three           | Everything done for a person or a workspace, under row-level security                       |
+| `ew_openfga` | OpenFGA             | Its own database                                                                            |
+
+They are made the first time the database starts. **On a server that ran before the schema service existed**, once: add
+`EW_SYSTEM_PASSWORD`, `EW_CONSOLE_PASSWORD`, `EW_OPENFGA_PASSWORD` and `SCHEMA_TOKEN` to `.env`, take a backup, check out the
+release, then:
+
+```sh
+ew stop api worker admin-api openfga
+ew up -d --wait postgres
+ew exec postgres bash /docker-entrypoint-initdb.d/10-roles.sh   # makes what is missing, keeps the rest
+ew up -d --build --wait
+```
 
 ## Files
 

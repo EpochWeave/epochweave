@@ -4,7 +4,19 @@ Last updated: 2026-12-29. Everything up to pull request #45 is on `main`.
 Status of every package, with notes: [work-packages.json](work-packages.json).
 Older session notes, with what each asked approval for: [docs/progress](docs/progress).
 
-## Latest session (2026-12-29): interfaces as packages, as a test
+## Latest session (2026-12-29): what a first client needs
+
+The owner asked for eleven things after a review of how ready the platform is. Each is a pull request of its own, on top of the
+one before.
+
+- **Database logins** (WP-36, [ADR 0052](docs/adr/0052-one-owner-of-the-tables.md)): only a small schema service signs in as the
+  owner of the tables. The API, the worker and the console have logins that reach no records and change no table.
+
+Needs human approval:
+
+- **Tenant isolation:** the split of the database logins, and the list of what each may touch (`login-rights.ts`).
+
+## Earlier session (2026-12-29): interfaces as packages, as a test
 
 The owner asked for client pages that are not written into the app: React packages, published like modules and connectors,
 matched to each client's own objects, customisable in look and logic. Built on `feat/interface-packages` as an end-to-end test
@@ -54,22 +66,6 @@ this session without being asked for, and were taken out again (pull request #43
 
 **Open question:** screens made of blocks exist (ADR 0018, two blocks), but nobody can make or change one in the app. How
 people build their own screens is to be researched and decided before anything is written.
-
-## Earlier session (2026-12-28): one look for every action
-
-The owner found yellow, black and the client's colour side by side, and actions placed and drawn differently from page to
-page. The rules are now in [apps/web/README.md](apps/web/README.md) and [libs/ui/tokens/README.md](libs/ui/tokens/README.md):
-
-- **Colour:** every control has the workspace's colour, in light and dark: buttons, tabs, counts, chosen options, links, the
-  focus ring, marks in the sidebar and the first chart colour. Yellow is only for a stage under way and what waits on
-  someone. A colour too pale or too dark to read gets the nearest shade that can be, which a test holds for seven colours.
-- **Without a colour of its own** a workspace has slate buttons and tabs; its next step was yellow before.
-- **Place:** a page's actions are at the end of its title line, on a phone too.
-- **One component:** `ActionGroup`, the main action with the rest in a menu. On a phone, sharing and documents are in that
-  menu. Report downloads and printing, and deleting an object in the Builder, moved into it on every screen.
-- **The workflow editor on a phone** ran off the screen; its steps now stand above their settings.
-
-No server code, permissions, money or data changed. The staff console has the new focus ring, nothing else.
 
 ## Done
 

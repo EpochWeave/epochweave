@@ -61,20 +61,20 @@ database and exporting from there, so keep backups for at least the wait plus 30
 
 ## Database logins
 
-- **Owner** (`DATABASE_OWNER_URL`): owns the schema, runs migrations at start-up, creates
-  workspace schemas and does the work that spans workspaces, such as publishing events. The API,
-  worker and console API use it, and refuse to start unless it has `BYPASSRLS` (or is a superuser).
-- **`ew_app`** (`DATABASE_APP_URL`): the runtime login. It has no `BYPASSRLS`, so every query runs
-  under row-level security for one workspace.
+Who has which login, and what each may do: [hosting.md](hosting.md#database-logins). Why: ADR 0052.
 
-The owner login stays in the worker because workflow steps can apply metadata changes, which are
-DDL. Narrowing it means moving DDL into its own service, which is not done yet (see ADR 0033).
+- The API, the worker and the console refuse to start with a system login (`DATABASE_SYSTEM_URL`) that lacks `BYPASSRLS`, since
+  work that spans workspaces would find nothing and say nothing, and with one that may change tables.
+- **"permission denied for table"** in a log of the worker or console means a new piece of work reads a table its login was not
+  granted. Grant it in the migration that made the table, not by hand.
+- **"Changes to the structure of workspaces are not available for a moment"** means the schema service is down:
+  `docker compose logs schema`. Records keep working meanwhile.
 
 Built-in time limits:
 
 - Runtime statements stop after 60 s, and an idle open transaction is ended after 60 s.
 - Connecting gives up after 10 s.
-- The owner pool has no statement limit but ends idle transactions after 5 minutes.
+- The schema service has no statement limit; it and the system logins end idle transactions after 5 minutes.
 
 ## Metrics
 
@@ -128,9 +128,8 @@ row-level security policies and triggers, including the append-only record histo
 
 ## Restore
 
-1. Create the roles in the new cluster first: the owner login (with `BYPASSRLS`) and `ew_app`
-   (without it), with new passwords, as in `infra/production/postgres/init-roles.sh`.
-2. Create an empty database owned by the owner login, then `GRANT CONNECT ON DATABASE … TO ew_app`.
+1. Create the roles in the new cluster first, with new passwords: run `infra/production/postgres/init-roles.sh`.
+2. Create an empty database owned by `ew_owner`, then `GRANT CONNECT ON DATABASE … TO ew_app, ew_system, ew_console`.
 3. Run `tools/ops/restore.sh ew-YYYY-MM-DD.dump "$NEW_SUPERUSER_URL"`, connected to the new
    database as the superuser. It checks the checksum and restores in one transaction: all or
    nothing.
