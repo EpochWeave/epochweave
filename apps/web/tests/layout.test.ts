@@ -16,7 +16,14 @@ import {
   templateFor,
 } from '../src/shared/metadata/layout';
 import { WorkspaceMeta, type Component } from '../src/shared/metadata/metadata';
-import { addNav, defaultNavigation, navigationElements, navigationTree, removeNav } from '../src/features/sidebar/domain/navigation';
+import {
+  addNav,
+  defaultNavigation,
+  navigationElements,
+  navigationTree,
+  openEntries,
+  removeNav,
+} from '../src/features/sidebar/domain/navigation';
 
 const c = (id: string, type: Component['type'], props: Record<string, unknown>, definedBy = 'module:shop'): Component => ({
   id,
@@ -210,6 +217,16 @@ describe('the sidebar', () => {
     expect(tree.map((e) => e.label)).toEqual(['invoices', 'persons', 'quotes', 'tickets', 'Till', 'Approvals', 'Reports', 'Workflows']);
     expect(tree.find((e) => e.id === 'approvals')?.to).toBe('/approvals');
     expect(tree.find((e) => e.id === 's_shop_till')?.to).toBe('/s/shop.till');
+  });
+
+  it('leaves out what a person may not read or work on', () => {
+    const tree = navigationTree(meta, navigationElements(meta));
+    const labels = (canRead: string[], canCreate: string[] = []) => openEntries(meta, tree, { canRead, canCreate }).map((e) => e.label);
+    expect(labels(['shop.invoice'])).toEqual(['invoices', 'Till', 'Approvals', 'Reports', 'Workflows']);
+    expect(labels(['shop.ticket'])).toEqual(['tickets', 'Approvals', 'Reports', 'Workflows']);
+    const group = [{ id: 'g', kind: 'folder' as const, label: 'Money', icon: 'folder', hidden: false, children: tree.slice(0, 1) }];
+    expect(openEntries(meta, group, { canRead: ['shop.invoice'], canCreate: [] })).toHaveLength(1);
+    expect(openEntries(meta, group, { canRead: [], canCreate: [] })).toEqual([]);
   });
 
   it('draws an old sidebar without Home, with its inbox as Approvals', () => {

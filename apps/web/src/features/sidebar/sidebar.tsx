@@ -7,7 +7,7 @@ import { IconByName } from '../../shared/ui/icons';
 import { useFoldedGroups } from './sidebar-state';
 import { useRead, useWorkspace } from '../../shared/workspace/workspace';
 import { initials } from '../../shared/metadata/layout';
-import { navigationElements, navigationTree, sidebarParts, type NavEntry } from './domain/navigation';
+import { navigationElements, navigationTree, openEntries, sidebarParts, type NavEntry } from './domain/navigation';
 import { changesSetup, seesSettings } from '../../shared/workspace/access';
 
 /** How many approvals and forms wait on you: the Approvals badge. */
@@ -15,11 +15,11 @@ export function useWaitingCount(): number {
   return useRead<unknown[]>('workflows.tasks', { filter: 'open' }, { every: 60_000 }).data?.length ?? 0;
 }
 
-/** The sidebar entries this workspace shows (its arrangement, or the default one). */
+/** The sidebar entries this person can open, as the workspace arranged them; all of them while arranging. */
 export function useNavEntries(): NavEntry[] {
-  const { meta } = useWorkspace();
+  const { meta, access } = useWorkspace();
   const edit = useEditMode();
-  return navigationTree(meta, edit.navDraft ?? navigationElements(meta));
+  return edit.navDraft ? navigationTree(meta, edit.navDraft) : openEntries(meta, navigationTree(meta, navigationElements(meta)), access);
 }
 
 const page = (id: string, label: string, icon: string, to: string): NavEntry => ({

@@ -12,7 +12,7 @@ import {
   times,
   useToast,
 } from '@ew/ui/components';
-import type { ScreenElement } from '@ew/shared/contracts';
+import { startingValue, type ScreenElement } from '@ew/shared/contracts';
 import { Minus, Plus, Search, ShoppingBasket } from 'lucide-react';
 import { useEffect, useId, useState, type ReactElement } from 'react';
 import { useQuery } from '@tanstack/react-query';
@@ -22,9 +22,13 @@ import { useSession } from '../../shared/workspace/session';
 import { ErrorNote } from '../../shared/ui/page';
 import { useRead, useWorkspace, useWrite } from '../../shared/workspace/workspace';
 import { initials } from '../../shared/metadata/layout';
-import { asText, displayValue, type RecordJson } from '../../shared/format/values';
+import { asText, displayValue, fromDraft, toDraft, type Draft, type RecordJson } from '../../shared/format/values';
+import { todayIn } from '../../shared/format/periods';
+import type { FieldInfo } from '../../shared/metadata/metadata';
 import { recordTitle } from '../../shared/metadata/record-title';
-import { useTransitions } from '../records';
+import { FieldInput } from '../records';
+import { Moves, useItemTitles } from './parts';
+import { Queue } from './queue';
 
 interface Page {
   readonly records: RecordJson[];
@@ -73,7 +77,7 @@ export function ScreenPage(): ReactElement {
   return (
     <div className="flex min-h-0 flex-1 flex-col bg-ground text-[15px]">
       <header className="flex h-14 shrink-0 items-center gap-4 bg-night px-5 text-night-ink">
-        <Mark className="size-[26px]" label="" />
+        <Logo />
         <h1 className="truncate font-semibold text-white">{s.props.name}</h1>
         {s.definedBy.startsWith('module:') ? (
           <span className="hidden truncate text-night-muted sm:inline">Screen from the {s.definedBy.slice('module:'.length)} module</span>
@@ -88,12 +92,26 @@ export function ScreenPage(): ReactElement {
         {blocks.map((b) =>
           b.kind === 'tiles' ? (
             <Tiles key={b.id} element={b} basket={basket} basketId={basketId} onBasket={setBasketId} />
-          ) : (
+          ) : b.kind === 'basket' ? (
             <Basket key={b.id} element={b} basketId={basketId} onBasket={setBasketId} />
+          ) : (
+            <Queue key={b.id} element={b} />
           ),
         )}
       </div>
     </div>
+  );
+}
+
+/** The workspace's own logo, as in the sidebar. */
+function Logo(): ReactElement {
+  const logo = useRead<{ logo: string | null }>('workspace.logo');
+  const picture = logo.data?.logo;
+  if (logo.isLoading) return <BoxSkeleton className="size-[26px] rounded-[6px] bg-ink-faint/30" />;
+  return picture != null ? (
+    <img src={picture} alt="" className="size-[26px] rounded-[6px] object-contain" />
+  ) : (
+    <Mark className="size-[26px]" label="" />
   );
 }
 
@@ -214,11 +232,34 @@ function Tiles({
   );
 }
 
+/** What a new basket starts with, as a form for the same record would. */
+function useStart(object: string | undefined): () => Record<string, unknown> {
+  const { meta, settings } = useWorkspace();
+  return () => {
+    const today = todayIn(settings.timeZone);
+    return Object.fromEntries(
+      (object !== undefined ? meta.fields(object) : []).flatMap((f) => {
+        const v = startingValue(f.props, today);
+        return v === undefined ? [] : [[f.props.key, v]];
+      }),
+    );
+  };
+}
+
+/** A quantity as its field takes it: a whole number, or an exact decimal written as text. */
+function useCounted(lines: ScreenElement['lines']): (n: number) => number | string {
+  const { meta } = useWorkspace();
+  const exact = lines?.quantity !== undefined && meta.field(lines.object, lines.quantity)?.props.type === 'decimal';
+  return (n) => (exact ? String(n) : n);
+}
+
 /** Add a record to the basket's lines: one more of it, starting the basket when there is none. */
 function useAdd(basket: ScreenElement | undefined, basketId: string | undefined, onBasket: (id: string) => void) {
   const create = useWrite<{ object: string; values: Record<string, unknown> }, RecordJson>('records.create');
   const update = useWrite<{ object: string; id: string; version: number; values: Record<string, unknown> }, RecordJson>('records.update');
+  const start = useStart(basket?.object);
   const lines = basket?.lines;
+  const counted = useCounted(lines);
   const current = useRead<Page>(
     'records.list',
     { object: lines?.object ?? '', filter: [{ field: lines?.via ?? '', op: 'eq', value: basketId ?? '' }], limit: 500 },
@@ -229,17 +270,22 @@ function useAdd(basket: ScreenElement | undefined, basketId: string | undefined,
     try {
       let id = basketId;
       if (id === undefined) {
-        id = (await create.mutateAsync({ object: basket.object, values: {} })).id;
+        id = (await create.mutateAsync({ object: basket.object, values: start() })).id;
         onBasket(id);
       }
       const existing = basketId !== undefined ? current.data?.records.find((l) => l.values[lines.item] === item.id) : undefined;
       if (existing && lines.quantity !== undefined) {
         const q = Number(asText(existing.values[lines.quantity]) || '0');
-        await update.mutateAsync({ object: lines.object, id: existing.id, version: existing.version, values: { [lines.quantity]: q + 1 } });
+        await update.mutateAsync({
+          object: lines.object,
+          id: existing.id,
+          version: existing.version,
+          values: { [lines.quantity]: counted(q + 1) },
+        });
       } else {
         await create.mutateAsync({
           object: lines.object,
-          values: { [lines.via]: id, [lines.item]: item.id, ...(lines.quantity !== undefined ? { [lines.quantity]: 1 } : {}) },
+          values: { [lines.via]: id, [lines.item]: item.id, ...(lines.quantity !== undefined ? { [lines.quantity]: counted(1) } : {}) },
         });
       }
       return undefined;
@@ -248,6 +294,124 @@ function useAdd(basket: ScreenElement | undefined, basketId: string | undefined,
     }
   };
   return { add, busy: create.isPending || update.isPending };
+}
+
+/** Whether the top of an element is on the screen, so that nothing need lead to it. */
+function useInSight(id: string): boolean {
+  const [seen, setSeen] = useState(false);
+  useEffect(() => {
+    const el = document.getElementById(id);
+    if (!el || typeof IntersectionObserver !== 'function') return;
+    const o = new IntersectionObserver(
+      ([e]) => {
+        setSeen(e?.isIntersecting === true);
+      },
+      { rootMargin: '0px 0px -35% 0px' },
+    );
+    o.observe(el);
+    return () => {
+      o.disconnect();
+    };
+  }, [id]);
+  return seen;
+}
+
+/** Fields of the record to fill in, such as the table: each is saved as it is chosen, and starts the basket when there is none. */
+function Details({
+  element,
+  record,
+  onBasket,
+}: {
+  element: ScreenElement;
+  record: RecordJson | undefined;
+  onBasket: (id: string) => void;
+}): ReactElement | null {
+  const { meta } = useWorkspace();
+  const toast = useToast();
+  const start = useStart(element.object);
+  const create = useWrite<{ object: string; values: Record<string, unknown> }, RecordJson>('records.create');
+  const update = useWrite<{ object: string; id: string; version: number; values: Record<string, unknown> }, RecordJson>('records.update');
+  const fields = (element.fields ?? []).flatMap((k) => meta.field(element.object, k) ?? []);
+  if (fields.length === 0) return null;
+  const before = record?.values ?? start();
+  const save = (field: FieldInfo, draft: Draft): void => {
+    const parsed = fromDraft(field.props, draft);
+    if (!parsed.ok) {
+      toast({ tone: 'refused', message: parsed.error });
+      return;
+    }
+    const values = { [field.props.key]: parsed.value };
+    const onError = (e: unknown): void => {
+      toast({ tone: 'refused', message: describeError(e) });
+    };
+    if (record) update.mutate({ object: record.object, id: record.id, version: record.version, values }, { onError });
+    else
+      create.mutate(
+        { object: element.object, values: { ...before, ...values } },
+        {
+          onError,
+          onSuccess: (r) => {
+            onBasket(r.id);
+          },
+        },
+      );
+  };
+  return (
+    <div className="flex flex-col gap-3 pb-3">
+      {fields.map((f) => (
+        <Detail
+          key={`${f.props.key}:${JSON.stringify(before[f.props.key] ?? null)}`}
+          field={f}
+          value={before[f.props.key]}
+          busy={create.isPending || update.isPending}
+          onSave={(d) => {
+            save(f, d);
+          }}
+        />
+      ))}
+    </div>
+  );
+}
+
+/** One of them: a choice is saved at once, and text when it is left. */
+function Detail({
+  field,
+  value,
+  busy,
+  onSave,
+}: {
+  field: FieldInfo;
+  value: unknown;
+  busy: boolean;
+  onSave: (d: Draft) => void;
+}): ReactElement {
+  const id = useId();
+  const saved = toDraft(field.props, value);
+  const [draft, setDraft] = useState<Draft>(saved);
+  const chosen = ['select', 'relation', 'boolean', 'date'].includes(field.props.type);
+  return (
+    <div
+      className="flex flex-col gap-1.5"
+      onBlur={() => {
+        if (!chosen && JSON.stringify(draft) !== JSON.stringify(saved)) onSave(draft);
+      }}
+    >
+      <label htmlFor={id} className="text-sm font-medium text-ink">
+        {field.props.label}
+      </label>
+      <FieldInput
+        field={field}
+        value={draft}
+        control={{ id }}
+        chips
+        disabled={busy && chosen}
+        onChange={(d) => {
+          setDraft(d);
+          if (chosen) onSave(d);
+        }}
+      />
+    </div>
+  );
 }
 
 /** The record being put together: its lines, its total, and its stage moves as big buttons. */
@@ -263,6 +427,7 @@ function Basket({
   const { meta, settings } = useWorkspace();
   const toast = useToast();
   const lines = element.lines;
+  const counted = useCounted(lines);
   const record = useRead<RecordJson>('records.get', { object: element.object, id: basketId ?? '' }, { enabled: basketId !== undefined });
   const list = useRead<Page>(
     'records.list',
@@ -285,6 +450,7 @@ function Basket({
   const rows = basketId !== undefined ? [...(list.data?.records ?? [])].sort((a, b) => a.createdAt.localeCompare(b.createdAt)) : [];
   const totalField = element.total !== undefined ? meta.field(element.object, element.total) : undefined;
   const saleId = useId();
+  const inSight = useInSight(saleId);
   // An empty basket still shows its currency: "KES 0.00", not "0".
   const totalText = (() => {
     if (!totalField) return '';
@@ -296,7 +462,9 @@ function Basket({
     return displayValue(totalField.props, v ?? empty, { timeZone: settings.timeZone }) || '0';
   })();
   const itemField = lines ? meta.field(lines.object, lines.item) : undefined;
-  const amountField = lines ? meta.fields(lines.object).find((f) => f.props.type === 'money') : undefined;
+  const amountField = lines
+    ? meta.fields(lines.object).find((f) => (lines.amount !== undefined ? f.props.key === lines.amount : f.props.type === 'money'))
+    : undefined;
   const titles = useItemTitles(itemField?.props.target);
   const items = rows.reduce((n, r) => n + (lines?.quantity !== undefined ? Number(asText(r.values[lines.quantity]) || '0') : 1), 0);
   const step = (r: RecordJson, by: number): void => {
@@ -308,7 +476,7 @@ function Basket({
       },
     };
     if (q <= 0) remove.mutate({ object: lines.object, id: r.id, version: r.version }, done);
-    else update.mutate({ object: lines.object, id: r.id, version: r.version, values: { [lines.quantity]: q } }, done);
+    else update.mutate({ object: lines.object, id: r.id, version: r.version, values: { [lines.quantity]: counted(q) } }, done);
   };
   return (
     <aside
@@ -322,6 +490,7 @@ function Basket({
           <span className="text-sm text-ink-muted">{titleOf(record.data)}</span>
         ) : null}
       </div>
+      <Details element={element} record={open ? record.data : undefined} onBasket={onBasket} />
       {basketId !== undefined && list.isLoading ? (
         <Loading label="Opening what was started" className="flex flex-1 flex-col">
           {times(3).map((n) => (
@@ -405,6 +574,8 @@ function Basket({
                 onSuccess: () => {
                   toast({ tone: 'settled', message: `${o?.props.labelSingular ?? 'Done'}: ${m.label ?? m.event}` });
                   onBasket(undefined);
+                  // On a phone, back up to the tiles for the next one.
+                  document.getElementById(saleId)?.parentElement?.scrollTo({ top: 0, behavior: 'smooth' });
                 },
                 onError: (e) => {
                   toast({ tone: 'refused', message: describeError(e) });
@@ -416,7 +587,7 @@ function Basket({
       ) : (
         <div className="grid grid-cols-2 gap-2.5">
           {(element.events ?? []).map((e) => (
-            <Button key={e} disabled className="h-[60px] rounded-xl text-[17px] font-semibold">
+            <Button key={e} disabled className="h-[60px] rounded-xl px-3 text-[17px] leading-tight font-semibold whitespace-normal">
               {flow?.props.states[flow.props.initial]?.on?.[e]?.label ?? e}
             </Button>
           ))}
@@ -431,10 +602,10 @@ function Basket({
             toast({ tone: 'neutral', message: 'Held: it stays open in the list' });
           }}
         >
-          Hold sale
+          Put on hold
         </Button>
       ) : null}
-      {rows.length > 0 ? (
+      {rows.length > 0 && !inSight ? (
         // On a phone the sale sits below the tiles: this bar keeps the total in sight and jumps to it.
         <div className="fixed inset-x-3 bottom-3 z-20 flex items-center gap-3 rounded-2xl bg-night px-4 py-3 text-night-ink shadow-overlay lg:hidden">
           <span className="min-w-0 flex-1">
@@ -449,52 +620,10 @@ function Basket({
               document.getElementById(saleId)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
             }}
           >
-            Review and pay
+            Review
           </Button>
         </div>
       ) : null}
     </aside>
   );
-}
-
-function Moves({
-  record,
-  events,
-  busy,
-  onMove,
-}: {
-  record: RecordJson;
-  events: readonly string[];
-  busy: boolean;
-  onMove: (m: { event: string; field: string; label?: string }) => void;
-}): ReactElement {
-  const { moves: all, loading } = useTransitions(record);
-  const moves = all.filter((m) => events.length === 0 || events.includes(m.event));
-  return (
-    <div className="grid grid-cols-2 gap-2.5">
-      {loading ? times(Math.max(1, events.length)).map((n) => <BoxSkeleton key={n} className="h-[60px] rounded-xl" />) : null}
-      {moves.map((m, i) => (
-        <Button
-          key={m.event}
-          disabled={busy || !m.allowed}
-          title={m.allowed ? undefined : m.reasons.join('; ')}
-          className={cn('h-[60px] rounded-xl text-[17px] font-semibold', i > 0 && 'border border-rule bg-paper text-ink hover:bg-sunken')}
-          onClick={() => {
-            onMove(m);
-          }}
-        >
-          {m.label ?? m.event}
-        </Button>
-      ))}
-    </div>
-  );
-}
-
-/** Names of the picked records (products), for the basket's lines. */
-function useItemTitles(target: string | undefined): (id: string) => string | undefined {
-  const { meta } = useWorkspace();
-  const list = useRead<Page>('records.list', { object: target ?? '', limit: 500 }, { enabled: target !== undefined });
-  const t = target !== undefined ? meta.titleField(target) : undefined;
-  const map = new Map((list.data?.records ?? []).map((r) => [r.id, t ? asText(r.values[t.props.key]) : r.id]));
-  return (id) => map.get(id);
 }

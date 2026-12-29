@@ -17,6 +17,8 @@ export class FakeApi {
   deleted: { record: RecordJson; deletedAt: string }[] = [];
   capabilities: string[] = ['manageMetadata', 'manageMembers', 'manageRoles', 'manageConnections', 'manageViews'];
   canCreate: string[] = ['crm.deal'];
+  /** What the person may read; every object unless set. */
+  canRead: string[] | undefined;
   /** What every record lets you do (records.access). */
   recordRights = { update: true, delete: true };
 
@@ -363,7 +365,11 @@ export class FakeApi {
       case 'metadata.resolved':
         return this.metadata;
       case 'workspace.myAccess':
-        return { capabilities: this.capabilities, canCreate: this.canCreate };
+        return {
+          capabilities: this.capabilities,
+          canRead: this.canRead ?? this.metadata.components.flatMap((c) => (c.type === 'object' ? [String(c.props['key'])] : [])),
+          canCreate: this.canCreate,
+        };
       case 'workspace.settings':
         return this.settings;
       case 'workspace.update': {
@@ -679,7 +685,7 @@ export class FakeApi {
         return this.records.find((r) => r.id === i['id']) ?? json(404, { code: 'NOT_FOUND', message: 'No such record' });
       case 'records.create': {
         const r: RecordJson = {
-          id: String(i['id']),
+          id: String(i['id'] ?? `new-${String(this.records.length + 1)}`),
           object: String(i['object']),
           version: 1,
           createdAt: now,

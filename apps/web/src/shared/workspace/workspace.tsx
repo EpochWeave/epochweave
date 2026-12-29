@@ -16,6 +16,8 @@ import { useSession } from './session';
 
 export interface MyAccess {
   readonly capabilities: readonly string[];
+  /** Objects whose records you may read, all or your own. */
+  readonly canRead: readonly string[];
   readonly canCreate: readonly string[];
 }
 

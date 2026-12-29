@@ -1,6 +1,7 @@
 import type { NavigationElement } from '@ew/shared/contracts';
 import type { WorkspaceMeta } from '../../../shared/metadata/metadata';
 import { reportPath } from '../../../shared/metadata/report-path';
+import type { MyAccess } from '../../../shared/workspace/workspace';
 
 /** A sidebar entry ready to draw: where it goes, what it is called, what it shows. */
 export interface NavEntry {
@@ -13,6 +14,8 @@ export interface NavEntry {
   readonly to?: string;
   readonly external?: boolean;
   readonly object?: string;
+  readonly screen?: string;
+  readonly report?: string;
   readonly children: readonly NavEntry[];
 }
 
@@ -155,6 +158,7 @@ export function navigationTree(meta: WorkspaceMeta, elements: readonly Navigatio
           label: e.label ?? s.props.name,
           icon: e.icon ?? s.props.icon ?? 'monitor',
           to: `/s/${s.id.slice('screen:'.length)}`,
+          screen: s.id,
           children: [],
         };
       }
@@ -166,6 +170,7 @@ export function navigationTree(meta: WorkspaceMeta, elements: readonly Navigatio
           label: e.label ?? r.props.name,
           icon: e.icon ?? r.props.icon ?? (r.props.kind === 'dashboard' ? 'dashboard' : 'chart'),
           to: reportPath(r),
+          report: r.id,
           children: [],
         };
       }
@@ -311,4 +316,31 @@ export function removeNav(elements: readonly NavigationElement[], id: string): N
       const { parent: _gone, ...rest } = e;
       return rest;
     });
+}
+
+/**
+ * The entries a person can use: records they may read, screens they can work on, and reports whose
+ * figures they may see. A group nothing is left of goes too.
+ */
+export function openEntries(
+  meta: WorkspaceMeta,
+  entries: readonly NavEntry[],
+  access: Pick<MyAccess, 'canRead' | 'canCreate'>,
+): NavEntry[] {
+  const reads = (object: string): boolean => access.canRead.includes(object);
+  const opens = (e: NavEntry): boolean => {
+    if (e.object !== undefined) return reads(e.object);
+    if (e.screen !== undefined)
+      return (meta.screen(e.screen)?.props.elements ?? []).every(
+        (x) => reads(x.object) && (x.kind !== 'basket' || access.canCreate.includes(x.object)),
+      );
+    if (e.report !== undefined)
+      return Object.values(meta.report(e.report)?.props.datasets ?? {}).every((d) => !('object' in d) || reads(d.object));
+    return true;
+  };
+  return entries.flatMap((e) => {
+    if (e.kind !== 'folder') return opens(e) ? [e] : [];
+    const children = openEntries(meta, e.children, access);
+    return children.length > 0 ? [{ ...e, children }] : [];
+  });
 }
