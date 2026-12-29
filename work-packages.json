@@ -678,6 +678,17 @@
       "review": "none",
       "test": "libs/runtime/server/tests/integration/record-search.test.ts",
       "notes": "Done 2026-12-29. records.search: every object the person may read, in one statement, names first, with where the words are; phone numbers by their digits. In the search box (Ctrl K) and as an AI tool. It scans text; past some hundred thousand records per workspace it will want an index."
+    },
+    {
+      "id": "WP-55",
+      "title": "Bulk edit: change a field, move to a stage or delete, for the records chosen or all that match",
+      "deps": [
+        "WP-24b"
+      ],
+      "status": "done",
+      "review": "none",
+      "test": "libs/runtime/server/tests/integration/bulk.test.ts",
+      "notes": "Done 2026-12-29. records.changeMany and records.deleteMany, 100 at a time, each record through the command for one, so rights, rules, history and events are the same. Refused ones are listed with the reason. Not on a phone, whose cards cannot be chosen."
     }
   ]
 }

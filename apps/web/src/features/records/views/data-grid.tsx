@@ -2,14 +2,6 @@ import { DndContext, KeyboardSensor, PointerSensor, closestCenter, useSensor, us
 import { SortableContext, horizontalListSortingStrategy, sortableKeyboardCoordinates, useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
   Button,
   Checkbox,
   DropdownMenu,
@@ -37,6 +29,7 @@ import type { ViewColumn, ViewState } from './view-model';
 import { CellValue } from './cell-value';
 import { OptionMark } from '../../../shared/ui/option-mark';
 import { RecordCards } from './record-cards';
+import { SelectionBar, type Matching } from './selection';
 import { CardsLoading, GridRowsLoading } from './view-loading';
 
 const DEFAULT_WIDTH = 180;
@@ -371,6 +364,8 @@ export interface DataGridProps {
   readonly onStateChange: (s: ViewState) => void;
   readonly rows: readonly RecordJson[];
   readonly total: number | undefined;
+  /** What the rows were asked with, to act on those not loaded yet. */
+  readonly matching: Matching;
   readonly loading: boolean;
   readonly hasMore: boolean;
   readonly onLoadMore: () => void;
@@ -391,6 +386,7 @@ export function DataGrid({
   onStateChange,
   rows,
   total,
+  matching,
   loading,
   hasMore,
   onLoadMore,
@@ -400,12 +396,10 @@ export function DataGrid({
 }: DataGridProps): ReactElement {
   const { id: ws, meta, settings, can } = useWorkspace();
   const navigate = useNavigate();
-  const remove = useWrite<{ object: string; id: string; version: number }>('records.delete', { gone: (i) => i.id });
   const visible = state.columns.filter((c) => c.hidden !== true && meta.field(object, c.field) !== undefined);
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const [active, setActive] = useState<Cell>();
   const [editing, setEditing] = useState<Cell & { seed?: string }>();
-  const [confirm, setConfirm] = useState(false);
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
   const gridRef = useRef<HTMLDivElement>(null);
   const ctx = { timeZone: settings.timeZone, relationTitle };
@@ -509,17 +503,6 @@ export function DataGrid({
   };
 
   const allSelected = rows.length > 0 && rows.every((r) => selected.has(r.id));
-  const deleteSelected = async (): Promise<void> => {
-    const chosen = rows.filter((r) => selected.has(r.id));
-    const results = await Promise.allSettled(chosen.map((r) => remove.mutateAsync({ object, id: r.id, version: r.version })));
-    const failed = results.filter((r) => r.status === 'rejected').length;
-    setSelected(new Set());
-    notify(
-      failed === 0
-        ? { tone: 'neutral', message: `${String(chosen.length)} deleted` }
-        : { tone: 'refused', message: `${String(failed)} of ${String(chosen.length)} could not be deleted` },
-    );
-  };
   const o = meta.object(object);
   const phone = usePhone();
   const openRecord = (id: string): void => {
@@ -529,29 +512,16 @@ export function DataGrid({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      {selected.size > 0 ? (
-        <div className="flex items-center gap-2 border-b bg-accent/60 px-6 py-1.5 text-sm">
-          <span>{selected.size} selected</span>
-          <Button
-            size="sm"
-            variant="destructive"
-            onClick={() => {
-              setConfirm(true);
-            }}
-          >
-            Delete
-          </Button>
-          <Button
-            size="sm"
-            variant="ghost"
-            onClick={() => {
-              setSelected(new Set());
-            }}
-          >
-            Clear selection
-          </Button>
-        </div>
-      ) : null}
+      <SelectionBar
+        object={object}
+        selected={selected}
+        allLoaded={allSelected}
+        total={total}
+        matching={matching}
+        onClear={() => {
+          setSelected(new Set());
+        }}
+      />
       <div ref={gridRef} className="relative min-h-72 flex-1 overflow-auto" onKeyDown={onKey}>
         {phone ? (
           <RecordCards
@@ -770,22 +740,6 @@ export function DataGrid({
           </Button>
         ) : null}
       </div>
-      <AlertDialog open={confirm} onOpenChange={setConfirm}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>
-              Delete {selected.size} {selected.size === 1 ? 'record' : 'records'}?
-            </AlertDialogTitle>
-            <AlertDialogDescription>They disappear from lists and searches. Their history is kept.</AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Keep them</AlertDialogCancel>
-            <AlertDialogAction variant="destructive" onClick={() => void deleteSelected()}>
-              Delete
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
     </div>
   );
 }

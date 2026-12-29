@@ -190,6 +190,7 @@ function ObjectRecords({ object }: { object: string }): ReactElement {
             // Until the saved views are known, the open one's columns may still change: no rows are shown in the wrong ones.
             rows={views.loading ? [] : rows}
             total={count.data?.total}
+            matching={{ filter: filters, ...(search.trim() !== '' ? { search: search.trim() } : {}) }}
             loading={views.loading || list.isLoading || list.isFetchingNextPage}
             hasMore={list.hasNextPage}
             onLoadMore={() => void list.fetchNextPage()}
