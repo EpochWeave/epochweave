@@ -109,7 +109,9 @@ export function StageList({ record, flow }: { record: RecordJson; flow: FlowInfo
                 className={cn(
                   'grid size-[1.125rem] shrink-0 place-items-center rounded-full',
                   done && 'bg-ink text-paper',
-                  here && 'border-[5px] border-dot-attention bg-paper',
+                  here && 'border-[5px] bg-paper',
+                  // Yellow is a stage under way; one with no way on is where the record rests.
+                  here && (flow.props.states[s.key]?.type === 'final' ? 'border-ink' : 'border-dot-attention'),
                   !done && !here && 'border-[1.5px] border-rule-strong bg-paper',
                 )}
               >

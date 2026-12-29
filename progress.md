@@ -1,6 +1,6 @@
 # Progress
 
-Last updated: 2026-12-29. Everything up to pull request #40 is on `main`.
+Last updated: 2026-12-29. Everything up to pull request #45 is on `main`.
 Status of every package, with notes: [work-packages.json](work-packages.json).
 Older session notes, with what each asked approval for: [docs/progress](docs/progress).
 
@@ -8,7 +8,7 @@ Older session notes, with what each asked approval for: [docs/progress](docs/pro
 
 The owner asked for client pages that are not written into the app: React packages, published like modules and connectors,
 matched to each client's own objects, customisable in look and logic. Built on `feat/interface-packages` as an end-to-end test
-([ADR 0051](docs/adr/0051-interface-packages.md), [spec](docs/specs/interfaces.md)); not merged. The first sample, a drawn
+([ADR 0051](docs/adr/0051-interface-packages.md), [spec](docs/specs/interfaces.md)). The first sample, a drawn
 building, was not what he wanted; he approved a design of two common screens, and those replaced it.
 
 - **Packages:** `interfaces/listing` (listing and visits) and `interfaces/pos` (point of sale), written with
@@ -35,6 +35,26 @@ Needs human approval:
 - **Page policy and storage:** `infra/production/Caddyfile` leaves an interface's page to its own, stricter headers, which the
   container test checks. The storage bucket's CORS rule gains `GET`.
 
+## Earlier session (2026-12-29): faults a restaurant showed
+
+At the owner's request a second client system, a restaurant, was built from an empty workspace and two weeks of trade (730
+orders) ran through it. Every day's sales, food cost and leftovers equalled books kept separately. This branch holds only the
+faults that showed:
+
+- **Lists stopped at their first page.** `records.list` refused the page marker it had given itself (over 100 characters).
+- **An automation failed for good** when someone saved the same record at the same instant. The step now looks again, five
+  times at most (needs human approval: it retries a save).
+- **A link could only point to one of the first 200 records**, and a chosen one further down looked empty. A long list is
+  now searched.
+- A till could not add a line whose quantity is a decimal; a filter on one stage showed its key; a finished stage was yellow.
+
+**Decision of the owner:** building a client's system changes no platform code except to fix a fault. What the blocks cannot
+do is written down and decided first. A queue of waiting records, details on a basket and a menu by role were written during
+this session without being asked for, and were taken out again (pull request #43, closed).
+
+**Open question:** screens made of blocks exist (ADR 0018, two blocks), but nobody can make or change one in the app. How
+people build their own screens is to be researched and decided before anything is written.
+
 ## Earlier session (2026-12-28): one look for every action
 
 The owner found yellow, black and the client's colour side by side, and actions placed and drawn differently from page to
@@ -50,39 +70,6 @@ page. The rules are now in [apps/web/README.md](apps/web/README.md) and [libs/ui
 - **The workflow editor on a phone** ran off the screen; its steps now stand above their settings.
 
 No server code, permissions, money or data changed. The staff console has the new focus ring, nothing else.
-
-## Earlier session (2026-12-28): a laundry built as a client would have it
-
-At the owner's request the platform was tried by building a real system on it, "Nguo Safi", from an empty workspace: price
-list with bulk prices, orders by stage, payments, running costs, stock, profit by month, a receipt and a role for an
-attendant. 9 objects, 77 fields and 17 calculations. Fields, calculations, the receipt and the role were made on the screens;
-stage rules, numbering, filled-in prices, layouts, reports and workflows were one change set, as Build with AI would make,
-because no screen makes them. It ran on the local stack with 86 orders, and every total matched a separate count.
-
-Found and fixed:
-
-- **Workflows failed on any record with a photo, file or structured field**, also without a condition: the formula engine
-  refused the record. Formulas now get only what they can read.
-- **A saved view with "more than" was read as "is"**, so "not fully paid" listed the orders that were paid. The filter bar now
-  has more than, less than and after.
-- **Stages and moves of a flow the workspace made came in the wrong order** on record pages. They follow the status
-  field's choices, as the board does.
-- **The highlighted move could be "Cancel"** while the next step still needed something. It now stays on the next step.
-- **Roles could not be given access to lists that are not in the menu**, so nobody with a limited role could add lines.
-
-Found, not fixed:
-
-- The Builder has no screen for stage rules, numbering, prices taken from a linked record, or new reports.
-- The counter screen cannot ask for the customer.
-- A failed workflow run cannot be tried again from the screen.
-- Starting values are filled in by the form only, not by an import or a workflow.
-- The menu shows lists that a role may not read; they open empty.
-- A report cannot subtract one list from another (costs from payments). A record per month does it instead.
-- A chart by stage is in alphabetical order.
-
-Needs human approval:
-
-- **Permissions:** the roles screen offers more lists. What a role allows is enforced as before.
 
 ## Done
 

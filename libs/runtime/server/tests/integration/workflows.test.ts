@@ -5,7 +5,7 @@
  */
 import { randomBytes } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { CommandContext } from '@ew/platform/commands';
 import { createTestDatabase, type TestDatabase } from '@ew/platform/tenancy';
 import type { Actor } from '@ew/shared/contracts';
@@ -381,6 +381,47 @@ describe('workflows', () => {
     await settle();
     const { records } = (await run(owner, 'records.list', { object: 'custom.cost' })) as { records: { values: Record<string, unknown> }[] };
     expect(records.map((r) => r.values['copyOf']).filter(Boolean)).toEqual(['Soap']);
+  });
+
+  it('a step that meets someone else saving the same record looks again, and loses neither change', async () => {
+    const history = (await run(owner, 'metadata.history', {})) as { version: number }[];
+    const text = (key: string) => field('custom.dish', key, 'text');
+    await run(owner, 'metadata.apply', {
+      expectedVersion: Math.max(...history.map((h) => h.version)),
+      changeSet: {
+        title: 'Dishes',
+        source: 'user',
+        ops: [
+          def('object:custom.dish', 'object', { key: 'custom.dish', labelSingular: 'Dish', labelPlural: 'Dishes' }),
+          ...['title', 'note', 'stamp'].map(text),
+          def('workflow:custom.stamp', 'workflow', {
+            name: 'Stamp a dish',
+            trigger: { type: 'recordEvent', object: 'custom.dish', event: 'created' },
+            steps: [
+              { id: 'stamp', type: 'recordUpdate', object: 'custom.dish', record: { $formula: 'record.id' }, values: { stamp: 'done' } },
+            ],
+          }),
+        ],
+      },
+    });
+    const dish = (await run(owner, 'records.create', { object: 'custom.dish', values: { title: 'Pilau' } })) as { id: string };
+    const execute = p.bus.execute.bind(p.bus);
+    let met = 0;
+    const spy = vi.spyOn(p.bus, 'execute').mockImplementation(async (ctx, command, input) => {
+      const i = input as { id: string; version: number; values: Record<string, unknown> };
+      if (command === 'records.update' && 'stamp' in i.values && met < 2) {
+        met += 1;
+        await execute(ctxOf(owner), command, { ...i, object: 'custom.dish', values: { note: `Change ${String(met)}` } });
+      }
+      return execute(ctx, command, input);
+    });
+    await settle();
+    spy.mockRestore();
+    const saved = (await run(owner, 'records.get', { object: 'custom.dish', id: dish.id })) as { values: Record<string, unknown> };
+    expect(met).toBe(2);
+    expect(saved.values).toMatchObject({ note: 'Change 2', stamp: 'done' });
+    const [r] = (await run(owner, 'workflows.runs', { workflow: 'workflow:custom.stamp' })) as { status: string }[];
+    expect(r?.status).toBe('completed');
   });
 
   it('workflows that start each other stop at the depth limit', async () => {
