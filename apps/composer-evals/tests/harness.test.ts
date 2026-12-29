@@ -94,8 +94,9 @@ let platform: Platform;
 beforeAll(async () => {
   t = await createTestDatabase();
   platform = await createPlatform({
-    ownerUrl: (t.db.owner.options as { connectionString: string }).connectionString,
-    appUrl: (t.db.app.options as { connectionString: string }).connectionString,
+    schema: { ownerUrl: t.urls.ownerUrl },
+    systemUrl: t.urls.systemUrl,
+    appUrl: t.urls.appUrl,
     registryDir: fileURLToPath(new URL('../../../modules/', import.meta.url)),
     secrets: new SecretBox({ k1: randomBytes(32).toString('base64') }, 'k1'),
     aiModel: model,
@@ -179,8 +180,9 @@ describe('with a model set up like a person sets it up', () => {
     await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
     own = await createTestDatabase();
     configured = await createPlatform({
-      ownerUrl: (own.db.owner.options as { connectionString: string }).connectionString,
-      appUrl: (own.db.app.options as { connectionString: string }).connectionString,
+      schema: { ownerUrl: own.urls.ownerUrl },
+      systemUrl: own.urls.systemUrl,
+      appUrl: own.urls.appUrl,
       registryDir: fileURLToPath(new URL('../../../modules/', import.meta.url)),
       secrets: new SecretBox({ k1: randomBytes(32).toString('base64') }, 'k1'),
       commands: (services) => composerCommands(services),

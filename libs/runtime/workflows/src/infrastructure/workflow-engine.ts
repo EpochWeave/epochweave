@@ -234,7 +234,7 @@ export class WorkflowEngine {
    */
   async tick(limit = 20): Promise<{ ran: number }> {
     const now = this.clock.now();
-    const q = this.deps.db.ownerDb;
+    const q = this.deps.db.systemDb;
     const due = q
       .selectFrom('ew.workflow_runs')
       .select('id')

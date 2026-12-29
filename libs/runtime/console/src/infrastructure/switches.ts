@@ -93,8 +93,8 @@ export class PlatformSwitches {
   private async load(): Promise<NonNullable<typeof this.cache>> {
     if (this.cache && Date.now() - this.cache.at < CACHE_MS) return this.cache;
     const [p, w] = await Promise.all([
-      this.db.ownerDb.selectFrom('ew.platform_switches').select(['key', 'enabled']).execute(),
-      this.db.ownerDb.selectFrom('ew.workspace_switches').select(['tenant_id', 'key', 'enabled']).execute(),
+      this.db.systemDb.selectFrom('ew.platform_switches').select(['key', 'enabled']).execute(),
+      this.db.systemDb.selectFrom('ew.workspace_switches').select(['tenant_id', 'key', 'enabled']).execute(),
     ]);
     this.cache = {
       at: Date.now(),
@@ -135,12 +135,12 @@ export class PlatformSwitches {
   }
 
   async list(): Promise<SwitchState[]> {
-    const rows = await this.db.ownerDb
+    const rows = await this.db.systemDb
       .selectFrom('ew.platform_switches as p')
       .leftJoin('ew.staff as s', 's.id', 'p.updated_by')
       .select(['p.key', 'p.enabled', 'p.updated_at', 's.name'])
       .execute();
-    const own = await this.db.ownerDb
+    const own = await this.db.systemDb
       .selectFrom('ew.workspace_switches as w')
       .innerJoin('ew.tenants as t', 't.id', 'w.tenant_id')
       .select(['w.key', 'w.tenant_id', 't.name', 'w.enabled'])

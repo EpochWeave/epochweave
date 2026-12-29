@@ -29,7 +29,7 @@ pnpm nx run composer-evals:eval -- --limit 10
 Options: `--only id,id`, `--limit N`, `--concurrency N` (default 4), `--out dir`, `--no-build`,
 `--baseline results.json` with `--fail-on-regression`, and `--allow-private-networks` for a model
 server on this machine (never in production). A throwaway database is used unless
-`DATABASE_OWNER_URL` and `DATABASE_APP_URL` are set; it is dropped at the end.
+`DATABASE_OWNER_URL`, `DATABASE_SYSTEM_URL` and `DATABASE_APP_URL` are set; it is dropped at the end.
 
 ## Running on CI
 

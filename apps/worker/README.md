@@ -9,7 +9,8 @@ Background process on the shared platform (`@ew/runtime/server`):
 
 Several workers can run at once: events and runs are leased to one of them.
 
-Configuration (environment): `DATABASE_OWNER_URL`, `DATABASE_APP_URL`, `OPENFGA_URL`,
+Configuration (environment): `DATABASE_SYSTEM_URL`, `DATABASE_APP_URL`, `SCHEMA_URL` and
+`SCHEMA_TOKEN` (or, in development, `DATABASE_OWNER_URL`), `OPENFGA_URL`,
 `OPENFGA_STORE`, `OPENFGA_TOKEN`, `MODULE_REGISTRY`, `LOG_LEVEL`, `WORKFLOW_TICK_MS`,
 `AUTHZ_FLUSH_EVERY_MS`, `RELAY_IDLE_MS`, `RELAY_RETRY_EVERY_MS`, `RELAY_BATCH`. Module registry (ADR 0030): `REGISTRY_PUBLIC_KEY` (PEM), to load approved packages.
 Run: `pnpm nx serve worker`.

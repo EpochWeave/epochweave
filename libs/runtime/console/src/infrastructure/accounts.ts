@@ -99,7 +99,7 @@ export class ConsoleAccounts {
 
   private async row(userId: string): Promise<Row> {
     if (!isUuid(userId)) throw new DomainError('NOT_FOUND', 'No such account');
-    const r = await accountRows(this.deps.db.ownerDb).where('u.id', '=', userId).executeTakeFirst();
+    const r = await accountRows(this.deps.db.systemDb).where('u.id', '=', userId).executeTakeFirst();
     if (!r) throw new DomainError('NOT_FOUND', 'No such account');
     return r;
   }
@@ -107,7 +107,7 @@ export class ConsoleAccounts {
   async search(actor: StaffActor, query: string): Promise<AccountSummary[]> {
     requireCapability(actor.staff.roles, 'accounts.read');
     const q = query.trim().slice(0, 120);
-    let found = accountRows(this.deps.db.ownerDb);
+    let found = accountRows(this.deps.db.systemDb);
     if (q !== '')
       found = found.where((eb) =>
         eb.or([eb('u.email', 'ilike', `%${q}%`), eb('u.display_name', 'ilike', `%${q}%`), eb(sql`u.id::text`, '=', q)]),
@@ -119,7 +119,7 @@ export class ConsoleAccounts {
   async account(actor: StaffActor, userId: string): Promise<AccountDetail> {
     requireCapability(actor.staff.roles, 'accounts.read');
     const account = this.summary(await this.row(userId));
-    const q = this.deps.db.ownerDb;
+    const q = this.deps.db.systemDb;
     const [memberships, sessions, providers, activity] = await Promise.all([
       q
         .selectFrom('ew.memberships as m')
@@ -244,7 +244,7 @@ export class ConsoleAccounts {
     requireCapability(actor.staff.roles, 'clients.ownership');
     if (!isUuid(tenantId)) throw new DomainError('NOT_FOUND', 'No such workspace');
     return (
-      await this.deps.db.ownerDb
+      await this.deps.db.systemDb
         .selectFrom('ew.memberships as m')
         .innerJoin('ew.users as u', 'u.id', 'm.user_id')
         .select(['m.user_id', 'u.display_name', 'u.email', 'm.role'])

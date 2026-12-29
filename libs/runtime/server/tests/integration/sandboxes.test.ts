@@ -59,11 +59,10 @@ const titles = async (tenantId: string) =>
 
 beforeAll(async () => {
   t = await createTestDatabase();
-  const o = t.db.owner.options as { connectionString: string };
-  const a = t.db.app.options as { connectionString: string };
   p = await createPlatform({
-    ownerUrl: o.connectionString,
-    appUrl: a.connectionString,
+    schema: { ownerUrl: t.urls.ownerUrl },
+    systemUrl: t.urls.systemUrl,
+    appUrl: t.urls.appUrl,
     registryDir: fileURLToPath(new URL('../../../../../modules/', import.meta.url)),
     openFga: {
       apiUrl: process.env['EW_TEST_OPENFGA_URL'] ?? 'http://localhost:58080',
@@ -192,9 +191,9 @@ describe('sandboxes', () => {
 
   it('deletes a sandbox with everything in it; the source is untouched', async () => {
     await run(source, 'sandboxes.delete', { sandbox });
-    expect((await t.db.owner.query('SELECT 1 FROM pg_namespace WHERE nspname = $1', [tenantSchema(sandbox)])).rowCount).toBe(0);
-    expect((await t.db.owner.query('SELECT 1 FROM ew.tenants WHERE id = $1', [sandbox])).rowCount).toBe(0);
-    expect((await t.db.owner.query('SELECT 1 FROM ew.memberships WHERE tenant_id = $1', [sandbox])).rowCount).toBe(0);
+    expect((await t.owner.query('SELECT 1 FROM pg_namespace WHERE nspname = $1', [tenantSchema(sandbox)])).rowCount).toBe(0);
+    expect((await t.owner.query('SELECT 1 FROM ew.tenants WHERE id = $1', [sandbox])).rowCount).toBe(0);
+    expect((await t.owner.query('SELECT 1 FROM ew.memberships WHERE tenant_id = $1', [sandbox])).rowCount).toBe(0);
     expect(await titles(source)).toEqual(['Salt', 'Sugar']);
     expect((await run<{ sandboxes: unknown[] }>(source, 'sandboxes.list', {})).sandboxes).toEqual([]);
     expect((await failure(run(source, 'sandboxes.preview', { sandbox }))).code).toBe('NOT_FOUND');

@@ -52,7 +52,7 @@ const act = async (w: Workspace, name: string, input: unknown = {}): Promise<Sam
   return status(w);
 };
 const count = async (sqlText: string, w: Workspace): Promise<number> =>
-  Number((await t.db.owner.query<{ n: string }>(sqlText, [w.id])).rows[0]?.n);
+  Number((await t.owner.query<{ n: string }>(sqlText, [w.id])).rows[0]?.n);
 
 let people = 0;
 async function workspace(name: string, showcase = true): Promise<Workspace> {
@@ -68,8 +68,9 @@ async function workspace(name: string, showcase = true): Promise<Workspace> {
 beforeAll(async () => {
   t = await createTestDatabase();
   p = await createPlatform({
-    ownerUrl: (t.db.owner.options as { connectionString: string }).connectionString,
-    appUrl: (t.db.app.options as { connectionString: string }).connectionString,
+    schema: { ownerUrl: t.urls.ownerUrl },
+    systemUrl: t.urls.systemUrl,
+    appUrl: t.urls.appUrl,
     registryDir: fileURLToPath(new URL('../../../../../modules/', import.meta.url)),
     openFga: {
       apiUrl: process.env['EW_TEST_OPENFGA_URL'] ?? 'http://localhost:58080',
@@ -156,7 +157,7 @@ describe('loading', () => {
     const w = await workspace('Twice');
     await act(w, 'sampleData.load');
     expect((await failure(run(w, 'sampleData.load'))).message).toContain('loaded already');
-    await t.db.owner.query("UPDATE ew.sample_requests SET action = 'load' WHERE tenant_id = $1", [w.id]);
+    await t.owner.query("UPDATE ew.sample_requests SET action = 'load' WHERE tenant_id = $1", [w.id]);
     expect(await p.sampleData.runNext()).toBe(true);
     expect(await records(w, `${NS}.person`)).toHaveLength(2);
   });
@@ -164,11 +165,11 @@ describe('loading', () => {
   it('tries an unexpected failure three times, then says so', async () => {
     const w = await workspace('Unlucky');
     await run(w, 'sampleData.load');
-    await t.db.owner.query('REVOKE INSERT ON ew.sample_records FROM ew_app');
+    await t.owner.query('REVOKE INSERT ON ew.sample_records FROM ew_app');
     try {
       for (let i = 0; i < 3; i += 1) await expect(p.sampleData.runNext()).rejects.toThrow(/permission denied/);
     } finally {
-      await t.db.owner.query('GRANT INSERT ON ew.sample_records TO ew_app');
+      await t.owner.query('GRANT INSERT ON ew.sample_records TO ew_app');
     }
     expect(await p.sampleData.runNext()).toBe(false);
     expect(await status(w)).toMatchObject({ running: null, loaded: [], error: expect.stringContaining('nothing was changed') as string });

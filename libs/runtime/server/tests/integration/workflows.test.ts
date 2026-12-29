@@ -54,11 +54,10 @@ const kes = (amount: string) => ({ amount, currency: 'KES' });
 
 beforeAll(async () => {
   t = await createTestDatabase();
-  const o = t.db.owner.options as { connectionString: string };
-  const a = t.db.app.options as { connectionString: string };
   p = await createPlatform({
-    ownerUrl: o.connectionString,
-    appUrl: a.connectionString,
+    schema: { ownerUrl: t.urls.ownerUrl },
+    systemUrl: t.urls.systemUrl,
+    appUrl: t.urls.appUrl,
     registryDir: fileURLToPath(new URL('../../../../../modules/', import.meta.url)),
     openFga: {
       apiUrl: process.env['EW_TEST_OPENFGA_URL'] ?? 'http://localhost:58080',
@@ -271,9 +270,9 @@ describe('workflows', () => {
 
   it('replaying a step whose log entry was lost does not create the record twice', async () => {
     const [r] = (await run(owner, 'workflows.runs', { status: 'completed' })) as { id: string }[];
-    await t.db.owner.query("DELETE FROM ew.workflow_journal WHERE run_id = $1 AND path LIKE 'decide/0/%'", [r?.id]);
-    await t.db.owner.query("DELETE FROM ew.workflow_journal WHERE run_id = $1 AND path = 'decide'", [r?.id]);
-    await t.db.owner.query("UPDATE ew.workflow_runs SET status = 'running', finished_at = NULL WHERE id = $1", [r?.id]);
+    await t.owner.query("DELETE FROM ew.workflow_journal WHERE run_id = $1 AND path LIKE 'decide/0/%'", [r?.id]);
+    await t.owner.query("DELETE FROM ew.workflow_journal WHERE run_id = $1 AND path = 'decide'", [r?.id]);
+    await t.owner.query("UPDATE ew.workflow_runs SET status = 'running', finished_at = NULL WHERE id = $1", [r?.id]);
     await settle();
     clock.advance(2 * 3_600_000);
     await settle();
@@ -324,9 +323,9 @@ describe('workflows', () => {
     expect([...before.values()].some((r) => r.failed > 0)).toBe(true);
     expect([...before.values()].some((r) => r.last === undefined && r.runs === 0)).toBe(true);
     // Counts cover 30 days; the last run stays known after that.
-    await t.db.owner.query("UPDATE ew.workflow_runs SET started_at = started_at - interval '31 days' WHERE tenant_id = $1", [tenant]);
+    await t.owner.query("UPDATE ew.workflow_runs SET started_at = started_at - interval '31 days' WHERE tenant_id = $1", [tenant]);
     const later = await read();
-    await t.db.owner.query("UPDATE ew.workflow_runs SET started_at = started_at + interval '31 days' WHERE tenant_id = $1", [tenant]);
+    await t.owner.query("UPDATE ew.workflow_runs SET started_at = started_at + interval '31 days' WHERE tenant_id = $1", [tenant]);
     for (const [workflow, row] of later) {
       expect(row.runs).toBe(0);
       expect(row.last === undefined).toBe(before.get(workflow)?.last === undefined);

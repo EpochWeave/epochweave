@@ -42,11 +42,10 @@ const script: unknown[] = [];
 
 beforeAll(async () => {
   t = await createTestDatabase();
-  const owner_ = t.db.owner.options as { connectionString: string };
-  const app_ = t.db.app.options as { connectionString: string };
   platform = await createPlatform({
-    ownerUrl: owner_.connectionString,
-    appUrl: app_.connectionString,
+    schema: { ownerUrl: t.urls.ownerUrl },
+    systemUrl: t.urls.systemUrl,
+    appUrl: t.urls.appUrl,
     registryDir,
     secrets: new SecretBox({ k1: randomBytes(32).toString('base64') }, 'k1'),
     // Model calls get the next scripted answer (see the composer test).
@@ -175,7 +174,7 @@ describe('API', () => {
 
   it('a new owner can use owner commands at once, even while another process is applying access changes', async () => {
     // Hold the access queue's turn, as a busy worker would, and let go shortly after sign-up starts.
-    const holder = await t.db.owner.connect();
+    const holder = await t.owner.connect();
     await holder.query('BEGIN');
     await holder.query('SELECT pg_advisory_xact_lock(7465747)');
     const signUps = [1, 2, 3].map((i) =>
@@ -628,7 +627,7 @@ describe('API', () => {
       (await call('POST', ws('commands/records.transitions'), { object: 'custom.request', id: rec.id }, atoken)).json['result'],
     ).toEqual([]);
 
-    const events = await platform.db.owner.query<{ payload: { transition: unknown } }>(
+    const events = await t.owner.query<{ payload: { transition: unknown } }>(
       "SELECT payload FROM ew.outbox WHERE type = 'record.transitioned' ORDER BY occurred_at",
     );
     expect(events.rows.map((r) => r.payload.transition)).toEqual([
@@ -660,7 +659,7 @@ describe('API', () => {
     };
     // Workspace connectors are off unless EpochWeave turns them on for the workspace (ADR 0039).
     expect((await call('POST', ws('commands/connectors.save'), { definition }, owner.token)).status).toBe(403);
-    await platform.db.ownerDb
+    await t.db.systemDb
       .insertInto('ew.workspace_switches')
       .values({ tenant_id: owner.workspaceId, key: 'workspaceConnectors', enabled: true, updated_at: new Date(), updated_by: null })
       .execute();

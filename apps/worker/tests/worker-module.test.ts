@@ -31,13 +31,14 @@ function fakePlatform() {
     sampleData: { runNext: note('sampleData', false) },
     files: { tick: note('files', { handled: 0 }) },
     recalculations: { runNext: note('recalculations', false) },
-    db: { owner: pool, app: pool, ownerDb: { selectFrom: () => backlogQuery } },
+    db: { system: pool, app: pool, systemDb: { selectFrom: () => backlogQuery } },
     close: note('close', undefined),
   };
   return { platform: platform as unknown as Platform, calls };
 }
 
 const config = loadConfig({
+  DATABASE_SYSTEM_URL: 'postgres://unused',
   DATABASE_OWNER_URL: 'postgres://unused',
   DATABASE_APP_URL: 'postgres://unused',
   OPENFGA_URL: 'http://unused',

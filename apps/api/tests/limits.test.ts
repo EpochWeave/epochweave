@@ -32,11 +32,10 @@ async function call(app: NestFastifyApplication, url: string, body: unknown, tok
 
 beforeAll(async () => {
   t = await createTestDatabase();
-  const owner = t.db.owner.options as { connectionString: string };
-  const appDb = t.db.app.options as { connectionString: string };
   platform = await createPlatform({
-    ownerUrl: owner.connectionString,
-    appUrl: appDb.connectionString,
+    schema: { ownerUrl: t.urls.ownerUrl },
+    systemUrl: t.urls.systemUrl,
+    appUrl: t.urls.appUrl,
     registryDir: fileURLToPath(new URL('../../../modules/', import.meta.url)),
     openFga: {
       apiUrl: process.env['EW_TEST_OPENFGA_URL'] ?? 'http://localhost:58080',

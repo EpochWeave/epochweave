@@ -41,7 +41,7 @@ export const WORKER_JOBS = [
 export class WorkerModule {
   static with(deps: { platform: Platform; config: WorkerConfig; log: Logger; metrics?: Metrics }): DynamicModule {
     const health = new WorkerHealth(deps.metrics ?? new Metrics());
-    poolMetrics(health.metrics, { owner: deps.platform.db.owner, app: deps.platform.db.app });
+    poolMetrics(health.metrics, { system: deps.platform.db.system, app: deps.platform.db.app });
     return {
       module: WorkerModule,
       providers: [

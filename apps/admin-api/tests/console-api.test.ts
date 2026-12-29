@@ -72,11 +72,10 @@ async function enrol(link: string): Promise<string> {
 
 beforeAll(async () => {
   t = await createTestDatabase();
-  const owner = t.db.owner.options as { connectionString: string };
-  const appDb = t.db.app.options as { connectionString: string };
   platform = await createPlatform({
-    ownerUrl: owner.connectionString,
-    appUrl: appDb.connectionString,
+    schema: { ownerUrl: t.urls.ownerUrl },
+    systemUrl: t.urls.consoleUrl,
+    appUrl: t.urls.appUrl,
     registryDir: fileURLToPath(new URL('../../../modules/', import.meta.url)),
     clock,
     secrets: new SecretBox({ k1: randomBytes(32).toString('base64') }, 'k1'),

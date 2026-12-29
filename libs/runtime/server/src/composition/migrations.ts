@@ -11,6 +11,7 @@ import { ANNOUNCEMENT_MIGRATIONS, CONSOLE_MIGRATIONS, SWITCH_MIGRATIONS } from '
 import { SETUP_MIGRATIONS } from '../workspace/setup';
 import { ASSISTANT_MIGRATIONS } from '../workspace/assistant-threads';
 import { NOTIFICATION_MIGRATIONS } from '../workspace/notifications';
+import { LOGIN_RIGHTS_MIGRATIONS } from '../schema/login-rights';
 import { REGISTRY_MIGRATIONS } from '@ew/runtime/registry';
 
 /** Every migration the platform owns, in the order they must apply (later lists reference earlier tables). */
@@ -32,4 +33,5 @@ export const ALL_MIGRATIONS = [
   ...NOTIFICATION_MIGRATIONS,
   ...PERSONAL_DASHBOARDS_MIGRATIONS,
   ...ASSISTANT_MIGRATIONS,
+  ...LOGIN_RIGHTS_MIGRATIONS,
 ];

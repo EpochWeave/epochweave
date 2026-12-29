@@ -102,8 +102,9 @@ const inStorage = async (who: Person, id: string): Promise<string[]> => {
 beforeAll(async () => {
   t = await createTestDatabase();
   p = await createPlatform({
-    ownerUrl: (t.db.owner.options as { connectionString: string }).connectionString,
-    appUrl: (t.db.app.options as { connectionString: string }).connectionString,
+    schema: { ownerUrl: t.urls.ownerUrl },
+    systemUrl: t.urls.systemUrl,
+    appUrl: t.urls.appUrl,
     registryDir: modules,
     openFga: {
       apiUrl: process.env['EW_TEST_OPENFGA_URL'] ?? 'http://localhost:58080',
@@ -359,6 +360,7 @@ describe('when files go', () => {
     const [mine, theirs] = [await add(a, 'papers', 'a.pdf', PDF), await add(b, 'papers', 'b.pdf', PDF)];
     await ticket(a, { papers: [{ id: mine.id }] });
     await ticket(b, { papers: [{ id: theirs.id }] });
+    await t.owner.query('UPDATE ew.tenants SET deletion_due_at = now() WHERE id = $1', [a.ws]);
     await t.db.dropTenant(a.ws);
     clock.advance(25 * MINUTE);
     await work();

@@ -57,7 +57,7 @@ export class Recalculations {
   /** Work through the next batch of the request that waited longest, and say whether there was one. */
   async runNext(): Promise<boolean> {
     let unexpected: unknown;
-    const found = await this.deps.db.ownerTx(async (q) => {
+    const found = await this.deps.db.systemTx(async (q) => {
       const request = await q
         .selectFrom('ew.recalculations')
         .selectAll()

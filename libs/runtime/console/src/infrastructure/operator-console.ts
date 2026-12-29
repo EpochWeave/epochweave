@@ -187,7 +187,7 @@ export class OperatorConsole {
   /** Names of the workspaces, staff and publishers the entries are about. */
   private async named(entries: readonly LogEntry[]): Promise<NamedLogEntry[]> {
     const ids = (type: string) => [...new Set(entries.filter((e) => e.targetType === type && isUuid(e.targetId)).map((e) => e.targetId))];
-    const q = this.deps.db.ownerDb;
+    const q = this.deps.db.systemDb;
     const lookup = async (list: string[], read: (list: string[]) => Promise<{ id: string; name: string }[]>) =>
       list.length === 0 ? new Map<string, string>() : new Map((await read(list)).map((r) => [r.id, r.name]));
     const [ws, staff, pubs, accounts, notices] = await Promise.all([
@@ -211,14 +211,14 @@ export class OperatorConsole {
     const rows = await sql<ClientRow>`${clientSelect(now)}
       WHERE t.purged_at IS NULL AND (${q} = '' OR t.name ILIKE '%' || ${q} || '%' OR t.id::text = ${q}
          OR EXISTS (SELECT 1 FROM ew.memberships m JOIN ew.users u ON u.id = m.user_id WHERE m.tenant_id = t.id AND u.email ILIKE '%' || ${q} || '%'))
-      ORDER BY t.created_at DESC LIMIT 200`.execute(this.deps.db.ownerDb);
+      ORDER BY t.created_at DESC LIMIT 200`.execute(this.deps.db.systemDb);
     return rows.rows.map(toClient);
   }
 
   private async summary(tenantId: string): Promise<ClientSummary> {
     if (!isUuid(tenantId)) throw new DomainError('NOT_FOUND', 'No such workspace');
     const now = this.now();
-    const r = (await sql<ClientRow>`${clientSelect(now)} WHERE t.id = ${tenantId} AND t.purged_at IS NULL`.execute(this.deps.db.ownerDb))
+    const r = (await sql<ClientRow>`${clientSelect(now)} WHERE t.id = ${tenantId} AND t.purged_at IS NULL`.execute(this.deps.db.systemDb))
       .rows[0];
     if (!r) throw new DomainError('NOT_FOUND', 'No such workspace');
     return toClient(r);
@@ -232,7 +232,7 @@ export class OperatorConsole {
     requireCapability(actor.staff.roles, 'clients.read');
     const client = await this.summary(tenantId);
     const notes = (
-      await this.deps.db.ownerDb
+      await this.deps.db.systemDb
         .selectFrom('ew.workspace_notes as n')
         .innerJoin('ew.staff as s', 's.id', 'n.staff_id')
         .select(['n.id', 's.name', 'n.body', 'n.created_at'])
@@ -380,7 +380,7 @@ export class OperatorConsole {
     if (mine.length === 0) return [];
     const names = new Map(
       (
-        await this.deps.db.ownerDb
+        await this.deps.db.systemDb
           .selectFrom('ew.tenants')
           .select(['id', 'name'])
           .where('id', 'in', [...new Set(mine.map((g) => g.tenantId))])
@@ -425,7 +425,7 @@ export class OperatorConsole {
         SELECT count(*) AS n FROM ew.tenants t
          WHERE EXISTS (SELECT 1 FROM ew.metadata_versions mv
            WHERE mv.tenant_id = t.id AND mv.version = (SELECT max(version) FROM ew.metadata_versions x WHERE x.tenant_id = t.id)
-             AND mv.snapshot->'modules' @> jsonb_build_array(jsonb_build_object('key', ${key}::text)))`.execute(this.deps.db.ownerDb)
+             AND mv.snapshot->'modules' @> jsonb_build_array(jsonb_build_object('key', ${key}::text)))`.execute(this.deps.db.systemDb)
     ).rows[0];
     return Number(r?.n ?? 0);
   }

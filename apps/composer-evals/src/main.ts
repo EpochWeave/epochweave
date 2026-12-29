@@ -74,11 +74,8 @@ async function main(): Promise<number> {
   const app = process.env['DATABASE_APP_URL'];
   const test = own && app ? undefined : await createTestDatabase();
   const urls = test
-    ? {
-        ownerUrl: (test.db.owner.options as { connectionString: string }).connectionString,
-        appUrl: (test.db.app.options as { connectionString: string }).connectionString,
-      }
-    : { ownerUrl: own ?? '', appUrl: app ?? '' };
+    ? { schema: { ownerUrl: test.urls.ownerUrl }, systemUrl: test.urls.systemUrl, appUrl: test.urls.appUrl }
+    : { schema: { ownerUrl: own ?? '' }, systemUrl: process.env['DATABASE_SYSTEM_URL'] ?? own ?? '', appUrl: app ?? '' };
   const platform = await createPlatform({
     ...urls,
     registryDir: resolve(here, '../../../modules'),

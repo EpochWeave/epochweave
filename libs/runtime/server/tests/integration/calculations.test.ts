@@ -155,8 +155,9 @@ async function shop(calculated = true): Promise<Person> {
 beforeAll(async () => {
   t = await createTestDatabase();
   p = await createPlatform({
-    ownerUrl: (t.db.owner.options as { connectionString: string }).connectionString,
-    appUrl: (t.db.app.options as { connectionString: string }).connectionString,
+    schema: { ownerUrl: t.urls.ownerUrl },
+    systemUrl: t.urls.systemUrl,
+    appUrl: t.urls.appUrl,
     registryDir: fileURLToPath(new URL('../../../../../modules/', import.meta.url)),
     openFga: {
       apiUrl: process.env['EW_TEST_OPENFGA_URL'] ?? 'http://localhost:58080',
@@ -250,7 +251,7 @@ describe('line total, document total and outstanding balance', () => {
     const customer = await create(who, 'customer', { name: 'A' });
     const payment = await create(who, 'payment', { name: 'a', customer: customer.id, amount: KES('100') });
     const schema = tenantSchema(who.ws);
-    const other = await t.db.owner.connect();
+    const other = await t.owner.connect();
     try {
       await other.query('BEGIN');
       await other.query(`SELECT 1 FROM ${schema}.custom__customer WHERE id = $1 FOR UPDATE`, [customer.id]);
@@ -381,7 +382,7 @@ describe('existing records', () => {
     await workThrough();
     await calculate(who, 'line', 'Total', LINE_TOTAL);
     const events = async (): Promise<number> =>
-      Number((await t.db.owner.query<{ n: number }>('select count(*)::int as n from ew.outbox where tenant_id = $1', [who.ws])).rows[0]?.n);
+      Number((await t.owner.query<{ n: number }>('select count(*)::int as n from ew.outbox where tenant_id = $1', [who.ws])).rows[0]?.n);
     const before = await events();
     expect(await p.recalculations.runNext()).toBe(true);
     expect(await status(who)).toContainEqual({ object: 'custom.line', done: 50, total: 60, running: true, failed: 0, error: null });

@@ -56,7 +56,7 @@ export class Announcements {
 
   /** What customers see now, newest first. */
   async live(now: Date): Promise<Announcement[]> {
-    const rows = await this.db.ownerDb
+    const rows = await this.db.systemDb
       .selectFrom('ew.announcements')
       .select(['id', 'title', 'body', 'tone', 'starts_at', 'ends_at'])
       .where('ended_at', 'is', null)
@@ -76,7 +76,7 @@ export class Announcements {
   }
 
   async all(now: Date): Promise<AnnouncementRecord[]> {
-    const rows = await this.db.ownerDb
+    const rows = await this.db.systemDb
       .selectFrom('ew.announcements as a')
       .innerJoin('ew.staff as s', 's.id', 'a.created_by')
       .selectAll('a')

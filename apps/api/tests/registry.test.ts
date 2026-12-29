@@ -93,11 +93,10 @@ const mod: ModulePackage = {
 
 beforeAll(async () => {
   t = await createTestDatabase();
-  const owner = t.db.owner.options as { connectionString: string };
-  const appDb = t.db.app.options as { connectionString: string };
   platform = await createPlatform({
-    ownerUrl: owner.connectionString,
-    appUrl: appDb.connectionString,
+    schema: { ownerUrl: t.urls.ownerUrl },
+    systemUrl: t.urls.consoleUrl,
+    appUrl: t.urls.appUrl,
     registryDir: fileURLToPath(new URL('../../../modules/', import.meta.url)),
     registrySigningKey: registryKey.privateKey,
     clock,

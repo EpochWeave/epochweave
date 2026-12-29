@@ -11,7 +11,8 @@ customer API carries no staff routes.
   a version, revoking a publisher key, and every staff change.
 - Every answer is `no-store`, unframeable and has a `default-src 'none'` CSP.
 
-Configuration (environment): `DATABASE_OWNER_URL`, `DATABASE_APP_URL`, `OPENFGA_URL`,
+Configuration (environment): `DATABASE_SYSTEM_URL`, `DATABASE_APP_URL`, `SCHEMA_URL` and
+`SCHEMA_TOKEN` (or, in development, `DATABASE_OWNER_URL`), `OPENFGA_URL`,
 `OPENFGA_STORE`, `OPENFGA_TOKEN`, `SECRETS_KEYS` (required), `MODULE_REGISTRY`, `PORT` (3100),
 `HOST` (127.0.0.1), `LOG_LEVEL`, `ADMIN_WEB_URL`, `REGISTRY_SIGNING_KEY` (approvals sign with it;
 only this process holds it), `ADMIN_ALLOWED_IPS` (addresses or ranges, comma-separated),

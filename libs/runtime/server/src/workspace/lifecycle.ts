@@ -42,7 +42,7 @@ export class WorkspaceLifecycle {
   constructor(private readonly deps: LifecycleDeps) {}
 
   private async tenant(tenantId: string): Promise<TenantRow> {
-    const r = await this.deps.db.ownerDb
+    const r = await this.deps.db.systemDb
       .selectFrom('ew.tenants as t')
       .leftJoin('ew.users as u', 'u.id', 't.deletion_requested_by')
       .select([
@@ -83,7 +83,7 @@ export class WorkspaceLifecycle {
     const t = await this.tenant(tenantId);
     if (confirmName.trim() !== t.name)
       throw new DomainError('VALIDATION_FAILED', 'Type the workspace’s name exactly to confirm', { field: 'confirmName' });
-    const sandbox = await this.deps.db.ownerDb
+    const sandbox = await this.deps.db.systemDb
       .selectFrom('ew.sandboxes')
       .select('tenant_id')
       .where('tenant_id', '=', tenantId)
@@ -91,7 +91,7 @@ export class WorkspaceLifecycle {
     if (sandbox) throw new DomainError('CONFLICT', 'This is a sandbox; delete it from its workspace’s Sandboxes page');
     const now = this.deps.clock.now();
     const due = new Date(now.getTime() + DELETION_WAIT_DAYS * 86_400_000);
-    const r = await this.deps.db.ownerDb
+    const r = await this.deps.db.systemDb
       .updateTable('ew.tenants')
       .set({ deletion_requested_at: now, deletion_due_at: due, deletion_requested_by: userId })
       .where('id', '=', tenantId)
@@ -111,7 +111,7 @@ export class WorkspaceLifecycle {
 
   async cancelDeletion(tenantId: string): Promise<void> {
     const t = await this.tenant(tenantId);
-    const r = await this.deps.db.ownerDb
+    const r = await this.deps.db.systemDb
       .updateTable('ew.tenants')
       .set({ deletion_requested_at: null, deletion_due_at: null, deletion_requested_by: null })
       .where('id', '=', tenantId)
@@ -131,7 +131,7 @@ export class WorkspaceLifecycle {
    */
   async purgeDue(): Promise<string[]> {
     const now = this.deps.clock.now();
-    const due = await this.deps.db.ownerDb
+    const due = await this.deps.db.systemDb
       .selectFrom('ew.tenants')
       .select(['id', 'name'])
       .where('deletion_due_at', '<=', now)
@@ -142,7 +142,7 @@ export class WorkspaceLifecycle {
     const done: string[] = [];
     for (const t of due) {
       const owners = (await this.deps.identity.members(t.id)).filter((m) => m.role === 'owner').map((m) => m.user);
-      const sandboxes = await this.deps.db.ownerDb.selectFrom('ew.sandboxes').select('tenant_id').where('source_id', '=', t.id).execute();
+      const sandboxes = await this.deps.db.systemDb.selectFrom('ew.sandboxes').select('tenant_id').where('source_id', '=', t.id).execute();
       await this.deps.staff.tx((q) =>
         this.deps.staff.record(q, {
           staffId: null,

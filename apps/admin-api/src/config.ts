@@ -1,12 +1,15 @@
 import { z } from 'zod';
+import { checkSchemaEnvironment, schemaEnvironment } from '@ew/runtime/server';
 
 /** Every setting comes from the environment and is checked at start-up (ADR 0031). */
 const schema = z.object({
   PORT: z.coerce.number().int().min(1).max(65535).default(3100),
   /** Private by default: put the console behind a VPN or a proxy with an allowlist. */
   HOST: z.string().default('127.0.0.1'),
-  DATABASE_OWNER_URL: z.url(),
+  /** For work that spans workspaces: ew_console in production, which has the staff's tables and no records. */
+  DATABASE_SYSTEM_URL: z.url(),
   DATABASE_APP_URL: z.url(),
+  ...schemaEnvironment,
   OPENFGA_URL: z.url(),
   OPENFGA_STORE: z.string().min(1).max(64).default('epochweave'),
   OPENFGA_TOKEN: z.string().min(1).optional(),
@@ -41,6 +44,7 @@ export type AdminConfig = z.infer<typeof schema>;
 export function loadConfig(env: Record<string, string | undefined> = process.env): AdminConfig {
   const r = schema.safeParse(env);
   if (!r.success) throw new Error(`Invalid configuration: ${r.error.issues.map((i) => `${i.path.join('.')} ${i.message}`).join('; ')}`);
+  checkSchemaEnvironment(r.data);
   if (r.data.NODE_ENV === 'production' && r.data.COOKIE_SECURE !== 'true') throw new Error('COOKIE_SECURE must be true in production');
   if (r.data.NODE_ENV === 'production' && !r.data.ADMIN_WEB_URL.startsWith('https://'))
     throw new Error('ADMIN_WEB_URL must be https in production');

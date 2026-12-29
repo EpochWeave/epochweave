@@ -1,7 +1,7 @@
 import { type Mailer } from '@ew/platform/identity';
 import { fileURLToPath } from 'node:url';
 import { SecretBox } from '@ew/platform/secrets';
-import { createPlatform, type Platform } from '@ew/runtime/server';
+import { createPlatform, schemaParams, type Platform } from '@ew/runtime/server';
 import type { AdminConfig } from './config';
 
 /** The same platform the API and worker run, with the registry's signing key (approvals happen here). */
@@ -9,7 +9,8 @@ export function adminPlatform(config: AdminConfig, mailer?: Mailer): Promise<Pla
   return createPlatform({
     webUrl: config.CUSTOMER_WEB_URL,
     ...(mailer ? { mailer } : {}),
-    ownerUrl: config.DATABASE_OWNER_URL,
+    systemUrl: config.DATABASE_SYSTEM_URL,
+    schema: schemaParams(config),
     appUrl: config.DATABASE_APP_URL,
     secrets: SecretBox.fromEnv(config.SECRETS_KEYS),
     openFga: {

@@ -21,7 +21,7 @@ export interface PlatformHealth {
 export async function platformHealth(db: TenantDatabase, now: Date): Promise<PlatformHealth> {
   const started = Date.now();
   // Counts and sizes in one round trip each; aggregate SQL reads best written out.
-  const one = async <T>(query: RawBuilder<T>): Promise<T> => (await query.execute(db.ownerDb)).rows[0] as T;
+  const one = async <T>(query: RawBuilder<T>): Promise<T> => (await query.execute(db.systemDb)).rows[0] as T;
   const ping = await one(
     sql<{ size: string; latest: string | null; applied: string }>`SELECT pg_database_size(current_database())::text AS size,
             (SELECT id FROM public.ew_schema_migrations ORDER BY applied_at DESC, id DESC LIMIT 1) AS latest,

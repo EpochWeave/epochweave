@@ -114,8 +114,11 @@ export interface Platform {
 }
 
 export interface PlatformParams {
-  readonly ownerUrl: string;
+  /** For work that spans workspaces: past row-level security, on the platform's own tables only. */
+  readonly systemUrl: string;
   readonly appUrl: string;
+  /** Who makes and changes tables: the schema service, or this process with the owner's login (development, tests). */
+  readonly schema: { readonly url: string; readonly token: string } | { readonly ownerUrl: string };
   readonly registryDir: string;
   /** Signs approved marketplace versions (the operator console's API only). Processes that only install give the public key. */
   readonly registrySigningKey?: string;

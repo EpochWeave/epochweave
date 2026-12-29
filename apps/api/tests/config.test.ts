@@ -3,7 +3,9 @@ import { loadConfig } from '../src/config';
 
 const production = {
   NODE_ENV: 'production',
-  DATABASE_OWNER_URL: 'postgres://owner:pw@db/ew',
+  DATABASE_SYSTEM_URL: 'postgres://system:pw@db/ew',
+  SCHEMA_URL: 'http://schema:3200',
+  SCHEMA_TOKEN: 'a token of the schema service',
   DATABASE_APP_URL: 'postgres://app:pw@db/ew',
   OPENFGA_URL: 'http://fga:8080',
   MODULE_REGISTRY: './modules',
@@ -32,6 +34,7 @@ describe('production configuration', () => {
       /FILES_ENDPOINT/,
     ],
     [{ RATE_LIMIT_STORE: 'memory' }, /RATE_LIMIT_STORE/],
+    [{ DATABASE_OWNER_URL: 'postgres://owner:pw@db/ew' }, /only the schema service/],
     [{ DATABASE_APP_URL: 'postgres://app@db/ew' }, /need a password/],
     [{ ALLOW_PRIVATE_NETWORKS: 'true' }, /ALLOW_PRIVATE_NETWORKS/],
   ])('refuses to start with %o', (change, message) => {

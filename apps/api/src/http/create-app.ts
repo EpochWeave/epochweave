@@ -100,7 +100,7 @@ function observe(
   const metrics = new Metrics();
   const requests = metrics.counter('ew_http_requests_total', 'Requests answered, by method, route and status');
   const latency = metrics.histogram('ew_http_request_duration_seconds', 'Time to answer a request, by method and route');
-  poolMetrics(metrics, { owner: platform.db.owner, app: platform.db.app });
+  poolMetrics(metrics, { system: platform.db.system, app: platform.db.app });
   fastify.addHook('onResponse', async (req, reply) => {
     const route = req.routeOptions.url ?? 'unmatched';
     const seconds = reply.elapsedTime / 1000;

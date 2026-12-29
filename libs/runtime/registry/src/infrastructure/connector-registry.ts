@@ -122,7 +122,7 @@ export class ConnectorRegistry {
 
   /** Staff views read staff names, which only the owner role may see. */
   private get staffQ(): Query {
-    return this.deps.db.ownerDb;
+    return this.deps.db.systemDb;
   }
 
   private publicKey(): string | undefined {
@@ -425,7 +425,7 @@ export class ConnectorRegistry {
     for (const definition of definitions) {
       const pkg = packConnector(definition);
       const d = pkg.package.definition;
-      await this.deps.db.ownerTx(async (q) => {
+      await this.deps.db.systemTx(async (q) => {
         const now = this.deps.clock.now();
         const seeded = await q
           .selectFrom('ew.registry_library_seeded')
