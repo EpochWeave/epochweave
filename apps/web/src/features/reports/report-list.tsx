@@ -1,12 +1,16 @@
-import { EmptyState, Loading } from '@ew/ui/components';
+import type { ReportProps } from '@ew/shared/contracts';
+import { Button, EmptyState, Loading } from '@ew/ui/components';
 import { ArrowRight } from 'lucide-react';
-import type { ReactElement } from 'react';
-import { Link } from 'react-router';
+import { useState, type ReactElement } from 'react';
+import { Link, useNavigate } from 'react-router';
 import { IconByName } from '../../shared/ui/icons';
 import { ErrorNote, PageHeader } from '../../shared/ui/page';
 import { LinksLoading } from '../../shared/ui/page-loading';
-import { useRead, useWorkspace } from '../../shared/workspace/workspace';
+import { useRead, useWorkspace, useWrite } from '../../shared/workspace/workspace';
 import { dashboardPath, type DashboardSummary } from './pin';
+import { keyFromLabel } from '../../shared/metadata/changes';
+import { newReport } from './domain/figures';
+import { FiguresDialog } from './figures-dialog';
 import { reportPath } from '../../shared/metadata/report-path';
 
 function Row({ to, icon, name, note }: { to: string; icon: string; name: string; note: string }): ReactElement {
@@ -34,7 +38,10 @@ function Row({ to, icon, name, note }: { to: string; icon: string; name: string;
 
 /** Every report and dashboard you can open: the workspace's, then your own dashboards. */
 export function ReportsList(): ReactElement {
-  const { id, meta } = useWorkspace();
+  const { id, meta, can } = useWorkspace();
+  const navigate = useNavigate();
+  const [making, setMaking] = useState(false);
+  const save = useWrite<{ id: string; props: ReportProps; expectedVersion: number }>('reports.save');
   const dashboards = useRead<DashboardSummary[]>('dashboards.list');
   const base = `/w/${id}`;
   const reports = meta.reports().filter((r) => r.props.kind !== 'dashboard');
@@ -44,6 +51,20 @@ export function ReportsList(): ReactElement {
       <PageHeader
         title="Reports"
         description="Reports and dashboards. Pin any report block to a dashboard to keep the numbers you check together."
+        {...(can('manageViews') && meta.objects().length > 0
+          ? {
+              actions: (
+                <Button
+                  size="lg"
+                  onClick={() => {
+                    setMaking(true);
+                  }}
+                >
+                  New report
+                </Button>
+              ),
+            }
+          : {})}
       />
       <div className="flex max-w-4xl flex-col gap-8 px-6 pb-10 pt-2">
         {dashboards.error ? <ErrorNote error={dashboards.error} /> : null}
@@ -79,7 +100,7 @@ export function ReportsList(): ReactElement {
             Reports
           </h2>
           {reports.length === 0 ? (
-            <EmptyState title="No reports yet">Modules add reports, and people who manage the workspace can build them.</EmptyState>
+            <EmptyState title="No reports yet">Modules add reports, and people who manage the workspace can make them.</EmptyState>
           ) : (
             <ul className="grid gap-px overflow-hidden rounded-sheet border border-rule bg-rule sm:grid-cols-2">
               {reports.map((r) => (
@@ -96,6 +117,25 @@ export function ReportsList(): ReactElement {
           )}
         </section>
       </div>
+      {making ? (
+        <FiguresDialog
+          title="New report"
+          named
+          action="Make report"
+          busy={save.isPending}
+          error={save.error}
+          onClose={() => {
+            setMaking(false);
+          }}
+          onDone={(f, name) => {
+            const report = `custom.${keyFromLabel(name) || 'report'}${String(meta.version)}`;
+            save.mutate(
+              { id: `report:${report}`, props: newReport(meta, name, f), expectedVersion: meta.version },
+              { onSuccess: () => void navigate(`${base}/r/${report}`) },
+            );
+          }}
+        />
+      ) : null}
     </>
   );
 }

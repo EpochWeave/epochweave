@@ -19,6 +19,10 @@ import {
 import { FIELD_TYPES, type FieldType } from '@ew/shared/contracts';
 import { useState, type ReactElement } from 'react';
 import { NavLink, useNavigate, useParams } from 'react-router';
+import { CapacitySection } from './capacity';
+import { ObjectChecks } from './checks';
+import { FieldMore, moreProps, numberProblem, readMore } from './field-more';
+import { Stages } from './stages';
 import { FormList } from '../forms';
 import { InterfaceGallery } from '../interfaces';
 import { useApply } from '../../shared/metadata/apply';
@@ -430,6 +434,9 @@ function ObjectBuilder({ objectKey }: { objectKey: string }): ReactElement {
             ]}
           />
         </Section>
+        <Stages object={objectKey} />
+        <ObjectChecks object={objectKey} />
+        <CapacitySection object={objectKey} />
         <Documents object={objectKey} />
       </div>
       {calculating !== undefined ? (
@@ -477,6 +484,7 @@ function FieldEditor({
   const [required, setRequired] = useState(p0?.required === true);
   const [hidden, setHidden] = useState(p0?.hidden === true);
   const [assigns, setAssigns] = useState(p0 === undefined || p0.assigns === true);
+  const [more, setMore] = useState(() => readMore(p0));
   const [remind, setRemind] = useState(p0?.remind === undefined ? '' : String(p0.remind));
   const [options, setOptions] = useState((p0?.options ?? []).map((o) => o.label).join('\n'));
   const [target, setTarget] = useState(p0?.target);
@@ -501,6 +509,7 @@ function FieldEditor({
     ...(type === 'person' ? { assigns } : {}),
     // Undefined takes an earlier reminder off again.
     ...(type === 'date' || type === 'datetime' ? { remind: remind === '' ? undefined : Number(remind) } : {}),
+    ...moreProps(more, p0),
     ...(type === 'money' && currency !== '' ? { currency: currency.toUpperCase() } : {}),
     ...(isFileField({ type }) && most !== '' ? { maxFiles: Number(most) } : {}),
   };
@@ -566,7 +575,12 @@ function FieldEditor({
           <Button variant="outline" onClick={onClose}>
             Cancel
           </Button>
-          <Button disabled={busy || label === '' || key === ''} onClick={save}>
+          <Button
+            disabled={
+              busy || label === '' || key === '' || (more.sequence !== undefined && numberProblem(more.sequence.pattern) !== undefined)
+            }
+            onClick={save}
+          >
             {isNew ? 'Add field' : 'Save field'}
           </Button>
         </>
@@ -594,6 +608,7 @@ function FieldEditor({
                 value={type}
                 onValueChange={(v) => {
                   setType(v as FieldType);
+                  setMore({});
                 }}
                 options={FIELD_TYPES.map((t) => ({ value: t, label: TYPE_LABEL[t] }))}
               />
@@ -711,6 +726,16 @@ function FieldEditor({
             )}
           </FormField>
         ) : null}
+        <FieldMore
+          object={objectKey}
+          fieldKey={key}
+          type={type}
+          target={target}
+          options={optionList}
+          more={more}
+          locked={locked}
+          onChange={setMore}
+        />
         <label className="inline-flex items-center gap-2">
           <Checkbox
             disabled={locked('required')}

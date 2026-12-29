@@ -744,6 +744,17 @@
       "review": "pending",
       "test": "libs/runtime/server/tests/integration/public-pages.test.ts, apps/api/tests/public-pages.test.ts",
       "notes": "A form is a screen that makes one record; forms and interface screens can be published for anybody (ADR 0056)."
+    },
+    {
+      "id": "WP-61",
+      "title": "Builder screens for stages, checks, numbers, copied values, what runs out, and reports",
+      "deps": [
+        "WP-60"
+      ],
+      "status": "done",
+      "review": "pending",
+      "test": "libs/runtime/server/tests/integration/builder-checks.test.ts, libs/shared/contracts/tests/checks.test.ts, apps/web/tests/stages.test.ts, apps/web/tests/figures.test.ts",
+      "notes": "Rules as sentences (ADR 0057); records from before a flow start in its first stage."
     }
   ]
 }
