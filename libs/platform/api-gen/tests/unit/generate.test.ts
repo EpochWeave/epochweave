@@ -35,6 +35,7 @@ const repo: RecordStore = {
   countEach: unused,
   createMany: () => Promise.resolve([]),
   titles: unused,
+  searchAll: unused,
   history: unused,
   transition: unused,
 };
