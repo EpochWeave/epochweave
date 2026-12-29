@@ -63,7 +63,17 @@ function setup(components: unknown[]) {
       return Promise.resolve({ version: 8, report: { ok: true, issues: [], diff: [], models: [], destructive: [] } });
     },
   };
-  return { applied, bus: new CommandBus(new CommandRegistry().register(...layoutCommands({ pipeline }))) };
+  return {
+    applied,
+    bus: new CommandBus(
+      new CommandRegistry().register(
+        ...layoutCommands({
+          pipeline,
+          interfaces: { published: () => Promise.resolve([]), load: () => Promise.reject(new Error('none')) },
+        }),
+      ),
+    ),
+  };
 }
 
 describe('layouts.save', () => {

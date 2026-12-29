@@ -2,6 +2,7 @@ import { z } from 'zod';
 import type { LayerEntry } from '@ew/shared/contracts';
 import { DomainError } from '@ew/shared/utils';
 import { defineCommand, type AnyCommand, type CommandContext } from '../../domain/command';
+import { checkInterfaceUse, type InterfacesPort } from './interfaces';
 import { objectKey, version } from './schemas';
 import type { MetadataPipeline } from './ports';
 
@@ -143,7 +144,7 @@ export function viewCommands(deps: { pipeline: MetadataPipeline; personal: Perso
  * changed in edit mode. Like workspace views they need manageViews. A module's component is
  * patched element by element, so the workspace keeps its changes across module upgrades.
  */
-export function layoutCommands(deps: { pipeline: MetadataPipeline }): AnyCommand[] {
+export function layoutCommands(deps: { pipeline: MetadataPipeline; interfaces: InterfacesPort }): AnyCommand[] {
   const props = z.record(z.string(), z.unknown());
   const kinds = [
     {
@@ -193,6 +194,7 @@ export function layoutCommands(deps: { pipeline: MetadataPipeline }): AnyCommand
         const r = await deps.pipeline.resolved(ctx.tenantId);
         const existing = r.components.find((c) => c.id === i.id);
         if (existing && existing.type !== k.type) throw new DomainError('VALIDATION_FAILED', `${i.id} is not a ${k.type}`);
+        if (i.props['interface'] !== undefined) await checkInterfaceUse(deps.interfaces, r.components, i.props['interface']);
         let entry: LayerEntry;
         if (!existing || existing.definedBy === 'tenant') {
           entry = { op: 'define', id: i.id, type: k.type, props: i.props };

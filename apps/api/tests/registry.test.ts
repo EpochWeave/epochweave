@@ -15,7 +15,7 @@ import { base32Decode, hotp, totpStep } from '@ew/platform/identity';
 import { SecretBox } from '@ew/platform/secrets';
 import type { StaffActor } from '@ew/platform/staff';
 import { FixedClock } from '@ew/shared/utils';
-import { generateSigningKey, packConnector, packModule, signPackage, type ModulePackage } from '@ew/runtime/module-host';
+import { generateSigningKey, packConnector, packInterface, packModule, signPackage, type ModulePackage } from '@ew/runtime/module-host';
 import { createTestDatabase, type TestDatabase } from '@ew/platform/tenancy';
 import { createPlatform, type Platform } from '@ew/runtime/server';
 import { createApp } from '../src/http/create-app';
@@ -199,5 +199,92 @@ describe('the registry over HTTP', () => {
       json: { key: 'acme-sms', version: '1.0.0', status: 'waiting' },
     });
     expect((await platform.consoleConnectors.queue(staff, 'waiting')).map((v) => v.key)).toEqual(['acme-sms']);
+
+    // And an interface (ADR 0051): nobody can use or load it until staff approve it.
+    const manifest = {
+      key: 'acme.visits',
+      name: 'Visits',
+      version: '1.0.0',
+      summary: 'Where we go next',
+      one: 'visit',
+      needs: { place: { label: 'Place', type: 'text' } },
+      options: {},
+    };
+    const ui = (version: string, script: string): string => {
+      const at = join(dir, `acme.visits-${version}.ewui`);
+      writeFileSync(
+        at,
+        JSON.stringify(signPackage(packInterface({ ...manifest, version }, { script, styles: '' }), 'publisher', key.privateKey)),
+      );
+      return at;
+    };
+    const first = ui('1.0.0', 'document.title = "</script><script>alert(1)</script>"');
+    const changed = join(dir, 'changed.ewui');
+    writeFileSync(changed, readFileSync(first, 'utf8').replace('Where we go next', 'Where we go'));
+    expect((await publish(changed, publishing, '/v1/registry/interfaces')).json.details?.problems?.join()).toMatch(/changed after/);
+    expect(await publish(first, publishing, '/v1/registry/interfaces')).toEqual({
+      status: 201,
+      json: { key: 'acme.visits', version: '1.0.0', status: 'waiting' },
+    });
+    expect((await publish(first, publishing, '/v1/registry/interfaces')).status).toBe(422);
+    const command = (name: string, input: unknown = {}) => call('POST', `/v1/workspaces/${dev.ws}/commands/${name}`, input, dev.token);
+    const page = () => app.getHttpAdapter().getInstance().inject({ method: 'GET', url: '/v1/interfaces/acme.visits/1.0.0/frame' });
+    expect((await command('interfaces.available')).json['result']).toEqual([]);
+    expect((await page()).statusCode).toBe(404);
+
+    await platform.consoleInterfaces.review(staff, 'approve', 'acme.visits', '1.0.0', 'Draws a list');
+    expect((await command('interfaces.available')).json['result']).toEqual([{ manifest, publisher: 'Acme', label: 'community' }]);
+
+    // Its page runs that one script in an origin of its own, and may load and send nothing.
+    const shown = await page();
+    const csp = String(shown.headers['content-security-policy']);
+    expect(csp).toMatch(/^sandbox allow-scripts allow-forms; default-src 'none'; script-src 'sha256-[^' ]+'; /);
+    expect(csp).toContain("frame-ancestors 'self'");
+    expect(shown.headers['x-frame-options']).toBeUndefined();
+    expect(shown.body.match(/<script/g)).toHaveLength(2);
+    expect(shown.body.match(/<\/script>/g)).toHaveLength(1);
+
+    // A screen uses it only when what it needs is matched to a field that fits.
+    const now = (await command('metadata.resolved')).json['result'] as { version: number };
+    const visits = [
+      {
+        op: 'define',
+        id: 'object:custom.trip',
+        type: 'object',
+        props: { key: 'custom.trip', labelSingular: 'Trip', labelPlural: 'Trips' },
+      },
+      {
+        op: 'define',
+        id: 'field:custom.trip.town',
+        type: 'field',
+        props: { object: 'custom.trip', key: 'town', type: 'text', label: 'Town' },
+      },
+      {
+        op: 'define',
+        id: 'field:custom.trip.day',
+        type: 'field',
+        props: { object: 'custom.trip', key: 'day', type: 'date', label: 'Day' },
+      },
+    ];
+    const ops = visits.map((entry) => ({ op: 'upsertEntry', entry }));
+    await command('metadata.apply', { expectedVersion: now.version, changeSet: { title: 'Trips', source: 'user', ops } });
+    const use = (fields: Record<string, { field: string }>) =>
+      command('screens.save', {
+        id: 'screen:custom.next',
+        expectedVersion: now.version + 1,
+        props: {
+          name: 'Next',
+          elements: [],
+          interface: { key: 'acme.visits', version: '1.0.0', object: 'custom.trip', fields, options: {} },
+        },
+      });
+    expect((await use({})).json['message']).toBe('"Place" is not matched to a field');
+    expect((await use({ place: { field: 'day' } })).json['message']).toBe('"Place" needs a text; Day is a date');
+    expect((await use({ place: { field: 'town' } })).status).toBe(200);
+
+    // Pulled: nobody new can use it, and the screen that has it keeps working.
+    await platform.consoleInterfaces.review(staff, 'pull', 'acme.visits', '1.0.0', 'Replaced by a better one');
+    expect((await command('interfaces.available')).json['result']).toEqual([]);
+    expect((await page()).statusCode).toBe(200);
   });
 });

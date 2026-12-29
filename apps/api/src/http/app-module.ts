@@ -4,6 +4,7 @@ import { MemoryRateLimits, PostgresRateLimits } from '@ew/platform/tenancy';
 import { systemClock } from '@ew/shared/utils';
 import type { Platform } from '@ew/runtime/server';
 import { AccountController } from './account';
+import { InterfaceFrameController } from './interfaces';
 import { RegistryController } from './registry';
 import { AnnouncementsController, AuthController, HealthController, HookController, WorkspaceController } from './controllers';
 import { CommandLimits, RateLimiter } from './rate-limit';
@@ -23,6 +24,7 @@ export class AppModule {
         AnnouncementsController,
         AccountController,
         RegistryController,
+        InterfaceFrameController,
         WorkspaceController,
         HookController,
         HealthController,

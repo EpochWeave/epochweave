@@ -104,6 +104,16 @@ async function pagesAndHeaders() {
   }
   ok('security headers, once each, on pages and API answers');
 
+  // An interface's page is shown inside the app, so the proxy must leave its rules to the API (ADR 0051).
+  const frame = (await expectStatus(404, APP, 'GET', '/v1/interfaces/acme.none/1.0.0/frame')).headers;
+  assert.equal(
+    frame['content-security-policy'],
+    "default-src 'none'; frame-ancestors 'none'",
+    'the proxy adds to the rules of an interface page',
+  );
+  assert.equal(frame['x-content-type-options'], 'nosniff');
+  ok('the page of an interface has only the rules the API gives it');
+
   const page = (await expectStatus(200, APP, 'GET', '/')).text;
   const script = /src="(\/assets\/[^"]+\.js)"/.exec(page)?.[1];
   assert.ok(script, 'the web app names its script');

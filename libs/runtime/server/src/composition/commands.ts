@@ -14,6 +14,7 @@ import {
   roleCommands,
   workflowCommands,
   connectorCommands,
+  interfaceCommands,
   workflowBuilderCommands,
   workspaceCommands,
   settingsCommands,
@@ -61,7 +62,7 @@ import type { SupportGrants } from '@ew/platform/staff';
 import type { TenantDatabase, WorkspaceSettingsStore } from '@ew/platform/tenancy';
 import type { PlatformSwitches } from '@ew/runtime/console';
 import { RecordRules } from '@ew/runtime/flows';
-import type { ModuleRegistry } from '@ew/runtime/registry';
+import type { InterfaceRegistry, ModuleRegistry } from '@ew/runtime/registry';
 import type { WorkflowDrafts, WorkflowEngine, WorkflowTriggers } from '@ew/runtime/workflows';
 import { type DocumentProps, type FieldProps, type ModelProps, type ReportProps, reportPropsSchema } from '@ew/shared/contracts';
 import { DomainError, isoDateInZone, type Clock } from '@ew/shared/utils';
@@ -119,6 +120,7 @@ interface CommandParts {
   readonly modules: ModuleSources['modules'];
   readonly source: ModuleSources['source'];
   readonly marketplace: ModuleRegistry;
+  readonly interfaces: InterfaceRegistry;
   // Records
   readonly repo: RecordRepository;
   readonly rules: RecordRulesPort;
@@ -144,7 +146,7 @@ export function platformCommands(parts: CommandParts): CommandRegistry {
   const { params, db, clock, engine, workspace, execute, services } = parts;
   const { identity, preferences, access, grants } = parts;
   const { settings, rates, rateProvider, notifications, lifecycle, sampleData, switches } = parts;
-  const { store, pipeline, modules, source, marketplace } = parts;
+  const { store, pipeline, modules, source, marketplace, interfaces } = parts;
   const { repo, linkedFor, capacity, recalculations, files, documents, documentLayout } = parts;
   const { workflows, workflowDrafts, triggers, connections, connectors, connectorStore, ai, aiStore } = parts;
   const setupStore = new WorkspaceSetupStore(db);
@@ -301,7 +303,7 @@ export function platformCommands(parts: CommandParts): CommandRegistry {
     ...reportCommands(reportDeps),
     ...dashboardCommands({ ...reportDeps, personal: new PersonalDashboards(db, clock), pipeline }),
     ...viewCommands({ pipeline, personal: new PersonalViews(db, clock) }),
-    ...layoutCommands({ pipeline }),
+    ...layoutCommands({ pipeline, interfaces }),
     ...roleCommands({ roles: access }),
     ...memberCommands({ members: identity, roles: access }),
     ...agentCommands({ agents: identity, roles: access }),
@@ -346,6 +348,7 @@ export function platformCommands(parts: CommandParts): CommandRegistry {
         },
       },
     }),
+    ...interfaceCommands({ interfaces }),
     ...connectorCommands({
       connectors: {
         list: (tenantId) => connectorStore.list(tenantId),

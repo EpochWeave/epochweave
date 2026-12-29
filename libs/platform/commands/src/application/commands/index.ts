@@ -11,6 +11,7 @@ export * from './settings';
 export * from './rates';
 export * from './connections';
 export * from './connectors';
+export * from './interfaces';
 export * from './workflow-builder';
 export * from './views';
 export * from './ai';
