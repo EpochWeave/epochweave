@@ -41,9 +41,11 @@ import {
   Type,
   type LucideIcon,
 } from 'lucide-react';
-import type { ReactElement } from 'react';
+import { useState, type ReactElement } from 'react';
 import { useWorkspace } from '../../shared/workspace/workspace';
 import { PRESETS, presetModes, resolvePalette, weakContrast } from '../../shared/ui/palette';
+import { withFigures } from './domain/figures';
+import { FiguresDialog } from './figures-dialog';
 import { KIND_LABEL, defaultWidth } from './domain/result';
 
 const ICONS: Record<ReportBlock['kind'], LucideIcon> = {
@@ -217,6 +219,8 @@ export function ReportEditPanel({
   onChange: (next: ReportProps) => void;
   onSelect: (id: string | undefined) => void;
 }): ReactElement {
+  const { meta } = useWorkspace();
+  const [adding, setAdding] = useState(false);
   const block = report.elements.find((b) => b.id === selected);
   if (!block)
     return (
@@ -241,6 +245,28 @@ export function ReportEditPanel({
         >
           Add block
         </Button>
+        <Button
+          variant="outline"
+          onClick={() => {
+            setAdding(true);
+          }}
+        >
+          Add other figures
+        </Button>
+        {adding ? (
+          <FiguresDialog
+            title="Add figures"
+            named={false}
+            action="Add them"
+            onClose={() => {
+              setAdding(false);
+            }}
+            onDone={(f) => {
+              onChange(withFigures(meta, report, f));
+              setAdding(false);
+            }}
+          />
+        ) : null}
       </aside>
     );
   const ds = block.dataset !== undefined ? report.datasets[block.dataset] : undefined;
