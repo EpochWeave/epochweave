@@ -54,6 +54,7 @@
 | 0050 | [A field can take its value from the linked record, and keep it](0050-values-taken-from-a-link.md) | Accepted, pending human review |
 | 0051 | [Interfaces are their own packages, matched to each client's fields](0051-interface-packages.md) | Accepted as a test, pending human review |
 | 0052 | [One small service owns the tables; every other login is narrow](0052-one-owner-of-the-tables.md) | Accepted, pending human review |
+| 0053 | [A record can be assigned to people, who then have its maker's rights](0053-records-assigned-to-people.md) | Accepted, pending human review |
 
 Statuses: Proposed, Accepted, Superseded by NNNN. "Pending human review" means an agent made the
 decision under the owner's standing "proceed and flag" instruction (2026-12-20); a human confirms it.
