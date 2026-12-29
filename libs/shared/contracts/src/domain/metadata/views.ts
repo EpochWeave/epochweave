@@ -18,9 +18,15 @@ export const viewPropsSchema = z.object({
   name: z.string().min(1).max(120),
   kind: z.enum(['table', 'kanban', 'calendar', 'timeline', 'form']),
   elements: z.array(viewElementSchema),
-  /** Table: group rows by this select or status field. Kanban: the field whose options are the columns. */
+  /**
+   * Table: group rows by this select or status field. Kanban: the field whose options are the columns.
+   * Calendar: the field whose options mark the records.
+   */
   groupBy: identSchema.optional(),
+  /** Calendar: the date or date-time that puts a record on a day. */
   dateField: identSchema.optional(),
+  /** Calendar: the date or date-time of its last day, for records that take several. */
+  endField: identSchema.optional(),
   /** Kanban: cards show the record name only. */
   compact: z.boolean().optional(),
   sort: z.array(z.object({ field: identSchema, direction: z.enum(['asc', 'desc']) })).optional(),
