@@ -250,9 +250,14 @@ describe('API', () => {
     };
     expect(viewerMeta.components.map((c) => c.type).sort()).toEqual(['field', 'field', 'object']);
     expect(viewerMeta.tenantEntries).toEqual([]);
-    expect((await call('POST', ws('commands/workspace.myAccess'), {}, vtoken)).json['result']).toEqual({ capabilities: [], canCreate: [] });
+    expect((await call('POST', ws('commands/workspace.myAccess'), {}, vtoken)).json['result']).toEqual({
+      capabilities: [],
+      canRead: ['custom.task'],
+      canCreate: [],
+    });
     expect((await call('POST', ws('commands/workspace.myAccess'), {}, owner.token)).json['result']).toEqual({
       capabilities: ['manageMetadata', 'manageMembers', 'manageRoles', 'manageConnections', 'manageViews', 'useConnections'],
+      canRead: ['custom.task'],
       canCreate: ['custom.task'],
     });
 

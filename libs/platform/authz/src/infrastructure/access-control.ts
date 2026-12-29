@@ -380,6 +380,14 @@ export class Access {
     if (!(await this.can(capability))) throw new DomainError('FORBIDDEN', `Your role does not allow ${capability}`, { capability });
   }
 
+  /** Whether a role lets this actor read records of the object: all, or their own. Shared records do not count. */
+  async mayRead(objectKey: string): Promise<boolean> {
+    const object = ids.object(this.tenantId, objectKey);
+    const context = this.objectContext(objectKey);
+    const may = async (relation: 'reader' | 'own_reader'): Promise<boolean> => this.all((p) => ({ user: p, relation, object, context }));
+    return (await may('reader')) || (await may('own_reader'));
+  }
+
   async canCreate(objectKey: string): Promise<boolean> {
     const object = ids.object(this.tenantId, objectKey);
     return this.all((p) => ({ user: p, relation: ACTION_RELATION.create.all, object, context: this.objectContext(objectKey) }));

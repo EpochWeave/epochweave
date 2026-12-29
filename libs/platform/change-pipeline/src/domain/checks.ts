@@ -659,16 +659,20 @@ function screenIssues(components: Components): Issue[] {
         bad(`"${String(e['id'])}" shows "${object}", which does not exist`);
         continue;
       }
-      for (const k of ['subtitle', 'groupBy', 'total'] as const) {
-        const f = str(e[k]);
-        if (f !== undefined && !components.has(`field:${object}.${f}`)) bad(`"${f}" is not a field of ${object}`);
+      for (const f of [...(['subtitle', 'groupBy', 'total', 'first'] as const).flatMap((k) => str(e[k]) ?? []), ...strs(e['fields'])])
+        if (!components.has(`field:${object}.${f}`)) bad(`"${f}" is not a field of ${object}`);
+      if (e['kind'] === 'queue') {
+        const flows = [...components.values()].filter((f) => f.type === 'flow' && f.props['object'] === object);
+        const known = new Set(flows.flatMap((f) => Object.keys((f.props['states'] ?? {}))));
+        if (strs(e['stages']).length === 0) bad(`"${String(e['id'])}" needs the stages in which records wait`);
+        for (const s of strs(e['stages'])) if (!known.has(s)) bad(`"${s}" is not a stage of ${object}`);
       }
       const lines = e['lines'];
       if (typeof lines === 'object' && lines !== null) {
         const l = lines as El;
         const lo = str(l['object']) ?? '';
         if (!components.has(`object:${lo}`)) bad(`lines of "${lo}", which does not exist`);
-        for (const k of ['via', 'item', 'quantity'] as const) {
+        for (const k of ['via', 'item', 'quantity', 'amount', 'only'] as const) {
           const f = str(l[k]);
           if (f !== undefined && !components.has(`field:${lo}.${f}`)) bad(`"${f}" is not a field of ${lo}`);
         }

@@ -11,6 +11,7 @@ function access(caps: readonly Capability[]): CommandAccess {
     can: (c) => Promise.resolve(caps.includes(c)),
     assertCan: no,
     canCreate: no,
+    mayRead: no,
     assertCanCreate: no,
     canRecord: no,
     assertRecord: no,

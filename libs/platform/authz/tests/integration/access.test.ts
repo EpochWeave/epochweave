@@ -91,6 +91,9 @@ describe('access control', () => {
     const a = ac.for(tenant, user(rep));
     expect(await a.canCreate('custom.deal')).toBe(true);
     expect(await a.canCreate('custom.task')).toBe(false);
+    // Reading only your own records is enough to open their list.
+    expect(await a.mayRead('custom.deal')).toBe(true);
+    expect(await a.mayRead('custom.task')).toBe(false);
     expect(await a.readScope('custom.deal')).toEqual({ all: false, ownedBy: rep, ids: [] });
     expect(await a.readScope('custom.task')).toEqual({ all: false, ids: [] });
     const other = rec(owner);

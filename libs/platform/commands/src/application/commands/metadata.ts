@@ -32,22 +32,26 @@ export function metadataCommands(deps: { pipeline: MetadataPipeline }): AnyComma
     defineCommand({
       name: 'workspace.myAccess',
       title: 'What you may do',
-      description: 'Your workspace capabilities and the objects you may create records of, to show only actions you can take.',
+      description:
+        'Your workspace capabilities and the objects whose records you may read and create, to show only what you can open and actions you can take.',
       requires: 'member',
       readOnly: true,
       ai: true,
-      surfaces: { ui: 'Every page (which actions to show)', ai: true },
+      surfaces: { ui: 'The sidebar and every page (what to show)', ai: true },
       input: z.object({}),
       handler: async (ctx) => {
         const r = await deps.pipeline.resolved(ctx.tenantId);
         const capabilities: string[] = [];
         for (const c of CAPABILITIES) if (await ctx.access.can(c)) capabilities.push(c);
+        const canRead: string[] = [];
         const canCreate: string[] = [];
         for (const c of r.components) {
           const key = c.type === 'object' ? c.props['key'] : undefined;
-          if (typeof key === 'string' && (await ctx.access.canCreate(key))) canCreate.push(key);
+          if (typeof key !== 'string') continue;
+          if (await ctx.access.mayRead(key)) canRead.push(key);
+          if (await ctx.access.canCreate(key)) canCreate.push(key);
         }
-        return { capabilities, canCreate };
+        return { capabilities, canRead, canCreate };
       },
     }),
     defineCommand({

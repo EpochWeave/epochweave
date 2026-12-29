@@ -151,6 +151,49 @@ describe('navigation and screen checks', () => {
     ]);
   });
 
+  it('check a queue: its stages, its fields and what its lines show', () => {
+    const flow = c('flow:t.invoice', 'flow', {
+      object: 't.invoice',
+      field: 'status',
+      name: 'Invoice',
+      initial: 'draft',
+      states: { draft: {} },
+    });
+    const queue = (more: Record<string, unknown>) => [
+      ...base,
+      flow,
+      field('t.line', 'cooked', 'boolean'),
+      c('screen:t.kitchen', 'screen', { name: 'Kitchen', elements: [{ id: 'cook', kind: 'queue', object: 't.invoice', ...more }] }),
+    ];
+    const good = new Map(
+      queue({
+        stages: ['draft'],
+        first: 'total',
+        fields: ['total'],
+        lines: { object: 't.line', via: 'invoice', item: 'invoice', only: 'cooked' },
+      }),
+    );
+    expect(propsIssues(good)).toEqual([]);
+    expect(referenceIssues(good)).toEqual([]);
+    const bad = new Map(
+      queue({
+        stages: ['burnt'],
+        first: 'ticket',
+        fields: ['table'],
+        lines: { object: 't.line', via: 'invoice', item: 'invoice', only: 'raw' },
+      }),
+    );
+    expect(codes(referenceIssues(bad))).toEqual([
+      'BROKEN_REFERENCE: screen:t.kitchen: "ticket" is not a field of t.invoice',
+      'BROKEN_REFERENCE: screen:t.kitchen: "table" is not a field of t.invoice',
+      'BROKEN_REFERENCE: screen:t.kitchen: "burnt" is not a stage of t.invoice',
+      'BROKEN_REFERENCE: screen:t.kitchen: "raw" is not a field of t.line',
+    ]);
+    expect(codes(referenceIssues(new Map(queue({}))))).toEqual([
+      'BROKEN_REFERENCE: screen:t.kitchen: "cook" needs the stages in which records wait',
+    ]);
+  });
+
   it('reject an http link in the sidebar', () => {
     const all = new Map([c('navigation:workspace', 'navigation', { elements: [{ id: 'x', kind: 'link', url: 'http://example.com' }] })]);
     expect(propsIssues(all).map((i) => i.code)).toEqual(['INVALID_PROPS']);

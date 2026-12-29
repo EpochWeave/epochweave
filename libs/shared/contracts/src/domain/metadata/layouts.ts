@@ -96,21 +96,39 @@ export type NavigationElement = z.infer<typeof navigationElementSchema>;
 export const navigationPropsSchema = z.object({ elements: z.array(navigationElementSchema).max(200) });
 export type NavigationProps = z.infer<typeof navigationPropsSchema>;
 
-/** A full-window screen made of screen blocks (a till, a check-in desk). */
+/** A full-window screen made of screen blocks (a till, a check-in desk, a kitchen). */
 export const screenElementSchema = z.object({
   id: z.string().min(1).max(80),
-  kind: z.enum(['tiles', 'basket']),
+  kind: z.enum(['tiles', 'basket', 'queue']),
   position: z.number().optional(),
   hidden: z.boolean().optional(),
   label: z.string().max(120).optional(),
-  /** tiles: the records to pick from. basket: the record being put together. */
+  /** tiles: the records to pick from. basket: the record being put together. queue: the records waiting. */
   object: objectKeySchema,
   /** tiles: the field shown under the name (e.g. price) and the select field to group by. */
   subtitle: identSchema.optional(),
   groupBy: identSchema.optional(),
-  /** basket: the line object, its link to the basket and to the picked record, and its quantity. */
-  lines: z.object({ object: objectKeySchema, via: identSchema, item: identSchema, quantity: identSchema.optional() }).optional(),
-  /** basket: the total field, and the transitions shown as big buttons. */
+  /** basket: fields to fill in on the record, such as the table. queue: fields shown on each card. */
+  fields: z.array(identSchema).max(6).optional(),
+  /** queue: the stages in which a record waits here. */
+  stages: z.array(z.string().min(1).max(60)).min(1).max(10).optional(),
+  /** queue: the field that says who is first, lowest first; the oldest record unless set. */
+  first: identSchema.optional(),
+  /**
+   * basket and queue: the line object, its link to the record and to the picked record, its quantity and
+   * its amount. `only` names a yes/no field: a queue shows the lines in which it is yes.
+   */
+  lines: z
+    .object({
+      object: objectKeySchema,
+      via: identSchema,
+      item: identSchema,
+      quantity: identSchema.optional(),
+      amount: identSchema.optional(),
+      only: identSchema.optional(),
+    })
+    .optional(),
+  /** basket: the total field. basket and queue: the transitions shown as big buttons. */
   total: identSchema.optional(),
   events: z.array(z.string().min(1).max(60)).max(6).optional(),
 });
