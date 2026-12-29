@@ -4,8 +4,12 @@ import type { ObjectModel, RecordJson, RecordRepository, WriteGuards } from '@ew
 import { isFileField, type FileChanges } from '@ew/platform/files';
 import { DomainError, isUuid } from '@ew/shared/utils';
 import { defineCommand, type AnyCommand, type CommandContext } from '../../domain/command';
+import { canMatch, changesOf, matchKey, shownChanges } from '../import-matching';
 import { importRow } from '../import-values';
 import { objectKey, values, version, filter } from './schemas';
+
+/** Changes shown of an import before it is saved: enough to see that the columns are right. */
+const SHOWN_CHANGES = 20;
 
 /** Record commands work on any metadata-defined object of the workspace. */
 export type RecordStore = Pick<
@@ -102,6 +106,7 @@ export function recordCommands(deps: {
     if (!m) throw new DomainError('NOT_FOUND', `This workspace has no object "${object}"`);
     return m;
   };
+  const ref = (r: RecordJson): RecordRef => ({ id: r.id, createdBy: r.createdBy });
   const together = <T>(ctx: CommandContext, save: () => Promise<T>): Promise<T> => deps.rules?.together?.(ctx, save) ?? save();
   /** What follows from saved records, in their transaction: totals, and that nothing runs out. */
   const follow = async (ctx: CommandContext, m: ObjectModel, saved: readonly SavedRecord[]): Promise<void> => {
@@ -162,6 +167,34 @@ export function recordCommands(deps: {
     }
     return out;
   };
+  /** The records a file's rows are about, by their value of one field. Only those the person may read are found. */
+  const matchedRecords = async (
+    ctx: CommandContext,
+    m: ObjectModel,
+    by: ObjectModel['fields'][number],
+    rows: readonly Record<string, unknown>[],
+  ): Promise<Map<string, RecordJson[]>> => {
+    const wanted = new Set(rows.map((r) => matchKey(by, r[by.key])).filter((k) => k !== ''));
+    const scope = await ctx.access.readScope(m.object.key);
+    const restrict = scope.all ? {} : { restrict: { ...(scope.ownedBy !== undefined ? { ownedBy: scope.ownedBy } : {}), ids: scope.ids } };
+    const out = new Map<string, RecordJson[]>();
+    let after: string | undefined;
+    // Every record is looked at once, since a file and a record may write the same name differently.
+    do {
+      const page = await deps.repo.list(rc(ctx), m, {
+        filter: [{ field: by.key, op: 'isNull', value: false }],
+        limit: 500,
+        ...restrict,
+        ...(after !== undefined ? { after } : {}),
+      });
+      for (const r of page.records) {
+        const key = matchKey(by, r.values[by.key]);
+        if (wanted.has(key)) out.set(key, [...(out.get(key) ?? []), r]);
+      }
+      after = page.next;
+    } while (after !== undefined);
+    return out;
+  };
   /** The values as they are to be saved, with file fields checked and written by the files service. */
   const withFiles = async (
     ctx: CommandContext,
@@ -182,7 +215,6 @@ export function recordCommands(deps: {
     await ctx.access.assertRecord(m.object.key, r, action);
     return r;
   };
-  const ref = (r: RecordJson): RecordRef => ({ id: r.id, createdBy: r.createdBy });
   const target = z.discriminatedUnion('type', [
     z.object({ type: z.literal('user'), id: z.uuid() }),
     z.object({ type: z.literal('role'), key: roleKeySchema }),
@@ -261,7 +293,7 @@ export function recordCommands(deps: {
       name: 'records.import',
       title: 'Import records',
       description:
-        'Create many records from rows of text (a spreadsheet or bank statement): each value is read as its field’s type and every row is checked by the object’s rules. With check, nothing is saved; otherwise all rows are saved or none.',
+        'Create or update many records from rows of text (a spreadsheet or bank statement): each value is read as its field’s type and every row is checked by the object’s rules. With match, a row whose value of that field is a record’s changes that record; empty cells change nothing. With check, nothing is saved; otherwise all rows are saved or none.',
       requires: 'member',
       readOnly: false,
       ai: false,
@@ -279,15 +311,30 @@ export function recordCommands(deps: {
           .string()
           .regex(/^[A-Z]{3}$/)
           .optional(),
+        /** Update records instead of only adding: the field that says which one a row is about, and what to do with rows of none. */
+        match: z
+          .object({ field: z.string().min(1).max(64), others: z.enum(['create', 'skip', 'refuse']) })
+          .strict()
+          .optional(),
         check: z.boolean().optional(),
       }),
       handler: async (ctx, i) => {
         const m = await model(ctx, i.object);
-        await ctx.access.assertCanCreate(i.object);
+        const by = i.match ? m.fields.find((f) => f.key === i.match?.field) : undefined;
+        if (i.match && (!by || !canMatch(by)))
+          throw new DomainError('VALIDATION_FAILED', 'Rows can be matched by a text, number, email or phone field', {
+            field: i.match.field,
+          });
+        if (i.match === undefined || i.match.others === 'create') await ctx.access.assertCanCreate(i.object);
+        const existing = by ? await matchedRecords(ctx, m, by, i.rows) : undefined;
         const shared = m.fields.find((f) => isFileField(f) && i.values?.[f.key] !== undefined);
         if (shared) throw new DomainError('VALIDATION_FAILED', `${shared.label}: files cannot be imported`, { field: shared.key });
         const errors: { row: number; message: string }[] = [];
         const prepared: Record<string, unknown>[] = [];
+        const updates: { row: number; record: RecordJson; changes: Record<string, unknown> }[] = [];
+        const seen = new Map<string, number>();
+        let unchanged = 0;
+        let skipped = 0;
         const named = await namedRecords(ctx, m, i.rows);
         for (const [n, given] of i.rows.entries()) {
           const raw: Record<string, unknown> = { ...given };
@@ -306,6 +353,32 @@ export function recordCommands(deps: {
             errors.push({ row: n + 1, message: missing.join('; ') });
             continue;
           }
+          let record: RecordJson | undefined;
+          if (by && existing) {
+            const key = matchKey(by, raw[by.key]);
+            const earlier = key === '' ? undefined : seen.get(key);
+            const found = existing.get(key) ?? [];
+            const wrong =
+              key === ''
+                ? `${by.label} is empty, so nothing says which ${m.object.labelSingular.toLowerCase()} this is`
+                : earlier !== undefined
+                  ? `the same ${by.label.toLowerCase()} as row ${String(earlier)}`
+                  : found.length > 1
+                    ? `${String(found.length)} ${m.object.labelPlural.toLowerCase()} have this ${by.label.toLowerCase()}`
+                    : found.length === 0 && i.match?.others === 'refuse'
+                      ? `no ${m.object.labelSingular.toLowerCase()} has this ${by.label.toLowerCase()}`
+                      : undefined;
+            if (wrong !== undefined) {
+              errors.push({ row: n + 1, message: wrong });
+              continue;
+            }
+            seen.set(key, n + 1);
+            [record] = found;
+            if (!record && i.match?.others === 'skip') {
+              skipped += 1;
+              continue;
+            }
+          }
           const read = importRow(m.fields, raw, {
             ...(i.dateFormat !== undefined ? { dateFormat: i.dateFormat } : {}),
             ...(i.currency !== undefined ? { currency: i.currency } : {}),
@@ -316,28 +389,53 @@ export function recordCommands(deps: {
           }
           try {
             const merged = { ...read.values, ...(i.values ?? {}) };
+            if (record) {
+              const changes = changesOf(m, record, { ...merged, ...(i.match ? { [i.match.field]: record.values[i.match.field] } : {}) });
+              if (Object.keys(changes).length === 0) unchanged += 1;
+              else {
+                await ctx.access.assertRecord(i.object, ref(record), 'update');
+                updates.push({
+                  row: n + 1,
+                  record,
+                  changes: deps.rules ? await deps.rules.checkUpdate(ctx, m, record, changes) : changes,
+                });
+              }
+              continue;
+            }
             prepared.push(deps.rules ? await deps.rules.prepareCreate(ctx, m, merged) : merged);
           } catch (e) {
             errors.push({ row: n + 1, message: e instanceof Error ? e.message : String(e) });
           }
           if (errors.length >= 100) break;
         }
-        if (errors.length > 0 || i.check === true) return { ok: errors.length === 0, rows: i.rows.length, errors };
+        const counted = i.match
+          ? {
+              created: prepared.length,
+              updated: updates.length,
+              unchanged,
+              skipped,
+              changes: updates.flatMap((u) => shownChanges(m, u.row, u.record, u.changes)).slice(0, SHOWN_CHANGES),
+            }
+          : {};
+        if (errors.length > 0 || i.check === true)
+          return { ok: errors.length === 0, rows: i.rows.length, errors, ...(errors.length === 0 ? counted : {}) };
         const rows: { values: Record<string, unknown>; guards?: WriteGuards }[] = [];
         for (const values of prepared) {
           const guards = await deps.rules?.guards?.(ctx, m, 'create', values);
           rows.push({ values, ...(guards !== undefined ? { guards } : {}) });
         }
         const created = await together(ctx, async () => {
-          const saved = await deps.repo.createMany(rc(ctx), m, rows);
-          await follow(
-            ctx,
-            m,
-            saved.map((r) => ({ id: r.id, before: null, after: r.values })),
-          );
+          const saved = rows.length > 0 ? await deps.repo.createMany(rc(ctx), m, rows) : [];
+          const changed: SavedRecord[] = [];
+          for (const { record, changes } of updates) {
+            const guards = await deps.rules?.guards?.(ctx, m, 'update', { ...record.values, ...changes }, record.values);
+            const after = await deps.repo.update(rc(ctx), m, record.id, record.version, changes, guards);
+            changed.push({ id: record.id, before: record.values, after: after.values });
+          }
+          await follow(ctx, m, [...saved.map((r) => ({ id: r.id, before: null, after: r.values })), ...changed]);
           return saved.length;
         });
-        return { ok: true, rows: i.rows.length, created, errors: [] };
+        return { ok: true, rows: i.rows.length, ...counted, created, errors: [] };
       },
     }),
     defineCommand({
