@@ -1,4 +1,5 @@
 import { packSigned, publishConnector, trial, validate } from './connector-commands';
+import { packInterfaceDir, publishInterface } from './interface-commands';
 import { keygen, pack, publicKey, publish, signFile, test, verifyFile } from './commands';
 
 /** `ew-module <command>`: make, test, pack, sign, check and publish modules (ADR 0030). */
@@ -19,6 +20,11 @@ const USAGE = `ew-module <command>
   connector pack <file.json> --key <publisher.key> [--out <dir>]
                                        pack and sign it into dist/<key>-<version>.ewconn
   connector publish <file.ewconn> --registry <url>
+                                       upload it for review (token in EW_PUBLISH_TOKEN)
+
+  interface pack <dir> --key <publisher.key> [--out <dir>]
+                                       build a React interface and sign it into dist/<key>-<version>.ewui
+  interface publish <file.ewui> --registry <url>
                                        upload it for review (token in EW_PUBLISH_TOKEN)
 `;
 
@@ -69,6 +75,26 @@ async function connector(argv: string[], print: (lines: string[]) => void): Prom
   }
 }
 
+async function interfaces(argv: string[], print: (lines: string[]) => void): Promise<number> {
+  const [sub, target, ...rest] = argv;
+  if (target === undefined || target.startsWith('--')) throw new Error('ew-module interface pack <dir> | publish <file>');
+  if (sub === 'pack') {
+    const key = option(rest, '--key');
+    if (key === undefined) throw new Error('Give --key <publisher.key>');
+    print((await packInterfaceDir(target, key, option(rest, '--out'))).lines);
+    return 0;
+  }
+  if (sub === 'publish') {
+    const registry = option(rest, '--registry');
+    const token = process.env['EW_PUBLISH_TOKEN'];
+    if (registry === undefined) throw new Error('Give --registry <url>');
+    if (token === undefined || token === '') throw new Error('Set EW_PUBLISH_TOKEN to your publishing token');
+    print(await publishInterface(target, registry, token));
+    return 0;
+  }
+  throw new Error('ew-module interface pack <dir> | publish <file>');
+}
+
 async function main(argv: string[]): Promise<number> {
   const [command, ...args] = argv;
   const first = args.find((a, i) => !a.startsWith('--') && (i === 0 || !args[i - 1]?.startsWith('--')));
@@ -113,6 +139,8 @@ async function main(argv: string[]): Promise<number> {
       print(await publish(first, registry, token));
       return 0;
     }
+    case 'interface':
+      return interfaces(args, print);
     case 'connector':
       return connector(args, print);
     default:
