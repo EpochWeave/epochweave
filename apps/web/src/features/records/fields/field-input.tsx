@@ -31,6 +31,7 @@ export function FieldInput({
   disabled,
   chips,
   record,
+  automatic,
 }: {
   field: FieldInfo;
   value: Draft;
@@ -41,11 +42,13 @@ export function FieldInput({
   chips?: boolean;
   /** The record being changed; none while it is new. */
   record?: string | undefined;
+  /** What it takes from the record picked beside it when left empty, once that is known. */
+  automatic?: string | undefined;
 }): ReactElement {
   const f = field.props;
   const text = typeof value === 'string' ? value : '';
   // Left empty, it takes its value from the record that is picked beside it.
-  const blank = f.fillFrom !== undefined ? { placeholder: 'Automatic' } : {};
+  const blank = f.fillFrom !== undefined ? { placeholder: automatic ?? 'Automatic' } : {};
   const common = { ...control, ...(disabled !== undefined ? { disabled } : {}) };
   switch (f.type) {
     case 'longText':

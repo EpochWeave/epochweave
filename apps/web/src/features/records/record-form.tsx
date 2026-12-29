@@ -1,10 +1,10 @@
 import { FormField } from '@ew/ui/components';
 import { useState, type ReactElement } from 'react';
 import { startingValue } from '@ew/shared/contracts';
-import { useWorkspace } from '../../shared/workspace/workspace';
+import { useReads, useWorkspace } from '../../shared/workspace/workspace';
 import type { FieldInfo } from '../../shared/metadata/metadata';
 import { todayIn } from '../../shared/format/periods';
-import { fromDraft, toDraft, type Draft } from '../../shared/format/values';
+import { fromDraft, toDraft, type Draft, type RecordJson } from '../../shared/format/values';
 import { FieldInput } from './fields/field-input';
 
 export interface FormState {
@@ -92,6 +92,7 @@ export function RecordFields({
   /** The record being changed; none while it is new. */
   record?: string;
 }): ReactElement {
+  const automatic = useAutomatic(fields, form);
   const one = (f: FieldInfo): ReactElement => (
     <FormField
       key={f.id}
@@ -111,6 +112,7 @@ export function RecordFields({
           control={control}
           chips={properties !== true}
           record={record}
+          automatic={automatic(f)}
           {...(disabled !== undefined ? { disabled } : {})}
         />
       )}
@@ -139,6 +141,25 @@ export function RecordFields({
       )}
     </div>
   );
+}
+
+/** What a field left empty will take from the record picked beside it, such as what is left to pay on a bill. */
+function useAutomatic(fields: readonly FieldInfo[], form: FormState): (f: FieldInfo) => string | undefined {
+  const sourceOf = (f: FieldInfo): { object: string; id: string; key: string } | undefined => {
+    const [link = '', key = ''] = f.props.fillFrom?.split('.') ?? [];
+    const object = fields.find((x) => x.props.key === link)?.props.target;
+    const id = form.drafts[link];
+    return object !== undefined && typeof id === 'string' && id !== '' ? { object, id, key } : undefined;
+  };
+  const asked = new Map(fields.flatMap((f) => [sourceOf(f)].flatMap((s) => (s ? [[s.id, { object: s.object, id: s.id }] as const] : []))));
+  const found = useReads<RecordJson>('records.get', [...asked.values()]);
+  return (f) => {
+    const s = sourceOf(f);
+    const value = s && found.find((r) => r.id === s.id)?.values[s.key];
+    if (value === undefined || value === null) return undefined;
+    const draft = toDraft(f.props, value);
+    return typeof draft === 'string' ? draft : typeof draft === 'object' && 'amount' in draft ? draft.amount : undefined;
+  };
 }
 
 /** Field types short enough to sit two to a row in a form. */
