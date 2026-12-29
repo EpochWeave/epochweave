@@ -12,6 +12,8 @@ export const CAPABILITIES = {
   'publishers.manage': ['owner', 'reviewer'],
   /** Write, test and publish connectors, review uploads and set OAuth apps (ADR 0039). */
   'connectors.manage': ['owner', 'reviewer'],
+  /** Review interface uploads (ADR 0051). */
+  'interfaces.review': ['owner', 'reviewer'],
   'clients.read': ['owner', 'support', 'operations'],
   'clients.suspend': ['owner', 'operations'],
   'clients.notes': ['owner', 'support'],

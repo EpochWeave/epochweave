@@ -159,4 +159,31 @@ CREATE TABLE ew.registry_library_seeded (
 );
 `,
   },
+  {
+    id: '0005_registry_interfaces',
+    sql: `
+-- Interfaces in the marketplace (ADR 0051): React packages, signed and reviewed like modules.
+CREATE TABLE ew.registry_interfaces (
+  key text PRIMARY KEY,
+  publisher_id uuid NOT NULL REFERENCES ew.registry_publishers(id),
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE TABLE ew.registry_interface_versions (
+  key text NOT NULL REFERENCES ew.registry_interfaces(key),
+  version text NOT NULL,
+  digest text NOT NULL,
+  -- json, not jsonb: needs and choices are shown in the order their developer wrote them.
+  package json NOT NULL,
+  status text NOT NULL CHECK (status IN ('waiting', 'approved', 'rejected', 'pulled')),
+  uploaded_by_user uuid NOT NULL REFERENCES ew.users(id),
+  uploaded_at timestamptz NOT NULL,
+  reviewed_by uuid REFERENCES ew.staff(id),
+  reviewed_at timestamptz,
+  reason text,
+  PRIMARY KEY (key, version)
+);
+CREATE INDEX registry_interface_versions_status ON ew.registry_interface_versions (status);
+GRANT SELECT, INSERT ON ew.registry_interfaces, ew.registry_interface_versions TO ew_app;
+`,
+  },
 ];

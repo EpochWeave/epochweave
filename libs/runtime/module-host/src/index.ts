@@ -39,5 +39,12 @@ export {
   parseConnectorPackage,
 } from './infrastructure/connector-packages';
 export type { ConnectorPackageContents, SignedConnectorPackage } from './infrastructure/connector-packages';
+export {
+  INTERFACE_PACKAGE_FORMAT,
+  MAX_INTERFACE_PACKAGE_BYTES,
+  packInterface,
+  parseInterfacePackage,
+} from './infrastructure/interface-packages';
+export type { InterfacePackageContents, SignedInterfacePackage } from './infrastructure/interface-packages';
 export { modulePermissions } from './domain/permissions';
 export type { ModulePermissions } from './domain/permissions';
