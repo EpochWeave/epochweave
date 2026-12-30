@@ -187,6 +187,20 @@ describe('what depends on a hidden field still works', () => {
     }
     expect((await get(JOB, job.id)).values['pay']).toBe('900');
     silent((await get(JOB, job.id, clean)).values);
+    // The run is theirs to see, and says how it went, but not what its steps read and wrote.
+    type Run = { id: string; status: string; trigger: { record: object }; steps: object[] };
+    const [theirs] = await lodge.run<Run[]>('workflows.runs', {}, clean);
+    expect(theirs).toMatchObject({ status: 'completed', trigger: { record: { title: 'Done' } }, withheld: true });
+    const opened = await lodge.run<Run>('workflows.run', { runId: theirs?.id }, clean);
+    expect(opened.steps).toMatchObject([
+      { path: 'job', status: 'done', output: null },
+      { path: 'raise', status: 'done', output: null },
+    ]);
+    for (const seen of [theirs, opened]) expect(JSON.stringify({ ...seen, definition: null })).not.toMatch(/"pay":|"500"|"900"/);
+    // Whoever builds the workspace sees all of it.
+    const whole = await lodge.run<Run>('workflows.run', { runId: theirs?.id });
+    expect(JSON.stringify(whole.steps)).toContain('"pay":"900"');
+    expect(whole).not.toHaveProperty('withheld');
   });
 
   it('for a link to a record whose name is hidden, which is shown without it', async () => {
@@ -209,6 +223,13 @@ describe('who decides what is hidden', () => {
   it('tells a screen which fields to leave out', async () => {
     expect(await lodge.run('workspace.myAccess', {}, desk)).toMatchObject({ hidden: { [ROOM]: ['cost'], [GUEST]: ['notes', 'phone'] } });
     expect(await lodge.run('workspace.myAccess')).toMatchObject({ hidden: {} });
+  });
+
+  it('tells a screen which objects are closed to someone', async () => {
+    const access = await lodge.run<{ closed: string[] }>('workspace.myAccess', {}, clean);
+    expect(access.closed).toEqual(expect.arrayContaining([ROOM, GUEST, BOOKING]));
+    expect(access.closed).not.toContain(JOB);
+    expect(await lodge.run('workspace.myAccess', {}, desk)).toMatchObject({ closed: [] });
   });
 
   it('is not someone it is hidden from', async () => {

@@ -811,6 +811,17 @@
       "review": "pending",
       "test": "libs/runtime/server/tests/integration/bulk.test.ts, libs/platform/data/tests/unit/ddl.test.ts",
       "notes": "Record tables have indexes for the order of lists, dates, people and stages, existing ones by migration 0012. Changing, moving or deleting many records takes the same number of statements for 3 as for 100 (ADR 0061)."
+    },
+    {
+      "id": "WP-68",
+      "title": "A salon set up through the screens, and what stood in the way",
+      "deps": [
+        "WP-67"
+      ],
+      "status": "done",
+      "review": "pending",
+      "test": "libs/runtime/server/tests/integration/changed-meanwhile.test.ts, libs/runtime/server/tests/integration/hidden-fields.test.ts, apps/web/tests/workflow-blocks.test.tsx, apps/web/tests/app.test.tsx",
+      "notes": "Runs no longer show hidden fields, and a change goes on top of what workflows filled in meanwhile (ADR 0062). Objects closed to a role leave the sidebar. The lines, columns and totals of a block are chosen on screen."
     }
   ]
 }

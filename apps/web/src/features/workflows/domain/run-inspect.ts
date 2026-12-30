@@ -18,6 +18,8 @@ export interface RunStep {
 }
 
 export interface InspectedRun {
+  /** What its steps read and wrote is left out: the reader's role hides fields. */
+  readonly withheld?: boolean;
   readonly id: string;
   readonly workflow: string;
   readonly status: RunStatusKind;

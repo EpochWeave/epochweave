@@ -110,7 +110,7 @@ export function navigationElements(meta: WorkspaceMeta): NavigationElement[] {
   return [...saved, ...[...added, ...brought].map((e, i) => ({ ...e, position: saved.length + i }))];
 }
 
-/** Sidebar entries in order, folders holding their children. Objects and screens that are gone are left out. */
+/** Sidebar entries in order, folders holding their children. Objects and screens that are gone or hidden are left out. */
 export function navigationTree(meta: WorkspaceMeta, elements: readonly NavigationElement[]): NavEntry[] {
   const entry = (e: NavigationElement): NavEntry | undefined => {
     const base = { id: e.id, kind: e.kind, hidden: e.hidden === true };
@@ -123,7 +123,7 @@ export function navigationTree(meta: WorkspaceMeta, elements: readonly Navigatio
       }
       case 'object': {
         const o = meta.object(e.object ?? '');
-        if (!o) return undefined;
+        if (!o || o.props.hidden === true) return undefined;
         return {
           ...base,
           label: e.label ?? o.props.labelPlural,
@@ -136,7 +136,7 @@ export function navigationTree(meta: WorkspaceMeta, elements: readonly Navigatio
       case 'view': {
         const v = meta.component(e.view ?? '');
         const object = typeof v?.props['object'] === 'string' ? v.props['object'] : undefined;
-        if (!v || object === undefined) return undefined;
+        if (!v || object === undefined || meta.object(object)?.props.hidden === true) return undefined;
         const name = typeof v.props['name'] === 'string' ? v.props['name'] : 'View';
         return {
           ...base,

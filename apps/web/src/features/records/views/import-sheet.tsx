@@ -184,7 +184,7 @@ export function ImportSheet({
               <p className="text-sm text-ink-muted">
                 {name}: {body.length} {body.length === 1 ? 'row' : 'rows'} under the headings.
               </p>
-              <table aria-label="Columns" className="w-full text-sm">
+              <table aria-label="Columns" className="w-full table-fixed text-sm">
                 <thead>
                   <tr className="text-left text-ink-muted">
                     <th className="pb-2 font-normal">Column in the file</th>

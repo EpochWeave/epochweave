@@ -47,9 +47,9 @@ interface Page {
 
 export function RecordList(): ReactElement {
   const { object = '' } = useParams();
-  const { meta } = useWorkspace();
+  const { meta, access, can } = useWorkspace();
   const o = meta.object(object);
-  if (!o) return <NotFound />;
+  if (!o || (access.closed?.includes(object) === true && !can('manageMetadata'))) return <NotFound />;
   // A new object starts fresh: its views, filters and selection never carry over.
   return <ObjectRecords key={object} object={object} />;
 }

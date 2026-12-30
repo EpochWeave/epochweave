@@ -307,6 +307,40 @@ describe('web app', () => {
     api.metadata = plain;
   });
 
+  it('sets which of its lines a record page shows, their columns and the totals under them', async () => {
+    const part = (key: string, one: string, many: string): Component[] => [
+      comp(`object:${key}`, 'object', { key, labelSingular: one, labelPlural: many }),
+      comp(`field:${key}.deal`, 'field', { object: key, key: 'deal', type: 'relation', label: 'Deal', target: 'crm.deal', parent: true }),
+      comp(`field:${key}.what`, 'field', { object: key, key: 'what', type: 'text', label: 'What' }),
+      comp(`field:${key}.price`, 'field', { object: key, key: 'price', type: 'money', label: 'Price' }),
+      comp(`field:${key}.cost`, 'field', { object: key, key: 'cost', type: 'money', label: 'Cost to us' }),
+    ];
+    api.metadata = {
+      ...api.metadata,
+      components: [...api.metadata.components, ...part('crm.hour', 'Hour', 'Hours'), ...part('crm.part', 'Part', 'Parts')],
+    };
+    open(`/w/${WS}/o/crm.deal/0190f5a2-0000-7000-8000-0000000000a1`);
+    await screen.findByRole('heading', { name: 'Acme mill' });
+    fireEvent.pointerDown(await screen.findByRole('button', { name: 'More actions' }), { button: 0, ctrlKey: false });
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Edit layout' }));
+    fireEvent.pointerDown(await screen.findByRole('button', { name: 'Add block' }), { button: 0, ctrlKey: false });
+    // Two kinds of lines: which one is asked.
+    fireEvent.keyDown(await screen.findByRole('menuitem', { name: 'Line items' }), { key: 'ArrowRight' });
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Hours' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Settings of Hours' }));
+    fireEvent.click(await screen.findByRole('radio', { name: 'Parts' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Cost to us' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'What' }));
+    // A table keeps one column.
+    expect(screen.getByRole('checkbox', { name: 'Price' }).hasAttribute('disabled')).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: 'Save layout' }));
+    await waitFor(() => {
+      const saved = JSON.stringify(api.calls.map((c) => c.input));
+      expect(saved).toContain('"block":"lines","object":"crm.part"');
+      expect(saved).toContain('"columns":["price"]');
+    });
+  });
+
   it('undoes a delete from its notice, restoring the record at the version deleting gave it', async () => {
     open(`/w/${WS}/o/crm.deal/0190f5a2-0000-7000-8000-0000000000a1`);
     await screen.findByRole('heading', { name: 'Acme mill' });
@@ -601,6 +635,16 @@ describe('web app', () => {
     await screen.findByRole('grid', { name: 'Deals' });
     expect(screen.queryByRole('button', { name: 'New deal' })).toBeNull();
     expect(screen.queryByRole('link', { name: 'Builder' })).toBeNull();
+  });
+
+  it('has no place for records your role does not open', async () => {
+    api.capabilities = [];
+    api.canCreate = [];
+    api.closed = ['crm.deal'];
+    open(`/w/${WS}/o/crm.deal`);
+    expect(await screen.findByRole('link', { name: 'Approvals' })).toBeTruthy();
+    expect(screen.queryByRole('link', { name: 'Deals' })).toBeNull();
+    expect(screen.queryByRole('grid', { name: 'Deals' })).toBeNull();
   });
 
   it('changes a field where it is shown, at the version you read, and twice in a row', async () => {

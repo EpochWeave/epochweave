@@ -11,6 +11,8 @@ import { objectKey, values, version, filter } from './schemas';
 
 /** Changes shown of an import before it is saved: enough to see that the columns are right. */
 const SHOWN_CHANGES = 20;
+/** Changes that may have come between reading a record and changing it; with more, it is read again. */
+const MOST_BETWEEN = 20;
 
 /** Record commands work on any metadata-defined object of the workspace. */
 export type RecordStore = Pick<
@@ -24,6 +26,7 @@ export type RecordStore = Pick<
   | 'list'
   | 'count'
   | 'countEach'
+  | 'latest'
   | 'titles'
   | 'searchAll'
   | 'history'
@@ -340,6 +343,32 @@ export function recordCommands(deps: RecordCommandDeps): AnyCommand[] {
     await ctx.access.assertRecord(m.object.key, r, action);
     return r;
   };
+  /**
+   * The version a change goes on top of: the one it was made from, or the record's own when all that
+   * happened since is workflows filling in other fields that were empty. Someone who just made a record
+   * and presses its next step has not decided on anything those changed.
+   */
+  const asOf = async (
+    ctx: CommandContext,
+    m: ObjectModel,
+    r: RecordJson,
+    seenVersion: number,
+    changing: readonly string[],
+  ): Promise<number> => {
+    const since = r.version - seenVersion;
+    if (since < 1 || since > MOST_BETWEEN) return seenVersion;
+    const changes = await deps.repo.latest(rc(ctx), m, r.id, since);
+    const beside = changes.every(
+      ({ actor, before, after }) =>
+        'via' in actor &&
+        actor.via !== undefined &&
+        Object.entries(after ?? {}).every(([k, v]) => {
+          const was = before?.[k] ?? null;
+          return JSON.stringify(v ?? null) === JSON.stringify(was) || (was === null && !changing.includes(k));
+        }),
+    );
+    return beside && changes.length === since ? r.version : seenVersion;
+  };
   const target = z.discriminatedUnion('type', [
     z.object({ type: z.literal('user'), id: z.uuid() }),
     z.object({ type: z.literal('role'), key: roleKeySchema }),
@@ -385,11 +414,12 @@ export function recordCommands(deps: RecordCommandDeps): AnyCommand[] {
         const m = await model(ctx, i.object);
         const current = await load(ctx, m, i.id, 'update');
         refuseHidden(await seenModel(ctx, m), i.values);
+        const on = await asOf(ctx, m, current, i.version, Object.keys(i.values));
         const files = await withFiles(ctx, m, i.values, current.values);
         const changes = deps.rules ? await deps.rules.checkUpdate(ctx, m, current, files.values) : files.values;
         const guards = alsoSaving(await deps.rules?.guards?.(ctx, m, 'update', { ...current.values, ...changes }, current.values), files);
         return together(ctx, async () => {
-          const updated = await deps.repo.update(rc(ctx), m, i.id, i.version, changes, guards);
+          const updated = await deps.repo.update(rc(ctx), m, i.id, on, changes, guards);
           await follow(ctx, m, [{ id: i.id, before: current.values, after: updated.values }]);
           return shown(ctx, m, updated);
         });
@@ -864,7 +894,8 @@ export function recordCommands(deps: RecordCommandDeps): AnyCommand[] {
         if (!deps.rules) throw new DomainError('NOT_FOUND', `${i.object} has no status flow`);
         const m = await model(ctx, i.object);
         const r = await load(ctx, m, i.id, 'update');
-        if (r.version !== i.version)
+        const stages = m.fields.filter((f) => f.type === 'status').map((f) => f.key);
+        if ((await asOf(ctx, m, r, i.version, stages)) !== r.version)
           throw new DomainError(
             'VERSION_CONFLICT',
             `${m.object.labelSingular} was changed by someone else (now version ${r.version}); reload and try again`,
@@ -874,7 +905,7 @@ export function recordCommands(deps: RecordCommandDeps): AnyCommand[] {
         refuseHidden(await seenModel(ctx, m), { [move.field]: move.to });
         const guards = await deps.rules.transitionGuards?.(ctx, m, r, move);
         return together(ctx, async () => {
-          const moved = await deps.repo.transition(rc(ctx), m, i.id, i.version, move, guards);
+          const moved = await deps.repo.transition(rc(ctx), m, i.id, r.version, move, guards);
           // A calculation may use the stage, here or in the records that sum this one.
           const settled = (await deps.rules?.afterMove?.(ctx, m, moved, move.field)) ?? moved;
           await follow(ctx, m, [{ id: i.id, before: r.values, after: settled.values }]);

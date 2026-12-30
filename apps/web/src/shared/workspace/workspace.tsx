@@ -17,6 +17,8 @@ import { useSession } from './session';
 export interface MyAccess {
   readonly capabilities: readonly string[];
   readonly canCreate: readonly string[];
+  /** Objects you may read nothing of. */
+  readonly closed?: readonly string[];
   /** Fields your role neither sees nor changes, by object. */
   readonly hidden?: Readonly<Record<string, readonly string[]>>;
 }
@@ -162,7 +164,14 @@ function WorkspaceLoader({
     const caps = new Set(access.data.capabilities);
     return {
       id,
-      meta: new WorkspaceMeta(withoutHidden(meta.data, access.data.hidden ?? {})),
+      meta: new WorkspaceMeta(
+        withoutHidden(
+          meta.data,
+          access.data.hidden ?? {},
+          // Whoever builds the workspace arranges every object, also those they do not read.
+          caps.has('manageMetadata') ? [] : (access.data.closed ?? []),
+        ),
+      ),
       access: access.data,
       settings: withDefaults(settings.data),
       prefs: prefs.data ?? { theme: 'system', notifyByEmail: true, quiet: [] },
@@ -179,15 +188,24 @@ function WorkspaceLoader({
   );
 }
 
-/** The workspace without the fields kept from you, so that no screen offers a place for them. */
-function withoutHidden(meta: ResolvedMetadata, hidden: Readonly<Record<string, readonly string[]>>): ResolvedMetadata {
-  if (Object.keys(hidden).length === 0) return meta;
+/** The workspace without the fields kept from you, and with the objects closed to you hidden, so that no screen offers a place for them. */
+function withoutHidden(
+  meta: ResolvedMetadata,
+  hidden: Readonly<Record<string, readonly string[]>>,
+  closed: readonly string[],
+): ResolvedMetadata {
+  if (Object.keys(hidden).length === 0 && closed.length === 0) return meta;
   const isHidden = ({ type, props }: ResolvedMetadata['components'][number]): boolean =>
     type === 'field' &&
     typeof props['object'] === 'string' &&
     typeof props['key'] === 'string' &&
     hidden[props['object']]?.includes(props['key']) === true;
-  return { ...meta, components: meta.components.filter((c) => !isHidden(c)) };
+  const isClosed = ({ type, props }: ResolvedMetadata['components'][number]): boolean =>
+    type === 'object' && typeof props['key'] === 'string' && closed.includes(props['key']);
+  return {
+    ...meta,
+    components: meta.components.filter((c) => !isHidden(c)).map((c) => (isClosed(c) ? { ...c, props: { ...c.props, hidden: true } } : c)),
+  };
 }
 
 /** Settings as an older server may send them (name and time zone only) filled with defaults. */

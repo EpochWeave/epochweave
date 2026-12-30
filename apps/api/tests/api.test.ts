@@ -252,11 +252,13 @@ describe('API', () => {
     expect((await call('POST', ws('commands/workspace.myAccess'), {}, vtoken)).json['result']).toEqual({
       capabilities: [],
       canCreate: [],
+      closed: [],
       hidden: {},
     });
     expect((await call('POST', ws('commands/workspace.myAccess'), {}, owner.token)).json['result']).toEqual({
       capabilities: ['manageMetadata', 'manageMembers', 'manageRoles', 'manageConnections', 'manageViews', 'useConnections'],
       canCreate: ['custom.task'],
+      closed: [],
       hidden: {},
     });
 

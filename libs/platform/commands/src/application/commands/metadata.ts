@@ -33,7 +33,7 @@ export function metadataCommands(deps: { pipeline: MetadataPipeline }): AnyComma
       name: 'workspace.myAccess',
       title: 'What you may do',
       description:
-        'Your workspace capabilities, the objects you may create records of, and the fields your role does not see, to show only actions you can take.',
+        'Your workspace capabilities, the objects you may create records of, those your role does not open at all, and the fields your role does not see, to show only actions you can take.',
       requires: 'member',
       readOnly: true,
       ai: true,
@@ -43,15 +43,25 @@ export function metadataCommands(deps: { pipeline: MetadataPipeline }): AnyComma
         const r = await deps.pipeline.resolved(ctx.tenantId);
         const capabilities: string[] = [];
         for (const c of CAPABILITIES) if (await ctx.access.can(c)) capabilities.push(c);
-        const canCreate: string[] = [];
-        const hidden: Record<string, string[]> = {};
-        for (const c of r.components) {
-          const key = c.type === 'object' ? c.props['key'] : undefined;
-          if (typeof key === 'string' && (await ctx.access.canCreate(key))) canCreate.push(key);
-          const fields = typeof key === 'string' ? await ctx.access.hiddenFields(key) : new Set<string>();
-          if (typeof key === 'string' && fields.size > 0) hidden[key] = [...fields];
-        }
-        return { capabilities, canCreate, hidden };
+        const keys = r.components.flatMap((c) => (c.type === 'object' && typeof c.props['key'] === 'string' ? [c.props['key']] : []));
+        const objects = await Promise.all(
+          keys.map(async (key) => {
+            const creates = await ctx.access.canCreate(key);
+            const scope = creates ? undefined : await ctx.access.readScope(key);
+            return {
+              key,
+              creates,
+              closed: scope !== undefined && !scope.all && scope.ownedBy === undefined && scope.ids.length === 0,
+              hides: [...(await ctx.access.hiddenFields(key))],
+            };
+          }),
+        );
+        return {
+          capabilities,
+          canCreate: objects.filter((o) => o.creates).map((o) => o.key),
+          closed: objects.filter((o) => o.closed).map((o) => o.key),
+          hidden: Object.fromEntries(objects.filter((o) => o.hides.length > 0).map((o) => [o.key, o.hides])),
+        };
       },
     }),
     defineCommand({

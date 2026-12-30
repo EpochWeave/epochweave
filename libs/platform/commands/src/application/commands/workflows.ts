@@ -1,9 +1,30 @@
 import { z } from 'zod';
+import type { ObjectModel } from '@ew/platform/data';
 import type { Actor, WorkflowProps } from '@ew/shared/contracts';
 import { DomainError, type Clock } from '@ew/shared/utils';
 import { defineCommand, type AnyCommand, type CommandContext } from '../../domain/command';
 import { values } from './schemas';
 import { parseWorkflow } from './workflow-builder';
+
+type Values = Readonly<Record<string, unknown>>;
+/** What a run holds of the records it was started by and worked on. */
+interface RunData {
+  readonly actor: Actor;
+  readonly trigger: {
+    readonly object?: string;
+    readonly record?: Values | null;
+    readonly before?: Values | null;
+    readonly records?: readonly Values[];
+    readonly payload?: Values;
+  };
+  readonly about?: { readonly object: string; readonly label: string };
+  readonly steps?: readonly {
+    readonly path: string;
+    readonly output: unknown;
+    readonly input?: unknown;
+    readonly error?: { readonly code: string; readonly message: string };
+  }[];
+}
 
 /** What the workflow commands need from the workflow runtime (implemented by @ew/runtime/workflows). */
 export interface WorkflowsPort {
@@ -21,10 +42,10 @@ export interface WorkflowsPort {
     tenantId: string,
     /** `person`: only the runs that person caused. */
     filter: { workflow?: string; status?: 'running' | 'waiting' | 'completed' | 'failed' | 'cancelled'; person?: string; limit?: number },
-  ): Promise<unknown[]>;
+  ): Promise<RunData[]>;
   /** Each workflow's last run, and how many ran and failed since a moment. */
   activity(tenantId: string, since: Date): Promise<unknown[]>;
-  run(tenantId: string, runId: string): Promise<{ actor: CommandContext['actor'] }>;
+  run(tenantId: string, runId: string): Promise<RunData>;
   cancel(tenantId: string, runId: string): Promise<void>;
   /** Go on with a failed run; whether it uses the workflow as it is now. */
   tryAgain(tenantId: string, runId: string, by: Actor): Promise<{ latest: boolean }>;
@@ -40,12 +61,54 @@ const ACTIVITY_DAYS = 30;
  * Workflows: start one by hand, see runs, answer approvals and forms, cancel. People see the runs
  * they caused; those who manage metadata see all.
  */
-export function workflowCommands(deps: { workflows: WorkflowsPort; clock: Clock }): AnyCommand[] {
+export function workflowCommands(deps: {
+  workflows: WorkflowsPort;
+  clock: Clock;
+  models: (tenantId: string) => Promise<ReadonlyMap<string, ObjectModel>>;
+}): AnyCommand[] {
   const person = (a: CommandContext['actor']): string | undefined =>
     a.type === 'user' ? a.id : a.type === 'agent' ? a.onBehalfOf : undefined;
   const mine = (ctx: CommandContext, r: { actor: CommandContext['actor'] }): boolean =>
     person(r.actor) !== undefined && person(r.actor) === person(ctx.actor);
   const seeAll = (ctx: CommandContext): Promise<boolean> => ctx.access.can('manageMetadata');
+  /**
+   * Runs as someone may read them whose role hides fields. The steps of a workflow see every field, so
+   * what they read and gave is left out, and the record that started the run has only what its reader sees.
+   */
+  const withoutHidden = async <T extends RunData>(ctx: CommandContext, runs: readonly T[]): Promise<T[]> => {
+    const models = await deps.models(ctx.tenantId);
+    const hidden = new Map(await Promise.all([...models.keys()].map(async (k) => [k, await ctx.access.hiddenFields(k)] as const)));
+    if (![...hidden.values()].some((fields) => fields.size > 0)) return [...runs];
+    return runs.map((r) => {
+      const { payload: _payload, ...trigger } = r.trigger;
+      const kept = hidden.get(trigger.object ?? '');
+      const seen = (v: Values): Values => Object.fromEntries(Object.entries(v).filter(([k]) => kept?.has(k) !== true));
+      const named = r.about ? models.get(r.about.object)?.object : undefined;
+      return {
+        ...r,
+        ...(r.about && named && hidden.get(r.about.object)?.has(named.titleField ?? '') === true
+          ? { about: { ...r.about, label: named.labelSingular } }
+          : {}),
+        trigger: {
+          ...trigger,
+          ...(trigger.record ? { record: seen(trigger.record) } : {}),
+          ...(trigger.before ? { before: seen(trigger.before) } : {}),
+          ...(trigger.records ? { records: trigger.records.map(seen) } : {}),
+        },
+        ...(r.steps
+          ? {
+              steps: r.steps.map(({ input: _input, output, error, ...step }) => ({
+                ...step,
+                ...(error ? { error: { code: error.code, message: error.message } } : {}),
+                // Which path was taken is no field of a record, and the run is drawn by it.
+                output: step.path.endsWith('#choice') ? output : null,
+              })),
+            }
+          : {}),
+        withheld: true,
+      };
+    });
+  };
   return [
     defineCommand({
       name: 'workflows.start',
@@ -94,7 +157,7 @@ export function workflowCommands(deps: { workflows: WorkflowsPort; clock: Clock 
       handler: async (ctx, i) => {
         if (await seeAll(ctx)) return deps.workflows.runs(ctx.tenantId, i);
         const me = person(ctx.actor);
-        return me === undefined ? [] : deps.workflows.runs(ctx.tenantId, { ...i, person: me });
+        return me === undefined ? [] : withoutHidden(ctx, await deps.workflows.runs(ctx.tenantId, { ...i, person: me }));
       },
     }),
     defineCommand({
@@ -119,8 +182,9 @@ export function workflowCommands(deps: { workflows: WorkflowsPort; clock: Clock 
       input: z.object({ runId: z.uuid() }),
       handler: async (ctx, i) => {
         const r = await deps.workflows.run(ctx.tenantId, i.runId);
-        if (!mine(ctx, r) && !(await seeAll(ctx))) throw new DomainError('NOT_FOUND', `No run ${i.runId}`);
-        return r;
+        if (await seeAll(ctx)) return r;
+        if (!mine(ctx, r)) throw new DomainError('NOT_FOUND', `No run ${i.runId}`);
+        return (await withoutHidden(ctx, [r]))[0];
       },
     }),
     defineCommand({

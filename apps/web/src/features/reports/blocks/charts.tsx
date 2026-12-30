@@ -15,6 +15,7 @@ import {
   PieChart,
   Scatter,
   ScatterChart,
+  Text,
   Treemap,
   XAxis,
   YAxis,
@@ -48,6 +49,30 @@ function Legend({ items }: { items: readonly { label: string; color: string }[] 
         </li>
       ))}
     </ul>
+  );
+}
+
+/** Bars that each keep their name; with more, the axis leaves names out where they would run into each other. */
+const NAMED = 8;
+
+/** A name under its bar, on two lines when it is long. */
+function BarName({
+  x = 0,
+  y = 0,
+  width = 0,
+  visibleTicksCount = 1,
+  payload,
+}: {
+  x?: number;
+  y?: number;
+  width?: number;
+  visibleTicksCount?: number;
+  payload?: { readonly value: string };
+}): ReactElement {
+  return (
+    <Text x={x} y={y} width={Math.max(24, width / visibleTicksCount - 6)} maxLines={2} textAnchor="middle" verticalAnchor="start">
+      {payload?.value ?? ''}
+    </Text>
   );
 }
 
@@ -97,7 +122,16 @@ export function Cartesian({
   const xAxis = horizontal ? (
     <YAxis dataKey="label" type="category" width={130} tickLine={false} axisLine={false} tickMargin={6} />
   ) : (
-    <XAxis dataKey="label" tickLine={false} axisLine={false} tickMargin={8} minTickGap={12} />
+    <XAxis
+      dataKey="label"
+      tickLine={false}
+      axisLine={false}
+      tickMargin={8}
+      minTickGap={12}
+      {...(data.length <= NAMED && ['bar', 'stackedBar', 'combo'].includes(block.kind)
+        ? { interval: 0, height: 42, tick: <BarName /> }
+        : {})}
+    />
   );
   const yAxis = horizontal ? (
     <XAxis type="number" tickLine={false} axisLine={false} tickFormatter={(v: number) => axisValue(String(v), first)} />
