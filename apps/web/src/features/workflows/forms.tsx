@@ -1,16 +1,24 @@
 import type { ConnectionAbilities, WorkflowStep, WorkflowTrigger, WorkflowValue } from '@ew/shared/contracts';
 import { Button, Checkbox, FormField, Input, OptionSelect, Textarea, TextSkeleton } from '@ew/ui/components';
+import { X } from 'lucide-react';
 import { useState, type ReactElement } from 'react';
 import { useRead, useWorkspace } from '../../shared/workspace/workspace';
 import { isFileField } from '../../shared/format/files';
-import { flowStates } from '../../shared/metadata/metadata';
-import { durationText, FORM_STEPS, TRIGGER_LABEL, type FormStep, type Variable } from './domain/workflows';
+import { FindForm, PathsForm, RepeatForm } from './block-forms';
+import { ConditionEditor } from './condition';
+import { AskForm, CopyTo, WhoIsAsked } from './people-forms';
+import { ScheduleForm } from './schedule-form';
+import { filledByPlatform, flowStates } from '../../shared/metadata/metadata';
+import { durationText, FORM_STEPS, matchable, TRIGGER_LABEL, type FormStep } from './domain/workflows';
+import type { Variable } from './domain/variables';
 import { Attachments, type Attachment } from './attachments';
 import { ConnectorActionFields, ConnectorTriggerFields } from './connector-fields';
 import { FieldValues, ValueInput } from './fields';
 
 type Step = WorkflowStep & Record<string, unknown>;
 
+/** Somebody to notify, chosen by name or taken from the data. */
+const A_PERSON = { object: 'custom.value', key: 'person', type: 'person' as const, label: 'Person' };
 /** A select's "none" choice: select options cannot have an empty value. */
 const ANY = '__any__';
 
@@ -64,10 +72,13 @@ function RequestFields({ fields, onChange }: { fields: RequestFieldTypes; onChan
 /** How the workflow starts. */
 export function TriggerForm({
   trigger,
+  variables,
   onChange,
   onChoose,
 }: {
   trigger: WorkflowTrigger;
+  /** What the start itself knows, for its condition. */
+  variables: readonly Variable[];
   onChange: (t: WorkflowTrigger) => void;
   /** Opens the step panel to choose what starts the workflow (ADR 0040). */
   onChoose?: () => void;
@@ -101,7 +112,7 @@ export function TriggerForm({
                 options={objects}
                 onValueChange={(v) => {
                   // A stage belongs to the object chosen before.
-                  const { toState: _s, ...rest } = trigger;
+                  const { toState: _s, fields: _f, ...rest } = trigger;
                   onChange({ ...rest, object: v });
                 }}
               />
@@ -115,17 +126,20 @@ export function TriggerForm({
                 options={[
                   { value: 'created', label: 'is created' },
                   { value: 'updated', label: 'is updated' },
+                  { value: 'saved', label: 'is created or updated' },
                   { value: 'transitioned', label: 'changes stage' },
                   { value: 'deleted', label: 'is deleted' },
                   { value: 'restored', label: 'is restored' },
                 ]}
                 onValueChange={(v) => {
-                  const { toState: _s, ...rest } = trigger;
-                  onChange({ ...rest, event: v as typeof trigger.event });
+                  const { toState: _s, fields, ...rest } = trigger;
+                  const watches = v === 'updated' || v === 'saved';
+                  onChange({ ...rest, event: v as typeof trigger.event, ...(watches && fields ? { fields } : {}) });
                 }}
               />
             )}
           </FormField>
+          {trigger.event === 'updated' || trigger.event === 'saved' ? <WatchedFields trigger={trigger} onChange={onChange} /> : null}
           {trigger.event === 'transitioned' ? (
             <FormField label="Only into the stage" hint="Leave empty for any stage">
               {(p) => (
@@ -146,7 +160,7 @@ export function TriggerForm({
           ) : null}
           <ConditionInput
             value={trigger.condition}
-            hint="A formula over record (and before, for updates), such as AMOUNT(record.total) > 1000"
+            variables={variables}
             onChange={(condition) => {
               const { condition: _c, ...rest } = trigger;
               onChange(condition === undefined ? rest : { ...rest, condition });
@@ -155,48 +169,64 @@ export function TriggerForm({
         </>
       ) : null}
       {trigger.type === 'manual' ? (
-        <FormField label="Runs on" hint="Run by hand on one record, or on nothing">
-          {(p) => (
-            <OptionSelect
-              {...p}
-              value={trigger.object ?? ANY}
-              options={[{ value: ANY, label: 'No record' }, ...objects]}
-              onValueChange={(v) => {
-                onChange(v === ANY ? { type: 'manual' } : { type: 'manual', object: v });
-              }}
-            />
-          )}
-        </FormField>
-      ) : null}
-      {trigger.type === 'schedule' ? (
         <>
-          <FormField label="Schedule" hint="Minute, hour, day, month, weekday. 0 8 * * 1-5 is 08:00 on weekdays.">
+          <FormField label="Runs on" hint="Run by hand on one record, or on nothing">
             {(p) => (
-              <Input
+              <OptionSelect
                 {...p}
-                value={trigger.cron}
-                className="font-mono"
-                onChange={(e) => {
-                  onChange({ ...trigger, cron: e.target.value });
+                value={trigger.object ?? ANY}
+                options={[{ value: ANY, label: 'No record' }, ...objects]}
+                onValueChange={(v) => {
+                  onChange(v === ANY ? { type: 'manual' } : { type: 'manual', object: v });
                 }}
               />
             )}
           </FormField>
-          <FormField label="Time zone" hint="Empty: the workspace's time zone">
-            {(p) => (
-              <Input
-                {...p}
-                value={trigger.timeZone ?? ''}
-                placeholder="Africa/Nairobi"
-                onChange={(e) => {
-                  const { timeZone: _z, ...rest } = trigger;
-                  onChange(e.target.value === '' ? rest : { ...rest, timeZone: e.target.value });
-                }}
-              />
-            )}
-          </FormField>
+          {trigger.object !== undefined ? (
+            <FormField
+              label="With many chosen in a list"
+              hint={
+                trigger.many === true
+                  ? 'Add "Repeat for each item" to go through them, at most 100'
+                  : 'Also run from the page of one record'
+              }
+            >
+              {(p) => (
+                <OptionSelect
+                  {...p}
+                  value={trigger.many === true ? 'once' : 'each'}
+                  options={[
+                    { value: 'each', label: 'Runs once for each of them' },
+                    { value: 'once', label: 'Runs once for all of them together' },
+                  ]}
+                  onValueChange={(v) => {
+                    const { many: _m, ...rest } = trigger;
+                    onChange(v === 'once' ? { ...rest, many: true } : rest);
+                  }}
+                />
+              )}
+            </FormField>
+          ) : null}
+          {trigger.object === undefined ? (
+            <FormField label="Offer it on every page" hint="For what gets a new system ready, such as its first price list">
+              {(p) => (
+                <OptionSelect
+                  {...p}
+                  value={trigger.whileNone ?? ANY}
+                  options={[
+                    { value: ANY, label: 'Never' },
+                    ...objects.map((o) => ({ value: o.value, label: `While there are no ${o.label.toLowerCase()}` })),
+                  ]}
+                  onValueChange={(v) => {
+                    onChange(v === ANY ? { type: 'manual' } : { type: 'manual', whileNone: v });
+                  }}
+                />
+              )}
+            </FormField>
+          ) : null}
         </>
       ) : null}
+      {trigger.type === 'schedule' ? <ScheduleForm trigger={trigger} onChange={onChange} /> : null}
       {trigger.type === 'webhook' ? (
         <>
           <FormField label="Address" hint="Lowercase letters, digits and dashes">
@@ -226,7 +256,7 @@ export function TriggerForm({
           condition={(t) => (
             <ConditionInput
               value={t.condition}
-              hint="A formula over payload, such as payload.amount > 1000"
+              variables={variables}
               onChange={(condition) => {
                 const { condition: _c, ...rest } = t;
                 onChange(condition === undefined ? rest : { ...rest, condition });
@@ -251,7 +281,7 @@ export function TriggerForm({
           </FormField>
           <ConditionInput
             value={trigger.condition}
-            hint="A formula over event, such as AMOUNT(event.total) >= 1000"
+            variables={variables}
             onChange={(condition) => {
               const { condition: _c, ...rest } = trigger;
               onChange(condition === undefined ? rest : { ...rest, condition });
@@ -263,28 +293,78 @@ export function TriggerForm({
   );
 }
 
+/** Which changes count: any, or only those in the fields that are ticked. */
+function WatchedFields({
+  trigger,
+  onChange,
+}: {
+  trigger: Extract<WorkflowTrigger, { type: 'recordEvent' }>;
+  onChange: (t: WorkflowTrigger) => void;
+}): ReactElement {
+  const { meta } = useWorkspace();
+  const watched = trigger.fields ?? [];
+  const label = (key: string): string => meta.field(trigger.object, key)?.props.label ?? key;
+  const set = (fields: string[]): void => {
+    const { fields: _f, ...rest } = trigger;
+    onChange(fields.length > 0 ? { ...rest, fields } : rest);
+  };
+  const others = meta.fields(trigger.object).filter((f) => !watched.includes(f.props.key));
+  return (
+    <div role="group" aria-label="When these fields change" className="flex flex-col gap-2">
+      <span className="text-sm font-medium">When these fields change</span>
+      {watched.length === 0 ? <p className="text-sm text-ink-muted">Any change counts.</p> : null}
+      {watched.length > 0 ? (
+        <ul className="flex flex-wrap gap-1.5">
+          {watched.map((k) => (
+            <li key={k} className="flex h-8 items-center rounded-lg bg-thread-soft pl-2.5 text-sm text-thread">
+              {label(k)}
+              <button
+                type="button"
+                aria-label={`Do not watch ${label(k)}`}
+                className="grid h-full w-8 place-items-center hover:text-ink"
+                onClick={() => {
+                  set(watched.filter((x) => x !== k));
+                }}
+              >
+                <X aria-hidden className="size-3.5" />
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      <OptionSelect
+        key={watched.length}
+        aria-label="Watch a field"
+        placeholder="Watch only some fields"
+        value={undefined}
+        options={others.map((f) => ({ value: f.props.key, label: f.props.label }))}
+        onValueChange={(k) => {
+          set([...watched, k]);
+        }}
+      />
+    </div>
+  );
+}
+
 function ConditionInput({
   value,
-  hint,
+  variables,
   onChange,
 }: {
   value: string | undefined;
-  hint: string;
+  variables: readonly Variable[];
   onChange: (v: string | undefined) => void;
 }): ReactElement {
   return (
-    <FormField label="Only when" hint={hint}>
-      {(p) => (
-        <Input
-          {...p}
-          value={value ?? ''}
-          className="font-mono text-xs"
-          onChange={(e) => {
-            onChange(e.target.value === '' ? undefined : e.target.value);
-          }}
-        />
-      )}
-    </FormField>
+    <ConditionEditor
+      label="Only when"
+      formula={value ?? ''}
+      variables={variables}
+      empty="Every time. Add a condition to start only for some."
+      onChange={(formula) => {
+        onChange(formula === '' ? undefined : formula);
+      }}
+    />
   );
 }
 
@@ -325,7 +405,7 @@ function FormStepFields({
   variables: readonly Variable[];
 }): ReactElement {
   const { meta, can } = useWorkspace();
-  const roles = useRead<Role[]>('roles.list', {}, { enabled: type === 'approval' || type === 'notify' });
+  const roles = useRead<Role[]>('roles.list', {}, { enabled: type === 'notify' });
   const abilities = useRead<ConnectionAbilities[]>(
     'connections.actions',
     {},
@@ -348,18 +428,22 @@ function FormStepFields({
             set({
               object: v,
               ...('values' in st ? { values: {} } : {}),
+              ...('filter' in st ? { filter: [], sort: undefined } : {}),
+              ...('match' in st ? { match: matchable(meta, v)[0]?.props.key ?? '' } : {}),
               ...('event' in st ? { event: '' } : {}),
-              ...('record' in st && known ? { record: { $formula: known.path } } : {}),
+              ...('record' in st ? { record: { $formula: known?.path ?? '' } } : {}),
             });
           }}
         />
       )}
     </FormField>
   );
+  const calculated = meta.calculatedFields(object);
   const editable = meta
     .fields(object)
-    .filter((f) => f.props.type !== 'status' && f.props.type !== 'json' && !isFileField(f.props) && f.props.sequence === undefined)
-    .map((f) => ({ key: f.props.key, label: f.props.label, ...(f.props.required === true ? { required: true } : {}) }));
+    .filter((f) => f.props.type !== 'status' && f.props.type !== 'json' && !isFileField(f.props))
+    .filter((f) => !calculated.has(f.props.key) && !filledByPlatform(f.props))
+    .map((f) => f.props);
   const recordPicker = (
     <ValueInput
       label="Which record"
@@ -367,7 +451,7 @@ function FormStepFields({
       value={st['record'] as WorkflowValue}
       variables={variables.filter((v) => v.object === object)}
       onChange={(v) => {
-        set({ record: v ?? { $formula: 'record.id' } });
+        set({ record: v ?? { $formula: '' } });
       }}
     />
   );
@@ -430,8 +514,83 @@ function FormStepFields({
         </div>
       );
     }
+    case 'recordDelete':
+      return (
+        <div className="flex flex-col gap-4">
+          {objectPicker}
+          {recordPicker}
+        </div>
+      );
+    case 'recordUpsert': {
+      const by = matchable(meta, object);
+      const match = str(st['match']);
+      const first = editable.filter((f) => f.key === match);
+      return (
+        <div className="flex flex-col gap-4">
+          {objectPicker}
+          <FormField
+            label="Find it by"
+            hint="With one that has this value, it is changed. With none, it is made. With more, the run stops."
+          >
+            {(p) => (
+              <OptionSelect
+                {...p}
+                value={match}
+                options={by.map((f) => ({ value: f.props.key, label: f.props.label }))}
+                onValueChange={(v) => {
+                  set({ match: v });
+                }}
+              />
+            )}
+          </FormField>
+          <FieldValues
+            fields={[...first, ...editable.filter((f) => f.key !== match)]}
+            values={(st['values'] as Record<string, WorkflowValue> | undefined) ?? {}}
+            variables={variables}
+            onChange={(values) => {
+              set({ values });
+            }}
+          />
+        </div>
+      );
+    }
+    case 'onlyIf':
+      return (
+        <div className="flex flex-col gap-4">
+          <p className="text-sm text-ink-muted">
+            When this is not true, the steps after it are left out: the rest of the workflow, of its path, or for this item. Nothing fails.
+          </p>
+          <ConditionEditor
+            label="Continue only if"
+            formula={str(st['when'])}
+            variables={variables}
+            onChange={(when) => {
+              set({ when });
+            }}
+          />
+        </div>
+      );
+    case 'form':
+      return <AskForm st={st} onChange={onChange} variables={variables} />;
+    case 'recordFind':
+      return <FindForm st={st} onChange={onChange} variables={variables} objectPicker={objectPicker} />;
+    case 'branch':
+      return <PathsForm st={st} onChange={onChange} variables={variables} />;
+    case 'iterator':
+      return <RepeatForm st={st} onChange={onChange} variables={variables} />;
+    case 'fail':
+      return (
+        <ValueInput
+          label="What it says"
+          placeholder="Why it stopped, for whoever looks at the run"
+          value={st['message'] as WorkflowValue}
+          variables={variables}
+          onChange={(v) => {
+            set({ message: v ?? '' });
+          }}
+        />
+      );
     case 'approval': {
-      const assignees = (st['assignees'] as { roles?: string[] } | undefined) ?? {};
       return (
         <div className="flex flex-col gap-4">
           <FormField label="Title">
@@ -455,19 +614,14 @@ function FormStepFields({
               onChange(v === undefined ? rest : { ...rest, description: v });
             }}
           />
-          <FormField label="Who approves">
-            {(p) => (
-              <OptionSelect
-                {...p}
-                value={assignees.roles?.[0]}
-                loading={roles.isLoading}
-                options={(roles.data ?? []).map((r) => ({ value: r.key, label: r.label }))}
-                onValueChange={(v) => {
-                  set({ assignees: { ...assignees, roles: [v] } });
-                }}
-              />
-            )}
-          </FormField>
+          <WhoIsAsked
+            label="Who approves"
+            value={(st['assignees'] as { roles?: string[] } | undefined) ?? {}}
+            variables={variables}
+            onChange={(assignees) => {
+              set({ assignees });
+            }}
+          />
           <DurationInput
             label="Expires after"
             hint="Empty: waits until someone answers"
@@ -508,7 +662,7 @@ function FormStepFields({
               label="Until"
               formulaOnly
               value={st['until'] as WorkflowValue}
-              variables={variables}
+              variables={variables.filter((v) => v.field.type === 'date')}
               onChange={(v) => {
                 set({ until: v ?? { $formula: 'today + 1' } });
               }}
@@ -542,6 +696,7 @@ function FormStepFields({
           />
           <ValueInput
             label="Data to use"
+            raw
             value={st['input'] as WorkflowValue}
             variables={variables}
             placeholder="Insert the results of an earlier step"
@@ -597,7 +752,7 @@ function FormStepFields({
           </fieldset>
           <ValueInput
             label="And this person"
-            placeholder="A person field, such as who it is assigned to"
+            field={A_PERSON}
             value={to.people?.[0]}
             variables={variables}
             onChange={(v) => {
@@ -648,17 +803,21 @@ function FormStepFields({
           </FormField>
           {type === 'sendEmail' ? (
             <>
-              {(['to', 'subject'] as const).map((k) => (
-                <ValueInput
-                  key={k}
-                  label={k === 'to' ? 'To' : 'Subject'}
-                  value={st[k] as WorkflowValue}
-                  variables={variables}
-                  onChange={(v) => {
-                    set({ [k]: v ?? '' });
-                  }}
-                />
-              ))}
+              {(['to', 'cc', 'subject'] as const).map((k) =>
+                k === 'cc' ? (
+                  <CopyTo key={k} st={st} onChange={onChange} variables={variables} />
+                ) : (
+                  <ValueInput
+                    key={k}
+                    label={k === 'to' ? 'To' : 'Subject'}
+                    value={st[k] as WorkflowValue}
+                    variables={variables}
+                    onChange={(v) => {
+                      set({ [k]: v ?? '' });
+                    }}
+                  />
+                ),
+              )}
               <ValueInput
                 label="Message"
                 multiline
@@ -702,6 +861,7 @@ function FormStepFields({
               {st['method'] !== 'GET' && st['method'] !== 'DELETE' ? (
                 <ValueInput
                   label="Body"
+                  raw
                   multiline
                   value={st['body'] as WorkflowValue}
                   variables={variables}
@@ -768,7 +928,7 @@ function DurationInput({
   );
 }
 
-/** Any step, as its JSON: branches, repeats, forms, code and module steps. */
+/** Any step, as its JSON: forms, code, adding up and module steps. */
 export function JsonStep({ step, onChange }: { step: WorkflowStep; onChange: (s: WorkflowStep) => void }): ReactElement {
   return (
     <JsonEditor

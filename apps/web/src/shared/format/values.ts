@@ -18,7 +18,7 @@ export interface RecordJson {
   readonly values: Readonly<Record<string, unknown>>;
 }
 
-type Field = Pick<FieldProps, 'type' | 'options' | 'currency' | 'label' | 'required' | 'key' | 'fillFrom'>;
+type Field = Pick<FieldProps, 'type' | 'options' | 'currency' | 'label' | 'required' | 'key' | 'fillFrom' | 'plain'>;
 
 export interface DisplayContext {
   readonly timeZone: string;

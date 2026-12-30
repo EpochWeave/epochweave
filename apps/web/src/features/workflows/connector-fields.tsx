@@ -4,7 +4,7 @@ import { useState, type ReactElement } from 'react';
 import { Link } from 'react-router';
 import { useRead, useWorkspace } from '../../shared/workspace/workspace';
 import { groupsOf, newerVersion, shapeOf, stepChange, type StepChange } from './domain/step-catalog';
-import type { Variable } from './domain/workflows';
+import type { Variable } from './domain/variables';
 import { ModuleTile } from '../../shared/ui/module-art';
 import { ValueInput } from './fields';
 import { connectorLook, outputTypes, type AvailableConnector } from '../connectors';
@@ -258,6 +258,7 @@ export function ConnectorActionFields({
       {(action?.input ?? []).map((param) => (
         <ValueInput
           key={param.key}
+          raw
           label={`${param.label}${param.required === true ? '' : ' (optional)'}`}
           multiline={param.type === 'longText' || param.type === 'json'}
           placeholder={param.placeholder ?? param.description}

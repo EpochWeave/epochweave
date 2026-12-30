@@ -30,10 +30,15 @@ const metadata = (): ResolvedMetadata => ({
   tenantEntries: [],
 });
 
+/** The same content with its keys in another order, as the server may give it back. */
+const backwards = (props: Record<string, unknown>): Record<string, unknown> => Object.fromEntries(Object.entries(props).reverse());
+
 let api: FakeApi;
+/** In place of the server's own answers, for a test that slows one down. */
+let held: FakeApi['fetch'] | undefined;
 function open(path: string): void {
   render(
-    <Providers fetchImpl={api.fetch}>
+    <Providers fetchImpl={(url, init) => (held ?? api.fetch)(url, init)}>
       <RouterProvider router={createMemoryRouter(routes, { initialEntries: [path] })} />
     </Providers>,
   );
@@ -45,6 +50,7 @@ const menu = async (item: string): Promise<void> => {
 };
 
 beforeEach(() => {
+  held = undefined;
   api = new FakeApi(metadata());
   window.localStorage.setItem('ew.session', JSON.stringify({ token: 'tok', expiresAt: '2999-01-01T00:00:00Z' }));
 });
@@ -152,6 +158,35 @@ describe('the workflow editor', () => {
       </Providers>,
     );
     expect((await screen.findByLabelText<HTMLInputElement>('Workflow name')).value).toBe('The latest');
+  });
+
+  it('shows what was published, not the draft it read before the last change', async () => {
+    api.workflowDrafts['workflow:custom.welcome'] = { props: { ...WELCOME, name: 'Half way' }, savedAt: '2026-12-30T08:00:00Z' };
+    open(`/w/${WS}/workflows/workflow:custom.welcome`);
+    const name = await screen.findByLabelText<HTMLInputElement>('Workflow name');
+    expect(name.value).toBe('Half way');
+    fireEvent.change(name, { target: { value: 'All the way' } });
+    // The old draft is dropped only after the page has asked for everything again.
+    const answer = api.fetch;
+    held = async (url, init) => {
+      if (url.includes('workflows.discardDraft')) await new Promise((r) => setTimeout(r, 400));
+      return answer(url, init);
+    };
+    // The server has the new version when the page asks for it again.
+    const next = metadata();
+    api.metadata = {
+      ...next,
+      version: 4,
+      components: next.components.map((x) => (x.type === 'workflow' ? { ...x, props: backwards({ ...WELCOME, name: 'All the way' }) } : x)),
+    };
+    fireEvent.click(screen.getByRole('button', { name: 'Publish' }));
+    // The new version starts the editor afresh: the box is another one.
+    await waitFor(() => {
+      expect(screen.getByLabelText('Workflow name')).not.toBe(name);
+    });
+    expect(screen.getByRole('status').textContent).toBe('Published');
+    expect(screen.getByLabelText<HTMLInputElement>('Workflow name').value).toBe('All the way');
+    expect(screen.queryByText('Unpublished changes')).toBeNull();
   });
 
   it('stays as it is through the first save of a new workflow, and takes the fields of a request as they are typed', async () => {

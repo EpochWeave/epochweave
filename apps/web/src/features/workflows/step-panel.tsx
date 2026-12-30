@@ -1,25 +1,9 @@
 import type { ConnectionAbilities, ConnectorDefinition, WorkflowTrigger } from '@ew/shared/contracts';
 import { Input, Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, StatusBadge, cn } from '@ew/ui/components';
-import {
-  ArrowLeft,
-  Bell,
-  Blocks,
-  Bot,
-  Clock,
-  Globe,
-  GitBranch,
-  Mail,
-  MousePointerClick,
-  Radio,
-  Search,
-  ShieldCheck,
-  Table2,
-  Webhook,
-  Zap,
-  type LucideIcon,
-} from 'lucide-react';
+import { ArrowLeft, Clock, MousePointerClick, Radio, Search, Table2, Webhook, Zap, type LucideIcon } from 'lucide-react';
 import { useState, type ReactElement, type ReactNode } from 'react';
 import { BUILTIN_GROUPS, BUILTIN_TRIGGERS, grouped, searchPanel, type BuiltinStep, type PanelHit } from './domain/step-catalog';
+import { STEP_ICON } from './step-icons';
 import { ModuleTile } from '../../shared/ui/module-art';
 import { CATEGORY_LABEL, connectorLook, type AvailableConnector } from '../connectors';
 
@@ -33,19 +17,6 @@ export type PanelPick =
   | { readonly kind: 'action'; readonly app: AvailableConnector; readonly action: Action }
   | { readonly kind: 'trigger'; readonly app: AvailableConnector; readonly trigger: Trigger };
 
-const STEP_ICON: Readonly<Record<BuiltinStep['type'], LucideIcon>> = {
-  recordCreate: Table2,
-  recordUpdate: Table2,
-  recordTransition: Table2,
-  approval: ShieldCheck,
-  branch: GitBranch,
-  delay: Clock,
-  aiAgent: Bot,
-  notify: Bell,
-  sendEmail: Mail,
-  httpRequest: Globe,
-  connectorAction: Blocks,
-};
 const TRIGGER_ICON: Readonly<Record<Exclude<WorkflowTrigger['type'], 'connector'>, LucideIcon>> = {
   manual: MousePointerClick,
   recordEvent: Table2,

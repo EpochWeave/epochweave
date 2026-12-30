@@ -20,7 +20,7 @@ export function workflowsPort(
     return tasks.map((t) => ({ ...t, askedBy: who(t.askedBy), decidedBy: who(t.decidedBy) }));
   };
   return {
-    startManually: (ctx, workflow, recordId) => w.startManually(ctx, workflow, recordId),
+    startManually: (ctx, workflow, recordIds) => w.startManually(ctx, workflow, recordIds),
     tasks: async (ctx, filter) => named(ctx.tenantId, await w.tasks.list(ctx, filter)),
     tasksFor: async (ctx, object, id) => {
       await mayRead(ctx, object, id);

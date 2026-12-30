@@ -30,10 +30,15 @@ const UNCOMPARED: ReadonlySet<string> = new Set(['json', 'file', 'image']);
 /** Field types that search looks in. */
 const SEARCHABLE: ReadonlySet<string> = new Set(['text', 'longText', 'email', 'phone', 'url']);
 
+/** The field that names a record. */
+const titleKey = (m: ObjectModel): string | undefined => m.object.titleField ?? m.fields.find((f) => f.type === 'text')?.key;
+
 export interface ListQuery {
   readonly filter?: readonly { field: string; op: FilterOp; value?: unknown }[];
-  /** Words that must each appear in one of the record's text fields (any case). */
+  /** Words that must each appear in one of the record's text fields, or in the name of a record of `searchLinks` (any case). */
   readonly search?: string;
+  /** Links whose records are searched by name too, with what the caller may read there. */
+  readonly searchLinks?: readonly (SearchPlace & { readonly field: string })[];
   readonly sort?: readonly { field: string; direction: 'asc' | 'desc' }[];
   readonly limit?: number;
   /** Opaque cursor from a previous page. */
@@ -641,9 +646,9 @@ export class RecordRepository {
 
   /** SQL conditions for a query: filters, search and the caller's read restriction. */
   private conditions(
-    ctx: Pick<RecordContext, 'actor'>,
+    ctx: Pick<RecordContext, 'actor' | 'tenantId'>,
     m: ObjectModel,
-    q: Pick<ListQuery, 'filter' | 'search' | 'restrict'>,
+    q: Pick<ListQuery, 'filter' | 'search' | 'searchLinks' | 'restrict'>,
     params: unknown[],
     deleted = false,
     // A table alias, when the object is one table of a join (report queries).
@@ -698,17 +703,32 @@ export class RecordRepository {
     const words = (q.search ?? '').trim().split(/\s+/).filter(Boolean).slice(0, 8);
     if (words.length > 0) {
       const columns = m.fields.filter((f) => SEARCHABLE.has(f.type)).map((f) => `${p}${ident(col(f.key).column)}`);
-      if (columns.length === 0) where.push('false');
+      // The names of linked records, as the list shows them: one lookup per link, whatever the number of words.
+      const linked = (q.searchLinks ?? []).flatMap(({ field, model: to, restrict }, n) => {
+        const title = titleKey(to);
+        // A name that is kept from the reader is not searched: finding by it would tell it.
+        const at = to.fields.some((f) => f.key === title) ? to.table.columns.find((c) => c.field === title)?.column : undefined;
+        if (at === undefined) return [];
+        const as = `s${String(n)}`;
+        const may = this.conditions(ctx, to, restrict !== undefined ? { restrict } : {}, params, false, as).join(' AND ');
+        const from = `${ident(tenantSchema(ctx.tenantId))}.${ident(to.table.table)}`;
+        return [
+          (param: string) =>
+            `${p}${ident(col(field).column)} IN (SELECT ${as}.id FROM ${from} ${as} WHERE ${may} AND ${as}.${ident(at)}::text ILIKE ${param})`,
+        ];
+      });
+      if (columns.length === 0 && linked.length === 0) where.push('false');
       const phones = m.fields.filter((f) => f.type === 'phone').map((f) => `${p}${ident(col(f.key).column)}`);
       for (const w of words) {
         params.push(like(w));
-        const any = columns.map((c) => `${c} ILIKE $${params.length}`);
+        const named = `$${String(params.length)}`;
+        const any = [...columns.map((c) => `${c} ILIKE ${named}`), ...linked.map((l) => l(named))];
         // A phone number is found however its digits were spaced.
         if (phones.length > 0 && /^\+?\d{4,}$/.test(w)) {
           params.push(like(w.replace('+', '')));
           any.push(...phones.map((c) => `regexp_replace(${c}, '\\D', '', 'g') LIKE $${params.length}`));
         }
-        where.push(`(${any.join(' OR ')})`);
+        if (any.length > 0) where.push(`(${any.join(' OR ')})`);
       }
     }
     if (q.restrict) {
@@ -999,7 +1019,7 @@ export class RecordRepository {
   async count(
     ctx: RecordContext,
     m: ObjectModel,
-    q: Pick<ListQuery, 'filter' | 'search' | 'restrict'> & { readonly groupBy?: string } = {},
+    q: Pick<ListQuery, 'filter' | 'search' | 'searchLinks' | 'restrict'> & { readonly groupBy?: string } = {},
   ): Promise<{ total: number; groups?: { value: string | null; count: number }[] }> {
     const params: unknown[] = [];
     const where = this.conditions(ctx, m, q, params);
@@ -1038,6 +1058,7 @@ export class RecordRepository {
     m: ObjectModel,
     queries: readonly Pick<ListQuery, 'filter' | 'search'>[],
     restrict?: ListQuery['restrict'],
+    searchLinks?: ListQuery['searchLinks'],
   ): Promise<number[]> {
     if (queries.length === 0) return [];
     const params: unknown[] = [];
@@ -1046,7 +1067,11 @@ export class RecordRepository {
       const own = this.conditions(
         ctx,
         m,
-        { ...(q.filter !== undefined ? { filter: q.filter } : {}), ...(q.search !== undefined ? { search: q.search } : {}) },
+        {
+          ...(q.filter !== undefined ? { filter: q.filter } : {}),
+          ...(q.search !== undefined ? { search: q.search } : {}),
+          ...(searchLinks !== undefined ? { searchLinks } : {}),
+        },
         params,
       );
       return `count(*) FILTER (WHERE ${own.join(' AND ')}) AS n${String(i)}`;
@@ -1072,7 +1097,7 @@ export class RecordRepository {
     restrict?: ListQuery['restrict'],
   ): Promise<Record<string, string>> {
     if (ids.length === 0) return {};
-    const key = m.object.titleField ?? m.fields.find((f) => f.type === 'text')?.key;
+    const key = titleKey(m);
     const column = m.table.columns.find((x) => x.field === key)?.column;
     const params: unknown[] = [];
     const where = this.conditions(ctx, m, restrict !== undefined ? { restrict } : {}, params);
@@ -1098,7 +1123,7 @@ export class RecordRepository {
     const params: unknown[] = [];
     const parts = places.flatMap(({ model: m, restrict }, at) => {
       const texts = m.fields.filter((f) => SEARCHABLE.has(f.type));
-      const key = m.object.titleField ?? m.fields.find((f) => f.type === 'text')?.key;
+      const key = titleKey(m);
       const column = (k: string | undefined): string | undefined => m.table.columns.find((c) => c.field === k)?.column;
       if (texts.length === 0) return [];
       const where = this.conditions(ctx, m, { search, ...(restrict !== undefined ? { restrict } : {}) }, params);

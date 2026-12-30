@@ -2,7 +2,7 @@ import type { WorkflowValue } from '@ew/shared/contracts';
 import { Button, OptionSelect } from '@ew/ui/components';
 import type { ReactElement } from 'react';
 import { useWorkspace } from '../../shared/workspace/workspace';
-import type { Variable } from './domain/workflows';
+import type { Variable } from './domain/variables';
 import { ValueInput } from './fields';
 
 export interface Attachment {

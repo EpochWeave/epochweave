@@ -6,7 +6,8 @@ import { identSchema, objectKeySchema } from './names';
 /**
  * Values in workflow steps: plain JSON, where `{ "$formula": "..." }` anywhere inside is replaced
  * by the result of that formula (logic engine). Formulas see the trigger `record` (and `before` for
- * updates), the outputs of earlier steps by step id, and `item` inside an iterator.
+ * updates), `startedBy` (the person it acts for), the outputs of earlier steps by step id, and `item` inside an iterator. They read a linked
+ * record through its link: `record.customer.phone` (ADR 0059).
  */
 export const formulaRefSchema = z.object({ $formula: z.string().min(1).max(4000) }).strict();
 export type WorkflowValue = null | string | number | boolean | { $formula: string } | WorkflowValue[] | { [key: string]: WorkflowValue };
@@ -54,10 +55,13 @@ export interface WorkflowStep {
     | 'recordCreate'
     | 'recordUpdate'
     | 'recordTransition'
+    | 'recordUpsert'
+    | 'recordDelete'
     | 'recordFind'
     | 'recordGroups'
     | 'command'
     | 'branch'
+    | 'onlyIf'
     | 'iterator'
     | 'delay'
     | 'fail'
@@ -124,6 +128,18 @@ export const workflowStepSchema: z.ZodType<WorkflowStep> = z.lazy(() =>
         event: z.string().min(1).max(60),
       })
       .strict(),
+    /** Change the one record whose `match` field holds the value given for it, or make it when there is none. */
+    z
+      .object({
+        ...stepBase,
+        type: z.literal('recordUpsert'),
+        object: objectKeySchema,
+        match: identSchema,
+        values: z.record(identSchema, workflowValueSchema),
+      })
+      .strict(),
+    /** Later steps still have what the record held. */
+    z.object({ ...stepBase, type: z.literal('recordDelete'), object: objectKeySchema, record: formulaRefSchema }).strict(),
     z
       .object({
         ...stepBase,
@@ -141,6 +157,11 @@ export const workflowStepSchema: z.ZodType<WorkflowStep> = z.lazy(() =>
           )
           .max(20)
           .optional(),
+        sort: z
+          .array(z.object({ field: identSchema, direction: z.enum(['asc', 'desc']) }).strict())
+          .max(3)
+          .optional(),
+        /** Take only the first ones. Without it the run fails when more than 100 match, so nothing acts on a partial list. */
         limit: z.number().int().min(1).max(100).optional(),
       })
       .strict(),
@@ -199,6 +220,8 @@ export const workflowStepSchema: z.ZodType<WorkflowStep> = z.lazy(() =>
     z
       .object({ ...stepBase, type: z.literal('iterator'), over: formulaRefSchema, steps: z.array(workflowStepSchema).min(1).max(200) })
       .strict(),
+    /** Go on only when this is true. If not, the rest of this list of steps is left out: of the workflow, of a path, or for this item. */
+    z.object({ ...stepBase, type: z.literal('onlyIf'), when: z.string().min(1).max(4000) }).strict(),
     /** Stop the run with a message saying why (a branch's "otherwise" when the record is not ready). */
     z.object({ ...stepBase, type: z.literal('fail'), message: workflowValueSchema }).strict(),
     z
@@ -365,7 +388,10 @@ export const workflowTriggerSchema = z.discriminatedUnion('type', [
     .object({
       type: z.literal('recordEvent'),
       object: objectKeySchema,
-      event: z.enum(['created', 'updated', 'deleted', 'restored', 'transitioned']),
+      /** saved: created or updated. */
+      event: z.enum(['created', 'updated', 'saved', 'deleted', 'restored', 'transitioned']),
+      /** updated and saved: a change counts only when one of these fields changed. */
+      fields: z.array(identSchema).min(1).max(50).optional(),
       /** Start only when this formula (over `record`, and `before` for updates) is true. */
       condition: z.string().min(1).max(4000).optional(),
       /** transitioned: only for this event or target state. */
@@ -373,7 +399,17 @@ export const workflowTriggerSchema = z.discriminatedUnion('type', [
       toState: z.string().max(60).optional(),
     })
     .strict(),
-  z.object({ type: z.literal('manual'), object: objectKeySchema.optional() }).strict(),
+  z
+    .object({
+      type: z.literal('manual'),
+      object: objectKeySchema.optional(),
+      /** Runs once for all the records chosen in a list, which formulas see as `records`; without it, once for each. */
+      many: z.boolean().optional(),
+      /** Offered on every page to those who look after the setup while there are no records of this object: what gets a system ready. */
+      whileNone: objectKeySchema.optional(),
+    })
+    .strict()
+    .refine((t) => t.object === undefined || t.whileNone === undefined, 'What is offered while there is nothing runs on no record'),
   z
     .object({
       type: z.literal('schedule'),

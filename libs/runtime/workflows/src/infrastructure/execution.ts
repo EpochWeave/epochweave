@@ -16,7 +16,8 @@ import {
 } from '@ew/shared/contracts';
 import { DomainError, isDomainError, isUuid, type Clock } from '@ew/shared/utils';
 import { conform } from '../domain/answers';
-import { Scope, fieldsOf, asVariable, groupVariable } from '../domain/variables';
+import { Scope, fieldsOf, asVariable, groupVariable, type Links } from '../domain/variables';
+import { linksAs } from './links';
 import type { WorkflowEngineDeps } from './engine-deps';
 import type { Formulas } from './formulas';
 import type { Journal } from './journal';
@@ -69,6 +70,11 @@ export class Execution {
     return { tenantId: this.run.tenant_id, actor, access: this.w.deps.access(this.run.tenant_id, actor) };
   }
 
+  /** What the run's formulas read through links, as the person it acts for. */
+  links(): Links {
+    return linksAs(this.w.deps, this.ctx(), this.components);
+  }
+
   private exec(command: string, input: unknown): Promise<unknown> {
     return this.w.deps.execute(this.ctx(), command, input);
   }
@@ -102,8 +108,55 @@ export class Execution {
 
   async steps(steps: readonly WorkflowStep[], prefix: string, scope: Scope): Promise<Scope> {
     let s = scope;
-    for (const step of steps) s = await this.step(step, `${prefix}${step.id}`, s);
+    for (const step of steps) {
+      const path = `${prefix}${step.id}`;
+      if (step.type === 'onlyIf') {
+        if (!(await this.goesOn(step, path, s))) break;
+      } else s = await this.step(step, path, s);
+    }
     return scope; // outputs inside a block are not visible after it
+  }
+
+  /** Whether the steps after this one run. What was found once holds for the rest of the run. */
+  private async goesOn(step: WorkflowStep, path: string, scope: Scope): Promise<boolean> {
+    this.current = path;
+    const entry = this.journal.get(path);
+    if (entry?.status === 'done') return (entry.output as { goesOn: boolean }).goesOn;
+    const when = step['when'] as string;
+    this.given(path, { when });
+    const goesOn = (await this.w.formulas.evaluate(when, scope)) === true;
+    await this.done(path, { goesOn });
+    return goesOn;
+  }
+
+  /** Change a record as it now is. Someone may save it between reading and writing; then nothing was written, and it is read again. */
+  private async onNewest<T>(read: () => Promise<{ version: number }>, write: (version: number) => Promise<T>): Promise<T> {
+    for (let attempt = 1; ; attempt += 1) {
+      const { version } = await read();
+      try {
+        return await write(version);
+      } catch (e) {
+        if (!(isDomainError(e) && e.code === 'VERSION_CONFLICT') || attempt === WRITE_ATTEMPTS) throw e;
+      }
+    }
+  }
+
+  private async idFrom(st: Record<string, unknown>, path: string, scope: Scope): Promise<string> {
+    const id = await this.w.formulas.evaluate((st['record'] as { $formula: string }).$formula, scope);
+    if (typeof id !== 'string') throw new DomainError('VALIDATION_FAILED', `${path}: the record formula gave no id`);
+    return id;
+  }
+
+  /** Make a record with an id of the run's own, so that a step done twice makes it once. */
+  private async create(object: string | undefined, values: unknown, path: string): Promise<unknown> {
+    const id = stableUuid(this.run.id, path);
+    try {
+      return await this.exec('records.create', { object, values, id });
+    } catch (e) {
+      // Created before a restart: the id is ours.
+      if (!(isDomainError(e) && e.code === 'CONFLICT' && e.details['reason'] === 'id')) throw e;
+      return this.exec('records.get', { object, id });
+    }
   }
 
   private async step(step: WorkflowStep, path: string, scope: Scope): Promise<Scope> {
@@ -112,35 +165,74 @@ export class Execution {
     const entry = this.journal.get(path);
     const object = st['object'] as string | undefined;
     if (entry?.status === 'done' && step.type !== 'branch' && step.type !== 'iterator')
-      return scope.with(step.id, this.outputType(st), entry.output);
+      return scope.with(step.id, this.outputType(st), entry.output, step.type === 'recordGroups' ? undefined : object);
     switch (step.type) {
       case 'recordCreate': {
         const values = (await this.resolve(st['values'] as WorkflowValue, scope)) as Record<string, unknown>;
         this.given(path, { object, values });
-        const id = stableUuid(this.run.id, path);
-        let rec: unknown;
-        try {
-          rec = await this.exec('records.create', { object, values, id });
-        } catch (e) {
-          // Created before a restart: the id is ours.
-          if (!(isDomainError(e) && e.code === 'CONFLICT' && e.details['reason'] === 'id')) throw e;
-          rec = await this.exec('records.get', { object, id });
-        }
-        const out = asVariable(rec);
+        const out = asVariable(await this.create(object, values, path));
         await this.done(path, out);
-        return scope.with(step.id, this.recordType(object ?? ''), out);
+        return scope.with(step.id, this.recordType(object ?? ''), out, object);
+      }
+      case 'recordUpsert': {
+        const match = st['match'] as string;
+        const values = (await this.resolve(st['values'] as WorkflowValue, scope)) as Record<string, unknown>;
+        this.given(path, { object, match, values });
+        const value = values[match];
+        const field = fieldsOf(this.components, object ?? '').find((f) => f.key === match)?.label ?? match;
+        if (value === null || value === undefined || value === '')
+          throw new DomainError('VALIDATION_FAILED', `${field} is empty, so there is nothing to find the record by`);
+        const { records } = (await this.exec('records.list', {
+          object,
+          filter: [{ field: match, op: 'eq', value }],
+          limit: 2,
+        })) as { records: { id: string }[] };
+        if (records.length > 1)
+          throw new DomainError('CONFLICT', `More than one record has this ${field}, so it is not clear which to change`);
+        const found = records[0]?.id;
+        const saved =
+          found === undefined
+            ? await this.create(object, values, path)
+            : await this.onNewest(
+                () => this.exec('records.get', { object, id: found }) as Promise<{ version: number }>,
+                (version) => this.exec('records.update', { object, id: found, version, values }),
+              );
+        const out = asVariable(saved);
+        await this.done(path, out);
+        return scope.with(step.id, this.recordType(object ?? ''), out, object);
+      }
+      case 'recordDelete': {
+        const id = await this.idFrom(st, path, scope);
+        const input = this.given(path, { object, record: id });
+        let out = entry?.status === 'started' ? (entry.output as Record<string, unknown>) : undefined;
+        await this.onNewest(
+          async () => {
+            try {
+              const current = (await this.exec('records.get', { object, id })) as { version: number };
+              out = asVariable(current);
+              await this.w.journal.record(this.run, path, 'started', out, undefined, { input });
+              return current;
+            } catch (e) {
+              // Deleted before a restart: the step already happened.
+              if (isDomainError(e) && e.code === 'NOT_FOUND' && entry?.status === 'started') return { version: 0 };
+              throw e;
+            }
+          },
+          (version) => (version === 0 ? Promise.resolve(null) : this.exec('records.delete', { object, id, version })),
+        );
+        await this.done(path, out ?? null);
+        return scope.with(step.id, this.recordType(object ?? ''), out ?? null, object);
       }
       case 'recordUpdate':
       case 'recordTransition': {
-        const id = await this.w.formulas.evaluate((st['record'] as { $formula: string }).$formula, scope);
-        if (typeof id !== 'string') throw new DomainError('VALIDATION_FAILED', `${path}: the record formula gave no id`);
+        const id = await this.idFrom(st, path, scope);
         for (let attempt = 1; ; attempt += 1) {
           const current = (await this.exec('records.get', { object, id })) as { version: number };
           // Started before a restart and the record moved on since: the step already happened.
           if (attempt === 1 && entry?.status === 'started' && current.version !== (entry.output as { version: number }).version) {
             const out = asVariable(current);
             await this.done(path, out);
-            return scope.with(step.id, this.recordType(object ?? ''), out);
+            return scope.with(step.id, this.recordType(object ?? ''), out, object);
           }
           const values = step.type === 'recordUpdate' ? await this.resolve(st['values'] as WorkflowValue, scope) : undefined;
           const input = this.given(
@@ -155,7 +247,7 @@ export class Execution {
                 : await this.exec('records.transition', { object, id, version: current.version, event: st['event'] });
             const out = asVariable(rec);
             await this.done(path, out);
-            return scope.with(step.id, this.recordType(object ?? ''), out);
+            return scope.with(step.id, this.recordType(object ?? ''), out, object);
           } catch (e) {
             // Someone saved the record between reading and writing it, so nothing was written: look again.
             if (!(isDomainError(e) && e.code === 'VERSION_CONFLICT') || attempt === WRITE_ATTEMPTS) throw e;
@@ -170,13 +262,18 @@ export class Execution {
             value: await this.resolve(f.value, scope),
           })),
         );
-        const listInput = this.given(path, { object, filter, limit: (st['limit'] as number | undefined) ?? MAX_ITEMS });
-        const page = (await this.exec('records.list', listInput)) as {
-          records: unknown[];
-        };
+        const limit = st['limit'] as number | undefined;
+        const sort = st['sort'] as readonly { field: string; direction: string }[] | undefined;
+        const listInput = this.given(path, { object, filter, ...(sort ? { sort } : {}), limit: limit ?? MAX_ITEMS });
+        const page = (await this.exec('records.list', listInput)) as { records: unknown[]; next?: string | null };
+        if (limit === undefined && page.next != null)
+          throw new DomainError(
+            'VALIDATION_FAILED',
+            `More than ${String(MAX_ITEMS)} records match; narrow the search, or say how many to take`,
+          );
         const out = page.records.map(asVariable);
         await this.done(path, out);
-        return scope.with(step.id, { list: this.recordType(object ?? '') }, out);
+        return scope.with(step.id, { list: this.recordType(object ?? '') }, out, object);
       }
       case 'recordGroups': {
         const shape = st as unknown as GroupsStepShape & {
@@ -249,8 +346,10 @@ export class Execution {
         this.given(path, { items });
         const overType = this.w.formulas.typeOf((st['over'] as { $formula: string }).$formula, scope);
         const itemType = overType !== undefined && typeof overType === 'object' && 'list' in overType ? overType.list : undefined;
+        // The items of a list of records are records of its object, so their links can be followed too.
+        const itemObject = scope.objects[(st['over'] as { $formula: string }).$formula.trim()];
         for (const [i, item] of items.entries())
-          await this.steps(st['steps'] as WorkflowStep[], `${path}[${i}]/`, scope.with('item', itemType, item));
+          await this.steps(st['steps'] as WorkflowStep[], `${path}[${i}]/`, scope.with('item', itemType, item, itemObject));
         if (entry?.status !== 'done') await this.done(path, { items: items.length });
         return scope;
       }
@@ -554,6 +653,8 @@ export class Execution {
       case 'recordCreate':
       case 'recordUpdate':
       case 'recordTransition':
+      case 'recordUpsert':
+      case 'recordDelete':
         return this.recordType(object ?? '');
       case 'recordFind':
         return { list: this.recordType(object ?? '') };

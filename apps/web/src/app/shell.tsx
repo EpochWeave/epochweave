@@ -34,6 +34,7 @@ import { useSidebarOpen } from '../features/sidebar/sidebar-state';
 import { Sidebar, useNavEntries } from '../features/sidebar/sidebar';
 import { SidebarEditor } from '../features/sidebar/sidebar-editor';
 import { AnnouncementBanners, ClosingBanner, SampleDataBanner } from './banners';
+import { GetReadyBanner } from './get-ready';
 import { changesSetup, seesSettings } from '../shared/workspace/access';
 import { AssistantPanel } from '../features/assistant/panel';
 import { NotificationBell } from '../features/approvals/notifications';
@@ -553,6 +554,7 @@ function FrameInside(): ReactElement {
             <ClosingBanner />
             <SandboxBanner />
             <SampleDataBanner />
+            <GetReadyBanner />
             <StartSetupCard />
             <Page base={base} />
           </main>

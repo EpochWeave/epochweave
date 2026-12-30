@@ -1,10 +1,34 @@
 # Progress
 
-Last updated: 2026-12-30. Everything up to pull request #59 is on `main`.
+Last updated: 2026-12-30. Everything up to pull request #60 is on `main`.
 Status of every package, with notes: [work-packages.json](work-packages.json).
 Older session notes, with what each asked approval for: [docs/progress](docs/progress).
 
-## Latest session (2026-12-30): a garage, end to end
+## Latest session (2026-12-30): before the first client
+
+The owner asked for what the garage showed to be missing (WP-64). All of it is made of general blocks; nothing is made for one client.
+
+- **Workflow editor:** the paths of "Choose a path" and the steps of "Repeat for each item" stand on the canvas and are edited there;
+  "Find records" and "Stop with a message" have forms. Conditions, the trigger's too, are sentences, with a formula for what they
+  cannot say. A value is typed as its field is. Data is picked by name, through links too. Publishing points at what is unfinished.
+- **More to build workflows with**, after a comparison with how other products behave (their public guides only): create or update a
+  record by one of its fields, delete a record, continue only if something holds, ask for information with a form of questions; an
+  order for found records; a start on "created or updated" and on chosen fields only; a run on many chosen records, once for each or
+  once for all (`many`); schedules in words; steps with names and marks, moved, copied and removed from their menu; `startedBy`.
+- **Formulas follow links** ([ADR 0059](docs/adr/0059-workflow-formulas-follow-links.md)).
+- **"Find records"** without a number to take stops the run when more than 100 match, where it went on with the first 100.
+- **Search in a list** finds the names of linked records.
+- **Get ready:** a workflow run by hand can be offered on every page while there are no records of an object (`whileNone`).
+  "Set up accounting" is (accounting 0.8.0).
+- **Whole numbers** can show their digits only (`plain`), for a year.
+- **Fixed on the way:** after publishing, the editor could go back to an older draft; typed text such as 0712 became a number; a form's
+  amount and yes-or-no questions could not be answered.
+
+Needs human approval:
+
+- **Permissions:** what formulas read through links (ADR 0059), and searching by linked names (`linksToSearch`, `record-repository.ts`).
+
+## Earlier session (2026-12-30): a garage, end to end
 
 The owner asked for an end-to-end test as a user would do it (WP-63). A garage was set up from sign-up on, only through the
 screens, and run by an owner, a front desk and a mechanic on a phone: 60 customers, 70 vehicles, 31 parts and 46 jobs. Each total was
@@ -49,37 +73,6 @@ Needs human approval:
 - WP-58: who is told what about records (ADR 0054), and the new table `ew.reminder_days`.
 - WP-59: permissions. Fields hidden by role, and that workflow steps see every field (ADR 0055).
 
-## Earlier session (2026-12-29): interfaces as packages, as a test
-
-The owner asked for client pages that are not written into the app: React packages, published like modules and connectors,
-matched to each client's own objects, customisable in look and logic. Built on `feat/interface-packages` as an end-to-end test
-([ADR 0051](docs/adr/0051-interface-packages.md), [spec](docs/specs/interfaces.md)). The first sample, a drawn
-building, was not what he wanted; he approved a design of two common screens, and those replaced it.
-
-- **Packages:** `interfaces/listing` (listing and visits) and `interfaces/pos` (point of sale), written with
-  `@ew/ui/interface-kit`. `ew-module interface pack` builds and signs, `publish` uploads, staff approve in the console.
-- **Use:** Builder > Interfaces, then Edit screen: Data, Look and Logic.
-- **Server:** `interfaces.send` saves a booking or an order with its lines and the stock together, at its own reading of prices
-  and rules.
-- **Tried live** with the production page policy: homes and meeting rooms on one package, a bakery with pictures and a hardware
-  shop with codes on the other. Totals, change, stock and lines matched a separate count. The same time or last item was never
-  given twice. Laptop, phone and dark.
-- **A hostile package** could not read the app, call anything, get a photo of another record or save by itself. It was given one
-  value that only a server rule needed. Closed, with a test.
-
-Not in it: pages the public can open without signing in, more than 500 records, printing a receipt from the till, a module that
-brings an interface along already matched.
-
-Needs human approval:
-
-- **Money:** discounts, charges and totals of a sale (`interface-rules.ts`, `interface-send.ts`).
-- **Permissions:** rules act as the person. Someone who sells needs the right to change items, and so could change a price. A new
-  staff right, `interfaces.review`, for owners and reviewers.
-- **Sandbox:** other people's browser code runs in the app, in an isolated frame. An outside look before others publish.
-- **Signing:** a third kind of signed package with the same keys.
-- **Page policy and storage:** `infra/production/Caddyfile` leaves an interface's page to its own, stricter headers, which the
-  container test checks. The storage bucket's CORS rule gains `GET`.
-
 ## Done
 
 | Area                                   | What works                                                                                                                                                                 | Proof                                                        |
@@ -117,19 +110,14 @@ Needs human approval:
 
 ## Next (in order)
 
-1. Composer follow-ups: scenario editing in the UI, workflows in
-   tests (needs sandbox workspaces, WP-06), AI chat and agents on the same gateway. Web app follow-ups: flow and model editors, editing steps inside branches on the canvas,
-   calendar view, OR filter groups, favourites, a phone layout of list rows as cards, layout
-   editing of the create drawer, http-only cookie sessions
-   (ADR 0015).
-2. Hardening (WP-31), then dashboards (WP-28); mobile offline (WP-25) last.
-3. Access follow-ups: teams commands, field-level permissions, share cleanup when a person leaves,
-   refresh starter-role grants when capabilities are added.
-4. Rate limits backed by Valkey when the API runs in more than one process.
-5. Found by WP-63 and not built: steps inside a path, "Find records" and "Repeat for each" have no screen in the workflow editor
-   (only JSON); a workflow formula cannot read a linked record's fields; choices, dates and links in a step are typed as text; nothing
-   leads a client to "Set up accounting" after installing Accounting; a list's search does not look in linked names; a year in a
-   whole-number field shows as 2,026.
+1. Before the first client, by people: a host, legal texts, a security review by someone outside, trials of AI, M-Pesa, WhatsApp, SMS
+   and email with real accounts (WP-31).
+2. When clients ask: filters joined by "or", report emails on a schedule, teams with their commands and clean-up of shares when a
+   person leaves, units on quantities, favourites.
+3. Later: accounting dimensions, screens for calculation models and for scenarios, larger lists in interface packages and modules that
+   bring one (WP-52), an analytics store for very large data (WP-28), rate limits shared by several API processes, offline (WP-25).
+4. In workflows: forms for "Add up records", code and module steps, which are still JSON; following links inside functions; giving
+   out records in turn or to who has the fewest; a try on sample data before publishing; choices written by their label in a text.
 
 ## Open problems
 

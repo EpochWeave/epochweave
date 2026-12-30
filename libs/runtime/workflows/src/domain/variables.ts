@@ -1,18 +1,59 @@
 import type { ResolvedComponent } from '@ew/platform/layering';
-import type { GroupsStepShape, EngineType, FieldProps } from '@ew/shared/contracts';
+import { linkedReads, recordEngineType, type GroupsStepShape, type EngineType, type FieldProps } from '@ew/shared/contracts';
 
 /** What formulas in a workflow can see. */
+
+/** How formulas follow links: what each object has, and a record by its id as the person the run acts for sees it. */
+export interface Links {
+  readonly fieldsOf: (object: string) => readonly FieldProps[];
+  readonly read: (object: string, id: string) => Promise<Record<string, unknown> | null>;
+}
 
 /** The variables formulas can see, with their engine types. */
 export class Scope {
   constructor(
     readonly types: Readonly<Record<string, EngineType>>,
     readonly values: Readonly<Record<string, unknown>>,
+    /** The object of each variable that is a record, or a list of records. */
+    readonly objects: Readonly<Record<string, string>> = {},
+    readonly links?: Links,
   ) {}
 
-  with(name: string, type: EngineType | undefined, value: unknown): Scope {
+  with(name: string, type: EngineType | undefined, value: unknown, object?: string): Scope {
     if (type === undefined) return this;
-    return new Scope({ ...this.types, [name]: type }, { ...this.values, [name]: value });
+    // A new variable hides an older one of the same name, and what that one was a record of.
+    const { [name]: _hidden, ...others } = this.objects;
+    return new Scope(
+      { ...this.types, [name]: type },
+      { ...this.values, [name]: value },
+      object !== undefined ? { ...others, [name]: object } : others,
+      this.links,
+    );
+  }
+
+  /** A formula with the linked records it reads as variables: their types now, their values when asked for. */
+  following(formula: string): { formula: string; types: Scope['types']; values: () => Promise<Scope['values']> } {
+    const { links } = this;
+    if (!links) return { formula, types: this.types, values: () => Promise.resolve(this.values) };
+    const records = Object.fromEntries(
+      Object.entries(this.objects).filter(([name]) => {
+        const type = this.types[name];
+        return typeof type === 'object' && 'record' in type;
+      }),
+    );
+    const linked = linkedReads(formula, records, links.fieldsOf);
+    return {
+      formula: linked.formula,
+      types: { ...this.types, ...Object.fromEntries(linked.reads.map((r) => [r.name, recordEngineType(links.fieldsOf(r.object))])) },
+      values: async () => {
+        const values: Record<string, unknown> = { ...this.values };
+        for (const r of linked.reads) {
+          const id = (values[r.from] as Record<string, unknown> | null | undefined)?.[r.link];
+          values[r.name] = typeof id === 'string' ? await links.read(r.object, id) : null;
+        }
+        return values;
+      },
+    };
   }
 }
 

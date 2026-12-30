@@ -7,7 +7,7 @@ import { useWorkspace } from '../../shared/workspace/workspace';
 /** The settings of a field beyond its name and kind: what it starts with, where it comes from, how it is numbered. */
 export type More = Pick<
   Partial<FieldProps>,
-  'unique' | 'defaultValue' | 'sequence' | 'fillFrom' | 'parent' | 'editableWhenLocked' | 'convert'
+  'unique' | 'plain' | 'defaultValue' | 'sequence' | 'fillFrom' | 'parent' | 'editableWhenLocked' | 'convert'
 >;
 
 const NONE = '__none__';
@@ -17,6 +17,7 @@ const TYPED: ReadonlySet<FieldType> = new Set(['text', 'longText', 'email', 'pho
 
 export const readMore = (p: FieldProps | undefined): More => ({
   ...(p?.unique !== undefined ? { unique: p.unique } : {}),
+  ...(p?.plain !== undefined ? { plain: p.plain } : {}),
   ...(p?.defaultValue !== undefined ? { defaultValue: p.defaultValue } : {}),
   ...(p?.sequence !== undefined ? { sequence: p.sequence } : {}),
   ...(p?.fillFrom !== undefined ? { fillFrom: p.fillFrom } : {}),
@@ -28,10 +29,11 @@ export const readMore = (p: FieldProps | undefined): More => ({
 /** Every one of these settings as it is to be saved: undefined takes one off again. */
 export function moreProps(more: More, was: FieldProps | undefined): Record<keyof More, unknown> {
   // A module's own yes can only be turned into a no, not taken away.
-  const yes = (k: 'unique' | 'parent' | 'editableWhenLocked'): boolean | undefined =>
+  const yes = (k: 'unique' | 'plain' | 'parent' | 'editableWhenLocked'): boolean | undefined =>
     more[k] === true ? true : was?.[k] === true ? false : undefined;
   return {
     unique: yes('unique'),
+    plain: yes('plain'),
     parent: yes('parent'),
     editableWhenLocked: yes('editableWhenLocked'),
     defaultValue: more.defaultValue === '' ? undefined : more.defaultValue,
@@ -257,6 +259,18 @@ export function FieldMore({
         >
           Also keep it in {settings.locale.baseCurrency}
           <span className="block text-sm text-ink-muted">For amounts in other currencies, at the rate of the day.</span>
+        </Tick>
+      ) : null}
+      {type === 'integer' ? (
+        <Tick
+          checked={more.plain === true}
+          disabled={locked('plain')}
+          onChange={(on) => {
+            set({ plain: on });
+          }}
+        >
+          Show the digits only, as 2026 and not 2,026
+          <span className="block text-sm text-ink-muted">For a year, or a number that names something.</span>
         </Tick>
       ) : null}
       {UNIQUE.has(type) && !seq ? (

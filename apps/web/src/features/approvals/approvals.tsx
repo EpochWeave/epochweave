@@ -10,6 +10,7 @@ import {
   TextSkeleton,
   skeletonWidth,
   times,
+  OptionSelect,
 } from '@ew/ui/components';
 import { Bell, Check, X } from 'lucide-react';
 import { useState, type ReactElement } from 'react';
@@ -335,14 +336,24 @@ export function Answer({ task, onDone, compact }: { task: Approval; onDone?: () 
   );
   const toast = useToast();
   const [comment, setComment] = useState('');
+  const base = useWorkspace().settings.locale.baseCurrency;
   const [values, setValues] = useState<Record<string, string>>({});
+  /** Each answer as its kind of question takes it; a question left open is not sent. */
+  const answers = (): Record<string, unknown> =>
+    Object.fromEntries(
+      (task.fields ?? []).flatMap((f) => {
+        const v = (values[f.key] ?? '').trim();
+        if (v === '') return [];
+        return [[f.key, f.type === 'bool' ? v === 'yes' : f.type === 'money' ? { amount: v, currency: base } : v]];
+      }),
+    );
   const send = (decision?: 'approved' | 'rejected'): void => {
     answer.mutate(
       {
         taskId: task.id,
         ...(decision !== undefined ? { decision } : {}),
         ...(comment.trim() !== '' ? { comment: comment.trim() } : {}),
-        ...(task.kind === 'form' ? { values } : {}),
+        ...(task.kind === 'form' ? { values: answers() } : {}),
       },
       {
         onSuccess: () => {
@@ -358,17 +369,32 @@ export function Answer({ task, onDone, compact }: { task: Approval; onDone?: () 
     <div className={cn('flex flex-col gap-3', compact === true ? '' : 'mt-auto border-t border-rule px-5 pb-5 pt-3')}>
       {task.kind === 'form'
         ? (task.fields ?? []).map((f) => (
-            <FormField key={f.key} label={f.label} required={f.required === true}>
-              {(p) => (
-                <Input
-                  {...p}
-                  type={f.type === 'number' || f.type === 'money' ? 'number' : f.type === 'date' ? 'date' : 'text'}
-                  value={values[f.key] ?? ''}
-                  onChange={(e) => {
-                    setValues({ ...values, [f.key]: e.target.value });
-                  }}
-                />
-              )}
+            <FormField key={f.key} label={f.type === 'money' ? `${f.label} (${base})` : f.label} required={f.required === true}>
+              {(p) =>
+                f.type === 'bool' ? (
+                  <OptionSelect
+                    {...p}
+                    value={values[f.key]}
+                    placeholder="Choose"
+                    options={[
+                      { value: 'yes', label: 'Yes' },
+                      { value: 'no', label: 'No' },
+                    ]}
+                    onValueChange={(v) => {
+                      setValues({ ...values, [f.key]: v });
+                    }}
+                  />
+                ) : (
+                  <Input
+                    {...p}
+                    type={f.type === 'number' || f.type === 'money' ? 'number' : f.type === 'date' ? 'date' : 'text'}
+                    value={values[f.key] ?? ''}
+                    onChange={(e) => {
+                      setValues({ ...values, [f.key]: e.target.value });
+                    }}
+                  />
+                )
+              }
             </FormField>
           ))
         : null}

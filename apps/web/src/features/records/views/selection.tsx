@@ -25,7 +25,7 @@ import { OptionMark } from '../../../shared/ui/option-mark';
 import { useSession } from '../../../shared/workspace/session';
 import { useRefresh, useWorkspace } from '../../../shared/workspace/workspace';
 import { isFileField } from '../../../shared/format/files';
-import { filledByPlatform, type FieldInfo } from '../../../shared/metadata/metadata';
+import { filledByPlatform, type FieldInfo, type WorkflowInfo } from '../../../shared/metadata/metadata';
 import { fromDraft, toDraft, type Draft, type RecordJson } from '../../../shared/format/values';
 import { FieldInput } from '../fields/field-input';
 import type { ApiFilter } from './view-model';
@@ -138,6 +138,38 @@ export function SelectionBar({
       refresh();
     }
   };
+  const workflows = meta
+    .workflows()
+    .filter((w) => w.props.enabled !== false && w.props.trigger.type === 'manual' && w.props.trigger.object === object);
+  /** Run a workflow on them: once for each, or once for all when it is made for many. It goes on by itself; its runs say how it went. */
+  const runWorkflow = async (w: WorkflowInfo): Promise<void> => {
+    const together = w.props.trigger.type === 'manual' && w.props.trigger.many === true;
+    if (together && count > PART) {
+      notify({ tone: 'refused', message: `${w.props.name} takes at most ${String(PART)} at once. Choose fewer ${noun(2)}.` });
+      return;
+    }
+    setWork({ doing: `Starting ${w.props.name} on`, done: 0, of: count });
+    let started = 0;
+    try {
+      const ids = await chosen();
+      for (let at = 0; at < ids.length; at += PART) {
+        const part = ids.slice(at, at + PART);
+        await api.command(ws, 'workflows.start', { workflow: w.id, recordIds: part });
+        started += part.length;
+        setWork({ doing: `Starting ${w.props.name} on`, done: started, of: ids.length });
+      }
+      notify({ tone: 'settled', message: `${w.props.name} started on ${started.toLocaleString()} ${noun(started)}` });
+      onClear();
+    } catch (e) {
+      notify({
+        tone: 'refused',
+        message: `${started > 0 ? `Started on ${started.toLocaleString()} ${noun(started)}, then it stopped. ` : ''}${describeError(e)}`,
+      });
+    } finally {
+      setWork(undefined);
+      refresh();
+    }
+  };
   const change = (doing: string, did: string, c: Change): void => void run(doing, did, 'records.changeMany', { change: c });
 
   return (
@@ -179,6 +211,28 @@ export function SelectionBar({
               >
                 Change a field
               </Button>
+              {workflows.length > 0 ? (
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button size="sm" variant="outline">
+                      Run a workflow
+                      <ChevronDown aria-hidden />
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="start">
+                    {workflows.map((w) => (
+                      <DropdownMenuItem
+                        key={w.id}
+                        onSelect={() => {
+                          void runWorkflow(w);
+                        }}
+                      >
+                        {w.props.name}
+                      </DropdownMenuItem>
+                    ))}
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              ) : null}
               {stages.map((f) => (
                 <DropdownMenu key={f.id}>
                   <DropdownMenuTrigger asChild>

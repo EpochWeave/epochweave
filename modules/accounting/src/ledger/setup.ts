@@ -34,7 +34,7 @@ export const setup: Entry[] = [
   define(`workflow:${NS}.setup`, 'workflow', {
     name: 'Set up accounting',
     description: 'Creates a starter chart of accounts and journals, once. They are yours to rename, extend or archive.',
-    trigger: { type: 'manual' },
+    trigger: { type: 'manual', whileNone: `${NS}.account` },
     steps: [
       { id: 'existing', type: 'recordFind', object: `${NS}.account`, limit: 1 },
       {

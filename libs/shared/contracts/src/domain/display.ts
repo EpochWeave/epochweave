@@ -130,11 +130,12 @@ export interface FieldTextContext {
 }
 
 /** A field's value as people read it. Empty values are "". */
-export function fieldText(f: Pick<FieldProps, 'type' | 'options'>, v: unknown, ctx: FieldTextContext): string {
+export function fieldText(f: Pick<FieldProps, 'type' | 'options' | 'plain'>, v: unknown, ctx: FieldTextContext): string {
   if (v === null || v === undefined || v === '') return '';
   const option = (id: unknown): string => f.options?.find((o) => o.id === id)?.label ?? plainText(id);
   switch (f.type) {
     case 'integer':
+      return f.plain === true ? plainText(v) : numberText(plainText(v), ctx.formats, ctx.locale);
     case 'decimal':
       return numberText(plainText(v), ctx.formats, ctx.locale);
     case 'money':
