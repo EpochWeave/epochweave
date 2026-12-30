@@ -17,6 +17,50 @@ const ANY = '__any__';
 /** A step property that holds text, or empty. */
 const str = (v: unknown, fallback = ''): string => (typeof v === 'string' ? v : fallback);
 
+type RequestFieldTypes = Extract<WorkflowTrigger, { type: 'webhook' }>['fields'];
+
+/** The fields of a web request, one per line. What is typed stays as typed; whole lines become fields. */
+function RequestFields({ fields, onChange }: { fields: RequestFieldTypes; onChange: (fields: RequestFieldTypes) => void }): ReactElement {
+  const [text, setText] = useState(() =>
+    Object.entries(fields)
+      .map(([k, t]) => `${k} ${t}`)
+      .join('\n'),
+  );
+  const read = (typed: string): { fields: RequestFieldTypes; unclear: string[] } => {
+    const found: RequestFieldTypes = {};
+    const unclear: string[] = [];
+    for (const line of typed.split('\n').map((l) => l.trim())) {
+      if (line === '') continue;
+      const [k, t, ...more] = line.split(/\s+/);
+      if (k !== undefined && more.length === 0 && (t === 'text' || t === 'number' || t === 'money' || t === 'bool' || t === 'date'))
+        found[k] = t;
+      else unclear.push(line);
+    }
+    return { fields: found, unclear };
+  };
+  const { unclear } = read(text);
+  return (
+    <FormField
+      label="Fields of the request"
+      hint="One per line: name and type (text, number, money, bool or date), such as orderRef text"
+      error={unclear.length > 0 ? `Not used yet: ${unclear.join(', ')}` : undefined}
+    >
+      {(p) => (
+        <Textarea
+          {...p}
+          rows={4}
+          className="font-mono text-xs"
+          value={text}
+          onChange={(e) => {
+            setText(e.target.value);
+            onChange(read(e.target.value).fields);
+          }}
+        />
+      )}
+    </FormField>
+  );
+}
+
 /** How the workflow starts. */
 export function TriggerForm({
   trigger,
@@ -166,29 +210,12 @@ export function TriggerForm({
               />
             )}
           </FormField>
-          <FormField
-            label="Fields of the request"
-            hint="One per line: name and type (text, number, money, bool or date), such as orderRef text"
-          >
-            {(p) => (
-              <Textarea
-                {...p}
-                rows={4}
-                className="font-mono text-xs"
-                value={Object.entries(trigger.fields)
-                  .map(([k, t]) => `${k} ${t}`)
-                  .join('\n')}
-                onChange={(e) => {
-                  const fields: Record<string, 'text' | 'number' | 'money' | 'bool' | 'date'> = {};
-                  for (const line of e.target.value.split('\n')) {
-                    const [k, t] = line.trim().split(/\s+/);
-                    if (k && (t === 'text' || t === 'number' || t === 'money' || t === 'bool' || t === 'date')) fields[k] = t;
-                  }
-                  onChange({ ...trigger, fields });
-                }}
-              />
-            )}
-          </FormField>
+          <RequestFields
+            fields={trigger.fields}
+            onChange={(fields) => {
+              onChange({ ...trigger, fields });
+            }}
+          />
         </>
       ) : null}
       {trigger.type === 'connector' ? (
@@ -331,7 +358,7 @@ function FormStepFields({
   );
   const editable = meta
     .fields(object)
-    .filter((f) => f.props.type !== 'status' && f.props.type !== 'json' && !isFileField(f.props))
+    .filter((f) => f.props.type !== 'status' && f.props.type !== 'json' && !isFileField(f.props) && f.props.sequence === undefined)
     .map((f) => ({ key: f.props.key, label: f.props.label, ...(f.props.required === true ? { required: true } : {}) }));
   const recordPicker = (
     <ValueInput

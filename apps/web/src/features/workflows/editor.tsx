@@ -70,7 +70,8 @@ export function WorkflowEditor(): ReactElement {
   const arrived = useNavigationType();
   // A new workflow's first save gives it an id; its editor carries on with the draft it had. The browser keeps that
   // draft with the page, so after a reload or going back it is an old one: then the saved draft is read.
-  const carried = arrived === NavigationType.Pop ? undefined : (location.state as { draft?: SavedDraft } | null)?.draft;
+  const state = arrived === NavigationType.Pop ? null : (location.state as { draft?: SavedDraft; editor?: string } | null);
+  const carried = state?.draft;
   const isNew = workflowId === 'new';
   const draft = useRead<SavedDraft | null>(
     'workflows.draft',
@@ -78,10 +79,12 @@ export function WorkflowEditor(): ReactElement {
     { enabled: !isNew && carried === undefined && can('manageMetadata') },
   );
   if (!isNew && carried === undefined && can('manageMetadata') && draft.isLoading) return <CanvasPageLoading />;
+  // The first save of a new workflow changes its address, not its editor: the open step and the cursor stay.
+  const editor = state?.editor ?? (isNew ? location.key : workflowId);
   // A new published version starts the editor afresh.
   return (
     <Editor
-      key={`${workflowId}:${String(meta.version)}`}
+      key={`${editor}:${String(meta.version)}`}
       workflowId={isNew ? undefined : workflowId}
       saved={carried ?? draft.data ?? undefined}
     />
@@ -148,13 +151,13 @@ function Editor({ workflowId, saved }: { workflowId: string | undefined; saved: 
         setId(target);
         void navigate(`/w/${workspace}/workflows/${target}`, {
           replace: true,
-          state: { draft: { props: latest.current, savedAt: at ?? new Date().toISOString() } satisfies SavedDraft },
+          state: { draft: { props: latest.current, savedAt: at ?? new Date().toISOString() } satisfies SavedDraft, editor: here.key },
         });
       }
     } catch {
       setSaveState({ kind: 'failed' });
     }
-  }, [command, editable, existing, id, meta, navigate, workspace]);
+  }, [command, editable, existing, here.key, id, meta, navigate, workspace]);
 
   // Autosave a moment after the last change.
   useEffect(() => {
@@ -756,6 +759,12 @@ function ConnectorHook({ workflow }: { workflow: WorkflowInfo }): ReactElement {
   );
 }
 
+const WEBHOOK_HEADERS = [
+  ['x-ew-timestamp', 'The time now, in milliseconds since 1970'],
+  ['x-ew-signature', 'sha256= and the HMAC-SHA256, in hex, of the timestamp, a dot and the exact body, made with the secret'],
+  ['x-ew-delivery', 'Optional: an id of your own. The same id sent twice runs once'],
+] as const;
+
 /** Where other systems send requests, and the secret they sign them with. */
 function Webhook({ workflow }: { workflow: WorkflowInfo }): ReactElement {
   const { id } = useWorkspace();
@@ -765,9 +774,17 @@ function Webhook({ workflow }: { workflow: WorkflowInfo }): ReactElement {
   const path = workflow.props.trigger.type === 'webhook' ? workflow.props.trigger.path : '';
   return (
     <div className="flex flex-col gap-3 rounded-md border border-rule p-3">
-      <FormField label="Address" hint="POST JSON here, signed with the secret (HMAC-SHA256 of the exact body)">
+      <FormField label="Address" hint="POST the fields here as JSON, with these headers">
         {(p) => <Input {...p} readOnly value={`${location.origin}/v1/hooks/${id}/${path}`} className="font-mono text-xs" />}
       </FormField>
+      <dl className="flex flex-col gap-2 text-xs text-ink-muted">
+        {WEBHOOK_HEADERS.map(([header, meaning]) => (
+          <div key={header}>
+            <dt className="font-mono text-ink">{header}</dt>
+            <dd>{meaning}</dd>
+          </div>
+        ))}
+      </dl>
       {secret !== undefined ? (
         <FormField label="Secret" hint="Keep it in the sending system only">
           {(p) => <Input {...p} readOnly value={secret} className="font-mono text-xs" />}
