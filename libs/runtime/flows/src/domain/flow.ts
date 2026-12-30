@@ -43,9 +43,12 @@ export function compileFlow(id: string, props: FlowProps): Flow {
   return { id, object: props.object, field: props.field, name: props.name, initial: props.initial, states };
 }
 
-/** Transitions out of `state`; none for unknown or final states. */
+/**
+ * Transitions out of `state`; none for unknown or final states. A record without one was there before the flow
+ * was, so it is where new records start.
+ */
 export function transitionsFrom(flow: Flow, state: string | null | undefined): readonly Transition[] {
-  return state == null ? [] : (flow.states.get(state)?.transitions ?? []);
+  return flow.states.get(state ?? flow.initial)?.transitions ?? [];
 }
 
 /**

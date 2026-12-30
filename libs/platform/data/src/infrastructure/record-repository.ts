@@ -462,7 +462,8 @@ export class RecordRepository {
         )
       ).rows[0];
       if (!beforeRow) throw new DomainError('NOT_FOUND', `${m.object.labelSingular} ${id} does not exist`);
-      if (Number(beforeRow['version']) !== expectedVersion || beforeRow[col.column] !== move.from)
+      // A record from before the flow has no state yet: the rules take it as being in the first one.
+      if (Number(beforeRow['version']) !== expectedVersion || (beforeRow[col.column] ?? move.from) !== move.from)
         throw new DomainError('VERSION_CONFLICT', `${m.object.labelSingular} was changed by someone else; reload and try again`, {
           current: Number(beforeRow['version']),
         });

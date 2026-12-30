@@ -733,6 +733,17 @@
       "review": "pending",
       "test": "libs/runtime/server/tests/integration/hidden-fields.test.ts",
       "notes": "`hide` per object in a role's grants, enforced by reading with a narrower object model (ADR 0055)."
+    },
+    {
+      "id": "WP-61",
+      "title": "Builder screens for stages, checks, numbers, copied values, what runs out, and reports",
+      "deps": [
+        "WP-59"
+      ],
+      "status": "done",
+      "review": "pending",
+      "test": "libs/runtime/server/tests/integration/builder-checks.test.ts, libs/shared/contracts/tests/checks.test.ts, apps/web/tests/stages.test.ts, apps/web/tests/figures.test.ts",
+      "notes": "Rules as sentences (ADR 0057); records from before a flow start in its first stage."
     }
   ]
 }

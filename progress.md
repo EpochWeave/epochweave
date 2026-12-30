@@ -22,6 +22,7 @@ one before.
   the record as if they had made it; "Me" in filters; a page My work.
 - WP-58 (ADR 0054): the bell and email now cover records assigned, moved and shared, reminders on date fields, failed workflows and a Notify people step. Each person turns kinds off.
 - WP-59 (ADR 0055): a role can hide fields. The server leaves them out of every read and refuses to filter, sort, group or write by them; Settings > Roles chooses them.
+- WP-61 (ADR 0057): the Builder makes stages with their conditions and roles, checks, numbering, starting and copied values, lines, and what can run out; Reports makes new reports.
 
 Needs human approval:
 
