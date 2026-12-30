@@ -81,7 +81,13 @@ export function WorkflowEditor(): ReactElement {
     { workflow: workflowId },
     { enabled: !isNew && carried === undefined && can('manageMetadata') },
   );
-  if (!isNew && carried === undefined && can('manageMetadata') && draft.isLoading) return <CanvasPageLoading />;
+  // What this page saved or published itself is newer than the draft it read when it opened.
+  const [own, setOwn] = useState<{ workflow: string; draft: SavedDraft | null } | undefined>(undefined);
+  const mine = own?.workflow === workflowId ? own : undefined;
+  const onDraft = useCallback((workflow: string, latest: SavedDraft | null): void => {
+    setOwn({ workflow, draft: latest });
+  }, []);
+  if (!isNew && carried === undefined && !mine && can('manageMetadata') && draft.isLoading) return <CanvasPageLoading />;
   // The first save of a new workflow changes its address, not its editor: the open step and the cursor stay.
   const editor = state?.editor ?? (isNew ? location.key : workflowId);
   // A new published version starts the editor afresh.
@@ -89,12 +95,22 @@ export function WorkflowEditor(): ReactElement {
     <Editor
       key={`${editor}:${String(meta.version)}`}
       workflowId={isNew ? undefined : workflowId}
-      saved={carried ?? draft.data ?? undefined}
+      saved={(mine ? mine.draft : (carried ?? draft.data)) ?? undefined}
+      onDraft={onDraft}
     />
   );
 }
 
-function Editor({ workflowId, saved }: { workflowId: string | undefined; saved: SavedDraft | undefined }): ReactElement {
+function Editor({
+  workflowId,
+  saved,
+  onDraft,
+}: {
+  workflowId: string | undefined;
+  saved: SavedDraft | undefined;
+  /** The draft as it now is, or none, for when the editor starts afresh. */
+  onDraft: (workflow: string, draft: SavedDraft | null) => void;
+}): ReactElement {
   const { id: workspace, meta, can } = useWorkspace();
   const existing = workflowId === undefined ? undefined : (meta.component(workflowId) as WorkflowInfo | undefined);
   const published = useMemo(() => existing?.props ?? newWorkflow(meta), [existing, meta]);
@@ -152,6 +168,7 @@ function Editor({ workflowId, saved }: { workflowId: string | undefined; saved: 
       else at = (await command<{ savedAt: string }>('workflows.saveDraft', { workflow: target, props: w })).savedAt;
       lastSaved.current = json;
       setSaveState({ kind: 'saved', ...(at !== undefined ? { at } : {}) });
+      onDraft(target, at !== undefined ? { props: { ...w }, savedAt: at } : null);
       if (id === undefined) {
         setId(target);
         void navigate(`/w/${workspace}/workflows/${target}`, {
@@ -162,7 +179,7 @@ function Editor({ workflowId, saved }: { workflowId: string | undefined; saved: 
     } catch {
       setSaveState({ kind: 'failed' });
     }
-  }, [command, editable, existing, here.key, id, meta, navigate, workspace]);
+  }, [command, editable, existing, here.key, id, meta, navigate, onDraft, workspace]);
 
   // Autosave a moment after the last change.
   useEffect(() => {
@@ -243,6 +260,8 @@ function Editor({ workflowId, saved }: { workflowId: string | undefined; saved: 
     }
     const target = existing?.id ?? id ?? newWorkflowId(meta, keyFromLabel(draft.name));
     const props = { ...draft, enabled: existing ? existing.props.enabled !== false : true } as unknown as Record<string, unknown>;
+    // The editor starts afresh with the new version; if it is refused, this is still the newest draft.
+    onDraft(target, { props: draft, savedAt: new Date().toISOString() });
     const op: ChangeOp =
       existing && existing.definedBy !== 'tenant'
         ? { op: 'upsertEntry', entry: { op: 'patch', id: target, props } }
@@ -257,6 +276,7 @@ function Editor({ workflowId, saved }: { workflowId: string | undefined; saved: 
   const discard = (): void => {
     if (!existing) return;
     lastSaved.current = content(published);
+    onDraft(existing.id, null);
     setDraft(published);
     setSaveState({ kind: 'saved' });
     void command('workflows.discardDraft', { workflow: existing.id }).then(
@@ -319,6 +339,12 @@ function Editor({ workflowId, saved }: { workflowId: string | undefined; saved: 
     // A repeat is most often about what was just found.
     const found = step.type === 'iterator' ? variablesAt(meta, next, step.id).findLast((v) => v.items !== undefined) : undefined;
     if (found) next = { ...next, steps: changeStep(next.steps, step.id, { ...step, over: { $formula: found.path } }) };
+    if (step.type === 'recordUpdate' || step.type === 'recordTransition') {
+      // It is about the record at hand: the item of a repeat, the one that started it, or one made before.
+      const own = variablesAt(meta, next, step.id).find((v) => v.object !== undefined && v.path.endsWith('.id'));
+      const about = { ...step, ...(own ? { object: own.object } : {}), record: { $formula: own?.path ?? '' } };
+      next = { ...next, steps: changeStep(next.steps, step.id, about) };
+    }
     setDraft(next);
     setSelected({ kind: 'step', id: step.id });
     setTab('settings');

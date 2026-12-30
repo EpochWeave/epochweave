@@ -1,9 +1,9 @@
-import type { WorkflowProps } from '@ew/shared/contracts';
+import type { WorkflowProps, WorkflowValue } from '@ew/shared/contracts';
 import type { WorkspaceMeta } from '../../../shared/metadata/metadata';
 import { missingIn } from './conditions';
 import { allSteps, blocksOf, pathsOf, type AnyStep } from './step-tree';
 import { overOf, variablesAt } from './variables';
-import { valueText } from './workflows';
+import { stepText, valueText } from './workflows';
 
 /** The first thing a workflow still needs before it can be published, and the step it is on. */
 export function unfinishedStep(meta: WorkspaceMeta, w: WorkflowProps): { step?: string; message: string } | undefined {
@@ -31,6 +31,8 @@ export function unfinishedStep(meta: WorkspaceMeta, w: WorkflowProps): { step?: 
         return { step: s.id, message: `Say what ${label} is compared with in "Find records".` };
       }
     }
+    if ((s.type === 'recordUpdate' || s.type === 'recordTransition') && valueText(st['record'] as WorkflowValue).trim() === '')
+      return { step: s.id, message: `Choose which record in "${stepText(meta, s)}".` };
     if (s.type === 'recordTransition' && st['event'] === '')
       return { step: s.id, message: 'Choose the move in "Move a record to another stage".' };
     if (s.type === 'fail' && valueText(st['message'] as string).trim() === '')

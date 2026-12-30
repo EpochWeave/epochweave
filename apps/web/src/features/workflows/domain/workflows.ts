@@ -87,6 +87,13 @@ export function valueFrom(text: string, formula: boolean, guess = true): Workflo
   return text;
 }
 
+/** A value in the few words of a card: what was typed, with "…" where data goes. */
+function gist(v: WorkflowValue | undefined): string {
+  if (!isFormula(v)) return valueText(v);
+  const said = [...v.$formula.matchAll(/"((?:[^"\\]|\\.)*)"/g)].map((m) => (m[1] ?? '').replace(/\\(.)/g, '$1'));
+  return said.length === 0 ? '…' : said.join('…') + (v.$formula.trim().endsWith('"') ? '' : '…');
+}
+
 function objectLabel(meta: WorkspaceMeta, key: string | undefined, plural = false): string {
   const o = key !== undefined ? meta.object(key) : undefined;
   if (!o) return key ?? 'a record';
@@ -148,8 +155,10 @@ export function stepText(meta: WorkspaceMeta, s: WorkflowStep): string {
       return `Move a ${objectLabel(meta, object).toLowerCase()}: ${String(st['event'])}`;
     case 'recordFind': {
       const many = objectLabel(meta, object, true).toLowerCase();
-      const n = ((st['filter'] as unknown[] | undefined) ?? []).length;
-      return n === 0 ? `Find all ${many}` : `Find ${many} by ${String(n)} ${n === 1 ? 'filter' : 'filters'}`;
+      const by = ((st['filter'] as { field: string }[] | undefined) ?? []).map(
+        (f) => meta.field(object ?? '', f.field)?.props.label ?? f.field,
+      );
+      return by.length === 0 ? `Find all ${many}` : `Find ${many} by ${by.join(', ').toLowerCase()}`;
     }
     case 'branch':
       return `Paths: ${[...pathsOf(s).map((p, n) => p.label ?? `Path ${String(n + 1)}`), ...(st['otherwise'] !== undefined ? ['otherwise'] : [])].join(', ')}`;
@@ -158,21 +167,21 @@ export function stepText(meta: WorkspaceMeta, s: WorkflowStep): string {
       return `${String(n)} ${n === 1 ? 'step' : 'steps'} for each item`;
     }
     case 'fail':
-      return `Stop: ${valueText(st['message'] as WorkflowValue)}`;
+      return `Stop: ${gist(st['message'] as WorkflowValue)}`;
     case 'approval':
       return `Ask for approval: ${String(st['title'])}`;
     case 'delay':
       return typeof st['for'] === 'string' ? `Wait ${durationText(st['for'])}` : 'Wait until a date';
     case 'notify':
-      return `Notify people: ${valueText(st['title'] as WorkflowValue)}`;
+      return `Notify people: ${gist(st['title'] as WorkflowValue)}`;
     case 'sendEmail':
-      return `Send an email: ${valueText(st['subject'] as WorkflowValue)}`;
+      return `Send an email: ${gist(st['subject'] as WorkflowValue)}`;
     case 'httpRequest':
       return `Call ${String(st['connection'])}: ${String(st['method'])} ${valueText(st['path'] as WorkflowValue)}`;
     case 'connectorAction':
       return st['connection'] === '' ? 'Use a connection' : `${String(st['connection'])}: ${String(st['action'])}`;
     case 'aiAgent':
-      return `Write text with AI: ${valueText(st['instructions'] as WorkflowValue).slice(0, 60)}`;
+      return `Write text with AI: ${gist(st['instructions'] as WorkflowValue).slice(0, 60)}`;
     default:
       return STEP_LABEL[s.type];
   }

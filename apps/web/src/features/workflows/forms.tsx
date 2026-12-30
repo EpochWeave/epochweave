@@ -5,7 +5,7 @@ import { useRead, useWorkspace } from '../../shared/workspace/workspace';
 import { isFileField } from '../../shared/format/files';
 import { FindForm, PathsForm, RepeatForm } from './block-forms';
 import { ConditionEditor } from './condition';
-import { flowStates } from '../../shared/metadata/metadata';
+import { filledByPlatform, flowStates } from '../../shared/metadata/metadata';
 import { durationText, FORM_STEPS, TRIGGER_LABEL, type FormStep } from './domain/workflows';
 import type { Variable } from './domain/variables';
 import { Attachments, type Attachment } from './attachments';
@@ -355,16 +355,18 @@ function FormStepFields({
               ...('values' in st ? { values: {} } : {}),
               ...('filter' in st ? { filter: [] } : {}),
               ...('event' in st ? { event: '' } : {}),
-              ...('record' in st && known ? { record: { $formula: known.path } } : {}),
+              ...('record' in st ? { record: { $formula: known?.path ?? '' } } : {}),
             });
           }}
         />
       )}
     </FormField>
   );
+  const calculated = meta.calculatedFields(object);
   const editable = meta
     .fields(object)
-    .filter((f) => f.props.type !== 'status' && f.props.type !== 'json' && !isFileField(f.props) && f.props.sequence === undefined)
+    .filter((f) => f.props.type !== 'status' && f.props.type !== 'json' && !isFileField(f.props))
+    .filter((f) => !calculated.has(f.props.key) && !filledByPlatform(f.props))
     .map((f) => f.props);
   const recordPicker = (
     <ValueInput
@@ -373,7 +375,7 @@ function FormStepFields({
       value={st['record'] as WorkflowValue}
       variables={variables.filter((v) => v.object === object)}
       onChange={(v) => {
-        set({ record: v ?? { $formula: 'record.id' } });
+        set({ record: v ?? { $formula: '' } });
       }}
     />
   );

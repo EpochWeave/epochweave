@@ -154,6 +154,29 @@ describe('the workflow editor', () => {
     expect((await screen.findByLabelText<HTMLInputElement>('Workflow name')).value).toBe('The latest');
   });
 
+  it('shows what was published, not the draft it read before the last change', async () => {
+    api.workflowDrafts['workflow:custom.welcome'] = { props: { ...WELCOME, name: 'Half way' }, savedAt: '2026-12-30T08:00:00Z' };
+    open(`/w/${WS}/workflows/workflow:custom.welcome`);
+    const name = await screen.findByLabelText<HTMLInputElement>('Workflow name');
+    expect(name.value).toBe('Half way');
+    fireEvent.change(name, { target: { value: 'All the way' } });
+    // The server has the new version when the page asks for it again.
+    const next = metadata();
+    api.metadata = {
+      ...next,
+      version: 4,
+      components: next.components.map((x) => (x.type === 'workflow' ? { ...x, props: { ...WELCOME, name: 'All the way' } } : x)),
+    };
+    fireEvent.click(screen.getByRole('button', { name: 'Publish' }));
+    // The new version starts the editor afresh: the box is another one.
+    await waitFor(() => {
+      expect(screen.getByLabelText('Workflow name')).not.toBe(name);
+    });
+    expect(screen.getByRole('status').textContent).toBe('Published');
+    expect(screen.getByLabelText<HTMLInputElement>('Workflow name').value).toBe('All the way');
+    expect(screen.queryByText('Unpublished changes')).toBeNull();
+  });
+
   it('stays as it is through the first save of a new workflow, and takes the fields of a request as they are typed', async () => {
     open(`/w/${WS}/workflows/new`);
     fireEvent.change(await screen.findByLabelText('Workflow name'), { target: { value: 'From the website' } });

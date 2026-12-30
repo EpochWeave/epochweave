@@ -13,6 +13,8 @@ export interface Variable {
   readonly field: FieldProps;
   /** The object of the record it names, for ids and links. */
   readonly object?: string;
+  /** What to write for that record in a text: its name, as a formula. None where it cannot be read. */
+  readonly named?: string;
   /** A list, for "Repeat for each": what each of its items holds. */
   readonly items?: readonly Item[];
 }
@@ -65,6 +67,13 @@ function itemsOf(meta: WorkspaceMeta, object: string): Item[] {
   ];
 }
 
+/** The name of the record an id or a link stands for. Formulas follow links from a record by its name, not from the result of a function. */
+function nameOf(meta: WorkspaceMeta, i: Item, prefix: string): { named?: string } {
+  const title = meta.titleField(i.object ?? '')?.props.key;
+  if (title === undefined || (i.key !== 'id' && prefix.includes('('))) return {};
+  return { named: i.key === 'id' ? `${prefix}.${title}` : `${prefix}.${i.key}.${title}` };
+}
+
 /** The data of one record, and of the records its links lead to. */
 function recordData(meta: WorkspaceMeta, items: readonly Item[], prefix: string, group: string, links = true): Variable[] {
   const own = items.map((i) => ({
@@ -72,7 +81,7 @@ function recordData(meta: WorkspaceMeta, items: readonly Item[], prefix: string,
     label: i.field.label,
     group,
     field: i.field,
-    ...(i.object !== undefined ? { object: i.object } : {}),
+    ...(i.object !== undefined ? { object: i.object, ...nameOf(meta, i, prefix) } : {}),
   }));
   if (!links) return own;
   const linked = items.flatMap((i) =>
@@ -204,13 +213,13 @@ function triggerDataOf(meta: WorkspaceMeta, w: WorkflowProps): Variable[] {
 export function variablesAt(meta: WorkspaceMeta, w: WorkflowProps, step?: string): Variable[] {
   const seen = triggerDataOf(meta, w);
   const way = step === undefined ? [] : (wayTo(w.steps, step) ?? []);
-  return way.reduce<Variable[]>((data, { holder, before }) => {
+  const all = way.reduce<Variable[]>((data, { holder, before }) => {
     const known = [...data];
     if (holder?.type === 'iterator') {
       const over = overOf(holder);
       const list = known.find((v) => v.path === over && v.items !== undefined);
-      // Inside a repeat in a repeat, "item" is the inner one.
-      const others = known.filter((v) => !v.path.startsWith('item.'));
+      // Inside a repeat in a repeat, "item" is the inner one; and the first of the list is not the item at hand.
+      const others = known.filter((v) => !v.path.startsWith('item.') && !v.path.startsWith(`FIRST(${over})`));
       return [
         ...others,
         ...(list?.items ? recordData(meta, list.items, 'item', 'Each item') : []),
@@ -219,6 +228,10 @@ export function variablesAt(meta: WorkspaceMeta, w: WorkflowProps, step?: string
     }
     return [...known, ...before.flatMap((s) => given(meta, s))];
   }, seen);
+  // What is nearest first: the item at hand, then what started it, then the steps.
+  const rank = (v: Variable): number =>
+    v.path.startsWith('item.') ? 0 : v.group.startsWith('Trigger') ? 1 : v.group === 'Workflow' ? 3 : 2;
+  return all.toSorted((a, b) => rank(a) - rank(b));
 }
 
 /** The list a repeat goes through, as its formula. */
