@@ -52,7 +52,10 @@ export function ValueInput({
   /** Data goes in as it is, lists too, and not as text: for a service or a model that reads it. */
   raw?: boolean;
 }): ReactElement {
-  const formula = formulaOnly === true || isFormula(value);
+  // Data that was picked is shown by its name until someone asks for the formula. A formula that is
+  // still empty has no value to tell it by, so what is typed next would be taken for plain text.
+  const [written, setWritten] = useState(false);
+  const formula = formulaOnly === true || isFormula(value) || (written && value === undefined);
   const text = valueText(value);
   const asText = formulaOnly !== true && raw !== true && (field === undefined || TEXT.has(field.type));
   /** The formula that puts a piece of data here: in a text an amount or a day is written out, a yes is "Yes", and a record is its name. */
@@ -77,11 +80,10 @@ export function ValueInput({
           // An id says nothing to whoever reads the text.
           .filter((v) => !asText || (v.field.type !== 'person' && (v.object === undefined || v.named !== undefined)));
   const picked = formula ? variables.find((v) => v.path === text.trim() || pathOf(v) === text.trim()) : undefined;
-  // Data that was picked is shown by its name until someone asks for the formula.
-  const [written, setWritten] = useState(false);
   const chip = picked !== undefined && !written ? picked : undefined;
   const typed = field !== undefined && !TEXT.has(field.type);
   const set = (t: string, asFormula = formula): void => {
+    if (asFormula && t.trim() === '') setWritten(true);
     onChange(valueFrom(t, asFormula, field === undefined));
   };
   const insert = (path: string): void => {
@@ -144,7 +146,7 @@ export function ValueInput({
               setWritten(on);
               if (picked || formulaOnly === true) return;
               // Only text can go on as it is; a day or a choice starts again.
-              if (typed) onChange(on ? { $formula: '' } : undefined);
+              if (typed) onChange(undefined);
               else if (on) set(text === '' ? '' : JSON.stringify(text), true);
               else set(TEXT_ONLY.test(text) ? String(JSON.parse(text)) : text, false);
             }}

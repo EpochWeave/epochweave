@@ -143,6 +143,24 @@ describe('steps inside steps, on screen', () => {
     ]);
   });
 
+  it('keeps a formula a formula while its box is empty', async () => {
+    await open();
+    await add('Add a step after step 1', 'Create a record');
+    await choose('Object', 'Jobs');
+    const box = (): HTMLElement => screen.getByLabelText('Title');
+    const fx = (): HTMLElement => screen.getByRole('button', { name: 'Write Title as a formula' });
+    fireEvent.click(fx());
+    expect(fx().getAttribute('aria-pressed')).toBe('true');
+    fireEvent.click(fx());
+    expect(fx().getAttribute('aria-pressed')).toBe('false');
+    fireEvent.click(fx());
+    fireEvent.change(box(), { target: { value: 'TEXT(1)' } });
+    fireEvent.change(box(), { target: { value: '' } });
+    fireEvent.change(box(), { target: { value: 'TEXT(2)' } });
+    publish();
+    expect((await published()).steps[1]).toMatchObject({ values: { title: { $formula: 'TEXT(2)' } } });
+  });
+
   it('finds records by one thing or another', async () => {
     await open();
     await add('Add a step after step 1', 'Find records');

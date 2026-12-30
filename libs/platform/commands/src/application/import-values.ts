@@ -49,6 +49,30 @@ export function importNumber(text: string): string | undefined {
   return negative && /[1-9]/.test(clean) ? `-${clean}` : clean;
 }
 
+/** A choice by its id or its label. */
+const optionOf = (f: FieldProps, text: string): { readonly id: string } | undefined =>
+  (f.options ?? []).find((o) => o.id === text || o.label.toLowerCase() === text.toLowerCase());
+
+/** Several choices in one cell, with commas or semicolons between them. A label may hold a comma itself, so the longest match wins. */
+function optionsOf(f: FieldProps, text: string): { ids: string[]; unknown: string[] } {
+  const pieces = text.split(/([,;])/);
+  const ids = new Set<string>();
+  const unknown: string[] = [];
+  for (let from = 0; from < pieces.length;) {
+    let to = pieces.length;
+    let found: { readonly id: string } | undefined;
+    for (; to > from && !found; to -= 2) found = optionOf(f, pieces.slice(from, to).join('').trim());
+    if (found) ids.add(found.id);
+    else {
+      const word = (pieces[from] ?? '').trim();
+      if (word !== '') unknown.push(word);
+    }
+    // The search stepped once past its match, and a separator follows it.
+    from = found ? to + 3 : from + 2;
+  }
+  return { ids: [...ids], unknown };
+}
+
 /**
  * One row of an import, from text to field values: empty cells are left out, and each value is read
  * as its field's type. Unknown columns are refused, so a mapping mistake is noticed.
@@ -116,10 +140,18 @@ export function importRow(
         break;
       }
       case 'select': {
-        // A choice by its id or its label.
-        const opt = (f.options ?? []).find((o) => o.id === text || o.label.toLowerCase() === text.toLowerCase());
+        const opt = optionOf(f, text);
         if (!opt) bad(`one of ${(f.options ?? []).map((o) => o.label).join(', ')}`);
         else values[key] = opt.id;
+        break;
+      }
+      case 'multiSelect': {
+        const { ids, unknown } = optionsOf(f, text);
+        if (unknown.length > 0)
+          errors.push(
+            `${f.label}: ${unknown.map((w) => `"${w}"`).join(', ')} is not one of ${(f.options ?? []).map((o) => o.label).join(', ')}`,
+          );
+        else values[key] = ids;
         break;
       }
       default:

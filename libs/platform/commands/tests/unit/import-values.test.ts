@@ -73,4 +73,23 @@ describe('reading imported text', () => {
       'there is no field "extra"',
     ]);
   });
+
+  it('reads several choices from one cell, by label or key, also where a label holds a comma', () => {
+    const skills: FieldProps = {
+      object: 'b.line',
+      key: 'skills',
+      type: 'multiSelect',
+      label: 'Skills',
+      options: [
+        { id: 'wash', label: 'Wash' },
+        { id: 'cut', label: 'Cut' },
+        { id: 'both', label: 'Cut, wash and dry' },
+      ],
+    };
+    const read = (skillsText: string): unknown => importRow([skills], { skills: skillsText });
+    expect(read('Wash')).toEqual({ values: { skills: ['wash'] }, errors: [] });
+    expect(read(' cut ; Wash, cut,')).toEqual({ values: { skills: ['cut', 'wash'] }, errors: [] });
+    expect(read('wash, Cut, wash and dry, cut')).toEqual({ values: { skills: ['wash', 'both', 'cut'] }, errors: [] });
+    expect(read('Wash, Dye')).toEqual({ values: {}, errors: ['Skills: "Dye" is not one of Wash, Cut, Cut, wash and dry'] });
+  });
 });
