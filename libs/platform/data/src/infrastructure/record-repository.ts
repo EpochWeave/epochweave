@@ -45,6 +45,20 @@ export interface ListQuery {
   readonly restrict?: { readonly ownedBy?: string; readonly ids: readonly string[] };
 }
 
+/** Where to search, with what the caller may read there. */
+export interface SearchPlace {
+  readonly model: ObjectModel;
+  readonly restrict?: ListQuery['restrict'];
+}
+/** A record that a search over several objects found. */
+export interface SearchHit {
+  readonly object: string;
+  readonly id: string;
+  readonly title: string;
+  /** Where the words are, when they are not in its title. */
+  readonly found?: { readonly label: string; readonly text: string };
+}
+
 /** A number or money total over records, as `aggregate` returns it. */
 export type AggregateValue = number | string | { amount: string; currency: string } | null;
 export interface AggregateQuery {
@@ -639,9 +653,16 @@ export class RecordRepository {
     if (words.length > 0) {
       const columns = m.fields.filter((f) => SEARCHABLE.has(f.type)).map((f) => `${p}${ident(col(f.key).column)}`);
       if (columns.length === 0) where.push('false');
+      const phones = m.fields.filter((f) => f.type === 'phone').map((f) => `${p}${ident(col(f.key).column)}`);
       for (const w of words) {
         params.push(like(w));
-        where.push(`(${columns.map((c) => `${c} ILIKE $${params.length}`).join(' OR ')})`);
+        const any = columns.map((c) => `${c} ILIKE $${params.length}`);
+        // A phone number is found however its digits were spaced.
+        if (phones.length > 0 && /^\+?\d{4,}$/.test(w)) {
+          params.push(like(w.replace('+', '')));
+          any.push(...phones.map((c) => `regexp_replace(${c}, '\\D', '', 'g') LIKE $${params.length}`));
+        }
+        where.push(`(${any.join(' OR ')})`);
       }
     }
     if (q.restrict) {
@@ -1016,6 +1037,57 @@ export class RecordRepository {
     });
   }
 
+  /**
+   * Records of several objects whose text has every word, in one statement: at most `each` per object,
+   * those whose title starts with the words first, then the ones whose title has them, then the latest.
+   */
+  async searchAll(ctx: RecordContext, places: readonly SearchPlace[], search: string, each: number): Promise<SearchHit[]> {
+    const words = search.trim().split(/\s+/).filter(Boolean).slice(0, 8);
+    if (words.length === 0) return [];
+    const params: unknown[] = [];
+    const parts = places.flatMap(({ model: m, restrict }, at) => {
+      const texts = m.fields.filter((f) => SEARCHABLE.has(f.type));
+      const key = m.object.titleField ?? m.fields.find((f) => f.type === 'text')?.key;
+      const column = (k: string | undefined): string | undefined => m.table.columns.find((c) => c.field === k)?.column;
+      if (texts.length === 0) return [];
+      const where = this.conditions(m, { search, ...(restrict !== undefined ? { restrict } : {}) }, params);
+      const own = column(key);
+      const title = own !== undefined ? `coalesce(${ident(own)}::text, '')` : `''`;
+      params.push(words.join(' ').toLowerCase());
+      const all = `$${String(params.length)}`;
+      const rank = `CASE WHEN starts_with(lower(${title}), ${all}) THEN 0 WHEN strpos(lower(${title}), ${all}) > 0 THEN 1 ELSE 2 END`;
+      const cells = texts.map((f) => `left(${ident(column(f.key) ?? '')}, 2000)`).join(', ');
+      return [
+        `(SELECT ${String(at)} AS place, id, ${title} AS title, ARRAY[${cells}]::text[] AS texts, ${rank} AS rank, updated_at
+           FROM ${this.table(ctx, m)} WHERE ${where.join(' AND ')} ORDER BY rank, updated_at DESC, id LIMIT ${String(each)})`,
+      ];
+    });
+    if (parts.length === 0) return [];
+    const { rows } = await this.db.withTenant(ctx.tenantId, (c) =>
+      c.query<{ place: number; id: string; title: string; texts: (string | null)[] }>(
+        `SELECT place, id, title, texts FROM (${parts.join(' UNION ALL ')}) AS found ORDER BY rank, updated_at DESC, id`,
+        params,
+      ),
+    );
+    return rows.flatMap((r) => {
+      const m = places[r.place]?.model;
+      if (!m) return [];
+      const texts = m.fields.filter((f) => SEARCHABLE.has(f.type));
+      const has = (text: string): boolean => words.some((w) => text.toLowerCase().includes(w.toLowerCase()));
+      const at = has(r.title) ? -1 : r.texts.findIndex((t) => t !== null && has(t));
+      const text = r.texts[at];
+      const field = texts[at];
+      return [
+        {
+          object: m.object.key,
+          id: r.id,
+          title: r.title,
+          ...(field && typeof text === 'string' ? { found: { label: field.label, text: around(text, words[0] ?? '') } } : {}),
+        },
+      ];
+    });
+  }
+
   async list(ctx: RecordContext, m: ObjectModel, q: ListQuery = {}): Promise<{ records: RecordJson[]; next?: string }> {
     const limit = Math.min(Math.max(q.limit ?? 50, 1), 500);
     const params: unknown[] = [];
@@ -1166,4 +1238,12 @@ function noRate(e: unknown): never {
   if (typeof e === 'object' && e !== null && (e as { code?: unknown }).code === 'EW001')
     throw new DomainError('VALIDATION_FAILED', `${(e as Error).message}. Add one in Settings > Currencies.`);
   throw e;
+}
+
+/** A piece of a long text around a word, on one line. */
+function around(text: string, word: string): string {
+  const line = text.replace(/\s+/g, ' ').trim();
+  if (line.length <= 90) return line;
+  const at = Math.max(0, line.toLowerCase().indexOf(word.toLowerCase()) - 30);
+  return `${at > 0 ? '…' : ''}${line.slice(at, at + 90).trim()}${at + 90 < line.length ? '…' : ''}`;
 }

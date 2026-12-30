@@ -4,7 +4,6 @@ import {
   FormField,
   Input,
   type CommandMenuItem,
-  CommandMenu,
   Mark,
   Sheet,
   SheetContent,
@@ -23,6 +22,7 @@ import { Link, Navigate, Outlet, useLocation, useNavigate, useNavigation, usePar
 import { ApiError } from '../shared/api/client';
 import { useSession } from '../shared/workspace/session';
 import { ErrorNote } from '../shared/ui/page';
+import { Finder } from './finder';
 import { EditBar } from './edit-bar';
 import { FrameLoading } from './frame-loading';
 import { PageLoading } from './page-loading';
@@ -438,7 +438,7 @@ function FrameInside(): ReactElement {
     return (
       <div className="flex h-dvh flex-col bg-ground text-ink">
         <Page base={base} />
-        <CommandMenu open={finding} onOpenChange={setFinding} commands={commands} />
+        <Finder open={finding} onOpenChange={setFinding} commands={commands} />
       </div>
     );
   return (
@@ -525,7 +525,7 @@ function FrameInside(): ReactElement {
           </main>
         </div>
       </div>
-      <CommandMenu open={finding} onOpenChange={setFinding} commands={commands} />
+      <Finder open={finding} onOpenChange={setFinding} commands={commands} />
       {workspaceMenu.dialog}
       <AssistantPanel open={asking} onOpenChange={setAsking} />
       <Sheet open={menu} onOpenChange={setMenu}>

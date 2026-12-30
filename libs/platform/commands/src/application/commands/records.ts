@@ -20,6 +20,7 @@ export type RecordStore = Pick<
   | 'count'
   | 'countEach'
   | 'titles'
+  | 'searchAll'
   | 'history'
   | 'transition'
   | 'createMany'
@@ -499,6 +500,40 @@ export function recordCommands(deps: {
           scope.all ? undefined : { ...(scope.ownedBy !== undefined ? { ownedBy: scope.ownedBy } : {}), ids: scope.ids },
         );
         return { counts };
+      },
+    }),
+    defineCommand({
+      name: 'records.search',
+      title: 'Search all records',
+      description:
+        'Records of every object whose text fields have all the words, by name first. Only what the person may read. Use it when you do not know which object something is in.',
+      requires: 'member',
+      readOnly: true,
+      ai: true,
+      surfaces: { ui: 'Search (Ctrl K)', ai: true },
+      input: z.object({
+        query: z.string().trim().min(1).max(200),
+        /** At most this many of each object. */
+        each: z.number().int().min(1).max(20).optional(),
+      }),
+      handler: async (ctx, i) => {
+        const places = await Promise.all(
+          [...(await deps.models(ctx.tenantId)).values()]
+            .filter((m) => m.object.hidden !== true)
+            .map(async (m) => {
+              const scope = await ctx.access.readScope(m.object.key);
+              if (scope.all) return { model: m };
+              if (scope.ownedBy === undefined && scope.ids.length === 0) return undefined;
+              return { model: m, restrict: { ...(scope.ownedBy !== undefined ? { ownedBy: scope.ownedBy } : {}), ids: scope.ids } };
+            }),
+        );
+        const hits = await deps.repo.searchAll(
+          rc(ctx),
+          places.filter((p) => p !== undefined),
+          i.query,
+          i.each ?? 5,
+        );
+        return { hits };
       },
     }),
     defineCommand({
