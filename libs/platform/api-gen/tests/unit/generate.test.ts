@@ -30,6 +30,7 @@ const repo: RecordStore = {
   get: unused,
   list: unused,
   count: unused,
+  latest: unused,
   restore: unused,
   deleted: unused,
   countEach: unused,
@@ -50,6 +51,7 @@ const registry = new CommandRegistry().register(
   ...memberCommands({ members: { members: unused, invite: unused, setRole: unused }, roles }),
   ...agentCommands({ agents: { createAgent: unused, agents: unused, revokeAgent: unused }, roles }),
   ...workflowCommands({
+    models: () => Promise.resolve(new Map()),
     workflows: {
       startManually: unused,
       rehearse: unused,

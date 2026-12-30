@@ -321,6 +321,7 @@ export function platformCommands(parts: CommandParts): CommandRegistry {
     ...memberCommands({ members: identity, roles: access }),
     ...agentCommands({ agents: identity, roles: access }),
     ...workflowCommands({
+      models: async (tenantId) => (await workspace(tenantId)).models,
       workflows: {
         ...workflowsPort(
           workflows,

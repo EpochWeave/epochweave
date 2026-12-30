@@ -19,6 +19,7 @@ import { STEP_LABEL, stepName, stepText, triggerText } from './domain/workflows'
 import { JsonView } from './json-view';
 import { formatMoment } from '../../shared/format/dates';
 
+const WITHHELD = 'Your role does not see every field, so what steps read and wrote is left out.';
 const TONE: Readonly<Record<StepStatus, 'settled' | 'refused' | 'attention' | 'neutral'>> = {
   success: 'settled',
   failed: 'refused',
@@ -200,7 +201,11 @@ function StepDetail({
               <JsonView value={entry.input} label="input" onCopy={copy} />
             ) : (
               <p className="text-sm text-ink-muted">
-                {reached ? 'This run started before inputs were kept.' : 'The run did not reach this step.'}
+                {!reached
+                  ? 'The run did not reach this step.'
+                  : run.withheld === true
+                    ? WITHHELD
+                    : 'This run started before inputs were kept.'}
               </p>
             )}
           </section>
@@ -218,6 +223,8 @@ function StepDetail({
               <p className="text-xs text-ink-muted">{entry?.error?.code ?? run.error?.code}</p>
               {entry?.error?.details !== undefined ? <JsonView value={entry.error.details} label="details" /> : null}
             </div>
+          ) : entry?.status === 'done' && run.withheld === true ? (
+            <p className="text-sm text-ink-muted">{WITHHELD}</p>
           ) : entry?.status === 'done' ? (
             <JsonView value={entry.output} label="output" onCopy={copy} />
           ) : status === 'pending' ? (
