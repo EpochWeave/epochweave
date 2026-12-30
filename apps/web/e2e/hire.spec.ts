@@ -74,6 +74,7 @@ test('books, takes a deposit, hands out, takes back with damage, charges and set
   await expect(page.getByText('Account for everything that is out')).toBeVisible();
 
   // One chair is broken; the rest comes back as it went.
+  await page.getByRole('tab', { name: 'Equipment' }).tap();
   await page.getByRole('link', { name: 'Plastic chair, white' }).tap();
   await expect(heading(page, 'Plastic chair, white')).toBeVisible();
   await page.getByRole('button', { name: 'Add return' }).tap();
