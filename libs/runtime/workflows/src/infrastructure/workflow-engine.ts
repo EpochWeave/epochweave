@@ -15,6 +15,7 @@ import { sql } from 'kysely';
 import { continues } from '../domain/continues';
 import type { RunTrigger, WorkflowRun } from '../domain/run';
 import { Scope, fieldsOf } from '../domain/variables';
+import { linksAs } from './links';
 import type { WorkflowEngineDeps } from './engine-deps';
 import { Execution, Wait } from './execution';
 import { Formulas } from './formulas';
@@ -150,6 +151,8 @@ export class WorkflowEngine {
             const scope = new Scope(
               { today: 'date', record: recordEngineType(fields), ...(event === 'updated' ? { before: recordEngineType(fields) } : {}) },
               { today: this.formulas.today(), record: record ?? before, before },
+              { record: p.object, before: p.object },
+              linksAs(this.deps, { tenantId: e.tenantId, actor, access: this.deps.access(e.tenantId, actor) }, components),
             );
             if ((await this.formulas.evaluate(t.condition, scope)) !== true) continue;
           }
@@ -275,6 +278,12 @@ export class WorkflowEngine {
         ? { record: Object.fromEntries(Object.entries(dt.fields).map(([k, ty]) => [k, FORM_FIELD_ENGINE_TYPE[ty]])) }
         : undefined;
     const eventType = t.type === 'moduleEvent' && t.eventFields ? eventEngineType(t.eventFields) : undefined;
+    const exec = new Execution(
+      { deps: this.deps, clock: this.clock, formulas: this.formulas, journal: this.journal, tasks: this.tasks },
+      run,
+      journal,
+      components,
+    );
     const scope = new Scope(
       {
         today: 'date',
@@ -292,12 +301,8 @@ export class WorkflowEngine {
         scheduledAt: t.scheduledAt ?? null,
         payload: t.payload ?? null,
       },
-    );
-    const exec = new Execution(
-      { deps: this.deps, clock: this.clock, formulas: this.formulas, journal: this.journal, tasks: this.tasks },
-      run,
-      journal,
-      components,
+      t.object !== undefined ? { record: t.object, before: t.object } : {},
+      exec.links(),
     );
     try {
       await exec.steps(run.definition.steps, '', scope);

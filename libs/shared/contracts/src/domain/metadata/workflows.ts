@@ -6,7 +6,8 @@ import { identSchema, objectKeySchema } from './names';
 /**
  * Values in workflow steps: plain JSON, where `{ "$formula": "..." }` anywhere inside is replaced
  * by the result of that formula (logic engine). Formulas see the trigger `record` (and `before` for
- * updates), the outputs of earlier steps by step id, and `item` inside an iterator.
+ * updates), the outputs of earlier steps by step id, and `item` inside an iterator. They read a linked
+ * record through its link: `record.customer.phone` (ADR 0059).
  */
 export const formulaRefSchema = z.object({ $formula: z.string().min(1).max(4000) }).strict();
 export type WorkflowValue = null | string | number | boolean | { $formula: string } | WorkflowValue[] | { [key: string]: WorkflowValue };
@@ -141,6 +142,7 @@ export const workflowStepSchema: z.ZodType<WorkflowStep> = z.lazy(() =>
           )
           .max(20)
           .optional(),
+        /** Take only the first ones. Without it the run fails when more than 100 match, so nothing acts on a partial list. */
         limit: z.number().int().min(1).max(100).optional(),
       })
       .strict(),

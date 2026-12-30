@@ -7,6 +7,7 @@ import {
   flowPropsSchema,
   FORM_FIELD_ENGINE_TYPE,
   groupsOutputType,
+  linkedReads,
   type GroupsStepShape,
   recordEngineType,
   sameEngineType,
@@ -26,7 +27,12 @@ import { isTimeZone } from '@ew/platform/tenancy';
 import type { Issue } from '../domain/report';
 
 type Components = ReadonlyMap<string, ResolvedComponent>;
-type Scope = Readonly<Record<string, EngineType>>;
+/** What formulas can see at a place: the type of each variable, and the object of those that are records or lists of them. */
+interface Scope {
+  readonly types: Record<string, EngineType>;
+  readonly objects: Record<string, string>;
+}
+const copyOf = (s: Scope): Scope => ({ types: { ...s.types }, objects: { ...s.objects } });
 
 function fieldsOf(components: Components, object: string): FieldProps[] {
   return [...components.values()]
@@ -61,7 +67,18 @@ export function workflowIssues(
   };
   /** Type of a formula, or undefined after reporting why it does not check. */
   const typeOf = (formula: string, scope: Scope, where: string): EngineType | undefined => {
-    const { model, output } = expressionModel(formula, scope);
+    const records = Object.fromEntries(
+      Object.entries(scope.objects).filter(([name]) => {
+        const type = scope.types[name];
+        return typeof type === 'object' && 'record' in type;
+      }),
+    );
+    // A linked record is a variable of its own, as when the workflow runs.
+    const linked = linkedReads(formula, records, (object) => fieldsOf(components, object));
+    const { model, output } = expressionModel(linked.formula, {
+      ...scope.types,
+      ...Object.fromEntries(linked.reads.map((r) => [r.name, recordEngineType(fieldsOf(components, r.object))])),
+    });
     const r = engine.check(model as unknown as ModelDefinition);
     if (!r.valid) {
       err(`${where}: ${r.diagnostics.map((d) => d.message).join('; ')}`, where, 'WORKFLOW_FORMULA');
@@ -105,9 +122,9 @@ export function workflowIssues(
   // The trigger decides what the first step can see.
   const t = w.trigger;
   // `today` is the date a step runs; it is kept in the run's journal, so replays see the same date.
-  const base: Record<string, EngineType> = { today: 'date' };
+  const base: Scope = { types: { today: 'date' }, objects: {} };
   if (t.type === 'schedule') {
-    base['scheduledAt'] = 'text';
+    base.types['scheduledAt'] = 'text';
     if (t.cron.trim().split(/\s+/).length !== 5) err('the schedule needs five cron fields: minute hour day month weekday', 'trigger.cron');
     else {
       try {
@@ -119,7 +136,7 @@ export function workflowIssues(
     if (t.timeZone !== undefined && !isTimeZone(t.timeZone)) err(`"${t.timeZone}" is not a time zone`, 'trigger.timeZone');
   }
   if (t.type === 'webhook') {
-    base['payload'] = { record: Object.fromEntries(Object.entries(t.fields).map(([k, ty]) => [k, FORM_FIELD_ENGINE_TYPE[ty]])) };
+    base.types['payload'] = { record: Object.fromEntries(Object.entries(t.fields).map(([k, ty]) => [k, FORM_FIELD_ENGINE_TYPE[ty]])) };
     for (const other of components.values()) {
       if (other.id === c.id || other.type !== 'workflow') continue;
       const o = workflowPropsSchema.safeParse(other.props);
@@ -128,7 +145,7 @@ export function workflowIssues(
     }
   }
   if (t.type === 'connector') {
-    base['payload'] = { record: Object.fromEntries(Object.entries(t.fields).map(([k, ty]) => [k, FORM_FIELD_ENGINE_TYPE[ty]])) };
+    base.types['payload'] = { record: Object.fromEntries(Object.entries(t.fields).map(([k, ty]) => [k, FORM_FIELD_ENGINE_TYPE[ty]])) };
     if (t.condition !== undefined) expect(t.condition, base, 'trigger.condition', 'bool', 'true or false');
   }
   if (t.type in UNAVAILABLE_TRIGGERS) err(`"${t.type}" triggers are not available yet (${String(UNAVAILABLE_TRIGGERS[t.type])})`);
@@ -140,15 +157,19 @@ export function workflowIssues(
     const contract = contractOf(t.event);
     if (!contract) err(`the trigger listens to "${t.event}", which no installed module publishes`, 'trigger.event', 'BROKEN_REFERENCE');
     else {
-      base['event'] = eventEngineType(contract.payload);
+      base.types['event'] = eventEngineType(contract.payload);
       if (t.condition !== undefined) expect(t.condition, base, 'trigger.condition', 'bool', 'true or false');
     }
   }
   if (t.type === 'recordEvent' || (t.type === 'manual' && t.object !== undefined)) {
     const rt = objectType(t.object as string, 'The trigger');
     if (rt !== undefined) {
-      base['record'] = rt;
-      if (t.type === 'recordEvent' && t.event === 'updated') base['before'] = rt;
+      base.types['record'] = rt;
+      base.objects['record'] = t.object as string;
+      if (t.type === 'recordEvent' && t.event === 'updated') {
+        base.types['before'] = rt;
+        base.objects['before'] = t.object;
+      }
       if (t.type === 'recordEvent' && t.condition !== undefined) expect(t.condition, base, 'trigger.condition', 'bool', 'true or false');
       if (t.type === 'recordEvent' && t.toState !== undefined) {
         const states = [...components.values()]
@@ -161,13 +182,18 @@ export function workflowIssues(
   }
 
   const ids = new Set<string>();
-  const walk = (steps: readonly WorkflowStep[], scope: Record<string, EngineType>): void => {
-    const local = { ...scope };
+  const walk = (steps: readonly WorkflowStep[], scope: Scope): void => {
+    const local = copyOf(scope);
+    const gives = (id: string, type: EngineType, object?: string): void => {
+      local.types[id] = type;
+      if (object === undefined) Reflect.deleteProperty(local.objects, id);
+      else local.objects[id] = object;
+    };
     for (const s of steps) {
       const at = `step ${s.id}`;
       if (ids.has(s.id)) err(`two steps are called "${s.id}"; step ids must be unique`, s.id);
       ids.add(s.id);
-      if (s.id in local && !ids.has(s.id)) err(`step id "${s.id}" hides a variable`, s.id);
+      if (s.id in local.types && !ids.has(s.id)) err(`step id "${s.id}" hides a variable`, s.id);
       if (s.type in UNAVAILABLE_STEP_TYPES) {
         err(
           `${at}: "${s.type}" steps are not available yet (${UNAVAILABLE_STEP_TYPES[s.type as keyof typeof UNAVAILABLE_STEP_TYPES]})`,
@@ -186,7 +212,7 @@ export function workflowIssues(
             expect((st['record'] as { $formula: string }).$formula, local, `${at}.record`, 'text', 'a record id (text)');
           if (s.type !== 'recordTransition' && rt !== undefined)
             fieldValues(object, st['values'] as Record<string, WorkflowValue>, local, at);
-          if (rt !== undefined) local[s.id] = rt;
+          if (rt !== undefined) gives(s.id, rt, object);
           break;
         }
         case 'recordFind': {
@@ -197,7 +223,7 @@ export function workflowIssues(
               err(`${at} filters on "${f.field}", which does not exist`, s.id, 'BROKEN_REFERENCE');
             values(f.value, local, `${at}.filter[${i}]`);
           }
-          if (rt !== undefined) local[s.id] = { list: rt };
+          if (rt !== undefined) gives(s.id, { list: rt }, st['object'] as string);
           break;
         }
         case 'recordGroups': {
@@ -217,7 +243,7 @@ export function workflowIssues(
               err(`${at} filters on "${f.field}", which does not exist`, s.id, 'BROKEN_REFERENCE');
             values(f.value, local, `${at}.filter[${i}]`);
           }
-          if (out.type !== undefined) local[s.id] = out.type;
+          if (out.type !== undefined) gives(s.id, out.type);
           break;
         }
         case 'command':
@@ -226,32 +252,32 @@ export function workflowIssues(
         case 'httpRequest': {
           for (const k of ['path', 'query', 'headers', 'body'] as const) values(st[k] as WorkflowValue | undefined, local, `${at}.${k}`);
           const outputs = (st['outputs'] as Record<string, keyof typeof FORM_FIELD_ENGINE_TYPE> | undefined) ?? {};
-          local[s.id] = {
+          gives(s.id, {
             record: {
               status: 'number',
               ok: 'bool',
               ...Object.fromEntries(Object.entries(outputs).map(([k, t]) => [k, FORM_FIELD_ENGINE_TYPE[t]])),
             },
-          };
+          });
           break;
         }
         case 'connectorAction': {
           for (const [k, v] of Object.entries((st['input'] as Record<string, WorkflowValue> | undefined) ?? {}))
             values(v, local, `${at}.input.${k}`);
           const outputs = (st['outputs'] as Record<string, keyof typeof FORM_FIELD_ENGINE_TYPE> | undefined) ?? {};
-          local[s.id] = {
+          gives(s.id, {
             record: {
               status: 'number',
               ok: 'bool',
               ...Object.fromEntries(Object.entries(outputs).map(([k, t]) => [k, FORM_FIELD_ENGINE_TYPE[t]])),
             },
-          };
+          });
           break;
         }
         case 'aiAgent':
           values(st['instructions'] as WorkflowValue, local, `${at}.instructions`);
           values(st['input'] as WorkflowValue | undefined, local, `${at}.input`);
-          local[s.id] = { record: { text: 'text' } };
+          gives(s.id, { record: { text: 'text' } });
           break;
         case 'notify': {
           const to = st['to'] as { people?: WorkflowValue[] };
@@ -272,14 +298,13 @@ export function workflowIssues(
               err(`${at} attaches "${a.document}", which does not exist`, s.id, 'BROKEN_REFERENCE');
             values(a.record, local, `${at}.attachments.${String(i)}.record`);
           }
-          local[s.id] = { record: { messageId: 'text' } };
+          gives(s.id, { record: { messageId: 'text' } });
           break;
         case 'code':
         case 'extension': {
           values(st['input'] as WorkflowValue | undefined, local, `${at}.input`);
           const outputs = st['outputs'] as Record<string, keyof typeof FORM_FIELD_ENGINE_TYPE> | undefined;
-          if (outputs)
-            local[s.id] = { record: Object.fromEntries(Object.entries(outputs).map(([k, t]) => [k, FORM_FIELD_ENGINE_TYPE[t]])) };
+          if (outputs) gives(s.id, { record: Object.fromEntries(Object.entries(outputs).map(([k, t]) => [k, FORM_FIELD_ENGINE_TYPE[t]])) });
           break;
         }
         case 'publishEvent': {
@@ -313,7 +338,14 @@ export function workflowIssues(
           if (over !== undefined && (typeof over !== 'object' || !('list' in over)))
             err(`${at}.over must give a list`, s.id, 'WORKFLOW_FORMULA');
           const item = over !== undefined && typeof over === 'object' && 'list' in over ? over.list : undefined;
-          walk(st['steps'] as WorkflowStep[], item !== undefined ? { ...local, item } : local);
+          const inside = copyOf(local);
+          if (item !== undefined) {
+            inside.types['item'] = item;
+            const object = local.objects[(st['over'] as { $formula: string }).$formula.trim()];
+            if (object === undefined) Reflect.deleteProperty(inside.objects, 'item');
+            else inside.objects['item'] = object;
+          }
+          walk(st['steps'] as WorkflowStep[], inside);
           break;
         }
         case 'fail':
@@ -328,12 +360,12 @@ export function workflowIssues(
           for (const [i, u] of (a.users ?? []).entries())
             expect(u.$formula, local, `${at}.assignees.users[${i}]`, 'text', 'a user id (text)');
           values(st['description'] as WorkflowValue | undefined, local, `${at}.description`);
-          if (s.type === 'approval') local[s.id] = APPROVAL_OUTPUT_TYPE;
+          if (s.type === 'approval') gives(s.id, APPROVAL_OUTPUT_TYPE);
           else {
             const record: Record<string, EngineType> = { submittedBy: 'text' };
             for (const f of st['fields'] as { key: string; type: keyof typeof FORM_FIELD_ENGINE_TYPE }[])
               record[f.key] = FORM_FIELD_ENGINE_TYPE[f.type];
-            local[s.id] = { record };
+            gives(s.id, { record });
           }
           break;
         }

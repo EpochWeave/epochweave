@@ -27,27 +27,28 @@ export class Formulas {
   }
 
   /** Evaluate a formula with the variables in scope. */
-  evaluate(formula: string, scope: Scope): Promise<unknown> {
-    const { model, output } = expressionModel(formula, scope.types);
+  async evaluate(formula: string, scope: Scope): Promise<unknown> {
+    const linked = scope.following(formula);
+    const values = await linked.values();
+    const { model, output } = expressionModel(linked.formula, linked.types);
     try {
       const r = this.engine.evaluate(
         model as unknown as ModelDefinition,
-        Object.fromEntries(Object.keys(scope.types).map((k) => [k, readable(scope.types[k], scope.values[k] ?? null) as ValueJson])),
+        Object.fromEntries(Object.entries(linked.types).map(([k, t]) => [k, readable(t, values[k] ?? null) as ValueJson])),
         {
           asOf: this.today(),
         },
       );
-      return Promise.resolve(r.outputs[output] ?? null);
+      return r.outputs[output] ?? null;
     } catch (e) {
-      return Promise.reject(
-        new DomainError('VALIDATION_FAILED', `The formula ${formula} failed: ${e instanceof Error ? e.message : String(e)}`),
-      );
+      throw new DomainError('VALIDATION_FAILED', `The formula ${formula} failed: ${e instanceof Error ? e.message : String(e)}`);
     }
   }
 
   /** The engine type of a formula in a scope (undefined if it does not check). */
   typeOf(formula: string, scope: Scope): EngineType | undefined {
-    const { model, output } = expressionModel(formula, scope.types);
+    const linked = scope.following(formula);
+    const { model, output } = expressionModel(linked.formula, linked.types);
     const r = this.engine.check(model as unknown as ModelDefinition);
     return r.valid ? (r.types?.[output] as EngineType | undefined) : undefined;
   }

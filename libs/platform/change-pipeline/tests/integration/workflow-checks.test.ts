@@ -235,4 +235,26 @@ describe('workflow checks', () => {
       'WORKFLOW_FORMULA: step p.payload.total must give money, but gives "text"',
     ]);
   });
+
+  it('types what a formula reads through a link, in a trigger, a step and a repeat', () => {
+    const note = (formula: string, extra: Record<string, unknown> = {}) => ({
+      name: 'Links',
+      trigger: { type: 'recordEvent', object: 't.task', event: 'created', ...extra },
+      steps: [
+        { id: 'found', type: 'recordFind', object: 't.task' },
+        {
+          id: 'each',
+          type: 'iterator',
+          over: { $formula: 'found' },
+          steps: [{ id: 'made', type: 'recordCreate', object: 't.task', values: { title: { $formula: formula } } }],
+        },
+      ],
+    });
+    expect(issues(note('item.req.title', { condition: 'AMOUNT(record.req.amount) > 10' }))).toEqual([]);
+    // The link itself is still the id of the record.
+    expect(issues(note('record.req & " " & record.req.title'))).toEqual([]);
+    expect(issues(note('record.req.amount'))).toEqual([expect.stringContaining('must give "text", but gives "money"')]);
+    expect(issues(note('record.req.colour'))).toEqual([expect.stringContaining('has no field "colour"')]);
+    expect(issues(note('found.req.title'))).toEqual([expect.stringContaining('WORKFLOW_FORMULA')]);
+  });
 });

@@ -51,6 +51,58 @@ export function sameEngineType(a: unknown, b: unknown): boolean {
   return JSON.stringify(a) === JSON.stringify(b);
 }
 
+type LinkFields = (object: string) => readonly Pick<FieldProps, 'key' | 'type' | 'target'>[];
+
+/** A linked record a formula reads: "record.customer" of `record.customer.phone`. */
+export interface LinkedRead {
+  /** The name the rewritten formula has for it. */
+  readonly name: string;
+  /** The variable the link is on; a read of a link further on has the name of the read before it. */
+  readonly from: string;
+  readonly link: string;
+  /** The object it is a record of. */
+  readonly object: string;
+}
+
+/** A link of a link of a link: far enough for people, and few enough reads for a step. */
+export const MAX_LINKS = 3;
+const TEXT_OR_PATH = /"(?:[^"\\]|\\.)*"|(?<![\w.])[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)+/g;
+const PARAMETERS = /(?:\(([^()]*)\)|([A-Za-z_]\w*))\s*=>/g;
+
+/**
+ * A formula with the linked records it reads as variables of their own. A link holds the id of a
+ * record, so `record.customer.phone` cannot be read from `record`: it becomes
+ * `record__customer.phone`, and `reads` says where `record__customer` comes from, in the order to
+ * read them. `record.customer` alone stays the id.
+ */
+export function linkedReads(
+  formula: string,
+  /** The object of each variable that is a record. */
+  objects: Readonly<Record<string, string>>,
+  fieldsOf: LinkFields,
+): { formula: string; reads: LinkedRead[] } {
+  const reads = new Map<string, LinkedRead>();
+  // What a function calls its item hides a variable of the same name.
+  const hidden = new Set([...formula.matchAll(PARAMETERS)].flatMap((m) => (m[1] ?? m[2] ?? '').split(',').map((n) => n.trim())));
+  const rewritten = formula.replace(TEXT_OR_PATH, (path) => {
+    const [root = '', ...parts] = path.split('.');
+    let object = path.startsWith('"') || hidden.has(root) || !Object.hasOwn(objects, root) ? undefined : objects[root];
+    let name = root;
+    let at = 0;
+    for (; object !== undefined && at < Math.min(parts.length - 1, MAX_LINKS); at++) {
+      const link = parts[at] ?? '';
+      const target = fieldsOf(object).find((f) => f.key === link && f.type === 'relation')?.target;
+      if (target === undefined) break;
+      const next = `${name}__${link}`;
+      reads.set(next, { name: next, from: name, link, object: target });
+      name = next;
+      object = target;
+    }
+    return at === 0 ? path : [name, ...parts.slice(at)].join('.');
+  });
+  return { formula: rewritten, reads: [...reads.values()] };
+}
+
 /** The parts of a recordGroups step that decide what it gives later steps. */
 export interface GroupsStepShape {
   readonly object: string;

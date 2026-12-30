@@ -16,7 +16,8 @@ import {
 } from '@ew/shared/contracts';
 import { DomainError, isDomainError, isUuid, type Clock } from '@ew/shared/utils';
 import { conform } from '../domain/answers';
-import { Scope, fieldsOf, asVariable, groupVariable } from '../domain/variables';
+import { Scope, fieldsOf, asVariable, groupVariable, type Links } from '../domain/variables';
+import { linksAs } from './links';
 import type { WorkflowEngineDeps } from './engine-deps';
 import type { Formulas } from './formulas';
 import type { Journal } from './journal';
@@ -69,6 +70,11 @@ export class Execution {
     return { tenantId: this.run.tenant_id, actor, access: this.w.deps.access(this.run.tenant_id, actor) };
   }
 
+  /** What the run's formulas read through links, as the person it acts for. */
+  links(): Links {
+    return linksAs(this.w.deps, this.ctx(), this.components);
+  }
+
   private exec(command: string, input: unknown): Promise<unknown> {
     return this.w.deps.execute(this.ctx(), command, input);
   }
@@ -112,7 +118,7 @@ export class Execution {
     const entry = this.journal.get(path);
     const object = st['object'] as string | undefined;
     if (entry?.status === 'done' && step.type !== 'branch' && step.type !== 'iterator')
-      return scope.with(step.id, this.outputType(st), entry.output);
+      return scope.with(step.id, this.outputType(st), entry.output, step.type === 'recordGroups' ? undefined : object);
     switch (step.type) {
       case 'recordCreate': {
         const values = (await this.resolve(st['values'] as WorkflowValue, scope)) as Record<string, unknown>;
@@ -128,7 +134,7 @@ export class Execution {
         }
         const out = asVariable(rec);
         await this.done(path, out);
-        return scope.with(step.id, this.recordType(object ?? ''), out);
+        return scope.with(step.id, this.recordType(object ?? ''), out, object);
       }
       case 'recordUpdate':
       case 'recordTransition': {
@@ -140,7 +146,7 @@ export class Execution {
           if (attempt === 1 && entry?.status === 'started' && current.version !== (entry.output as { version: number }).version) {
             const out = asVariable(current);
             await this.done(path, out);
-            return scope.with(step.id, this.recordType(object ?? ''), out);
+            return scope.with(step.id, this.recordType(object ?? ''), out, object);
           }
           const values = step.type === 'recordUpdate' ? await this.resolve(st['values'] as WorkflowValue, scope) : undefined;
           const input = this.given(
@@ -155,7 +161,7 @@ export class Execution {
                 : await this.exec('records.transition', { object, id, version: current.version, event: st['event'] });
             const out = asVariable(rec);
             await this.done(path, out);
-            return scope.with(step.id, this.recordType(object ?? ''), out);
+            return scope.with(step.id, this.recordType(object ?? ''), out, object);
           } catch (e) {
             // Someone saved the record between reading and writing it, so nothing was written: look again.
             if (!(isDomainError(e) && e.code === 'VERSION_CONFLICT') || attempt === WRITE_ATTEMPTS) throw e;
@@ -170,13 +176,17 @@ export class Execution {
             value: await this.resolve(f.value, scope),
           })),
         );
-        const listInput = this.given(path, { object, filter, limit: (st['limit'] as number | undefined) ?? MAX_ITEMS });
-        const page = (await this.exec('records.list', listInput)) as {
-          records: unknown[];
-        };
+        const limit = st['limit'] as number | undefined;
+        const listInput = this.given(path, { object, filter, limit: limit ?? MAX_ITEMS });
+        const page = (await this.exec('records.list', listInput)) as { records: unknown[]; next?: string | null };
+        if (limit === undefined && page.next != null)
+          throw new DomainError(
+            'VALIDATION_FAILED',
+            `More than ${String(MAX_ITEMS)} records match; narrow the search, or say how many to take`,
+          );
         const out = page.records.map(asVariable);
         await this.done(path, out);
-        return scope.with(step.id, { list: this.recordType(object ?? '') }, out);
+        return scope.with(step.id, { list: this.recordType(object ?? '') }, out, object);
       }
       case 'recordGroups': {
         const shape = st as unknown as GroupsStepShape & {
@@ -249,8 +259,10 @@ export class Execution {
         this.given(path, { items });
         const overType = this.w.formulas.typeOf((st['over'] as { $formula: string }).$formula, scope);
         const itemType = overType !== undefined && typeof overType === 'object' && 'list' in overType ? overType.list : undefined;
+        // The items of a list of records are records of its object, so their links can be followed too.
+        const itemObject = scope.objects[(st['over'] as { $formula: string }).$formula.trim()];
         for (const [i, item] of items.entries())
-          await this.steps(st['steps'] as WorkflowStep[], `${path}[${i}]/`, scope.with('item', itemType, item));
+          await this.steps(st['steps'] as WorkflowStep[], `${path}[${i}]/`, scope.with('item', itemType, item, itemObject));
         if (entry?.status !== 'done') await this.done(path, { items: items.length });
         return scope;
       }
