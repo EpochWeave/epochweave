@@ -3,7 +3,8 @@ import { outcome, waitingOn, type Approval } from '../src/features/approvals/dom
 import { WorkspaceMeta, type Component } from '../src/shared/metadata/metadata';
 import { navigationElements, navigationTree } from '../src/features/sidebar/domain/navigation';
 import { entryTarget, resolveStart, startPath } from '../src/features/start/domain/start';
-import { ago, since } from '../src/shared/format/dates';
+import { setDisplayFormats } from '@ew/ui/components';
+import { ago, formatMoment, since } from '../src/shared/format/dates';
 
 const c = (id: string, type: Component['type'], props: Record<string, unknown>): Component => ({
   id,
@@ -91,5 +92,17 @@ describe('approvals in words', () => {
     expect(since('2026-12-25T08:00:00Z', now)).toBe('2 hours');
     expect(ago('2026-12-24T10:00:00Z', now)).toBe('yesterday');
     expect(ago('2026-12-25T08:00:00Z', now)).toBe('2 hours ago');
+  });
+});
+
+describe('a moment', () => {
+  const at = '2026-12-30T11:32:00Z';
+  const formats = { dateFormat: 'DD/MM/YYYY', timeFormat: '24h', numberFormat: '1,234.56' } as const;
+  it('follows the chosen formats, whatever the browser’s language', () => {
+    setDisplayFormats(formats);
+    expect(formatMoment(at, 'Africa/Nairobi')).toBe('30 Dec 2026, 14:32');
+    setDisplayFormats({ ...formats, dateFormat: 'MM/DD/YYYY', timeFormat: '12h' });
+    expect(formatMoment(at, 'Africa/Nairobi').replace(/\s/g, ' ')).toBe('Dec 30, 2026, 2:32 PM');
+    setDisplayFormats(formats);
   });
 });

@@ -1,6 +1,8 @@
+import { displayFormats } from '@ew/ui/components';
+
 /**
- * Moments as people read them, in the workspace's time zone. How a date field shows is the
- * workspace's own format instead (values.ts).
+ * Moments as people read them, with the month in letters, in the workspace's time zone. Day or month
+ * first and the 12 or 24 hour clock are the workspace's or the person's choice, not the browser's.
  */
 const STYLES = {
   /** "28 Dec 2026, 09:20" */
@@ -16,7 +18,11 @@ const STYLES = {
 } as const satisfies Record<string, Intl.DateTimeFormatOptions>;
 
 export function formatMoment(at: string, timeZone: string, style: keyof typeof STYLES = 'dateTime'): string {
-  return new Intl.DateTimeFormat(undefined, { ...STYLES[style], timeZone }).format(new Date(at));
+  const { dateFormat, timeFormat } = displayFormats();
+  const locale = dateFormat.startsWith('MM') ? 'en-US' : 'en-GB';
+  return new Intl.DateTimeFormat(locale, { ...STYLES[style], hourCycle: timeFormat === '12h' ? 'h12' : 'h23', timeZone }).format(
+    new Date(at),
+  );
 }
 
 /** How long ago, short: "40 minutes", "2 hours", "Yesterday", "3 days". */
