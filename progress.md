@@ -14,6 +14,9 @@ What was left of the workflow work (WP-65, [ADR 0060](docs/adr/0060-sharing-out-
 - **Forms** for "Add up records" and "Run code"; one total can be used as it is, without a repeat. A choice in a text is written by its
   label. Runs show people by name.
 
+- **"Or" in filters** (WP-66): a filter in a list or saved view, and in "Find records", "Add up records" and "Share out", can let through
+  what meets one of several conditions. Reports do not have it yet.
+
 Needs human approval:
 
 - **Permissions:** what a share step counts, and that a try reads with the rights of whoever tries it (`rehearsal.ts`).
@@ -99,7 +102,7 @@ Faults that lost work, showed a wrong figure or stopped someone, all fixed:
 
 1. Before the first client, by people: a host, legal texts, a security review by someone outside, trials of AI, M-Pesa, WhatsApp, SMS
    and email with real accounts (WP-31).
-2. When clients ask: filters joined by "or", report emails on a schedule, teams with their commands and clean-up of shares when a
+2. When clients ask: filters joined by "or" in reports, report emails on a schedule, teams with their commands and clean-up of shares when a
    person leaves, units on quantities, favourites.
 3. Later: accounting dimensions, screens for calculation models and for scenarios, larger lists in interface packages and modules that
    bring one (WP-52), an analytics store for very large data (WP-28), rate limits shared by several API processes, offline (WP-25).

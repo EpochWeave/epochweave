@@ -789,6 +789,17 @@
       "review": "pending",
       "test": "libs/runtime/server/tests/integration/workflow-steps.test.ts, apps/web/tests/workflow-blocks.test.tsx",
       "notes": "A `share` step picks who is next, in turn, by who has the fewest or by chance; `workflows.try` goes through a workflow without saving or sending anything (ADR 0060)."
+    },
+    {
+      "id": "WP-66",
+      "title": "Filters where one of several things may hold",
+      "deps": [
+        "WP-65"
+      ],
+      "status": "done",
+      "review": "pending",
+      "test": "libs/runtime/server/tests/integration/workflow-steps.test.ts, apps/web/tests/view-model.test.ts",
+      "notes": "A filter can carry up to five more conditions (`or`) on any field of the object: in lists, saved views, boards, calendars and counts, and in the workflow steps that find, add up and share out. Every filter must still hold. Reports do not take `or` yet."
     }
   ]
 }

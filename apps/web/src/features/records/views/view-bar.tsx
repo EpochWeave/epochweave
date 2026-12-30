@@ -270,7 +270,12 @@ function FilterChip({
           >
             {all.map((c, n) => (
               <Fragment key={n}>
-                {n > 0 ? <span className="font-normal text-ink-muted"> or </span> : null}
+                {n > 0 ? (
+                  <>
+                    {' '}
+                    <span className="font-normal text-ink-muted">or</span>{' '}
+                  </>
+                ) : null}
                 <ConditionText condition={c} field={fieldOf(c.field)} />
               </Fragment>
             ))}
