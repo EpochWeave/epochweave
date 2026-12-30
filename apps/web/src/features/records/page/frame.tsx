@@ -93,6 +93,7 @@ export function RecordFrame({
       record={record}
       actions={actions}
       onChanged={editor.replace}
+      settled={editor.settled}
       canChange={rights.move ?? rights.update}
       compact={!page}
       onShare={

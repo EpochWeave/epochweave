@@ -9,6 +9,8 @@ export interface RecordEditor {
   readonly save: (key: string, value: unknown) => Promise<string | undefined>;
   readonly saving: boolean;
   readonly replace: (r: RecordJson) => void;
+  /** Waits for the values still being saved; gives the record as it then is, or why one was not saved. */
+  readonly settled: () => Promise<{ readonly record: RecordJson; readonly problem?: string | undefined }>;
 }
 
 /**
@@ -29,7 +31,20 @@ export function useRecordEditor(loaded: RecordJson): RecordEditor {
     latest.current = r;
     setRecord(r);
   };
-  const save = async (key: string, value: unknown): Promise<string | undefined> => {
+  // Saves go one after the other, so the second never carries the version from before the first.
+  const queue = useRef<Promise<string | undefined>>(Promise.resolve(undefined));
+  const save = (key: string, value: unknown): Promise<string | undefined> => {
+    const saved = queue.current.then(() => send(key, value));
+    queue.current = saved;
+    return saved;
+  };
+  const settled = async (): Promise<{ record: RecordJson; problem?: string | undefined }> => {
+    const problem = await queue.current;
+    // It is said once: pressing again goes ahead with the record as it is.
+    queue.current = Promise.resolve(undefined);
+    return { record: latest.current, problem };
+  };
+  const send = async (key: string, value: unknown): Promise<string | undefined> => {
     const cur = latest.current;
     try {
       const r = await update.mutateAsync({ object: cur.object, id: cur.id, version: cur.version, values: { [key]: value } });
@@ -39,7 +54,7 @@ export function useRecordEditor(loaded: RecordJson): RecordEditor {
       return describeError(e);
     }
   };
-  return { record, save, saving: update.isPending, replace };
+  return { record, save, saving: update.isPending, replace, settled };
 }
 
 /** What you may do with the record on screen. Only a hint for what to offer: the server checks each change. */

@@ -30,6 +30,7 @@ import { usePeople } from '../../shared/workspace/people';
 import { ConfirmButton } from '../../shared/ui/confirm-button';
 import { CalculationEditor, RecalculationNote } from './calculation';
 import { Documents } from './documents';
+import { NotFound } from '../../shared/workspace/not-found';
 import { ErrorNote, PageHeader, Section } from '../../shared/ui/page';
 import { useRead, useWorkspace, useWrite } from '../../shared/workspace/workspace';
 import {
@@ -264,12 +265,7 @@ function ObjectBuilder({ objectKey }: { objectKey: string }): ReactElement {
   const calculated = meta.calculatedFields(objectKey);
   const [singular, setSingular] = useState(o?.props.labelSingular ?? '');
   const [plural, setPlural] = useState(o?.props.labelPlural ?? '');
-  if (!o)
-    return (
-      <div className="p-6">
-        <ErrorNote error={new Error(`This workspace has no object "${objectKey}".`)} />
-      </div>
-    );
+  if (!o) return <NotFound />;
   const fields = meta.allFields(objectKey);
   const textFields = fields.filter((f) => f.props.type === 'text');
   const labelsChanged = singular !== o.props.labelSingular || plural !== o.props.labelPlural;

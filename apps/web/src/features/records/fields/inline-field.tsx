@@ -27,8 +27,8 @@ interface InlineFieldProps {
 }
 
 /**
- * One field of a record, edited where it is shown: click (or Enter) to change it, Enter saves,
- * Escape puts it back. A failed save keeps what was typed and says why. Calculated and read-only
+ * One field of a record, edited where it is shown: click (or Enter) to change it. Enter saves, and so does
+ * going elsewhere, so nothing typed is lost; Escape puts it back. A failed save keeps what was typed and says why. Calculated and read-only
  * fields only show their value.
  */
 export function InlineField(props: InlineFieldProps): ReactElement {
@@ -95,6 +95,7 @@ function InlineValue({ field, value, editable, calculated, onSave, compact }: In
   const canEdit = editable && calculated !== true && !filledByPlatform(f);
 
   const box = useRef<HTMLDivElement>(null);
+  const pressing = useRef(false);
   // The button that opened it is gone; the control takes its place, ready to be typed over.
   useEffect(() => {
     if (!editing) return;
@@ -110,6 +111,7 @@ function InlineValue({ field, value, editable, calculated, onSave, compact }: In
     setEditing(true);
   };
   const cancel = (): void => {
+    pressing.current = false;
     setEditing(false);
     setError(undefined);
   };
@@ -199,7 +201,22 @@ function InlineValue({ field, value, editable, calculated, onSave, compact }: In
           ) : null}
         </div>
       ) : editing ? (
-        <div ref={box} className="flex min-w-0 flex-col gap-1.5" onKeyDown={keys}>
+        <div
+          ref={box}
+          className="flex min-w-0 flex-col gap-1.5"
+          onKeyDown={keys}
+          onPointerDown={() => {
+            // Pressing Save or Cancel takes the focus from the box in some browsers, without leaving it.
+            pressing.current = true;
+          }}
+          onPointerUp={() => {
+            pressing.current = false;
+          }}
+          onBlur={(e) => {
+            const stays = pressing.current || busy || e.currentTarget.contains(e.relatedTarget) || !document.hasFocus();
+            if (!stays && !SAVES_ON_CHOICE.has(f.type)) void commit();
+          }}
+        >
           <FieldInput
             field={field}
             value={draft}
