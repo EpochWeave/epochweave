@@ -211,6 +211,13 @@ describe('who decides what is hidden', () => {
     expect(await lodge.run('workspace.myAccess')).toMatchObject({ hidden: {} });
   });
 
+  it('tells a screen which objects are closed to someone', async () => {
+    const access = await lodge.run<{ closed: string[] }>('workspace.myAccess', {}, clean);
+    expect(access.closed).toEqual(expect.arrayContaining([ROOM, GUEST, BOOKING]));
+    expect(access.closed).not.toContain(JOB);
+    expect(await lodge.run('workspace.myAccess', {}, desk)).toMatchObject({ closed: [] });
+  });
+
   it('is not someone it is hidden from', async () => {
     const role = (objects: Record<string, unknown>) => ({ role: { key: 'helper', label: 'Helper', grants: { objects } } });
     expect(await lodge.refusal('roles.define', role({ '*': all }), desk)).toBe('FORBIDDEN');

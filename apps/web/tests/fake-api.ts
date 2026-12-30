@@ -20,6 +20,7 @@ export class FakeApi {
   deleted: { record: RecordJson; deletedAt: string }[] = [];
   capabilities: string[] = ['manageMetadata', 'manageMembers', 'manageRoles', 'manageConnections', 'manageViews'];
   canCreate: string[] = ['crm.deal'];
+  closed: string[] = [];
   /** What every record lets you do (records.access). */
   recordRights = { update: true, delete: true };
 
@@ -373,7 +374,7 @@ export class FakeApi {
       case 'metadata.resolved':
         return this.metadata;
       case 'workspace.myAccess':
-        return { capabilities: this.capabilities, canCreate: this.canCreate };
+        return { capabilities: this.capabilities, canCreate: this.canCreate, closed: this.closed };
       case 'workspace.settings':
         return this.settings;
       case 'workspace.update': {

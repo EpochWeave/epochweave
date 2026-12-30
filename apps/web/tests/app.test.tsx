@@ -603,6 +603,16 @@ describe('web app', () => {
     expect(screen.queryByRole('link', { name: 'Builder' })).toBeNull();
   });
 
+  it('has no place for records your role does not open', async () => {
+    api.capabilities = [];
+    api.canCreate = [];
+    api.closed = ['crm.deal'];
+    open(`/w/${WS}/o/crm.deal`);
+    expect(await screen.findByRole('link', { name: 'Approvals' })).toBeTruthy();
+    expect(screen.queryByRole('link', { name: 'Deals' })).toBeNull();
+    expect(screen.queryByRole('grid', { name: 'Deals' })).toBeNull();
+  });
+
   it('changes a field where it is shown, at the version you read, and twice in a row', async () => {
     open(`/w/${WS}/o/crm.deal/0190f5a2-0000-7000-8000-0000000000a1`);
     // The heading is the name, and its button changes it.
