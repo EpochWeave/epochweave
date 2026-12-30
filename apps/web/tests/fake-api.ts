@@ -102,19 +102,26 @@ export class FakeApi {
 
   /** Records of the object that pass the simple filters and search the tests use. */
   private matching(i: Record<string, unknown>): RecordJson[] {
-    const filters = (i['filter'] as { field: string; op: string; value?: unknown }[] | undefined) ?? [];
+    interface Condition {
+      field: string;
+      op: string;
+      value?: unknown;
+    }
+    const filters = (i['filter'] as (Condition & { or?: Condition[] })[] | undefined) ?? [];
     const search = typeof i['search'] === 'string' ? i['search'].toLowerCase() : '';
     return this.records.filter(
       (r) =>
         r.object === i['object'] &&
         (search === '' || JSON.stringify(r.values).toLowerCase().includes(search)) &&
-        filters.every((f) => {
-          const v = r.values[f.field];
-          if (f.op === 'in') return (f.value as unknown[]).includes(v);
-          if (f.op === 'eq') return v === f.value;
-          if (f.op === 'contains') return typeof v === 'string' && v.toLowerCase().includes(String(f.value).toLowerCase());
-          return true;
-        }),
+        filters.every(({ or = [], ...own }) =>
+          [own, ...or].some((f) => {
+            const v = r.values[f.field];
+            if (f.op === 'in') return (f.value as unknown[]).includes(v);
+            if (f.op === 'eq') return v === f.value;
+            if (f.op === 'contains') return typeof v === 'string' && v.toLowerCase().includes(String(f.value).toLowerCase());
+            return true;
+          }),
+        ),
     );
   }
 

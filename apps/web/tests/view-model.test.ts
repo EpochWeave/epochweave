@@ -47,6 +47,36 @@ describe('view model', () => {
     expect(CONDITIONS.boolean).toEqual(['isYes', 'isNo']);
   });
 
+  it('keeps what may hold instead, and leaves out what is not complete', () => {
+    const either = {
+      field: 'size',
+      condition: 'anyOf',
+      value: ['s'],
+      or: [
+        { field: 'closed', condition: 'before', value: '2027-01-01' },
+        { field: 'won', condition: 'isNo' },
+      ],
+    } as const;
+    expect(toApiFilter([either], typeOf)).toEqual([
+      {
+        field: 'size',
+        op: 'in',
+        value: ['s'],
+        or: [
+          { field: 'closed', op: 'lt', value: '2027-01-01' },
+          { field: 'won', op: 'neq', value: true },
+        ],
+      },
+    ]);
+    const state = { ...defaultView(meta, 'crm.deal'), filters: [either] };
+    expect(fromProps(meta, 'crm.deal', toProps('crm.deal', state, typeOf)).filters).toEqual([either]);
+    // The first one without a value: the other takes its place.
+    const open = { field: 'name', condition: 'contains', value: '', or: [{ field: 'won', condition: 'isYes' }] } as const;
+    expect(toApiFilter([open], typeOf)).toEqual([{ field: 'won', op: 'eq', value: true }]);
+    expect(sameView({ ...state, filters: [open] }, { ...state, filters: [{ field: 'won', condition: 'isYes' }] })).toBe(true);
+    expect(prefillFromFilters([either], (k) => meta.field('crm.deal', k))).toEqual({});
+  });
+
   it('turns conditions into API filters and leaves incomplete ones out', () => {
     expect(
       toApiFilter(

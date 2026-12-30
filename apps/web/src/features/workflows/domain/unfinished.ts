@@ -5,7 +5,12 @@ import { allSteps, blocksOf, pathsOf, type AnyStep } from './step-tree';
 import { overOf, variablesAt } from './variables';
 import { STEP_LABEL, stepText, valueText } from './workflows';
 
-type Filters = readonly { field: string; op: string; value?: unknown }[];
+interface Condition {
+  field: string;
+  op: string;
+  value?: unknown;
+}
+type Filters = readonly (Condition & { or?: readonly Condition[] })[];
 
 /** The first thing a workflow still needs before it can be published, and the step it is on. */
 export function unfinishedStep(meta: WorkspaceMeta, w: WorkflowProps): { step?: string; message: string } | undefined {
@@ -36,7 +41,7 @@ export function unfinishedStep(meta: WorkspaceMeta, w: WorkflowProps): { step?: 
     if (s.type === 'recordFind' || s.type === 'recordGroups' || s.type === 'share') {
       const load = st['load'] as { object: string; filter?: Filters } | undefined;
       const filters = (s.type === 'share' ? load?.filter : (st['filter'] as Filters | undefined)) ?? [];
-      const open = filters.find((f) => f.op !== 'isNull' && f.value === undefined);
+      const open = filters.flatMap((f) => [f, ...(f.or ?? [])]).find((f) => f.op !== 'isNull' && f.value === undefined);
       if (open) {
         const label = meta.field(load?.object ?? String(st['object']), open.field)?.props.label ?? open.field;
         return { step: s.id, message: `Say what ${label} is compared with in "${STEP_LABEL[s.type]}".` };

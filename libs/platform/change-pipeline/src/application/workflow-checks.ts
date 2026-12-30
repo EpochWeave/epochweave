@@ -41,6 +41,14 @@ function fieldsOf(components: Components, object: string): FieldProps[] {
     .map((c) => c.props as unknown as FieldProps);
 }
 
+interface Asked {
+  readonly field: string;
+  readonly value?: WorkflowValue;
+}
+/** Every condition of a step's filters, those after "or" too. */
+const eachCondition = (filter: unknown): readonly Asked[] =>
+  ((filter as (Asked & { readonly or?: readonly Asked[] })[] | undefined) ?? []).flatMap((f) => [f, ...(f.or ?? [])]);
+
 /**
  * Workflows: triggers and steps refer to existing objects and fields, every formula type-checks
  * against what it can see (the trigger record, earlier steps' outputs, the iterator item), step ids
@@ -244,7 +252,7 @@ export function workflowIssues(
           break;
         case 'recordFind': {
           const rt = objectType(st['object'] as string, at);
-          for (const [i, f] of ((st['filter'] as { field: string; value?: WorkflowValue }[] | undefined) ?? []).entries()) {
+          for (const [i, f] of eachCondition(st['filter']).entries()) {
             // Every record can be found by its id.
             if (f.field !== 'id' && !fieldsOf(components, st['object'] as string).some((x) => x.key === f.field))
               err(`${at} filters on "${f.field}", which does not exist`, s.id, 'BROKEN_REFERENCE');
@@ -262,7 +270,7 @@ export function workflowIssues(
           const shape = st as unknown as GroupsStepShape;
           const out = groupsOutputType((o) => fieldsOf(components, o), shape);
           for (const p of out.problems) err(`${at} ${p}`, s.id, 'BROKEN_REFERENCE');
-          for (const [i, f] of ((st['filter'] as { field: string; value?: WorkflowValue }[] | undefined) ?? []).entries()) {
+          for (const [i, f] of eachCondition(st['filter']).entries()) {
             const probe = groupsOutputType((o) => fieldsOf(components, o), {
               object,
               groupBy: [{ field: f.field, as: 'probe' }],
@@ -286,14 +294,14 @@ export function workflowIssues(
             of = local.objects[among.list.$formula.trim()];
             if (list !== undefined && of === undefined) err(`${at} shares out among found records, and this is not a list of them`, s.id);
           }
-          const load = st['load'] as { object: string; field: string; filter?: { field: string; value?: WorkflowValue }[] } | undefined;
+          const load = st['load'] as { object: string; field: string; filter?: unknown } | undefined;
           if (load && objectType(load.object, at) !== undefined) {
             const its = fieldsOf(components, load.object);
             const whose = its.find((f) => f.key === load.field);
             const fits = among.list ? whose?.type === 'relation' && whose.target === of : whose?.type === 'person';
             if (!whose) err(`${at} counts by "${load.field}", which ${load.object} does not have`, s.id, 'BROKEN_REFERENCE');
             else if (!fits) err(`${at} counts by ${whose.label}, which does not say whose a record is`, s.id);
-            for (const [i, f] of (load.filter ?? []).entries()) {
+            for (const [i, f] of eachCondition(load.filter).entries()) {
               if (!its.some((x) => x.key === f.field)) err(`${at} filters on "${f.field}", which does not exist`, s.id, 'BROKEN_REFERENCE');
               values(f.value, local, `${at}.load.filter[${String(i)}]`);
             }

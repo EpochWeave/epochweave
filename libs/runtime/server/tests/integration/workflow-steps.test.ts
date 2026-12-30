@@ -321,3 +321,58 @@ describe('what a workflow says before it is published', () => {
     ).toContain('watches');
   });
 });
+
+describe('filters where one of several things may hold', () => {
+  const lowOrNoCode = { field: 'stock', op: 'lt', value: 5, or: [{ field: 'code', op: 'isNull', value: true }] };
+  const names = async (filter: unknown[], who?: Person): Promise<unknown[]> =>
+    (await lodge.run<{ records: RecordJson[] }>('records.list', { object: PART, filter }, who)).records.map((r) => r.values['name']).sort();
+  beforeEach(async () => {
+    for (const values of [
+      { name: 'Belt', code: 'B', stock: 2 },
+      { name: 'Bulb', stock: 40 },
+      { name: 'Pump', code: 'P', stock: 9 },
+      { name: 'Wire', stock: 1 },
+    ])
+      await lodge.add(PART, values);
+  });
+
+  it('lets through what meets one, while every other filter must hold too', async () => {
+    expect(await names([lowOrNoCode])).toEqual(['Belt', 'Bulb', 'Wire']);
+    expect(await names([lowOrNoCode, { field: 'name', op: 'contains', value: 'b' }])).toEqual(['Belt', 'Bulb']);
+    expect(await names([{ field: 'stock', op: 'gt', value: 5 }, lowOrNoCode])).toEqual(['Bulb']);
+    expect(await lodge.run('records.count', { object: PART, filter: [lowOrNoCode] })).toMatchObject({ total: 3 });
+    expect(await lodge.run('records.countEach', { object: PART, queries: [{ filter: [lowOrNoCode] }, {}] })).toEqual({ counts: [3, 4] });
+    expect(await lodge.run('records.groups', { object: PART, groupBy: [], sums: ['stock'], filter: [lowOrNoCode] })).toMatchObject({
+      rows: [{ count: 3, sums: { stock: '43' } }],
+    });
+  });
+
+  it('never shows more than the person may read', async () => {
+    const own = await lodge.staff('Own', { objects: { '*': { read: 'own', create: true, update: 'own' } } });
+    await lodge.add(PART, { name: 'Mine', stock: 1 }, own);
+    expect(await names([lowOrNoCode], own)).toEqual(['Mine']);
+  });
+
+  it('finds, adds up and counts by them in a workflow, with values from its data', async () => {
+    const either = [
+      { field: 'stock', op: 'lt', value: { $formula: '2 + 3' }, or: [{ field: 'name', op: 'eq', value: { $formula: '"Pu" & "mp"' } }] },
+    ];
+    await save({ type: 'manual' }, [
+      { id: 'found', type: 'recordFind', object: PART, filter: either },
+      { id: 'totals', type: 'recordGroups', object: PART, groupBy: [], sums: ['stock'], filter: either },
+      log('TEXT(COUNT(found)) & " " & TEXT(FIRST(totals).stock)'),
+    ]);
+    expect(await start()).toMatchObject({ status: 'completed' });
+    expect(await logs()).toEqual(['3 12']);
+    await expect(
+      save({ type: 'manual' }, [
+        {
+          id: 'found',
+          type: 'recordFind',
+          object: PART,
+          filter: [{ field: 'stock', op: 'lt', value: 1, or: [{ field: 'nope', op: 'eq', value: 1 }] }],
+        },
+      ]),
+    ).rejects.toThrow();
+  });
+});

@@ -21,7 +21,12 @@ export type Condition =
   | 'isYes'
   | 'isNo';
 
+/** What a filter can hold when its own condition does not. */
+export type ViewCondition = Omit<ViewFilter, 'or'>;
+
 export interface ViewFilter {
+  /** It also lets through what meets any of these. */
+  readonly or?: readonly ViewCondition[];
   readonly field: string;
   readonly condition: Condition;
   /** Text for typed values; a list for any-of and none-of. Unused by empty, yes and no. */
@@ -112,22 +117,38 @@ export function valueList(v: ViewFilter['value']): readonly string[] {
   return typeof v === 'string' || v === undefined ? [] : v;
 }
 
-export function hasValue(f: ViewFilter): boolean {
+export function hasValue(f: ViewCondition): boolean {
   if (NO_VALUE.has(f.condition)) return true;
   return typeof f.value === 'string' ? f.value.trim() !== '' : valueList(f.value).length > 0;
 }
 
-export type ApiFilter = {
+/** A filter with only the conditions that are complete; none when no condition is. */
+export function settled(f: ViewFilter): ViewFilter | undefined {
+  const { or = [], ...own } = f;
+  const [first, ...rest] = [own, ...or].filter(hasValue);
+  return first && { ...first, ...(rest.length > 0 ? { or: rest } : {}) };
+}
+
+type ApiCondition = {
   field: string;
   op: 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'contains' | 'notContains' | 'in' | 'notIn' | 'isNull';
   value?: unknown;
 };
 
+export type ApiFilter = ApiCondition & { or?: ApiCondition[] };
+
 /** The API filters for a view's conditions; incomplete ones are left out. */
 export function toApiFilter(filters: readonly ViewFilter[], fieldType: (field: string) => FieldType | undefined): ApiFilter[] {
-  const out: ApiFilter[] = [];
+  return filters.flatMap((f) => {
+    const { or = [], ...own } = f;
+    const [first, ...rest] = toConditions([own, ...or].filter(hasValue), fieldType);
+    return first ? [{ ...first, ...(rest.length > 0 ? { or: rest } : {}) }] : [];
+  });
+}
+
+function toConditions(filters: readonly ViewCondition[], fieldType: (field: string) => FieldType | undefined): ApiCondition[] {
+  const out: ApiCondition[] = [];
   for (const f of filters) {
-    if (!hasValue(f)) continue;
     const type = fieldType(f.field);
     const one = typeof f.value === 'string' ? f.value.trim() : '';
     const list = [...valueList(f.value)];
@@ -204,7 +225,7 @@ export function fromProps(meta: WorkspaceMeta, object: string, props: ViewProps 
   const plural = meta.object(object)?.props.labelPlural ?? 'records';
   if (!props) return defaultView(meta, object);
   const typeOf = (k: string): FieldType | undefined => meta.field(object, k)?.props.type;
-  const filters: ViewFilter[] = (props.filter ?? []).map((f) => {
+  const conditionOf = (f: Omit<NonNullable<ViewProps['filter']>[number], 'or'>): ViewCondition => {
     const type = typeOf(f.field);
     if (f.op === 'isNull') return { field: f.field, condition: f.value === false ? 'isNotEmpty' : 'isEmpty' };
     // A checkbox is yes when it equals true or is not false; anything else means no (empty included).
@@ -222,7 +243,11 @@ export function fromProps(meta: WorkspaceMeta, object: string, props: ViewProps 
           ? String(f.value)
           : '';
     return { field: f.field, condition, value };
-  });
+  };
+  const filters: ViewFilter[] = (props.filter ?? []).map(({ or, ...f }) => ({
+    ...conditionOf(f),
+    ...(or ? { or: or.map(conditionOf) } : {}),
+  }));
   const listed = props.elements.filter((e) => e.field !== undefined).sort((a, b) => (a.position ?? 0) - (b.position ?? 0));
   const shown = new Set(listed.map((e) => e.field));
   const columns: ViewColumn[] = [
@@ -265,7 +290,8 @@ export function defaultView(meta: WorkspaceMeta, object: string): ViewState {
 
 /** Screen state as view props to store. */
 export function toProps(object: string, s: ViewState, fieldType: (field: string) => FieldType | undefined): ViewProps {
-  const filter = toApiFilter(s.filters, fieldType).map((f) => ({ field: f.field, op: f.op, value: f.value ?? null }));
+  const kept = (f: ApiCondition) => ({ field: f.field, op: f.op, value: f.value ?? null });
+  const filter = toApiFilter(s.filters, fieldType).map(({ or, ...f }) => ({ ...kept(f), ...(or ? { or: or.map(kept) } : {}) }));
   return {
     object,
     name: s.name,
@@ -292,7 +318,7 @@ export function sameView(a: ViewState, b: ViewState): boolean {
     JSON.stringify([
       s.name,
       s.kind,
-      s.filters.filter(hasValue),
+      s.filters.flatMap((f) => settled(f) ?? []),
       s.sorts,
       s.columns,
       s.groupBy ?? null,
@@ -314,6 +340,8 @@ export function prefillFromFilters(
 ): Record<string, unknown> {
   const out: Record<string, unknown> = {};
   for (const f of filters) {
+    // One of several things may hold, so none is known.
+    if (f.or) continue;
     const info = field(f.field);
     if (!info || !hasValue(f) || info.props.type === 'status') continue;
     const list = valueList(f.value);

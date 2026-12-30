@@ -126,6 +126,37 @@ describe('web app', () => {
     });
   });
 
+  it('lets through what meets one condition or another, from one filter', async () => {
+    const first = api.records[0];
+    if (!first) throw new Error('fixture missing');
+    api.records.push(
+      { ...first, id: '0190f5a2-0000-7000-8000-0000000000a2', values: { name: 'Birch farm', status: 'won' } },
+      { ...first, id: '0190f5a2-0000-7000-8000-0000000000a3', values: { name: 'Cedar inn', status: 'won' } },
+    );
+    open(`/w/${WS}/o/crm.deal`);
+    const grid = await screen.findByRole('grid', { name: 'Deals' });
+    await within(grid).findByRole('button', { name: 'Birch farm' });
+    fireEvent.click(screen.getByRole('button', { name: 'Filter' }));
+    fireEvent.click(await screen.findByRole('option', { name: 'Stage' }));
+    fireEvent.click(await screen.findByRole('option', { name: 'Open' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Or' }));
+    fireEvent.click(await screen.findByRole('option', { name: 'Name' }));
+    fireEvent.change(within(await screen.findByRole('group', { name: 'or Name' })).getByLabelText('Value'), { target: { value: 'birch' } });
+    await waitFor(() => {
+      expect(within(grid).queryByRole('button', { name: 'Cedar inn' })).toBeNull();
+    });
+    expect(await within(grid).findByRole('button', { name: 'Birch farm' })).toBeTruthy();
+    expect(within(grid).getByRole('button', { name: 'Acme mill' })).toBeTruthy();
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
+    fireEvent.click(await screen.findByRole('button', { name: 'Stage is any of Open or Name contains birch' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Remove Stage' }));
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
+    expect(await screen.findByRole('button', { name: 'Name contains birch' })).toBeTruthy();
+    await waitFor(() => {
+      expect(within(grid).queryByRole('button', { name: 'Acme mill' })).toBeNull();
+    });
+  });
+
   it('shows records as a kanban board with a column per stage and a count', async () => {
     open(`/w/${WS}/o/crm.deal`);
     await screen.findByRole('grid', { name: 'Deals' });

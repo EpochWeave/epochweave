@@ -51,11 +51,21 @@ interface EmailAttachment {
   readonly record: WorkflowValue;
 }
 
+interface Condition {
+  readonly field: string;
+  readonly op: string;
+  readonly value?: WorkflowValue;
+}
+/** Holds when it, or any of `or`, does. */
+interface Filter extends Condition {
+  readonly or?: readonly Condition[];
+}
+
 /** What is counted to see who has the fewest. */
 interface Load {
   readonly object: string;
   readonly field: string;
-  readonly filter?: readonly { readonly field: string; readonly op: string; readonly value?: WorkflowValue }[];
+  readonly filter?: readonly Filter[];
 }
 
 /** One replay of one run. */
@@ -160,11 +170,19 @@ export class Execution {
     return object !== undefined ? this.recordType(object) : SHARE_OUTPUT_TYPE;
   }
 
+  /** What a step's filters ask, with their values worked out. */
+  private filters(asked: readonly Filter[] | undefined, scope: Scope): Promise<Record<string, unknown>[]> {
+    const one = async (f: Condition): Promise<Record<string, unknown>> => ({
+      field: f.field,
+      op: f.op,
+      value: await this.resolve(f.value, scope),
+    });
+    return Promise.all((asked ?? []).map(async (f) => ({ ...(await one(f)), ...(f.or ? { or: await Promise.all(f.or.map(one)) } : {}) })));
+  }
+
   /** Who has the fewest records, those who have none first of all; of several, the first. */
   private async fewest(ids: readonly string[], load: Load, scope: Scope): Promise<string> {
-    const filter = await Promise.all(
-      (load.filter ?? []).map(async (f) => ({ field: f.field, op: f.op, value: await this.resolve(f.value, scope) })),
-    );
+    const filter = await this.filters(load.filter, scope);
     const { groups } = (await this.exec('records.count', { object: load.object, filter, groupBy: load.field })) as {
       groups?: { value: string | null; count: number }[];
     };
@@ -289,13 +307,7 @@ export class Execution {
         }
       }
       case 'recordFind': {
-        const filter = await Promise.all(
-          ((st['filter'] as { field: string; op: string; value?: WorkflowValue }[] | undefined) ?? []).map(async (f) => ({
-            field: f.field,
-            op: f.op,
-            value: await this.resolve(f.value, scope),
-          })),
-        );
+        const filter = await this.filters(st['filter'] as readonly Filter[] | undefined, scope);
         const limit = st['limit'] as number | undefined;
         const sort = st['sort'] as readonly { field: string; direction: string }[] | undefined;
         const listInput = this.given(path, { object, filter, ...(sort ? { sort } : {}), limit: limit ?? MAX_ITEMS });
@@ -312,13 +324,11 @@ export class Execution {
       case 'recordGroups': {
         const shape = st as unknown as GroupsStepShape & {
           limit?: number;
-          filter?: { field: string; op: string; value?: WorkflowValue }[];
+          filter?: readonly Filter[];
         };
         const typed = groupsOutputType((o) => fieldsOf(this.components, o), shape);
         if (typed.type === undefined) throw new DomainError('VALIDATION_FAILED', `${path}: ${typed.problems.join('; ')}`);
-        const filter = await Promise.all(
-          (shape.filter ?? []).map(async (f) => ({ field: f.field, op: f.op, value: await this.resolve(f.value, scope) })),
-        );
+        const filter = await this.filters(shape.filter, scope);
         const limit = shape.limit ?? MAX_ITEMS;
         this.given(path, { object, groupBy: shape.groupBy.map((g) => g.field), sums: [...shape.sums], filter, limit });
         // One more than the limit is asked for, so a list that does not fit fails instead of being cut.

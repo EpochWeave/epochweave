@@ -90,6 +90,7 @@ describe('a hidden field', () => {
     for (const [name, input] of [
       ['records.list', { object: ROOM, filter }],
       ['records.list', { object: ROOM, sort: [{ field: 'cost', direction: 'asc' }] }],
+      ['records.list', { object: ROOM, filter: [{ field: 'kind', op: 'isNull', value: true, or: filter }] }],
       ['records.count', { object: ROOM, filter }],
       ['records.countEach', { object: ROOM, queries: [{ filter }] }],
       ['records.groups', { object: ROOM, groupBy: ['kind'], sums: ['cost'] }],
@@ -97,6 +98,7 @@ describe('a hidden field', () => {
       ['records.groups', { object: ROOM, groupBy: [], sums: [], filter }],
       ['records.groups', { object: BOOKING, groupBy: ['room.cost'], sums: [] }],
       ['records.groups', { object: BOOKING, groupBy: [], sums: [], filter: [{ field: 'room.cost', op: 'gt', value: 1 }] }],
+      ['records.groups', { object: ROOM, groupBy: [], sums: [], filter: [{ field: 'kind', op: 'isNull', value: true, or: filter }] }],
     ] as const)
       expect([name, await lodge.refusal(name, input, desk)]).toEqual([name, 'FORBIDDEN']);
   });
