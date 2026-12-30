@@ -154,13 +154,16 @@ export async function sendFromInterface(deps: InterfaceSendDeps, ctx: CommandCon
         await deps.execute(ctx, 'records.create', { object, values: kept });
       }
     }
-    for (const { record, line } of rows) {
+    for (const { record: before, line } of rows) {
+      // The lines just saved may have worked out a figure of it again; it is still held, so only this order did.
+      const record = (await deps.repo.hold({ tenantId: ctx.tenantId, actor: ctx.actor }, about, before.id)) ?? before;
+      const latest = factsIn(about, record);
       const changes: Record<string, unknown> = {};
       for (const r of rulesFor(use.rules, 'sent', { ...line.facts, ...facts })) {
         const f = fieldOf(about, r.field);
         if (r.do === 'set' && f) changes[f.key] = r.with;
         if (r.do === 'reduce' && f) {
-          const now = line.facts[f.key] ?? '';
+          const now = latest[f.key] ?? '';
           const left = Math.round((Number(now) - line.quantity) * 1e6) / 1e6;
           if (now === '' || left < 0) return refuse(`${line.name}: only ${now === '' ? '0' : now} left.`);
           changes[f.key] = f.type === 'integer' ? left : String(left);
