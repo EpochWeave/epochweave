@@ -168,7 +168,7 @@ describe('API', () => {
       owner.token,
     );
     expect((bad.json['result'] as { isError: boolean; content: { text: string }[] }).content[0]?.text).toMatch(
-      /^VALIDATION_FAILED: .*title is required/,
+      /^VALIDATION_FAILED: Title is required/,
     );
   });
 

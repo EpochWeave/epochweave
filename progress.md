@@ -126,10 +126,10 @@ Needs human approval:
 3. Access follow-ups: teams commands, field-level permissions, share cleanup when a person leaves,
    refresh starter-role grants when capabilities are added.
 4. Rate limits backed by Valkey when the API runs in more than one process.
-- Found by WP-63 and not built: steps inside a path, "Find records" and "Repeat for each" have no screen in the workflow editor
-  (only JSON); a workflow formula cannot read a linked record's fields; choices, dates and links in a step are typed as text; nothing
-  leads a client to "Set up accounting" after installing Accounting; a list's search does not look in linked names; a year in a
-  whole-number field shows as 2,026.
+5. Found by WP-63 and not built: steps inside a path, "Find records" and "Repeat for each" have no screen in the workflow editor
+   (only JSON); a workflow formula cannot read a linked record's fields; choices, dates and links in a step are typed as text; nothing
+   leads a client to "Set up accounting" after installing Accounting; a list's search does not look in linked names; a year in a
+   whole-number field shows as 2,026.
 
 ## Open problems
 

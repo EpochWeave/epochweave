@@ -66,7 +66,7 @@ describe('records of a new system', () => {
       filter: [{ field: 'keeper', op: 'isNull', value: false }],
       sort: [{ field: 'keeper', direction: 'asc' }],
     });
-    const nameOf = new Map(kept.map((r) => [r.id, r.values['name']]));
-    expect(sorted.records.map((r) => nameOf.get(String(r.values['keeper'])))).toEqual(['Keeper 02', 'Keeper 17', 'Keeper 30']);
+    const nameOf = new Map<unknown, unknown>(kept.map((r) => [r.id, r.values['name']]));
+    expect(sorted.records.map((r) => nameOf.get(r.values['keeper']))).toEqual(['Keeper 02', 'Keeper 17', 'Keeper 30']);
   });
 });

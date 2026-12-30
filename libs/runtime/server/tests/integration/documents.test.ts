@@ -288,7 +288,7 @@ describe('a layout', () => {
     const before = await version(who);
     await apply(who, define('document:custom.offer', 'document', good), field('x', 'y', 'text', 'Y'), object('x', 'X', 'Xs'));
     expect((await make(who, 'custom.offer', q.id)).name).toBe('Offer Q-7-A.pdf');
-    await run(who, 'metadata.rollback', { toVersion: before, expectedVersion: await version(who) });
+    await run(who, 'metadata.rollback', { toVersion: before, expectedVersion: await version(who), approveDestructive: true });
     expect((await failure(make(who, 'custom.offer', q.id))).code).toBe('NOT_FOUND');
   });
 

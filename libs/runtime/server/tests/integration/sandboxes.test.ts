@@ -160,7 +160,10 @@ describe('sandboxes', () => {
     expect(await titles(source)).toEqual(['Salt', 'Sugar']);
     // Nothing more to promote until the sandbox changes again.
     expect((await failure(run(source, 'sandboxes.promote', { sandbox }))).code).toBe('CONFLICT');
-    await run(source, 'metadata.rollback', { toVersion: 1, expectedVersion: 2 });
+    const back = { toVersion: 1, expectedVersion: 2 };
+    // The field that was promoted goes with what is stored in it, so that is asked first.
+    expect((await failure(run(source, 'metadata.rollback', back))).code).toBe('DESTRUCTIVE_CHANGE_NEEDS_APPROVAL');
+    await run(source, 'metadata.rollback', { ...back, approveDestructive: true });
     expect(await version(source)).toBe(3);
   });
 
