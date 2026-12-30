@@ -53,9 +53,13 @@ export function ValueInput({
   const formula = formulaOnly === true || isFormula(value);
   const text = valueText(value);
   const asText = formulaOnly !== true && raw !== true && (field === undefined || TEXT.has(field.type));
-  /** The formula that puts a piece of data here: in a text an amount or a day is written out, and a record is its name. */
-  const pathOf = (v: Variable): string =>
-    !asText ? v.path : v.object !== undefined ? (v.named ?? v.path) : kindOf(v.field) !== 'text' ? `TEXT(${v.path})` : v.path;
+  /** The formula that puts a piece of data here: in a text an amount or a day is written out, a yes is "Yes", and a record is its name. */
+  const pathOf = (v: Variable): string => {
+    if (!asText || kindOf(v.field) === undefined) return v.path;
+    if (v.object !== undefined) return v.named ?? v.path;
+    if (kindOf(v.field) === 'bool') return `IF(ISBLANK(${v.path}), "", IF(${v.path}, "Yes", "No"))`;
+    return kindOf(v.field) === 'text' ? v.path : `TEXT(${v.path})`;
+  };
   const offered =
     formulaOnly === true || raw === true
       ? variables
@@ -63,7 +67,7 @@ export function ValueInput({
           .filter((v) => (field ? fits(v, field) : kindOf(v.field) !== undefined))
           // An id says nothing to whoever reads the text.
           .filter((v) => !asText || (v.field.type !== 'person' && (v.object === undefined || v.named !== undefined)));
-  const picked = formula ? variables.find((v) => v.path === text.trim() || `TEXT(${v.path})` === text.trim()) : undefined;
+  const picked = formula ? variables.find((v) => v.path === text.trim() || pathOf(v) === text.trim()) : undefined;
   // Data that was picked is shown by its name until someone asks for the formula.
   const [written, setWritten] = useState(false);
   const chip = picked !== undefined && !written ? picked : undefined;

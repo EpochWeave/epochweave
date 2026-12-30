@@ -55,11 +55,18 @@ interface SavedDraft {
 }
 type SaveState = { kind: 'saved'; at?: string } | { kind: 'saving' } | { kind: 'pending' } | { kind: 'failed' };
 
-/** A workflow's content: being on or off is live state, never part of a draft. */
+/**
+ * A workflow's content, to compare: being on or off is live state, never part of a draft. The server gives the same
+ * content back with its keys in another order, which is no difference.
+ */
 function content(w: WorkflowProps | undefined): string {
   if (w === undefined) return '';
   const { enabled: _e, ...rest } = w;
-  return JSON.stringify(rest);
+  return JSON.stringify(rest, (_, v: unknown) =>
+    v !== null && typeof v === 'object' && !Array.isArray(v)
+      ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)))
+      : v,
+  );
 }
 
 /** How long after the last change the draft is saved on its own. */

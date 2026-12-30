@@ -96,7 +96,12 @@ export function ScheduleForm({ trigger, onChange }: { trigger: Schedule; onChang
             }}
           >
             {WEEK.map((d) => (
-              <ToggleGroupItem key={d} value={String(d)} aria-label={dayName(d)}>
+              <ToggleGroupItem
+                key={d}
+                value={String(d)}
+                aria-label={dayName(d)}
+                className="data-[state=on]:border-thread data-[state=on]:bg-thread-soft data-[state=on]:text-thread"
+              >
                 {dayName(d).slice(0, 3)}
               </ToggleGroupItem>
             ))}

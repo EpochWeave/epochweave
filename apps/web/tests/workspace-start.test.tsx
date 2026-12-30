@@ -170,6 +170,33 @@ describe('approvals', () => {
     expect(await screen.findByText('Approved by Amina Otieno')).toBeTruthy();
   });
 
+  it('sends each answer of a form as its kind of question takes it', async () => {
+    api.tasks = [
+      task({
+        kind: 'form',
+        title: 'Before we call',
+        fields: [
+          { key: 'day', label: 'When', type: 'date', required: true },
+          { key: 'worth', label: 'Worth', type: 'money', required: true },
+          { key: 'urgent', label: 'Urgent', type: 'bool', required: true },
+          { key: 'more', label: 'Anything else', type: 'text' },
+        ],
+      }),
+    ];
+    open(`/w/${WS}/o/crm.deal/${DEAL}`);
+    const ask = await screen.findByRole('region', { name: 'Waiting for your answer' });
+    fireEvent.change(within(ask).getByLabelText(/^When/), { target: { value: '2027-01-04' } });
+    fireEvent.change(within(ask).getByLabelText(/^Worth/), { target: { value: '1500.50' } });
+    fireEvent.pointerDown(within(ask).getByRole('combobox', { name: /^Urgent/ }), { button: 0, ctrlKey: false, pointerType: 'mouse' });
+    fireEvent.click(await screen.findByRole('option', { name: 'No' }));
+    fireEvent.click(within(ask).getByRole('button', { name: 'Send' }));
+    await waitFor(() => {
+      expect(last('workflows.answer')).toMatchObject({
+        values: { day: '2027-01-04', worth: { amount: '1500.50', currency: expect.stringMatching(/^[A-Z]{3}$/) as string }, urgent: false },
+      });
+    });
+  });
+
   it('shows on the record: decide there when it waits on you, else what it waits on', async () => {
     api.tasks = [task()];
     open(`/w/${WS}/o/crm.deal/${DEAL}`);

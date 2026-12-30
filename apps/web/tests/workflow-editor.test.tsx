@@ -30,6 +30,9 @@ const metadata = (): ResolvedMetadata => ({
   tenantEntries: [],
 });
 
+/** The same content with its keys in another order, as the server may give it back. */
+const backwards = (props: Record<string, unknown>): Record<string, unknown> => Object.fromEntries(Object.entries(props).reverse());
+
 let api: FakeApi;
 /** In place of the server's own answers, for a test that slows one down. */
 let held: FakeApi['fetch'] | undefined;
@@ -174,7 +177,7 @@ describe('the workflow editor', () => {
     api.metadata = {
       ...next,
       version: 4,
-      components: next.components.map((x) => (x.type === 'workflow' ? { ...x, props: { ...WELCOME, name: 'All the way' } } : x)),
+      components: next.components.map((x) => (x.type === 'workflow' ? { ...x, props: backwards({ ...WELCOME, name: 'All the way' }) } : x)),
     };
     fireEvent.click(screen.getByRole('button', { name: 'Publish' }));
     // The new version starts the editor afresh: the box is another one.
