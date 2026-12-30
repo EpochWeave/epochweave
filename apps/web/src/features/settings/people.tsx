@@ -1,5 +1,6 @@
 import { Button, FormField, Input, LedgerTable, OptionSelect, SimpleDialog, StatusBadge, useToast, BoxSkeleton } from '@ew/ui/components';
 import { useState, type ReactElement } from 'react';
+import { ConfirmButton } from '../../shared/ui/confirm-button';
 import { ErrorNote, Section } from '../../shared/ui/page';
 import { useRead, useWorkspace, useWrite } from '../../shared/workspace/workspace';
 import { formatMoment } from '../../shared/format/dates';
@@ -92,15 +93,21 @@ export function Members(): ReactElement {
                   label: '',
                   width: '6rem',
                   render: (m: Member) => (
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => {
-                        remove.mutate({ userId: m.user.id });
+                    <ConfirmButton
+                      label="Remove"
+                      title={`Remove ${m.user.displayName}?`}
+                      description="They can no longer open this workspace. What they added stays, and you can invite them again."
+                      onConfirm={() => {
+                        remove.mutate(
+                          { userId: m.user.id },
+                          {
+                            onSuccess: () => {
+                              toast({ tone: 'settled', message: `${m.user.displayName} was removed` });
+                            },
+                          },
+                        );
                       }}
-                    >
-                      Remove
-                    </Button>
+                    />
                   ),
                 },
               ]
@@ -279,15 +286,14 @@ export function Agents(): ReactElement {
             label: '',
             width: '6rem',
             render: (a) => (
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => {
+              <ConfirmButton
+                label="Revoke"
+                title={`Revoke ${a.name}?`}
+                description="Whatever uses its token stops working at once. The token cannot be brought back."
+                onConfirm={() => {
                   revoke.mutate({ agentId: a.id });
                 }}
-              >
-                Revoke
-              </Button>
+              />
             ),
           },
         ]}

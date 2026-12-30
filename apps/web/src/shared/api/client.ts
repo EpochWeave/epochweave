@@ -286,7 +286,10 @@ export function describeError(e: unknown): string {
   if (e instanceof ApiError) {
     const report = e.details['report'] as { issues?: { severity: string; message: string }[] } | undefined;
     const issues = report?.issues?.filter((i) => i.severity === 'error').map((i) => i.message) ?? [];
-    return issues.length > 0 ? `${e.message}: ${issues.join('; ')}` : e.message;
+    if (issues.length > 0) return `${e.message}: ${issues.join('; ')}`;
+    // One wrong value is said in its own words: the person knows which one they just typed.
+    const input = e.details['input'] as { message: string }[] | undefined;
+    return input?.length === 1 ? (input[0]?.message ?? e.message) : e.message;
   }
   return e instanceof Error ? e.message : String(e);
 }

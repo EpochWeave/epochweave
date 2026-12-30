@@ -1,6 +1,7 @@
 import { Button, FormField, Input, OptionSelect } from '@ew/ui/components';
 import { type WorkspaceSettingsChange } from '@ew/shared/contracts';
 import { useEffect, useState, type ReactElement } from 'react';
+import { describeError } from '../../shared/api/client';
 import { ErrorNote } from '../../shared/ui/page';
 import { SettingRow, SettingsGroup, SettingsPage } from '../../shared/ui/settings-rows';
 import { useWorkspace, useWrite, type WorkspaceSettings } from '../../shared/workspace/workspace';
@@ -29,9 +30,16 @@ const MONTH_NAMES = [
  * Save part of the workspace settings. The row that changed says "Saved" for a moment; an error
  * names the field.
  */
-function useSettingsSave(): { save: (change: WorkspaceSettingsChange, key: string) => void; saved: string | undefined; error: unknown } {
+function useSettingsSave(): {
+  save: (change: WorkspaceSettingsChange, key: string) => void;
+  saved: string | undefined;
+  error: unknown;
+  /** How the row of a setting shows its last save. */
+  row: (key: string) => { saved: boolean; error?: string };
+} {
   const write = useWrite<WorkspaceSettingsChange, WorkspaceSettings>('workspace.update');
   const [saved, setSaved] = useState<string>();
+  const [tried, setTried] = useState<string>();
   useEffect(() => {
     if (saved === undefined) return;
     const t = setTimeout(() => {
@@ -44,6 +52,7 @@ function useSettingsSave(): { save: (change: WorkspaceSettingsChange, key: strin
   return {
     save: (change, key) => {
       setSaved(undefined);
+      setTried(key);
       write.mutate(change, {
         onSuccess: () => {
           setSaved(key);
@@ -52,6 +61,7 @@ function useSettingsSave(): { save: (change: WorkspaceSettingsChange, key: strin
     },
     saved,
     error: write.error,
+    row: (key) => ({ saved: saved === key, ...(write.error && tried === key ? { error: describeError(write.error) } : {}) }),
   };
 }
 
@@ -92,7 +102,7 @@ function TextInput({
 /** Settings > General: who the business is and how to reach it, beside how an invoice shows it. */
 export function GeneralSettings(): ReactElement {
   const { settings, can } = useWorkspace();
-  const { save, saved, error } = useSettingsSave();
+  const { save, row } = useSettingsSave();
   const off = !can('manageMetadata');
   const b = settings.business;
   const a = b.address ?? {};
@@ -103,7 +113,7 @@ export function GeneralSettings(): ReactElement {
     onSave: (v: string) => void,
     extra: { description?: string; type?: string; placeholder?: string } = {},
   ) => (
-    <SettingRow label={label} description={extra.description} saved={saved === key}>
+    <SettingRow label={label} description={extra.description} {...row(key)}>
       {(p) => (
         <TextInput
           p={p}
@@ -189,7 +199,7 @@ export function GeneralSettings(): ReactElement {
                 placeholder: 'https://',
               },
             )}
-            <SettingRow label="Address" saved={saved === 'address'} top>
+            <SettingRow label="Address" {...row('address')} top>
               {(p) => (
                 <div className="grid gap-2">
                   <TextInput p={p} value={a.line1} disabled={off} onSave={address('line1')} placeholder="Building and street" />
@@ -236,7 +246,6 @@ export function GeneralSettings(): ReactElement {
               )}
             </SettingRow>
           </SettingsGroup>
-          {error ? <ErrorNote error={error} /> : null}
         </div>
       </div>
     </SettingsPage>
@@ -246,7 +255,7 @@ export function GeneralSettings(): ReactElement {
 /** Settings > Regional and currency: the base currency, the calendar and the formats. */
 export function RegionalSettings(): ReactElement {
   const { settings, can } = useWorkspace();
-  const { save, saved, error } = useSettingsSave();
+  const { save, row } = useSettingsSave();
   const off = !can('manageMetadata');
   const l = settings.locale;
   const [month = '01', day = '01'] = l.fiscalYearStart.split('-');
@@ -258,7 +267,7 @@ export function RegionalSettings(): ReactElement {
     onChange: (v: string) => void,
     description?: string,
   ) => (
-    <SettingRow label={label} description={description} saved={saved === key}>
+    <SettingRow label={label} description={description} {...row(key)}>
       {(p) => <OptionSelect {...p} disabled={off} value={value} onValueChange={onChange} options={options} />}
     </SettingRow>
   );
@@ -297,7 +306,7 @@ export function RegionalSettings(): ReactElement {
           },
           'Schedules run by this clock.',
         )}
-        <SettingRow label="Fiscal year starts" saved={saved === 'fiscal'}>
+        <SettingRow label="Fiscal year starts" {...row('fiscal')}>
           {(p) => (
             <div className="grid grid-cols-[1fr_6rem] gap-2">
               <OptionSelect
@@ -339,7 +348,6 @@ export function RegionalSettings(): ReactElement {
           save({ locale: { numberFormat: v as typeof l.numberFormat } }, 'numberFormat');
         })}
       </SettingsGroup>
-      {error ? <ErrorNote error={error} /> : null}
     </SettingsPage>
   );
 }

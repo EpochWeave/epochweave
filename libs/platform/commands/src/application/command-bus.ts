@@ -71,6 +71,7 @@ export class CommandBus {
         throw new DomainError(
           'VALIDATION_FAILED',
           `Invalid input for ${name}: ${parsed.error.issues.map((i) => `${i.path.join('.') || '(input)'} ${i.message}`).join('; ')}`,
+          { input: parsed.error.issues.map((i) => ({ field: i.path.join('.'), message: i.message })) },
         );
       }
       // The schema just produced this value, so it is the handler's input type.

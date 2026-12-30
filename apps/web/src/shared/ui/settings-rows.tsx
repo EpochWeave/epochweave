@@ -39,6 +39,7 @@ export function SettingRow({
   label,
   description,
   saved,
+  error,
   top,
   children,
 }: {
@@ -46,12 +47,16 @@ export function SettingRow({
   description?: string | undefined;
   /** Show a quiet "Saved" beside the control. */
   saved?: boolean;
+  /** Why the last change of this setting was not saved. */
+  error?: string | undefined;
   /** Align to the top (a control taller than one line). */
   top?: boolean;
-  children: (p: { id: string; 'aria-describedby'?: string }) => ReactNode;
+  children: (p: { id: string; 'aria-describedby'?: string; 'aria-invalid'?: boolean }) => ReactNode;
 }): ReactElement {
   const id = useId();
   const hint = `${id}-hint`;
+  const fault = `${id}-error`;
+  const about = [description !== undefined ? hint : '', error !== undefined ? fault : ''].filter(Boolean).join(' ');
   return (
     <div
       className={cn(
@@ -70,7 +75,18 @@ export function SettingRow({
         ) : null}
       </div>
       <div className="flex min-w-0 items-center gap-3">
-        <div className="min-w-0 flex-1">{children({ id, ...(description !== undefined ? { 'aria-describedby': hint } : {}) })}</div>
+        <div className="min-w-0 flex-1">
+          {children({
+            id,
+            ...(about !== '' ? { 'aria-describedby': about } : {}),
+            ...(error !== undefined ? { 'aria-invalid': true } : {}),
+          })}
+          {error !== undefined ? (
+            <p id={fault} role="alert" className="mt-1.5 text-[13px] text-destructive">
+              {error}
+            </p>
+          ) : null}
+        </div>
         {saved ? (
           <span role="status" className="inline-flex shrink-0 items-center gap-1 text-[12.5px] text-settled">
             <Check aria-hidden className="size-3.5" strokeWidth={2.4} />

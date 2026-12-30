@@ -106,7 +106,8 @@ function StartChooser({
       ) : null}
       {error ? <ErrorNote error={error} /> : null}
       {disabled === true ? null : (
-        <div className="flex gap-2">
+        // In view however long the list is: a choice counts only once saved.
+        <div className="sticky bottom-0 flex gap-2 border-t border-hairline bg-surface py-3">
           <Button
             disabled={saving || draft === undefined || draft === value}
             onClick={() => {
