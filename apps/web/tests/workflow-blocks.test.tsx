@@ -161,6 +161,15 @@ describe('steps inside steps, on screen', () => {
     expect((await published()).steps[1]).toMatchObject({ values: { title: { $formula: 'TEXT(2)' } } });
   });
 
+  it('keeps the words of a notice a formula too, which start as empty text', async () => {
+    await open();
+    await add('Add a step after step 1', 'Notify people');
+    fireEvent.click(await screen.findByRole('button', { name: 'Write What it says as a formula' }));
+    fireEvent.change(screen.getByLabelText('What it says'), { target: { value: '"Low: " & record.title' } });
+    publish();
+    expect(JSON.stringify((await published()).steps[1])).toContain(JSON.stringify({ $formula: '"Low: " & record.title' }));
+  });
+
   it('finds records by one thing or another', async () => {
     await open();
     await add('Add a step after step 1', 'Find records');

@@ -55,7 +55,7 @@ export function ValueInput({
   // Data that was picked is shown by its name until someone asks for the formula. A formula that is
   // still empty has no value to tell it by, so what is typed next would be taken for plain text.
   const [written, setWritten] = useState(false);
-  const formula = formulaOnly === true || isFormula(value) || (written && value === undefined);
+  const formula = formulaOnly === true || isFormula(value) || (written && valueText(value) === '');
   const text = valueText(value);
   const asText = formulaOnly !== true && raw !== true && (field === undefined || TEXT.has(field.type));
   /** The formula that puts a piece of data here: in a text an amount or a day is written out, a yes is "Yes", and a record is its name. */
