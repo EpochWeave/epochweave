@@ -31,9 +31,11 @@ const metadata = (): ResolvedMetadata => ({
 });
 
 let api: FakeApi;
+/** In place of the server's own answers, for a test that slows one down. */
+let held: typeof fetch | undefined;
 function open(path: string): void {
   render(
-    <Providers fetchImpl={api.fetch}>
+    <Providers fetchImpl={(url, init) => (held ?? api.fetch)(url, init)}>
       <RouterProvider router={createMemoryRouter(routes, { initialEntries: [path] })} />
     </Providers>,
   );
@@ -45,6 +47,7 @@ const menu = async (item: string): Promise<void> => {
 };
 
 beforeEach(() => {
+  held = undefined;
   api = new FakeApi(metadata());
   window.localStorage.setItem('ew.session', JSON.stringify({ token: 'tok', expiresAt: '2999-01-01T00:00:00Z' }));
 });
@@ -160,6 +163,12 @@ describe('the workflow editor', () => {
     const name = await screen.findByLabelText<HTMLInputElement>('Workflow name');
     expect(name.value).toBe('Half way');
     fireEvent.change(name, { target: { value: 'All the way' } });
+    // The old draft is dropped only after the page has asked for everything again.
+    const answer = api.fetch;
+    held = async (url, init) => {
+      if (String(url).includes('workflows.discardDraft')) await new Promise((r) => setTimeout(r, 400));
+      return answer(url, init);
+    };
     // The server has the new version when the page asks for it again.
     const next = metadata();
     api.metadata = {
