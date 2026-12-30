@@ -190,7 +190,12 @@ describe('what depends on a hidden field still works', () => {
     // The run is theirs to see, and says how it went, but not what its steps read and wrote.
     type Run = { id: string; status: string; trigger: { record: object }; steps: object[] };
     const [theirs] = await lodge.run<Run[]>('workflows.runs', {}, clean);
-    expect(theirs).toMatchObject({ status: 'completed', trigger: { record: { title: 'Done' } }, withheld: true });
+    expect(theirs).toMatchObject({
+      name: expect.any(String) as string,
+      status: 'completed',
+      trigger: { record: { title: 'Done' } },
+      withheld: true,
+    });
     const opened = await lodge.run<Run>('workflows.run', { runId: theirs?.id }, clean);
     expect(opened.steps).toMatchObject([
       { path: 'job', status: 'done', output: null },

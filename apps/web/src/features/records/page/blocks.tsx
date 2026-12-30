@@ -609,6 +609,7 @@ function LineEditor({
                 field={c}
                 value={drafts[c.props.key] ?? ''}
                 record={record?.id}
+                beside={{ ...values, ...drafts }}
                 control={{ id: `line-${record?.id ?? 'new'}-${c.props.key}`, 'aria-label': c.props.label, ...(i === 0 ? {} : {}) }}
                 onChange={(d) => {
                   setDrafts((x) => ({ ...x, [c.props.key]: d }));
@@ -662,6 +663,7 @@ function LineEditor({
                     field={f}
                     value={drafts[f.props.key] ?? ''}
                     record={record?.id}
+                    beside={{ ...values, ...drafts }}
                     control={{ id: `line-${record?.id ?? 'new'}-${f.props.key}` }}
                     onChange={(d) => {
                       setDrafts((x) => ({ ...x, [f.props.key]: d }));
@@ -980,15 +982,18 @@ const RUN_TONE = {
 
 /** Workflow runs that started from this record. */
 function Runs({ record }: { record: RecordJson }): ReactElement {
-  const { id: ws, meta, settings } = useWorkspace();
+  const { id: ws, settings } = useWorkspace();
   const runs = useRead<
-    { id: string; workflow: string; status: keyof typeof RUN_TONE; startedAt: string; trigger: { record?: { id?: unknown } | null } }[]
+    {
+      id: string;
+      workflow: string;
+      name?: string;
+      status: keyof typeof RUN_TONE;
+      startedAt: string;
+      trigger: { record?: { id?: unknown } | null };
+    }[]
   >('workflows.runs', { limit: 200 });
   const mine = (runs.data ?? []).filter((r) => r.trigger.record?.id === record.id).slice(0, 10);
-  const name = (id: string): string => {
-    const n = meta.component(id)?.props['name'];
-    return typeof n === 'string' ? n : id;
-  };
   const when = (at: string): string => formatMoment(at, settings.timeZone, 'recent');
   return (
     <BlockFrame
@@ -1010,7 +1015,7 @@ function Runs({ record }: { record: RecordJson }): ReactElement {
           {mine.map((r) => (
             <li key={r.id} className="flex items-center gap-2.5">
               <span aria-hidden className={cn('size-2 rounded-full', RUN_TONE[r.status])} />
-              <span className="flex-1 truncate text-ink">{name(r.workflow)}</span>
+              <span className="flex-1 truncate text-ink">{r.name ?? r.workflow}</span>
               <span className="text-xs text-ink-muted">{r.status}</span>
               <span className="ew-figures text-xs text-ink-faint">{when(r.startedAt)}</span>
             </li>

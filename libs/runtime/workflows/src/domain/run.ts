@@ -34,8 +34,9 @@ export interface WorkflowRun {
   readonly error?: { readonly step?: string; readonly code: string; readonly message: string };
 }
 
-/** A run with the record that started it, when there is one, for lists of runs. */
+/** A run with the name of its workflow, unless that is gone, and the record that started it, for lists of runs. */
 export interface RunView extends WorkflowRun {
+  readonly name?: string;
   readonly about?: { readonly object: string; readonly id: string; readonly label: string };
 }
 
