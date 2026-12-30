@@ -17,7 +17,7 @@ import {
   TextSkeleton,
 } from '@ew/ui/components';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from 'react';
-import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
+import { NavigationType, useLocation, useNavigate, useNavigationType, useParams, useSearchParams } from 'react-router';
 import { useApply } from '../../shared/metadata/apply';
 import { ErrorNote, PageHeader } from '../../shared/ui/page';
 import { CanvasPageLoading } from '../../shared/ui/page-loading';
@@ -67,8 +67,10 @@ export function WorkflowEditor(): ReactElement {
   const { workflowId = 'new' } = useParams();
   const { meta, can } = useWorkspace();
   const location = useLocation();
-  // A new workflow's first save gives it an id; its editor carries on with the draft it had.
-  const carried = (location.state as { draft?: SavedDraft } | null)?.draft;
+  const arrived = useNavigationType();
+  // A new workflow's first save gives it an id; its editor carries on with the draft it had. The browser keeps that
+  // draft with the page, so after a reload or going back it is an old one: then the saved draft is read.
+  const carried = arrived === NavigationType.Pop ? undefined : (location.state as { draft?: SavedDraft } | null)?.draft;
   const isNew = workflowId === 'new';
   const draft = useRead<SavedDraft | null>(
     'workflows.draft',
@@ -304,7 +306,7 @@ function Editor({ workflowId, saved }: { workflowId: string | undefined; saved: 
     const step: WorkflowStep =
       type === 'branch'
         ? { id: newStepId(draft.steps, 'branch'), type: 'branch', branches: [{ when: 'TRUE', label: 'Path 1', steps: [] }] }
-        : newStep(meta, draft.steps, type);
+        : newStep(meta, draft.steps, type, draft.trigger);
     setDraft({ ...draft, steps: [...draft.steps.slice(0, index), step, ...draft.steps.slice(index)] });
     setSelected({ kind: 'step', index });
     setTab('settings');

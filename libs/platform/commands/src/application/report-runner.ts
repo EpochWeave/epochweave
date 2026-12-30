@@ -404,7 +404,7 @@ async function runStatement(ds: StatementDataset, ctx: Ctx): Promise<StatementRe
         for (const c of columns) cells[c.id] = cell(c.show, results.get(c.when ?? 'current')?.get(key), sign);
         return {
           key,
-          label: key === null ? (by ? 'None' : e.label) : (names.get(key) ?? (target ? 'Not visible to you' : key)),
+          label: key === null ? (by ? 'None' : e.label) : (names.get(key) ?? (target ? 'Deleted, or not visible to you' : key)),
           cells,
           ...(target && key !== null ? { record: { object: target.object.key, id: key } } : {}),
         };
@@ -574,7 +574,7 @@ async function runGroups(ds: GroupsDataset, ctx: Ctx): Promise<GroupsResult> {
           ...new Set([...now.rows, ...(then?.rows ?? [])].map((r) => keyText(r.keys[i])).filter((v): v is string => v !== null)),
         ];
         const found = target ? await data.labels(target, ids, d.labelFields ?? []) : new Map<string, string>();
-        return (k: string) => found.get(k) ?? 'Not visible to you';
+        return (k: string) => found.get(k) ?? 'Deleted, or not visible to you';
       }
       if (f?.type === 'person') {
         const people = await peopleNames(data);

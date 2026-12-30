@@ -49,7 +49,7 @@ export function Attachments({
             label="Of which record"
             formulaOnly
             value={a.record}
-            variables={variables.filter((v) => v.path.endsWith('.id'))}
+            variables={variables.filter((v) => v.object !== undefined)}
             onChange={(v) => {
               onChange(list.map((x, at) => (at === i ? { ...x, record: v ?? { $formula: 'record.id' } } : x)));
             }}

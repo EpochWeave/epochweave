@@ -191,10 +191,11 @@ export function newStepId(steps: readonly WorkflowStep[], type: WorkflowStep['ty
   return id;
 }
 
-/** A new step of a type the editor builds, filled with what the workspace offers first. */
-export function newStep(meta: WorkspaceMeta, steps: readonly WorkflowStep[], type: FormStep): WorkflowStep {
+/** A new step of a type the editor builds: about the record that starts the workflow, else filled with what the workspace offers first. */
+export function newStep(meta: WorkspaceMeta, steps: readonly WorkflowStep[], type: FormStep, trigger?: WorkflowTrigger): WorkflowStep {
   const id = newStepId(steps, type);
-  const object = meta.objects()[0]?.props.key ?? '';
+  const own = trigger?.type === 'recordEvent' || trigger?.type === 'manual' ? trigger.object : undefined;
+  const object = (type === 'recordCreate' ? undefined : own) ?? meta.objects()[0]?.props.key ?? '';
   switch (type) {
     case 'recordCreate':
       return { id, type, object, values: {} };
@@ -257,6 +258,8 @@ export interface Variable {
   readonly path: string;
   readonly label: string;
   readonly group: string;
+  /** The object of the record it names, for ids and links. */
+  readonly object?: string;
 }
 
 /**
@@ -266,9 +269,12 @@ export interface Variable {
 export function variablesAt(meta: WorkspaceMeta, w: WorkflowProps, index: number): Variable[] {
   const out: Variable[] = [{ path: 'today', label: 'Today', group: 'Workflow' }];
   const fieldsOf = (object: string, prefix: string, group: string): void => {
-    out.push({ path: `${prefix}.id`, label: 'Id', group });
-    for (const f of meta.fields(object))
-      if (f.props.type !== 'json' && !isFileField(f.props)) out.push({ path: `${prefix}.${f.props.key}`, label: f.props.label, group });
+    out.push({ path: `${prefix}.id`, label: 'Id', group, object });
+    for (const f of meta.fields(object)) {
+      if (f.props.type === 'json' || isFileField(f.props)) continue;
+      const to = f.props.type === 'relation' ? f.props.target : undefined;
+      out.push({ path: `${prefix}.${f.props.key}`, label: f.props.label, group, ...(to !== undefined ? { object: to } : {}) });
+    }
   };
   const t = w.trigger;
   if ((t.type === 'recordEvent' || t.type === 'manual') && t.object !== undefined) {

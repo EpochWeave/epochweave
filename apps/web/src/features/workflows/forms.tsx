@@ -56,7 +56,9 @@ export function TriggerForm({
                 value={trigger.object}
                 options={objects}
                 onValueChange={(v) => {
-                  onChange({ ...trigger, object: v });
+                  // A stage belongs to the object chosen before.
+                  const { toState: _s, ...rest } = trigger;
+                  onChange({ ...rest, object: v });
                 }}
               />
             )}
@@ -74,7 +76,8 @@ export function TriggerForm({
                   { value: 'restored', label: 'is restored' },
                 ]}
                 onValueChange={(v) => {
-                  onChange({ ...trigger, event: v as typeof trigger.event });
+                  const { toState: _s, ...rest } = trigger;
+                  onChange({ ...rest, event: v as typeof trigger.event });
                 }}
               />
             )}
@@ -314,7 +317,13 @@ function FormStepFields({
           value={object}
           options={meta.objects().map((o) => ({ value: o.props.key, label: o.props.labelPlural }))}
           onValueChange={(v) => {
-            set({ object: v, ...('values' in st ? { values: {} } : {}), ...('event' in st ? { event: '' } : {}) });
+            const known = variables.find((x) => x.object === v);
+            set({
+              object: v,
+              ...('values' in st ? { values: {} } : {}),
+              ...('event' in st ? { event: '' } : {}),
+              ...('record' in st && known ? { record: { $formula: known.path } } : {}),
+            });
           }}
         />
       )}
@@ -329,7 +338,7 @@ function FormStepFields({
       label="Which record"
       formulaOnly
       value={st['record'] as WorkflowValue}
-      variables={variables.filter((v) => v.path.endsWith('.id'))}
+      variables={variables.filter((v) => v.object === object)}
       onChange={(v) => {
         set({ record: v ?? { $formula: 'record.id' } });
       }}

@@ -5,7 +5,7 @@ import { useWorkspace } from '../../../shared/workspace/workspace';
 import type { FieldInfo } from '../../../shared/metadata/metadata';
 
 /** Said of a linked record that this person may not read. */
-export const NOT_VISIBLE = 'Not visible to you';
+export const NOT_VISIBLE = 'Deleted, or not visible to you';
 
 /**
  * Names of the records and people that fields point at, so lists show names rather than ids. Only the

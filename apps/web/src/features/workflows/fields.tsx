@@ -32,7 +32,9 @@ export function ValueInput({
     onChange(valueFrom(t, asFormula));
   };
   const insert = (path: string): void => {
-    if (formula) set(text.trim() === '' ? path : `${text} & ${path}`, true);
+    // One record or one list: the pick takes the place of what was there.
+    if (formulaOnly === true) set(path, true);
+    else if (formula) set(text.trim() === '' ? path : `${text} & ${path}`, true);
     else if (text.trim() === '') set(path, true);
     // Text becomes a formula that joins the text and the data.
     else set(`${JSON.stringify(text)} & ${path}`, true);
