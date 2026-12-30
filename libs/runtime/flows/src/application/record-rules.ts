@@ -33,7 +33,8 @@ export interface TransitionResult {
 }
 
 /** Does the caller hold one of these workspace roles? (Answered by access control.) */
-export type RoleCheck = (roles: readonly string[]) => Promise<boolean>;
+/** Whether the caller holds one of these roles; when not, their names may be given instead of false. */
+export type RoleCheck = (roles: readonly string[]) => Promise<boolean | readonly string[]>;
 
 type Values = Readonly<Record<string, unknown>>;
 
@@ -59,6 +60,15 @@ interface RecordModel {
   readonly linked: ReadonlyMap<string, Readonly<Record<string, unknown>>>;
   /** Inputs computed from other records, with their types. */
   readonly aggregates: ReadonlyMap<string, { readonly spec: ModelAggregate; readonly type: unknown }>;
+}
+
+/** Who may make a move, by name ("Owner or Front desk"), when the caller may not. */
+async function othersWho(t: Transition, holds: RoleCheck): Promise<string | undefined> {
+  if (!t.roles) return undefined;
+  const answer = await holds(t.roles);
+  if (answer === true) return undefined;
+  const names = answer === false ? t.roles : answer;
+  return names.length > 1 ? `${names.slice(0, -1).join(', ')} or ${names.at(-1) ?? ''}` : (names[0] ?? 'another role');
 }
 
 /**
@@ -457,8 +467,9 @@ export class RecordRules {
     }
     if (more.length > 0)
       throw new DomainError('VALIDATION_FAILED', `"${event}" exists in several flows of ${object}; say which field`, { event });
-    if (hit.t.roles && !(await holds(hit.t.roles)))
-      throw new DomainError('FORBIDDEN', `Only ${hit.t.roles.join(', ')} can ${hit.t.label ?? event}`, { roles: [...hit.t.roles] });
+    const others = await othersWho(hit.t, holds);
+    if (hit.t.roles && others !== undefined)
+      throw new DomainError('FORBIDDEN', `Only ${others} can use "${hit.t.label ?? event}"`, { roles: [...hit.t.roles] });
     const failures = this.transitionFailures(object, fields, values, hit.f, hit.t, linked);
     if (failures.length > 0) throw rulesFailed(failures);
     return { field: hit.f.field, event, from: hit.t.from, to: hit.t.target };
@@ -486,7 +497,8 @@ export class RecordRules {
     holds: RoleCheck,
     linked?: LinkedRecords,
   ): Promise<string[]> {
-    if (t.roles && !(await holds(t.roles))) return [`Only ${t.roles.join(', ')} can do this`];
+    const others = await othersWho(t, holds);
+    if (others !== undefined) return [`Only ${others} can do this`];
     return this.transitionFailures(object, fields, values, f, t, linked).map((x) => x.message);
   }
 

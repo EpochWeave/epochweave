@@ -23,7 +23,8 @@ function validDate(s: string): boolean {
 export function encodeField(f: FieldProps, col: ColumnSpec, v: unknown): { error: string } | { columns: Record<string, unknown> } {
   const one = (x: unknown): { columns: Record<string, unknown> } => ({ columns: { [col.column]: x } });
   if (v === null || v === undefined) {
-    if (f.required === true) return { error: 'is required' };
+    // Its number comes with the save itself, or later with a stage.
+    if (f.required === true && f.sequence === undefined) return { error: 'is required' };
     return { columns: { [col.column]: null, ...(col.companion ? { [col.companion.column]: null } : {}) } };
   }
   const text = (max = f.maxLength ?? 10_000): { error: string } | { columns: Record<string, unknown> } =>
@@ -122,9 +123,9 @@ export function encodeValues(
   if (Object.keys(errors).length > 0) {
     throw new DomainError(
       'VALIDATION_FAILED',
-      `Invalid values: ${Object.entries(errors)
-        .map(([k, m]) => `${k} ${m}`)
-        .join('; ')}`,
+      Object.entries(errors)
+        .map(([k, m]) => `${fields.find((f) => f.key === k)?.label ?? `"${k}"`} ${m}`)
+        .join('; '),
       { fields: errors },
     );
   }

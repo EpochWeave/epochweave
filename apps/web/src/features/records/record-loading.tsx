@@ -2,7 +2,7 @@ import { BoxSkeleton, Loading, TextSkeleton, cn, skeletonWidth, times } from '@e
 import type { LayoutElement } from '@ew/shared/contracts';
 import type { ReactElement } from 'react';
 import { BLOCK_LABEL, childrenOf, layoutFor, pictureKind, sectionFields, shows } from '../../shared/metadata/layout';
-import { stagesOf, type FieldInfo, type WorkspaceMeta } from '../../shared/metadata/metadata';
+import { filledByPlatform, stagesOf, type FieldInfo, type WorkspaceMeta } from '../../shared/metadata/metadata';
 import { ActionsShape, TitleRow, TitleShape } from '../../shared/ui/page';
 import { usePhone } from '../../shared/ui/phone';
 import { useWorkspace } from '../../shared/workspace/workspace';
@@ -124,7 +124,7 @@ function Sections({ object, elements, drawer }: { object: string; elements: read
                 className={cn(
                   'grid grid-cols-[116px_minmax(0,1fr)] items-center px-2.5 py-1.5',
                   // A value that can be changed is as high as a finger needs.
-                  calculated.has(f.props.key) || f.props.readOnly === true ? 'min-h-10' : 'min-h-[34px] pointer-coarse:min-h-14',
+                  calculated.has(f.props.key) || filledByPlatform(f.props) ? 'min-h-10' : 'min-h-[34px] pointer-coarse:min-h-14',
                 )}
               >
                 <span className="truncate pr-2 text-ink-muted">{f.props.label}</span>

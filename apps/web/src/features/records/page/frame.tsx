@@ -1,6 +1,7 @@
 import { closestCenter, DndContext, KeyboardSensor, PointerSensor, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core';
 import { SortableContext, sortableKeyboardCoordinates, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { Button, Input, SimpleDialog, Tabs, TabsContent, TabsList, TabsTrigger, cn, useToast } from '@ew/ui/components';
+import { filledByPlatform } from '../../../shared/metadata/metadata';
 import type { LayoutElement } from '@ew/shared/contracts';
 import { ChevronLeft, ChevronRight, ExternalLink, X } from 'lucide-react';
 import { useQueryClient } from '@tanstack/react-query';
@@ -280,7 +281,7 @@ function TitleHeading({
   const [draft, setDraft] = useState<string>();
   const [error, setError] = useState<string>();
   const hintId = useId();
-  if (!rights.update || field?.props.type !== 'text' || field.props.readOnly === true)
+  if (!rights.update || field?.props.type !== 'text' || filledByPlatform(field.props))
     return <PageTitle className={size}>{title}</PageTitle>;
   const label = field.props.label;
   const save = async (): Promise<void> => {

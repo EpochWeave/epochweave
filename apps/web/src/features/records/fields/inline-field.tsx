@@ -4,7 +4,7 @@ import { useEffect, useId, useRef, useState, type ReactElement, type KeyboardEve
 import { useWorkspace } from '../../../shared/workspace/workspace';
 import { pictureKind } from '../../../shared/metadata/layout';
 import { filesOf, isFileField, type FilesDraft } from '../../../shared/format/files';
-import type { FieldInfo } from '../../../shared/metadata/metadata';
+import { filledByPlatform, type FieldInfo } from '../../../shared/metadata/metadata';
 import { displayValue, fromDraft, toDraft, type Draft } from '../../../shared/format/values';
 import { LinkChip, OptionPill } from '../../../shared/ui/option-mark';
 import { FieldInput } from './field-input';
@@ -65,7 +65,7 @@ function InlineFiles({ field, record, value, editable, onSave }: InlineFieldProp
       <span id={`${id}-label`} className="text-ink-muted">
         {f.label}
       </span>
-      {editable && f.readOnly !== true ? (
+      {editable && !filledByPlatform(f) ? (
         <FileInput field={field} record={record} value={draft} onChange={change} control={{ id, 'aria-label': f.label }} />
       ) : filesOf(value).length > 0 ? (
         <FilesShown object={f.object} record={record} value={value} />
@@ -92,7 +92,7 @@ function InlineValue({ field, value, editable, calculated, onSave, compact }: In
   const [busy, setBusy] = useState(false);
   const id = useId();
   const text = displayValue(f, value, { timeZone: settings.timeZone, relationTitle: titles });
-  const canEdit = editable && calculated !== true && f.readOnly !== true;
+  const canEdit = editable && calculated !== true && !filledByPlatform(f);
 
   const open = (): void => {
     if (!canEdit) return;
@@ -235,7 +235,7 @@ function InlineValue({ field, value, editable, calculated, onSave, compact }: In
           className={cn(
             '-mx-1.5 flex min-w-0 items-center justify-between gap-2 px-1.5 text-ink',
             // Until it is known whether you may change it, it is as high as it would then be.
-            asking && calculated !== true && f.readOnly !== true ? 'touch pointer-fine:min-h-[22px]' : 'min-h-7',
+            asking && calculated !== true && !filledByPlatform(f) ? 'touch pointer-fine:min-h-[22px]' : 'min-h-7',
           )}
         >
           <span className="min-w-0 truncate">{shown}</span>

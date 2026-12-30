@@ -1,6 +1,6 @@
 import type { CommandContext, RecordRulesPort } from '@ew/platform/commands';
 import type { CapacityBook, ObjectModel, WriteGuards } from '@ew/platform/data';
-import { type RecordRules, sameValue } from '@ew/runtime/flows';
+import { type RecordRules, type RoleCheck, sameValue } from '@ew/runtime/flows';
 import { DomainError } from '@ew/shared/utils';
 import type { ExtensionRunner } from '../extensions';
 import { calculatedRecords } from './calculated';
@@ -17,6 +17,7 @@ interface RecordRulesDeps extends SavingDeps {
   readonly linkedFor: LinkedFor;
   readonly conversions: ReturnType<typeof moneyConversions>;
   readonly calculated: ReturnType<typeof calculatedRecords>;
+  readonly roles: (tenantId: string) => Promise<readonly { readonly key: string; readonly label: string }[]>;
 }
 
 /** Everything that decides whether and how a record is saved, for the record commands. */
@@ -33,6 +34,13 @@ export function recordRules(deps: RecordRulesDeps): RecordRulesPort {
     before?: Readonly<Record<string, unknown>>,
   ): Promise<Record<string, unknown>> =>
     filledFromLinks({ repo, models: (await workspace(ctx.tenantId)).models }, ctx, m, values, typed, before);
+  const holds =
+    (ctx: CommandContext): RoleCheck =>
+    async (roles) => {
+      if (await ctx.access.holdsAnyRole(roles)) return true;
+      const known = await deps.roles(ctx.tenantId);
+      return roles.map((key) => known.find((r) => r.key === key)?.label ?? key);
+    };
   return {
     // Order on save: extensions prepare values, flows and validation models check, extensions validate.
     prepareCreate: async (ctx, m, values) => {
@@ -146,20 +154,14 @@ export function recordRules(deps: RecordRulesDeps): RecordRulesPort {
       };
     },
     options: async (ctx, m, r) =>
-      (await rulesOf(ctx.tenantId)).options(
-        m.object.key,
-        m.fields,
-        r.values,
-        (roles) => ctx.access.holdsAnyRole(roles),
-        await linkedFor(ctx, m, r.values, r.id),
-      ),
+      (await rulesOf(ctx.tenantId)).options(m.object.key, m.fields, r.values, holds(ctx), await linkedFor(ctx, m, r.values, r.id)),
     transition: async (ctx, m, r, event, field) =>
       (await rulesOf(ctx.tenantId)).transition(
         m.object.key,
         m.fields,
         r.values,
         event,
-        (roles) => ctx.access.holdsAnyRole(roles),
+        holds(ctx),
         field,
         await linkedFor(ctx, m, r.values, r.id),
       ),

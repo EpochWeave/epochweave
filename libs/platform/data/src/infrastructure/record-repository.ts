@@ -285,12 +285,19 @@ export class RecordRepository {
     ]);
   }
 
-  private mapDbError(e: unknown): never {
+  private mapDbError(e: unknown, m: ObjectModel): never {
     const code = typeof e === 'object' && e !== null ? (e as { code?: string }).code : undefined;
     if (code === '23505') {
       const constraint = (e as { constraint?: string }).constraint ?? '';
       if (constraint.endsWith('_pkey')) throw new DomainError('CONFLICT', 'A record with this id already exists', { reason: 'id' });
-      throw new DomainError('CONFLICT', 'Another record already has this value for a unique field');
+      const column = m.table.columns.find((c) => c.unique && constraint === `uq_${m.table.table}_${c.column}`.slice(0, 63));
+      const f = m.fields.find((x) => x.key === column?.field);
+      const one = m.object.labelSingular.toLowerCase();
+      throw new DomainError(
+        'CONFLICT',
+        `Another ${one} already has this ${f ? f.label.toLowerCase() : 'value'}`,
+        f ? { field: f.key } : {},
+      );
     }
     if (code === '23503') throw new DomainError('VALIDATION_FAILED', 'A related record does not exist');
     throw e;
@@ -326,7 +333,7 @@ export class RecordRepository {
         await this.trail(c, ctx, m, 'create', id, null, rec);
         return rec;
       })
-      .catch((e: unknown) => this.mapDbError(e));
+      .catch((e: unknown) => this.mapDbError(e, m));
   }
 
   /**
@@ -364,7 +371,7 @@ export class RecordRepository {
         }
         return out;
       })
-      .catch((e: unknown) => this.mapDbError(e));
+      .catch((e: unknown) => this.mapDbError(e, m));
   }
 
   async get(ctx: RecordContext, m: ObjectModel, id: string): Promise<RecordJson | undefined> {
@@ -428,7 +435,7 @@ export class RecordRepository {
         await this.trail(c, ctx, m, 'update', id, before, after);
         return after;
       })
-      .catch((e: unknown) => this.mapDbError(e));
+      .catch((e: unknown) => this.mapDbError(e, m));
   }
 
   /**
@@ -574,7 +581,7 @@ export class RecordRepository {
       });
     } catch (e) {
       if (e instanceof DomainError) throw e;
-      return this.mapDbError(e);
+      return this.mapDbError(e, m);
     }
   }
 

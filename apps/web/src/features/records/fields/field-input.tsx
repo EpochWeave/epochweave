@@ -3,7 +3,7 @@ import type { ReactElement } from 'react';
 import type { FieldInfo } from '../../../shared/metadata/metadata';
 import { FileInput } from './files';
 import { PersonInput } from './person-input';
-import { RelationInput } from './relation-input';
+import { NOTHING, RelationInput, nothing } from './relation-input';
 import { filesDraft, type Draft } from '../../../shared/format/values';
 
 interface ControlProps {
@@ -148,8 +148,10 @@ export function FieldInput({
         <OptionSelect
           {...common}
           value={text === '' ? undefined : text}
-          onValueChange={onChange}
-          options={(f.options ?? []).map((o) => ({ value: o.id, label: o.label }))}
+          onValueChange={(v) => {
+            onChange(v === NOTHING ? '' : v);
+          }}
+          options={[...nothing(f, text), ...(f.options ?? []).map((o) => ({ value: o.id, label: o.label }))]}
           placeholder="Choose"
         />
       );
@@ -217,6 +219,7 @@ export function FieldInput({
       return (
         <Input
           {...common}
+          {...blank}
           maxLength={f.maxLength}
           value={text}
           onChange={(e) => {

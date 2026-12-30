@@ -6,14 +6,14 @@ import { Link } from 'react-router';
 import { describeError } from '../../../shared/api/client';
 import { useRead, useWorkspace, useWrite } from '../../../shared/workspace/workspace';
 import { BLOCK_LABEL, pictureKind } from '../../../shared/metadata/layout';
-import { NUMERIC, type FieldInfo } from '../../../shared/metadata/metadata';
+import { NUMERIC, filledByPlatform, type FieldInfo } from '../../../shared/metadata/metadata';
 import { todayIn } from '../../../shared/format/periods';
 import { RowsLoading } from '../fields/value-loading';
 import { documentColumns, lineColumns, linesObject, linkOf, relatedColumns } from './block-columns';
 import { BlockFrame } from './block-frame';
 import { MessagesLoading, RunsLoading, TableLoading, TimelineLoading } from './block-loading';
 import { useFreeNote } from './free-note';
-import { useRecordRights } from './use-record';
+import { useRecordRights, useRightsFor } from './use-record';
 import { asText, displayValue, fromDraft, sumAmounts, toDraft, type Draft, type RecordJson } from '../../../shared/format/values';
 import { ImportSheet } from '../views/import-sheet';
 import { LinkChip, OptionPill, RecordAvatar } from '../../../shared/ui/option-mark';
@@ -408,7 +408,7 @@ function LinesTable({
                 >
                   {f.props.label}
                 </td>
-                <td className={cn('ew-figures py-2 text-right font-semibold', paper === true ? 'px-1' : 'px-3')}>
+                <td className={cn('ew-figures py-2 text-right font-semibold whitespace-nowrap', paper === true ? 'px-1' : 'px-3')}>
                   {displayValue(f.props, record.values[f.props.key], { timeZone: settings.timeZone }) || '—'}
                 </td>
                 <td />
@@ -457,7 +457,7 @@ function LineEditor({
 }): ReactElement {
   const { settings } = useWorkspace();
   const today = todayIn(settings.timeZone);
-  const typed = columns.filter((c) => !calculated.has(c.props.key) && c.props.readOnly !== true);
+  const typed = columns.filter((c) => !calculated.has(c.props.key) && !filledByPlatform(c.props));
   const [drafts, setDrafts] = useState<Record<string, Draft>>(() =>
     Object.fromEntries(
       typed.map((c) => [c.props.key, toDraft(c.props, record ? record.values[c.props.key] : startingValue(c.props, today))]),
@@ -503,7 +503,7 @@ function LineEditor({
       >
         {columns.map((c, i) => (
           <td key={c.id} data-label={c.props.label} className="px-1.5 py-1.5 align-top">
-            {calculated.has(c.props.key) || c.props.readOnly === true ? (
+            {calculated.has(c.props.key) || filledByPlatform(c.props) ? (
               <span className="block px-1.5 pt-1.5 text-right text-xs text-ink-faint">Calculated</span>
             ) : (
               <FieldInput
@@ -527,12 +527,10 @@ function LineEditor({
               <Check aria-hidden />
             </Button>
             {record ? (
-              <Button
-                size="icon-xs"
-                variant="ghost"
-                aria-label="Delete line"
+              <DeleteLine
+                record={record}
                 disabled={busy}
-                onClick={() => {
+                onDelete={() => {
                   remove.mutate(
                     { object, id: record.id, version: record.version },
                     {
@@ -543,9 +541,7 @@ function LineEditor({
                     },
                   );
                 }}
-              >
-                <Trash2 aria-hidden />
-              </Button>
+              />
             ) : (
               <Button size="icon-xs" variant="ghost" aria-label="Cancel" onClick={onDone}>
                 <X aria-hidden />
@@ -565,9 +561,20 @@ function LineEditor({
   );
 }
 
+/** Offered to those who may delete the line. */
+function DeleteLine({ record, disabled, onDelete }: { record: RecordJson; disabled: boolean; onDelete: () => void }): ReactElement | null {
+  const rights = useRightsFor(record);
+  return rights.delete ? (
+    <Button size="icon-xs" variant="ghost" aria-label="Delete line" disabled={disabled} onClick={onDelete}>
+      <Trash2 aria-hidden />
+    </Button>
+  ) : null;
+}
+
 /** The record as a printable page: who it is for, its dates, its lines and its totals. */
 function DocumentBlock({ element, record }: { element: LayoutElement; record: RecordJson }): ReactElement {
   const { meta, settings } = useWorkspace();
+  const logo = useRead<{ logo: string | null }>('workspace.logo');
   const o = meta.object(record.object);
   const header = (element.fields ?? []).map((k) => meta.field(record.object, k)).filter((f): f is FieldInfo => f !== undefined);
   const titles = useRelationTitles(header, [record.values]);
@@ -584,9 +591,13 @@ function DocumentBlock({ element, record }: { element: LayoutElement; record: Re
     >
       <header className="flex flex-wrap items-start justify-between gap-4">
         <div className="flex items-center gap-2.5">
-          <span aria-hidden className="grid size-8 place-items-center rounded-md bg-night text-sm font-bold text-night-accent">
-            {(settings.name.trim()[0] ?? 'W').toUpperCase()}
-          </span>
+          {logo.data?.logo != null ? (
+            <img src={logo.data.logo} alt="" className="size-8 rounded-md object-contain" />
+          ) : (
+            <span aria-hidden className="grid size-8 place-items-center rounded-md bg-night text-sm font-bold text-night-accent">
+              {(settings.name.trim()[0] ?? 'W').toUpperCase()}
+            </span>
+          )}
           <span className="font-semibold text-ink">{settings.name}</span>
         </div>
         <div className="text-right">

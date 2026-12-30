@@ -76,7 +76,8 @@ export function Builder(): ReactElement {
   const { id, meta } = useWorkspace();
   const { object, tab = 'objects' } = useParams();
   const navigate = useNavigate();
-  if (object !== undefined) return <ObjectBuilder objectKey={object} />;
+  // An object that was just made is known a moment after its page opens: the form starts again with its names.
+  if (object !== undefined) return <ObjectBuilder key={meta.object(object)?.id ?? `${object}?`} objectKey={object} />;
   return (
     <>
       <PageHeader

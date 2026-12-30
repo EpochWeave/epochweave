@@ -366,7 +366,7 @@ export class WorkspaceMeta {
     const pick = (f: FieldInfo | undefined): f is FieldInfo =>
       f !== undefined &&
       f.props.hidden !== true &&
-      f.props.readOnly !== true &&
+      !filledByPlatform(f.props) &&
       !NOT_TYPED.has(f.props.type) &&
       !calculated.has(f.props.key);
     if (v) {
@@ -379,6 +379,9 @@ export class WorkspaceMeta {
     return this.fields(objectKey).filter(pick);
   }
 }
+
+/** Whether the platform fills a field in, such as a number, so that nobody types it. Calculated fields are known by their models. */
+export const filledByPlatform = (f: Pick<FieldProps, 'readOnly' | 'sequence'>): boolean => f.readOnly === true || f.sequence !== undefined;
 
 /** How an option is marked: a tone, and a shape that says where a status stands in its flow. */
 export interface OptionMark {

@@ -21,7 +21,7 @@ import { describeError } from '../../../shared/api/client';
 import { usePhone } from '../../../shared/ui/phone';
 import { useRead, useWorkspace, useWrite } from '../../../shared/workspace/workspace';
 import { isFileField } from '../../../shared/format/files';
-import { NUMERIC, type FieldInfo } from '../../../shared/metadata/metadata';
+import { NUMERIC, filledByPlatform, type FieldInfo } from '../../../shared/metadata/metadata';
 import { useFileLinks } from '../fields/files';
 import { displayValue, fromDraft, toDraft, type Draft, type RecordJson } from '../../../shared/format/values';
 import { FieldInput } from '../fields/field-input';
@@ -457,9 +457,12 @@ export function DataGrid({
     const c = visible[col];
     return c ? meta.field(object, c.field) : undefined;
   };
+  const calculated = meta.calculatedFields(object);
   const editable = (col: number): boolean => {
     const f = fieldAt(col);
-    return f !== undefined && f.props.readOnly !== true && f.props.type !== 'status' && !isFileField(f.props);
+    return (
+      f !== undefined && !filledByPlatform(f.props) && !calculated.has(f.props.key) && f.props.type !== 'status' && !isFileField(f.props)
+    );
   };
   const move = (row: number, col: number): void => {
     const r = Math.max(0, Math.min(rows.length - 1, row));
@@ -720,7 +723,13 @@ export function DataGrid({
             </table>
           </DndContext>
         )}
-        {!loading && rows.length === 0 ? <p className="px-6 py-10 text-center text-muted-foreground">Nothing matches this view.</p> : null}
+        {!loading && rows.length === 0 ? (
+          <p className="px-6 py-10 text-center text-muted-foreground">
+            {(matching.filter ?? []).length > 0 || matching.search !== undefined
+              ? 'Nothing matches this view.'
+              : `No ${o?.props.labelPlural.toLowerCase() ?? 'records'} yet.`}
+          </p>
+        ) : null}
         {loading && phone ? <CardsLoading cards={rows.length === 0 ? FIRST_ROWS : MORE_ROWS} /> : null}
         {loading ? (
           <span role="status" className="sr-only">

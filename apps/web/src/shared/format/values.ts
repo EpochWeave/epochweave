@@ -14,7 +14,7 @@ export interface RecordJson {
   readonly values: Readonly<Record<string, unknown>>;
 }
 
-type Field = Pick<FieldProps, 'type' | 'options' | 'currency' | 'label' | 'required' | 'key'>;
+type Field = Pick<FieldProps, 'type' | 'options' | 'currency' | 'label' | 'required' | 'key' | 'fillFrom'>;
 
 export interface DisplayContext {
   readonly timeZone: string;
@@ -85,7 +85,10 @@ export function fromDraft(f: Field, d: Draft): Parsed {
   }
   const empty = d === '' || (Array.isArray(d) && d.length === 0) || (typeof d === 'object' && 'amount' in d && d.amount === '');
   if (empty)
-    return f.required === true && f.type !== 'boolean' ? { ok: false, error: `Enter ${f.label.toLowerCase()}` } : { ok: true, value: null };
+    // Left empty, a copied field takes its value from the linked record; the server refuses it when there is none.
+    return f.required === true && f.type !== 'boolean' && f.fillFrom === undefined
+      ? { ok: false, error: `Enter ${f.label.toLowerCase()}` }
+      : { ok: true, value: null };
   switch (f.type) {
     case 'boolean':
       return { ok: true, value: d === true };
