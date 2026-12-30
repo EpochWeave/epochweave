@@ -39,7 +39,7 @@ import {
   notify,
 } from '@ew/ui/components';
 import { ArrowDown, ArrowUp, CalendarDays, ChevronDown, MoreHorizontal, Plus, Search, SquareKanban, Table2, X } from 'lucide-react';
-import { useRef, useState, type ReactElement } from 'react';
+import { useDeferredValue, useRef, useState, type ReactElement } from 'react';
 import { Link } from 'react-router';
 import { ME } from '@ew/shared/contracts';
 import { useMembers } from '../../../shared/workspace/people';
@@ -47,6 +47,8 @@ import { describeError } from '../../../shared/api/client';
 import { useRead, useWorkspace } from '../../../shared/workspace/workspace';
 import type { FieldInfo } from '../../../shared/metadata/metadata';
 import { asText, displayValue, type RecordJson } from '../../../shared/format/values';
+import { byName } from '../fields/relation-input';
+import { useRelationTitles } from './relation-titles';
 import type { SavedView, Views } from './use-views';
 import {
   CONDITIONS,
@@ -69,18 +71,33 @@ import {
   type ViewState,
 } from './view-model';
 
-/** The choices a filter on a field can pick from: options, flow states or related records. */
-function useChoices(field: FieldInfo | undefined): { value: string; label: string }[] {
+/** The choices a filter on a field can pick from: options, flow states or related records, which are searched for. */
+function useChoices(field: FieldInfo | undefined, chosen: readonly string[], search: string): { value: string; label: string }[] {
   const { meta } = useWorkspace();
   const target = field?.props.type === 'relation' ? (field.props.target ?? '') : '';
-  const related = useRead<{ records: RecordJson[] }>('records.list', { object: target, limit: 200 }, { enabled: target !== '' });
+  const title = meta.titleField(target);
+  const related = useRead<{ records: RecordJson[] }>(
+    'records.list',
+    { object: target, limit: 50, ...byName(title), ...(search !== '' ? { search } : {}) },
+    { enabled: target !== '', keepPrevious: true },
+  );
   const members = useMembers(field?.props.type === 'person');
+  const key = field?.props.key ?? '';
+  // The chosen ones are named by themselves: they may not be among those found.
+  const nameOf = useRelationTitles(
+    target !== '' && field ? [field] : [],
+    chosen.map((id) => ({ [key]: id })),
+  );
   if (!field) return [];
   // "Me" is whoever looks, so one view of everyone's own jobs serves the whole team.
   if (field.props.type === 'person') return [{ value: ME, label: 'Me' }, ...(members ?? []).map((m) => ({ value: m.id, label: m.name }))];
   if (field.props.type === 'relation') {
-    const title = meta.titleField(target);
-    return (related.data?.records ?? []).map((r) => ({ value: r.id, label: (title ? asText(r.values[title.props.key]) : '') || r.id }));
+    const found = (related.data?.records ?? []).map((r) => ({
+      value: r.id,
+      label: (title ? asText(r.values[title.props.key]) : '') || r.id,
+    }));
+    const rest = chosen.filter((id) => !found.some((c) => c.value === id)).map((id) => ({ value: id, label: nameOf(id) ?? '' }));
+    return [...rest, ...found];
   }
   return (field.props.options ?? []).map((o) => ({ value: o.id, label: o.label }));
 }
@@ -116,10 +133,12 @@ function FilterChip({
   onRemove: () => void;
 }): ReactElement {
   const { settings } = useWorkspace();
-  const choices = useChoices(field);
+  const [typed, setTyped] = useState('');
+  const chosen = valueList(filter.value);
+  const choices = useChoices(field, chosen, useDeferredValue(typed.trim()));
+  const searched = field?.props.type === 'relation';
   const conditions = field ? CONDITIONS[field.props.type] : [];
   const choiceField = filter.condition === 'anyOf' || filter.condition === 'noneOf';
-  const list = valueList(filter.value);
   const type = field?.props.type;
   return (
     <Popover
@@ -157,24 +176,24 @@ function FilterChip({
               onChange({
                 field: filter.field,
                 condition: next,
-                ...(NO_VALUE.has(next) ? {} : { value: toList ? list : typeof filter.value === 'string' ? filter.value : '' }),
+                ...(NO_VALUE.has(next) ? {} : { value: toList ? chosen : typeof filter.value === 'string' ? filter.value : '' }),
               });
             }}
           />
           {NO_VALUE.has(filter.condition) ? null : choiceField ? (
-            <Command className="rounded-md border">
-              <CommandInput placeholder={`Find ${field?.props.label.toLowerCase() ?? 'a value'}`} />
+            <Command className="rounded-md border" shouldFilter={!searched}>
+              <CommandInput placeholder={`Find ${field?.props.label.toLowerCase() ?? 'a value'}`} value={typed} onValueChange={setTyped} />
               <CommandList className="max-h-56">
                 <CommandEmpty>Nothing matches.</CommandEmpty>
                 <CommandGroup>
                   {choices.map((c) => {
-                    const on = list.includes(c.value);
+                    const on = chosen.includes(c.value);
                     return (
                       <CommandItem
                         key={c.value}
                         value={`${c.label} ${c.value}`}
                         onSelect={() => {
-                          onChange({ ...filter, value: on ? list.filter((v) => v !== c.value) : [...list, c.value] });
+                          onChange({ ...filter, value: on ? chosen.filter((v) => v !== c.value) : [...chosen, c.value] });
                         }}
                       >
                         <Checkbox checked={on} aria-hidden tabIndex={-1} className="pointer-events-none" />

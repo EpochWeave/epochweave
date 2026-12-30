@@ -1,6 +1,9 @@
 import type { LayoutElement } from '@ew/shared/contracts';
 import type { FieldInfo, WorkspaceMeta } from '../../../shared/metadata/metadata';
 
+/** Columns a list of linked records has room for. */
+const SHOWN = 4;
+
 /** The link field of another object that points at this one: the block's own, else the first. */
 export function linkOf(meta: WorkspaceMeta, other: string, to: string, via?: string): FieldInfo | undefined {
   return via !== undefined
@@ -18,13 +21,31 @@ export function linesObject(meta: WorkspaceMeta, objectKey: string, element: Lay
   return pick;
 }
 
+/** The money fields worked out from others, such as a line's amount: the figures of a record worth adding up. */
+const workedOut = (meta: WorkspaceMeta, object: string): FieldInfo[] => {
+  const calculated = meta.calculatedFields(object);
+  return meta.fields(object).filter((f) => f.props.type === 'money' && calculated.has(f.props.key));
+};
+
+/**
+ * The money columns a total makes sense of. Where the object works out amounts, only those: a price beside a
+ * quantity adds up to nothing.
+ */
+export function totalColumns(meta: WorkspaceMeta, object: string, columns: readonly FieldInfo[]): FieldInfo[] {
+  const worked = workedOut(meta, object);
+  return columns.filter((f) => f.props.type === 'money' && (worked.length === 0 || worked.some((w) => w.id === f.id)));
+}
+
 /** The columns of the records linked to this one that a block lists. */
 export function relatedColumns(meta: WorkspaceMeta, element: LayoutElement, via: FieldInfo | undefined): FieldInfo[] {
   const other = element.object ?? '';
-  return (element.columns ?? meta.listColumns(other).map((f) => f.props.key))
+  const columns = (element.columns ?? meta.listColumns(other).map((f) => f.props.key))
     .map((k) => meta.field(other, k))
-    .filter((f): f is FieldInfo => f !== undefined && f.props.key !== via?.props.key)
-    .slice(0, 4);
+    .filter((f): f is FieldInfo => f !== undefined && f.props.key !== via?.props.key);
+  const shown = columns.slice(0, SHOWN);
+  // Left to itself, the list ends with what the record comes to.
+  const amount = element.columns === undefined ? workedOut(meta, other).at(-1) : undefined;
+  return amount === undefined || shown.some((f) => f.id === amount.id) ? shown : [...columns.slice(0, SHOWN - 1), amount];
 }
 
 /** The columns of a record's lines: the chosen ones, else every field but the link to the record. */

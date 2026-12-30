@@ -4,12 +4,14 @@ import { ArrowRight, Check, CircleDot, MessageSquare, Pencil, Plus, Sparkles, Tr
 import { useState, type ReactElement } from 'react';
 import { Link } from 'react-router';
 import { describeError } from '../../../shared/api/client';
+import { useQuery } from '@tanstack/react-query';
+import { useSession } from '../../../shared/workspace/session';
 import { useRead, useWorkspace, useWrite } from '../../../shared/workspace/workspace';
 import { BLOCK_LABEL, pictureKind } from '../../../shared/metadata/layout';
 import { NUMERIC, filledByPlatform, type FieldInfo } from '../../../shared/metadata/metadata';
 import { todayIn } from '../../../shared/format/periods';
 import { RowsLoading } from '../fields/value-loading';
-import { documentColumns, lineColumns, linesObject, linkOf, relatedColumns } from './block-columns';
+import { documentColumns, lineColumns, linesObject, linkOf, relatedColumns, totalColumns } from './block-columns';
 import { BlockFrame } from './block-frame';
 import { MessagesLoading, RunsLoading, TableLoading, TimelineLoading } from './block-loading';
 import { useFreeNote } from './free-note';
@@ -107,6 +109,35 @@ function CountFigure({ object, record, label }: { object: string; record: Record
   );
 }
 
+/** Linked records shown at first. */
+const FIRST = 50;
+/** Linked records fetched at most; beyond them the list itself is the place to look. */
+const MOST = 5000;
+
+/** Every record of the object that links to this one: a total is of all of them, not of a first page. */
+function useLinked(object: string, via: FieldInfo | undefined, record: RecordJson) {
+  const { id: ws } = useWorkspace();
+  const { api } = useSession();
+  const input = { object, filter: [{ field: via?.props.key ?? '', op: 'eq', value: record.id }], limit: 500 };
+  return useQuery({
+    queryKey: [ws, 'records.list', 'linked', input],
+    enabled: via !== undefined && object !== '',
+    queryFn: async () => {
+      const records: RecordJson[] = [];
+      let after: string | undefined;
+      do {
+        const page = await api.command<{ records: RecordJson[]; next?: string }>(ws, 'records.list', {
+          ...input,
+          ...(after !== undefined ? { after } : {}),
+        });
+        records.push(...page.records);
+        after = page.next;
+      } while (after !== undefined && records.length < MOST);
+      return { records, more: after !== undefined };
+    },
+  });
+}
+
 /** Records of another object that link to this one, with totals for money columns. */
 function Related({ element, record }: { element: LayoutElement; record: RecordJson }): ReactElement | null {
   const { id: ws, meta, settings, access } = useWorkspace();
@@ -114,18 +145,18 @@ function Related({ element, record }: { element: LayoutElement; record: RecordJs
   const o = meta.object(other);
   const via = linkOf(meta, other, record.object, element.via);
   const columns = relatedColumns(meta, element, via);
-  const list = useRead<Page>(
-    'records.list',
-    { object: other, filter: [{ field: via?.props.key ?? '', op: 'eq', value: record.id }], limit: 50 },
-    { enabled: via !== undefined && o !== undefined },
-  );
+  const list = useLinked(o ? other : '', via, record);
+  const [open, setOpen] = useState(false);
+  const every = list.data?.records ?? [];
+  const rows = open ? every : every.slice(0, FIRST);
   const titles = useRelationTitles(
     columns,
-    (list.data?.records ?? []).map((r) => r.values),
+    rows.map((r) => r.values),
   );
   if (!o || !via) return null;
-  const rows = list.data?.records ?? [];
-  const money = columns.filter((f) => f.props.type === 'money');
+  const money = totalColumns(meta, other, columns);
+  // In half a page the third of four columns gives way, so that the amount at the end still shows.
+  const gives = (i: number): string | false => columns.length > 3 && i === 2 && 'sm:@max-md:hidden';
   const canCreate = element.add !== false && access.canCreate.includes(other);
   return (
     <BlockFrame
@@ -150,12 +181,12 @@ function Related({ element, record }: { element: LayoutElement; record: RecordJs
           No {o.props.labelPlural.toLowerCase()} yet.
         </p>
       ) : (
-        <div className="relative overflow-x-auto rounded-[10px] border border-hairline">
+        <div className="@container relative overflow-x-auto rounded-[10px] border border-hairline">
           <table className="cards-on-phone w-full text-sm">
             <thead>
               <tr className="border-b border-hairline bg-head-band text-left text-xs text-ink-muted">
-                {columns.map((c) => (
-                  <th key={c.id} scope="col" className={cn('px-3 py-2 font-medium', c.props.type === 'money' && 'text-right')}>
+                {columns.map((c, i) => (
+                  <th key={c.id} scope="col" className={cn('px-3 py-2 font-medium', c.props.type === 'money' && 'text-right', gives(i))}>
                     {c.props.label}
                   </th>
                 ))}
@@ -168,7 +199,12 @@ function Related({ element, record }: { element: LayoutElement; record: RecordJs
                     <td
                       key={c.id}
                       data-label={i > 0 ? c.props.label : undefined}
-                      className={cn('px-3 py-2', c.props.type === 'money' && 'ew-figures text-right')}
+                      className={cn(
+                        'px-3 py-2',
+                        (i === 0 || c.props.type === 'money') && 'whitespace-nowrap',
+                        c.props.type === 'money' && 'ew-figures text-right',
+                        gives(i),
+                      )}
                     >
                       {i === 0 ? (
                         <Link to={`/w/${ws}/o/${other}/${r.id}`} className="font-medium text-ink hover:underline">
@@ -183,19 +219,24 @@ function Related({ element, record }: { element: LayoutElement; record: RecordJs
                 </tr>
               ))}
             </tbody>
-            {money.length > 0 ? (
+            {money.length > 0 && list.data?.more !== true ? (
               <tfoot>
                 <tr className="border-t border-hairline bg-head-band font-semibold">
                   {columns.map((c, i) => (
                     <td
                       key={c.id}
-                      data-label={c.props.type === 'money' ? c.props.label : undefined}
-                      className={cn('px-3 py-2', c.props.type === 'money' && 'ew-figures text-right')}
+                      data-label={money.includes(c) ? c.props.label : undefined}
+                      className={cn(
+                        'px-3 py-2',
+                        (i === 0 || c.props.type === 'money') && 'whitespace-nowrap',
+                        c.props.type === 'money' && 'ew-figures text-right',
+                        gives(i),
+                      )}
                     >
                       {i === 0
                         ? 'Total'
-                        : c.props.type === 'money'
-                          ? sumAmounts(rows.map((r) => r.values[c.props.key]))
+                        : money.includes(c)
+                          ? sumAmounts(every.map((r) => r.values[c.props.key]))
                               .map((m) => formatMoney(m))
                               .join(' + ')
                           : ''}
@@ -205,6 +246,25 @@ function Related({ element, record }: { element: LayoutElement; record: RecordJs
               </tfoot>
             ) : null}
           </table>
+          {rows.length < every.length ? (
+            <Button
+              variant="ghost"
+              size="sm"
+              className="w-full rounded-t-none border-t border-hairline"
+              onClick={() => {
+                setOpen(true);
+              }}
+            >
+              Show all {every.length.toLocaleString()}
+            </Button>
+          ) : list.data?.more === true ? (
+            <p className="border-t border-hairline px-3 py-2 text-ink-muted">
+              The first {every.length.toLocaleString()}.{' '}
+              <Link to={`/w/${ws}/o/${other}`} className="font-medium text-ink underline">
+                See the rest under {o.props.labelPlural}
+              </Link>
+            </p>
+          ) : null}
         </div>
       )}
     </BlockFrame>

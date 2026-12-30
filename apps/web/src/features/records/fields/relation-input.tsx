@@ -32,7 +32,7 @@ export const nothing = (f: FieldInfo['props'], value: string): SelectOption[] =>
   value !== '' && f.required !== true ? [{ value: NOTHING, label: 'None' }] : [];
 
 /** In the order of their names, as people look for them. */
-const byName = (title: FieldInfo | undefined): { sort?: { field: string; direction: 'asc' }[] } =>
+export const byName = (title: FieldInfo | undefined): { sort?: { field: string; direction: 'asc' }[] } =>
   title ? { sort: [{ field: title.props.key, direction: 'asc' }] } : {};
 
 interface Control {
