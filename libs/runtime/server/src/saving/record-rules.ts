@@ -10,6 +10,7 @@ import type { SavingDeps } from './deps';
 import { filledFromLinks } from './fill-from';
 import type { LinkedFor } from './linked-records';
 import { recordNumbers } from './numbers';
+import { checkingMany, independentOf, steadily } from './steady';
 
 interface RecordRulesDeps extends SavingDeps {
   readonly extensions: ExtensionRunner;
@@ -90,6 +91,9 @@ export function recordRules(deps: RecordRulesDeps): RecordRulesPort {
         saved,
       ),
     together,
+    steadily,
+    independent: async (ctx, m) => independentOf(await workspace(ctx.tenantId), m),
+    checkingMany: checkingMany(repo, workspace),
     // ADR 0021: locked records and their lines, numbers from sequences.
     guards: async (ctx, m, kind, values, before) => {
       const view = await workspace(ctx.tenantId);

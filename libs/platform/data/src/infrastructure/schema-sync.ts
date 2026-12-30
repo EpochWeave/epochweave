@@ -1,7 +1,7 @@
 import type { Pool, PoolClient } from 'pg';
 import { tenantSchema } from '@ew/platform/tenancy';
 import { DomainError } from '@ew/shared/utils';
-import { planDdl, type ActualTable, type DdlPlan } from '../domain/ddl';
+import { orderOf, planDdl, type ActualTable, type DdlPlan } from '../domain/ddl';
 import type { TableSpec } from '../domain/storage';
 
 export async function readCatalog(c: PoolClient, schema: string): Promise<ActualTable[]> {
@@ -15,10 +15,10 @@ export async function readCatalog(c: PoolClient, schema: string): Promise<Actual
   );
   const tables = new Map<
     string,
-    ActualTable & { columns: { column: string; sqlType: string }[]; uniqueColumns: string[]; indexedColumns: string[] }
+    ActualTable & { columns: { column: string; sqlType: string }[]; uniqueColumns: string[]; indexedColumns: string[]; orders: string[] }
   >();
   for (const r of cols.rows) {
-    const t = tables.get(r.table_name) ?? { table: r.table_name, columns: [], uniqueColumns: [], indexedColumns: [] };
+    const t = tables.get(r.table_name) ?? { table: r.table_name, columns: [], uniqueColumns: [], indexedColumns: [], orders: [] };
     const sqlType =
       r.data_type === 'ARRAY'
         ? `${r.udt_name.replace(/^_/, '')}[]`
@@ -42,6 +42,26 @@ export async function readCatalog(c: PoolClient, schema: string): Promise<Actual
     [schema],
   );
   for (const r of indexed.rows) tables.get(r.table_name)?.indexedColumns.push(r.column_name);
+  // Bit 1 of an index option is DESC, bit 2 NULLS FIRST; only orders the lists ask for are of use to them.
+  const orders = await c.query<{ table_name: string; columns: string[]; options: number[] }>(
+    `SELECT t.relname AS table_name,
+            array_agg(a.attname::text ORDER BY k.n) AS columns,
+            array_agg(i.indoption[k.n - 1]::int ORDER BY k.n) AS options
+       FROM pg_index i
+       JOIN pg_class t ON t.oid = i.indrelid
+       JOIN pg_namespace n ON n.oid = t.relnamespace
+       CROSS JOIN LATERAL unnest(i.indkey::int[]) WITH ORDINALITY AS k (attnum, n)
+       JOIN pg_attribute a ON a.attrelid = t.oid AND a.attnum = k.attnum
+      WHERE n.nspname = $1 AND i.indnatts BETWEEN 2 AND 3 AND NOT i.indisunique
+      GROUP BY i.indexrelid, t.relname`,
+    [schema],
+  );
+  for (const r of orders.rows) {
+    const [first, ...rest] = r.columns;
+    if (r.columns.length === 2) tables.get(r.table_name)?.orders.push(r.columns.join(','));
+    else if (first !== undefined && rest.join(',') === 'created_at,id' && (r.options[0] === 0 || r.options[0] === 1))
+      tables.get(r.table_name)?.orders.push(orderOf(first, r.options[0] === 1));
+  }
   return [...tables.values()];
 }
 

@@ -218,7 +218,7 @@ export function platformCommands(parts: CommandParts): CommandRegistry {
       people,
       shared: parts.shared,
     }),
-    ...bulkCommands({ models: async (tenantId) => (await workspace(tenantId)).models, execute }),
+    ...bulkCommands({ models: async (tenantId) => (await workspace(tenantId)).models, repo: parts.repo, rules: parts.rules, execute }),
     ...capacityCommands({
       book: capacity,
       repo,

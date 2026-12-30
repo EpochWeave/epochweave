@@ -29,6 +29,8 @@ export type RecordStore = Pick<
   | 'history'
   | 'transition'
   | 'createMany'
+  | 'saveMany'
+  | 'removeMany'
 >;
 
 /** A status move the rules decided on. */
@@ -84,6 +86,20 @@ export interface RecordRulesPort {
   withinCapacity?(ctx: CommandContext, m: ObjectModel, saved: readonly SavedRecord[]): Promise<void>;
   /** Save a change and all that follows from it, or nothing. It can run `save` again when others were in its way. */
   together?<T>(ctx: CommandContext, save: () => Promise<T>): Promise<T>;
+  /** Run work on many records with the setup as it was at its start, instead of asking for it at every step. */
+  steadily?<T>(work: () => Promise<T>): Promise<T>;
+  /**
+   * Whether what a rule says of one record of the object cannot change because another one was saved: false when
+   * rules count or read records of the same kind, or records that sum them.
+   */
+  independent?(ctx: CommandContext, m: ObjectModel): Promise<boolean>;
+  /** Run the checks of many records (never their save) with the records they link to read ahead together. */
+  checkingMany?<T>(
+    ctx: CommandContext,
+    m: ObjectModel,
+    records: readonly Readonly<Record<string, unknown>>[],
+    check: () => Promise<T>,
+  ): Promise<T>;
 }
 
 /** An entry of the history that says nothing: an edit of which every change is hidden from its reader. */
@@ -114,6 +130,22 @@ export interface RecordFilesPort {
     values: Readonly<Record<string, unknown>>,
     before?: Readonly<Record<string, unknown>>,
   ): Promise<FileChanges>;
+}
+
+/** How a change is saved with all that follows from it. */
+export function savingWith(rules: RecordRulesPort | undefined) {
+  return {
+    together: <T>(ctx: CommandContext, save: () => Promise<T>): Promise<T> => rules?.together?.(ctx, save) ?? save(),
+    /** What follows from saved records, in their transaction: totals, and that nothing runs out. */
+    follow: async (ctx: CommandContext, m: ObjectModel, saved: readonly SavedRecord[]): Promise<void> => {
+      await rules?.afterChange?.(
+        ctx,
+        m,
+        saved.flatMap((s) => (s.before === null ? [s.after] : [s.after, s.before])),
+      );
+      await rules?.withinCapacity?.(ctx, m, saved);
+    },
+  };
 }
 
 export function recordCommands(deps: RecordCommandDeps): AnyCommand[] {
@@ -162,16 +194,7 @@ export function recordCommands(deps: RecordCommandDeps): AnyCommand[] {
     return { searchLinks: places.filter((p) => p !== undefined) };
   };
   const ref = (r: RecordJson): RecordRef => ({ id: r.id, createdBy: r.createdBy });
-  const together = <T>(ctx: CommandContext, save: () => Promise<T>): Promise<T> => deps.rules?.together?.(ctx, save) ?? save();
-  /** What follows from saved records, in their transaction: totals, and that nothing runs out. */
-  const follow = async (ctx: CommandContext, m: ObjectModel, saved: readonly SavedRecord[]): Promise<void> => {
-    await deps.rules?.afterChange?.(
-      ctx,
-      m,
-      saved.flatMap((s) => (s.before === null ? [s.after] : [s.after, s.before])),
-    );
-    await deps.rules?.withinCapacity?.(ctx, m, saved);
-  };
+  const { together, follow } = savingWith(deps.rules);
   const rc = (ctx: CommandContext): { tenantId: string; actor: CommandContext['actor'] } => ({ tenantId: ctx.tenantId, actor: ctx.actor });
   /**
    * Relation columns of imported rows may name their record instead of giving its id: by the

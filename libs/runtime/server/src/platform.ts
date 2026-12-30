@@ -56,6 +56,7 @@ import { moneyConversions } from './saving/conversions';
 import { linkedRecords } from './saving/linked-records';
 import { Recalculations, requestRecalculation } from './saving/recalculations';
 import { recordRules } from './saving/record-rules';
+import { steadyViews } from './saving/steady';
 import { ownSchemaWork, remoteSchemaWork } from './schema/schema-work';
 import { WorkspaceLifecycle } from './workspace/lifecycle';
 import { NotificationStore, Notifier } from './workspace/notifications';
@@ -149,7 +150,7 @@ export async function createPlatform(params: PlatformParams): Promise<Platform> 
   const capacity = new CapacityBook(db, clock);
   const files = new FileService(db, params.files && ('store' in params.files ? params.files.store : new S3Store(params.files)), clock);
 
-  const workspace = workspaceViews({ store, modules, source, engine, clock });
+  const workspace = steadyViews(workspaceViews({ store, modules, source, engine, clock }));
   /** Who belongs to a workspace, by the name others know them by. */
   const people = async (tenantId: string) =>
     (await identity.members(tenantId)).map((m) => ({ id: m.user.id, name: m.user.displayName, email: m.user.email }));

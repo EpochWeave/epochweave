@@ -1,6 +1,6 @@
 import type { CommandContext } from '@ew/platform/commands';
 import type { ObjectModel, RecordRepository } from '@ew/platform/data';
-import { DomainError } from '@ew/shared/utils';
+import { readLinked } from './steady';
 
 type Values = Readonly<Record<string, unknown>>;
 
@@ -43,14 +43,6 @@ async function readable(
   id: unknown,
 ): Promise<Values> {
   const target = deps.models.get(m.fields.find((f) => f.key === link)?.target ?? '');
-  const found =
-    target && typeof id === 'string' ? await deps.repo.get({ tenantId: ctx.tenantId, actor: ctx.actor }, target, id) : undefined;
-  if (!target || !found) return {};
-  try {
-    await ctx.access.assertRecord(target.object.key, found, 'read');
-    return found.values;
-  } catch (e) {
-    if (e instanceof DomainError && (e.code === 'FORBIDDEN' || e.code === 'NOT_FOUND')) return {};
-    throw e;
-  }
+  const found = target && typeof id === 'string' ? await readLinked(deps.repo, ctx, target, id) : undefined;
+  return found?.values ?? {};
 }
