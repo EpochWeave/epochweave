@@ -1,45 +1,95 @@
-import type { WorkflowValue } from '@ew/shared/contracts';
-import { ActionMenu, Button, Input, Textarea, Toggle } from '@ew/ui/components';
-import { Braces } from 'lucide-react';
-import type { ReactElement } from 'react';
-import { isFormula, valueFrom, valueText, type Variable } from './domain/workflows';
+import type { FieldProps, WorkflowValue } from '@ew/shared/contracts';
+import { Button, Input, OptionSelect, Textarea, Toggle } from '@ew/ui/components';
+import { Braces, X } from 'lucide-react';
+import { useId, useState, type ReactElement } from 'react';
+import { fromDraft, toDraft, type Draft } from '../../shared/format/values';
+import { FieldInput } from '../records';
+import { DataPicker, dataName } from './data-picker';
+import type { Variable } from './domain/variables';
+import { kindOf } from './domain/conditions';
+import { isFormula, valueFrom, valueText } from './domain/workflows';
+
+/** Kinds of field that hold plain text, which data can be joined into. */
+const TEXT: ReadonlySet<FieldProps['type']> = new Set(['text', 'longText', 'email', 'phone', 'url']);
+const LEAVE = '#leave';
+const TEXT_ONLY = /^"(?:[^"\\]|\\.)*"$/;
+
+/** Whether a piece of data can be the whole value of a field. */
+function fits(v: Variable, field: FieldProps): boolean {
+  if (field.type === 'relation') return v.object === field.target;
+  if (field.type === 'person') return v.field.type === 'person';
+  if (field.type === 'multiSelect') return v.field.type === 'multiSelect';
+  return kindOf(v.field) !== undefined && (TEXT.has(field.type) || kindOf(v.field) === kindOf(field));
+}
 
 /**
- * A value of a step: typed text, or a formula over the data before it. "Insert data" adds a
- * reference to the trigger's or an earlier step's data, and turns the box into a formula.
+ * A value of a step: typed the way its field is (a day, a choice, a record), a piece of data from an
+ * earlier step, or a formula over that data. "Insert data" picks the data; "fx" writes the formula.
  */
 export function ValueInput({
   label,
   value,
   onChange,
   variables,
+  field,
   multiline,
   placeholder,
   formulaOnly,
+  raw,
 }: {
   label: string;
   value: WorkflowValue | undefined;
   onChange: (v: WorkflowValue | undefined) => void;
   variables: readonly Variable[];
+  /** The field it is for: decides what typing it looks like. */
+  field?: FieldProps;
   multiline?: boolean;
   placeholder?: string;
   /** The value must be a formula (a record to update, a list to repeat over). */
   formulaOnly?: boolean;
+  /** Data goes in as it is, lists too, and not as text: for a service or a model that reads it. */
+  raw?: boolean;
 }): ReactElement {
   const formula = formulaOnly === true || isFormula(value);
   const text = valueText(value);
+  const asText = formulaOnly !== true && raw !== true && (field === undefined || TEXT.has(field.type));
+  /** The formula that puts a piece of data here: an amount or a day in a text is written out. */
+  const pathOf = (v: Variable): string => (asText && kindOf(v.field) !== 'text' ? `TEXT(${v.path})` : v.path);
+  const offered =
+    formulaOnly === true || raw === true ? variables : variables.filter((v) => (field ? fits(v, field) : kindOf(v.field) !== undefined));
+  const picked = formula ? variables.find((v) => v.path === text.trim() || `TEXT(${v.path})` === text.trim()) : undefined;
+  // Data that was picked is shown by its name until someone asks for the formula.
+  const [written, setWritten] = useState(false);
+  const chip = picked !== undefined && !written ? picked : undefined;
+  const typed = field !== undefined && !TEXT.has(field.type);
   const set = (t: string, asFormula = formula): void => {
-    onChange(valueFrom(t, asFormula));
+    onChange(valueFrom(t, asFormula, field === undefined));
   };
   const insert = (path: string): void => {
-    // One record or one list: the pick takes the place of what was there.
-    if (formulaOnly === true) set(path, true);
-    else if (formula) set(text.trim() === '' ? path : `${text} & ${path}`, true);
-    else if (text.trim() === '') set(path, true);
+    // One record, one day, one choice: the pick takes the place of what was there.
+    if (formulaOnly === true || typed || text.trim() === '') set(path, true);
+    else if (formula) set(`${text} & ${path}`, true);
     // Text becomes a formula that joins the text and the data.
     else set(`${JSON.stringify(text)} & ${path}`, true);
   };
-  const box = multiline ? (
+  const clear = (): void => {
+    setWritten(false);
+    onChange(undefined);
+  };
+  const box = chip ? (
+    <div className="flex h-8 items-center rounded-lg bg-thread-soft pl-2.5 text-sm text-thread">
+      <span className="min-w-0 flex-1 truncate" title={dataName(chip)}>
+        {dataName(chip)}
+      </span>
+      {formulaOnly === true ? null : (
+        <button type="button" aria-label={`Clear ${label}`} className="grid h-full w-8 place-items-center hover:text-ink" onClick={clear}>
+          <X aria-hidden className="size-3.5" />
+        </button>
+      )}
+    </div>
+  ) : typed && !formula ? (
+    <TypedValue key={field.type} label={label} field={field} value={value} onChange={onChange} />
+  ) : multiline === true || field?.type === 'longText' ? (
     <Textarea
       aria-label={label}
       value={text}
@@ -54,7 +104,7 @@ export function ValueInput({
     <Input
       aria-label={label}
       value={text}
-      placeholder={placeholder}
+      placeholder={formulaOnly === true ? 'Choose with Insert data' : placeholder}
       className={formula ? 'font-mono text-xs' : undefined}
       onChange={(e) => {
         set(e.target.value);
@@ -66,33 +116,34 @@ export function ValueInput({
       <div className="flex items-center justify-between gap-2">
         <span className="text-sm font-medium">{label}</span>
         <div className="flex items-center gap-1">
-          {formulaOnly === true ? null : (
-            <Toggle
-              size="sm"
-              aria-label={`Write ${label} as a formula`}
-              pressed={formula}
-              onPressedChange={(on) => {
-                set(text, on);
-              }}
-            >
-              <span className="text-xs">fx</span>
-            </Toggle>
-          )}
-          <ActionMenu
-            label={`Insert data into ${label}`}
+          <Toggle
+            size="sm"
+            aria-label={`Write ${label} as a formula`}
+            pressed={formula && !chip}
+            disabled={formulaOnly === true && !picked}
+            onPressedChange={(on) => {
+              setWritten(on);
+              if (picked || formulaOnly === true) return;
+              // Only text can go on as it is; a day or a choice starts again.
+              if (typed) onChange(on ? { $formula: '' } : undefined);
+              else if (on) set(text === '' ? '' : JSON.stringify(text), true);
+              else set(TEXT_ONLY.test(text) ? String(JSON.parse(text)) : text, false);
+            }}
+          >
+            <span className="text-xs">fx</span>
+          </Toggle>
+          <DataPicker
+            variables={offered}
+            onPick={(v) => {
+              setWritten(false);
+              insert(pathOf(v));
+            }}
             trigger={
-              <Button variant="ghost" size="sm" disabled={variables.length === 0}>
+              <Button variant="ghost" size="sm" aria-label={`Insert data into ${label}`} disabled={offered.length === 0}>
                 <Braces aria-hidden />
                 Insert data
               </Button>
             }
-            items={variables.map((v, i) => ({
-              label: `${v.group} › ${v.label}`,
-              separated: i > 0 && variables[i - 1]?.group !== v.group,
-              onSelect: () => {
-                insert(v.path);
-              },
-            }))}
           />
         </div>
       </div>
@@ -101,14 +152,70 @@ export function ValueInput({
   );
 }
 
-/** The values a step sets on a record: one row per field, each a ValueInput. */
+/** A value typed as its field is on a record: a day from a calendar, a choice from its list, a record by its name. */
+function TypedValue({
+  label,
+  field,
+  value,
+  onChange,
+}: {
+  label: string;
+  field: FieldProps;
+  value: WorkflowValue | undefined;
+  onChange: (v: WorkflowValue | undefined) => void;
+}): ReactElement {
+  const id = useId();
+  const [draft, setDraft] = useState<Draft>(() => toDraft(field, value));
+  if (field.type === 'boolean')
+    return (
+      <OptionSelect
+        aria-label={label}
+        value={typeof value === 'boolean' ? String(value) : LEAVE}
+        options={[
+          { value: LEAVE, label: 'Not set' },
+          { value: 'true', label: 'Yes' },
+          { value: 'false', label: 'No' },
+        ]}
+        onValueChange={(v) => {
+          onChange(v === LEAVE ? undefined : v === 'true');
+        }}
+      />
+    );
+  // Not required here: a value that is left out is simply not set by the step.
+  const { required: _r, fillFrom: _f, ...free } = field;
+  const read = fromDraft(free, draft);
+  return (
+    <div className="flex flex-col gap-1">
+      <FieldInput
+        field={{
+          id: `field:${field.object}.${field.key}`,
+          type: 'field',
+          props: free,
+          ownership: {},
+          definedBy: 'tenant',
+          propSources: {},
+        }}
+        value={draft}
+        control={{ id, 'aria-label': label, 'aria-invalid': !read.ok }}
+        onChange={(d) => {
+          setDraft(d);
+          const next = fromDraft(free, d);
+          onChange(next.ok && next.value !== null ? (next.value as WorkflowValue) : undefined);
+        }}
+      />
+      {read.ok ? null : <p className="text-xs text-refused">{read.error}</p>}
+    </div>
+  );
+}
+
+/** The values a step sets on a record: one row per field, each typed as the field is. */
 export function FieldValues({
   fields,
   values,
   onChange,
   variables,
 }: {
-  fields: readonly { key: string; label: string; required?: boolean }[];
+  fields: readonly FieldProps[];
   values: Readonly<Record<string, WorkflowValue>>;
   onChange: (v: Record<string, WorkflowValue>) => void;
   variables: readonly Variable[];
@@ -117,8 +224,9 @@ export function FieldValues({
     <div className="flex flex-col gap-4">
       {fields.map((f) => (
         <ValueInput
-          key={f.key}
+          key={`${f.object}.${f.key}`}
           label={`${f.label}${f.required === true ? ' (required)' : ''}`}
+          field={f}
           value={values[f.key]}
           variables={variables}
           onChange={(v) => {

@@ -15,7 +15,7 @@ import { type AvailableConnector } from '../../connectors';
  */
 
 export interface BuiltinStep {
-  readonly type: FormStep | 'branch';
+  readonly type: FormStep;
   readonly label: string;
   readonly hint: string;
 }
@@ -28,6 +28,7 @@ export const BUILTIN_GROUPS: readonly { readonly name: string; readonly steps: r
       { type: 'recordCreate', label: STEP_LABEL.recordCreate, hint: 'Add a record with values from earlier steps' },
       { type: 'recordUpdate', label: STEP_LABEL.recordUpdate, hint: 'Change fields of a record' },
       { type: 'recordTransition', label: STEP_LABEL.recordTransition, hint: 'Move it along its stages' },
+      { type: 'recordFind', label: STEP_LABEL.recordFind, hint: 'Look records up by what their fields hold' },
     ],
   },
   {
@@ -41,7 +42,9 @@ export const BUILTIN_GROUPS: readonly { readonly name: string; readonly steps: r
     name: 'Logic and timing',
     steps: [
       { type: 'branch', label: STEP_LABEL.branch, hint: 'Go one way or another by a condition' },
+      { type: 'iterator', label: STEP_LABEL.iterator, hint: 'Do the same with every record that was found' },
       { type: 'delay', label: STEP_LABEL.delay, hint: 'Pause for a while before going on' },
+      { type: 'fail', label: STEP_LABEL.fail, hint: 'End the run here and say why' },
     ],
   },
   {

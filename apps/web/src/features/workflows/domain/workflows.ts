@@ -1,12 +1,16 @@
 import type { WorkflowProps, WorkflowStep, WorkflowTrigger, WorkflowValue } from '@ew/shared/contracts';
-import { isFileField } from '../../../shared/format/files';
 import type { WorkspaceMeta } from '../../../shared/metadata/metadata';
+import { allSteps, blocksOf, pathsOf } from './step-tree';
 
 /** Steps the editor builds with a form; any other step is edited as JSON. */
 export const FORM_STEPS = [
   'recordCreate',
   'recordUpdate',
   'recordTransition',
+  'recordFind',
+  'branch',
+  'iterator',
+  'fail',
   'approval',
   'delay',
   'notify',
@@ -70,11 +74,15 @@ export function valueText(v: WorkflowValue | undefined): string {
   return typeof v === 'string' ? v : JSON.stringify(v);
 }
 
-/** The value an input box holds: a formula when asked, else the text (numbers and true/false as such). */
-export function valueFrom(text: string, formula: boolean): WorkflowValue | undefined {
-  if (text.trim() === '') return undefined;
+/**
+ * The value an input box holds: a formula when asked, else the text. Without a field to say what it
+ * is, a number and true or false are taken as such; "0712 000 000" and "007" are not numbers.
+ */
+export function valueFrom(text: string, formula: boolean, guess = true): WorkflowValue | undefined {
+  if (text.trim() === '') return formula && text !== '' ? { $formula: text } : undefined;
   if (formula) return { $formula: text };
-  if (/^-?\d+(\.\d+)?$/.test(text.trim())) return Number(text.trim());
+  if (!guess) return text;
+  if (String(Number(text.trim())) === text.trim() && /^-?\d/.test(text.trim())) return Number(text.trim());
   if (text === 'true' || text === 'false') return text === 'true';
   return text;
 }
@@ -138,6 +146,19 @@ export function stepText(meta: WorkspaceMeta, s: WorkflowStep): string {
       return `Update a ${objectLabel(meta, object).toLowerCase()}`;
     case 'recordTransition':
       return `Move a ${objectLabel(meta, object).toLowerCase()}: ${String(st['event'])}`;
+    case 'recordFind': {
+      const many = objectLabel(meta, object, true).toLowerCase();
+      const n = ((st['filter'] as unknown[] | undefined) ?? []).length;
+      return n === 0 ? `Find all ${many}` : `Find ${many} by ${String(n)} ${n === 1 ? 'filter' : 'filters'}`;
+    }
+    case 'branch':
+      return `Paths: ${[...pathsOf(s).map((p, n) => p.label ?? `Path ${String(n + 1)}`), ...(st['otherwise'] !== undefined ? ['otherwise'] : [])].join(', ')}`;
+    case 'iterator': {
+      const n = blocksOf(s)[0]?.steps.length ?? 0;
+      return `${String(n)} ${n === 1 ? 'step' : 'steps'} for each item`;
+    }
+    case 'fail':
+      return `Stop: ${valueText(st['message'] as WorkflowValue)}`;
     case 'approval':
       return `Ask for approval: ${String(st['title'])}`;
     case 'delay':
@@ -174,18 +195,11 @@ export function durationText(iso: string): string {
 
 /** A unique step id in the workflow: "createRecord", "createRecord2", … */
 export function newStepId(steps: readonly WorkflowStep[], type: WorkflowStep['type']): string {
-  const base = { recordCreate: 'create', recordUpdate: 'update', recordTransition: 'move' }[type as string] ?? type;
-  const taken = new Set<string>();
-  const walk = (list: readonly WorkflowStep[]): void => {
-    for (const s of list) {
-      taken.add(s.id);
-      const st = s as WorkflowStep & Record<string, unknown>;
-      if (Array.isArray(st['steps'])) walk(st['steps'] as WorkflowStep[]);
-      if (Array.isArray(st['otherwise'])) walk(st['otherwise'] as WorkflowStep[]);
-      if (Array.isArray(st['branches'])) for (const b of st['branches'] as { steps: WorkflowStep[] }[]) walk(b.steps);
-    }
-  };
-  walk(steps);
+  const base =
+    { recordCreate: 'create', recordUpdate: 'update', recordTransition: 'move', recordFind: 'find', iterator: 'each', branch: 'choose' }[
+      type as string
+    ] ?? type;
+  const taken = new Set(allSteps(steps).map((s) => s.id));
   let id = base;
   for (let n = 2; taken.has(id); n++) id = `${base}${String(n)}`;
   return id;
@@ -203,6 +217,14 @@ export function newStep(meta: WorkspaceMeta, steps: readonly WorkflowStep[], typ
       return { id, type, object, record: { $formula: 'record.id' }, values: {} };
     case 'recordTransition':
       return { id, type, object, record: { $formula: 'record.id' }, event: '' };
+    case 'recordFind':
+      return { id, type, object, filter: [] };
+    case 'branch':
+      return { id, type, branches: [{ when: '', label: 'Path 1', steps: [] }] };
+    case 'iterator':
+      return { id, type, over: { $formula: '' }, steps: [] };
+    case 'fail':
+      return { id, type, message: '' };
     case 'approval':
       return { id, type, title: 'Please approve', assignees: { roles: ['owner'] } };
     case 'delay':
@@ -251,83 +273,4 @@ export function newWorkflowId(meta: WorkspaceMeta, key: string): string {
   let id = `workflow:custom.${base}`;
   for (let n = 2; meta.component(id) !== undefined; n++) id = `workflow:custom.${base}${String(n)}`;
   return id;
-}
-
-/** A piece of data a step can use: its formula path and how people read it. */
-export interface Variable {
-  readonly path: string;
-  readonly label: string;
-  readonly group: string;
-  /** The object of the record it names, for ids and links. */
-  readonly object?: string;
-}
-
-/**
- * The data available to the step at `index` of a workflow's top-level steps: the trigger's data,
- * then each earlier step's output. Used by the "Insert data" picker.
- */
-export function variablesAt(meta: WorkspaceMeta, w: WorkflowProps, index: number): Variable[] {
-  const out: Variable[] = [{ path: 'today', label: 'Today', group: 'Workflow' }];
-  const fieldsOf = (object: string, prefix: string, group: string): void => {
-    out.push({ path: `${prefix}.id`, label: 'Id', group, object });
-    for (const f of meta.fields(object)) {
-      if (f.props.type === 'json' || isFileField(f.props)) continue;
-      const to = f.props.type === 'relation' ? f.props.target : undefined;
-      out.push({ path: `${prefix}.${f.props.key}`, label: f.props.label, group, ...(to !== undefined ? { object: to } : {}) });
-    }
-  };
-  const t = w.trigger;
-  if ((t.type === 'recordEvent' || t.type === 'manual') && t.object !== undefined) {
-    const name = objectLabel(meta, t.object);
-    fieldsOf(t.object, 'record', `Trigger: the ${name.toLowerCase()}`);
-    if (t.type === 'recordEvent' && t.event === 'updated')
-      fieldsOf(t.object, 'before', `Trigger: the ${name.toLowerCase()} before the change`);
-  }
-  if (t.type === 'schedule') out.push({ path: 'scheduledAt', label: 'When the run was due', group: 'Trigger' });
-  if (t.type === 'webhook')
-    for (const k of Object.keys(t.fields)) out.push({ path: `payload.${k}`, label: k, group: 'Trigger: the request' });
-  if (t.type === 'connector')
-    for (const k of Object.keys(t.fields)) out.push({ path: `payload.${k}`, label: k, group: 'Trigger: what happened' });
-  if (t.type === 'moduleEvent') {
-    const e = meta.events().find((x) => `${x.type}@${String(x.version)}` === t.event);
-    for (const k of Object.keys(e?.payload ?? {})) out.push({ path: `event.${k}`, label: k, group: 'Trigger: the event' });
-  }
-  for (const s of w.steps.slice(0, Math.max(0, index))) {
-    const st = s as WorkflowStep & Record<string, unknown>;
-    const group = `Step: ${stepText(meta, s)}`;
-    switch (s.type) {
-      case 'recordCreate':
-      case 'recordUpdate':
-      case 'recordTransition':
-        fieldsOf(String(st['object']), s.id, group);
-        break;
-      case 'approval':
-        for (const k of ['decision', 'comment', 'decidedBy']) out.push({ path: `${s.id}.${k}`, label: k, group });
-        break;
-      case 'form':
-        out.push({ path: `${s.id}.submittedBy`, label: 'submittedBy', group });
-        for (const f of (st['fields'] as { key: string; label: string }[] | undefined) ?? [])
-          out.push({ path: `${s.id}.${f.key}`, label: f.label, group });
-        break;
-      case 'httpRequest':
-      case 'connectorAction':
-        for (const k of ['status', 'ok', ...Object.keys((st['outputs'] as Record<string, string> | undefined) ?? {})])
-          out.push({ path: `${s.id}.${k}`, label: k, group });
-        break;
-      case 'aiAgent':
-        out.push({ path: `${s.id}.text`, label: 'The text', group });
-        break;
-      case 'sendEmail':
-        out.push({ path: `${s.id}.messageId`, label: 'messageId', group });
-        break;
-      case 'code':
-      case 'extension':
-        for (const k of Object.keys((st['outputs'] as Record<string, string> | undefined) ?? {}))
-          out.push({ path: `${s.id}.${k}`, label: k, group });
-        break;
-      default:
-        break;
-    }
-  }
-  return out;
 }

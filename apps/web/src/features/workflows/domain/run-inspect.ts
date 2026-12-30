@@ -111,6 +111,20 @@ export function stepStatuses(run: InspectedRun): Map<string, StepStatus> {
   return out;
 }
 
+/**
+ * Where each step of the workflow stands in the run, by its id. A step inside a repeat ran once for
+ * every item; it stands where it went worst, which is the one to look at.
+ */
+export function stepPlaces(statuses: ReadonlyMap<string, StepStatus>): Map<string, { path: string; status: StepStatus }> {
+  const out = new Map<string, { path: string; status: StepStatus }>();
+  for (const [path, status] of statuses) {
+    const id = path.slice(path.lastIndexOf('/') + 1);
+    const known = out.get(id);
+    if (!known || RANK[status] > RANK[known.status]) out.set(id, { path, status });
+  }
+  return out;
+}
+
 /** A step of the run's workflow by its path (`branch/0/step`, `loop[2]/step`). */
 export function stepAt(run: InspectedRun, path: string): WorkflowStep | undefined {
   const find = (steps: readonly WorkflowStep[], prefix: string): WorkflowStep | undefined => {

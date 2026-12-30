@@ -10,7 +10,8 @@ import {
   type ResolvedMetadata,
 } from '../src/shared/metadata/metadata';
 import { displayValue, fromDraft, toDraft } from '../src/shared/format/values';
-import { durationText, newStepId, stepText, triggerText, valueFrom, variablesAt } from '../src/features/workflows/domain/workflows';
+import { variablesAt } from '../src/features/workflows/domain/variables';
+import { durationText, newStepId, stepText, triggerText, valueFrom } from '../src/features/workflows/domain/workflows';
 import { flowOrder } from '../src/features/records/record-page';
 
 const c = (
@@ -195,10 +196,10 @@ describe('workflows', () => {
     };
     expect(triggerText(meta, w.trigger)).toBe('When a deal is updated');
     expect(w.steps.map((s) => stepText(meta, s))).toEqual(['Ask for approval: Approve', 'Wait 2 days']);
-    const paths = variablesAt(meta, w, 1).map((v) => v.path);
+    const paths = variablesAt(meta, w, w.steps[1]?.id).map((v) => v.path);
     expect(paths).toEqual(expect.arrayContaining(['record.name', 'before.amount', 'ok.decision']));
     expect(paths).not.toContain('record.secret');
-    expect(variablesAt(meta, w, 0).map((v) => v.path)).not.toContain('ok.decision');
+    expect(variablesAt(meta, w, w.steps[0]?.id).map((v) => v.path)).not.toContain('ok.decision');
     expect(newStepId(w.steps, 'approval')).toBe('approval');
     expect(newStepId([...w.steps, { id: 'approval', type: 'delay', for: 'PT1H' }], 'approval')).toBe('approval2');
     expect(durationText('PT90M')).toBe('90 minutes');

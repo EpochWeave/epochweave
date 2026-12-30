@@ -24,12 +24,15 @@ import { CanvasPageLoading } from '../../shared/ui/page-loading';
 import { useQuietCommand, useRead, useWorkspace, useWrite } from '../../shared/workspace/workspace';
 import { keyFromLabel, type ChangeOp } from '../../shared/metadata/changes';
 import type { WorkflowInfo } from '../../shared/metadata/metadata';
-import { stepStatuses, type InspectedRun } from './domain/run-inspect';
+import { stepPlaces, stepStatuses, type InspectedRun } from './domain/run-inspect';
 import { RUN_LABEL, RUN_TONE, type RunRow } from './domain/runs';
-import { newStep, newStepId, newTrigger, newWorkflow, newWorkflowId, STEP_LABEL, variablesAt, type FormStep } from './domain/workflows';
+import { newStep, newStepId, newTrigger, newWorkflow, newWorkflowId, STEP_LABEL } from './domain/workflows';
+import { unfinishedStep } from './domain/unfinished';
+import { changeStep, findStep, insertStep, removeStep, type Place } from './domain/step-tree';
+import { variablesAt } from './domain/variables';
 import { WorkflowCanvas, type Selection } from './canvas';
 import { TryAgain } from './try-again';
-import { RunBar, RunStepPanel, parentOf } from './run-view';
+import { RunBar, RunStepPanel } from './run-view';
 import { StepForm, TriggerForm } from './forms';
 import { StepPanel, type PanelPick } from './step-panel';
 import { formatMoment } from '../../shared/format/dates';
@@ -109,7 +112,7 @@ function Editor({ workflowId, saved }: { workflowId: string | undefined; saved: 
   };
   const [runPath, setRunPath] = useState<string>('trigger');
   // The step panel: where a picked step goes, or the trigger (ADR 0040).
-  const [panel, setPanel] = useState<{ mode: 'step'; index: number } | { mode: 'trigger' } | undefined>(undefined);
+  const [panel, setPanel] = useState<{ mode: 'step'; at: Place } | { mode: 'trigger' } | undefined>(undefined);
   const catalog = useRead<AvailableConnector[]>('connectors.catalog');
   const abilities = useRead<ConnectionAbilities[]>('connections.actions', {}, { enabled: can('useConnections') });
   const navigate = useNavigate();
@@ -118,6 +121,8 @@ function Editor({ workflowId, saved }: { workflowId: string | undefined; saved: 
   const startRun = useWrite<{ workflow: string }, { runId: string }>('workflows.start');
   const command = useQuietCommand();
   const editable = can('manageMetadata');
+  /** Why it cannot be published yet, until it is tried again or changed. */
+  const [notReady, setNotReady] = useState<{ step?: string; message: string } | undefined>(undefined);
 
   // Unpublished changes: anything differing from what is published, or a workflow never published.
   const changed = existing === undefined || content(draft) !== content(published);
@@ -215,23 +220,27 @@ function Editor({ workflowId, saved }: { workflowId: string | undefined; saved: 
   }
   const statuses = useMemo(() => (shown ? stepStatuses(shown) : undefined), [shown]);
   const runWorkflow = shown?.definition;
-  // The canvas shows top-level steps; a nested step lights up its block.
-  const runTop = (path: string): string => {
-    let p = path;
-    for (let up = parentOf(p); up !== undefined; up = parentOf(p)) p = up;
-    return p;
-  };
+  const places = useMemo(() => (statuses ? stepPlaces(statuses) : undefined), [statuses]);
+  const byStep = useMemo(() => (places ? new Map([...places].map(([id, p]) => [id, p.status])) : undefined), [places]);
   const runSelection: Selection | undefined =
     shown && runWorkflow
       ? runPath === 'trigger'
         ? { kind: 'trigger' }
-        : { kind: 'step', index: runWorkflow.steps.findIndex((x) => x.id === runTop(runPath)) }
+        : { kind: 'step', id: runPath.slice(runPath.lastIndexOf('/') + 1) }
       : undefined;
 
   if (workflowId !== undefined && !existing && saved === undefined)
     return <ErrorNote error={new Error(`There is no workflow ${workflowId}`)} />;
 
   const publish = (): void => {
+    // What is still to be said is pointed at, in the words of its form.
+    const open = unfinishedStep(meta, draft);
+    setNotReady(open);
+    if (open) {
+      setSelected(open.step === undefined ? { kind: 'trigger' } : { kind: 'step', id: open.step });
+      setTab('settings');
+      return;
+    }
     const target = existing?.id ?? id ?? newWorkflowId(meta, keyFromLabel(draft.name));
     const props = { ...draft, enabled: existing ? existing.props.enabled !== false : true } as unknown as Record<string, unknown>;
     const op: ChangeOp =
@@ -305,13 +314,13 @@ function Editor({ workflowId, saved }: { workflowId: string | undefined; saved: 
       void navigate(`/w/${workspace}/workflows`);
     });
   };
-  const addStep = (index: number, type: FormStep | 'branch'): void => {
-    const step: WorkflowStep =
-      type === 'branch'
-        ? { id: newStepId(draft.steps, 'branch'), type: 'branch', branches: [{ when: 'TRUE', label: 'Path 1', steps: [] }] }
-        : newStep(meta, draft.steps, type, draft.trigger);
-    setDraft({ ...draft, steps: [...draft.steps.slice(0, index), step, ...draft.steps.slice(index)] });
-    setSelected({ kind: 'step', index });
+  const place = (at: Place, step: WorkflowStep): void => {
+    let next: WorkflowProps = { ...draft, steps: insertStep(draft.steps, at, step) };
+    // A repeat is most often about what was just found.
+    const found = step.type === 'iterator' ? variablesAt(meta, next, step.id).findLast((v) => v.items !== undefined) : undefined;
+    if (found) next = { ...next, steps: changeStep(next.steps, step.id, { ...step, over: { $formula: found.path } }) };
+    setDraft(next);
+    setSelected({ kind: 'step', id: step.id });
     setTab('settings');
   };
   const pickFromPanel = (p: PanelPick): void => {
@@ -333,9 +342,9 @@ function Editor({ workflowId, saved }: { workflowId: string | undefined; saved: 
       setTab('settings');
       return;
     }
-    const index = panel?.mode === 'step' ? panel.index : draft.steps.length;
+    const at: Place = panel?.mode === 'step' ? panel.at : { block: 'workflow', index: draft.steps.length };
     if (p.kind === 'builtin') {
-      addStep(index, p.type);
+      place(at, newStep(meta, draft.steps, p.type, draft.trigger));
       return;
     }
     const outputs = outputTypes(p.action.output?.fields ?? []);
@@ -349,12 +358,10 @@ function Editor({ workflowId, saved }: { workflowId: string | undefined; saved: 
       input: {},
       ...(Object.keys(outputs).length > 0 ? { outputs } : {}),
     };
-    setDraft({ ...draft, steps: [...draft.steps.slice(0, index), step, ...draft.steps.slice(index)] });
-    setSelected({ kind: 'step', index });
-    setTab('settings');
+    place(at, step);
   };
   const status = existing === undefined ? 'Not published' : existing.props.enabled === false ? 'Off' : 'Active';
-  const step = selected?.kind === 'step' ? draft.steps[selected.index] : undefined;
+  const step = selected?.kind === 'step' ? findStep(draft.steps, selected.id) : undefined;
   const savedText =
     saveState.kind === 'saving'
       ? 'Saving…'
@@ -448,6 +455,11 @@ function Editor({ workflowId, saved }: { workflowId: string | undefined; saved: 
           </ActionGroup>
         }
       />
+      {notReady && unfinishedStep(meta, draft)?.message === notReady.message ? (
+        <p role="alert" className="mx-6 mt-3 rounded-lg bg-attention-soft px-3 py-2 text-sm text-attention">
+          Not published yet. {notReady.message}
+        </p>
+      ) : null}
       {error || startRun.error ? (
         <div className="px-6 pt-3">
           <ErrorNote error={error ?? startRun.error} />
@@ -485,10 +497,11 @@ function Editor({ workflowId, saved }: { workflowId: string | undefined; saved: 
             workflow={runWorkflow ?? draft}
             selected={runSelection ?? selected}
             readOnly={!editable || runWorkflow !== undefined}
-            {...(statuses ? { statuses } : {})}
+            {...(byStep ? { statuses: byStep } : {})}
             onSelect={(s) => {
               if (shown && runWorkflow) {
-                setRunPath(s.kind === 'trigger' ? 'trigger' : (runWorkflow.steps[s.index]?.id ?? 'trigger'));
+                const to = s.kind === 'trigger' ? 'trigger' : places?.get(s.id)?.path;
+                if (to !== undefined) setRunPath(to);
                 setTab('run');
                 return;
               }
@@ -496,8 +509,8 @@ function Editor({ workflowId, saved }: { workflowId: string | undefined; saved: 
               setTab('settings');
             }}
             apps={catalog.data ?? []}
-            onAdd={(index) => {
-              setPanel({ mode: 'step', index });
+            onAdd={(at) => {
+              setPanel({ mode: 'step', at });
             }}
           />
         </div>
@@ -523,6 +536,7 @@ function Editor({ workflowId, saved }: { workflowId: string | undefined; saved: 
                 <div className="flex flex-col gap-6">
                   <TriggerForm
                     trigger={draft.trigger}
+                    variables={variablesAt(meta, draft)}
                     {...(editable
                       ? {
                           onChoose: () => {
@@ -542,9 +556,11 @@ function Editor({ workflowId, saved }: { workflowId: string | undefined; saved: 
                   <p className="text-sm font-medium">{STEP_LABEL[step.type]}</p>
                   <StepForm
                     step={step}
-                    variables={variablesAt(meta, draft, selected.index)}
+                    variables={variablesAt(meta, draft, step.id)}
                     onChange={(s) => {
-                      setDraft({ ...draft, steps: draft.steps.map((x, i) => (i === selected.index ? s : x)) });
+                      setDraft({ ...draft, steps: changeStep(draft.steps, step.id, s) });
+                      // A step edited as JSON may be given another id.
+                      if (s.id !== step.id) setSelected({ kind: 'step', id: s.id });
                     }}
                   />
                   <Button
@@ -552,7 +568,7 @@ function Editor({ workflowId, saved }: { workflowId: string | undefined; saved: 
                     className="self-start text-refused"
                     disabled={!editable}
                     onClick={() => {
-                      setDraft({ ...draft, steps: draft.steps.filter((_, i) => i !== selected.index) });
+                      setDraft({ ...draft, steps: removeStep(draft.steps, step.id) });
                       setSelected({ kind: 'trigger' });
                     }}
                   >
