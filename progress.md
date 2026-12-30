@@ -14,6 +14,8 @@ one before.
 - **Calendar view** (WP-53, [spec](docs/specs/views.md)): a month or a week, records over several days, dragging to another day, a
   list by day on a phone.
 - **Search across all records** (WP-54): the search box finds records of every kind, by name first, and only what the person may read.
+- **Bulk edit** (WP-55): change a field, move to a stage or delete, for the records chosen or all that match, with a list of those
+  that could not and why.
 
 Needs human approval:
 
