@@ -63,27 +63,35 @@ export function InterfaceFrame({
         const answer = (ok: boolean, message?: string): void => {
           say(frame.current, { wire: INTERFACE_WIRE, type: 'sent', id, ok, ...(message !== undefined ? { message } : {}) });
         };
-        // Records are made when a person presses something in the interface, one at a time, never by the
-        // code alone. A press in the app around it counts as recent too, so it must be long enough ago.
-        const pressedHere = (navigator.userActivation?.isActive ?? true) && Date.now() - appPressed.current > PRESS_LASTS_MS;
-        if (!pressedHere || sending.current) {
+        const refuse = (): void => {
           answer(false, 'It was not saved. Wait a moment and press the button again.');
+        };
+        if (sending.current) {
+          refuse();
           return;
         }
         sending.current = true;
-        latest.current
-          .onSend({ values, lines, ...(total !== undefined ? { total } : {}) })
-          .then(
-            () => {
+        // Records are made when a person presses something in the interface, one at a time, never by the
+        // code alone. A press in the app around it counts as recent too, so what is asked soon after one
+        // waits until that press no longer counts: what still does then was pressed in the interface.
+        const wait = Math.max(0, appPressed.current + PRESS_LASTS_MS + 50 - Date.now());
+        const go = async (): Promise<void> => {
+          // Taken down while it waited.
+          if (frame.current === null) return;
+          try {
+            const pressedHere = (navigator.userActivation?.isActive ?? true) && Date.now() - appPressed.current > PRESS_LASTS_MS;
+            if (pressedHere) {
+              await latest.current.onSend({ values, lines, ...(total !== undefined ? { total } : {}) });
               answer(true);
-            },
-            (err: unknown) => {
-              answer(false, describeError(err));
-            },
-          )
-          .finally(() => {
+            } else refuse();
+          } catch (err) {
+            answer(false, describeError(err));
+          } finally {
             sending.current = false;
-          });
+          }
+        };
+        if (wait === 0) void go();
+        else setTimeout(() => void go(), wait);
       }
     };
     const pressed = (): void => {

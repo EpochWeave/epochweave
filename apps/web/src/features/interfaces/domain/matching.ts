@@ -18,7 +18,7 @@ import {
 import type { RecordJson } from '../../../shared/format/values';
 import { asText, displayValue } from '../../../shared/format/values';
 import { filesOf } from '../../../shared/format/files';
-import type { WorkspaceMeta } from '../../../shared/metadata/metadata';
+import { filledByPlatform, type WorkspaceMeta } from '../../../shared/metadata/metadata';
 
 /** What a person is choosing: like what is saved, but the objects may still be open. */
 export type Draft = Omit<InterfaceUse, 'object'> & { readonly object: string | undefined };
@@ -65,6 +65,12 @@ function assign(
 
 const fieldsOf = (meta: WorkspaceMeta, object: string): FieldProps[] => meta.fields(object).map((f) => f.props);
 
+/** The fields an answer can be kept in: one the platform works out or numbers would not hold it. */
+export const keepsIn = (meta: WorkspaceMeta, object: string): FieldProps[] => {
+  const calculated = meta.calculatedFields(object);
+  return fieldsOf(meta, object).filter((f) => !calculated.has(f.key) && !filledByPlatform(f));
+};
+
 export function guessFields(meta: WorkspaceMeta, m: InterfaceManifest, object: string): InterfaceUse['fields'] {
   const found = assign(
     Object.entries(m.needs).map(([k, n]) => [k, n.like, (f) => needTakes(n, f)] as const),
@@ -81,7 +87,7 @@ export function guessFields(meta: WorkspaceMeta, m: InterfaceManifest, object: s
 /** Where an answer is kept: a link to the record it is about first, then fields by name. */
 export function guessSaves(meta: WorkspaceMeta, m: InterfaceManifest, object: string, about: string | undefined): Record<string, string> {
   const sends = Object.entries(m.sends?.fields ?? {});
-  const fields = fieldsOf(meta, object);
+  const fields = keepsIn(meta, object);
   const link = fields.find((f) => f.type === 'relation' && f.target === about);
   const row = sends.find(([, s]) => s.type === 'row')?.[0];
   const linked = link !== undefined && row !== undefined ? { [row]: link.key } : {};
@@ -107,7 +113,7 @@ export function guessLines(
 ): NonNullable<InterfaceUse['saves']>['lines'] {
   if (!m.sends?.order || about === undefined) return undefined;
   for (const o of meta.objects()) {
-    const fields = fieldsOf(meta, o.props.key);
+    const fields = keepsIn(meta, o.props.key);
     const parent = fields.find((f) => f.type === 'relation' && f.target === order);
     const item = fields.find((f) => f.type === 'relation' && f.target === about);
     if (!parent || !item) continue;

@@ -27,7 +27,7 @@ import { X } from 'lucide-react';
 import { useEffect, useRef, type ReactElement } from 'react';
 import { Link } from 'react-router';
 import { useWorkspace } from '../../shared/workspace/workspace';
-import { guessYes, keptIn, LINE_NAMES, LINE_ORDER, rematch, showing, type Draft } from './domain/matching';
+import { guessYes, keptIn, LINE_NAMES, LINE_ORDER, rematch, showing, type Draft, keepsIn } from './domain/matching';
 import { Rules } from './rules';
 
 const NONE = '~';
@@ -199,7 +199,7 @@ function Kept({ manifest: m, draft, label, onChange }: EditorProps & { readonly 
   const objects = meta.objects().map((o) => ({ value: o.props.key, label: o.props.labelPlural }));
   const { saves } = draft;
   const fieldsOf = (object: string | undefined): FieldProps[] => (object === undefined ? [] : meta.fields(object).map((f) => f.props));
-  const into = fieldsOf(saves?.object);
+  const into = saves ? keepsIn(meta, saves.object) : [];
   const put = (next: NonNullable<InterfaceUse['saves']>): void => {
     onChange({ ...draft, saves: next });
   };
@@ -259,7 +259,7 @@ function Kept({ manifest: m, draft, label, onChange }: EditorProps & { readonly 
                   key={part}
                   label={LINE_NAMES[part]}
                   value={lines.fields[part]}
-                  fields={fieldsOf(lines.object).filter((f) => f.key !== lines.parent && lineTakes(part, f))}
+                  fields={keepsIn(meta, lines.object).filter((f) => f.key !== lines.parent && lineTakes(part, f))}
                   onPick={(key) => {
                     const { [part]: _old, ...rest } = lines.fields;
                     put({ ...saves, lines: { ...lines, fields: key === undefined ? rest : { ...rest, [part]: key } } });
