@@ -117,6 +117,11 @@ export function reportCommands(deps: ReportDeps): AnyCommand[] {
     op: z.enum(['eq', 'neq', 'gt', 'gte', 'lt', 'lte', 'in', 'notIn', 'isNull']),
     value: z.unknown().optional(),
   });
+  const eitherFilter = groupFilter
+    .extend({ or: z.array(groupFilter).min(1).max(5).optional() })
+    .refine((f) => f.or === undefined || [f, ...f.or].every((x) => !x.field.includes('.')), {
+      error: '"or" compares the fields of the object itself',
+    });
   return [
     defineCommand({
       name: 'reports.list',
@@ -212,7 +217,7 @@ export function reportCommands(deps: ReportDeps): AnyCommand[] {
           )
           .max(8)
           .optional(),
-        filter: z.array(groupFilter).max(20).optional(),
+        filter: z.array(eitherFilter).max(20).optional(),
         orderBy: z.object({ measure: z.string(), direction: z.enum(['asc', 'desc']) }).optional(),
         top: z.number().int().min(1).max(500).optional(),
         limit: z.number().int().min(1).max(5000).optional(),
@@ -256,7 +261,7 @@ export function reportCommands(deps: ReportDeps): AnyCommand[] {
                 })),
               }
             : {}),
-          filter: (i.filter ?? []).map((f) => ({ ...path(f.field), op: f.op, value: f.value })),
+          filter: (i.filter ?? []).map((f) => ({ ...path(f.field), op: f.op, value: f.value, or: f.or })),
           ...(restrict ? { restrict } : {}),
           relatedRestrict: await data.relatedRestrict(m, relations),
           ...(i.orderBy ? { orderBy: i.orderBy } : {}),

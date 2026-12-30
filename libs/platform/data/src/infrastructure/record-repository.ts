@@ -33,8 +33,19 @@ const SEARCHABLE: ReadonlySet<string> = new Set(['text', 'longText', 'email', 'p
 /** The field that names a record. */
 const titleKey = (m: ObjectModel): string | undefined => m.object.titleField ?? m.fields.find((f) => f.type === 'text')?.key;
 
+interface Condition {
+  readonly field: string;
+  readonly op: FilterOp;
+  readonly value?: unknown;
+}
+/** Holds when it, or any of `or`, does. */
+export interface RecordFilter extends Condition {
+  readonly or?: readonly Condition[] | undefined;
+}
+
 export interface ListQuery {
-  readonly filter?: readonly { field: string; op: FilterOp; value?: unknown }[];
+  /** All of them must hold. */
+  readonly filter?: readonly RecordFilter[];
   /** Words that must each appear in one of the record's text fields, or in the name of a record of `searchLinks` (any case). */
   readonly search?: string;
   /** Links whose records are searched by name too, with what the caller may read there. */
@@ -149,7 +160,8 @@ export interface GroupQuery {
   readonly orderBy?: { readonly measure: string; readonly direction: 'asc' | 'desc' };
   /** Keep only the first rows (after ordering); more groups than this is not an error. */
   readonly top?: number;
-  readonly filter: readonly (FieldPath & { readonly op: FilterOp; readonly value?: unknown })[];
+  /** One with `or` compares fields of the object itself. */
+  readonly filter: readonly (FieldPath & RecordFilter)[];
   readonly restrict?: ListQuery['restrict'];
   /** Read restrictions on related objects, by relation field. */
   readonly relatedRestrict?: Readonly<Record<string, NonNullable<ListQuery['restrict']>>>;
@@ -665,13 +677,12 @@ export class RecordRepository {
       return { column: c.column, type: f.type };
     };
     const like = (v: unknown): string => `%${String(v).replace(/[\\%_]/g, (x) => `\\${x}`)}%`;
-    for (const fl of q.filter ?? []) {
+    const holds = (fl: Condition): string => {
       const { column, type } = col(fl.field);
       // An id compares as text, so a malformed one matches nothing instead of failing.
       const c = type === 'uuid' ? `${p}id::text` : `${p}${ident(column)}`;
       if (fl.op === 'isNull') {
-        where.push(`${c} IS ${fl.value === false ? 'NOT ' : ''}NULL`);
-        continue;
+        return `${c} IS ${fl.value === false ? 'NOT ' : ''}NULL`;
       }
       if (UNCOMPARED.has(type))
         throw new DomainError('VALIDATION_FAILED', `Records can be filtered by whether ${fl.field} is empty, not by its value`);
@@ -681,24 +692,26 @@ export class RecordRepository {
         if (!Array.isArray(value)) throw new DomainError('VALIDATION_FAILED', `"${fl.op}" needs a list for ${fl.field}`);
         params.push(value);
         // "Is none of" keeps records with no value, as people expect.
-        where.push(fl.op === 'in' ? `${c} = ANY($${params.length})` : `(${c} IS NULL OR NOT (${c} = ANY($${params.length})))`);
-        continue;
+        return fl.op === 'in' ? `${c} = ANY($${params.length})` : `(${c} IS NULL OR NOT (${c} = ANY($${params.length})))`;
       }
       if (fl.op === 'contains' || fl.op === 'notContains') {
         const negate = fl.op === 'notContains';
         if (type === 'multiSelect') {
           // One choice, or a list: any of them.
           params.push(Array.isArray(value) ? value.map(String) : [String(value)]);
-          where.push(negate ? `NOT (coalesce(${c}, '{}') && $${params.length}::text[])` : `${c} && $${params.length}::text[]`);
+          return negate ? `NOT (coalesce(${c}, '{}') && $${params.length}::text[])` : `${c} && $${params.length}::text[]`;
         } else {
           params.push(like(value));
-          where.push(negate ? `(${c} IS NULL OR ${c} NOT ILIKE $${params.length})` : `${c} ILIKE $${params.length}`);
+          return negate ? `(${c} IS NULL OR ${c} NOT ILIKE $${params.length})` : `${c} ILIKE $${params.length}`;
         }
-        continue;
       }
       const op = { eq: '=', neq: '<>', gt: '>', gte: '>=', lt: '<', lte: '<=' }[fl.op];
       params.push(value);
-      where.push(fl.op === 'neq' ? `(${c} IS NULL OR ${c} <> $${params.length})` : `${c} ${op} $${params.length}`);
+      return fl.op === 'neq' ? `(${c} IS NULL OR ${c} <> $${params.length})` : `${c} ${op} $${params.length}`;
+    };
+    for (const { or, ...first } of q.filter ?? []) {
+      const each = [first, ...(or ?? [])].map(holds);
+      where.push(each.length > 1 ? `(${each.map((x) => `(${x})`).join(' OR ')})` : each.join(''));
     }
     const words = (q.search ?? '').trim().split(/\s+/).filter(Boolean).slice(0, 8);
     if (words.length > 0) {

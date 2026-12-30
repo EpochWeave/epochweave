@@ -37,8 +37,8 @@ A view is a saved way to look at one object's records.
 - **Add**: Filter button in the view bar → pick a field → its chip appears and opens for a value.
   A filter applies as soon as it has a value. A chip left without a value disappears when closed.
 - **Chip**: shows field, condition and value. Clicking it reopens it to change condition or value.
-  X removes it. Filters combine with AND. (OR groups and filters on related records' fields are
-  later.)
+  X removes it. A record must meet every chip. **Or** in an open chip adds another condition, on any field: the chip then lets
+  through what meets one of them. (Filters on related records' fields are later.)
 - **Conditions by field type**:
   - text, long text, email, phone, link: contains, doesn't contain, is, is not, is empty, is not
     empty. Contains ignores case.

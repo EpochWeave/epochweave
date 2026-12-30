@@ -36,10 +36,11 @@ import {
   Tooltip,
   TooltipContent,
   TooltipTrigger,
+  cn,
   notify,
 } from '@ew/ui/components';
 import { ArrowDown, ArrowUp, CalendarDays, ChevronDown, MoreHorizontal, Plus, Search, SquareKanban, Table2, X } from 'lucide-react';
-import { useDeferredValue, useRef, useState, type ReactElement } from 'react';
+import { Fragment, useDeferredValue, useRef, useState, type ReactElement } from 'react';
 import { Link } from 'react-router';
 import { ME } from '@ew/shared/contracts';
 import { useMembers } from '../../../shared/workspace/people';
@@ -65,7 +66,9 @@ import {
   toApiFilter,
   valueList,
   type Condition,
+  settled,
   type KindChoice,
+  type ViewCondition,
   type ViewFilter,
   type ViewKind,
   type ViewState,
@@ -102,7 +105,12 @@ function useChoices(field: FieldInfo | undefined, chosen: readonly string[], sea
   return (field.props.options ?? []).map((o) => ({ value: o.id, label: o.label }));
 }
 
-function chipText(f: ViewFilter, field: FieldInfo | undefined, choices: { value: string; label: string }[], timeZone: string): string {
+function conditionText(
+  f: ViewCondition,
+  field: FieldInfo | undefined,
+  choices: { value: string; label: string }[],
+  timeZone: string,
+): string {
   const label = field?.props.label ?? f.field;
   if (NO_VALUE.has(f.condition)) return `${label} ${CONDITION_LABEL[f.condition]}`;
   const isDay = field?.props.type === 'date' || field?.props.type === 'datetime';
@@ -116,23 +124,34 @@ function chipText(f: ViewFilter, field: FieldInfo | undefined, choices: { value:
   return `${label} ${CONDITION_LABEL[f.condition]} ${value}`.trim();
 }
 
-/** One filter as a chip; opening it edits its condition and value. */
-function FilterChip({
-  filter,
-  field,
-  open,
-  onOpenChange,
-  onChange,
-  onRemove,
-}: {
-  filter: ViewFilter;
-  field: FieldInfo | undefined;
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  onChange: (f: ViewFilter) => void;
-  onRemove: () => void;
-}): ReactElement {
+/** A condition in words, with its choices by name. */
+function ConditionText({ condition, field }: { condition: ViewCondition; field: FieldInfo | undefined }): ReactElement {
   const { settings } = useWorkspace();
+  const choices = useChoices(field, valueList(condition.value), '');
+  return <>{conditionText(condition, field, choices, settings.timeZone)}</>;
+}
+
+/** What a new condition on a field starts as. */
+function startOn(f: FieldInfo): ViewCondition {
+  const condition = CONDITIONS[f.props.type][0] ?? 'is';
+  const list = condition === 'anyOf' || condition === 'noneOf';
+  return { field: f.props.key, condition, ...(NO_VALUE.has(condition) ? {} : { value: list ? [] : '' }) };
+}
+
+/** How a field compares and with what. */
+function ConditionFields({
+  condition: filter,
+  field,
+  focus,
+  onChange,
+  onDone,
+}: {
+  condition: ViewCondition;
+  field: FieldInfo | undefined;
+  focus: boolean;
+  onChange: (f: ViewCondition) => void;
+  onDone: () => void;
+}): ReactElement {
   const [typed, setTyped] = useState('');
   const chosen = valueList(filter.value);
   const choices = useChoices(field, chosen, useDeferredValue(typed.trim()));
@@ -141,84 +160,202 @@ function FilterChip({
   const choiceField = filter.condition === 'anyOf' || filter.condition === 'noneOf';
   const type = field?.props.type;
   return (
+    <div className="flex flex-col gap-2">
+      <OptionSelect
+        aria-label="Condition"
+        value={filter.condition}
+        options={conditions.map((c) => ({ value: c, label: CONDITION_LABEL[c] }))}
+        onValueChange={(c) => {
+          const next = c as Condition;
+          const toList = next === 'anyOf' || next === 'noneOf';
+          onChange({
+            field: filter.field,
+            condition: next,
+            ...(NO_VALUE.has(next) ? {} : { value: toList ? chosen : typeof filter.value === 'string' ? filter.value : '' }),
+          });
+        }}
+      />
+      {NO_VALUE.has(filter.condition) ? null : choiceField ? (
+        <Command className="rounded-md border" shouldFilter={!searched}>
+          <CommandInput placeholder={`Find ${field?.props.label.toLowerCase() ?? 'a value'}`} value={typed} onValueChange={setTyped} />
+          <CommandList className="max-h-56">
+            <CommandEmpty>Nothing matches.</CommandEmpty>
+            <CommandGroup>
+              {choices.map((c) => {
+                const on = chosen.includes(c.value);
+                return (
+                  <CommandItem
+                    key={c.value}
+                    value={`${c.label} ${c.value}`}
+                    onSelect={() => {
+                      onChange({ ...filter, value: on ? chosen.filter((v) => v !== c.value) : [...chosen, c.value] });
+                    }}
+                  >
+                    <Checkbox checked={on} aria-hidden tabIndex={-1} className="pointer-events-none" />
+                    {c.label}
+                  </CommandItem>
+                );
+              })}
+            </CommandGroup>
+          </CommandList>
+        </Command>
+      ) : (
+        <Input
+          autoFocus={focus}
+          aria-label="Value"
+          type={type === 'date' ? 'date' : type === 'datetime' ? 'datetime-local' : 'text'}
+          inputMode={type === 'integer' || type === 'decimal' || type === 'money' ? 'decimal' : undefined}
+          value={typeof filter.value === 'string' ? filter.value : ''}
+          onChange={(e) => {
+            onChange({ ...filter, value: e.target.value });
+          }}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') onDone();
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+/** As many as the server takes after "or". */
+const MOST_OR = 5;
+
+/** One filter as a chip; opening it edits its condition and value, and what may hold instead. */
+function FilterChip({
+  filter,
+  fields,
+  open,
+  onOpenChange,
+  onChange,
+  onRemove,
+}: {
+  filter: ViewFilter;
+  fields: readonly FieldInfo[];
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  onChange: (f: ViewFilter) => void;
+  onRemove: () => void;
+}): ReactElement {
+  const fieldOf = (key: string): FieldInfo | undefined => fields.find((f) => f.props.key === key);
+  const { or = [], ...own } = filter;
+  const all: readonly ViewCondition[] = [own, ...or];
+  const set = ([first, ...rest]: readonly ViewCondition[]): void => {
+    if (first) onChange({ ...first, ...(rest.length > 0 ? { or: rest } : {}) });
+    else onRemove();
+  };
+  const [adding, setAdding] = useState(false);
+  const name = all.map((c) => fieldOf(c.field)?.props.label ?? c.field).join(' or ');
+  return (
     <Popover
       open={open}
       onOpenChange={(o) => {
         onOpenChange(o);
-        // A chip closed without a value does nothing; take it away.
-        if (!o && !hasValue(filter)) onRemove();
+        if (o) return;
+        setAdding(false);
+        // What is closed without a value does nothing; take it away.
+        const kept = settled(filter);
+        if (!kept) onRemove();
+        else if (all.some((c) => !hasValue(c))) onChange(kept);
       }}
     >
-      <div className="inline-flex h-[34px] items-center rounded-[9px] bg-thread-soft pr-1.5 font-medium text-thread">
+      <div className="inline-flex h-[34px] max-w-full items-center rounded-[9px] bg-thread-soft pr-1.5 font-medium text-thread">
         <PopoverTrigger asChild>
-          <button type="button" className="h-full max-w-72 truncate rounded-l-[9px] pl-[11px] pr-1.5 hover:bg-thread/10">
-            {chipText(filter, field, choices, settings.timeZone)}
+          <button
+            type="button"
+            className={cn(
+              'h-full truncate rounded-l-[9px] pl-[11px] pr-1.5 hover:bg-thread/10',
+              or.length > 0 ? 'max-w-[34rem]' : 'max-w-72',
+            )}
+          >
+            {all.map((c, n) => (
+              <Fragment key={n}>
+                {n > 0 ? (
+                  <>
+                    {' '}
+                    <span className="font-normal text-ink-muted">or</span>{' '}
+                  </>
+                ) : null}
+                <ConditionText condition={c} field={fieldOf(c.field)} />
+              </Fragment>
+            ))}
           </button>
         </PopoverTrigger>
         <button
           type="button"
-          aria-label={`Remove filter on ${field?.props.label ?? filter.field}`}
+          aria-label={`Remove filter on ${name}`}
           className="h-full border-l px-1.5 text-muted-foreground hover:bg-muted hover:text-foreground"
           onClick={onRemove}
         >
           <X className="size-3.5" aria-hidden />
         </button>
       </div>
-      <PopoverContent align="start" className="w-72 p-2">
-        <div className="flex flex-col gap-2">
-          <OptionSelect
-            aria-label="Condition"
-            value={filter.condition}
-            options={conditions.map((c) => ({ value: c, label: CONDITION_LABEL[c] }))}
-            onValueChange={(c) => {
-              const next = c as Condition;
-              const toList = next === 'anyOf' || next === 'noneOf';
-              onChange({
-                field: filter.field,
-                condition: next,
-                ...(NO_VALUE.has(next) ? {} : { value: toList ? chosen : typeof filter.value === 'string' ? filter.value : '' }),
-              });
-            }}
-          />
-          {NO_VALUE.has(filter.condition) ? null : choiceField ? (
-            <Command className="rounded-md border" shouldFilter={!searched}>
-              <CommandInput placeholder={`Find ${field?.props.label.toLowerCase() ?? 'a value'}`} value={typed} onValueChange={setTyped} />
-              <CommandList className="max-h-56">
-                <CommandEmpty>Nothing matches.</CommandEmpty>
-                <CommandGroup>
-                  {choices.map((c) => {
-                    const on = chosen.includes(c.value);
-                    return (
-                      <CommandItem
-                        key={c.value}
-                        value={`${c.label} ${c.value}`}
-                        onSelect={() => {
-                          onChange({ ...filter, value: on ? chosen.filter((v) => v !== c.value) : [...chosen, c.value] });
-                        }}
-                      >
-                        <Checkbox checked={on} aria-hidden tabIndex={-1} className="pointer-events-none" />
-                        {c.label}
-                      </CommandItem>
-                    );
-                  })}
-                </CommandGroup>
-              </CommandList>
-            </Command>
-          ) : (
-            <Input
-              autoFocus
-              aria-label="Value"
-              type={type === 'date' ? 'date' : type === 'datetime' ? 'datetime-local' : 'text'}
-              inputMode={type === 'integer' || type === 'decimal' || type === 'money' ? 'decimal' : undefined}
-              value={typeof filter.value === 'string' ? filter.value : ''}
-              onChange={(e) => {
-                onChange({ ...filter, value: e.target.value });
+      <PopoverContent align="start" className="max-h-(--radix-popover-content-available-height) w-72 overflow-y-auto p-2">
+        <div className="flex flex-col gap-3">
+          {all.map((c, n) => {
+            const field = fieldOf(c.field);
+            const label = field?.props.label ?? c.field;
+            return (
+              <div
+                key={`${String(n)}:${c.field}`}
+                role="group"
+                aria-label={n === 0 ? label : `or ${label}`}
+                className="flex flex-col gap-2"
+              >
+                {all.length > 1 ? (
+                  <div className={cn('flex items-center gap-2 text-sm', n > 0 && 'border-t border-rule pt-3')}>
+                    {n > 0 ? <span className="text-ink-muted">or</span> : null}
+                    <span className="min-w-0 flex-1 truncate font-medium">{label}</span>
+                    <Button
+                      variant="ghost"
+                      size="icon-sm"
+                      aria-label={`Remove ${label}`}
+                      onClick={() => {
+                        set(all.filter((_, i) => i !== n));
+                      }}
+                    >
+                      <X aria-hidden />
+                    </Button>
+                  </div>
+                ) : null}
+                <ConditionFields
+                  condition={c}
+                  field={field}
+                  focus={n === all.length - 1}
+                  onChange={(next) => {
+                    set(all.map((x, i) => (i === n ? next : x)));
+                  }}
+                  onDone={() => {
+                    onOpenChange(false);
+                  }}
+                />
+              </div>
+            );
+          })}
+          {adding ? (
+            <div className="-mx-2 -mb-2 border-t border-rule">
+              <FieldPicker
+                fields={fields}
+                placeholder="Or by"
+                onPick={(f) => {
+                  setAdding(false);
+                  set([...all, startOn(f)]);
+                }}
+              />
+            </div>
+          ) : or.length < MOST_OR ? (
+            <Button
+              variant="ghost"
+              size="sm"
+              className="self-start"
+              onClick={() => {
+                setAdding(true);
               }}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') onOpenChange(false);
-              }}
-            />
-          )}
+            >
+              <Plus aria-hidden />
+              Or
+            </Button>
+          ) : null}
         </div>
       </PopoverContent>
     </Popover>
@@ -231,7 +368,7 @@ function FieldPicker({
   onPick,
   placeholder,
 }: {
-  fields: FieldInfo[];
+  fields: readonly FieldInfo[];
   onPick: (f: FieldInfo) => void;
   placeholder: string;
 }): ReactElement {
@@ -285,14 +422,12 @@ export function ViewBar({ object, views, search, onSearchChange }: ViewBarProps)
 
   const addFilter = (f: FieldInfo): void => {
     setFilterOpen(false);
-    const at = s.filters.findIndex((x) => x.field === f.props.key);
+    const at = s.filters.findIndex((x) => x.field === f.props.key && !x.or);
     if (at >= 0) {
       setEditing(at);
       return;
     }
-    const condition = CONDITIONS[f.props.type][0] ?? 'is';
-    const list = condition === 'anyOf' || condition === 'noneOf';
-    set({ filters: [...s.filters, { field: f.props.key, condition, ...(NO_VALUE.has(condition) ? {} : { value: list ? [] : '' }) }] });
+    set({ filters: [...s.filters, startOn(f)] });
     setEditing(s.filters.length);
   };
 
@@ -451,9 +586,9 @@ export function ViewBar({ object, views, search, onSearchChange }: ViewBarProps)
 
         {s.filters.map((f, i) => (
           <FilterChip
-            key={`filter:${f.field}`}
+            key={`filter:${String(i)}:${f.field}`}
             filter={f}
-            field={field(f.field)}
+            fields={fields}
             open={editing === i}
             onOpenChange={(o) => {
               setEditing(o ? i : undefined);

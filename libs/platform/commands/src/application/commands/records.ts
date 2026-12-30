@@ -638,7 +638,7 @@ export function recordCommands(deps: RecordCommandDeps): AnyCommand[] {
       name: 'records.list',
       title: 'List records',
       description:
-        'List records of an object with filters, sorting and pages. `search` finds words in its text fields and in the names of the records it links to. Sort by `createdAt`, descending, for the newest first.',
+        'List records of an object with filters, sorting and pages. `search` finds words in its text fields and in the names of the records it links to. Every filter must hold; one with `or` holds when it or any of those does. Sort by `createdAt`, descending, for the newest first.',
       requires: 'member',
       readOnly: true,
       ai: true,

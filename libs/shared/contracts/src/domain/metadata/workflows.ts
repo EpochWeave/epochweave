@@ -106,18 +106,23 @@ const connectorPin = {
     .optional(),
 };
 
-/** Which records: every one of these must hold. */
-const findFilterSchema = z
-  .array(
-    z
-      .object({
-        field: identSchema,
-        op: z.enum(['eq', 'neq', 'gt', 'gte', 'lt', 'lte', 'contains', 'in', 'isNull']),
-        value: workflowValueSchema.optional(),
-      })
-      .strict(),
-  )
-  .max(20);
+const findCondition = z
+  .object({
+    field: identSchema,
+    op: z.enum(['eq', 'neq', 'gt', 'gte', 'lt', 'lte', 'contains', 'in', 'isNull']),
+    value: workflowValueSchema.optional(),
+  })
+  .strict();
+/** Which records: every one of these must hold; one with `or` holds when it or any of those does. */
+const findFilterSchema = z.array(findCondition.extend({ or: z.array(findCondition).min(1).max(5).optional() })).max(20);
+
+const groupsCondition = z
+  .object({
+    field: fieldPathSchema,
+    op: z.enum(['eq', 'neq', 'gt', 'gte', 'lt', 'lte', 'in', 'notIn', 'isNull']),
+    value: workflowValueSchema.optional(),
+  })
+  .strict();
 
 export const workflowStepSchema: z.ZodType<WorkflowStep> = z.lazy(() =>
   z.discriminatedUnion('type', [
@@ -179,13 +184,11 @@ export const workflowStepSchema: z.ZodType<WorkflowStep> = z.lazy(() =>
         sums: z.array(identSchema).max(6),
         filter: z
           .array(
-            z
-              .object({
-                field: fieldPathSchema,
-                op: z.enum(['eq', 'neq', 'gt', 'gte', 'lt', 'lte', 'in', 'notIn', 'isNull']),
-                value: workflowValueSchema.optional(),
-              })
-              .strict(),
+            groupsCondition
+              .extend({ or: z.array(groupsCondition).min(1).max(5).optional() })
+              .refine((f) => f.or === undefined || [f, ...f.or].every((x) => !x.field.includes('.')), {
+                error: '"or" compares the fields of the object itself',
+              }),
           )
           .max(20)
           .optional(),

@@ -143,6 +143,23 @@ describe('steps inside steps, on screen', () => {
     ]);
   });
 
+  it('finds records by one thing or another', async () => {
+    await open();
+    await add('Add a step after step 1', 'Find records');
+    fireEvent.click(await screen.findByRole('button', { name: 'Add a filter' }));
+    await choose('Field of filter 1', 'Kind');
+    await choose('Value', 'Repair');
+    fireEvent.click(screen.getByRole('button', { name: 'Or something else for filter 1' }));
+    await choose('Field of filter 1, or 1', 'Due');
+    publish();
+    expect((await screen.findByRole('alert')).textContent).toContain('Say what Due is compared with in "Find records".');
+    await choose('Comparison of filter 1, or 1', 'is empty');
+    publish();
+    expect((await published()).steps[1]).toMatchObject({
+      filter: [{ field: 'kind', op: 'eq', value: 'repair', or: [{ field: 'due', op: 'isNull', value: true }] }],
+    });
+  });
+
   it('chooses a path by a sentence, with steps on each path and otherwise', async () => {
     await open();
     await add('Add a step after step 1', 'Choose a path');

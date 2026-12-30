@@ -13,6 +13,12 @@ export const viewElementSchema = z.object({
 });
 export type ViewElement = z.infer<typeof viewElementSchema>;
 
+const viewCondition = z.object({
+  field: identSchema,
+  op: z.enum(['eq', 'neq', 'gt', 'gte', 'lt', 'lte', 'contains', 'notContains', 'in', 'notIn', 'isNull']),
+  value: z.unknown(),
+});
+
 export const viewPropsSchema = z.object({
   object: objectKeySchema,
   name: z.string().min(1).max(120),
@@ -30,15 +36,8 @@ export const viewPropsSchema = z.object({
   /** Kanban: cards show the record name only. */
   compact: z.boolean().optional(),
   sort: z.array(z.object({ field: identSchema, direction: z.enum(['asc', 'desc']) })).optional(),
-  filter: z
-    .array(
-      z.object({
-        field: identSchema,
-        op: z.enum(['eq', 'neq', 'gt', 'gte', 'lt', 'lte', 'contains', 'notContains', 'in', 'notIn', 'isNull']),
-        value: z.unknown(),
-      }),
-    )
-    .optional(),
+  /** All of them must hold; one with `or` holds when it or any of those does. */
+  filter: z.array(viewCondition.extend({ or: z.array(viewCondition).min(1).max(5).optional() })).optional(),
   hidden: z.boolean().optional(),
 });
 export type ViewProps = z.infer<typeof viewPropsSchema>;
