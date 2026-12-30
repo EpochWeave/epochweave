@@ -10,6 +10,7 @@ import {
   SheetFooter,
   SheetHeader,
   SheetTitle,
+  notify,
   useToast,
 } from '@ew/ui/components';
 import { useInfiniteQuery } from '@tanstack/react-query';
@@ -31,6 +32,7 @@ import { useViews } from './views/use-views';
 import { ViewBar } from './views/view-bar';
 import { prefillFromFilters, toApiFilter } from './views/view-model';
 import { RecordFields, useRecordForm } from './record-form';
+import { downloadList } from './views/download';
 import { ImportSheet } from './views/import-sheet';
 import { RecentlyDeleted } from './recently-deleted';
 import { RecordFrame } from './page/frame';
@@ -112,7 +114,24 @@ function ObjectRecords({ object }: { object: string }): ReactElement {
     }
   }, [ws, object, rows]);
   const canCreate = access.canCreate.includes(object);
-  const actions = useListActions(object);
+  const download = async (): Promise<void> => {
+    try {
+      const { limit: _page, ...query } = input;
+      const n = await downloadList({
+        command: (name, asked) => api.command(ws, name, asked),
+        name: o?.props.labelPlural ?? 'Records',
+        fields: shown,
+        query,
+      });
+      notify({
+        tone: 'settled',
+        message: `${n.toLocaleString()} ${(n === 1 ? o?.props.labelSingular : o?.props.labelPlural)?.toLowerCase() ?? 'records'} downloaded`,
+      });
+    } catch (e) {
+      notify({ tone: 'refused', message: describeError(e) });
+    }
+  };
+  const actions = useListActions(object, () => void download());
   // Values a new record starts with: what the filters imply, and fields named in the address
   // (a linked-records block sends "?new=1&tenant=<id>").
   const prefill = (): Record<string, unknown> => {
@@ -240,7 +259,7 @@ const DRAWER = 'gap-0 p-0 data-[side=right]:w-full data-[side=right]:sm:max-w-[5
 
 /** A record in the preview drawer: change it without losing your place; open its page for more. */
 /** The list's own menu (where its object is built, an import, what was deleted) and what its items open. */
-function useListActions(object: string): { readonly menu: ReactElement; readonly dialogs: ReactElement } {
+function useListActions(object: string, onDownload: () => void): { readonly menu: ReactElement; readonly dialogs: ReactElement } {
   const { id: ws, can, access } = useWorkspace();
   const navigate = useNavigate();
   const [deletedOpen, setDeletedOpen] = useState(false);
@@ -258,9 +277,10 @@ function useListActions(object: string): { readonly menu: ReactElement; readonly
               setImportOpen(true);
             }}
           >
-            Import from CSV
+            Import from Excel or CSV
           </DropdownMenuItem>
         ) : null}
+        <DropdownMenuItem onSelect={onDownload}>Download as Excel</DropdownMenuItem>
         <DropdownMenuItem
           onSelect={() => {
             setDeletedOpen(true);

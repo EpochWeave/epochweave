@@ -689,6 +689,17 @@
       "review": "none",
       "test": "libs/runtime/server/tests/integration/bulk.test.ts",
       "notes": "Done 2026-12-29. records.changeMany and records.deleteMany, 100 at a time, each record through the command for one, so rights, rules, history and events are the same. Refused ones are listed with the reason. Not on a phone, whose cards cannot be chosen."
+    },
+    {
+      "id": "WP-56",
+      "title": "Import updates records that are there, from Excel or CSV, and lists download as Excel",
+      "deps": [
+        "WP-24b"
+      ],
+      "status": "done",
+      "review": "none",
+      "test": "libs/runtime/server/tests/integration/import-updates.test.ts",
+      "notes": "Done 2026-12-29. records.import takes match {field, others}: rows find their record by one column, and what changes is shown before it is saved, all rows or none. Empty cells change nothing. The page reads .xlsx itself (first visible sheet); .xls is refused with what to do. A list downloads as .xlsx that imports back."
     }
   ]
 }

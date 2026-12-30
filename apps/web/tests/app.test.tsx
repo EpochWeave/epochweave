@@ -450,9 +450,9 @@ describe('web app', () => {
     const more = (await screen.findAllByRole('button', { name: 'More actions' }))[0];
     if (!more) throw new Error('menu missing');
     fireEvent.pointerDown(more, { button: 0, ctrlKey: false });
-    fireEvent.click(await screen.findByRole('menuitem', { name: 'Import from CSV' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Import from Excel or CSV' }));
     const file = new File(['Name,Amount,Notes\nAcme mill,1250,first\n,99,second\n'], 'deals.csv', { type: 'text/csv' });
-    fireEvent.change(await screen.findByLabelText('CSV file'), { target: { files: [file] } });
+    fireEvent.change(await screen.findByLabelText('Excel or CSV file'), { target: { files: [file] } });
     const columns = await screen.findByRole('table', { name: 'Columns' });
     expect(within(columns).getByRole('combobox', { name: 'Field for Name' }).textContent).toContain('Name');
     expect(within(columns).getByRole('combobox', { name: 'Field for Notes' }).textContent).toContain('Leave out');

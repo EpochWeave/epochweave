@@ -16,6 +16,8 @@ one before.
 - **Search across all records** (WP-54): the search box finds records of every kind, by name first, and only what the person may read.
 - **Bulk edit** (WP-55): change a field, move to a stage or delete, for the records chosen or all that match, with a list of those
   that could not and why.
+- **Import that updates** (WP-56): rows find their record by a column such as a code, the changes are shown first, and all rows are
+  saved or none. Excel files are read directly, and a list downloads as Excel.
 
 Needs human approval:
 

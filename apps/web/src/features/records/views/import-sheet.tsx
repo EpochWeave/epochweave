@@ -2,20 +2,39 @@ import { Button, Input, OptionSelect, Sheet, SheetContent, SheetDescription, She
 import { useId, useMemo, useState, type ReactElement } from 'react';
 import { ErrorNote } from '../../../shared/ui/page';
 import { useWorkspace, useWrite } from '../../../shared/workspace/workspace';
-import { looseName, parseCsv } from '../../../shared/format/csv';
+import { looseName } from '../../../shared/format/csv';
+import { readSheet } from '../../../shared/format/spreadsheet';
+import { displayValue } from '../../../shared/format/values';
+import { useRelationTitles } from './relation-titles';
 
 interface Result {
   readonly ok: boolean;
   readonly rows: number;
   readonly created?: number;
+  readonly updated?: number;
+  readonly unchanged?: number;
+  readonly skipped?: number;
+  /** Some of the values that change, when records are updated. */
+  readonly changes?: readonly {
+    readonly row: number;
+    readonly title: string;
+    readonly field: string;
+    readonly from: unknown;
+    readonly to: unknown;
+  }[];
   readonly errors: readonly { readonly row: number; readonly message: string }[];
 }
 type DateFormat = 'YYYY-MM-DD' | 'DD/MM/YYYY' | 'MM/DD/YYYY';
 const SKIP = '__skip';
+/** What happens with rows of records that are already there. */
+type Mode = 'add' | 'both' | 'update';
+/** Field types a row can name its record by; the server decides the same. */
+const NAMES: ReadonlySet<string> = new Set(['text', 'email', 'phone', 'url', 'integer']);
 
 /**
- * Import records from a CSV file: each column goes to a field (matched by name, and changeable),
- * rows are checked by the object's own rules before anything is saved, then all are saved or none.
+ * Import records from an Excel or CSV file: each column goes to a field (matched by name, and changeable),
+ * rows are checked by the object's own rules before anything is saved, then all are saved or none. Rows
+ * can also change records that are there, found by one of the columns; what changes is shown first.
  * `fixed` gives every row the same values (the statement the lines belong to).
  */
 export function ImportSheet({
@@ -29,7 +48,7 @@ export function ImportSheet({
   open: boolean;
   onOpenChange: (v: boolean) => void;
 }): ReactElement {
-  const { meta } = useWorkspace();
+  const { meta, settings, access } = useWorkspace();
   const toast = useToast();
   const fileId = useId();
   const o = meta.object(object);
@@ -40,31 +59,46 @@ export function ImportSheet({
   const [dateFormat, setDateFormat] = useState<DateFormat>('DD/MM/YYYY');
   const [currency, setCurrency] = useState('KES');
   const [result, setResult] = useState<Result>();
+  const [mode, setMode] = useState<Mode>(access.canCreate.includes(object) ? 'add' : 'update');
+  const [chosenKey, setChosenKey] = useState<string>();
+  const [unread, setUnread] = useState<unknown>();
   const run = useWrite<Record<string, unknown>, Result>('records.import');
 
   // Fields people can fill: not calculated, numbered, moved by stages, or given by `fixed`.
   const calculated = meta.calculatedFields(object);
-  const fields = meta
-    .fields(object)
-    .filter(
-      (f) =>
-        !['status', 'json', 'file', 'image'].includes(f.props.type) &&
-        f.props.hidden !== true &&
-        f.props.readOnly !== true &&
-        f.props.sequence === undefined &&
-        !calculated.has(f.props.key) &&
-        !(fixed !== undefined && f.props.key in fixed),
-    );
+  const fields = meta.fields(object).filter(
+    (f) =>
+      !['status', 'json', 'file', 'image'].includes(f.props.type) &&
+      f.props.hidden !== true &&
+      f.props.readOnly !== true &&
+      // A number the platform gives says which record a row is about, but is not typed in.
+      (f.props.sequence === undefined || mode !== 'add') &&
+      !calculated.has(f.props.key) &&
+      !(fixed !== undefined && f.props.key in fixed),
+  );
   const head = table?.[0] ?? [];
   const body = useMemo(() => table?.slice(1) ?? [], [table]);
   const mapped = mapping.map((k) => fields.find((f) => f.props.key === k)).filter((f) => f !== undefined);
+  const names = mapped.filter((f) => NAMES.has(f.props.type));
+  const key =
+    names.find((f) => f.props.key === chosenKey) ??
+    names.find((f) => f.props.unique === true || f.props.sequence !== undefined) ??
+    names[0];
   const needsDate = mapped.some((f) => f.props.type === 'date');
   const needsCurrency = mapped.some((f) => f.props.type === 'money' && f.props.currency === undefined);
 
   const load = async (file: File | undefined): Promise<void> => {
     setResult(undefined);
+    setUnread(undefined);
     if (!file) return;
-    const rows = parseCsv(await file.text());
+    let rows: string[][];
+    try {
+      rows = await readSheet(file);
+    } catch (e) {
+      setTable(undefined);
+      setUnread(e);
+      return;
+    }
     setName(file.name);
     setTable(rows);
     // Each column goes to the field whose label or key matches its heading, if any.
@@ -90,13 +124,14 @@ export function ImportSheet({
         ...(fixed !== undefined ? { values: fixed } : {}),
         ...(needsDate ? { dateFormat } : {}),
         ...(needsCurrency ? { currency } : {}),
+        ...(mode !== 'add' && key ? { match: { field: key.props.key, others: mode === 'both' ? 'create' : 'refuse' } } : {}),
         ...(check ? { check: true } : {}),
       },
       {
         onSuccess: (r) => {
           setResult(r);
           if (!check && r.ok) {
-            toast({ tone: 'settled', message: `${String(r.created ?? 0)} ${plural} imported` });
+            toast({ tone: 'settled', message: mode === 'add' ? `${String(r.created ?? 0)} ${plural} imported` : counts(r) });
             onOpenChange(false);
             setTable(undefined);
           }
@@ -105,28 +140,45 @@ export function ImportSheet({
     );
   };
 
+  const counts = (r: Result): string =>
+    [
+      `${(r.updated ?? 0).toLocaleString()} changed`,
+      ...(mode === 'both' ? [`${(r.created ?? 0).toLocaleString()} added`] : []),
+      `${(r.unchanged ?? 0).toLocaleString()} already the same`,
+    ].join(', ');
+  const changes = result?.changes ?? [];
+  const relationTitle = useRelationTitles(
+    fields.filter((f) => f.props.type === 'relation'),
+    changes.flatMap((c) => [{ [c.field]: c.from }, { [c.field]: c.to }]),
+  );
+  const shown = (field: string, v: unknown): string => {
+    const f = fields.find((x) => x.props.key === field);
+    return f ? displayValue(f.props, v, { timeZone: settings.timeZone, relationTitle }) || 'Empty' : '';
+  };
+
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent side="right" className="gap-0 p-0 data-[side=right]:w-full data-[side=right]:sm:max-w-[560px]">
         <SheetHeader className="border-b border-line px-5 py-4">
           <SheetTitle>Import {plural}</SheetTitle>
           <SheetDescription>
-            From a CSV file, one {o?.props.labelSingular.toLowerCase() ?? 'record'} per row. Every row is checked first; then all are saved,
-            or none.
+            From an Excel or CSV file, one {o?.props.labelSingular.toLowerCase() ?? 'record'} per row. Every row is checked first; then all
+            are saved, or none.
           </SheetDescription>
         </SheetHeader>
         <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-5 py-4">
           <label htmlFor={fileId} className="flex flex-col gap-1.5 text-sm text-ink-muted">
-            CSV file
+            Excel or CSV file
             <Input
               id={fileId}
               type="file"
-              accept=".csv,text/csv"
+              accept=".xlsx,.csv,text/csv"
               onChange={(e) => {
                 void load(e.target.files?.[0]);
               }}
             />
           </label>
+          {unread !== undefined ? <ErrorNote error={unread} /> : null}
           {table ? (
             <>
               <p className="text-sm text-ink-muted">
@@ -164,6 +216,43 @@ export function ImportSheet({
                   ))}
                 </tbody>
               </table>
+              <div className="flex flex-col gap-3">
+                <label className="flex flex-col gap-1.5 text-sm text-ink-muted">
+                  Records that are already here
+                  <OptionSelect
+                    aria-label="Records that are already here"
+                    value={mode}
+                    onValueChange={(v) => {
+                      setResult(undefined);
+                      setMode(v as Mode);
+                    }}
+                    options={[
+                      ...(access.canCreate.includes(object) ? [{ value: 'add', label: 'Add every row as a new record' }] : []),
+                      ...(access.canCreate.includes(object)
+                        ? [{ value: 'both', label: 'Change those that are here, add the others' }]
+                        : []),
+                      { value: 'update', label: 'Only change records that are here' },
+                    ]}
+                  />
+                </label>
+                {mode === 'add' ? null : key ? (
+                  <label className="flex flex-col gap-1.5 text-sm text-ink-muted">
+                    Find each record by
+                    <OptionSelect
+                      aria-label="Find each record by"
+                      value={key.props.key}
+                      onValueChange={(v) => {
+                        setResult(undefined);
+                        setChosenKey(v);
+                      }}
+                      options={names.map((f) => ({ value: f.props.key, label: f.props.label }))}
+                    />
+                    <span>Empty cells leave a record as it is.</span>
+                  </label>
+                ) : (
+                  <p className="text-sm text-refused">Map a column that says which record each row is about, such as a name or a code.</p>
+                )}
+              </div>
               {needsDate || needsCurrency ? (
                 <div className="flex flex-wrap gap-4">
                   {needsDate ? (
@@ -202,11 +291,34 @@ export function ImportSheet({
                   ) : null}
                 </div>
               ) : null}
+              {changes.length > 0 ? (
+                <table aria-label="What changes" className="w-full text-sm">
+                  <thead>
+                    <tr className="text-left text-ink-muted">
+                      <th className="pb-2 font-normal">What changes</th>
+                      <th className="pb-2 font-normal">Now</th>
+                      <th className="pb-2 font-normal">Will be</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {changes.map((c) => (
+                      <tr key={`${String(c.row)}:${c.field}`} className="border-t border-hairline align-top">
+                        <td className="py-2 pr-3">
+                          <span className="font-medium text-ink">{c.title === '' ? `Row ${String(c.row + 1)}` : c.title}</span>
+                          <span className="block text-ink-muted">{fields.find((f) => f.props.key === c.field)?.props.label}</span>
+                        </td>
+                        <td className="py-2 pr-3 text-ink-muted">{shown(c.field, c.from)}</td>
+                        <td className="py-2 font-medium">{shown(c.field, c.to)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              ) : null}
               {run.error ? <ErrorNote error={run.error} /> : null}
               {result ? (
                 result.ok ? (
                   <p role="status" className="rounded-control bg-settled-soft px-3 py-2 text-sm text-settled">
-                    All {result.rows} rows are ready to import.
+                    {mode === 'add' ? `All ${String(result.rows)} rows are ready to import.` : `Ready: ${counts(result)}.`}
                   </p>
                 ) : (
                   <div role="alert" className="flex flex-col gap-1 rounded-control bg-refused-soft px-3 py-2 text-sm text-refused">
@@ -228,7 +340,7 @@ export function ImportSheet({
           <div className="flex justify-end gap-2 border-t border-line px-5 py-3">
             <Button
               variant="outline"
-              disabled={run.isPending || mapped.length === 0 || body.length === 0}
+              disabled={run.isPending || mapped.length === 0 || body.length === 0 || (mode !== 'add' && !key)}
               onClick={() => {
                 send(true);
               }}
@@ -236,7 +348,13 @@ export function ImportSheet({
               Check rows
             </Button>
             <Button
-              disabled={run.isPending || mapped.length === 0 || body.length === 0 || result?.ok === false}
+              disabled={
+                run.isPending ||
+                mapped.length === 0 ||
+                body.length === 0 ||
+                result?.ok === false ||
+                (mode !== 'add' && (!key || result === undefined))
+              }
               onClick={() => {
                 send(false);
               }}

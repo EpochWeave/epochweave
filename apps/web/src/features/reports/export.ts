@@ -1,7 +1,7 @@
 import { saveFile } from '../../shared/ui/save-file';
 import { csvCell, csvLine } from '@ew/shared/contracts';
 import { KIND_LABEL, blockMeasures, type DatasetResult, type Measure, type ReportResult } from './domain/result';
-import { workbook, type XlsxCell, type XlsxSheet } from './xlsx';
+import { workbook, type XlsxCell, type XlsxSheet } from '../../shared/format/xlsx';
 
 /** A block's figures as a table: a header row, then the rows, exact values kept. */
 export function blockTable(result: ReportResult, blockId: string): XlsxSheet | undefined {

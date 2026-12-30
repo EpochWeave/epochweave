@@ -2,7 +2,7 @@ import { writeFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { blockTable } from '../src/features/reports/export';
 import type { ReportResult } from '../src/features/reports/domain/result';
-import { crc32, workbook, workbookParts } from '../src/features/reports/xlsx';
+import { crc32, workbook, workbookParts } from '../src/shared/format/xlsx';
 
 const result: ReportResult = {
   report: 'report:t.sales',
