@@ -34,6 +34,8 @@ const repo: RecordStore = {
   deleted: unused,
   countEach: unused,
   createMany: () => Promise.resolve([]),
+  saveMany: () => Promise.resolve([]),
+  removeMany: unused,
   titles: unused,
   searchAll: unused,
   history: unused,

@@ -184,6 +184,29 @@ export interface GroupRow {
   readonly count: number;
 }
 
+/** A move along a status flow that was decided on. */
+export interface StatusChange {
+  readonly field: string;
+  readonly event: string;
+  readonly from: string;
+  readonly to: string;
+}
+interface TrailEntry {
+  readonly action: 'create' | 'update' | 'delete' | 'restore';
+  readonly id: string;
+  readonly before: RecordJson | null;
+  readonly after: RecordJson | null;
+  readonly transition?: StatusChange;
+}
+/** One record's part of a save of many, by the version the caller read. */
+export interface RecordSave {
+  readonly id: string;
+  readonly version: number;
+  readonly values?: Record<string, unknown>;
+  readonly move?: StatusChange;
+  readonly guards?: WriteGuards | undefined;
+}
+
 /**
  * Records of metadata-defined objects. Every operation runs in one transaction as the runtime role
  * with the tenant set (row-level security), writes the audit trail, and appends an event to the
@@ -228,18 +251,25 @@ export class RecordRepository {
     };
   }
 
-  /** People written on a record must belong to the workspace, as links must point at a record. */
-  private async members(c: PoolClient, ctx: RecordContext, m: ObjectModel, cols: Readonly<Record<string, unknown>>): Promise<void> {
-    const named = m.fields.flatMap((f) => {
-      const id = f.type === 'person' ? cols[m.table.columns.find((x) => x.field === f.key)?.column ?? ''] : undefined;
-      return typeof id === 'string' ? [{ f, id }] : [];
+  /** People written on records must belong to the workspace, as links must point at a record. */
+  private async members(c: PoolClient, ctx: RecordContext, m: ObjectModel, ...rows: Readonly<Record<string, unknown>>[]): Promise<void> {
+    const people = m.fields.flatMap((f) => {
+      const column = f.type === 'person' ? m.table.columns.find((x) => x.field === f.key)?.column : undefined;
+      return column === undefined ? [] : [{ f, column }];
     });
-    if (named.length === 0) return;
-    const { rows } = await c.query<{ user_id: string }>(
-      'SELECT user_id FROM ew.memberships WHERE tenant_id = $1 AND user_id = ANY($2::uuid[])',
-      [ctx.tenantId, named.map((x) => x.id)],
+    const named = rows.flatMap((cols) =>
+      people.flatMap(({ f, column }) => {
+        const id = cols[column];
+        return typeof id === 'string' ? [{ f, id }] : [];
+      }),
     );
-    const missing = named.find((x) => !rows.some((r) => r.user_id === x.id));
+    if (named.length === 0) return;
+    const { rows: found } = await c.query<{ user_id: string }>(
+      'SELECT user_id FROM ew.memberships WHERE tenant_id = $1 AND user_id = ANY($2::uuid[])',
+      [ctx.tenantId, [...new Set(named.map((x) => x.id))]],
+    );
+    const known = new Set(found.map((r) => r.user_id));
+    const missing = named.find((x) => !known.has(x.id));
     if (missing)
       throw new DomainError('VALIDATION_FAILED', `${missing.f.label}: choose someone of this workspace`, {
         fields: { [missing.f.key]: 'must be someone of this workspace' },
@@ -273,49 +303,66 @@ export class RecordRepository {
     return numbers;
   }
 
-  private async trail(
+  private trail(
     c: PoolClient,
     ctx: RecordContext,
     m: ObjectModel,
-    action: 'create' | 'update' | 'delete' | 'restore',
+    action: TrailEntry['action'],
     id: string,
     before: RecordJson | null,
     after: RecordJson | null,
-    transition?: { readonly field: string; readonly event: string; readonly from: string; readonly to: string },
+    transition?: StatusChange,
   ): Promise<void> {
+    return this.trailAll(c, ctx, m, [{ action, id, before, after, ...(transition ? { transition } : {}) }]);
+  }
+
+  /** The history of written records and the events that tell of them: two statements, however many there are. */
+  private async trailAll(c: PoolClient, ctx: RecordContext, m: ObjectModel, entries: readonly TrailEntry[]): Promise<void> {
+    if (entries.length === 0) return;
     const at = this.clock.now().toISOString();
+    const actor = JSON.stringify(ctx.actor);
+    const held = (r: RecordJson | null): string | null => (r === null ? null : JSON.stringify(r.values));
     await c.query(
-      'INSERT INTO ew.audit_log (id, tenant_id, at, actor, object, record_id, action, before, after) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)',
+      `INSERT INTO ew.audit_log (id, tenant_id, at, actor, object, record_id, action, before, after)
+       SELECT entry, $1, $2, $3, $4, record, did, was::jsonb, now::jsonb
+         FROM unnest($5::uuid[], $6::uuid[], $7::text[], $8::text[], $9::text[]) AS x (entry, record, did, was, now)`,
       [
-        uuidv7(),
         ctx.tenantId,
         at,
-        JSON.stringify(ctx.actor),
+        actor,
         m.object.key,
-        id,
-        action,
-        before === null ? null : JSON.stringify(before.values),
-        after === null ? null : JSON.stringify(after.values),
+        entries.map(() => uuidv7()),
+        entries.map((e) => e.id),
+        entries.map((e) => e.action),
+        entries.map((e) => held(e.before)),
+        entries.map((e) => held(e.after)),
       ],
     );
     if (this.db.holdsEvents(ctx.tenantId)) return;
-    const type = transition
-      ? 'record.transitioned'
-      : { create: 'record.created', update: 'record.updated', delete: 'record.deleted', restore: 'record.restored' }[action];
-    await c.query('INSERT INTO ew.outbox (id, tenant_id, type, version, occurred_at, actor, payload) VALUES ($1,$2,$3,1,$4,$5,$6)', [
-      uuidv7(),
-      ctx.tenantId,
-      type,
-      at,
-      JSON.stringify(ctx.actor),
-      JSON.stringify({
-        object: m.object.key,
-        id,
-        before: before?.values ?? null,
-        after: after?.values ?? null,
-        ...(transition ? { transition } : {}),
-      }),
-    ]);
+    await c.query(
+      `INSERT INTO ew.outbox (id, tenant_id, type, version, occurred_at, actor, payload)
+       SELECT event, $1, kind, 1, $2, $3, told::jsonb FROM unnest($4::uuid[], $5::text[], $6::text[]) AS x (event, kind, told)`,
+      [
+        ctx.tenantId,
+        at,
+        actor,
+        entries.map(() => uuidv7()),
+        entries.map((e) =>
+          e.transition
+            ? 'record.transitioned'
+            : { create: 'record.created', update: 'record.updated', delete: 'record.deleted', restore: 'record.restored' }[e.action],
+        ),
+        entries.map((e) =>
+          JSON.stringify({
+            object: m.object.key,
+            id: e.id,
+            before: e.before?.values ?? null,
+            after: e.after?.values ?? null,
+            ...(e.transition ? { transition: e.transition } : {}),
+          }),
+        ),
+      ],
+    );
   }
 
   private mapDbError(e: unknown, m: ObjectModel): never {
@@ -536,6 +583,170 @@ export class RecordRepository {
       ]);
       await this.trail(c, ctx, m, 'delete', id, this.toJson(m, beforeRow), null);
     });
+  }
+
+  /**
+   * Save changes of many records in one transaction: all of them, each with its history entry and event, or
+   * none. A change is of field values, or a move along a status flow that the caller decided on. The number
+   * of statements does not grow with the records, except for what a record's own guards ask.
+   */
+  async saveMany(ctx: RecordContext, m: ObjectModel, saves: readonly RecordSave[]): Promise<{ before: RecordJson; after: RecordJson }[]> {
+    if (saves.length === 0) return [];
+    const given = saves.map((x) => encodeValues(m.fields, m.table.columns, x.values ?? {}, true));
+    const stageOf = (move: StatusChange): string => {
+      const column = m.table.columns.find((c) => c.field === move.field)?.column;
+      if (column === undefined) throw new DomainError('VALIDATION_FAILED', `${m.object.key} has no field "${move.field}"`);
+      return column;
+    };
+    return this.db
+      .withTenant(ctx.tenantId, async (c) => {
+        const before = await this.lockAll(c, ctx, m, saves);
+        for (const { id, move } of saves)
+          if (move && (before.get(id)?.[stageOf(move)] ?? move.from) !== move.from) throw this.changedMeanwhile(m);
+        const numbers = await this.guardAll(
+          c,
+          ctx,
+          saves.map((x) => x.guards),
+        );
+        const rows = saves.map((x, i) => {
+          const cols: Record<string, unknown> = {
+            ...given[i],
+            ...encodeValues(m.fields, m.table.columns, numbers[i] ?? {}, true),
+            ...(x.move ? { [stageOf(x.move)]: x.move.to } : {}),
+          };
+          return { id: x.id, cols };
+        });
+        await this.members(c, ctx, m, ...rows.map((r) => r.cols));
+        const saved = await this.writeAll(c, ctx, m, rows);
+        for (const x of saves) await x.guards?.saved?.(kyselyOn(c), x.id);
+        const out = saves.map((x) => {
+          const was = before.get(x.id);
+          const is = saved.get(x.id);
+          if (!was || !is) throw new DomainError('INTERNAL', 'update returned no row');
+          return { before: this.toJson(m, was), after: this.toJson(m, is), move: x.move };
+        });
+        await this.trailAll(
+          c,
+          ctx,
+          m,
+          out.map((r) => ({
+            action: 'update',
+            id: r.after.id,
+            before: r.before,
+            after: r.after,
+            ...(r.move ? { transition: r.move } : {}),
+          })),
+        );
+        return out.map((r) => ({ before: r.before, after: r.after }));
+      })
+      .catch((e: unknown) => this.mapDbError(e, m));
+  }
+
+  /** Soft-delete many records in one transaction, by the version the caller read of each: all or none. */
+  async removeMany(
+    ctx: RecordContext,
+    m: ObjectModel,
+    gone: readonly { readonly id: string; readonly version: number; readonly guards?: WriteGuards | undefined }[],
+  ): Promise<void> {
+    if (gone.length === 0) return;
+    await this.db.withTenant(ctx.tenantId, async (c) => {
+      const before = await this.lockAll(c, ctx, m, gone);
+      await this.guardAll(
+        c,
+        ctx,
+        gone.map((x) => x.guards),
+      );
+      await c.query(
+        `UPDATE ${this.table(ctx, m)} SET deleted_at = now(), version = version + 1, updated_by = $2 WHERE id = ANY($1::uuid[])`,
+        [gone.map((x) => x.id), JSON.stringify(ctx.actor)],
+      );
+      await this.trailAll(
+        c,
+        ctx,
+        m,
+        [...before].map(([id, row]) => ({ action: 'delete', id, before: this.toJson(m, row), after: null })),
+      );
+    });
+  }
+
+  private changedMeanwhile(m: ObjectModel): DomainError {
+    return new DomainError('VERSION_CONFLICT', `${m.object.labelSingular} was changed by someone else; reload and try again`);
+  }
+
+  /** Lock records, always in the order of their ids, and refuse when one is not as the caller read it. */
+  private async lockAll(
+    c: PoolClient,
+    ctx: RecordContext,
+    m: ObjectModel,
+    asked: readonly { readonly id: string; readonly version: number }[],
+  ): Promise<Map<string, Record<string, unknown>>> {
+    const { rows } = await c.query<Record<string, unknown>>(
+      `SELECT * FROM ${this.table(ctx, m)} WHERE id = ANY($1::uuid[]) AND deleted_at IS NULL ORDER BY id FOR NO KEY UPDATE`,
+      [asked.map((x) => x.id)],
+    );
+    const found = new Map(rows.map((r) => [String(r['id']), r]));
+    for (const { id, version } of asked) {
+      const row = found.get(id);
+      if (!row) throw new DomainError('NOT_FOUND', `${m.object.labelSingular} ${id} does not exist`);
+      if (Number(row['version']) !== version) throw this.changedMeanwhile(m);
+    }
+    return found;
+  }
+
+  /** The guards of many writes: records they are part of are locked together, once each. */
+  private async guardAll(c: PoolClient, ctx: RecordContext, all: readonly (WriteGuards | undefined)[]): Promise<Record<string, string>[]> {
+    const groups = new Map<string, NonNullable<WriteGuards['parents']>[number][]>();
+    for (const p of all.flatMap((g) => g?.parents ?? [])) {
+      const key = `${p.model.table.table}.${p.field}`;
+      groups.set(key, [...(groups.get(key) ?? []), p]);
+    }
+    for (const [, parents] of [...groups].sort(([a], [b]) => (a < b ? -1 : 1))) {
+      const [one] = parents;
+      const col = one?.model.table.columns.find((x) => x.field === one.field);
+      if (!one || !col) continue;
+      const { rows } = await c.query<{ id: string; s: unknown }>(
+        `SELECT id, ${ident(col.column)} AS s FROM ${this.table(ctx, one.model)} WHERE id = ANY($1::uuid[]) AND deleted_at IS NULL ORDER BY id FOR NO KEY UPDATE`,
+        [[...new Set(parents.map((p) => p.id))]],
+      );
+      const state = new Map(rows.map((r) => [r.id, r.s]));
+      for (const p of parents) {
+        const s = state.get(p.id);
+        if (typeof s === 'string' && p.blocked.includes(s)) throw new DomainError('CONFLICT', p.message, { parent: p.id });
+      }
+    }
+    const numbers: Record<string, string>[] = [];
+    for (const g of all) numbers.push(g?.verify || g?.sequences ? await this.guard(c, ctx, { ...g, parents: [] }) : {});
+    return numbers;
+  }
+
+  /** Write rows by id: one statement for all that change the same columns. */
+  private async writeAll(
+    c: PoolClient,
+    ctx: RecordContext,
+    m: ObjectModel,
+    rows: readonly { readonly id: string; readonly cols: Readonly<Record<string, unknown>> }[],
+  ): Promise<Map<string, Record<string, unknown>>> {
+    const types = new Map(m.table.columns.flatMap((x) => [x, ...(x.companion ? [x.companion] : [])]).map((x) => [x.column, x.sqlType]));
+    const alike = new Map<string, { names: string[]; rows: (typeof rows)[number][] }>();
+    for (const r of rows) {
+      const names = Object.keys(r.cols).sort();
+      const group = alike.get(names.join()) ?? { names, rows: [] };
+      group.rows.push(r);
+      alike.set(names.join(), group);
+    }
+    const out = new Map<string, Record<string, unknown>>();
+    for (const g of alike.values()) {
+      const params: unknown[] = [JSON.stringify(ctx.actor)];
+      const place = (v: unknown, type: string): string => `$${String(params.push(v))}::${type}`;
+      const values = g.rows.map(
+        (r) => `(${[place(r.id, 'uuid'), ...g.names.map((n) => place(r.cols[n], types.get(n) ?? 'text'))].join(', ')})`,
+      );
+      const sets = g.names.map((n, i) => `, ${ident(n)} = v.c${String(i)}`).join('');
+      const sql = `UPDATE ${this.table(ctx, m)} AS t SET version = t.version + 1, updated_at = now(), updated_by = $1${sets}
+        FROM (VALUES ${values.join(', ')}) AS v (${['id', ...g.names.map((_, i) => `c${String(i)}`)].join(', ')}) WHERE t.id = v.id RETURNING t.*`;
+      for (const row of (await c.query<Record<string, unknown>>(sql, params)).rows) out.set(String(row['id']), row);
+    }
+    return out;
   }
 
   /**

@@ -20,6 +20,7 @@ function access(caps: readonly Capability[]): CommandAccess {
     unshare: no,
     shares: no,
     holdsRole: no,
+    canRecords: (_object, records) => Promise.resolve(records.map(() => false)),
     holdsAnyRole: no,
   };
 }

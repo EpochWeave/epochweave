@@ -9,8 +9,10 @@ export interface ActualTable {
   readonly table: string;
   readonly columns: readonly ActualColumn[];
   readonly uniqueColumns: readonly string[];
-  /** Relation columns that already have their index. */
+  /** Relation and lookup columns that already have their index. */
   readonly indexedColumns: readonly string[];
+  /** The orders that already have their index, as `orderOf` writes them. */
+  readonly orders: readonly string[];
 }
 
 export interface DdlStep {
@@ -37,6 +39,14 @@ function normalize(t: string): string {
     .replace(/^timestamp with time zone$/, 'timestamptz')
     .replace(/^ARRAY$/, 'text[]');
 }
+
+/** Every list ends in this order, so that each record has one place in it (RecordRepository.list). */
+const LAST = ['created_at', 'id'];
+/** An index's order: its columns, one that runs backwards marked. */
+export const orderOf = (column?: string, desc = false): string =>
+  [...(column !== undefined ? [desc ? `${column} desc` : column] : []), ...LAST].join(',');
+/** Fields that lists and calendars are commonly put in order of, either way; empty values come last in both. */
+const ORDERED: ReadonlySet<string> = new Set(['date', 'timestamptz']);
 
 const ARCHIVED = /__arch(\d+)$/;
 
@@ -98,6 +108,16 @@ export function planDdl(schema: string, desired: readonly TableSpec[], actual: r
         destructive: false,
       });
     }
+    const order = (name: string, column?: string, desc = false): void => {
+      if (existing?.orders.includes(orderOf(column, desc)) === true) return;
+      const first = column === undefined ? '' : `${q(column)}${desc ? ' DESC NULLS LAST' : ''}, `;
+      steps.push({
+        sql: `CREATE INDEX ON ${T} (${first}${LAST.map(q).join(', ')}) WHERE deleted_at IS NULL`,
+        description: `order ${name}${desc ? ', last first' : ''}`,
+        destructive: false,
+      });
+    };
+    order(t.object);
     const have = new Map((existing?.columns ?? []).map((c) => [c.column, normalize(c.sqlType)]));
     for (const c of t.columns) {
       for (const col of [{ column: c.column, sqlType: c.sqlType }, ...(c.companion ? [c.companion] : [])]) {
@@ -119,7 +139,11 @@ export function planDdl(schema: string, desired: readonly TableSpec[], actual: r
           destructive: false,
         });
       }
-      if (c.references !== undefined && !(existing?.indexedColumns.includes(c.column) ?? false)) {
+      if (ORDERED.has(c.sqlType)) {
+        order(`${t.object}.${c.field}`, c.column);
+        order(`${t.object}.${c.field}`, c.column, true);
+      }
+      if ((c.references !== undefined || c.lookup === true) && !(existing?.indexedColumns.includes(c.column) ?? false)) {
         steps.push({
           sql: `CREATE INDEX ON ${T} (${q(c.column)}) WHERE ${q(c.column)} IS NOT NULL`,
           description: `index ${t.object}.${c.field}`,

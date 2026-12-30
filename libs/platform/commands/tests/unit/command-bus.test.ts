@@ -30,6 +30,7 @@ function access(caps: readonly Capability[]): CommandAccess {
     assertRecord: no,
     readScope: no,
     hiddenFields: no,
+    canRecords: (_object, records) => Promise.resolve(records.map(() => false)),
     share: no,
     unshare: no,
     shares: no,

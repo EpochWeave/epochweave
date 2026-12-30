@@ -407,4 +407,35 @@ CREATE POLICY tenant_isolation ON ew.recalculations
 GRANT SELECT, INSERT, UPDATE ON ew.recalculations TO ew_app;
 `,
   },
+  {
+    id: '0012_list_orders',
+    sql: `
+-- The orders lists come in, for record tables made before they had an index: new tables get theirs with
+-- their columns, and the other indexes follow the next change of the workspace's setup.
+DO $$
+DECLARE r record;
+BEGIN
+  FOR r IN
+    SELECT c.table_schema AS s, c.table_name AS t, NULL::text AS col
+      FROM information_schema.columns c
+     WHERE c.table_schema ~ '^t_[0-9a-f]{32}$' AND c.column_name = 'deleted_at'
+    UNION ALL
+    SELECT c.table_schema, c.table_name, c.column_name
+      FROM information_schema.columns c
+     WHERE c.table_schema ~ '^t_[0-9a-f]{32}$'
+       AND c.data_type IN ('date', 'timestamp with time zone')
+       AND c.column_name NOT IN ('created_at', 'updated_at', 'deleted_at')
+       AND EXISTS (SELECT 1 FROM information_schema.columns d
+                    WHERE d.table_schema = c.table_schema AND d.table_name = c.table_name AND d.column_name = 'deleted_at')
+  LOOP
+    IF r.col IS NULL THEN
+      EXECUTE format('CREATE INDEX ON %I.%I (created_at, id) WHERE deleted_at IS NULL', r.s, r.t);
+    ELSE
+      EXECUTE format('CREATE INDEX ON %I.%I (%I, created_at, id) WHERE deleted_at IS NULL', r.s, r.t, r.col);
+      EXECUTE format('CREATE INDEX ON %I.%I (%I DESC NULLS LAST, created_at, id) WHERE deleted_at IS NULL', r.s, r.t, r.col);
+    END IF;
+  END LOOP;
+END $$;
+`,
+  },
 ];

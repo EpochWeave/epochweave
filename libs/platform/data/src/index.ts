@@ -30,6 +30,7 @@ export type {
   FilterOp,
   DeletedRecord,
   WriteGuards,
+  RecordSave,
   TxReader,
   AggregateQuery,
   AggregateValue,

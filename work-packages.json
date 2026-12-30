@@ -800,6 +800,17 @@
       "review": "pending",
       "test": "libs/runtime/server/tests/integration/workflow-steps.test.ts, apps/web/tests/view-model.test.ts",
       "notes": "A filter can carry up to five more conditions (`or`) on any field of the object: in lists, saved views, boards, calendars and counts, and in the workflow steps that find, add up and share out. Every filter must still hold. Reports do not take `or` yet."
+    },
+    {
+      "id": "WP-67",
+      "title": "Indexes for lists, and bulk changes in one save",
+      "deps": [
+        "WP-66"
+      ],
+      "status": "done",
+      "review": "pending",
+      "test": "libs/runtime/server/tests/integration/bulk.test.ts, libs/platform/data/tests/unit/ddl.test.ts",
+      "notes": "Record tables have indexes for the order of lists, dates, people and stages, existing ones by migration 0012. Changing, moving or deleting many records takes the same number of statements for 3 as for 100 (ADR 0061)."
     }
   ]
 }

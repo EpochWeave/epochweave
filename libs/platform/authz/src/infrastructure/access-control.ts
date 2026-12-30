@@ -419,6 +419,23 @@ export class Access {
     return this.all((p) => ({ user: p, relation: RECORD_RELATION[action], object, context: this.recordContext(objectKey, rec, p) }));
   }
 
+  /** The same for many records in one go, in their order. */
+  async canRecords(objectKey: string, recs: readonly RecordRef[], action: Exclude<RecordAction, 'create'>): Promise<boolean[]> {
+    const { principals } = this;
+    if (principals.length === 0) return recs.map(() => false);
+    const res = await this.store.check(
+      recs.flatMap((rec) =>
+        principals.map((p) => ({
+          user: p,
+          relation: RECORD_RELATION[action],
+          object: ids.record(this.tenantId, objectKey, rec.id),
+          context: this.recordContext(objectKey, rec, p),
+        })),
+      ),
+    );
+    return recs.map((_, i) => res.slice(i * principals.length, (i + 1) * principals.length).every(Boolean));
+  }
+
   async assertRecord(objectKey: string, rec: RecordRef, action: Exclude<RecordAction, 'create'>): Promise<void> {
     if (await this.canRecord(objectKey, rec, action)) return;
     // Someone who cannot read a record is not told it exists.

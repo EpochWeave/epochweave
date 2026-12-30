@@ -3,6 +3,7 @@ import type { ObjectModel, TxReader } from '@ew/platform/data';
 import { settingReader, RecordRules, dayIn, type LinkedRecords } from '@ew/runtime/flows';
 import { DomainError } from '@ew/shared/utils';
 import { type SavingDeps, dayOf } from './deps';
+import { readLinked } from './steady';
 
 /** What a record's rules read besides the record itself, as `linkedFor` gives it. */
 export type LinkedFor = (
@@ -121,14 +122,8 @@ export function linkedRecords({ repo, workspace, settings, rates, clock }: Savin
       const id = values[k];
       out[k] = null;
       if (!tm || typeof id !== 'string') continue;
-      const r = await repo.get({ tenantId: ctx.tenantId, actor: ctx.actor }, tm, id);
-      if (!r) continue;
-      try {
-        await ctx.access.assertRecord(tm.object.key, r, 'read');
-        out[k] = { ...r.values, id: r.id };
-      } catch {
-        // Not readable by this person: empty to the rule.
-      }
+      const r = await readLinked(repo, ctx, tm, id);
+      if (r) out[k] = { ...r.values, id: r.id };
     }
     // Two links deep ("Loan.Member"): the second record is loaded the same way, with the caller's access.
     for (const { link, sub } of rules.deepLinks(m.object.key)) {
@@ -140,15 +135,8 @@ export function linkedRecords({ repo, workspace, settings, rates, clock }: Savin
       const id = first[sub];
       let second: Record<string, unknown> | null = null;
       if (tm && typeof id === 'string') {
-        const r = await repo.get({ tenantId: ctx.tenantId, actor: ctx.actor }, tm, id);
-        if (r) {
-          try {
-            await ctx.access.assertRecord(tm.object.key, r, 'read');
-            second = { ...r.values, id: r.id };
-          } catch {
-            // Not readable by this person: empty to the rule.
-          }
-        }
+        const r = await readLinked(repo, ctx, tm, id);
+        if (r) second = { ...r.values, id: r.id };
       }
       out[link] = { ...first, [sub]: second };
     }

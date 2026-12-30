@@ -12,6 +12,8 @@ export interface ColumnSpec {
   /** Relations: the target table. */
   readonly references?: string;
   readonly unique: boolean;
+  /** Records are looked up by it (whose, in which stage), so it has an index like a relation's. */
+  readonly lookup?: boolean;
   /** Money stores its currency in a companion column. */
   readonly companion?: { readonly column: string; readonly sqlType: string };
 }
@@ -69,6 +71,7 @@ export const tableSpecSchema = z
             sqlType,
             references: sqlName.optional(),
             unique: z.boolean(),
+            lookup: z.boolean().optional(),
             companion: z.object({ column: sqlName, sqlType }).strict().optional(),
           })
           .strict(),
@@ -98,6 +101,7 @@ export function desiredTables(objects: readonly ObjectProps[], fields: readonly 
           column,
           sqlType: SQL_TYPE[f.type],
           unique: f.unique === true,
+          ...(f.type === 'person' || f.type === 'status' ? { lookup: true } : {}),
           ...(f.type === 'relation' && f.target !== undefined ? { references: tableName(f.target) } : {}),
           ...(f.type === 'money' ? { companion: { column: `${column}_currency`, sqlType: 'text' } } : {}),
         });

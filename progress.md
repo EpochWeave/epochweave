@@ -16,9 +16,14 @@ What was left of the workflow work (WP-65, [ADR 0060](docs/adr/0060-sharing-out-
 
 - **"Or" in filters** (WP-66): a filter in a list or saved view, and in "Find records", "Add up records" and "Share out", can let through
   what meets one of several conditions. Reports do not have it yet.
+- **Speed** (WP-67, [ADR 0061](docs/adr/0061-indexes-for-lists-and-saving-many.md)): lists have indexes for their order, and changing
+  many records is one save. With 200,000 records a list takes 8 ms instead of 146, and changing 100 asks the database 9 times instead
+  of 1,603.
 
 Needs human approval:
 
+- **Stored data:** migration `0012_list_orders` adds indexes to every workspace's tables, which waits for writes while it runs.
+- **Permissions:** bulk changes check rights for all records at once (`canRecords`), with the same questions as for one.
 - **Permissions:** what a share step counts, and that a try reads with the rights of whoever tries it (`rehearsal.ts`).
 
 ## Earlier session (2026-12-30): before the first client
@@ -111,6 +116,8 @@ Faults that lost work, showed a wrong figure or stopped someone, all fixed:
 
 ## Open problems
 
+- Speed with much data: sorting by text or a linked name and searching read the whole table; imports write row by row; old events,
+  workflow runs and notifications are never cleaned up; a worker runs workflows one after another.
 - Database pools now handle idle connections the server ends (a warning, not a crash; this was
   the occasional "terminating connection" error in API tests). A test helper still leaves one
   pool open when the test drops its database: find it (it shows as a DatabaseWarning).
