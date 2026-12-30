@@ -1,10 +1,33 @@
 # Progress
 
-Last updated: 2026-12-30. Everything up to pull request #61 is on `main`.
+Last updated: 2026-12-30. Everything up to pull request #64 is on `main`.
 Status of every package, with notes: [work-packages.json](work-packages.json).
 Older session notes, with what each asked approval for: [docs/progress](docs/progress).
 
-## Latest session (2026-12-30): sharing out and trying
+## Latest session (2026-12-30): a salon, end to end
+
+The owner asked for a beauty and barber shop to be set up as a new client would, only through the screens (WP-68). An owner and a front
+desk ran it: 22 visits, 23 products, six attendants with their commission, costs and pay. Each total agreed with a sum made outside the
+app, and the front desk was tried on every way to what is hidden from it. Nothing was made for this client; what stood in the way was
+fixed for all:
+
+- **A leak:** someone with hidden fields could read them in the runs of workflows they had set off
+  ([ADR 0062](docs/adr/0062-what-workflows-change-and-show.md)).
+- **Refused without a reason they could see:** the first change to a record that a workflow had just filled in.
+- **Formulas:** one typed into an empty box, or after erasing the old one, was saved as plain text.
+- **Import:** a column with several choices could not be read. The table of columns ran out of its panel.
+- **Closed objects** were in the sidebar and opened as empty lists.
+- **Blocks of a record page:** the lines, columns and totals of a table or document can be chosen. Only layouts of modules could do so.
+- **Bar charts** left out names.
+
+Still in the way: a document lists one kind of lines; a check of an object cannot depend on another field; reports cannot be kept to a
+role, only their figures; "Add" on a linked list leaves the record.
+
+Needs human approval:
+
+- **Permissions:** what someone sees of a run, and when a change goes on top of a workflow's (ADR 0062); `closed` in `workspace.myAccess`.
+
+## Earlier session (2026-12-30): sharing out and trying
 
 What was left of the workflow work (WP-65, [ADR 0060](docs/adr/0060-sharing-out-and-trying-workflows.md)):
 
@@ -49,24 +72,6 @@ The owner asked for what the garage showed to be missing (WP-64). All of it is m
 Needs human approval:
 
 - **Permissions:** what formulas read through links (ADR 0059), and searching by linked names (`linksToSearch`, `record-repository.ts`).
-
-## Earlier session (2026-12-30): a garage, end to end
-
-The owner asked for an end-to-end test as a user would do it (WP-63). A garage was set up from sign-up on, only through the
-screens, and run by an owner, a front desk and a mechanic on a phone: 60 customers, 70 vehicles, 31 parts and 46 jobs. Each total was
-checked against a sum made outside the app. A second workspace tried Accounting, Equipment hire and the interfaces.
-
-Faults that lost work, showed a wrong figure or stopped someone, all fixed:
-
-- **Lost work:** a new workflow went back to its first draft after a reload; text typed in a field on a record page was gone when
-  the person went elsewhere; rolling the setup back deleted the data of newer fields without a question.
-- **Wrong or misleading figures:** a list of linked records added only its first 50, and added prices without their quantity; a
-  report showed 20 rows above a total of all.
-- **Stopped someone:** a numbered field that is also required could not be filled in or left; a condition of one stage move held for
-  every move; a line of an invoice could not be added where the document hid a field it needs; a sale conflicted with figures worked
-  out from its own lines; filters offered only the first 200 linked records; the signing rules shown for web requests were wrong.
-- **Done without asking:** removing a member, a role or an agent, and restoring an older version of the setup.
-- **Left behind:** a sign-up refused for a taken email made a workspace without an owner.
 
 ## Done
 

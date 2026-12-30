@@ -62,6 +62,7 @@
 | 0059 | [Workflow formulas read the records a link leads to](0059-workflow-formulas-follow-links.md)                               | Accepted, pending human review |
 | 0060 | [Sharing work out, and trying a workflow without doing it](0060-sharing-out-and-trying-workflows.md)                       | Accepted, pending human review |
 | 0061 | [Indexes for the order of lists, and saving many records at once](0061-indexes-for-lists-and-saving-many.md)               | Accepted, pending human review |
+| 0062 | [What workflows change while you work, and what their runs show](0062-what-workflows-change-and-show.md)                 | Accepted, pending human review |
 
 Statuses: Proposed, Accepted, Superseded by NNNN. "Pending human review" means an agent made the
 decision under the owner's standing "proceed and flag" instruction (2026-12-20); a human confirms it.
