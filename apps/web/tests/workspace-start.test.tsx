@@ -184,7 +184,9 @@ describe('approvals', () => {
       }),
     ];
     open(`/w/${WS}/o/crm.deal/${DEAL}`);
-    const ask = await screen.findByRole('region', { name: 'Waiting for your answer' });
+    const waits = await screen.findByRole('region', { name: 'Waiting for your answer' });
+    fireEvent.click(within(waits).getByRole('link', { name: 'Fill in' }));
+    const ask = await screen.findByRole('complementary', { name: 'Decide' });
     fireEvent.change(within(ask).getByLabelText(/^When/), { target: { value: '2027-01-04' } });
     fireEvent.change(within(ask).getByLabelText(/^Worth/), { target: { value: '1500.50' } });
     fireEvent.pointerDown(within(ask).getByRole('combobox', { name: /^Urgent/ }), { button: 0, ctrlKey: false, pointerType: 'mouse' });
