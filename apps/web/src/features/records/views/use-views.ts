@@ -3,7 +3,7 @@ import { useCallback, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { useRead, useWorkspace, useWrite } from '../../../shared/workspace/workspace';
 import { keyFromLabel } from '../../../shared/metadata/changes';
-import { defaultView, fromProps, keptBy, sameView, toProps, type KindChoice, type ViewState } from './view-model';
+import { defaultView, fromProps, keptBy, sameView, kindOf as storedKind, toProps, type KindChoice, type ViewState } from './view-model';
 
 interface ViewsList {
   readonly metadataVersion: number;
@@ -76,7 +76,8 @@ export function useViews(object: string) {
       editable: true,
       removable: true,
     }));
-    // The default view exists even when nobody saved one; a workspace view named for it replaces it.
+    // The plain list of everything is always there, unless a view for everyone is just that.
+    const listed = workspace.some((v) => storedKind(v.props) === 'table' && (v.props?.filter ?? []).length === 0);
     const fallback: SavedView = {
       key: 'default',
       visibility: 'default',
@@ -84,7 +85,7 @@ export function useViews(object: string) {
       editable: false,
       removable: false,
     };
-    return [...(workspace.length > 0 ? [] : [fallback]), ...workspace, ...personal];
+    return [...(listed ? [] : [fallback]), ...workspace, ...personal];
   }, [list.data, meta, object]);
 
   const wanted = params.get('view') ?? recall(remembered(ws, object)) ?? '';

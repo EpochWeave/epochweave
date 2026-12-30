@@ -36,7 +36,7 @@ const DEFAULT_WIDTH = 180;
 /** Placeholder rows: about a screen at first, a few below what is already there. */
 const FIRST_ROWS = 10;
 const MORE_ROWS = 3;
-/** Field types edited by choosing, which save as soon as a choice is made. */
+/** Field types edited by choosing: typing over the cell does not start them. */
 const PICKED = new Set(['select', 'multiSelect', 'boolean', 'relation', 'person', 'date']);
 
 interface Cell {
@@ -180,15 +180,15 @@ function HeaderCell({
           <button
             type="button"
             aria-label={`Move column ${field.props.label}`}
-            className="cursor-grab px-1 text-muted-foreground/60 opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
+            // Lies in the space before the name, so that the name lines up with the values under it.
+            className="absolute inset-y-0 left-0 w-3 cursor-grab text-muted-foreground/60 opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
             {...attributes}
             {...listeners}
           >
-            <GripVertical className="size-3.5" aria-hidden />
+            <GripVertical className="size-3" aria-hidden />
           </button>
-        ) : (
-          <span className="w-2" />
-        )}
+        ) : null}
+        <span className="w-2 shrink-0" />
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <button
@@ -307,14 +307,12 @@ function CellEditor({
       onDone(moved);
       return;
     }
-    update.mutate(
-      { object: record.object, id: record.id, version: record.version, values: { [field.props.key]: r.value } },
-      {
-        onError: (e) => {
-          notify({ tone: 'refused', message: describeError(e) });
-        },
-      },
-    );
+    // The cell closes at once, so the answer is waited for here: what is handed to mutate goes with the cell.
+    update
+      .mutateAsync({ object: record.object, id: record.id, version: record.version, values: { [field.props.key]: r.value } })
+      .catch((e: unknown) => {
+        notify({ tone: 'refused', message: describeError(e) });
+      });
     onDone(moved);
   };
   return (
@@ -351,7 +349,8 @@ function CellEditor({
         control={{ id: `edit-${record.id}-${field.props.key}`, 'aria-label': field.props.label }}
         onChange={(d) => {
           setDraft(d);
-          if (PICKED.has(field.props.type) && field.props.type !== 'multiSelect') commit(d);
+          // A day may be typed part by part, and each part is a change.
+          if (PICKED.has(field.props.type) && field.props.type !== 'multiSelect' && field.props.type !== 'date') commit(d);
         }}
       />
     </div>

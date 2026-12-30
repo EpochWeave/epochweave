@@ -126,11 +126,7 @@ export class RecordRules {
 
   /** The aggregates the rules of an object need; callers compute them (LinkedRecords). */
   aggregatesFor(object: string): RuleAggregate[] {
-    const guards = new Set(
-      this.flowsOf(object).flatMap((f) =>
-        [...f.states.values()].flatMap((s) => s.transitions.flatMap((t) => (t.guard !== undefined ? [t.guard] : []))),
-      ),
-    );
+    const guards = this.guardsOf(object);
     const out: RuleAggregate[] = [];
     for (const m of this.models.values())
       if (m.props.object === object || guards.has(m.id)) for (const [name, a] of m.aggregates) out.push({ name, spec: a.spec });
@@ -139,11 +135,7 @@ export class RecordRules {
 
   /** Inputs holding the calendar day of a date-time field; callers fill them in the workspace's time zone. */
   daysFor(object: string): { name: string; field: string }[] {
-    const guards = new Set(
-      this.flowsOf(object).flatMap((f) =>
-        [...f.states.values()].flatMap((s) => s.transitions.flatMap((t) => (t.guard !== undefined ? [t.guard] : []))),
-      ),
-    );
+    const guards = this.guardsOf(object);
     const out = new Map<string, string>();
     for (const m of this.models.values())
       if (m.props.object === object || guards.has(m.id))
@@ -151,13 +143,14 @@ export class RecordRules {
     return [...out].map(([name, field]) => ({ name, field }));
   }
 
+  /** The models that are a condition of one move of the object's records. */
+  private guardsOf(object: string): Set<string> {
+    return new Set(this.flowsOf(object).flatMap((f) => [...f.states.values()].flatMap((s) => s.transitions.flatMap((t) => t.guard ?? []))));
+  }
+
   /** Models of an object, and the models its transitions use as guards. */
   private modelsFor(object: string): RecordModel[] {
-    const guards = new Set(
-      this.flowsOf(object).flatMap((f) =>
-        [...f.states.values()].flatMap((s) => s.transitions.flatMap((t) => (t.guard !== undefined ? [t.guard] : []))),
-      ),
-    );
+    const guards = this.guardsOf(object);
     return [...this.models.values()].filter((m) => m.props.object === object || guards.has(m.id));
   }
 
@@ -177,11 +170,7 @@ export class RecordRules {
 
   /** The link fields whose records the rules of an object read; callers load them (LinkedRecords). */
   linkedFields(object: string): string[] {
-    const guards = new Set(
-      this.flowsOf(object).flatMap((f) =>
-        [...f.states.values()].flatMap((s) => s.transitions.flatMap((t) => (t.guard !== undefined ? [t.guard] : []))),
-      ),
-    );
+    const guards = this.guardsOf(object);
     const names = new Set<string>();
     for (const m of this.models.values()) if (m.props.object === object || guards.has(m.id)) for (const k of m.linked.keys()) names.add(k);
     return [...names];
@@ -189,11 +178,7 @@ export class RecordRules {
 
   /** Links of linked records that the rules read as records too ("Loan.Member.Name"); callers load them. */
   deepLinks(object: string): { link: string; sub: string }[] {
-    const guards = new Set(
-      this.flowsOf(object).flatMap((f) =>
-        [...f.states.values()].flatMap((s) => s.transitions.flatMap((t) => (t.guard !== undefined ? [t.guard] : []))),
-      ),
-    );
+    const guards = this.guardsOf(object);
     const out = new Map<string, { link: string; sub: string }>();
     for (const m of this.models.values()) {
       if (m.props.object !== object && !guards.has(m.id)) continue;
@@ -512,7 +497,9 @@ export class RecordRules {
     linked?: LinkedRecords,
   ): RuleFailure[] {
     const after = { ...values, [f.field]: t.target };
-    const ids = new Set(this.rulesFor(object, 'transition').map((m) => m.id));
+    // A condition of one move says nothing about the others.
+    const guards = this.guardsOf(object);
+    const ids = new Set(this.rulesFor(object, 'transition').flatMap((m) => (guards.has(m.id) ? [] : [m.id])));
     if (t.guard !== undefined) ids.add(t.guard);
     return [...ids].flatMap((id) => {
       const m = this.models.get(id);

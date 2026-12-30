@@ -1,6 +1,6 @@
 import { cn, Hint, Switch } from '@ew/ui/components';
 import { Lock, Pencil } from 'lucide-react';
-import { useEffect, useId, useRef, useState, type ReactElement, type KeyboardEvent } from 'react';
+import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactElement } from 'react';
 import { useWorkspace } from '../../../shared/workspace/workspace';
 import { pictureKind } from '../../../shared/metadata/layout';
 import { filesOf, isFileField, type FilesDraft } from '../../../shared/format/files';
@@ -93,6 +93,15 @@ function InlineValue({ field, value, editable, calculated, onSave, compact }: In
   const id = useId();
   const text = displayValue(f, value, { timeZone: settings.timeZone, relationTitle: titles });
   const canEdit = editable && calculated !== true && !filledByPlatform(f);
+
+  const box = useRef<HTMLDivElement>(null);
+  // The button that opened it is gone; the control takes its place, ready to be typed over.
+  useEffect(() => {
+    if (!editing) return;
+    const control = box.current?.querySelector<HTMLElement>('input, textarea, button');
+    control?.focus();
+    if (control instanceof HTMLInputElement) control.select();
+  }, [editing]);
 
   const open = (): void => {
     if (!canEdit) return;
@@ -190,7 +199,7 @@ function InlineValue({ field, value, editable, calculated, onSave, compact }: In
           ) : null}
         </div>
       ) : editing ? (
-        <div className="flex min-w-0 flex-col gap-1.5" onKeyDown={keys}>
+        <div ref={box} className="flex min-w-0 flex-col gap-1.5" onKeyDown={keys}>
           <FieldInput
             field={field}
             value={draft}

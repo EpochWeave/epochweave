@@ -122,6 +122,37 @@ describe('stages made in the Builder', () => {
     expect(moved.values['stage']).toBe('closed');
   });
 
+  it('ask a condition of its own move only', async () => {
+    const visit = 'custom.errand';
+    const done = `model:${visit}.toDone`;
+    await lodge.apply(
+      object(visit, 'Errand', 'Errands', 'name'),
+      field(visit, 'name', 'text', 'Name'),
+      field(visit, 'who', 'text', 'Who'),
+      field(visit, 'stage', 'status', 'Stage', { options: ['open', 'going', 'done'].map((id) => ({ id, label: id })) }),
+      define(done, 'model', {
+        ...checksModel([{ field: 'who', is: 'filled', message: 'Say who did it' }], { object: visit, name: 'To done', on: 'transition' }, [
+          { key: 'who', label: 'Who', type: 'text' },
+        ]),
+      }),
+      define(`flow:${visit}.stage`, 'flow', {
+        object: visit,
+        field: 'stage',
+        name: 'Errand',
+        initial: 'open',
+        states: {
+          open: { on: { go: { target: 'going' } } },
+          going: { on: { finish: { target: 'done', guard: done } } },
+          done: { type: 'final' },
+        },
+      }),
+    );
+    const { id } = await lodge.add(visit, { name: 'Post' });
+    const move = (version: number, event: string) => lodge.run<RecordJson>('records.transition', { object: visit, id, version, event });
+    expect((await move(1, 'go')).values['stage']).toBe('going');
+    await expect(move(2, 'finish')).rejects.toThrow('Say who did it');
+  });
+
   it('open only when their conditions hold and to the roles named, then lock and number the record', async () => {
     const room = await lodge.add(ROOM, { name: 'Fig', code: 'F9', rate: KES('9000') });
     const stay = await lodge.add(STAY, { name: 'Amina', agreed: true, total: KES('9000'), room: room.id });

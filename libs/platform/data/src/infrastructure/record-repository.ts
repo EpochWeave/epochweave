@@ -182,6 +182,22 @@ export class RecordRepository {
     return `${ident(tenantSchema(ctx.tenantId))}.${ident(m.table.table)}`;
   }
 
+  /** What a field is ordered by when that is not its value: a choice by its place among them, a link by the record's name. */
+  private placeOf(ctx: RecordContext, m: ObjectModel, c: ColumnSpec, params: unknown[]): readonly [expr: string, type: string] | undefined {
+    const f = m.fields.find((x) => x.key === c.field);
+    if ((f?.type === 'select' || f?.type === 'status') && f.options && f.options.length > 0) {
+      params.push(f.options.map((o) => o.id));
+      return [`array_position($${String(params.length)}::text[], ${ident(c.column)}::text)`, 'integer'];
+    }
+    const name = m.names?.get(c.field);
+    if (!name) return undefined;
+    const target = `${ident(tenantSchema(ctx.tenantId))}.${ident(name.table)}`;
+    return [
+      `(SELECT linked.${ident(name.column)} FROM ${target} AS linked WHERE linked.id = ${this.table(ctx, m)}.${ident(c.column)})`,
+      'text',
+    ];
+  }
+
   private toJson(m: ObjectModel, row: Record<string, unknown>): RecordJson {
     return {
       id: String(row['id']),
@@ -1139,7 +1155,8 @@ export class RecordRepository {
     const keys: SortKey[] = [
       ...(q.sort ?? []).map((s) => {
         const c = col(s.field);
-        return { expr: ident(c.column), type: c.sqlType, desc: s.direction === 'desc', nullable: true };
+        const [expr, type] = this.placeOf(ctx, m, c, params) ?? [ident(c.column), c.sqlType];
+        return { expr, type, desc: s.direction === 'desc', nullable: true };
       }),
       { expr: 'created_at', type: 'timestamptz', desc: false, nullable: false },
       { expr: 'id', type: 'uuid', desc: false, nullable: false },

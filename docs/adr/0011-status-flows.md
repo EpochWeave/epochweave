@@ -22,7 +22,8 @@ is the record's field.
    records start in the initial state; the field changes only through `records.transition`.
 4. **A transition is allowed when** the caller may edit the record, holds one of its `roles` (if
    listed; an agent and its person both), the guard model's checks hold, and the object's
-   validation models with `on: "transition"` hold, all evaluated on the record as it will be.
+   validation models with `on: "transition"` hold, all evaluated on the record as it will be. A
+   model that is the guard of a transition is checked for the transitions that name it only.
    Validation models with `on: "save"` run on create and update. Every failed check is reported
    (the engine's `allChecks` option), not only the first.
 5. **A transition is a versioned write** with audit and a `record.transitioned` event in the same

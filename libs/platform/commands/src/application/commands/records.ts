@@ -125,6 +125,18 @@ export function recordCommands(deps: RecordCommandDeps): AnyCommand[] {
   /** The object as the caller sees it, for whatever is read for them. */
   const seen = async (ctx: CommandContext, object: string): Promise<ObjectModel> => seenModel(ctx, await model(ctx, object));
   const shown = async (ctx: CommandContext, m: ObjectModel, r: RecordJson): Promise<RecordJson> => seenRecord(await seenModel(ctx, m), r);
+  /** An order by a name that is kept from the reader would tell something about it: such a link is ordered by its id. */
+  const namesSeen = async (ctx: CommandContext, m: ObjectModel, sort: readonly { readonly field: string }[]): Promise<ObjectModel> => {
+    const links = m.fields.filter((f) => m.names?.has(f.key) === true && sort.some((s) => s.field === f.key));
+    if (links.length === 0) return m;
+    const models = await deps.models(ctx.tenantId);
+    const names = new Map(m.names);
+    for (const f of links) {
+      const title = models.get(f.target ?? '')?.object.titleField ?? '';
+      if ((await ctx.access.hiddenFields(f.target ?? '')).has(title)) names.delete(f.key);
+    }
+    return { ...m, names };
+  };
   const ref = (r: RecordJson): RecordRef => ({ id: r.id, createdBy: r.createdBy });
   const together = <T>(ctx: CommandContext, save: () => Promise<T>): Promise<T> => deps.rules?.together?.(ctx, save) ?? save();
   /** What follows from saved records, in their transaction: totals, and that nothing runs out. */
@@ -619,7 +631,7 @@ export function recordCommands(deps: RecordCommandDeps): AnyCommand[] {
       }),
       handler: async (ctx, i) => {
         const { object, ...q } = i;
-        const m = await seen(ctx, object);
+        const m = await namesSeen(ctx, await seen(ctx, object), q.sort ?? []);
         const scope = await ctx.access.readScope(object);
         const page = await deps.repo.list(
           rc(ctx),

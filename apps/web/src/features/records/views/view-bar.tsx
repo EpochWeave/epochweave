@@ -46,7 +46,7 @@ import { useMembers } from '../../../shared/workspace/people';
 import { describeError } from '../../../shared/api/client';
 import { useRead, useWorkspace } from '../../../shared/workspace/workspace';
 import type { FieldInfo } from '../../../shared/metadata/metadata';
-import { asText, type RecordJson } from '../../../shared/format/values';
+import { asText, displayValue, type RecordJson } from '../../../shared/format/values';
 import type { SavedView, Views } from './use-views';
 import {
   CONDITIONS,
@@ -85,12 +85,14 @@ function useChoices(field: FieldInfo | undefined): { value: string; label: strin
   return (field.props.options ?? []).map((o) => ({ value: o.id, label: o.label }));
 }
 
-function chipText(f: ViewFilter, field: FieldInfo | undefined, choices: { value: string; label: string }[]): string {
+function chipText(f: ViewFilter, field: FieldInfo | undefined, choices: { value: string; label: string }[], timeZone: string): string {
   const label = field?.props.label ?? f.field;
   if (NO_VALUE.has(f.condition)) return `${label} ${CONDITION_LABEL[f.condition]}`;
+  const isDay = field?.props.type === 'date' || field?.props.type === 'datetime';
   const value =
     typeof f.value === 'string'
-      ? f.value
+      ? // A day is chosen in both, so it is written as one, in the workspace's way.
+        (isDay && displayValue({ ...field.props, type: 'date' }, f.value, { timeZone })) || f.value
       : valueList(f.value)
           .map((v) => choices.find((c) => c.value === v)?.label ?? v)
           .join(', ');
@@ -113,6 +115,7 @@ function FilterChip({
   onChange: (f: ViewFilter) => void;
   onRemove: () => void;
 }): ReactElement {
+  const { settings } = useWorkspace();
   const choices = useChoices(field);
   const conditions = field ? CONDITIONS[field.props.type] : [];
   const choiceField = filter.condition === 'anyOf' || filter.condition === 'noneOf';
@@ -130,7 +133,7 @@ function FilterChip({
       <div className="inline-flex h-[34px] items-center rounded-[9px] bg-thread-soft pr-1.5 font-medium text-thread">
         <PopoverTrigger asChild>
           <button type="button" className="h-full max-w-72 truncate rounded-l-[9px] pl-[11px] pr-1.5 hover:bg-thread/10">
-            {chipText(filter, field, choices)}
+            {chipText(filter, field, choices, settings.timeZone)}
           </button>
         </PopoverTrigger>
         <button
