@@ -1,10 +1,33 @@
 # Progress
 
-Last updated: 2026-12-30. Everything up to pull request #64 is on `main`.
+Last updated: 2026-12-31. Everything up to pull request #65 is on `main`.
 Status of every package, with notes: [work-packages.json](work-packages.json).
 Older session notes, with what each asked approval for: [docs/progress](docs/progress).
 
-## Latest session (2026-12-30): a salon, end to end
+## Latest session (2026-12-31): what the salon still lacked
+
+The owner asked for the four things that stood in the way of the salon, as settings any client can use (WP-69,
+[ADR 0063](docs/adr/0063-checks-documents-and-reports-that-fit-the-work.md)):
+
+- **Checks that depend:** a check can ask only when other fields hold something, such as a code only for one way of paying.
+- **Documents** on paper and on a record's page list several kinds of linked records, each in its own table.
+- **Reports and shared dashboards** can be kept to chosen roles.
+- **"Add" on a linked list** opens over the record instead of leaving it.
+
+The salon then got stock as stock, through the screens only: a product has an average cost, which a sale or a use copies on its day, and a
+month counts that as its cost instead of what was bought. What was bought, less what was sold and used, came to what is on the shelves.
+Found on the way and fixed for all: a field that starts to be copied left older records empty; its box now shows the value it will take; a
+second tap no longer clears a choice that is needed; runs have the name of their workflow for everyone.
+
+Still in the way: nothing stops selling more than is in stock; a new field is seen by every role until it is hidden.
+
+Needs human approval:
+
+- **Permissions:** who opens a report or a dashboard (ADR 0063, `opens.ts`).
+- **Stored data:** records that have a newly copied field empty are filled, locked ones too, when the field or a calculation of the object
+  is saved.
+
+## Earlier session (2026-12-30): a salon, end to end
 
 The owner asked for a beauty and barber shop to be set up as a new client would, only through the screens (WP-68). An owner and a front
 desk ran it: 22 visits, 23 products, six attendants with their commission, costs and pay. Each total agreed with a sum made outside the
@@ -48,30 +71,6 @@ Needs human approval:
 - **Stored data:** migration `0012_list_orders` adds indexes to every workspace's tables, which waits for writes while it runs.
 - **Permissions:** bulk changes check rights for all records at once (`canRecords`), with the same questions as for one.
 - **Permissions:** what a share step counts, and that a try reads with the rights of whoever tries it (`rehearsal.ts`).
-
-## Earlier session (2026-12-30): before the first client
-
-The owner asked for what the garage showed to be missing (WP-64). All of it is made of general blocks; nothing is made for one client.
-
-- **Workflow editor:** the paths of "Choose a path" and the steps of "Repeat for each item" stand on the canvas and are edited there;
-  "Find records" and "Stop with a message" have forms. Conditions, the trigger's too, are sentences, with a formula for what they
-  cannot say. A value is typed as its field is. Data is picked by name, through links too. Publishing points at what is unfinished.
-- **More to build workflows with**, after a comparison with how other products behave (their public guides only): create or update a
-  record by one of its fields, delete a record, continue only if something holds, ask for information with a form of questions; an
-  order for found records; a start on "created or updated" and on chosen fields only; a run on many chosen records, once for each or
-  once for all (`many`); schedules in words; steps with names and marks, moved, copied and removed from their menu; `startedBy`.
-- **Formulas follow links** ([ADR 0059](docs/adr/0059-workflow-formulas-follow-links.md)).
-- **"Find records"** without a number to take stops the run when more than 100 match, where it went on with the first 100.
-- **Search in a list** finds the names of linked records.
-- **Get ready:** a workflow run by hand can be offered on every page while there are no records of an object (`whileNone`).
-  "Set up accounting" is (accounting 0.8.0).
-- **Whole numbers** can show their digits only (`plain`), for a year.
-- **Fixed on the way:** after publishing, the editor could go back to an older draft; typed text such as 0712 became a number; a form's
-  amount and yes-or-no questions could not be answered.
-
-Needs human approval:
-
-- **Permissions:** what formulas read through links (ADR 0059), and searching by linked names (`linksToSearch`, `record-repository.ts`).
 
 ## Done
 
