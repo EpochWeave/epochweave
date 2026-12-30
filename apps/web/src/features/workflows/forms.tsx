@@ -163,18 +163,37 @@ export function TriggerForm({
         </>
       ) : null}
       {trigger.type === 'manual' ? (
-        <FormField label="Runs on" hint="Run by hand on one record, or on nothing">
-          {(p) => (
-            <OptionSelect
-              {...p}
-              value={trigger.object ?? ANY}
-              options={[{ value: ANY, label: 'No record' }, ...objects]}
-              onValueChange={(v) => {
-                onChange(v === ANY ? { type: 'manual' } : { type: 'manual', object: v });
-              }}
-            />
-          )}
-        </FormField>
+        <>
+          <FormField label="Runs on" hint="Run by hand on one record, or on nothing">
+            {(p) => (
+              <OptionSelect
+                {...p}
+                value={trigger.object ?? ANY}
+                options={[{ value: ANY, label: 'No record' }, ...objects]}
+                onValueChange={(v) => {
+                  onChange(v === ANY ? { type: 'manual' } : { type: 'manual', object: v });
+                }}
+              />
+            )}
+          </FormField>
+          {trigger.object === undefined ? (
+            <FormField label="Offer it on every page" hint="For what gets a new system ready, such as its first price list">
+              {(p) => (
+                <OptionSelect
+                  {...p}
+                  value={trigger.whileNone ?? ANY}
+                  options={[
+                    { value: ANY, label: 'Never' },
+                    ...objects.map((o) => ({ value: o.value, label: `While there are no ${o.label.toLowerCase()}` })),
+                  ]}
+                  onValueChange={(v) => {
+                    onChange(v === ANY ? { type: 'manual' } : { type: 'manual', whileNone: v });
+                  }}
+                />
+              )}
+            </FormField>
+          ) : null}
+        </>
       ) : null}
       {trigger.type === 'schedule' ? (
         <>

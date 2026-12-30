@@ -32,7 +32,7 @@ const metadata = (): ResolvedMetadata => ({
 
 let api: FakeApi;
 /** In place of the server's own answers, for a test that slows one down. */
-let held: typeof fetch | undefined;
+let held: FakeApi['fetch'] | undefined;
 function open(path: string): void {
   render(
     <Providers fetchImpl={(url, init) => (held ?? api.fetch)(url, init)}>
@@ -166,7 +166,7 @@ describe('the workflow editor', () => {
     // The old draft is dropped only after the page has asked for everything again.
     const answer = api.fetch;
     held = async (url, init) => {
-      if (String(url).includes('workflows.discardDraft')) await new Promise((r) => setTimeout(r, 400));
+      if (url.includes('workflows.discardDraft')) await new Promise((r) => setTimeout(r, 400));
       return answer(url, init);
     };
     // The server has the new version when the page asks for it again.

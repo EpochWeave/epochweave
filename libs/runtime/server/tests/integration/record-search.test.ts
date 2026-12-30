@@ -63,3 +63,47 @@ describe('searching all records', () => {
     expect(await titles('zawadi')).toEqual([]);
   });
 });
+
+describe('searching a list', () => {
+  const list = async (search: string, who?: Person): Promise<unknown[]> => {
+    const input = { object: BOOKING, search };
+    const { records } = await lodge.run<{ records: { values: Record<string, unknown> }[] }>('records.list', input, who);
+    // The counts beside it say the same.
+    expect((await lodge.run<{ total: number }>('records.count', input, who)).total).toBe(records.length);
+    expect((await lodge.run<{ counts: number[] }>('records.countEach', { object: BOOKING, queries: [{ search }] }, who)).counts).toEqual([
+      records.length,
+    ]);
+    return records.map((r) => r.values['reference']).sort();
+  };
+
+  it('finds a record by the names of what it links to, each word anywhere', async () => {
+    const guest = await lodge.add(GUEST, { name: 'Halima Yusuf', notes: 'Likes tea' });
+    const room = await lodge.add(ROOM, { name: 'Baobab', code: 'BAO', kind: 'tent' });
+    await lodge.add(BOOKING, { reference: 'ML-201', guest: guest.id, room: room.id });
+    await lodge.add(BOOKING, { reference: 'ML-202', guest: guest.id });
+    expect(await list('halima')).toEqual(['ML-201', 'ML-202']);
+    expect(await list('halima baobab')).toEqual(['ML-201']);
+    expect(await list('202 yusuf')).toEqual(['ML-202']);
+    // Only the name: what else is known of the guest is found on the guest.
+    expect(await list('likes tea')).toEqual([]);
+    expect(await list('%')).toEqual([]);
+  });
+
+  it('gives away no name the person may not read', async () => {
+    const all = { read: 'all' };
+    const blind = await lodge.staff('Porter', { objects: { [BOOKING]: all, [ROOM]: all } });
+    const own = await lodge.staff('Nights', { objects: { [BOOKING]: all, [GUEST]: { read: 'own', create: true } } });
+    const unnamed = await lodge.staff('Cleaner', { objects: { [BOOKING]: all, [GUEST]: { ...all, hide: ['name'] } } });
+    const noLink = await lodge.staff('Guard', { objects: { [BOOKING]: { ...all, hide: ['guest'] }, [GUEST]: all } });
+    for (const who of [blind, own, unnamed, noLink]) expect(await list('halima', who)).toEqual([]);
+    expect(await list('baobab', blind)).toEqual(['ML-201']);
+  });
+
+  it('does not find by a guest that was deleted', async () => {
+    const gone = await lodge.add(GUEST, { name: 'Tumaini' });
+    await lodge.add(BOOKING, { reference: 'ML-203', guest: gone.id });
+    expect(await list('tumaini')).toEqual(['ML-203']);
+    await lodge.run('records.delete', { object: GUEST, id: gone.id, version: gone.version });
+    expect(await list('tumaini')).toEqual([]);
+  });
+});

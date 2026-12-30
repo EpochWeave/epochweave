@@ -117,6 +117,12 @@ describe('values', () => {
     expect(fromDraft({ key: 'n', type: 'decimal', label: 'Rate' }, '0.075')).toEqual({ ok: true, value: '0.075' });
   });
 
+  it('shows a number that names something as its digits', () => {
+    const year = { key: 'y', type: 'integer' as const, label: 'Year' };
+    expect(displayValue(year, '2026', { timeZone: 'UTC' })).toBe('2,026');
+    expect(displayValue({ ...year, plain: true }, '2026', { timeZone: 'UTC' })).toBe('2026');
+  });
+
   it('shows choices by label and relations by title', () => {
     const f = { key: 's', type: 'select' as const, label: 'Size', options: [{ id: 'l', label: 'Large' }] };
     expect(displayValue(f, 'l', { timeZone: 'UTC' })).toBe('Large');

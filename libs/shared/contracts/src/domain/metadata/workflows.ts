@@ -375,7 +375,15 @@ export const workflowTriggerSchema = z.discriminatedUnion('type', [
       toState: z.string().max(60).optional(),
     })
     .strict(),
-  z.object({ type: z.literal('manual'), object: objectKeySchema.optional() }).strict(),
+  z
+    .object({
+      type: z.literal('manual'),
+      object: objectKeySchema.optional(),
+      /** Offered on every page to those who look after the setup while there are no records of this object: what gets a system ready. */
+      whileNone: objectKeySchema.optional(),
+    })
+    .strict()
+    .refine((t) => t.object === undefined || t.whileNone === undefined, 'What is offered while there is nothing runs on no record'),
   z
     .object({
       type: z.literal('schedule'),

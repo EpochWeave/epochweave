@@ -40,7 +40,7 @@ export default defineModule({
   manifest: {
     key: 'accounting',
     name: 'Accounting',
-    version: '0.7.0',
+    version: '0.8.0',
     tier: 'official',
     description:
       'Double-entry bookkeeping: chart of accounts, journals, posted entries that never change, fiscal periods, statements, invoices, bills, payments, aging, bank reconciliation, revaluation of foreign balances and year-end close.',

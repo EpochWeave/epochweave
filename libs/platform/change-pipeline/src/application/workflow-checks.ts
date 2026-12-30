@@ -161,6 +161,7 @@ export function workflowIssues(
       if (t.condition !== undefined) expect(t.condition, base, 'trigger.condition', 'bool', 'true or false');
     }
   }
+  if (t.type === 'manual' && t.whileNone !== undefined) objectType(t.whileNone, 'The trigger');
   if (t.type === 'recordEvent' || (t.type === 'manual' && t.object !== undefined)) {
     const rt = objectType(t.object as string, 'The trigger');
     if (rt !== undefined) {

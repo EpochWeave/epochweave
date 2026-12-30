@@ -4,6 +4,7 @@ import {
   ActionItems,
   Button,
   FormField,
+  formatTime,
   Input,
   LedgerTable,
   StatusBadge,
@@ -400,7 +401,7 @@ function Editor({
               ? 'Published'
               : ''
             : saveState.at !== undefined
-              ? `Draft saved ${new Date(saveState.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`
+              ? `Draft saved ${formatTime(new Date(saveState.at))}`
               : 'Draft saved';
   const canTest = existing !== undefined && existing.props.trigger.type === 'manual' && existing.props.trigger.object === undefined;
   const cannotTest = startRun.isPending || changed;

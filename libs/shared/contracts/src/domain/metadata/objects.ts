@@ -83,6 +83,8 @@ export const fieldPropsSchema = z.object({
   maxLength: z.number().int().min(1).max(100_000).optional(),
   /** file and image: how many the field takes (10 unless set). */
   maxFiles: z.number().int().min(1).max(20).optional(),
+  /** integer: a number that names something, such as a year, shown as its digits: 2026 and not 2,026. */
+  plain: z.boolean().optional(),
   hidden: z.boolean().optional(),
   readOnly: z.boolean().optional(),
   /**

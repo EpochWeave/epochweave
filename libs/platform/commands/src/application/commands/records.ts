@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { roleKeySchema, type RecordRef } from '@ew/platform/authz';
-import type { ObjectModel, RecordJson, RecordRepository, WriteGuards } from '@ew/platform/data';
+import type { ListQuery, ObjectModel, RecordJson, RecordRepository, WriteGuards } from '@ew/platform/data';
 import { isFileField, type FileChanges } from '@ew/platform/files';
 import { DomainError, isRecord, isUuid } from '@ew/shared/utils';
 import { defineCommand, type AnyCommand, type CommandContext } from '../../domain/command';
@@ -136,6 +136,30 @@ export function recordCommands(deps: RecordCommandDeps): AnyCommand[] {
       if ((await ctx.access.hiddenFields(f.target ?? '')).has(title)) names.delete(f.key);
     }
     return { ...m, names };
+  };
+  /** What the caller may read of an object's records, as a query is limited to it; undefined when that is nothing. */
+  const readable = async (ctx: CommandContext, object: string): Promise<Pick<ListQuery, 'restrict'> | undefined> => {
+    const scope = await ctx.access.readScope(object);
+    if (scope.all) return {};
+    if (scope.ownedBy === undefined && scope.ids.length === 0) return undefined;
+    return { restrict: { ...(scope.ownedBy !== undefined ? { ownedBy: scope.ownedBy } : {}), ids: scope.ids } };
+  };
+  /** The links of an object whose records a search finds by name: only those the caller may read, and only when their name is theirs to see. */
+  const linksToSearch = async (
+    ctx: CommandContext,
+    m: ObjectModel,
+    searches: readonly (string | undefined)[],
+  ): Promise<Pick<ListQuery, 'searchLinks'>> => {
+    if (searches.every((s) => (s ?? '').trim() === '')) return {};
+    const models = await deps.models(ctx.tenantId);
+    const places = await Promise.all(
+      m.fields.map(async (f) => {
+        const whole = f.type === 'relation' ? models.get(f.target ?? '') : undefined;
+        const may = whole && (await readable(ctx, whole.object.key));
+        return whole && may ? { field: f.key, model: await seenModel(ctx, whole), ...may } : undefined;
+      }),
+    );
+    return { searchLinks: places.filter((p) => p !== undefined) };
   };
   const ref = (r: RecordJson): RecordRef => ({ id: r.id, createdBy: r.createdBy });
   const together = <T>(ctx: CommandContext, save: () => Promise<T>): Promise<T> => deps.rules?.together?.(ctx, save) ?? save();
@@ -613,7 +637,8 @@ export function recordCommands(deps: RecordCommandDeps): AnyCommand[] {
     defineCommand({
       name: 'records.list',
       title: 'List records',
-      description: 'List records of an object with filters, sorting and pages.',
+      description:
+        'List records of an object with filters, sorting and pages. `search` finds words in its text fields and in the names of the records it links to.',
       requires: 'member',
       readOnly: true,
       ai: true,
@@ -630,8 +655,9 @@ export function recordCommands(deps: RecordCommandDeps): AnyCommand[] {
         after: z.string().max(2000).optional(),
       }),
       handler: async (ctx, i) => {
-        const { object, ...q } = i;
-        const m = await namesSeen(ctx, await seen(ctx, object), q.sort ?? []);
+        const { object, ...asked } = i;
+        const m = await namesSeen(ctx, await seen(ctx, object), asked.sort ?? []);
+        const q = { ...asked, ...(await linksToSearch(ctx, m, [asked.search])) };
         const scope = await ctx.access.readScope(object);
         const page = await deps.repo.list(
           rc(ctx),
@@ -656,8 +682,9 @@ export function recordCommands(deps: RecordCommandDeps): AnyCommand[] {
         groupBy: z.string().max(64).optional(),
       }),
       handler: async (ctx, i) => {
-        const { object, ...q } = i;
+        const { object, ...asked } = i;
         const m = await seen(ctx, object);
+        const q = { ...asked, ...(await linksToSearch(ctx, m, [asked.search])) };
         const scope = await ctx.access.readScope(object);
         return deps.repo.count(
           rc(ctx),
@@ -690,6 +717,13 @@ export function recordCommands(deps: RecordCommandDeps): AnyCommand[] {
           m,
           queries,
           scope.all ? undefined : { ...(scope.ownedBy !== undefined ? { ownedBy: scope.ownedBy } : {}), ids: scope.ids },
+          (
+            await linksToSearch(
+              ctx,
+              m,
+              queries.map((q) => q.search),
+            )
+          ).searchLinks,
         );
         return { counts };
       },
@@ -713,11 +747,8 @@ export function recordCommands(deps: RecordCommandDeps): AnyCommand[] {
           [...(await deps.models(ctx.tenantId)).values()]
             .filter((m) => m.object.hidden !== true)
             .map(async (whole) => {
-              const scope = await ctx.access.readScope(whole.object.key);
-              if (!scope.all && scope.ownedBy === undefined && scope.ids.length === 0) return undefined;
-              const m = await seenModel(ctx, whole);
-              if (scope.all) return { model: m };
-              return { model: m, restrict: { ...(scope.ownedBy !== undefined ? { ownedBy: scope.ownedBy } : {}), ids: scope.ids } };
+              const may = await readable(ctx, whole.object.key);
+              return may && { model: await seenModel(ctx, whole), ...may };
             }),
         );
         const hits = await deps.repo.searchAll(

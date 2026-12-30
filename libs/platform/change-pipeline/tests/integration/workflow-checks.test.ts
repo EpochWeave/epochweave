@@ -257,4 +257,12 @@ describe('workflow checks', () => {
     expect(issues(note('record.req.colour'))).toEqual([expect.stringContaining('has no field "colour"')]);
     expect(issues(note('found.req.title'))).toEqual([expect.stringContaining('WORKFLOW_FORMULA')]);
   });
+
+  it('offers a workflow only while there are none of an object that exists', () => {
+    const steps = [{ id: 'wait', type: 'delay', for: 'PT1H' }];
+    expect(issues({ name: 'Start', trigger: { type: 'manual', whileNone: 't.req' }, steps })).toEqual([]);
+    expect(issues({ name: 'Start', trigger: { type: 'manual', whileNone: 't.gone' }, steps })).toEqual([
+      expect.stringContaining('BROKEN_REFERENCE'),
+    ]);
+  });
 });
