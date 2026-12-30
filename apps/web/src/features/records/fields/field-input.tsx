@@ -5,6 +5,7 @@ import { FileInput } from './files';
 import { PersonInput } from './person-input';
 import { NOTHING, RelationInput, nothing } from './relation-input';
 import { filesDraft, type Draft } from '../../../shared/format/values';
+import { useWorkspace } from '../../../shared/workspace/workspace';
 
 interface ControlProps {
   id: string;
@@ -44,6 +45,7 @@ export function FieldInput({
   record?: string | undefined;
 }): ReactElement {
   const f = field.props;
+  const base = useWorkspace().settings.locale.baseCurrency;
   const text = typeof value === 'string' ? value : '';
   // Left empty, it takes its value from the record that is picked beside it.
   const blank = f.fillFrom !== undefined ? { placeholder: 'Automatic' } : {};
@@ -185,7 +187,8 @@ export function FieldInput({
             className="text-right"
             value={m.amount}
             onChange={(e) => {
-              onChange({ ...m, amount: e.target.value });
+              // An amount is in the workspace's currency until someone says otherwise.
+              onChange({ amount: e.target.value, currency: m.currency === '' ? base : m.currency });
             }}
           />
           {f.currency !== undefined ? (
@@ -195,7 +198,7 @@ export function FieldInput({
               aria-label={`${f.label} currency`}
               className="w-20 uppercase"
               maxLength={3}
-              placeholder="KES"
+              placeholder={base}
               value={m.currency}
               {...(disabled !== undefined ? { disabled } : {})}
               onChange={(e) => {

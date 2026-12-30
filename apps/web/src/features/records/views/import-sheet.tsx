@@ -57,7 +57,7 @@ export function ImportSheet({
   const [name, setName] = useState('');
   const [mapping, setMapping] = useState<string[]>([]);
   const [dateFormat, setDateFormat] = useState<DateFormat>('DD/MM/YYYY');
-  const [currency, setCurrency] = useState('KES');
+  const [currency, setCurrency] = useState(settings.locale.baseCurrency);
   const [result, setResult] = useState<Result>();
   const [mode, setMode] = useState<Mode>(access.canCreate.includes(object) ? 'add' : 'update');
   const [chosenKey, setChosenKey] = useState<string>();

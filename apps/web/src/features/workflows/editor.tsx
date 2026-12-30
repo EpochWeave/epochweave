@@ -378,7 +378,7 @@ function Editor({ workflowId, saved }: { workflowId: string | undefined; saved: 
       { workflow: existing.id },
       {
         onSuccess: (r) => {
-          toast({ tone: 'settled', message: 'Test run started' });
+          toast({ tone: 'settled', message: 'Started' });
           setRunId(r.runId);
           setTab('run');
         },
@@ -442,7 +442,7 @@ function Editor({ workflowId, saved }: { workflowId: string | undefined; saved: 
           >
             {canTest ? (
               <Button size="lg" variant="outline" disabled={cannotTest} title={testNote} onClick={test}>
-                Test run
+                Run now
               </Button>
             ) : null}
           </ActionGroup>

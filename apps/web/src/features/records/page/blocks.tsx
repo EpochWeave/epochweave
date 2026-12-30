@@ -515,9 +515,23 @@ function LineEditor({
   onPick: (id: string) => void;
   onDone: () => void;
 }): ReactElement {
-  const { settings } = useWorkspace();
+  const { meta, settings } = useWorkspace();
   const today = todayIn(settings.timeZone);
-  const typed = columns.filter((c) => !calculated.has(c.props.key) && !filledByPlatform(c.props));
+  const mine = (c: FieldInfo): boolean => !calculated.has(c.props.key) && !filledByPlatform(c.props);
+  // What a line must have and these columns leave out (a document prints no account) is asked for below it.
+  const [unshown] = useState(() =>
+    meta
+      .fields(object)
+      .filter(
+        (f) =>
+          f.props.required === true &&
+          mine(f) &&
+          f.props.fillFrom === undefined &&
+          !columns.some((c) => c.id === f.id) &&
+          (values[f.props.key] ?? record?.values[f.props.key] ?? null) === null,
+      ),
+  );
+  const typed = [...columns.filter(mine), ...unshown];
   const [drafts, setDrafts] = useState<Record<string, Draft>>(() =>
     Object.fromEntries(
       typed.map((c) => [c.props.key, toDraft(c.props, record ? record.values[c.props.key] : startingValue(c.props, today))]),
@@ -610,6 +624,31 @@ function LineEditor({
           </div>
         </td>
       </tr>
+      {unshown.length > 0 ? (
+        <tr className="border-b border-rule bg-sunken/60">
+          <td colSpan={columns.length + 1} className="px-1.5 pb-2">
+            <div className="flex flex-wrap gap-3">
+              {unshown.map((f) => (
+                <div key={f.id} className="flex min-w-48 flex-col gap-1">
+                  <label htmlFor={`line-${record?.id ?? 'new'}-${f.props.key}`} className="text-xs text-ink-muted">
+                    {f.props.label}
+                  </label>
+                  <FieldInput
+                    field={f}
+                    value={drafts[f.props.key] ?? ''}
+                    record={record?.id}
+                    control={{ id: `line-${record?.id ?? 'new'}-${f.props.key}` }}
+                    onChange={(d) => {
+                      setDrafts((x) => ({ ...x, [f.props.key]: d }));
+                      setError(undefined);
+                    }}
+                  />
+                </div>
+              ))}
+            </div>
+          </td>
+        </tr>
+      ) : null}
       {error !== undefined ? (
         <tr>
           <td colSpan={columns.length + 1} role="alert" className="px-3 pb-2 text-sm text-refused">
