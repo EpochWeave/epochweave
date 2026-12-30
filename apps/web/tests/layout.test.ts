@@ -300,6 +300,35 @@ describe('the sidebar', () => {
 });
 
 describe('column totals', () => {
+  it('add up what the platform works out, never a price beside a quantity', async () => {
+    const { relatedColumns, totalColumns } = await import('../src/features/records/page/block-columns');
+    const shop = new WorkspaceMeta({
+      version: 1,
+      modules: [],
+      tenantEntries: [],
+      components: [
+        object('sold', { titleField: 'name' }),
+        ...(['name', 'job', 'shelf'] as const).map((k) => field('sold', k, 'text')),
+        field('sold', 'quantity', 'decimal'),
+        field('sold', 'price', 'money'),
+        field('sold', 'amount', 'money'),
+        c('model:shop.amount', 'model', {
+          name: 'Amount',
+          object: 'shop.sold',
+          purpose: 'calculation',
+          on: 'save',
+          elements: [{ id: 'amount', kind: 'value', name: 'amount', formula: 'price * quantity' }],
+        }),
+      ],
+    });
+    const columns = relatedColumns(shop, { id: 'x', kind: 'block', block: 'related', object: 'shop.sold' }, undefined);
+    expect(columns).toHaveLength(4);
+    expect(columns.at(-1)?.props.key).toBe('amount');
+    expect(totalColumns(shop, 'shop.sold', shop.fields('shop.sold')).map((f) => f.props.key)).toEqual(['amount']);
+    // Where nothing is worked out, amounts people type are what there is to add.
+    expect(totalColumns(meta, 'shop.line', meta.fields('shop.line')).map((f) => f.props.key)).toEqual(['amount']);
+  });
+
   it('add amounts exactly, per currency', async () => {
     const { sumAmounts } = await import('../src/shared/format/values');
     const kes = (amount: string) => ({ amount, currency: 'KES' });

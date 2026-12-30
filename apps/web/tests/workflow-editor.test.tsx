@@ -139,6 +139,42 @@ describe('the workflow editor', () => {
     expect(screen.getByText('Not published')).toBeTruthy();
   });
 
+  it('reads the saved draft after a reload, not the one the browser kept with the page', async () => {
+    const at = '2026-12-30T08:00:00Z';
+    api.workflowDrafts['workflow:custom.welcome'] = { props: { ...WELCOME, name: 'The latest' }, savedAt: at };
+    const old = {
+      pathname: `/w/${WS}/workflows/workflow:custom.welcome`,
+      state: { draft: { props: { ...WELCOME, name: 'The first' }, savedAt: at } },
+    };
+    render(
+      <Providers fetchImpl={api.fetch}>
+        <RouterProvider router={createMemoryRouter(routes, { initialEntries: [old] })} />
+      </Providers>,
+    );
+    expect((await screen.findByLabelText<HTMLInputElement>('Workflow name')).value).toBe('The latest');
+  });
+
+  it('stays as it is through the first save of a new workflow, and takes the fields of a request as they are typed', async () => {
+    open(`/w/${WS}/workflows/new`);
+    fireEvent.change(await screen.findByLabelText('Workflow name'), { target: { value: 'From the website' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Change' }));
+    fireEvent.click(await screen.findByText('When another system calls it'));
+    const box = await screen.findByLabelText<HTMLTextAreaElement>(/^Fields of the request/);
+    fireEvent.change(box, { target: { value: 'name te' } });
+    expect(box.value).toBe('name te');
+    expect(screen.getByText('Not used yet: name te')).toBeTruthy();
+    fireEvent.change(box, { target: { value: 'name text' } });
+    await waitFor(
+      () => {
+        expect(calls('workflows.saveDraft').at(-1)).toMatchObject({ props: { trigger: { type: 'webhook', fields: { name: 'text' } } } });
+      },
+      { timeout: 3000 },
+    );
+    await screen.findByText(/^Draft saved/);
+    // The very same box: the editor was not drawn anew under the person typing.
+    expect(screen.getByLabelText(/^Fields of the request/)).toBe(box);
+  });
+
   it('shows a run on its own copy of the workflow: green, red and grey steps, each with its input and output', async () => {
     const definition = {
       name: 'Welcome deals (as it ran)',
