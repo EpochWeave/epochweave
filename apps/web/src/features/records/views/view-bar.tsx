@@ -35,7 +35,7 @@ import {
   ToggleGroupItem,
   notify,
 } from '@ew/ui/components';
-import { ArrowDown, ArrowUp, ChevronDown, MoreHorizontal, Plus, Search, SquareKanban, Table2, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, CalendarDays, ChevronDown, MoreHorizontal, Plus, Search, SquareKanban, Table2, X } from 'lucide-react';
 import { useRef, useState, type ReactElement } from 'react';
 import { describeError } from '../../../shared/api/client';
 import { useRead, useWorkspace } from '../../../shared/workspace/workspace';
@@ -46,13 +46,17 @@ import {
   CONDITIONS,
   CONDITION_LABEL,
   NO_VALUE,
+  calendarFields,
+  forKind,
   fromProps,
   groupableFields,
   hasValue,
+  kindOf as storedKind,
   toApiFilter,
   valueList,
   type Condition,
   type ViewFilter,
+  type ViewKind,
   type ViewState,
 } from './view-model';
 
@@ -267,7 +271,8 @@ export function ViewBar({ object, views, search, onSearchChange }: ViewBarProps)
     }
   };
 
-  const kanbanable = groupable.length > 0;
+  const dates = calendarFields(meta, object);
+  const offers: Offers = { table: true, kanban: groupable.length > 0, calendar: dates.length > 0 };
   const deleteView = (v: SavedView): void => {
     void views.remove(v).then(
       () => {
@@ -286,7 +291,7 @@ export function ViewBar({ object, views, search, onSearchChange }: ViewBarProps)
       return;
     }
     if (v.key !== views.current.key) views.select(v.key);
-    set({ kind: change.kind, ...(change.kind === 'kanban' ? { groupBy: s.groupBy ?? groupable[0]?.props.key } : {}) });
+    set(forKind(meta, object, change.kind, s));
   };
   // Views show as tabs; past a handful the rest wait in a menu, the current one always shows.
   const MAX_TABS = 5;
@@ -313,7 +318,7 @@ export function ViewBar({ object, views, search, onSearchChange }: ViewBarProps)
     return at < 0 ? undefined : counts.data?.counts[at];
   };
   // The kind shown for a view: what you see for the open one (it may be changed and not saved yet).
-  const kindOf = (v: SavedView): ViewKind => (v.key === views.current.key ? s.kind : v.props?.kind === 'kanban' ? 'kanban' : 'table');
+  const kindOf = (v: SavedView): ViewKind => (v.key === views.current.key ? s.kind : storedKind(v.props));
 
   return (
     <div className="flex flex-col">
@@ -335,7 +340,7 @@ export function ViewBar({ object, views, search, onSearchChange }: ViewBarProps)
               kind={kindOf(v)}
               count={countOf(v)}
               on={v.key === views.current.key}
-              kanbanable={kanbanable}
+              offers={offers}
               onSelect={() => {
                 views.select(v.key);
               }}
@@ -383,7 +388,7 @@ export function ViewBar({ object, views, search, onSearchChange }: ViewBarProps)
           ) : null}
         </nav>
         <NewView
-          kanbanable={kanbanable}
+          offers={offers}
           canManage={views.canManage}
           onSave={async (name, kind, visibility) => {
             await views.saveAs(name, visibility, kind);
@@ -449,79 +454,105 @@ export function ViewBar({ object, views, search, onSearchChange }: ViewBarProps)
 
         <span className="flex-1" />
 
-        {s.sorts.map((x) => (
-          <div key={`sort:${x.field}`} className="inline-flex h-[34px] items-center rounded-[9px] bg-sunken text-ink-muted">
-            <button
-              type="button"
-              className="inline-flex h-full items-center gap-1 px-2 hover:bg-muted"
-              aria-label={`Sort by ${field(x.field)?.props.label ?? x.field}, ${x.direction === 'asc' ? 'ascending' : 'descending'}. Change direction`}
-              onClick={() => {
-                set({
-                  sorts: s.sorts.map((y) => (y.field === x.field ? { ...y, direction: y.direction === 'asc' ? 'desc' : 'asc' } : y)),
-                });
-              }}
-            >
-              {x.direction === 'asc' ? <ArrowUp className="size-3.5" aria-hidden /> : <ArrowDown className="size-3.5" aria-hidden />}
-              {field(x.field)?.props.label ?? x.field}
-            </button>
-            <button
-              type="button"
-              aria-label={`Remove sort by ${field(x.field)?.props.label ?? x.field}`}
-              className="h-full border-l px-1.5 text-muted-foreground hover:bg-muted hover:text-foreground"
-              onClick={() => {
-                set({ sorts: s.sorts.filter((y) => y.field !== x.field) });
-              }}
-            >
-              <X className="size-3.5" aria-hidden />
-            </button>
-          </div>
-        ))}
-        <Popover open={sortOpen} onOpenChange={setSortOpen}>
-          <PopoverTrigger asChild>
-            <Button variant="ghost" className="h-[34px] rounded-[9px] px-[11px] max-sm:px-1.5 font-normal text-ink-muted">
-              Sort
-            </Button>
-          </PopoverTrigger>
-          <PopoverContent align="end" className="w-64 p-0">
-            <div className="border-b p-2">
-              <ToggleGroup
-                type="single"
-                variant="outline"
-                size="sm"
-                value={sortDir}
-                onValueChange={(v) => {
-                  if (v === 'asc' || v === 'desc') setSortDir(v);
-                }}
-                className="w-full"
-              >
-                <ToggleGroupItem value="asc" className="flex-1">
-                  Ascending
-                </ToggleGroupItem>
-                <ToggleGroupItem value="desc" className="flex-1">
-                  Descending
-                </ToggleGroupItem>
-              </ToggleGroup>
-            </div>
-            <FieldPicker
-              fields={sortable}
-              placeholder="Sort by"
-              onPick={(f) => {
-                setSortOpen(false);
-                set({ sorts: [...s.sorts.filter((x) => x.field !== f.props.key), { field: f.props.key, direction: sortDir }] });
-              }}
-            />
-          </PopoverContent>
-        </Popover>
+        {/* A calendar has the order of its days. */}
+        {s.kind === 'calendar' ? null : (
+          <>
+            {s.sorts.map((x) => (
+              <div key={`sort:${x.field}`} className="inline-flex h-[34px] items-center rounded-[9px] bg-sunken text-ink-muted">
+                <button
+                  type="button"
+                  className="inline-flex h-full items-center gap-1 px-2 hover:bg-muted"
+                  aria-label={`Sort by ${field(x.field)?.props.label ?? x.field}, ${x.direction === 'asc' ? 'ascending' : 'descending'}. Change direction`}
+                  onClick={() => {
+                    set({
+                      sorts: s.sorts.map((y) => (y.field === x.field ? { ...y, direction: y.direction === 'asc' ? 'desc' : 'asc' } : y)),
+                    });
+                  }}
+                >
+                  {x.direction === 'asc' ? <ArrowUp className="size-3.5" aria-hidden /> : <ArrowDown className="size-3.5" aria-hidden />}
+                  {field(x.field)?.props.label ?? x.field}
+                </button>
+                <button
+                  type="button"
+                  aria-label={`Remove sort by ${field(x.field)?.props.label ?? x.field}`}
+                  className="h-full border-l px-1.5 text-muted-foreground hover:bg-muted hover:text-foreground"
+                  onClick={() => {
+                    set({ sorts: s.sorts.filter((y) => y.field !== x.field) });
+                  }}
+                >
+                  <X className="size-3.5" aria-hidden />
+                </button>
+              </div>
+            ))}
+            <Popover open={sortOpen} onOpenChange={setSortOpen}>
+              <PopoverTrigger asChild>
+                <Button variant="ghost" className="h-[34px] rounded-[9px] px-[11px] max-sm:px-1.5 font-normal text-ink-muted">
+                  Sort
+                </Button>
+              </PopoverTrigger>
+              <PopoverContent align="end" className="w-64 p-0">
+                <div className="border-b p-2">
+                  <ToggleGroup
+                    type="single"
+                    variant="outline"
+                    size="sm"
+                    value={sortDir}
+                    onValueChange={(v) => {
+                      if (v === 'asc' || v === 'desc') setSortDir(v);
+                    }}
+                    className="w-full"
+                  >
+                    <ToggleGroupItem value="asc" className="flex-1">
+                      Ascending
+                    </ToggleGroupItem>
+                    <ToggleGroupItem value="desc" className="flex-1">
+                      Descending
+                    </ToggleGroupItem>
+                  </ToggleGroup>
+                </div>
+                <FieldPicker
+                  fields={sortable}
+                  placeholder="Sort by"
+                  onPick={(f) => {
+                    setSortOpen(false);
+                    set({ sorts: [...s.sorts.filter((x) => x.field !== f.props.key), { field: f.props.key, direction: sortDir }] });
+                  }}
+                />
+              </PopoverContent>
+            </Popover>
+          </>
+        )}
 
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button variant="ghost" className="h-[34px] rounded-[9px] px-[11px] max-sm:px-1.5 font-normal text-ink-muted">
-              Columns
+              {s.kind === 'calendar' ? 'Show' : 'Columns'}
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-60">
+            {s.kind === 'calendar' ? (
+              <>
+                <DateChoice
+                  label="Date"
+                  fields={dates}
+                  value={s.dateField}
+                  onChange={(dateField) => {
+                    set({ dateField });
+                  }}
+                />
+                <DateChoice
+                  label="Last day"
+                  none="Only one day"
+                  fields={dates.filter((f) => f.props.key !== s.dateField)}
+                  value={s.endField}
+                  onChange={(endField) => {
+                    set({ endField });
+                  }}
+                />
+              </>
+            ) : null}
             <DropdownMenuSub>
-              <DropdownMenuSubTrigger>{s.kind === 'kanban' ? 'Columns from' : 'Group by'}</DropdownMenuSubTrigger>
+              <DropdownMenuSubTrigger>{GROUP_LABEL[s.kind]}</DropdownMenuSubTrigger>
               <DropdownMenuSubContent>
                 <DropdownMenuRadioGroup
                   value={s.groupBy ?? ''}
@@ -529,7 +560,9 @@ export function ViewBar({ object, views, search, onSearchChange }: ViewBarProps)
                     set({ groupBy: g === '' ? undefined : g });
                   }}
                 >
-                  {s.kind === 'table' ? <DropdownMenuRadioItem value="">No grouping</DropdownMenuRadioItem> : null}
+                  {s.kind === 'kanban' ? null : (
+                    <DropdownMenuRadioItem value="">{s.kind === 'calendar' ? 'No mark' : 'No grouping'}</DropdownMenuRadioItem>
+                  )}
                   {groupable.map((f) => (
                     <DropdownMenuRadioItem key={f.id} value={f.props.key}>
                       {f.props.label}
@@ -539,7 +572,9 @@ export function ViewBar({ object, views, search, onSearchChange }: ViewBarProps)
               </DropdownMenuSubContent>
             </DropdownMenuSub>
             <DropdownMenuSub>
-              <DropdownMenuSubTrigger>{s.kind === 'kanban' ? 'Fields on cards' : 'Columns'}</DropdownMenuSubTrigger>
+              <DropdownMenuSubTrigger>
+                {s.kind === 'kanban' ? 'Fields on cards' : s.kind === 'calendar' ? 'Beside the name' : 'Columns'}
+              </DropdownMenuSubTrigger>
               <DropdownMenuSubContent className="max-h-80 overflow-y-auto">
                 {s.columns.map((c, i) => (
                   <DropdownMenuCheckboxItem
@@ -732,15 +767,56 @@ function CountBadge({ count, on }: { count: number | undefined; on?: boolean }):
   );
 }
 
-type ViewKind = 'table' | 'kanban';
+/** One of the dates of a calendar view, picked in its menu. */
+function DateChoice({
+  label,
+  none,
+  fields,
+  value,
+  onChange,
+}: {
+  label: string;
+  /** Offered when the view works without it. */
+  none?: string;
+  fields: readonly FieldInfo[];
+  value: string | undefined;
+  onChange: (field: string | undefined) => void;
+}): ReactElement {
+  return (
+    <DropdownMenuSub>
+      <DropdownMenuSubTrigger>{label}</DropdownMenuSubTrigger>
+      <DropdownMenuSubContent>
+        <DropdownMenuRadioGroup
+          value={value ?? ''}
+          onValueChange={(v) => {
+            onChange(v === '' ? undefined : v);
+          }}
+        >
+          {none !== undefined ? <DropdownMenuRadioItem value="">{none}</DropdownMenuRadioItem> : null}
+          {fields.map((f) => (
+            <DropdownMenuRadioItem key={f.id} value={f.props.key}>
+              {f.props.label}
+            </DropdownMenuRadioItem>
+          ))}
+        </DropdownMenuRadioGroup>
+      </DropdownMenuSubContent>
+    </DropdownMenuSub>
+  );
+}
+
+const GROUP_LABEL: Readonly<Record<ViewKind, string>> = { table: 'Group by', kanban: 'Columns from', calendar: 'Marked by' };
 
 /** Field types that have no order. */
 const UNSORTED: ReadonlySet<string> = new Set(['multiSelect', 'json', 'file', 'image']);
-const KIND_LABEL: Readonly<Record<ViewKind, string>> = { table: 'Table', kanban: 'Board' };
+const VIEW_KINDS = ['table', 'kanban', 'calendar'] as const satisfies readonly ViewKind[];
+const KIND_ICON = { table: Table2, kanban: SquareKanban, calendar: CalendarDays } as const;
+/** Which kinds an object's fields allow. */
+type Offers = Readonly<Record<ViewKind, boolean>>;
+const KIND_LABEL: Readonly<Record<ViewKind, string>> = { table: 'Table', kanban: 'Board', calendar: 'Calendar' };
 
-/** The icon of a view's kind: a table or a board. */
+/** The icon of a view's kind. */
 function KindIcon({ kind, className }: { kind: ViewKind; className?: string }): ReactElement {
-  const Icon = kind === 'kanban' ? SquareKanban : Table2;
+  const Icon = KIND_ICON[kind];
   return <Icon aria-hidden className={className ?? 'size-4 shrink-0'} strokeWidth={1.8} />;
 }
 
@@ -753,7 +829,7 @@ function ViewTab({
   kind,
   count,
   on,
-  kanbanable,
+  offers,
   onSelect,
   onSave,
   onCopy,
@@ -763,7 +839,7 @@ function ViewTab({
   kind: ViewKind;
   count: number | undefined;
   on: boolean;
-  kanbanable: boolean;
+  offers: Offers;
   onSelect: () => void;
   onSave: (change: { name: string; kind: ViewKind }) => Promise<void>;
   onCopy: () => void;
@@ -828,12 +904,12 @@ function ViewTab({
           </DropdownMenu>
         </div>
       </PopoverAnchor>
-      <PopoverContent align="start" className="w-72 p-0">
+      <PopoverContent align="start" className="w-80 p-0">
         <ViewForm
           title="Edit view"
           initialName={view.name}
           initialKind={kind}
-          kanbanable={kanbanable}
+          offers={offers}
           nameLocked={!view.editable || view.props === undefined}
           onCancel={() => {
             setEditing(false);
@@ -850,11 +926,11 @@ function ViewTab({
 
 /** The + after the tabs: a new view with its name, kind and who sees it, in the same panel. */
 function NewView({
-  kanbanable,
+  offers,
   canManage,
   onSave,
 }: {
-  kanbanable: boolean;
+  offers: Offers;
   canManage: boolean;
   onSave: (name: string, kind: ViewKind, visibility: 'personal' | 'workspace') => Promise<void>;
 }): ReactElement {
@@ -866,12 +942,12 @@ function NewView({
           <Plus aria-hidden />
         </Button>
       </PopoverTrigger>
-      <PopoverContent align="start" className="w-72 p-0">
+      <PopoverContent align="start" className="w-80 p-0">
         <ViewForm
           title="New view"
           initialName=""
           initialKind="table"
-          kanbanable={kanbanable}
+          offers={offers}
           canManage={canManage}
           onCancel={() => {
             setOpen(false);
@@ -891,7 +967,7 @@ function ViewForm({
   title,
   initialName,
   initialKind,
-  kanbanable,
+  offers,
   nameLocked,
   canManage,
   onCancel,
@@ -900,7 +976,7 @@ function ViewForm({
   title: string;
   initialName: string;
   initialKind: ViewKind;
-  kanbanable: boolean;
+  offers: Offers;
   /** The name is not yours to change: only the kind applies, to what you see until you save it. */
   nameLocked?: boolean;
   /** Given for a new view: whether you may also save it for everyone. */
@@ -949,17 +1025,16 @@ function ViewForm({
       </FormField>
       <div role="radiogroup" aria-label="Kind" className="flex flex-col gap-1.5">
         <span className="text-sm font-medium text-ink">Kind</span>
-        <div className="grid grid-cols-2 gap-1.5">
-          {(['table', 'kanban'] as const).map((k) => {
+        <div className="grid grid-cols-3 gap-1.5">
+          {VIEW_KINDS.map((k) => {
             const chosen = kind === k;
-            const off = k === 'kanban' && !kanbanable;
             return (
               <button
                 key={k}
                 type="button"
                 role="radio"
                 aria-checked={chosen}
-                disabled={off}
+                disabled={!offers[k]}
                 onClick={() => {
                   setKind(k);
                 }}
@@ -971,7 +1046,8 @@ function ViewForm({
             );
           })}
         </div>
-        {!kanbanable ? <p className="text-xs text-ink-muted">A board needs a stage or choice field to group by.</p> : null}
+        {!offers.kanban ? <p className="text-xs text-ink-muted">A board needs a stage or choice field to group by.</p> : null}
+        {!offers.calendar ? <p className="text-xs text-ink-muted">A calendar needs a date field.</p> : null}
         {nameLocked === true ? (
           <p className="text-xs text-ink-muted">The kind changes what you see; save it as a new view to keep it.</p>
         ) : null}

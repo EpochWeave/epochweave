@@ -1,4 +1,4 @@
-# Spec: views (table, kanban), filters, sorting, grouping, editing in place
+# Spec: views (table, kanban, calendar), filters, sorting, grouping, editing in place
 
 Status: built in WP-24b (2026-12-23), except where marked later. Written in our own words from the public user guide of
 The reference CRM (its public user guide, read 2026-12-23) and general CRM practice. **No source code of the reference CRM
@@ -9,7 +9,7 @@ differ on purpose, the spec says so.
 
 A view is a saved way to look at one object's records.
 
-- **What a view keeps**: layout (table or kanban; calendar later), filters, sorts, grouping, the
+- **What a view keeps**: layout (table, kanban or calendar), filters, sorts, grouping, the
   fields shown with their order and widths, and for kanban the field that makes the columns and
   whether cards are compact.
 - **Where views live** (ours): shared views are metadata components of type `view`, so modules can
@@ -30,7 +30,7 @@ A view is a saved way to look at one object's records.
 - **Manage**: from the view menu: rename, duplicate, delete (asks first; the default cannot be
   deleted), change visibility (needs `manageViews`).
 - Later (not in this package): favourites in the sidebar, reordering views by drag, view icons,
-  calendar layout, export and import.
+  export and import.
 
 ## 2. Filters
 
@@ -105,3 +105,14 @@ A view is a saved way to look at one object's records.
 
 - The reference CRM user guide, Views and pipelines: overview, table views, kanban views, filters and
   sorting, view settings (public user guide), read 2026-12-23.
+
+## Calendar (2026-12-29)
+
+- Offered when the object has a date or date-time. **Show** picks the date, an optional last day for records that take several,
+  the choice or stage that marks them, and what is written beside the name.
+- A month or a week, from Monday. A moment stands on its day in the workspace's time zone, not the browser's. A record over
+  several days is one bar; a day of the month holds three and then says how many more.
+- Dragging moves the record by whole days: both dates, and a moment keeps its time on the wall. A calculated date cannot be
+  dragged. The plus on a day starts a new record there.
+- On a phone the month is small, with a mark where something is, and the chosen day is a list.
+- Filters and search apply. It reads the days shown and what is still going on in them, at most 1,000 records, and says so.

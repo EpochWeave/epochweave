@@ -11,6 +11,8 @@ one before.
 
 - **Database logins** (WP-36, [ADR 0052](docs/adr/0052-one-owner-of-the-tables.md)): only a small schema service signs in as the
   owner of the tables. The API, the worker and the console have logins that reach no records and change no table.
+- **Calendar view** (WP-53, [spec](docs/specs/views.md)): a month or a week, records over several days, dragging to another day, a
+  list by day on a phone.
 
 Needs human approval:
 

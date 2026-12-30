@@ -25,6 +25,7 @@ import { flowStates, type FieldInfo } from '../../shared/metadata/metadata';
 import { type RecordJson } from '../../shared/format/values';
 import { RecordLoading } from './record-loading';
 import { DataGrid } from './views/data-grid';
+import { Calendar } from './views/calendar';
 import { Kanban } from './views/kanban';
 import { useViews } from './views/use-views';
 import { ViewBar } from './views/view-bar';
@@ -119,6 +120,9 @@ function ObjectRecords({ object }: { object: string }): ReactElement {
     for (const [k, v] of params) if (meta.field(object, k) !== undefined) fromParams[k] = v;
     return { ...prefillFromFilters(s.filters, (k) => meta.field(object, k)), ...fromParams };
   };
+  const startWith = (values: Record<string, unknown>): void => {
+    setCreating({ ...prefill(), ...values });
+  };
   const wantsNew = params.get('new') === '1';
   const createOpen = canCreate && (creating !== undefined || wantsNew);
   const closeNew = (): void => {
@@ -167,20 +171,17 @@ function ObjectRecords({ object }: { object: string }): ReactElement {
         </div>
       ) : null}
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-        {s.kind === 'kanban' ? (
-          <Kanban
+        {s.kind === 'calendar' ? (
+          <Calendar
             object={object}
             state={s}
             filters={filters}
             search={search}
-            onNew={
-              canCreate
-                ? (values) => {
-                    setCreating({ ...prefill(), ...values });
-                  }
-                : undefined
-            }
+            onOpen={setPeek}
+            onNew={canCreate ? startWith : undefined}
           />
+        ) : s.kind === 'kanban' ? (
+          <Kanban object={object} state={s} filters={filters} search={search} onNew={canCreate ? startWith : undefined} />
         ) : (
           <DataGrid
             object={object}

@@ -39,14 +39,19 @@ export interface ViewColumn {
   readonly hidden?: boolean;
 }
 
+export type ViewKind = 'table' | 'kanban' | 'calendar';
+
 /** Everything a view keeps, in the shape the screens work with. */
 export interface ViewState {
   readonly name: string;
-  readonly kind: 'table' | 'kanban';
+  readonly kind: ViewKind;
   readonly filters: readonly ViewFilter[];
   readonly sorts: readonly ViewSort[];
   readonly columns: readonly ViewColumn[];
   readonly groupBy?: string | undefined;
+  /** Calendar: the date that puts a record on a day, and the date of its last day. */
+  readonly dateField?: string | undefined;
+  readonly endField?: string | undefined;
   readonly compact?: boolean | undefined;
 }
 
@@ -233,11 +238,13 @@ export function fromProps(meta: WorkspaceMeta, object: string, props: ViewProps 
   ].filter((c) => meta.field(object, c.field)?.props.hidden !== true);
   return {
     name: props.name || `All ${plural.toLowerCase()}`,
-    kind: props.kind === 'kanban' ? 'kanban' : 'table',
+    kind: kindOf(props),
     filters,
     sorts: (props.sort ?? []).map((s) => ({ field: s.field, direction: s.direction })),
     columns,
     groupBy: props.groupBy,
+    dateField: props.dateField,
+    endField: props.endField,
     compact: props.compact,
   };
 }
@@ -272,6 +279,8 @@ export function toProps(object: string, s: ViewState, fieldType: (field: string)
     ...(s.sorts.length > 0 ? { sort: s.sorts.map((x) => ({ field: x.field, direction: x.direction })) } : {}),
     ...(filter.length > 0 ? { filter } : {}),
     ...(s.groupBy !== undefined ? { groupBy: s.groupBy } : {}),
+    ...(s.dateField !== undefined ? { dateField: s.dateField } : {}),
+    ...(s.endField !== undefined ? { endField: s.endField } : {}),
     ...(s.compact === true ? { compact: true } : {}),
   };
 }
@@ -279,7 +288,17 @@ export function toProps(object: string, s: ViewState, fieldType: (field: string)
 /** Whether two states would store the same view. */
 export function sameView(a: ViewState, b: ViewState): boolean {
   const norm = (s: ViewState): string =>
-    JSON.stringify({ ...s, filters: s.filters.filter(hasValue), compact: s.compact === true, groupBy: s.groupBy ?? null });
+    JSON.stringify([
+      s.name,
+      s.kind,
+      s.filters.filter(hasValue),
+      s.sorts,
+      s.columns,
+      s.groupBy ?? null,
+      s.dateField ?? null,
+      s.endField ?? null,
+      s.compact === true,
+    ]);
   return norm(a) === norm(b);
 }
 
@@ -299,6 +318,30 @@ export function prefillFromFilters(filters: readonly ViewFilter[], field: (key: 
     else if (f.condition === 'isNo') out[f.field] = false;
   }
   return out;
+}
+
+/** A view's kind on screen; kinds that are not drawn yet show as a table. */
+export const kindOf = (props: Pick<ViewProps, 'kind'> | undefined): ViewKind =>
+  props?.kind === 'kanban' || props?.kind === 'calendar' ? props.kind : 'table';
+
+/** Dates that can put a record on a calendar. */
+export const calendarFields = (meta: WorkspaceMeta, object: string): FieldInfo[] =>
+  meta.fields(object).filter((f) => f.props.type === 'date' || f.props.type === 'datetime');
+
+/** What a view needs once it becomes this kind: the columns of a board, the date of a calendar. */
+export function forKind(
+  meta: WorkspaceMeta,
+  object: string,
+  kind: ViewKind,
+  now: Pick<ViewState, 'groupBy' | 'dateField'>,
+): Pick<ViewState, 'kind' | 'groupBy' | 'dateField'> {
+  const groupBy = now.groupBy ?? groupableFields(meta, object)[0]?.props.key;
+  const dateField = now.dateField ?? calendarFields(meta, object)[0]?.props.key;
+  return {
+    kind,
+    ...(kind !== 'table' && groupBy !== undefined ? { groupBy } : {}),
+    ...(kind === 'calendar' && dateField !== undefined ? { dateField } : {}),
+  };
 }
 
 /** Fields a table can group by, and a kanban can make columns from. */

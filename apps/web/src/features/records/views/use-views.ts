@@ -3,7 +3,7 @@ import { useCallback, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { useRead, useWorkspace, useWrite } from '../../../shared/workspace/workspace';
 import { keyFromLabel } from '../../../shared/metadata/changes';
-import { defaultView, fromProps, groupableFields, sameView, toProps, type ViewState } from './view-model';
+import { defaultView, forKind, fromProps, sameView, toProps, type ViewKind, type ViewState } from './view-model';
 
 interface ViewsList {
   readonly metadataVersion: number;
@@ -136,9 +136,8 @@ export function useViews(object: string) {
       setDraft(undefined);
     },
     /** Keep the current state as a new view, for you or for everyone. */
-    saveAs: async (name: string, visibility: 'personal' | 'workspace', kind: 'table' | 'kanban' = state.kind): Promise<void> => {
-      const groupBy = state.groupBy ?? groupableFields(meta, object)[0]?.props.key;
-      const props = toProps(object, { ...state, name, kind, ...(kind === 'kanban' ? { groupBy } : {}) }, typeOf);
+    saveAs: async (name: string, visibility: 'personal' | 'workspace', kind: ViewKind = state.kind): Promise<void> => {
+      const props = toProps(object, { ...state, name, ...forKind(meta, object, kind, state) }, typeOf);
       if (visibility === 'personal') {
         const r = await save.mutateAsync({ visibility: 'personal', props });
         if (r.id !== undefined) select(`me:${r.id}`);
@@ -150,17 +149,15 @@ export function useViews(object: string) {
       setDraft(undefined);
     },
     /**
-     * Change a stored view's name and kind (table or board). A board needs a field to group by:
-     * the view's own, else the first that can group.
+     * Change a stored view's name and kind. A board needs a field to group by and a calendar a date:
+     * the view's own, else the first that can.
      */
-    edit: async (view: SavedView, change: { name: string; kind: 'table' | 'kanban' }): Promise<void> => {
+    edit: async (view: SavedView, change: { name: string; kind: ViewKind }): Promise<void> => {
       if (!view.props || view.id === undefined) return;
-      const groupBy = view.props.groupBy ?? groupableFields(meta, object)[0]?.props.key;
       const props: ViewProps = {
         ...view.props,
         name: change.name,
-        kind: change.kind,
-        ...(change.kind === 'kanban' && groupBy !== undefined ? { groupBy } : {}),
+        ...forKind(meta, object, change.kind, view.props),
       };
       if (view.visibility === 'personal')
         await save.mutateAsync({
