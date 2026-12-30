@@ -137,40 +137,49 @@ export function Paper({ page, logo, active }: { page: PrintedDocument; logo: str
             )}
           </div>
         ) : null}
-        {page.table
+        {page.tables.length > 0
           ? on(
               'table',
-              <table className="w-full border-collapse">
-                <thead>
-                  <tr style={{ borderBottom: `1px solid ${INK}`, fontSize: pt(8.5) }}>
-                    {page.table.columns.map((c, i) => (
-                      <th
-                        key={i}
-                        scope="col"
-                        className={cn('font-bold', c.amount ? 'text-right' : 'text-left')}
-                        style={{ padding: `${pt(5)} ${pt(4)}` }}
-                      >
-                        {c.label}
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {page.table.rows.map((r, at) => (
-                    <tr key={at} style={{ borderBottom: `1px solid ${LINE}` }}>
-                      {r.map((cell, i) => (
-                        <td
-                          key={i}
-                          className={cn('align-top', page.table?.columns[i]?.amount === true && 'whitespace-nowrap text-right')}
-                          style={{ padding: `${pt(5)} ${pt(4)}` }}
-                        >
-                          {cell}
-                        </td>
+              page.tables.map((table, n) => (
+                <div key={n} style={{ marginTop: n > 0 ? pt(12) : 0 }}>
+                  {table.heading !== undefined ? (
+                    <p className="font-bold" style={{ fontSize: pt(11) }}>
+                      {table.heading}
+                    </p>
+                  ) : null}
+                  <table className="w-full border-collapse">
+                    <thead>
+                      <tr style={{ borderBottom: `1px solid ${INK}`, fontSize: pt(8.5) }}>
+                        {table.columns.map((c, i) => (
+                          <th
+                            key={i}
+                            scope="col"
+                            className={cn('font-bold', c.amount ? 'text-right' : 'text-left')}
+                            style={{ padding: `${pt(5)} ${pt(4)}` }}
+                          >
+                            {c.label}
+                          </th>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {table.rows.map((r, at) => (
+                        <tr key={at} style={{ borderBottom: `1px solid ${LINE}` }}>
+                          {r.map((cell, i) => (
+                            <td
+                              key={i}
+                              className={cn('align-top', table.columns[i]?.amount === true && 'whitespace-nowrap text-right')}
+                              style={{ padding: `${pt(5)} ${pt(4)}` }}
+                            >
+                              {cell}
+                            </td>
+                          ))}
+                        </tr>
                       ))}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>,
+                    </tbody>
+                  </table>
+                </div>
+              )),
             )
           : null}
         {page.totals.length > 0

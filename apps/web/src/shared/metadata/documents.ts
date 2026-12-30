@@ -3,7 +3,8 @@ import type { DocumentInfo, FieldInfo, WorkspaceMeta } from './metadata';
 import type { RecordJson } from '../format/values';
 
 const AMOUNTS: ReadonlySet<FieldProps['type']> = new Set(['money', 'decimal', 'integer']);
-const MAX_COLUMNS = 5;
+/** Columns a table starts with. */
+export const MAX_COLUMNS = 5;
 
 export interface Choice {
   readonly value: string;
@@ -48,6 +49,18 @@ export function partyChoices(meta: WorkspaceMeta, object: string): (Choice & { r
   ]);
 }
 
+/** Records a document can list: the parts of the record, then others that link to it. */
+export const tableChoices = (meta: WorkspaceMeta, object: string): Choice[] => {
+  const kinds = [...meta.children(object), ...meta.linking(object)].filter((k) => k.object.props.hidden !== true);
+  return kinds.map((k) => ({
+    value: `${k.object.props.key}|${k.via.props.key}`,
+    label:
+      kinds.filter((x) => x.object.id === k.object.id).length > 1
+        ? `${k.object.props.labelPlural} by ${k.via.props.label}`
+        : k.object.props.labelPlural,
+  }));
+};
+
 /** The columns a table of an object's lines can have. */
 export const columnChoices = (meta: WorkspaceMeta, lines: { readonly object: string; readonly via: string }): Choice[] =>
   meta
@@ -70,7 +83,16 @@ export function suggestDocument(meta: WorkspaceMeta, object: string): DocumentPr
   const contacts = meta.fields(party?.props.target ?? '').filter((f) => f.props.type === 'phone' || f.props.type === 'email');
   const kids = meta.children(object);
   const kid = kids.find((k) => meta.fields(k.object.props.key).some((f) => f.props.type === 'money')) ?? kids[0];
-  const lines = kid ? { object: kid.object.props.key, via: kid.via.props.key } : undefined;
+  const starting = (k: (typeof kids)[number]) => {
+    const lines = { object: k.object.props.key, via: k.via.props.key };
+    return {
+      ...lines,
+      columns: columnChoices(meta, lines)
+        .slice(0, MAX_COLUMNS)
+        .map((c) => ({ field: c.value })),
+    };
+  };
+  const priced = kids.filter((k) => k !== kid && meta.fields(k.object.props.key).some((f) => f.props.type === 'money'));
   const money = fields.filter((f) => f.props.type === 'money');
   const totals = money.some((f) => calculated.has(f.props.key)) ? money.filter((f) => calculated.has(f.props.key)) : money;
   const named = (list: readonly { props: { key: string } }[]): { field: string }[] => list.map((f) => ({ field: f.props.key }));
@@ -79,16 +101,8 @@ export function suggestDocument(meta: WorkspaceMeta, object: string): DocumentPr
     object,
     ...(party ? { party: { field: party.props.key, fields: contacts.map((f) => f.props.key) } } : {}),
     fields: named(fields.filter((f) => f.props.type === 'date')),
-    ...(lines
-      ? {
-          lines: {
-            ...lines,
-            columns: columnChoices(meta, lines)
-              .slice(0, MAX_COLUMNS)
-              .map((c) => ({ field: c.value })),
-          },
-        }
-      : {}),
+    ...(kid ? { lines: starting(kid) } : {}),
+    ...(priced.length > 0 ? { moreLines: priced.slice(0, 4).map(starting) } : {}),
     totals: named(totals),
   };
 }

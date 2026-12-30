@@ -1,4 +1,4 @@
-import type { DocumentProps, FieldProps } from './metadata';
+import { tablesOf, type DocumentProps, type FieldProps } from './metadata';
 
 /** A field reached from a record through links: the links to follow, then the field. */
 export interface FollowedPath {
@@ -51,8 +51,7 @@ export function documentProblems(d: DocumentProps, setup: DocumentSetup): string
       out.push(`is addressed to "${d.party.field}", which is not a link to a record`);
     else if (party?.target !== undefined) for (const f of d.party.fields ?? []) field(f, party.target, 'prints under the address');
   }
-  if (d.lines) {
-    const { object, via, columns } = d.lines;
+  for (const { object, via, columns } of tablesOf(d)) {
     const link = setup.fieldsOf(object)?.find((f) => f.key === via);
     if (link?.type !== 'relation' || link.target !== d.object)
       out.push(`lists "${object}" by "${via}", which does not link it to ${d.object}`);

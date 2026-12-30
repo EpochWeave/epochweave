@@ -11,7 +11,7 @@ import { BLOCK_LABEL, pictureKind } from '../../../shared/metadata/layout';
 import { NUMERIC, filledByPlatform, type FieldInfo } from '../../../shared/metadata/metadata';
 import { todayIn } from '../../../shared/format/periods';
 import { RowsLoading } from '../fields/value-loading';
-import { documentColumns, lineColumns, linesObject, linkOf, relatedColumns, totalColumns } from './block-columns';
+import { documentTables, lineColumns, linesObject, linkOf, relatedColumns, totalColumns } from './block-columns';
 import { BlockFrame } from './block-frame';
 import { MessagesLoading, RunsLoading, TableLoading, TimelineLoading } from './block-loading';
 import { useFreeNote } from './free-note';
@@ -328,6 +328,7 @@ function LinesTable({
   record,
   columns: chosen,
   totals,
+  heading,
   paper,
 }: {
   object: string;
@@ -335,8 +336,10 @@ function LinesTable({
   record: RecordJson;
   columns?: readonly string[] | undefined;
   totals?: readonly string[] | undefined;
+  /** What it lists, where there are several tables. One that stays empty is left out. */
+  heading?: string | undefined;
   paper?: boolean;
-}): ReactElement {
+}): ReactElement | null {
   const { id: ws, meta, settings, access } = useWorkspace();
   const calculated = meta.calculatedFields(object);
   // A line with parts of its own (what came back of it) has a page worth opening.
@@ -360,8 +363,10 @@ function LinesTable({
   const shown = (c: FieldInfo, r: RecordJson): string =>
     displayValue(c.props, r.values[c.props.key], { timeZone: settings.timeZone, relationTitle: titles });
   const right = (f: FieldInfo): boolean => NUMERIC.has(f.props.type);
+  if (heading !== undefined && !canAdd && !list.isLoading && rows.length === 0) return null;
   return (
     <div className={cn('relative min-w-0 overflow-x-auto', paper !== true && 'rounded-xl border border-rule')}>
+      {heading !== undefined ? <p className="pb-1 text-sm font-semibold text-ink">{heading}</p> : null}
       <table className="cards-on-phone w-full text-sm">
         <thead>
           <tr
@@ -670,6 +675,25 @@ function DeleteLine({ record, disabled, onDelete }: { record: RecordJson; disabl
   ) : null;
 }
 
+/** What a document comes to, under all of its tables. */
+function DocumentTotals({ fields, record }: { fields: readonly string[]; record: RecordJson }): ReactElement | null {
+  const { meta, settings } = useWorkspace();
+  const shown = fields.map((k) => meta.field(record.object, k)).filter((f): f is FieldInfo => f !== undefined);
+  if (shown.length === 0) return null;
+  return (
+    <dl className="grid grid-cols-[auto_auto] gap-x-6 gap-y-2 self-end border-t-[1.5px] border-ink pt-3 text-right text-sm font-semibold">
+      {shown.map((f) => (
+        <div key={f.id} className="col-span-2 grid grid-cols-subgrid">
+          <dt>{f.props.label}</dt>
+          <dd className="ew-figures whitespace-nowrap">
+            {displayValue(f.props, record.values[f.props.key], { timeZone: settings.timeZone }) || '—'}
+          </dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
 /** The record as a printable page: who it is for, its dates, its lines and its totals. */
 function DocumentBlock({ element, record }: { element: LayoutElement; record: RecordJson }): ReactElement {
   const { meta, settings } = useWorkspace();
@@ -677,8 +701,8 @@ function DocumentBlock({ element, record }: { element: LayoutElement; record: Re
   const o = meta.object(record.object);
   const header = (element.fields ?? []).map((k) => meta.field(record.object, k)).filter((f): f is FieldInfo => f !== undefined);
   const titles = useRelationTitles(header, [record.values]);
-  const kid = linesObject(meta, record.object, element);
-  const lineCols = kid ? documentColumns(meta, element, kid.object.props.key, kid.via.props.key) : [];
+  const tables = documentTables(meta, record.object, element);
+  const several = tables.length > 1;
   const party = header.find((f) => f.props.type === 'relation');
   const rest = header.filter((f) => f !== party);
   const show = (f: FieldInfo): string =>
@@ -718,16 +742,19 @@ function DocumentBlock({ element, record }: { element: LayoutElement; record: Re
           </div>
         ))}
       </dl>
-      {kid ? (
+      {tables.map((t) => (
         <LinesTable
-          object={kid.object.props.key}
-          via={kid.via.props.key}
+          key={t.object}
+          object={t.object}
+          via={t.via}
           record={record}
-          columns={lineCols}
-          totals={element.totals}
+          columns={t.columns}
+          totals={several ? undefined : element.totals}
+          heading={several ? t.title : undefined}
           paper
         />
-      ) : null}
+      ))}
+      {several ? <DocumentTotals fields={element.totals ?? []} record={record} /> : null}
     </article>
   );
 }

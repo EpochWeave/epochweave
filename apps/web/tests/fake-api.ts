@@ -287,6 +287,7 @@ export class FakeApi {
     number: 'Q-1',
     business: { name: 'Acme', lines: [] },
     details: [],
+    tables: [],
     totals: [],
     notes: [],
     signatures: [],

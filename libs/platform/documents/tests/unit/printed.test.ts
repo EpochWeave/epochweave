@@ -11,7 +11,7 @@ it('leaves out details and totals without a value', () => {
       fields: [{ field: 'due' }, { field: 'place' }],
       totals: [{ field: 'discount' }, { field: 'total', label: 'To pay' }],
     },
-    { number: 'Q-1', text: (path) => held[path] ?? '', label: (path) => path },
+    { number: 'Q-1', text: (path) => held[path] ?? '', label: (path) => path, tables: [] },
     { ...DEFAULT_WORKSPACE_SETTINGS, name: 'Tamasha Hire' },
   );
   expect(page.details).toEqual([{ label: 'due', value: '10/01/2027' }]);

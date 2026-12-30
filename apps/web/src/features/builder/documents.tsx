@@ -1,5 +1,5 @@
-import { Button, FormField, Input, LedgerTable, OptionSelect, Spinner, Textarea, Loading, BoxSkeleton } from '@ew/ui/components';
-import type { DocumentProps, PrintedDocument } from '@ew/shared/contracts';
+import { cn, Button, FormField, Input, LedgerTable, OptionSelect, Spinner, Textarea, Loading, BoxSkeleton } from '@ew/ui/components';
+import { tablesOf, type DocumentProps, type PrintedDocument, type PrintedTableProps } from '@ew/shared/contracts';
 import { ArrowDown, ArrowUp, FileDown, X } from 'lucide-react';
 import { useMemo, useState, type ReactElement } from 'react';
 import { useApply } from '../../shared/metadata/apply';
@@ -7,8 +7,17 @@ import { useSettled } from '../../shared/ui/settled';
 import { ErrorNote, Section } from '../../shared/ui/page';
 import { useRead, useWorkspace } from '../../shared/workspace/workspace';
 import { changeProps, keyFromLabel, removeComponent } from '../../shared/metadata/changes';
-import { columnChoices, detailChoices, partyChoices, suggestDocument, totalChoices, type Choice } from '../../shared/metadata/documents';
-import { flowStates, layerName, type DocumentInfo } from '../../shared/metadata/metadata';
+import {
+  columnChoices,
+  detailChoices,
+  MAX_COLUMNS,
+  partyChoices,
+  suggestDocument,
+  tableChoices,
+  totalChoices,
+  type Choice,
+} from '../../shared/metadata/documents';
+import { flowStates, layerName, type DocumentInfo, type WorkspaceMeta } from '../../shared/metadata/metadata';
 import type { RecordJson } from '../../shared/format/values';
 import { Paper, type Region, PaperLoading } from './paper';
 import { Part, Ticks } from './parts';
@@ -17,6 +26,20 @@ import { recordTitle } from '../../shared/metadata/record-title';
 import { useMakePdf } from '../../shared/workspace/make-pdf';
 
 const NONE = 'none';
+const MOST_TABLES = 5;
+
+const tableKey = (t: Pick<PrintedTableProps, 'object' | 'via'>): string => `${t.object}|${t.via}`;
+/** A table of these records with the columns they start with. */
+function newTable(meta: WorkspaceMeta, key: string): PrintedTableProps {
+  const [object = '', via = ''] = key.split('|');
+  return {
+    object,
+    via,
+    columns: columnChoices(meta, { object, via })
+      .slice(0, MAX_COLUMNS)
+      .map((c) => ({ field: c.value })),
+  };
+}
 
 /** The documents of an object: what each prints, changed here and made on a record. */
 export function Documents({ object }: { object: string }): ReactElement {
@@ -82,7 +105,11 @@ function DocumentEditor({
   const flow = meta.flows(object)[0];
   const parties = partyChoices(meta, object);
   const party = parties.find((p) => p.value === d.party?.field);
-  const kids = meta.children(object);
+  const kinds = tableChoices(meta, object);
+  const tables = tablesOf(d);
+  const setTables = ([lines, ...moreLines]: readonly PrintedTableProps[]): void => {
+    set({ lines, moreLines: moreLines.length > 0 || fromModule ? moreLines : undefined });
+  };
   // The name itself is always printed, so what goes under it is the rest.
   const underAddress = (target: string): Choice[] =>
     detailChoices(meta, target).filter((c) => !c.value.includes('.') && c.value !== meta.titleField(target)?.props.key);
@@ -197,38 +224,80 @@ function DocumentEditor({
           }}
         />
       </Part>
-      {kids.length > 0 ? (
-        <Part title="Table" onEnter={entering('table')}>
-          <OptionSelect
-            aria-label="Table of"
-            value={d.lines ? `${d.lines.object}|${d.lines.via}` : NONE}
-            options={[
-              ...(fromModule && d.lines ? [] : [{ value: NONE, label: 'No table' }]),
-              ...kids.map((k) => ({ value: `${k.object.props.key}|${k.via.props.key}`, label: k.object.props.labelPlural })),
-            ]}
-            onValueChange={(v) => {
-              const kid = kids.find((k) => `${k.object.props.key}|${k.via.props.key}` === v);
-              const lines = kid && { object: kid.object.props.key, via: kid.via.props.key };
-              set({
-                lines: lines && {
-                  ...lines,
-                  columns: columnChoices(meta, lines)
-                    .slice(0, 5)
-                    .map((c) => ({ field: c.value })),
-                },
-              });
-            }}
-          />
-          {d.lines ? (
-            <PrintedFields
-              what="column"
-              list={d.lines.columns}
-              choices={columnChoices(meta, d.lines)}
-              most={8}
-              onChange={(columns) => {
-                if (d.lines) set({ lines: { ...d.lines, columns } });
-              }}
-            />
+      {kinds.length > 0 ? (
+        <Part
+          title={tables.length > 1 ? 'Tables' : 'Table'}
+          hint="With several, each has a heading, and one without rows is left out."
+          onEnter={entering('table')}
+        >
+          {tables.map((t, i) => {
+            const of = tables.length > 1 ? ` ${String(i + 1)}` : '';
+            const change = (next: PrintedTableProps): void => {
+              setTables(tables.map((x, at) => (at === i ? next : x)));
+            };
+            return (
+              <div key={i} className={cn('flex flex-col gap-2', i > 0 && 'border-t border-rule pt-3')}>
+                <div className="flex items-center gap-2">
+                  <div className="min-w-0 flex-1">
+                    <OptionSelect
+                      aria-label={`Table${of} of`}
+                      value={tableKey(t)}
+                      options={kinds}
+                      onValueChange={(v) => {
+                        change(newTable(meta, v));
+                      }}
+                    />
+                  </div>
+                  {fromModule && tables.length === 1 ? null : (
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      aria-label={`Remove table${of}`}
+                      onClick={() => {
+                        setTables(tables.filter((_, at) => at !== i));
+                      }}
+                    >
+                      <X aria-hidden />
+                    </Button>
+                  )}
+                </div>
+                {tables.length > 1 ? (
+                  <Input
+                    aria-label={`Heading of table${of}`}
+                    placeholder={meta.object(t.object)?.props.labelPlural}
+                    maxLength={60}
+                    value={t.heading ?? ''}
+                    onChange={(e) => {
+                      const { heading: _old, ...rest } = t;
+                      change(e.target.value === '' ? rest : { ...rest, heading: e.target.value });
+                    }}
+                  />
+                ) : null}
+                <PrintedFields
+                  what={`column${tables.length > 1 ? ` to table${of}` : ''}`}
+                  list={t.columns}
+                  choices={columnChoices(meta, t)}
+                  most={8}
+                  onChange={(columns) => {
+                    change({ ...t, columns });
+                  }}
+                />
+              </div>
+            );
+          })}
+          {tables.length < MOST_TABLES ? (
+            <div className="w-64">
+              <OptionSelect
+                key={tables.length}
+                aria-label="Add a table"
+                placeholder="Add a table"
+                value={undefined}
+                options={kinds}
+                onValueChange={(v) => {
+                  setTables([...tables, newTable(meta, v)]);
+                }}
+              />
+            </div>
           ) : null}
         </Part>
       ) : null}
@@ -315,11 +384,16 @@ function DocumentEditor({
   );
 }
 
+const tidyTable = ({ heading, ...t }: PrintedTableProps): PrintedTableProps =>
+  heading === undefined || heading.trim() === '' ? t : { ...t, heading: heading.trim() };
+
 /** Blank parts are left out; lists stay, so that emptying one from a module counts. */
 const tidy = (d: DocumentProps): DocumentProps => ({
   ...d,
   heading: d.heading?.trim() === '' ? undefined : d.heading,
   footer: d.footer?.trim() === '' ? undefined : d.footer,
+  ...(d.lines ? { lines: tidyTable(d.lines) } : {}),
+  ...(d.moreLines ? { moreLines: d.moreLines.map(tidyTable) } : {}),
   notes: (d.notes ?? []).filter((n) => n.field !== undefined || (n.text ?? '').trim() !== ''),
   signatures: (d.signatures ?? []).map((s) => s.trim()).filter(Boolean),
 });

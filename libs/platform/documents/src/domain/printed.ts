@@ -6,7 +6,7 @@ export interface PrintedValues {
   readonly text: (path: string) => string;
   readonly label: (path: string) => string;
   readonly party?: { readonly label: string; readonly name: string; readonly lines: readonly string[] } | undefined;
-  readonly table?: PrintedDocument['table'];
+  readonly tables: PrintedDocument['tables'];
 }
 
 /** Put a layout and its values together. Details and totals without a value are left out. */
@@ -20,7 +20,7 @@ export function printed(layout: DocumentProps, values: PrintedValues, settings: 
     accent: settings.branding.accent,
     party: values.party,
     details: labelled(layout.fields),
-    table: values.table,
+    tables: values.tables,
     totals: labelled(layout.totals),
     notes: (layout.notes ?? [])
       .map((n) => ({ label: n.label, text: n.text ?? values.text(n.field ?? '') }))

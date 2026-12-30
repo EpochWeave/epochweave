@@ -45,6 +45,11 @@ export const layoutElementSchema = z.object({
   add: z.boolean().optional(),
   /** related, lines, document: the columns to show. */
   columns: z.array(identSchema).max(12).optional(),
+  /** document: more lines under the first, each its own table. */
+  tables: z
+    .array(z.object({ object: objectKeySchema, columns: z.array(identSchema).max(12).optional() }))
+    .max(4)
+    .optional(),
   /** highlights: the figures. document: the header fields. */
   figures: z.array(layoutFigureSchema).max(4).optional(),
   fields: z.array(identSchema).max(12).optional(),

@@ -65,6 +65,30 @@ export function documentColumns(meta: WorkspaceMeta, element: LayoutElement, obj
         .map((f) => f.props.key);
 }
 
+/** The tables of a document, in their order: which lines, how they link here, and the columns printed of them. */
+export function documentTables(
+  meta: WorkspaceMeta,
+  objectKey: string,
+  element: LayoutElement,
+): { readonly object: string; readonly title: string; readonly via: string; readonly columns: string[] }[] {
+  const kids = meta.children(objectKey);
+  const first = linesObject(meta, objectKey, element);
+  if (!first) return [];
+  const table = (kid: typeof first, columns: readonly string[] | undefined) => {
+    const key = kid.object.props.key;
+    const via = kid.via.props.key;
+    const chosen: LayoutElement = { id: element.id, kind: 'block', ...(columns !== undefined ? { columns: [...columns] } : {}) };
+    return { object: key, title: kid.object.props.labelPlural, via, columns: documentColumns(meta, chosen, key, via) };
+  };
+  return [
+    table(first, element.columns),
+    ...(element.tables ?? []).flatMap((t) => {
+      const kid = kids.find((k) => k.object.props.key === t.object);
+      return kid && kid !== first ? [table(kid, t.columns)] : [];
+    }),
+  ];
+}
+
 /** What a table block of this object is called and which columns it has, before any record is known. */
 export function blockColumns(
   meta: WorkspaceMeta,

@@ -3,7 +3,7 @@ import { dirname, join } from 'node:path';
 import { ResizeFit, Transformer } from '@napi-rs/image';
 import pdfmake from 'pdfmake';
 import type { Column, Content, CustomTableLayout, TDocumentDefinitions } from 'pdfmake/interfaces';
-import type { Labelled, PrintedDocument } from '@ew/shared/contracts';
+import type { Labelled, PrintedDocument, PrintedTable } from '@ew/shared/contracts';
 
 const fonts = join(dirname(createRequire(import.meta.url).resolve('roboto-fontface/package.json')), 'fonts/roboto');
 const REGULAR = join(fonts, 'Roboto-Regular.woff');
@@ -57,7 +57,14 @@ function definition(d: PrintedDocument, logo: string | undefined): TDocumentDefi
     pageMargins: [MARGIN, MARGIN, MARGIN, MARGIN + 16],
     info: { title: clean(`${d.heading} ${d.number}`.trim()), author: clean(d.business.name) },
     defaultStyle: { font: 'Roboto', fontSize: 9.5, color: INK, lineHeight: 1.2 },
-    content: [top(d, logo, accent), who(d), ...table(d), ...totals(d.totals, accent), ...d.notes.map(note), ...signatures(d.signatures)],
+    content: [
+      top(d, logo, accent),
+      who(d),
+      ...d.tables.flatMap(table),
+      ...totals(d.totals, accent),
+      ...d.notes.map(note),
+      ...signatures(d.signatures),
+    ],
     footer: (page, pages) => ({
       margin: [MARGIN, 12, MARGIN, 0],
       fontSize: 8,
@@ -117,11 +124,12 @@ function who(d: PrintedDocument): Content {
   return { margin: [0, 0, 0, 18], columnGap: 24, columns: d.party ? [side(party), side(details)] : [side(details)] };
 }
 
-function table(d: PrintedDocument): Content[] {
-  if (!d.table) return [];
-  const { columns, rows } = d.table;
+const title = (text: string): Content => ({ text: clean(text), bold: true, fontSize: 11, margin: [0, 2, 0, 2] });
+
+function table({ heading, columns, rows }: PrintedTable): Content[] {
   const align = (i: number): 'left' | 'right' => (columns[i]?.amount === true ? 'right' : 'left');
   return [
+    ...(heading !== undefined ? [title(heading)] : []),
     {
       margin: [0, 0, 0, 10],
       layout: ruled,

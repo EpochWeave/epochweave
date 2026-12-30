@@ -46,7 +46,7 @@ import {
 } from '../../../shared/metadata/layout';
 import { flowStates, type FieldInfo } from '../../../shared/metadata/metadata';
 import { RenameText } from '../../../shared/ui/rename-text';
-import { blockColumns, linesObject, linkOf } from './block-columns';
+import { blockColumns, documentTables, linesObject, linkOf } from './block-columns';
 
 /** Drag with a pointer, or pick up with Space and move with the arrow keys. */
 function useEditSensors() {
@@ -483,6 +483,9 @@ export function EditBlock({ element, object, children }: { element: LayoutElemen
   );
 }
 
+/** Tables a document has room for. */
+const MOST_TABLES = 5;
+
 /** Fields a block shows, ticked one by one; one just ticked comes last. */
 function FieldTicks({
   legend,
@@ -539,11 +542,43 @@ function TableSettings({
   const link = related
     ? linkOf(meta, element.object ?? '', object, element.via)?.props.key
     : kids.find((k) => k.object.props.key === listed)?.via.props.key;
-  const columns = meta.fields(listed ?? '').filter((f) => f.props.key !== link && f.props.type !== 'json');
+  const columnsOf = (of: string, via: string | undefined): FieldInfo[] =>
+    meta.fields(of).filter((f) => f.props.key !== via && f.props.type !== 'json');
+  const tables = element.block === 'document' ? documentTables(meta, object, element) : [];
+  // Columns nobody chose stay unchosen, so that a field added later shows too.
+  const kept = tables.map(({ object: key }, i) => ({
+    object: key,
+    columns: i === 0 ? element.columns : element.tables?.find((t) => t.object === key)?.columns,
+  }));
+  // The first table is the block's own; those under it are in `tables`. Taking the first away moves the next up.
+  const list = (next: readonly { readonly object: string; readonly columns?: readonly string[] | undefined }[]): void => {
+    const [first, ...more] = next.map((t) => ({ object: t.object, ...(t.columns !== undefined ? { columns: [...t.columns] } : {}) }));
+    set({ object: first?.object, columns: first?.columns, tables: more.length > 0 ? more : undefined });
+  };
   const own = meta.fields(object).filter((f) => f.props.type !== 'json');
   return (
     <>
-      {kids.length > 1 ? (
+      {element.block === 'document' && kids.length > 1 ? (
+        <fieldset className="flex flex-col gap-1.5">
+          <legend className="mb-1 text-sm font-medium">Lines shown</legend>
+          {kids.map((k) => {
+            const key = k.object.props.key;
+            const on = tables.some((t) => t.object === key);
+            return (
+              <label key={k.object.id} className="flex items-center gap-2 text-sm">
+                <Checkbox
+                  checked={on}
+                  disabled={on ? tables.length === 1 : tables.length >= MOST_TABLES}
+                  onCheckedChange={(v) => {
+                    list(v === true ? [...kept, { object: key }] : kept.filter((t) => t.object !== key));
+                  }}
+                />
+                {k.object.props.labelPlural}
+              </label>
+            );
+          })}
+        </fieldset>
+      ) : kids.length > 1 ? (
         <fieldset className="flex flex-col gap-1.5">
           <legend className="mb-1 text-sm font-medium">Lines shown</legend>
           <RadioGroup
@@ -561,16 +596,31 @@ function TableSettings({
           </RadioGroup>
         </fieldset>
       ) : null}
-      <FieldTicks
-        legend={related ? 'Columns (up to four)' : 'Columns'}
-        fields={columns}
-        chosen={(blockColumns(meta, object, element)?.columns ?? []).map((f) => f.props.key)}
-        least={1}
-        most={related ? 4 : 12}
-        onChange={(keys) => {
-          set({ columns: keys });
-        }}
-      />
+      {tables.map((t) => (
+        <FieldTicks
+          key={t.object}
+          legend={tables.length > 1 ? `Columns of ${t.title.toLowerCase()}` : 'Columns'}
+          fields={columnsOf(t.object, t.via)}
+          chosen={t.columns}
+          least={1}
+          most={12}
+          onChange={(keys) => {
+            list(kept.map((x) => (x.object === t.object ? { ...x, columns: keys } : x)));
+          }}
+        />
+      ))}
+      {element.block === 'document' ? null : (
+        <FieldTicks
+          legend={related ? 'Columns (up to four)' : 'Columns'}
+          fields={columnsOf(listed ?? '', link)}
+          chosen={(blockColumns(meta, object, element)?.columns ?? []).map((f) => f.props.key)}
+          least={1}
+          most={related ? 4 : 12}
+          onChange={(keys) => {
+            set({ columns: keys });
+          }}
+        />
+      )}
       {element.block === 'document' ? (
         <FieldTicks
           legend="At the top"
