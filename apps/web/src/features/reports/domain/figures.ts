@@ -1,5 +1,6 @@
 import type { FieldProps, GroupsDataset, ReportBlock, ReportProps } from '@ew/shared/contracts';
 import { keyFromLabel } from '../../../shared/metadata/changes';
+import { inSentence } from '../../../shared/format/values';
 import type { WorkspaceMeta } from '../../../shared/metadata/metadata';
 
 /** Figures as people ask for them: what of which records, split by what, over which dates. */
@@ -29,13 +30,17 @@ export const splitsOf = (meta: WorkspaceMeta, object: string): FieldProps[] =>
   of(meta, object, SPLITS).filter((f) => f.type !== 'text' || f.key !== meta.titleField(object)?.props.key);
 export const datesOf = (meta: WorkspaceMeta, object: string): FieldProps[] => of(meta, object, DATES);
 
-/** "Total of rate by stage". */
+/** What a figure is called: "Total rate", and just "Total" for a field already called that. */
+export const measureName = (op: 'sum' | 'avg', label: string): string =>
+  op === 'avg' ? `Average ${inSentence(label)}` : /^total\b/i.test(label) ? label : `Total ${inSentence(label)}`;
+
+/** "Total rate by stage". */
 export function figuresName(meta: WorkspaceMeta, f: Figures): string {
   const many = meta.object(f.object)?.props.labelPlural ?? f.object;
-  const label = (key: string): string => meta.field(f.object, key)?.props.label.toLowerCase() ?? key;
-  const what = f.op === 'count' || f.field === undefined ? many : `${f.op === 'sum' ? 'Total' : 'Average'} ${label(f.field)}`;
+  const label = (key: string): string => meta.field(f.object, key)?.props.label ?? key;
+  const what = f.op === 'count' || f.field === undefined ? many : measureName(f.op, label(f.field));
   if (f.by === undefined) return what;
-  return `${what} by ${f.bucket !== undefined ? f.bucket : label(f.by)}`;
+  return `${what} by ${f.bucket !== undefined ? f.bucket : inSentence(label(f.by))}`;
 }
 
 /** A report with these figures added: their total, a chart of the split, and the numbers under it. */
@@ -64,7 +69,10 @@ export function withFigures(meta: WorkspaceMeta, report: ReportProps, f: Figures
           ...(f.bucket !== undefined ? { bucket: f.bucket } : {}),
         },
       ],
-      ...(f.bucket === undefined ? { sort: { by: measure.id, direction: 'desc' as const }, top: 20 } : {}),
+      ...(f.bucket === undefined
+        ? // An average of the rest cannot be made from the averages, so only sums and counts get an Other row.
+          { sort: { by: measure.id, direction: 'desc' as const }, top: 20, ...(f.op !== 'avg' ? { other: true } : {}) }
+        : {}),
     };
     const title = figuresName(meta, f);
     blocks.push(

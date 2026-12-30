@@ -37,7 +37,7 @@ function Spark({ points, color = 'var(--ew-chart1)' }: { points: readonly number
   const span = max - min || 1;
   const d = points.map((p, i) => `${((i / (points.length - 1)) * 120).toFixed(1)},${(28 - ((p - min) / span) * 24).toFixed(1)}`).join(' ');
   return (
-    <svg aria-hidden width="96" height="30" viewBox="0 0 120 32" preserveAspectRatio="none" className="shrink-0">
+    <svg aria-hidden width="96" height="30" viewBox="0 0 120 32" preserveAspectRatio="none" className="max-w-full min-w-8 shrink">
       <polyline points={d} fill="none" stroke={color} strokeWidth="2" vectorEffect="non-scaling-stroke" />
     </svg>
   );
@@ -76,7 +76,7 @@ export function Kpi({ block, result, measure }: { block: ReportBlock; result: Gr
         {compactValue(now ?? '0', measure)}
       </span>
       {note !== null || points.length > 1 ? (
-        <div className="mt-auto flex min-h-6 items-end justify-between gap-3 pt-1 text-[12.5px]">
+        <div className="mt-auto flex min-h-6 min-w-0 items-end justify-between gap-3 pt-1 text-[12.5px]">
           {note ?? <span />}
           <Spark points={points} />
         </div>

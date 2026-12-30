@@ -2,7 +2,7 @@ import { Button, FormField, Input, OptionSelect, SimpleDialog } from '@ew/ui/com
 import { useState, type ReactElement } from 'react';
 import { ErrorNote } from '../../shared/ui/page';
 import { useWorkspace } from '../../shared/workspace/workspace';
-import { datesOf, figuresName, numbersOf, splitsOf, type Figures } from './domain/figures';
+import { datesOf, figuresName, numbersOf, splitsOf, type Figures, measureName } from './domain/figures';
 
 const NONE = '__none__';
 const BUCKETS = [
@@ -89,8 +89,8 @@ export function FiguresDialog({
               value={f.op === 'count' ? 'count' : `${f.op}:${f.field ?? ''}`}
               options={[
                 { value: 'count', label: `How many ${many.toLowerCase()}` },
-                ...numbers.map((n) => ({ value: `sum:${n.key}`, label: `Total ${n.label.toLowerCase()}` })),
-                ...numbers.map((n) => ({ value: `avg:${n.key}`, label: `Average ${n.label.toLowerCase()}` })),
+                ...numbers.map((n) => ({ value: `sum:${n.key}`, label: measureName('sum', n.label) })),
+                ...numbers.map((n) => ({ value: `avg:${n.key}`, label: measureName('avg', n.label) })),
               ]}
               onValueChange={(v) => {
                 const [op, field] = v.split(':');

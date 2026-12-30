@@ -95,8 +95,12 @@ export function metadataCommands(deps: { pipeline: MetadataPipeline }): AnyComma
       readOnly: false,
       ai: false,
       surfaces: { ui: 'Builder > History > Restore', ai: true },
-      input: z.object({ toVersion: z.number().int().min(1), expectedVersion: z.number().int().min(1) }),
-      handler: (ctx, i) => deps.pipeline.rollback(ctx.tenantId, i.toVersion, ctx.actor, i.expectedVersion),
+      input: z.object({
+        toVersion: z.number().int().min(1),
+        expectedVersion: z.number().int().min(1),
+        approveDestructive: z.boolean().optional().describe('Also delete the data of fields and objects added since that version'),
+      }),
+      handler: (ctx, i) => deps.pipeline.rollback(ctx.tenantId, i.toVersion, ctx.actor, i.expectedVersion, i.approveDestructive),
     }),
   ];
 }

@@ -33,7 +33,8 @@ export interface TransitionResult {
 }
 
 /** Does the caller hold one of these workspace roles? (Answered by access control.) */
-export type RoleCheck = (roles: readonly string[]) => Promise<boolean>;
+/** Whether the caller holds one of these roles; when not, their names may be given instead of false. */
+export type RoleCheck = (roles: readonly string[]) => Promise<boolean | readonly string[]>;
 
 type Values = Readonly<Record<string, unknown>>;
 
@@ -59,6 +60,15 @@ interface RecordModel {
   readonly linked: ReadonlyMap<string, Readonly<Record<string, unknown>>>;
   /** Inputs computed from other records, with their types. */
   readonly aggregates: ReadonlyMap<string, { readonly spec: ModelAggregate; readonly type: unknown }>;
+}
+
+/** Who may make a move, by name ("Owner or Front desk"), when the caller may not. */
+async function othersWho(t: Transition, holds: RoleCheck): Promise<string | undefined> {
+  if (!t.roles) return undefined;
+  const answer = await holds(t.roles);
+  if (answer === true) return undefined;
+  const names = answer === false ? t.roles : answer;
+  return names.length > 1 ? `${names.slice(0, -1).join(', ')} or ${names.at(-1) ?? ''}` : (names[0] ?? 'another role');
 }
 
 /**
@@ -116,11 +126,7 @@ export class RecordRules {
 
   /** The aggregates the rules of an object need; callers compute them (LinkedRecords). */
   aggregatesFor(object: string): RuleAggregate[] {
-    const guards = new Set(
-      this.flowsOf(object).flatMap((f) =>
-        [...f.states.values()].flatMap((s) => s.transitions.flatMap((t) => (t.guard !== undefined ? [t.guard] : []))),
-      ),
-    );
+    const guards = this.guardsOf(object);
     const out: RuleAggregate[] = [];
     for (const m of this.models.values())
       if (m.props.object === object || guards.has(m.id)) for (const [name, a] of m.aggregates) out.push({ name, spec: a.spec });
@@ -129,11 +135,7 @@ export class RecordRules {
 
   /** Inputs holding the calendar day of a date-time field; callers fill them in the workspace's time zone. */
   daysFor(object: string): { name: string; field: string }[] {
-    const guards = new Set(
-      this.flowsOf(object).flatMap((f) =>
-        [...f.states.values()].flatMap((s) => s.transitions.flatMap((t) => (t.guard !== undefined ? [t.guard] : []))),
-      ),
-    );
+    const guards = this.guardsOf(object);
     const out = new Map<string, string>();
     for (const m of this.models.values())
       if (m.props.object === object || guards.has(m.id))
@@ -141,13 +143,14 @@ export class RecordRules {
     return [...out].map(([name, field]) => ({ name, field }));
   }
 
+  /** The models that are a condition of one move of the object's records. */
+  private guardsOf(object: string): Set<string> {
+    return new Set(this.flowsOf(object).flatMap((f) => [...f.states.values()].flatMap((s) => s.transitions.flatMap((t) => t.guard ?? []))));
+  }
+
   /** Models of an object, and the models its transitions use as guards. */
   private modelsFor(object: string): RecordModel[] {
-    const guards = new Set(
-      this.flowsOf(object).flatMap((f) =>
-        [...f.states.values()].flatMap((s) => s.transitions.flatMap((t) => (t.guard !== undefined ? [t.guard] : []))),
-      ),
-    );
+    const guards = this.guardsOf(object);
     return [...this.models.values()].filter((m) => m.props.object === object || guards.has(m.id));
   }
 
@@ -167,11 +170,7 @@ export class RecordRules {
 
   /** The link fields whose records the rules of an object read; callers load them (LinkedRecords). */
   linkedFields(object: string): string[] {
-    const guards = new Set(
-      this.flowsOf(object).flatMap((f) =>
-        [...f.states.values()].flatMap((s) => s.transitions.flatMap((t) => (t.guard !== undefined ? [t.guard] : []))),
-      ),
-    );
+    const guards = this.guardsOf(object);
     const names = new Set<string>();
     for (const m of this.models.values()) if (m.props.object === object || guards.has(m.id)) for (const k of m.linked.keys()) names.add(k);
     return [...names];
@@ -179,11 +178,7 @@ export class RecordRules {
 
   /** Links of linked records that the rules read as records too ("Loan.Member.Name"); callers load them. */
   deepLinks(object: string): { link: string; sub: string }[] {
-    const guards = new Set(
-      this.flowsOf(object).flatMap((f) =>
-        [...f.states.values()].flatMap((s) => s.transitions.flatMap((t) => (t.guard !== undefined ? [t.guard] : []))),
-      ),
-    );
+    const guards = this.guardsOf(object);
     const out = new Map<string, { link: string; sub: string }>();
     for (const m of this.models.values()) {
       if (m.props.object !== object && !guards.has(m.id)) continue;
@@ -457,8 +452,9 @@ export class RecordRules {
     }
     if (more.length > 0)
       throw new DomainError('VALIDATION_FAILED', `"${event}" exists in several flows of ${object}; say which field`, { event });
-    if (hit.t.roles && !(await holds(hit.t.roles)))
-      throw new DomainError('FORBIDDEN', `Only ${hit.t.roles.join(', ')} can ${hit.t.label ?? event}`, { roles: [...hit.t.roles] });
+    const others = await othersWho(hit.t, holds);
+    if (hit.t.roles && others !== undefined)
+      throw new DomainError('FORBIDDEN', `Only ${others} can use "${hit.t.label ?? event}"`, { roles: [...hit.t.roles] });
     const failures = this.transitionFailures(object, fields, values, hit.f, hit.t, linked);
     if (failures.length > 0) throw rulesFailed(failures);
     return { field: hit.f.field, event, from: hit.t.from, to: hit.t.target };
@@ -486,7 +482,8 @@ export class RecordRules {
     holds: RoleCheck,
     linked?: LinkedRecords,
   ): Promise<string[]> {
-    if (t.roles && !(await holds(t.roles))) return [`Only ${t.roles.join(', ')} can do this`];
+    const others = await othersWho(t, holds);
+    if (others !== undefined) return [`Only ${others} can do this`];
     return this.transitionFailures(object, fields, values, f, t, linked).map((x) => x.message);
   }
 
@@ -500,7 +497,9 @@ export class RecordRules {
     linked?: LinkedRecords,
   ): RuleFailure[] {
     const after = { ...values, [f.field]: t.target };
-    const ids = new Set(this.rulesFor(object, 'transition').map((m) => m.id));
+    // A condition of one move says nothing about the others.
+    const guards = this.guardsOf(object);
+    const ids = new Set(this.rulesFor(object, 'transition').flatMap((m) => (guards.has(m.id) ? [] : [m.id])));
     if (t.guard !== undefined) ids.add(t.guard);
     return [...ids].flatMap((id) => {
       const m = this.models.get(id);

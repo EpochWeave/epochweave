@@ -14,7 +14,9 @@ import { AuthFrame } from './sign-in';
 export function AcceptInvitation(): ReactElement {
   const { token = '' } = useParams();
   const { signedIn } = useSession();
-  return signedIn ? <AcceptAsSignedIn token={token} /> : <JoinWithNewLogin token={token} />;
+  // Joining with a new login signs in on this page; that person has joined already.
+  const [wasSignedIn] = useState(signedIn);
+  return wasSignedIn ? <AcceptAsSignedIn token={token} /> : <JoinWithNewLogin token={token} />;
 }
 
 function AcceptAsSignedIn({ token }: { token: string }): ReactElement {
@@ -26,9 +28,16 @@ function AcceptAsSignedIn({ token }: { token: string }): ReactElement {
   }, [isIdle, mutate]);
   if (accept.error)
     return (
-      <div className="p-6">
+      <AuthFrame
+        title="This invitation cannot be used"
+        footer={
+          <Link className="text-thread underline" to="/">
+            Go to your workspace
+          </Link>
+        }
+      >
         <ErrorNote error={accept.error} />
-      </div>
+      </AuthFrame>
     );
   if (accept.data) return <Navigate to={accept.data.tenantId !== undefined ? `/w/${accept.data.tenantId}` : '/'} replace />;
   return (

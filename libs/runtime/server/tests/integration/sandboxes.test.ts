@@ -107,6 +107,7 @@ describe('sandboxes', () => {
     await p.access.flush();
     expect(made.name).toBe('Duka sandbox');
     expect(await titles(sandbox)).toEqual(['Salt', 'Sugar']);
+    expect(await run<{ dismissed: boolean }>(sandbox, 'setup.status', {})).toMatchObject({ dismissed: true });
     expect((await p.identity.workspaces(owner)).map((w) => w.tenantId)).toContain(sandbox);
     expect((await p.identity.workspaces(member)).map((w) => w.tenantId)).not.toContain(sandbox);
     const rates = await run<{ rate: string; day: string }[]>(sandbox, 'rates.history', { from: 'USD', to: 'KES' });
@@ -159,7 +160,10 @@ describe('sandboxes', () => {
     expect(await titles(source)).toEqual(['Salt', 'Sugar']);
     // Nothing more to promote until the sandbox changes again.
     expect((await failure(run(source, 'sandboxes.promote', { sandbox }))).code).toBe('CONFLICT');
-    await run(source, 'metadata.rollback', { toVersion: 1, expectedVersion: 2 });
+    const back = { toVersion: 1, expectedVersion: 2 };
+    // The field that was promoted goes with what is stored in it, so that is asked first.
+    expect((await failure(run(source, 'metadata.rollback', back))).code).toBe('DESTRUCTIVE_CHANGE_NEEDS_APPROVAL');
+    await run(source, 'metadata.rollback', { ...back, approveDestructive: true });
     expect(await version(source)).toBe(3);
   });
 

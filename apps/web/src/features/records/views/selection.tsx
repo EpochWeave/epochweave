@@ -25,7 +25,7 @@ import { OptionMark } from '../../../shared/ui/option-mark';
 import { useSession } from '../../../shared/workspace/session';
 import { useRefresh, useWorkspace } from '../../../shared/workspace/workspace';
 import { isFileField } from '../../../shared/format/files';
-import type { FieldInfo } from '../../../shared/metadata/metadata';
+import { filledByPlatform, type FieldInfo } from '../../../shared/metadata/metadata';
 import { fromDraft, toDraft, type Draft, type RecordJson } from '../../../shared/format/values';
 import { FieldInput } from '../fields/field-input';
 import type { ApiFilter } from './view-model';
@@ -87,7 +87,7 @@ export function SelectionBar({
     .fields(object)
     .filter(
       (f) =>
-        f.props.readOnly !== true &&
+        !filledByPlatform(f.props) &&
         f.props.type !== 'status' &&
         !isFileField(f.props) &&
         f.props.unique !== true &&

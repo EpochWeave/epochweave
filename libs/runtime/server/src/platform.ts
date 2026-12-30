@@ -193,7 +193,7 @@ export async function createPlatform(params: PlatformParams): Promise<Platform> 
   const linkedFor = linkedRecords(saving);
   const conversions = moneyConversions(saving);
   const calculated = calculatedRecords({ repo, workspace, db, linkedFor, conversions });
-  const rules = recordRules({ ...saving, extensions, capacity, linkedFor, conversions, calculated });
+  const rules = recordRules({ ...saving, extensions, capacity, linkedFor, conversions, calculated, roles: (t) => access.roles(t) });
   const recalculations = new Recalculations({
     db,
     clock,

@@ -291,7 +291,8 @@ export function UiProvider({ children }: { children: ReactNode }): ReactElement 
   return (
     <TooltipProvider delayDuration={300}>
       {children}
-      <Toaster position="bottom-right" closeButton />
+      {/* The bottom holds the buttons of drawers and sheets. */}
+      <Toaster position="top-center" closeButton />
     </TooltipProvider>
   );
 }

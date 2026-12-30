@@ -125,6 +125,18 @@ export function recordCommands(deps: RecordCommandDeps): AnyCommand[] {
   /** The object as the caller sees it, for whatever is read for them. */
   const seen = async (ctx: CommandContext, object: string): Promise<ObjectModel> => seenModel(ctx, await model(ctx, object));
   const shown = async (ctx: CommandContext, m: ObjectModel, r: RecordJson): Promise<RecordJson> => seenRecord(await seenModel(ctx, m), r);
+  /** An order by a name that is kept from the reader would tell something about it: such a link is ordered by its id. */
+  const namesSeen = async (ctx: CommandContext, m: ObjectModel, sort: readonly { readonly field: string }[]): Promise<ObjectModel> => {
+    const links = m.fields.filter((f) => m.names?.has(f.key) === true && sort.some((s) => s.field === f.key));
+    if (links.length === 0) return m;
+    const models = await deps.models(ctx.tenantId);
+    const names = new Map(m.names);
+    for (const f of links) {
+      const title = models.get(f.target ?? '')?.object.titleField ?? '';
+      if ((await ctx.access.hiddenFields(f.target ?? '')).has(title)) names.delete(f.key);
+    }
+    return { ...m, names };
+  };
   const ref = (r: RecordJson): RecordRef => ({ id: r.id, createdBy: r.createdBy });
   const together = <T>(ctx: CommandContext, save: () => Promise<T>): Promise<T> => deps.rules?.together?.(ctx, save) ?? save();
   /** What follows from saved records, in their transaction: totals, and that nothing runs out. */
@@ -227,6 +239,39 @@ export function recordCommands(deps: RecordCommandDeps): AnyCommand[] {
       after = page.next;
     } while (after !== undefined);
     return out;
+  };
+  /** Rows of a file whose value of a field without duplicates is in an earlier row or in a record already here. */
+  const takenValues = async (
+    ctx: CommandContext,
+    m: ObjectModel,
+    rows: readonly { readonly row: number; readonly record?: string; readonly values: Readonly<Record<string, unknown>> }[],
+  ): Promise<{ row: number; message: string }[]> => {
+    const scope = await ctx.access.readScope(m.object.key);
+    const restrict = scope.all ? {} : { restrict: { ...(scope.ownedBy !== undefined ? { ownedBy: scope.ownedBy } : {}), ids: scope.ids } };
+    const written = (v: unknown): string => (typeof v === 'string' ? v : typeof v === 'number' ? String(v) : '');
+    const out: { row: number; message: string }[] = [];
+    for (const f of m.fields) {
+      if (f.unique !== true || !canMatch(f)) continue;
+      const first = new Map<string, { row: number; record?: string }>();
+      for (const r of rows) {
+        const v = written(r.values[f.key]);
+        if (v === '') continue;
+        const earlier = first.get(v);
+        if (earlier) out.push({ row: r.row, message: `${f.label}: "${v}" is in row ${String(earlier.row)} too` });
+        else first.set(v, r);
+      }
+      const texts = [...first.keys()];
+      for (let at = 0; at < texts.length; at += 200) {
+        const part = texts.slice(at, at + 200);
+        const page = await deps.repo.list(rc(ctx), m, { filter: [{ field: f.key, op: 'in', value: part }], limit: 200, ...restrict });
+        for (const there of page.records) {
+          const v = written(there.values[f.key]);
+          const r = first.get(v);
+          if (r && r.record !== there.id) out.push({ row: r.row, message: `${f.label}: "${v}" is already here` });
+        }
+      }
+    }
+    return out.sort((a, b) => a.row - b.row);
   };
   /** The values as they are to be saved, with file fields checked and written by the files service. */
   const withFiles = async (
@@ -369,6 +414,7 @@ export function recordCommands(deps: RecordCommandDeps): AnyCommand[] {
         if (shared) throw new DomainError('VALIDATION_FAILED', `${shared.label}: files cannot be imported`, { field: shared.key });
         const errors: { row: number; message: string }[] = [];
         const prepared: Record<string, unknown>[] = [];
+        const saving: { row: number; record?: string; values: Readonly<Record<string, unknown>> }[] = [];
         const updates: { row: number; record: RecordJson; changes: Record<string, unknown> }[] = [];
         const seen = new Map<string, number>();
         let unchanged = 0;
@@ -432,6 +478,7 @@ export function recordCommands(deps: RecordCommandDeps): AnyCommand[] {
               if (Object.keys(changes).length === 0) unchanged += 1;
               else {
                 await ctx.access.assertRecord(i.object, ref(record), 'update');
+                saving.push({ row: n + 1, record: record.id, values: changes });
                 updates.push({
                   row: n + 1,
                   record,
@@ -441,11 +488,13 @@ export function recordCommands(deps: RecordCommandDeps): AnyCommand[] {
               continue;
             }
             prepared.push(deps.rules ? await deps.rules.prepareCreate(ctx, m, merged) : merged);
+            saving.push({ row: n + 1, values: merged });
           } catch (e) {
             errors.push({ row: n + 1, message: e instanceof Error ? e.message : String(e) });
           }
           if (errors.length >= 100) break;
         }
+        if (errors.length === 0) errors.push(...(await takenValues(ctx, visible, saving)).slice(0, 100));
         const counted = i.match
           ? {
               created: prepared.length,
@@ -582,7 +631,7 @@ export function recordCommands(deps: RecordCommandDeps): AnyCommand[] {
       }),
       handler: async (ctx, i) => {
         const { object, ...q } = i;
-        const m = await seen(ctx, object);
+        const m = await namesSeen(ctx, await seen(ctx, object), q.sort ?? []);
         const scope = await ctx.access.readScope(object);
         const page = await deps.repo.list(
           rc(ctx),

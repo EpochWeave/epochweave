@@ -119,6 +119,8 @@ export function WorkspaceShell(): ReactElement {
       fallback={({ error }) =>
         error instanceof ApiError && error.code === 'WORKSPACE_SUSPENDED' ? (
           <Suspended message={error.message} />
+        ) : error instanceof ApiError && error.code === 'FORBIDDEN' ? (
+          <NotAMember />
         ) : error !== undefined ? (
           <div className="p-6">
             <ErrorNote error={error} />
@@ -145,6 +147,37 @@ function Suspended({ message }: { message: string }): ReactElement {
         </Link>
       </div>
     </div>
+  );
+}
+
+/** Someone who left, was removed, or is signed in as the wrong person. */
+function NotAMember(): ReactElement {
+  const { api, end } = useSession();
+  const navigate = useNavigate();
+  const me = useQuery({ queryKey: ['me'], queryFn: () => api.me() });
+  return (
+    <main className="grid min-h-dvh place-items-center p-6">
+      <div role="alert" className="flex max-w-[52ch] flex-col gap-3 rounded-xl border border-hairline bg-surface p-6">
+        <h1 className="text-lg font-semibold text-ink">You are not in this workspace</h1>
+        <p className="text-sm text-ink">
+          {me.data ? `You are signed in as ${me.data.user.email}. ` : ''}If you should have access, ask someone in the workspace to invite
+          you.
+        </p>
+        <div className="flex flex-wrap gap-2 pt-1">
+          <Button asChild>
+            <Link to="/">Go to your own workspace</Link>
+          </Button>
+          <Button
+            variant="outline"
+            onClick={() => {
+              void end().then(() => navigate('/sign-in'));
+            }}
+          >
+            Sign out
+          </Button>
+        </div>
+      </div>
+    </main>
   );
 }
 

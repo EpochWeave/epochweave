@@ -1,3 +1,4 @@
+import { useQueryClient } from '@tanstack/react-query';
 import {
   Button,
   Checkbox,
@@ -168,6 +169,8 @@ export function Sandboxes(): ReactElement {
 
 function NewSandbox({ onClose }: { onClose: () => void }): ReactElement {
   const create = useWrite<{ name: string; copyRecords: boolean }, { id: string; name: string }>('sandboxes.create');
+  // The workspace menu lists sandboxes too.
+  const client = useQueryClient();
   const toast = useToast();
   const [name, setName] = useState('');
   const [copy, setCopy] = useState(true);
@@ -191,6 +194,7 @@ function NewSandbox({ onClose }: { onClose: () => void }): ReactElement {
                 { name: name.trim(), copyRecords: copy },
                 {
                   onSuccess: (r) => {
+                    void client.invalidateQueries({ queryKey: ['me'] });
                     toast({ tone: 'settled', message: `${r.name} is ready` });
                     onClose();
                   },
@@ -326,6 +330,7 @@ function Promote({ sandbox, onClose }: { sandbox: Sandbox; onClose: () => void }
 
 function DeleteSandbox({ sandbox, onClose }: { sandbox: Sandbox; onClose: () => void }): ReactElement {
   const remove = useWrite<{ sandbox: string }>('sandboxes.delete');
+  const client = useQueryClient();
   const toast = useToast();
   return (
     <SimpleDialog
@@ -348,6 +353,7 @@ function DeleteSandbox({ sandbox, onClose }: { sandbox: Sandbox; onClose: () => 
                 { sandbox: sandbox.id },
                 {
                   onSuccess: () => {
+                    void client.invalidateQueries({ queryKey: ['me'] });
                     toast({ tone: 'neutral', message: `${sandbox.name} deleted` });
                     onClose();
                   },

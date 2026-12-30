@@ -30,6 +30,8 @@ export class Sandboxes implements SandboxPort {
       readonly store: MetadataStore;
       readonly modules: ModuleLayers;
       readonly files: Pick<FileService, 'copied'>;
+      /** Marks the workspace as one that needs no setting up. */
+      readonly hideSetup: (tenantId: string) => Promise<void>;
       /** Waits until permission changes (the new owner) are readable. */
       readonly settle: () => Promise<unknown>;
     },
@@ -152,6 +154,8 @@ export class Sandboxes implements SandboxPort {
         maxRecords: SANDBOX_MAX_RECORDS,
       });
       if (copyRecords) await this.deps.files.copied(sourceId, id);
+      // A copy of a working business is not a new one: nobody is asked to set it up.
+      await this.deps.hideSetup(id);
     } catch (e) {
       // Nothing half-made stays behind.
       await this.deps.db.dropTenant(id).catch(() => undefined);

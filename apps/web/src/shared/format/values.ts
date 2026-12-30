@@ -2,6 +2,10 @@ import { displayFormats } from '@ew/ui/components';
 import { fieldText, plainText, type FieldProps } from '@ew/shared/contracts';
 import { filesOf, type FilesDraft } from './files';
 
+/** A label inside a sentence: in small letters, but VAT stays VAT. */
+export const inSentence = (label: string): string =>
+  label.replace(/\S+/g, (w) => (/^[^a-z]*[A-Z][^a-z]*[A-Z][^a-z]*$/.test(w) ? w : w.toLowerCase()));
+
 /** A record as the commands return it. */
 export interface RecordJson {
   readonly id: string;
@@ -14,7 +18,7 @@ export interface RecordJson {
   readonly values: Readonly<Record<string, unknown>>;
 }
 
-type Field = Pick<FieldProps, 'type' | 'options' | 'currency' | 'label' | 'required' | 'key'>;
+type Field = Pick<FieldProps, 'type' | 'options' | 'currency' | 'label' | 'required' | 'key' | 'fillFrom'>;
 
 export interface DisplayContext {
   readonly timeZone: string;
@@ -80,12 +84,15 @@ export function fromDraft(f: Field, d: Draft): Parsed {
   if (f.type === 'file' || f.type === 'image') {
     const { files, waiting } = filesDraft(d);
     if (waiting > 0) return { ok: false, error: 'Wait until every file has arrived, or take off the ones that did not' };
-    if (files.length === 0 && f.required === true) return { ok: false, error: `Add ${f.label.toLowerCase()}` };
+    if (files.length === 0 && f.required === true) return { ok: false, error: `Add ${inSentence(f.label)}` };
     return { ok: true, value: files.length > 0 ? files.map(({ id }) => ({ id })) : null };
   }
   const empty = d === '' || (Array.isArray(d) && d.length === 0) || (typeof d === 'object' && 'amount' in d && d.amount === '');
   if (empty)
-    return f.required === true && f.type !== 'boolean' ? { ok: false, error: `Enter ${f.label.toLowerCase()}` } : { ok: true, value: null };
+    // Left empty, a copied field takes its value from the linked record; the server refuses it when there is none.
+    return f.required === true && f.type !== 'boolean' && f.fillFrom === undefined
+      ? { ok: false, error: `Enter ${inSentence(f.label)}` }
+      : { ok: true, value: null };
   switch (f.type) {
     case 'boolean':
       return { ok: true, value: d === true };

@@ -1,6 +1,7 @@
 import type { ThreadState } from '@ew/ui/components';
 import type { ReactElement } from 'react';
 import { useParams } from 'react-router';
+import { NotFound, RecordGone, goneReason } from '../../shared/workspace/not-found';
 import { ErrorNote } from '../../shared/ui/page';
 import { useRead, useWorkspace } from '../../shared/workspace/workspace';
 import { flowStates, type FlowInfo } from '../../shared/metadata/metadata';
@@ -18,12 +19,8 @@ export function RecordPage(): ReactElement {
   const { object = '', id = '' } = useParams();
   const { meta } = useWorkspace();
   const record = useRead<RecordJson>('records.get', { object, id });
-  if (!meta.object(object))
-    return (
-      <div className="p-6">
-        <ErrorNote error={new Error(`This workspace has no object "${object}".`)} />
-      </div>
-    );
+  if (!meta.object(object)) return <NotFound />;
+  if (goneReason(record.error, '') !== undefined) return <RecordGone object={object} />;
   if (record.error)
     return (
       <div className="p-6">

@@ -229,15 +229,39 @@ describe('the page that holds an interface', () => {
     expect(onSend).toHaveBeenCalledExactlyOnceWith({ values: { person: 'Amina' }, lines: [] });
   });
 
-  it('saves nothing on its own, nor on the strength of a press in the app around it', () => {
+  it('saves nothing on its own, nor on the strength of a press in the app around it', async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
     const { say } = show();
-    say(send);
-    vi.setSystemTime(Date.now() + 6000);
-    fireEvent.pointerDown(document.body);
-    say(send);
-    vi.setSystemTime(Date.now() + 6000);
     active.isActive = false;
     say(send);
+    await vi.advanceTimersByTimeAsync(6000);
+    fireEvent.pointerDown(document.body);
+    active.isActive = true;
+    say(send);
+    // The press in the app has had its time by then, and nothing was pressed in the interface.
+    active.isActive = false;
+    await vi.advanceTimersByTimeAsync(6000);
+    say(send);
+    await vi.advanceTimersByTimeAsync(6000);
+    expect(onSend).not.toHaveBeenCalled();
+  });
+
+  it('saves what was pressed in it soon after a press in the app, once that one no longer counts', async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
+    const { say } = show();
+    say(send);
+    await vi.advanceTimersByTimeAsync(4000);
+    expect(onSend).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1500);
+    expect(onSend).toHaveBeenCalledTimes(1);
+  });
+
+  it('forgets what was waiting when it is taken away', async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
+    const { say } = show();
+    say(send);
+    cleanup();
+    await vi.advanceTimersByTimeAsync(6000);
     expect(onSend).not.toHaveBeenCalled();
   });
 

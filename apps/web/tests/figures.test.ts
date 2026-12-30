@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { reportPropsSchema } from '@ew/shared/contracts';
-import { figuresName, newReport, splitsOf, withFigures } from '../src/features/reports/domain/figures';
+import { figuresName, measureName, newReport, splitsOf, withFigures } from '../src/features/reports/domain/figures';
 import { WorkspaceMeta, type ResolvedMetadata } from '../src/shared/metadata/metadata';
 
 const STAY = 'custom.stay';
@@ -43,6 +43,19 @@ describe('figures for a new report', () => {
     expect(Object.keys(twice.datasets)).toHaveLength(4);
     expect(new Set(twice.elements.map((b) => b.id)).size).toBe(6);
     expect(reportPropsSchema.safeParse(twice).success).toBe(true);
+  });
+
+  it('add what a chart has no room for into one row, so the rows still come to the total', () => {
+    const split = (op: 'sum' | 'avg') =>
+      Object.values(newReport(meta, 'Stays', { object: STAY, op, field: 'rate', by: 'town' }).datasets).find((d) => 'dimensions' in d);
+    expect(split('sum')).toMatchObject({ top: 20, other: true });
+    expect(split('avg')).not.toHaveProperty('other');
+  });
+
+  it('are called what people would say', () => {
+    expect(measureName('sum', 'Rate')).toBe('Total rate');
+    expect(measureName('sum', 'Total')).toBe('Total');
+    expect(measureName('avg', 'VAT')).toBe('Average VAT');
   });
 
   it('split by what groups share, never by the name of each record', () => {

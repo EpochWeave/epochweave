@@ -755,6 +755,18 @@
       "review": "pending",
       "test": "libs/runtime/server/tests/integration/retry-runs.test.ts",
       "notes": "`workflows.retry` wakes the same run at the step that failed, with the current workflow when it still fits (ADR 0058)."
+    },
+    {
+      "id": "WP-63",
+      "title": "End-to-end run as a client, and the faults it showed",
+      "deps": [
+        "WP-61",
+        "WP-62"
+      ],
+      "status": "done",
+      "review": "pending",
+      "test": "libs/runtime/server/tests/integration/first-records.test.ts",
+      "notes": "A garage was built and run through the screens as owner, front desk and mechanic, with every figure checked against a separate sum. What was wrong is fixed; what is missing is under Next in progress.md."
     }
   ]
 }

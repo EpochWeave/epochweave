@@ -1,10 +1,10 @@
 import { cn, Hint, Switch } from '@ew/ui/components';
 import { Lock, Pencil } from 'lucide-react';
-import { useEffect, useId, useRef, useState, type ReactElement, type KeyboardEvent } from 'react';
+import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactElement } from 'react';
 import { useWorkspace } from '../../../shared/workspace/workspace';
 import { pictureKind } from '../../../shared/metadata/layout';
 import { filesOf, isFileField, type FilesDraft } from '../../../shared/format/files';
-import type { FieldInfo } from '../../../shared/metadata/metadata';
+import { filledByPlatform, type FieldInfo } from '../../../shared/metadata/metadata';
 import { displayValue, fromDraft, toDraft, type Draft } from '../../../shared/format/values';
 import { LinkChip, OptionPill } from '../../../shared/ui/option-mark';
 import { FieldInput } from './field-input';
@@ -27,8 +27,8 @@ interface InlineFieldProps {
 }
 
 /**
- * One field of a record, edited where it is shown: click (or Enter) to change it, Enter saves,
- * Escape puts it back. A failed save keeps what was typed and says why. Calculated and read-only
+ * One field of a record, edited where it is shown: click (or Enter) to change it. Enter saves, and so does
+ * going elsewhere, so nothing typed is lost; Escape puts it back. A failed save keeps what was typed and says why. Calculated and read-only
  * fields only show their value.
  */
 export function InlineField(props: InlineFieldProps): ReactElement {
@@ -65,7 +65,7 @@ function InlineFiles({ field, record, value, editable, onSave }: InlineFieldProp
       <span id={`${id}-label`} className="text-ink-muted">
         {f.label}
       </span>
-      {editable && f.readOnly !== true ? (
+      {editable && !filledByPlatform(f) ? (
         <FileInput field={field} record={record} value={draft} onChange={change} control={{ id, 'aria-label': f.label }} />
       ) : filesOf(value).length > 0 ? (
         <FilesShown object={f.object} record={record} value={value} />
@@ -92,7 +92,17 @@ function InlineValue({ field, value, editable, calculated, onSave, compact }: In
   const [busy, setBusy] = useState(false);
   const id = useId();
   const text = displayValue(f, value, { timeZone: settings.timeZone, relationTitle: titles });
-  const canEdit = editable && calculated !== true && f.readOnly !== true;
+  const canEdit = editable && calculated !== true && !filledByPlatform(f);
+
+  const box = useRef<HTMLDivElement>(null);
+  const pressing = useRef(false);
+  // The button that opened it is gone; the control takes its place, ready to be typed over.
+  useEffect(() => {
+    if (!editing) return;
+    const control = box.current?.querySelector<HTMLElement>('input, textarea, button');
+    control?.focus();
+    if (control instanceof HTMLInputElement) control.select();
+  }, [editing]);
 
   const open = (): void => {
     if (!canEdit) return;
@@ -101,6 +111,7 @@ function InlineValue({ field, value, editable, calculated, onSave, compact }: In
     setEditing(true);
   };
   const cancel = (): void => {
+    pressing.current = false;
     setEditing(false);
     setError(undefined);
   };
@@ -190,7 +201,22 @@ function InlineValue({ field, value, editable, calculated, onSave, compact }: In
           ) : null}
         </div>
       ) : editing ? (
-        <div className="flex min-w-0 flex-col gap-1.5" onKeyDown={keys}>
+        <div
+          ref={box}
+          className="flex min-w-0 flex-col gap-1.5"
+          onKeyDown={keys}
+          onPointerDown={() => {
+            // Pressing Save or Cancel takes the focus from the box in some browsers, without leaving it.
+            pressing.current = true;
+          }}
+          onPointerUp={() => {
+            pressing.current = false;
+          }}
+          onBlur={(e) => {
+            const stays = pressing.current || busy || e.currentTarget.contains(e.relatedTarget) || !document.hasFocus();
+            if (!stays && !SAVES_ON_CHOICE.has(f.type)) void commit();
+          }}
+        >
           <FieldInput
             field={field}
             value={draft}
@@ -235,7 +261,7 @@ function InlineValue({ field, value, editable, calculated, onSave, compact }: In
           className={cn(
             '-mx-1.5 flex min-w-0 items-center justify-between gap-2 px-1.5 text-ink',
             // Until it is known whether you may change it, it is as high as it would then be.
-            asking && calculated !== true && f.readOnly !== true ? 'touch pointer-fine:min-h-[22px]' : 'min-h-7',
+            asking && calculated !== true && !filledByPlatform(f) ? 'touch pointer-fine:min-h-[22px]' : 'min-h-7',
           )}
         >
           <span className="min-w-0 truncate">{shown}</span>

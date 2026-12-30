@@ -24,6 +24,7 @@ const field = (o: string, key: string, type: string, label: string, more: Record
 const components: Component[] = [
   object('product', 'Product'),
   field('product', 'name', 'text', 'Name'),
+  field('product', 'note', 'longText', 'Note'),
   object('sale', 'Sale'),
   field('sale', 'name', 'text', 'Number'),
   field('sale', 'status', 'status', 'Stage'),
@@ -98,5 +99,23 @@ it('a till counts in exact numbers when the quantity is a decimal', async () => 
   fireEvent.click(await screen.findByRole('button', { name: 'One more Product 1' }));
   await waitFor(() => {
     expect(quantity()).toBe('2');
+  });
+});
+
+it('saves what was typed in a field when the person goes elsewhere, and nothing after Escape', async () => {
+  api.records = [product(1)];
+  open('o/shop.product/p1');
+  const saved = (): unknown => api.records[0]?.values['note'];
+  const type = async (text: string): Promise<HTMLElement> => {
+    fireEvent.click(await screen.findByRole('button', { name: /^Note/ }));
+    const box = await screen.findByRole('textbox', { name: 'Note' });
+    fireEvent.change(box, { target: { value: text } });
+    return box;
+  };
+  fireEvent.keyDown(await type('changed my mind'), { key: 'Escape' });
+  expect(saved()).toBeUndefined();
+  fireEvent.blur(await type('Fragile'), { relatedTarget: null });
+  await waitFor(() => {
+    expect(saved()).toBe('Fragile');
   });
 });

@@ -58,6 +58,29 @@ function keyOf(requested: string): string {
   return at < 0 ? requested : requested.slice(0, at);
 }
 
+/** Stop a change that removes stored data until someone approves it, naming what goes as people know it. */
+function refuseSilentLoss(
+  report: ChangeReport,
+  after: ReadonlyMap<string, { readonly props: Readonly<Record<string, unknown>> }>,
+  approved: boolean | undefined,
+): void {
+  if (report.destructive.length === 0 || approved === true) return;
+  const removed = new Map(report.diff.map((d) => [d.componentId, d.before]));
+  const text = (v: unknown): string | undefined => (typeof v === 'string' ? v : undefined);
+  const names = report.destructive.map((id) => {
+    const props = removed.get(id);
+    const object = text(props?.['object']);
+    if (object === undefined) return text(props?.['labelPlural']) ?? id;
+    const of = after.get(`object:${object}`)?.props ?? removed.get(`object:${object}`);
+    return `${text(props?.['label']) ?? id} of ${text(of?.['labelPlural']) ?? object}`;
+  });
+  throw new DomainError(
+    'DESTRUCTIVE_CHANGE_NEEDS_APPROVAL',
+    `This change removes stored data (${names.join(', ')}); approve it explicitly`,
+    { report },
+  );
+}
+
 /**
  * The single path for every metadata change, whoever makes it (a person, the AI, a module install).
  * A change set is checked against the whole workspace as it would be after the change: schemas,
@@ -111,20 +134,21 @@ export class ChangePipeline {
     if (!report.ok || candidate === undefined || parsed === undefined) {
       throw new DomainError('VALIDATION_FAILED', 'The change set has problems; nothing was changed', { report });
     }
-    if (report.destructive.length > 0 && parsed.approveDestructive !== true) {
-      throw new DomainError(
-        'DESTRUCTIVE_CHANGE_NEEDS_APPROVAL',
-        `This change removes stored data (${report.destructive.join(', ')}); approve it explicitly`,
-        {
-          report,
-        },
-      );
-    }
+    refuseSilentLoss(report, candidate.components, parsed.approveDestructive);
     return this.commit(current, candidate, report, actor, parsed, expectedVersion);
   }
 
-  /** Restore the metadata of an earlier version, as a new version that goes through every check. */
-  async rollback(tenantId: string, toVersion: number, actor: Actor, expectedVersion: number): Promise<ApplyResult> {
+  /**
+   * Restore the metadata of an earlier version, as a new version that goes through every check. What was
+   * added since then goes with the data in it, so that needs the same approval as any other change.
+   */
+  async rollback(
+    tenantId: string,
+    toVersion: number,
+    actor: Actor,
+    expectedVersion: number,
+    approveDestructive = false,
+  ): Promise<ApplyResult> {
     const history = await this.deps.store.history(tenantId);
     const target = history.find((v) => v.version === toVersion);
     if (!target) throw new DomainError('NOT_FOUND', `Version ${toVersion} does not exist`);
@@ -133,12 +157,13 @@ export class ChangePipeline {
     const report = await this.report(current, candidate, new Set(candidate.components.keys()), true);
     if (!report.ok)
       throw new DomainError('VALIDATION_FAILED', `Version ${toVersion} no longer passes the checks; nothing was changed`, { report });
+    refuseSilentLoss(report, candidate.components, approveDestructive);
     return this.commit(
       current,
       candidate,
       report,
       actor,
-      { title: `Roll back to version ${toVersion}`, source: 'user', ops: [], approveDestructive: true },
+      { title: `Roll back to version ${toVersion}`, source: 'user', ops: [], ...(approveDestructive ? { approveDestructive } : {}) },
       expectedVersion,
     );
   }

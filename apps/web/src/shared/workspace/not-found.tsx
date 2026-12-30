@@ -1,6 +1,7 @@
 import { Button, Mark } from '@ew/ui/components';
 import type { ReactElement } from 'react';
 import { Link, isRouteErrorResponse, useParams, useRouteError } from 'react-router';
+import { ApiError } from '../api/client';
 import { useWorkspace } from './workspace';
 import { changesSetup } from './access';
 
@@ -49,9 +50,42 @@ export function RouteError(): ReactElement {
   );
 }
 
-function Plain({ title, text, home, reload }: { title: string; text: string; home: string; reload?: boolean }): ReactElement {
+/** Why a record could not be opened, as said to a person; undefined for any other failure. */
+export function goneReason(error: unknown, name: string): Error | undefined {
+  const gone =
+    error instanceof ApiError && (error.code === 'NOT_FOUND' || (error.code === 'VALIDATION_FAILED' && 'input' in error.details));
+  return gone ? new Error(`This ${name} is not here. It was deleted, or your role does not see it.`) : undefined;
+}
+
+/** A link to a record that was deleted, never was, or is not for this person. */
+export function RecordGone({ object }: { object: string }): ReactElement {
+  const { id, meta } = useWorkspace();
+  const o = meta.object(object);
   return (
-    <main className="flex min-h-full flex-1 flex-col items-start justify-center gap-4 bg-paper px-8 py-16 sm:px-16">
+    <Plain
+      title={`This ${o?.props.labelSingular.toLowerCase() ?? 'record'} is not here`}
+      text="It was deleted, or your role does not see it. Deleted ones can be brought back from Recently deleted, in the list’s menu."
+      home={`/w/${id}/o/${object}`}
+      label={`Go to ${o?.props.labelPlural.toLowerCase() ?? 'the list'}`}
+    />
+  );
+}
+
+function Plain({
+  title,
+  text,
+  home,
+  label = 'Go to the start page',
+  reload,
+}: {
+  title: string;
+  text: string;
+  home: string;
+  label?: string;
+  reload?: boolean;
+}): ReactElement {
+  return (
+    <div className="flex min-h-full flex-1 flex-col items-start justify-center gap-4 bg-paper px-8 py-16 sm:px-16">
       <Mark className="size-9" label="" />
       <h1 className="text-2xl font-semibold tracking-tight text-ink">{title}</h1>
       <p className="max-w-[56ch] text-ink-muted">{text}</p>
@@ -66,9 +100,9 @@ function Plain({ title, text, home, reload }: { title: string; text: string; hom
           </Button>
         ) : null}
         <Button asChild variant={reload === true ? 'outline' : 'default'}>
-          <Link to={home}>Go to the start page</Link>
+          <Link to={home}>{label}</Link>
         </Button>
       </div>
-    </main>
+    </div>
   );
 }

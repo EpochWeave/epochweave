@@ -17,6 +17,7 @@ import { shows } from '../../../shared/metadata/layout';
 import { ActionsShape } from '../../../shared/ui/page';
 import { usePhone } from '../../../shared/ui/phone';
 import { useWorkflowRun, type RunOutcome } from './workflow-run';
+import type { RecordEditor } from './use-record';
 import { useWorkspace, useWrite } from '../../../shared/workspace/workspace';
 import type { RecordJson } from '../../../shared/format/values';
 import { useDocumentActions } from './documents';
@@ -37,6 +38,7 @@ export function RecordActions({
   record,
   actions,
   onChanged,
+  settled,
   onShare,
   onDelete,
   onEditLayout,
@@ -46,6 +48,8 @@ export function RecordActions({
   record: RecordJson;
   actions: readonly LayoutElement[];
   onChanged: (r: RecordJson) => void;
+  /** What was typed just before pressing is saved first. */
+  settled: RecordEditor['settled'];
   /** Left out when you may not share or delete this record. */
   onShare?: (() => void) | undefined;
   onDelete?: (() => void) | undefined;
@@ -88,9 +92,14 @@ export function RecordActions({
   const runsBeside = small ? [] : shownRuns;
   const runsInMenu = small ? shownRuns : [];
 
-  const doMove = (m: TransitionOption): void => {
+  const doMove = async (m: TransitionOption): Promise<void> => {
+    const now = await settled();
+    if (now.problem !== undefined) {
+      toast({ tone: 'refused', message: now.problem });
+      return;
+    }
     move.mutate(
-      { object: record.object, id: record.id, version: record.version, event: m.event, field: m.field },
+      { object: record.object, id: record.id, version: now.record.version, event: m.event, field: m.field },
       {
         onSuccess: (r) => {
           onChanged(r);
@@ -104,7 +113,12 @@ export function RecordActions({
       },
     );
   };
-  const run = (id: string, name: string): void => {
+  const run = async (id: string, name: string): Promise<void> => {
+    const { problem } = await settled();
+    if (problem !== undefined) {
+      toast({ tone: 'refused', message: problem });
+      return;
+    }
     start.mutate(
       { workflow: id, recordId: record.id },
       {
@@ -136,7 +150,7 @@ export function RecordActions({
               key={m.event}
               disabled={!m.allowed}
               onSelect={() => {
-                doMove(m);
+                void doMove(m);
               }}
             >
               {m.label ?? m.event}
@@ -151,7 +165,7 @@ export function RecordActions({
           key={w.id}
           disabled={start.isPending}
           onSelect={() => {
-            run(w.id, w.props.name);
+            void run(w.id, w.props.name);
           }}
         >
           <Play aria-hidden />
@@ -187,7 +201,7 @@ export function RecordActions({
         primary && {
           label: primary.label ?? primary.event,
           onSelect: () => {
-            doMove(primary);
+            void doMove(primary);
           },
           disabled: !primary.allowed || move.isPending,
           title: why(primary),
@@ -206,7 +220,7 @@ export function RecordActions({
               disabled={!m.allowed || move.isPending}
               title={why(m)}
               onClick={() => {
-                doMove(m);
+                void doMove(m);
               }}
             >
               {m.label ?? m.event}
@@ -219,7 +233,7 @@ export function RecordActions({
               disabled={start.isPending}
               onClick={() => {
                 const w = runsBeside[0];
-                if (w) run(w.id, w.props.name);
+                if (w) void run(w.id, w.props.name);
               }}
             >
               <Play aria-hidden />
@@ -238,7 +252,7 @@ export function RecordActions({
                   <DropdownMenuItem
                     key={w.id}
                     onSelect={() => {
-                      run(w.id, w.props.name);
+                      void run(w.id, w.props.name);
                     }}
                   >
                     {w.props.name}

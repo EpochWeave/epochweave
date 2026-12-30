@@ -21,9 +21,19 @@ import { asText, type RecordJson } from '../../../shared/format/values';
 import { useRead, useWorkspace } from '../../../shared/workspace/workspace';
 
 /** As many as a plain list offers; with more, the record is searched for. */
-const LISTED = 200;
+const LISTED = 25;
 /** Matches shown at once while searching. */
 const FOUND = 50;
+
+/** Stands for no choice in a list, whose values cannot be empty. */
+export const NOTHING = '#nothing';
+/** The way to empty an optional choice again, once there is one. */
+export const nothing = (f: FieldInfo['props'], value: string): SelectOption[] =>
+  value !== '' && f.required !== true ? [{ value: NOTHING, label: 'None' }] : [];
+
+/** In the order of their names, as people look for them. */
+export const byName = (title: FieldInfo | undefined): { sort?: { field: string; direction: 'asc' }[] } =>
+  title ? { sort: [{ field: title.props.key, direction: 'asc' }] } : {};
 
 interface Control {
   readonly id: string;
@@ -47,21 +57,24 @@ export function RelationInput({
 }): ReactElement {
   const { meta } = useWorkspace();
   const target = field.props.target ?? '';
+  const title = meta.titleField(target);
   const list = useRead<{ records: RecordJson[]; next?: string | null }>(
     'records.list',
-    { object: target, limit: LISTED },
+    { object: target, limit: LISTED, ...byName(title) },
     { enabled: target !== '' },
   );
-  const title = meta.titleField(target);
   const option = (r: RecordJson): SelectOption => ({ value: r.id, label: title ? asText(r.values[title.props.key]) || r.id : r.id });
   const options = (list.data?.records ?? []).map(option);
-  if (list.data?.next != null) return <SearchPick target={target} value={value} onChange={onChange} control={control} option={option} />;
+  if (list.data?.next != null)
+    return <SearchPick field={field} target={target} value={value} onChange={onChange} control={control} option={option} />;
   return (
     <OptionSelect
       {...control}
       value={value === '' ? undefined : value}
-      onValueChange={onChange}
-      options={options}
+      onValueChange={(v) => {
+        onChange(v === NOTHING ? '' : v);
+      }}
+      options={[...nothing(field.props, value), ...options]}
       placeholder="Choose"
       loading={list.isLoading}
     />
@@ -69,12 +82,14 @@ export function RelationInput({
 }
 
 function SearchPick({
+  field,
   target,
   value,
   onChange,
   control,
   option,
 }: {
+  field: FieldInfo;
   target: string;
   value: string;
   onChange: (id: string) => void;
@@ -89,7 +104,7 @@ function SearchPick({
   const chosen = useRead<RecordJson>('records.get', { object: target, id: value }, { enabled: value !== '' });
   const found = useRead<{ records: RecordJson[] }>(
     'records.list',
-    { object: target, limit: FOUND, ...(search !== '' ? { search } : {}) },
+    { object: target, limit: FOUND, ...byName(meta.titleField(target)), ...(search !== '' ? { search } : {}) },
     { enabled: open, keepPrevious: true },
   );
   const plural = (meta.object(target)?.props.labelPlural ?? 'records').toLowerCase();
@@ -120,12 +135,12 @@ function SearchPick({
           <CommandList className="max-h-64">
             {found.isLoading ? null : <CommandEmpty>Nothing matches.</CommandEmpty>}
             <CommandGroup>
-              {(found.data?.records ?? []).map(option).map((o) => (
+              {[...(search === '' ? nothing(field.props, value) : []), ...(found.data?.records ?? []).map(option)].map((o) => (
                 <CommandItem
                   key={o.value}
                   value={o.value}
                   onSelect={() => {
-                    onChange(o.value);
+                    onChange(o.value === NOTHING ? '' : o.value);
                     setOpen(false);
                   }}
                 >

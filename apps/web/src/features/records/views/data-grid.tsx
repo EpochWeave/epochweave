@@ -21,7 +21,7 @@ import { describeError } from '../../../shared/api/client';
 import { usePhone } from '../../../shared/ui/phone';
 import { useRead, useWorkspace, useWrite } from '../../../shared/workspace/workspace';
 import { isFileField } from '../../../shared/format/files';
-import { NUMERIC, type FieldInfo } from '../../../shared/metadata/metadata';
+import { NUMERIC, filledByPlatform, type FieldInfo } from '../../../shared/metadata/metadata';
 import { useFileLinks } from '../fields/files';
 import { displayValue, fromDraft, toDraft, type Draft, type RecordJson } from '../../../shared/format/values';
 import { FieldInput } from '../fields/field-input';
@@ -36,7 +36,7 @@ const DEFAULT_WIDTH = 180;
 /** Placeholder rows: about a screen at first, a few below what is already there. */
 const FIRST_ROWS = 10;
 const MORE_ROWS = 3;
-/** Field types edited by choosing, which save as soon as a choice is made. */
+/** Field types edited by choosing: typing over the cell does not start them. */
 const PICKED = new Set(['select', 'multiSelect', 'boolean', 'relation', 'person', 'date']);
 
 interface Cell {
@@ -180,15 +180,15 @@ function HeaderCell({
           <button
             type="button"
             aria-label={`Move column ${field.props.label}`}
-            className="cursor-grab px-1 text-muted-foreground/60 opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
+            // Lies in the space before the name, so that the name lines up with the values under it.
+            className="absolute inset-y-0 left-0 w-3 cursor-grab text-muted-foreground/60 opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
             {...attributes}
             {...listeners}
           >
-            <GripVertical className="size-3.5" aria-hidden />
+            <GripVertical className="size-3" aria-hidden />
           </button>
-        ) : (
-          <span className="w-2" />
-        )}
+        ) : null}
+        <span className="w-2 shrink-0" />
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <button
@@ -307,14 +307,12 @@ function CellEditor({
       onDone(moved);
       return;
     }
-    update.mutate(
-      { object: record.object, id: record.id, version: record.version, values: { [field.props.key]: r.value } },
-      {
-        onError: (e) => {
-          notify({ tone: 'refused', message: describeError(e) });
-        },
-      },
-    );
+    // The cell closes at once, so the answer is waited for here: what is handed to mutate goes with the cell.
+    update
+      .mutateAsync({ object: record.object, id: record.id, version: record.version, values: { [field.props.key]: r.value } })
+      .catch((e: unknown) => {
+        notify({ tone: 'refused', message: describeError(e) });
+      });
     onDone(moved);
   };
   return (
@@ -351,7 +349,8 @@ function CellEditor({
         control={{ id: `edit-${record.id}-${field.props.key}`, 'aria-label': field.props.label }}
         onChange={(d) => {
           setDraft(d);
-          if (PICKED.has(field.props.type) && field.props.type !== 'multiSelect') commit(d);
+          // A day may be typed part by part, and each part is a change.
+          if (PICKED.has(field.props.type) && field.props.type !== 'multiSelect' && field.props.type !== 'date') commit(d);
         }}
       />
     </div>
@@ -457,9 +456,12 @@ export function DataGrid({
     const c = visible[col];
     return c ? meta.field(object, c.field) : undefined;
   };
+  const calculated = meta.calculatedFields(object);
   const editable = (col: number): boolean => {
     const f = fieldAt(col);
-    return f !== undefined && f.props.readOnly !== true && f.props.type !== 'status' && !isFileField(f.props);
+    return (
+      f !== undefined && !filledByPlatform(f.props) && !calculated.has(f.props.key) && f.props.type !== 'status' && !isFileField(f.props)
+    );
   };
   const move = (row: number, col: number): void => {
     const r = Math.max(0, Math.min(rows.length - 1, row));
@@ -720,7 +722,13 @@ export function DataGrid({
             </table>
           </DndContext>
         )}
-        {!loading && rows.length === 0 ? <p className="px-6 py-10 text-center text-muted-foreground">Nothing matches this view.</p> : null}
+        {!loading && rows.length === 0 ? (
+          <p className="px-6 py-10 text-center text-muted-foreground">
+            {(matching.filter ?? []).length > 0 || matching.search !== undefined
+              ? 'Nothing matches this view.'
+              : `No ${o?.props.labelPlural.toLowerCase() ?? 'records'} yet.`}
+          </p>
+        ) : null}
         {loading && phone ? <CardsLoading cards={rows.length === 0 ? FIRST_ROWS : MORE_ROWS} /> : null}
         {loading ? (
           <span role="status" className="sr-only">

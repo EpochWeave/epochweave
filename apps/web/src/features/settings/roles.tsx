@@ -2,6 +2,7 @@ import { Button, Loading, RowsSkeleton, StatusBadge } from '@ew/ui/components';
 import { EyeOff } from 'lucide-react';
 import type { ReactElement } from 'react';
 import { useSearchParams } from 'react-router';
+import { ConfirmButton } from '../../shared/ui/confirm-button';
 import { ErrorNote, Section } from '../../shared/ui/page';
 import { useRead, useWorkspace, useWrite } from '../../shared/workspace/workspace';
 import { RoleEditor } from './role-editor';
@@ -109,15 +110,14 @@ export function Roles(): ReactElement {
                 >
                   Edit
                 </Button>
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  onClick={() => {
+                <ConfirmButton
+                  label="Remove"
+                  title={`Remove the role ${r.label}?`}
+                  description="A role someone still has cannot be removed."
+                  onConfirm={() => {
                     remove.mutate({ key: r.key });
                   }}
-                >
-                  Remove
-                </Button>
+                />
               </div>
             ) : null}
           </li>

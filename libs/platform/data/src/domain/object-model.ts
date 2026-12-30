@@ -8,6 +8,8 @@ export interface ObjectModel {
   readonly object: ObjectProps;
   readonly fields: readonly FieldProps[];
   readonly table: TableSpec;
+  /** Where the names of linked records are kept, by link field: what a list sorted by that link is ordered by. */
+  readonly names?: ReadonlyMap<string, { readonly table: string; readonly column: string }>;
   /** Set when some fields are kept back from the reader: `fields` is then without them. */
   readonly withheld?: { readonly keys: ReadonlySet<string>; readonly all: readonly FieldProps[] };
 }
@@ -52,7 +54,17 @@ export function objectModels(components: ReadonlyMap<string, ResolvedComponent>)
   const out = new Map<string, ObjectModel>();
   for (const t of tables) {
     const object = objects.find((o) => o.key === t.object);
-    if (object) out.set(t.object, { object, fields: fields.filter((f) => f.object === t.object), table: t });
+    if (!object) continue;
+    const own = fields.filter((f) => f.object === t.object);
+    const names = new Map<string, { table: string; column: string }>();
+    for (const f of own) {
+      if (f.type !== 'relation') continue;
+      const title = objects.find((o) => o.key === f.target)?.titleField;
+      const target = tables.find((x) => x.object === f.target);
+      const column = target?.columns.find((c) => c.field === title && c.sqlType === 'text')?.column;
+      if (target && column !== undefined) names.set(f.key, { table: target.table, column });
+    }
+    out.set(t.object, { object, fields: own, table: t, names });
   }
   return out;
 }

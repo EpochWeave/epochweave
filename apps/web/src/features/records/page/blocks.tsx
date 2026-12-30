@@ -4,16 +4,18 @@ import { ArrowRight, Check, CircleDot, MessageSquare, Pencil, Plus, Sparkles, Tr
 import { useState, type ReactElement } from 'react';
 import { Link } from 'react-router';
 import { describeError } from '../../../shared/api/client';
+import { useQuery } from '@tanstack/react-query';
+import { useSession } from '../../../shared/workspace/session';
 import { useRead, useWorkspace, useWrite } from '../../../shared/workspace/workspace';
 import { BLOCK_LABEL, pictureKind } from '../../../shared/metadata/layout';
-import { NUMERIC, type FieldInfo } from '../../../shared/metadata/metadata';
+import { NUMERIC, filledByPlatform, type FieldInfo } from '../../../shared/metadata/metadata';
 import { todayIn } from '../../../shared/format/periods';
 import { RowsLoading } from '../fields/value-loading';
-import { documentColumns, lineColumns, linesObject, linkOf, relatedColumns } from './block-columns';
+import { documentColumns, lineColumns, linesObject, linkOf, relatedColumns, totalColumns } from './block-columns';
 import { BlockFrame } from './block-frame';
 import { MessagesLoading, RunsLoading, TableLoading, TimelineLoading } from './block-loading';
 import { useFreeNote } from './free-note';
-import { useRecordRights } from './use-record';
+import { useRecordRights, useRightsFor } from './use-record';
 import { asText, displayValue, fromDraft, sumAmounts, toDraft, type Draft, type RecordJson } from '../../../shared/format/values';
 import { ImportSheet } from '../views/import-sheet';
 import { LinkChip, OptionPill, RecordAvatar } from '../../../shared/ui/option-mark';
@@ -107,6 +109,35 @@ function CountFigure({ object, record, label }: { object: string; record: Record
   );
 }
 
+/** Linked records shown at first. */
+const FIRST = 50;
+/** Linked records fetched at most; beyond them the list itself is the place to look. */
+const MOST = 5000;
+
+/** Every record of the object that links to this one: a total is of all of them, not of a first page. */
+function useLinked(object: string, via: FieldInfo | undefined, record: RecordJson) {
+  const { id: ws } = useWorkspace();
+  const { api } = useSession();
+  const input = { object, filter: [{ field: via?.props.key ?? '', op: 'eq', value: record.id }], limit: 500 };
+  return useQuery({
+    queryKey: [ws, 'records.list', 'linked', input],
+    enabled: via !== undefined && object !== '',
+    queryFn: async () => {
+      const records: RecordJson[] = [];
+      let after: string | undefined;
+      do {
+        const page = await api.command<{ records: RecordJson[]; next?: string }>(ws, 'records.list', {
+          ...input,
+          ...(after !== undefined ? { after } : {}),
+        });
+        records.push(...page.records);
+        after = page.next;
+      } while (after !== undefined && records.length < MOST);
+      return { records, more: after !== undefined };
+    },
+  });
+}
+
 /** Records of another object that link to this one, with totals for money columns. */
 function Related({ element, record }: { element: LayoutElement; record: RecordJson }): ReactElement | null {
   const { id: ws, meta, settings, access } = useWorkspace();
@@ -114,18 +145,18 @@ function Related({ element, record }: { element: LayoutElement; record: RecordJs
   const o = meta.object(other);
   const via = linkOf(meta, other, record.object, element.via);
   const columns = relatedColumns(meta, element, via);
-  const list = useRead<Page>(
-    'records.list',
-    { object: other, filter: [{ field: via?.props.key ?? '', op: 'eq', value: record.id }], limit: 50 },
-    { enabled: via !== undefined && o !== undefined },
-  );
+  const list = useLinked(o ? other : '', via, record);
+  const [open, setOpen] = useState(false);
+  const every = list.data?.records ?? [];
+  const rows = open ? every : every.slice(0, FIRST);
   const titles = useRelationTitles(
     columns,
-    (list.data?.records ?? []).map((r) => r.values),
+    rows.map((r) => r.values),
   );
   if (!o || !via) return null;
-  const rows = list.data?.records ?? [];
-  const money = columns.filter((f) => f.props.type === 'money');
+  const money = totalColumns(meta, other, columns);
+  // In half a page the third of four columns gives way, so that the amount at the end still shows.
+  const gives = (i: number): string | false => columns.length > 3 && i === 2 && 'sm:@max-md:hidden';
   const canCreate = element.add !== false && access.canCreate.includes(other);
   return (
     <BlockFrame
@@ -150,12 +181,12 @@ function Related({ element, record }: { element: LayoutElement; record: RecordJs
           No {o.props.labelPlural.toLowerCase()} yet.
         </p>
       ) : (
-        <div className="relative overflow-x-auto rounded-[10px] border border-hairline">
+        <div className="@container relative overflow-x-auto rounded-[10px] border border-hairline">
           <table className="cards-on-phone w-full text-sm">
             <thead>
               <tr className="border-b border-hairline bg-head-band text-left text-xs text-ink-muted">
-                {columns.map((c) => (
-                  <th key={c.id} scope="col" className={cn('px-3 py-2 font-medium', c.props.type === 'money' && 'text-right')}>
+                {columns.map((c, i) => (
+                  <th key={c.id} scope="col" className={cn('px-3 py-2 font-medium', c.props.type === 'money' && 'text-right', gives(i))}>
                     {c.props.label}
                   </th>
                 ))}
@@ -168,7 +199,12 @@ function Related({ element, record }: { element: LayoutElement; record: RecordJs
                     <td
                       key={c.id}
                       data-label={i > 0 ? c.props.label : undefined}
-                      className={cn('px-3 py-2', c.props.type === 'money' && 'ew-figures text-right')}
+                      className={cn(
+                        'px-3 py-2',
+                        (i === 0 || c.props.type === 'money') && 'whitespace-nowrap',
+                        c.props.type === 'money' && 'ew-figures text-right',
+                        gives(i),
+                      )}
                     >
                       {i === 0 ? (
                         <Link to={`/w/${ws}/o/${other}/${r.id}`} className="font-medium text-ink hover:underline">
@@ -183,19 +219,24 @@ function Related({ element, record }: { element: LayoutElement; record: RecordJs
                 </tr>
               ))}
             </tbody>
-            {money.length > 0 ? (
+            {money.length > 0 && list.data?.more !== true ? (
               <tfoot>
                 <tr className="border-t border-hairline bg-head-band font-semibold">
                   {columns.map((c, i) => (
                     <td
                       key={c.id}
-                      data-label={c.props.type === 'money' ? c.props.label : undefined}
-                      className={cn('px-3 py-2', c.props.type === 'money' && 'ew-figures text-right')}
+                      data-label={money.includes(c) ? c.props.label : undefined}
+                      className={cn(
+                        'px-3 py-2',
+                        (i === 0 || c.props.type === 'money') && 'whitespace-nowrap',
+                        c.props.type === 'money' && 'ew-figures text-right',
+                        gives(i),
+                      )}
                     >
                       {i === 0
                         ? 'Total'
-                        : c.props.type === 'money'
-                          ? sumAmounts(rows.map((r) => r.values[c.props.key]))
+                        : money.includes(c)
+                          ? sumAmounts(every.map((r) => r.values[c.props.key]))
                               .map((m) => formatMoney(m))
                               .join(' + ')
                           : ''}
@@ -205,6 +246,25 @@ function Related({ element, record }: { element: LayoutElement; record: RecordJs
               </tfoot>
             ) : null}
           </table>
+          {rows.length < every.length ? (
+            <Button
+              variant="ghost"
+              size="sm"
+              className="w-full rounded-t-none border-t border-hairline"
+              onClick={() => {
+                setOpen(true);
+              }}
+            >
+              Show all {every.length.toLocaleString()}
+            </Button>
+          ) : list.data?.more === true ? (
+            <p className="border-t border-hairline px-3 py-2 text-ink-muted">
+              The first {every.length.toLocaleString()}.{' '}
+              <Link to={`/w/${ws}/o/${other}`} className="font-medium text-ink underline">
+                See the rest under {o.props.labelPlural}
+              </Link>
+            </p>
+          ) : null}
         </div>
       )}
     </BlockFrame>
@@ -408,7 +468,7 @@ function LinesTable({
                 >
                   {f.props.label}
                 </td>
-                <td className={cn('ew-figures py-2 text-right font-semibold', paper === true ? 'px-1' : 'px-3')}>
+                <td className={cn('ew-figures py-2 text-right font-semibold whitespace-nowrap', paper === true ? 'px-1' : 'px-3')}>
                   {displayValue(f.props, record.values[f.props.key], { timeZone: settings.timeZone }) || '—'}
                 </td>
                 <td />
@@ -455,9 +515,23 @@ function LineEditor({
   onPick: (id: string) => void;
   onDone: () => void;
 }): ReactElement {
-  const { settings } = useWorkspace();
+  const { meta, settings } = useWorkspace();
   const today = todayIn(settings.timeZone);
-  const typed = columns.filter((c) => !calculated.has(c.props.key) && c.props.readOnly !== true);
+  const mine = (c: FieldInfo): boolean => !calculated.has(c.props.key) && !filledByPlatform(c.props);
+  // What a line must have and these columns leave out (a document prints no account) is asked for below it.
+  const [unshown] = useState(() =>
+    meta
+      .fields(object)
+      .filter(
+        (f) =>
+          f.props.required === true &&
+          mine(f) &&
+          f.props.fillFrom === undefined &&
+          !columns.some((c) => c.id === f.id) &&
+          (values[f.props.key] ?? record?.values[f.props.key] ?? null) === null,
+      ),
+  );
+  const typed = [...columns.filter(mine), ...unshown];
   const [drafts, setDrafts] = useState<Record<string, Draft>>(() =>
     Object.fromEntries(
       typed.map((c) => [c.props.key, toDraft(c.props, record ? record.values[c.props.key] : startingValue(c.props, today))]),
@@ -503,7 +577,7 @@ function LineEditor({
       >
         {columns.map((c, i) => (
           <td key={c.id} data-label={c.props.label} className="px-1.5 py-1.5 align-top">
-            {calculated.has(c.props.key) || c.props.readOnly === true ? (
+            {calculated.has(c.props.key) || filledByPlatform(c.props) ? (
               <span className="block px-1.5 pt-1.5 text-right text-xs text-ink-faint">Calculated</span>
             ) : (
               <FieldInput
@@ -527,12 +601,10 @@ function LineEditor({
               <Check aria-hidden />
             </Button>
             {record ? (
-              <Button
-                size="icon-xs"
-                variant="ghost"
-                aria-label="Delete line"
+              <DeleteLine
+                record={record}
                 disabled={busy}
-                onClick={() => {
+                onDelete={() => {
                   remove.mutate(
                     { object, id: record.id, version: record.version },
                     {
@@ -543,9 +615,7 @@ function LineEditor({
                     },
                   );
                 }}
-              >
-                <Trash2 aria-hidden />
-              </Button>
+              />
             ) : (
               <Button size="icon-xs" variant="ghost" aria-label="Cancel" onClick={onDone}>
                 <X aria-hidden />
@@ -554,6 +624,31 @@ function LineEditor({
           </div>
         </td>
       </tr>
+      {unshown.length > 0 ? (
+        <tr className="border-b border-rule bg-sunken/60">
+          <td colSpan={columns.length + 1} className="px-1.5 pb-2">
+            <div className="flex flex-wrap gap-3">
+              {unshown.map((f) => (
+                <div key={f.id} className="flex min-w-48 flex-col gap-1">
+                  <label htmlFor={`line-${record?.id ?? 'new'}-${f.props.key}`} className="text-xs text-ink-muted">
+                    {f.props.label}
+                  </label>
+                  <FieldInput
+                    field={f}
+                    value={drafts[f.props.key] ?? ''}
+                    record={record?.id}
+                    control={{ id: `line-${record?.id ?? 'new'}-${f.props.key}` }}
+                    onChange={(d) => {
+                      setDrafts((x) => ({ ...x, [f.props.key]: d }));
+                      setError(undefined);
+                    }}
+                  />
+                </div>
+              ))}
+            </div>
+          </td>
+        </tr>
+      ) : null}
       {error !== undefined ? (
         <tr>
           <td colSpan={columns.length + 1} role="alert" className="px-3 pb-2 text-sm text-refused">
@@ -565,9 +660,20 @@ function LineEditor({
   );
 }
 
+/** Offered to those who may delete the line. */
+function DeleteLine({ record, disabled, onDelete }: { record: RecordJson; disabled: boolean; onDelete: () => void }): ReactElement | null {
+  const rights = useRightsFor(record);
+  return rights.delete ? (
+    <Button size="icon-xs" variant="ghost" aria-label="Delete line" disabled={disabled} onClick={onDelete}>
+      <Trash2 aria-hidden />
+    </Button>
+  ) : null;
+}
+
 /** The record as a printable page: who it is for, its dates, its lines and its totals. */
 function DocumentBlock({ element, record }: { element: LayoutElement; record: RecordJson }): ReactElement {
   const { meta, settings } = useWorkspace();
+  const logo = useRead<{ logo: string | null }>('workspace.logo');
   const o = meta.object(record.object);
   const header = (element.fields ?? []).map((k) => meta.field(record.object, k)).filter((f): f is FieldInfo => f !== undefined);
   const titles = useRelationTitles(header, [record.values]);
@@ -584,9 +690,13 @@ function DocumentBlock({ element, record }: { element: LayoutElement; record: Re
     >
       <header className="flex flex-wrap items-start justify-between gap-4">
         <div className="flex items-center gap-2.5">
-          <span aria-hidden className="grid size-8 place-items-center rounded-md bg-night text-sm font-bold text-night-accent">
-            {(settings.name.trim()[0] ?? 'W').toUpperCase()}
-          </span>
+          {logo.data?.logo != null ? (
+            <img src={logo.data.logo} alt="" className="size-8 rounded-md object-contain" />
+          ) : (
+            <span aria-hidden className="grid size-8 place-items-center rounded-md bg-night text-sm font-bold text-night-accent">
+              {(settings.name.trim()[0] ?? 'W').toUpperCase()}
+            </span>
+          )}
           <span className="font-semibold text-ink">{settings.name}</span>
         </div>
         <div className="text-right">

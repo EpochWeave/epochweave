@@ -137,6 +137,7 @@ beforeAll(async () => {
       name: { type: 'text' },
       price: { type: 'money', currency: 'KES' },
       stock: { type: 'integer' },
+      sold: { type: 'integer' },
       state: {
         type: 'select',
         options: [
@@ -167,6 +168,22 @@ beforeAll(async () => {
       item: { type: 'relation', target: 'custom.item' },
       day: { type: 'date' },
       at: { type: 'text' },
+    }),
+    // Worked out from the lines, so saving an order's lines changes the very items it is about to count down.
+    define('model', 'custom.item_sold', {
+      name: 'Sold',
+      purpose: 'calculation',
+      on: 'save',
+      object: 'custom.item',
+      outputs: ['sold'],
+      elements: [
+        { id: 'pieces', kind: 'input', name: 'pieces', type: 'number' },
+        { id: 'sold', kind: 'value', name: 'sold', formula: 'pieces' },
+      ],
+      aggregates: {
+        pieces: { object: 'custom.line', field: 'quantity', measure: 'sum', where: [{ field: 'item', op: 'eq', this: 'id' }] },
+      },
+      emptyIsZero: ['pieces'],
     }),
   ];
   const { version } = await run<{ version: number }>('metadata.resolved');
@@ -245,6 +262,14 @@ describe('an order', () => {
       ].sort(),
     );
     expect([await left(bun), await left(loaf)]).toEqual([4, 1]);
+  });
+
+  it('counts down an item whose own figures are worked out from the lines of the order', async () => {
+    const id = await item('Radiator', '900', 5);
+    await sell([{ id, quantity: 2 }]);
+    await sell([{ id, quantity: 1 }]);
+    expect(await left(id)).toBe(2);
+    expect(Number((await run<RecordJson>('records.get', { object: 'custom.item', id })).values['sold'])).toBe(3);
   });
 
   it('is refused whole when anything in it cannot be sold', async () => {

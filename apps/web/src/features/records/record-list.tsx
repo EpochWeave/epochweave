@@ -21,6 +21,7 @@ import { describeError } from '../../shared/api/client';
 import { useRelationTitles } from './views/relation-titles';
 import { useMe } from '../../shared/workspace/people';
 import { useSession } from '../../shared/workspace/session';
+import { NotFound, goneReason } from '../../shared/workspace/not-found';
 import { ErrorNote, PageTitle, TitleRow } from '../../shared/ui/page';
 import { useRead, useWorkspace, useWrite } from '../../shared/workspace/workspace';
 import { flowStates, type FieldInfo } from '../../shared/metadata/metadata';
@@ -48,12 +49,7 @@ export function RecordList(): ReactElement {
   const { object = '' } = useParams();
   const { meta } = useWorkspace();
   const o = meta.object(object);
-  if (!o)
-    return (
-      <div className="p-6">
-        <ErrorNote error={new Error(`This workspace has no object "${object}".`)} />
-      </div>
-    );
+  if (!o) return <NotFound />;
   // A new object starts fresh: its views, filters and selection never carry over.
   return <ObjectRecords key={object} object={object} />;
 }
@@ -302,13 +298,15 @@ function useListActions(object: string, onDownload: () => void): { readonly menu
 }
 
 function RecordPeek({ object, id, onClose }: { object: string; id: string; onClose: () => void }): ReactElement {
+  const { meta } = useWorkspace();
   const record = useRead<RecordJson>('records.get', { object, id });
+  const name = meta.object(object)?.props.labelSingular.toLowerCase() ?? 'record';
   const [editing, setEditing] = useState(false);
   return (
     <div className="flex h-full min-h-0 flex-col">
       {record.error ? (
         <div className="p-5">
-          <ErrorNote error={record.error} />
+          <ErrorNote error={goneReason(record.error, name) ?? record.error} />
         </div>
       ) : record.data ? (
         editing ? (

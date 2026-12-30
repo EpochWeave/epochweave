@@ -1,6 +1,7 @@
 import { closestCenter, DndContext, KeyboardSensor, PointerSensor, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core';
 import { SortableContext, sortableKeyboardCoordinates, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { Button, Input, SimpleDialog, Tabs, TabsContent, TabsList, TabsTrigger, cn, useToast } from '@ew/ui/components';
+import { filledByPlatform } from '../../../shared/metadata/metadata';
 import type { LayoutElement } from '@ew/shared/contracts';
 import { ChevronLeft, ChevronRight, ExternalLink, X } from 'lucide-react';
 import { useQueryClient } from '@tanstack/react-query';
@@ -14,7 +15,7 @@ import { ActionsShape, ErrorNote, PageTitle, TitleRow } from '../../../shared/ui
 import { useWorkspace, useWrite } from '../../../shared/workspace/workspace';
 import { childrenOf, layoutFor, moveElement, pictureKind, sectionFields, shows, type PageLayout } from '../../../shared/metadata/layout';
 import { isFileField } from '../../../shared/format/files';
-import { asText, type RecordJson } from '../../../shared/format/values';
+import { asText, type RecordJson, inSentence } from '../../../shared/format/values';
 import { RecordAvatar } from '../../../shared/ui/option-mark';
 import { RecordApprovals } from './approvals';
 import { RecordActions } from './actions';
@@ -92,6 +93,7 @@ export function RecordFrame({
       record={record}
       actions={actions}
       onChanged={editor.replace}
+      settled={editor.settled}
       canChange={rights.move ?? rights.update}
       compact={!page}
       onShare={
@@ -280,13 +282,13 @@ function TitleHeading({
   const [draft, setDraft] = useState<string>();
   const [error, setError] = useState<string>();
   const hintId = useId();
-  if (!rights.update || field?.props.type !== 'text' || field.props.readOnly === true)
+  if (!rights.update || field?.props.type !== 'text' || filledByPlatform(field.props))
     return <PageTitle className={size}>{title}</PageTitle>;
   const label = field.props.label;
   const save = async (): Promise<void> => {
     const v = (draft ?? '').trim();
     if (v === '' && field.props.required === true) {
-      setError(`Enter ${label.toLowerCase()}`);
+      setError(`Enter ${inSentence(label)}`);
       return;
     }
     if (v === (record.values[field.props.key] ?? '')) {
@@ -351,7 +353,7 @@ function TitleHeading({
         </button>
       </PageTitle>
       <span id={hintId} className="sr-only">
-        Change the {label.toLowerCase()}
+        Change the {inSentence(label)}
       </span>
     </>
   );

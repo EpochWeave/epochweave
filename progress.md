@@ -1,10 +1,28 @@
 # Progress
 
-Last updated: 2026-12-29. Everything up to pull request #45 is on `main`.
+Last updated: 2026-12-30. Everything up to pull request #59 is on `main`.
 Status of every package, with notes: [work-packages.json](work-packages.json).
 Older session notes, with what each asked approval for: [docs/progress](docs/progress).
 
-## Latest session (2026-12-29): what a first client needs
+## Latest session (2026-12-30): a garage, end to end
+
+The owner asked for an end-to-end test as a user would do it (WP-63). A garage was set up from sign-up on, only through the
+screens, and run by an owner, a front desk and a mechanic on a phone: 60 customers, 70 vehicles, 31 parts and 46 jobs. Each total was
+checked against a sum made outside the app. A second workspace tried Accounting, Equipment hire and the interfaces.
+
+Faults that lost work, showed a wrong figure or stopped someone, all fixed:
+
+- **Lost work:** a new workflow went back to its first draft after a reload; text typed in a field on a record page was gone when
+  the person went elsewhere; rolling the setup back deleted the data of newer fields without a question.
+- **Wrong or misleading figures:** a list of linked records added only its first 50, and added prices without their quantity; a
+  report showed 20 rows above a total of all.
+- **Stopped someone:** a numbered field that is also required could not be filled in or left; a condition of one stage move held for
+  every move; a line of an invoice could not be added where the document hid a field it needs; a sale conflicted with figures worked
+  out from its own lines; filters offered only the first 200 linked records; the signing rules shown for web requests were wrong.
+- **Done without asking:** removing a member, a role or an agent, and restoring an older version of the setup.
+- **Left behind:** a sign-up refused for a taken email made a workspace without an owner.
+
+## Earlier session (2026-12-29): what a first client needs
 
 The owner asked for eleven things after a review of how ready the platform is. Each is a pull request of its own, on top of the
 one before.
@@ -62,26 +80,6 @@ Needs human approval:
 - **Page policy and storage:** `infra/production/Caddyfile` leaves an interface's page to its own, stricter headers, which the
   container test checks. The storage bucket's CORS rule gains `GET`.
 
-## Earlier session (2026-12-29): faults a restaurant showed
-
-At the owner's request a second client system, a restaurant, was built from an empty workspace and two weeks of trade (730
-orders) ran through it. Every day's sales, food cost and leftovers equalled books kept separately. This branch holds only the
-faults that showed:
-
-- **Lists stopped at their first page.** `records.list` refused the page marker it had given itself (over 100 characters).
-- **An automation failed for good** when someone saved the same record at the same instant. The step now looks again, five
-  times at most (needs human approval: it retries a save).
-- **A link could only point to one of the first 200 records**, and a chosen one further down looked empty. A long list is
-  now searched.
-- A till could not add a line whose quantity is a decimal; a filter on one stage showed its key; a finished stage was yellow.
-
-**Decision of the owner:** building a client's system changes no platform code except to fix a fault. What the blocks cannot
-do is written down and decided first. A queue of waiting records, details on a basket and a menu by role were written during
-this session without being asked for, and were taken out again (pull request #43, closed).
-
-**Open question:** screens made of blocks exist (ADR 0018, two blocks), but nobody can make or change one in the app. How
-people build their own screens is to be researched and decided before anything is written.
-
 ## Done
 
 | Area                                   | What works                                                                                                                                                                 | Proof                                                        |
@@ -128,6 +126,10 @@ people build their own screens is to be researched and decided before anything i
 3. Access follow-ups: teams commands, field-level permissions, share cleanup when a person leaves,
    refresh starter-role grants when capabilities are added.
 4. Rate limits backed by Valkey when the API runs in more than one process.
+5. Found by WP-63 and not built: steps inside a path, "Find records" and "Repeat for each" have no screen in the workflow editor
+   (only JSON); a workflow formula cannot read a linked record's fields; choices, dates and links in a step are typed as text; nothing
+   leads a client to "Set up accounting" after installing Accounting; a list's search does not look in linked names; a year in a
+   whole-number field shows as 2,026.
 
 ## Open problems
 
