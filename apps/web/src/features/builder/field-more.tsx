@@ -133,7 +133,7 @@ export function FieldMore({
       {from.length > 0 && !seq ? (
         <FormField
           label="Copied from a linked record"
-          hint="Filled in when the link is chosen and the field is left empty. It stays as it was when the other record changes."
+          hint="Filled in when the link is chosen and the field is left empty. It stays as it was when the other record changes. Records that have it empty now are filled in too."
         >
           {(p) => (
             <OptionSelect

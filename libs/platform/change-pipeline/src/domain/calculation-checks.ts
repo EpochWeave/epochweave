@@ -24,10 +24,17 @@ function savedCalculations(components: Components): SavedCalculation[] {
   });
 }
 
-/** Objects whose records must be worked out again because a calculation of theirs is new or different. */
+/**
+ * Objects whose records must be worked out again: a calculation of theirs is new or different, or a field
+ * starts being copied from a linked record.
+ */
 export function objectsToRecalculate(before: Components, after: Components): string[] {
   const old = new Map(savedCalculations(before).map((c) => [c.id, stableStringify(c.props)]));
-  return [...new Set(savedCalculations(after).flatMap((c) => (old.get(c.id) === stableStringify(c.props) ? [] : [c.object])))].sort();
+  const calculated = savedCalculations(after).filter((c) => old.get(c.id) !== stableStringify(c.props));
+  const copied = [...after].filter(
+    ([id, c]) => c.type === 'field' && c.props['fillFrom'] !== undefined && c.props['fillFrom'] !== before.get(id)?.props['fillFrom'],
+  );
+  return [...new Set([...calculated.map((c) => c.object), ...copied.map(([, c]) => String(c.props['object']))])].sort();
 }
 
 /**

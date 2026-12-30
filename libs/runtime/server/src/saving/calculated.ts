@@ -4,6 +4,7 @@ import type { TenantDatabase } from '@ew/platform/tenancy';
 import { RecordRules, sameValue } from '@ew/runtime/flows';
 import { moneyConversions } from './conversions';
 import type { SavingDeps } from './deps';
+import { filledFromLinks } from './fill-from';
 import type { LinkedFor } from './linked-records';
 
 /** Tries to save a change that others are in the way of. */
@@ -26,15 +27,17 @@ interface CalculatedDeps extends Pick<SavingDeps, 'repo' | 'workspace'> {
 export function calculatedRecords({ repo, workspace, db, linkedFor, conversions }: CalculatedDeps) {
   /**
    * Work a record's calculated fields out now, also when it is locked, and save what changed: the record
-   * as saved, or nothing when all was right. `keep`: a locked record only gains values it did not have.
+   * as saved, or nothing when all was right. `keep`: a locked record only gains values it did not have, and
+   * a field that is copied from a linked record is filled where it is empty.
    */
   const workOut = async (ctx: CommandContext, m: ObjectModel, r: RecordJson, keep = false): Promise<RecordJson | undefined> => {
     const view = await workspace(ctx.tenantId);
     const calculated = view.rules.calculatedFields(m.object.key, m.fields);
-    if (calculated.length === 0) return undefined;
+    const changes = keep ? await filledFromLinks({ repo, models: view.models }, ctx, m, r.values, {}) : {};
+    if (calculated.length === 0 && Object.keys(changes).length === 0) return undefined;
     const locked = view.rules.lockedState(m.object.key, r.values) !== undefined;
-    const next = view.rules.calculate(m.object.key, m.fields, r.values, await linkedFor(ctx, m, r.values, r.id));
-    const changes: Record<string, unknown> = {};
+    const values = { ...r.values, ...changes };
+    const next = view.rules.calculate(m.object.key, m.fields, values, await linkedFor(ctx, m, values, r.id));
     for (const k of calculated) {
       const fixed = keep && locked && (r.values[k] ?? null) !== null;
       if (!fixed && !sameValue(next[k], r.values[k])) changes[k] = next[k];
