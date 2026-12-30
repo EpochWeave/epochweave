@@ -30,6 +30,18 @@ const all: Check[] = [
   { field: 'agreed', is: 'is', value: 'true', message: 'x' },
   { field: 'guest', is: 'filled', message: 'x' },
   { field: 'kind', is: 'empty', message: 'x' },
+  { field: 'guest', is: 'filled', when: [{ field: 'kind', is: 'is', value: 'tent' }], message: 'x' },
+  {
+    field: 'paid',
+    is: 'atMost',
+    other: 'total',
+    when: [
+      { field: 'agreed', is: 'is', value: 'false' },
+      { field: 'kind', is: 'isNot', value: '), (' },
+      { field: 'checkIn', is: 'more', other: 'arrives' },
+    ],
+    message: 'x',
+  },
 ];
 
 describe('checks as sentences', () => {
@@ -69,6 +81,14 @@ describe('checks as sentences', () => {
       'Agreed must be yes',
     ]);
     expect(checkText({ field: 'guest', is: 'filled', message: '' }, fields)).toBe('Guest must be filled in');
+    const [asked, both] = all.slice(-2);
+    expect(asked && checkText(asked, fields)).toBe('Guest must be filled in when Kind is Tent');
+    expect(both && checkText(both, fields)).toBe(
+      'Paid must be at most Total when Agreed is no and Kind is not ), ( and CheckIn is after Arrives',
+    );
+    expect(unfinished({ field: 'guest', is: 'filled', when: [{ field: 'kind', is: 'is' }], message: 'x' }, fields)).toBe(
+      'Say what it is compared with',
+    );
   });
 
   it('offer only comparisons and fields that fit', () => {
