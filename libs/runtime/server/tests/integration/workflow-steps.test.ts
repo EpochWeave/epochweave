@@ -261,6 +261,9 @@ describe('trying a workflow before it is published', () => {
       { id: 'tell', type: 'notify', to: { roles: ['owner'] }, title: 'Done' },
     ]);
     expect(t).toMatchObject({ status: 'completed', starts: true });
+    // On the latest of them, and whoever would be told is counted.
+    expect(outputOf(t, 'up')).toMatchObject({ id: part.id });
+    expect(outputOf(t, 'tell')).toEqual({ told: '1' });
     expect(t.steps.every((s) => s.status === 'done')).toBe(true);
     // Later steps see what earlier ones would have saved, and the days that would have passed.
     expect(outputOf(t, 'again')).toMatchObject({ id: part.id, name: 'Pump', stock: '3', code: 'S3' });

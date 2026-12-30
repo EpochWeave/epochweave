@@ -22,6 +22,7 @@ import {
   Sigma,
   Terminal,
   Trash2,
+  Users,
   type LucideIcon,
 } from 'lucide-react';
 
@@ -43,6 +44,7 @@ export const STEP_ICON: Readonly<Record<WorkflowStep['type'], LucideIcon>> = {
   approval: ShieldCheck,
   form: ListChecks,
   notify: Bell,
+  share: Users,
   sendEmail: Mail,
   sendMessage: Mail,
   httpRequest: Globe,

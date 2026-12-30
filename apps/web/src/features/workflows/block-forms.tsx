@@ -130,7 +130,7 @@ export function RepeatForm({ st, onChange, variables }: FormProps): ReactElement
   );
 }
 
-interface Filter {
+export interface Filter {
   readonly field: string;
   readonly op: string;
   readonly value?: WorkflowValue;
@@ -168,104 +168,136 @@ function askable(f: FieldProps): { value: string; label: string }[] {
 
 const opOf = (f: Filter): string => (f.op === 'isNull' ? (f.value === false ? FILLED : EMPTY) : f.op);
 
-/** "Find records": which records, by what their fields hold. Later steps go through them, count them or use the first. */
-export function FindForm({ st, onChange, variables, objectPicker }: FormProps & { objectPicker: ReactElement }): ReactElement {
+/** Which records count: each filter a field, how it compares and with what. */
+export function FilterRows({
+  object,
+  filters,
+  variables,
+  onChange,
+  label = 'Only those where',
+  none,
+  without = [],
+}: {
+  object: string;
+  filters: readonly Filter[];
+  variables: readonly Variable[];
+  onChange: (filters: readonly Filter[]) => void;
+  label?: string;
+  /** What it means when nothing is asked. */
+  none: string;
+  /** Comparisons that the step cannot make. */
+  without?: readonly string[];
+}): ReactElement {
   const { meta } = useWorkspace();
-  const object = typeof st['object'] === 'string' ? st['object'] : '';
-  const filters = (st['filter'] as Filter[] | undefined) ?? [];
-  const limit = typeof st['limit'] === 'number' ? st['limit'] : undefined;
-  const many = (meta.object(object)?.props.labelPlural ?? 'records').toLowerCase();
   const fields = meta.fields(object).filter((f) => f.props.type !== 'json' && !isFileField(f.props));
-  const set = (filter: readonly Filter[]): void => {
-    onChange({ ...st, filter });
-  };
+  const asked = (f: FieldProps): { value: string; label: string }[] => askable(f).filter((o) => !without.includes(o.value));
+  const set = onChange;
   const change = (n: number, next: Filter): void => {
     set(filters.map((f, i) => (i === n ? next : f)));
   };
   return (
-    <div className="flex flex-col gap-4">
-      {objectPicker}
-      <div role="group" aria-label="Only those where" className="flex flex-col gap-2.5">
-        <span className="text-sm font-medium">Only those where</span>
-        {filters.length === 0 ? <p className="text-sm text-ink-muted">Nothing is asked, so all {many} are found.</p> : null}
-        {filters.map((f, n) => {
-          const field = fields.find((x) => x.props.key === f.field)?.props;
-          const op = opOf(f);
-          return (
-            <fieldset key={`${String(n)}:${f.field}`} className="flex flex-col gap-2 rounded-lg border border-rule p-2.5">
-              <legend className="sr-only">Filter {n + 1}</legend>
-              <div className="flex items-center gap-2">
+    <div role="group" aria-label={label} className="flex flex-col gap-2.5">
+      <span className="text-sm font-medium">{label}</span>
+      {filters.length === 0 ? <p className="text-sm text-ink-muted">{none}</p> : null}
+      {filters.map((f, n) => {
+        const field = fields.find((x) => x.props.key === f.field)?.props;
+        const op = opOf(f);
+        return (
+          <fieldset key={`${String(n)}:${f.field}`} className="flex flex-col gap-2 rounded-lg border border-rule p-2.5">
+            <legend className="sr-only">Filter {n + 1}</legend>
+            <div className="flex items-center gap-2">
+              <div className="min-w-0 flex-1">
+                <OptionSelect
+                  aria-label={`Field of filter ${String(n + 1)}`}
+                  value={f.field}
+                  options={[
+                    ...(field ? [] : [{ value: f.field, label: f.field === 'id' ? 'The record itself' : f.field }]),
+                    ...fields.map((x) => ({ value: x.props.key, label: x.props.label })),
+                  ]}
+                  onValueChange={(key) => {
+                    change(n, { field: key, op: 'eq' });
+                  }}
+                />
+              </div>
+              {field ? (
                 <div className="min-w-0 flex-1">
                   <OptionSelect
-                    aria-label={`Field of filter ${String(n + 1)}`}
-                    value={f.field}
-                    options={[
-                      ...(field ? [] : [{ value: f.field, label: f.field === 'id' ? 'The record itself' : f.field }]),
-                      ...fields.map((x) => ({ value: x.props.key, label: x.props.label })),
-                    ]}
-                    onValueChange={(key) => {
-                      change(n, { field: key, op: 'eq' });
+                    aria-label={`Comparison of filter ${String(n + 1)}`}
+                    value={op}
+                    options={asked(field)}
+                    onValueChange={(next) => {
+                      const asksValue = next !== EMPTY && next !== FILLED;
+                      change(
+                        n,
+                        !asksValue
+                          ? { field: f.field, op: 'isNull', value: next === EMPTY }
+                          : { field: f.field, op: next, ...(f.op !== 'isNull' && f.value !== undefined ? { value: f.value } : {}) },
+                      );
                     }}
                   />
                 </div>
-                {field ? (
-                  <div className="min-w-0 flex-1">
-                    <OptionSelect
-                      aria-label={`Comparison of filter ${String(n + 1)}`}
-                      value={op}
-                      options={askable(field)}
-                      onValueChange={(next) => {
-                        const asksValue = next !== EMPTY && next !== FILLED;
-                        change(
-                          n,
-                          !asksValue
-                            ? { field: f.field, op: 'isNull', value: next === EMPTY }
-                            : { field: f.field, op: next, ...(f.op !== 'isNull' && f.value !== undefined ? { value: f.value } : {}) },
-                        );
-                      }}
-                    />
-                  </div>
-                ) : null}
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  aria-label={`Remove filter ${String(n + 1)}`}
-                  onClick={() => {
-                    set(filters.filter((_, i) => i !== n));
-                  }}
-                >
-                  <X aria-hidden />
-                </Button>
-              </div>
-              {op === EMPTY || op === FILLED ? null : (
-                <ValueInput
-                  label="Value"
-                  {...(field ? { field } : {})}
-                  value={f.value}
-                  variables={variables}
-                  onChange={(value) => {
-                    const { value: _v, ...rest } = f;
-                    change(n, value === undefined ? rest : { ...rest, value });
-                  }}
-                />
-              )}
-            </fieldset>
-          );
-        })}
-        <Button
-          variant="outline"
-          size="sm"
-          className="self-start"
-          disabled={fields.length === 0 || filters.length >= 20}
-          onClick={() => {
-            const f = fields.find((x) => !filters.some((y) => y.field === x.props.key)) ?? fields[0];
-            if (f) set([...filters, { field: f.props.key, op: askable(f.props)[0]?.value ?? 'eq' }]);
-          }}
-        >
-          <Plus aria-hidden />
-          Add a filter
-        </Button>
-      </div>
+              ) : null}
+              <Button
+                variant="ghost"
+                size="icon"
+                aria-label={`Remove filter ${String(n + 1)}`}
+                onClick={() => {
+                  set(filters.filter((_, i) => i !== n));
+                }}
+              >
+                <X aria-hidden />
+              </Button>
+            </div>
+            {op === EMPTY || op === FILLED ? null : (
+              <ValueInput
+                label="Value"
+                {...(field ? { field } : {})}
+                value={f.value}
+                variables={variables}
+                onChange={(value) => {
+                  const { value: _v, ...rest } = f;
+                  change(n, value === undefined ? rest : { ...rest, value });
+                }}
+              />
+            )}
+          </fieldset>
+        );
+      })}
+      <Button
+        variant="outline"
+        size="sm"
+        className="self-start"
+        disabled={fields.length === 0 || filters.length >= 20}
+        onClick={() => {
+          const f = fields.find((x) => !filters.some((y) => y.field === x.props.key)) ?? fields[0];
+          if (f) set([...filters, { field: f.props.key, op: asked(f.props)[0]?.value ?? 'eq' }]);
+        }}
+      >
+        <Plus aria-hidden />
+        Add a filter
+      </Button>
+    </div>
+  );
+}
+
+/** "Find records": which records, by what their fields hold. Later steps go through them, count them or use the first. */
+export function FindForm({ st, onChange, variables, objectPicker }: FormProps & { objectPicker: ReactElement }): ReactElement {
+  const { meta } = useWorkspace();
+  const object = typeof st['object'] === 'string' ? st['object'] : '';
+  const limit = typeof st['limit'] === 'number' ? st['limit'] : undefined;
+  const many = (meta.object(object)?.props.labelPlural ?? 'records').toLowerCase();
+  return (
+    <div className="flex flex-col gap-4">
+      {objectPicker}
+      <FilterRows
+        object={object}
+        filters={(st['filter'] as Filter[] | undefined) ?? []}
+        variables={variables}
+        none={`Nothing is asked, so all ${many} are found.`}
+        onChange={(filter) => {
+          onChange({ ...st, filter });
+        }}
+      />
       <SortBy st={st} onChange={onChange} />
       <FormField
         label="How many to take"

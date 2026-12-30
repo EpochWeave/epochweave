@@ -28,7 +28,21 @@ export interface InspectedRun {
   readonly error?: { readonly step?: string; readonly code: string; readonly message: string };
   readonly definition?: WorkflowProps;
   readonly steps: readonly RunStep[];
+  /** It was only tried: nothing was saved or sent. */
+  readonly tried?: { /** Whether the trigger's condition held. */ readonly starts: boolean };
 }
+
+/** What trying a workflow gives back (workflows.try). */
+export type Rehearsed = Omit<InspectedRun, 'id' | 'workflow' | 'tried'> & { readonly starts: boolean };
+
+/** A try, to look through like a run. How long its steps took says nothing about a real run. */
+export const asRun = ({ starts, steps, ...r }: Rehearsed): InspectedRun => ({
+  ...r,
+  id: `try:${r.startedAt}`,
+  workflow: '',
+  steps: steps.map(({ startedAt: _s, ...s }) => s),
+  tried: { starts },
+});
 
 /** Success is green, failed red, pending yellow; steps the run never reached are grey. */
 export type StepStatus = 'success' | 'failed' | 'pending' | 'notStarted' | 'skipped';
@@ -146,7 +160,8 @@ export function stepAt(run: InspectedRun, path: string): WorkflowStep | undefine
 export function triggerData(run: InspectedRun): Record<string, unknown> {
   const t = run.trigger;
   const out: Record<string, unknown> = {};
-  for (const k of ['record', 'before', 'payload', 'scheduledAt'] as const) if (t[k] !== undefined && t[k] !== null) out[k] = t[k];
+  for (const k of ['record', 'records', 'before', 'payload', 'scheduledAt'] as const)
+    if (t[k] !== undefined && t[k] !== null) out[k] = t[k];
   if (typeof t['event'] === 'string') out['happened'] = t['event'];
   return out;
 }

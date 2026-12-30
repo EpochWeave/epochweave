@@ -30,6 +30,7 @@ export const BUILTIN_GROUPS: readonly { readonly name: string; readonly steps: r
       { type: 'recordUpsert', label: STEP_LABEL.recordUpsert, hint: 'Change the one that is there, or make it' },
       { type: 'recordTransition', label: STEP_LABEL.recordTransition, hint: 'Move it along its stages' },
       { type: 'recordFind', label: STEP_LABEL.recordFind, hint: 'Look records up by what their fields hold' },
+      { type: 'recordGroups', label: STEP_LABEL.recordGroups, hint: 'Totals and counts, for each customer or of all' },
       { type: 'recordDelete', label: STEP_LABEL.recordDelete, hint: 'It stays in the history' },
     ],
   },
@@ -37,6 +38,7 @@ export const BUILTIN_GROUPS: readonly { readonly name: string; readonly steps: r
     name: 'People',
     steps: [
       { type: 'approval', label: STEP_LABEL.approval, hint: 'Wait until someone approves or declines' },
+      { type: 'share', label: STEP_LABEL.share, hint: 'Pick who is next, so that work is spread' },
       { type: 'form', label: STEP_LABEL.form, hint: 'Wait until someone answers your questions' },
       { type: 'notify', label: STEP_LABEL.notify, hint: 'Under their bell, and by email if they like' },
     ],
@@ -58,7 +60,13 @@ export const BUILTIN_GROUPS: readonly { readonly name: string; readonly steps: r
       { type: 'sendEmail', label: STEP_LABEL.sendEmail, hint: 'Through one of your mail servers' },
     ],
   },
-  { name: 'Web', steps: [{ type: 'httpRequest', label: STEP_LABEL.httpRequest, hint: 'Any API by its address' }] },
+  {
+    name: 'Web and code',
+    steps: [
+      { type: 'httpRequest', label: STEP_LABEL.httpRequest, hint: 'Any API by its address' },
+      { type: 'code', label: STEP_LABEL.code, hint: 'A few lines of JavaScript, for what nothing else does' },
+    ],
+  },
 ];
 
 /** Triggers that are not an app's, for the panel in trigger mode. */

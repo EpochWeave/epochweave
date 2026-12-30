@@ -11,6 +11,9 @@ export const FORM_STEPS = [
   'recordUpsert',
   'recordDelete',
   'recordFind',
+  'recordGroups',
+  'share',
+  'code',
   'branch',
   'onlyIf',
   'iterator',
@@ -34,6 +37,7 @@ export const STEP_LABEL: Readonly<Record<WorkflowStep['type'], string>> = {
   recordDelete: 'Delete a record',
   recordFind: 'Find records',
   recordGroups: 'Add up records',
+  share: 'Share out',
   command: 'Run a command',
   branch: 'Choose a path',
   onlyIf: 'Continue only if',
@@ -96,11 +100,18 @@ export function valueFrom(text: string, formula: boolean, guess = true): Workflo
   return text;
 }
 
-/** A value in the few words of a card: what was typed, with "…" where data goes. */
+/** A value in the few words of a card: what was typed, with "…" where data goes. What a function is given is not said. */
 function gist(v: WorkflowValue | undefined): string {
   if (!isFormula(v)) return valueText(v);
-  const said = [...v.$formula.matchAll(/"((?:[^"\\]|\\.)*)"/g)].map((m) => (m[1] ?? '').replace(/\\(.)/g, '$1'));
-  return said.length === 0 ? '…' : said.join('…') + (v.$formula.trim().endsWith('"') ? '' : '…');
+  let depth = 0;
+  let out = '';
+  for (const [part] of v.$formula.matchAll(/"(?:[^"\\]|\\.)*"|[()]|[^"()]+/g)) {
+    if (depth === 0 && part.startsWith('"')) out += part.slice(1, -1).replace(/\\(.)/g, '$1');
+    else if (depth === 0 && /[^\s&]/.test(part) && !out.endsWith('…')) out += '…';
+    if (part === '(') depth += 1;
+    if (part === ')') depth -= 1;
+  }
+  return out;
 }
 
 function objectLabel(meta: WorkspaceMeta, key: string | undefined, plural = false): string {
@@ -168,6 +179,16 @@ export function stepText(meta: WorkspaceMeta, s: WorkflowStep): string {
       const n = blocksOf(s)[0]?.steps.length ?? 0;
       return `${String(n)} ${n === 1 ? 'step' : 'steps'} for each item`;
     }
+    case 'recordGroups': {
+      const by = ((st['groupBy'] as { field: string }[] | undefined) ?? []).map((g) => {
+        const [first = '', second] = g.field.split('.');
+        const own = meta.field(object ?? '', first);
+        return (second === undefined ? own : meta.field(own?.props.target ?? '', second))?.props.label.toLowerCase() ?? g.field;
+      });
+      return `Add up ${objectLabel(meta, object, true).toLowerCase()}${by.length > 0 ? ` for each ${by.join(' and ')}` : ''}`;
+    }
+    case 'share':
+      return `Share out ${{ turn: 'one after the other', fewest: 'to whoever has the fewest', random: 'by chance' }[String(st['how'])] ?? ''}`;
     case 'fail':
       return `Stop: ${gist(st['message'] as WorkflowValue)}`;
     case 'approval':
@@ -214,6 +235,7 @@ export function newStepId(steps: readonly WorkflowStep[], type: WorkflowStep['ty
       recordUpsert: 'save',
       recordDelete: 'delete',
       recordFind: 'find',
+      recordGroups: 'totals',
       onlyIf: 'check',
       form: 'ask',
       iterator: 'each',
@@ -258,6 +280,12 @@ export function newStep(meta: WorkspaceMeta, steps: readonly WorkflowStep[], typ
       return { id, type, when: '' };
     case 'form':
       return { id, type, title: 'Please fill this in', assignees: { users: [{ $formula: 'startedBy' }] }, fields: [ASKED_FIRST] };
+    case 'recordGroups':
+      return { id, type, object, groupBy: [], sums: [], filter: [] };
+    case 'share':
+      return { id, type, among: { role: 'owner' }, how: 'turn' };
+    case 'code':
+      return { id, type, language: 'javascript', source: 'return {};' };
     case 'recordFind':
       return { id, type, object, filter: [] };
     case 'branch':

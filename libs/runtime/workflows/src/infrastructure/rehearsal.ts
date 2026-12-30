@@ -156,7 +156,8 @@ export async function rehearse(
     connector: () => Promise.resolve({ ok: true, status: 200, data: {} }),
     write: () => Promise.resolve('Example of a text the AI model would write.'),
     email: () => Promise.resolve({ messageId: 'not-sent' }),
-    notify: () => Promise.resolve(0),
+    notify: async (tenant, { people, roles }) =>
+      new Set([...people, ...(roles.length > 0 ? ((await real.peopleWith?.(tenant, roles)) ?? []) : [])]).size,
     document: (_tenant, _actor, document) =>
       Promise.resolve({ name: `${document.split('.').at(-1) ?? 'document'}.pdf`, bytes: new Uint8Array() }),
   };
@@ -279,7 +280,11 @@ async function startOf(
         return { ...r.values, id: r.id };
       };
       const latest = async (): Promise<string[]> => {
-        const page = (await deps.execute(ctx, 'records.list', { object, limit: 1 })) as { records: Rec[] };
+        const page = (await deps.execute(ctx, 'records.list', {
+          object,
+          limit: 1,
+          sort: [{ field: 'createdAt', direction: 'desc' }],
+        })) as { records: Rec[] };
         return page.records.map((r) => r.id);
       };
       const ids = recordIds.length > 0 ? recordIds : await latest();

@@ -28,7 +28,7 @@ import { CanvasPageLoading } from '../../shared/ui/page-loading';
 import { useQuietCommand, useRead, useWorkspace, useWrite } from '../../shared/workspace/workspace';
 import { keyFromLabel, type ChangeOp } from '../../shared/metadata/changes';
 import type { WorkflowInfo } from '../../shared/metadata/metadata';
-import { stepPlaces, stepStatuses, type InspectedRun } from './domain/run-inspect';
+import { asRun, stepPlaces, stepStatuses, type InspectedRun, type Rehearsed } from './domain/run-inspect';
 import { RUN_LABEL, RUN_TONE, type RunRow } from './domain/runs';
 import { newStep, newStepId, newTrigger, newWorkflow, newWorkflowId, STEP_LABEL, stepText } from './domain/workflows';
 import { unfinishedStep } from './domain/unfinished';
@@ -36,6 +36,7 @@ import { changeStep, duplicateStep, findStep, insertStep, moveStep, neighbours, 
 import { variablesAt } from './domain/variables';
 import { WorkflowCanvas, type Selection } from './canvas';
 import { TryAgain } from './try-again';
+import { startsWith, TryDialog } from './try-it';
 import { RunBar, RunStepPanel } from './run-view';
 import { StepForm, TriggerForm } from './forms';
 import { StepPanel, type PanelPick } from './step-panel';
@@ -149,7 +150,10 @@ function Editor({
   const command = useQuietCommand();
   const editable = can('manageMetadata');
   /** Why it cannot be published yet, until it is tried again or changed. */
-  const [notReady, setNotReady] = useState<{ step?: string; message: string } | undefined>(undefined);
+  const [notReady, setNotReady] = useState<{ step?: string; message: string; why: string } | undefined>(undefined);
+  const attempt = useWrite<{ props: Omit<WorkflowProps, 'enabled'>; recordIds?: string[] }, Rehearsed>('workflows.try');
+  const [tried, setTried] = useState<InspectedRun | undefined>(undefined);
+  const [asking, setAsking] = useState(false);
 
   // Unpublished changes: anything differing from what is published, or a workflow never published.
   const changed = existing === undefined || content(draft) !== content(published);
@@ -232,7 +236,7 @@ function Editor({
     { runId },
     { enabled: runId !== undefined, every: (r) => (r === undefined || r.status === 'running' || r.status === 'waiting' ? 2000 : false) },
   );
-  const shown = runId !== undefined && detail.data?.id === runId ? detail.data : undefined;
+  const shown = tried ?? (runId !== undefined && detail.data?.id === runId ? detail.data : undefined);
   // Opening a run starts at the step that failed, else at the trigger.
   const [openedRun, setOpenedRun] = useState<string | undefined>(undefined);
   if (shown && openedRun !== shown.id) {
@@ -260,15 +264,36 @@ function Editor({
   if (workflowId !== undefined && !existing && saved === undefined)
     return <ErrorNote error={new Error(`There is no workflow ${workflowId}`)} />;
 
-  const publish = (): void => {
-    // What is still to be said is pointed at, in the words of its form.
+  /** What is still to be said is pointed at, in the words of its form. */
+  const finished = (why: string): boolean => {
     const open = unfinishedStep(meta, draft);
-    setNotReady(open);
-    if (open) {
-      setSelected(open.step === undefined ? { kind: 'trigger' } : { kind: 'step', id: open.step });
-      setTab('settings');
-      return;
-    }
+    setNotReady(open ? { ...open, why } : undefined);
+    if (!open) return true;
+    setSelected(open.step === undefined ? { kind: 'trigger' } : { kind: 'step', id: open.step });
+    setTab('settings');
+    return false;
+  };
+  const tryOn = (record?: string): void => {
+    const { enabled: _e, ...props } = draft;
+    attempt.mutate(
+      { props, ...(record !== undefined ? { recordIds: [record] } : {}) },
+      {
+        onSuccess: (r) => {
+          setAsking(false);
+          setRunId(undefined);
+          setTried(asRun(r));
+        },
+      },
+    );
+  };
+  const tryIt = (): void => {
+    if (!finished('It cannot be tried yet.')) return;
+    attempt.reset();
+    if (startsWith(draft.trigger) !== undefined) setAsking(true);
+    else tryOn();
+  };
+  const publish = (): void => {
+    if (!finished('Not published yet.')) return;
     const target = existing?.id ?? id ?? newWorkflowId(meta, keyFromLabel(draft.name));
     const props = { ...draft, enabled: existing ? existing.props.enabled !== false : true } as unknown as Record<string, unknown>;
     // The editor starts afresh with the new version; if it is refused, this is still the newest draft.
@@ -512,6 +537,11 @@ function Editor({
             }
             menu={editable ? <ActionItems items={menu} /> : undefined}
           >
+            {editable && tried === undefined ? (
+              <Button size="lg" variant="outline" disabled={attempt.isPending} onClick={tryIt}>
+                {attempt.isPending && !asking ? 'Trying' : 'Try it'}
+              </Button>
+            ) : null}
             {canTest ? (
               <Button size="lg" variant="outline" disabled={cannotTest} title={testNote} onClick={test}>
                 Run now
@@ -522,15 +552,27 @@ function Editor({
       />
       {notReady && unfinishedStep(meta, draft)?.message === notReady.message ? (
         <p role="alert" className="mx-6 mt-3 rounded-lg bg-attention-soft px-3 py-2 text-sm text-attention">
-          Not published yet. {notReady.message}
+          {notReady.why} {notReady.message}
         </p>
       ) : null}
-      {error || startRun.error ? (
+      {error || startRun.error || (attempt.error && !asking) ? (
         <div className="px-6 pt-3">
-          <ErrorNote error={error ?? startRun.error} />
+          <ErrorNote error={error ?? startRun.error ?? attempt.error} />
         </div>
       ) : null}
       {confirm}
+      {asking ? (
+        <TryDialog
+          object={startsWith(draft.trigger) ?? ''}
+          busy={attempt.isPending}
+          {...(attempt.error ? { error: <ErrorNote error={attempt.error} /> } : {})}
+          onTry={tryOn}
+          onClose={() => {
+            setAsking(false);
+            attempt.reset();
+          }}
+        />
+      ) : null}
       <StepPanel
         open={panel !== undefined}
         mode={panel?.mode ?? 'step'}
@@ -548,7 +590,9 @@ function Editor({
             <RunBar
               run={shown}
               onClose={() => {
+                setTried(undefined);
                 setRunId(undefined);
+                setTab('settings');
               }}
             />
           ) : null}
@@ -582,7 +626,7 @@ function Editor({
         <aside className="min-h-0 border-rule bg-background max-lg:border-t lg:overflow-auto lg:border-l">
           <Tabs value={tab} onValueChange={setTab} className="px-4 pt-3">
             <TabsList variant="line" aria-label="Workflow panel">
-              {shown ? <TabsTrigger value="run">This run</TabsTrigger> : null}
+              {shown ? <TabsTrigger value="run">{shown.tried ? 'This try' : 'This run'}</TabsTrigger> : null}
               <TabsTrigger value="settings">Settings</TabsTrigger>
               <TabsTrigger value="runs" disabled={!existing}>
                 Runs
@@ -667,6 +711,7 @@ function Editor({
                   workflow={existing.id}
                   selected={runId}
                   onSelect={(id) => {
+                    setTried(undefined);
                     setRunId(id);
                     if (id !== undefined) setTab('run');
                   }}

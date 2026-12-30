@@ -32,6 +32,8 @@ const metadata = (): ResolvedMetadata => ({
         { id: 'repair', label: 'Repair' },
       ],
     }),
+    field('custom.job', 'mechanic', 'person', 'Mechanic'),
+    field('custom.job', 'worth', 'money', 'Worth'),
     field('custom.job', 'customer', 'relation', 'Customer', { target: 'custom.customer' }),
     c('object:custom.customer', 'object', {
       key: 'custom.customer',
@@ -60,7 +62,12 @@ const add = async (place: string, step: string): Promise<void> => {
   fireEvent.click(await within(await screen.findByRole('dialog')).findByText(step));
 };
 const choose = async (label: string, option: string): Promise<void> => {
-  const box = await screen.findByRole('combobox', { name: label });
+  const box = await waitFor(() => {
+    const found = screen.getByRole<HTMLButtonElement>('combobox', { name: label });
+    // Its options may still be on their way.
+    expect(found.disabled).toBe(false);
+    return found;
+  });
   fireEvent.pointerDown(box, { button: 0, ctrlKey: false, pointerType: 'mouse' });
   fireEvent.click(await screen.findByRole('option', { name: option }));
 };
@@ -229,5 +236,147 @@ describe('steps inside steps, on screen', () => {
       ],
     };
     expect((await published()).steps).toEqual([{ id: 'ask', ...ask }, { id: 'ask2', ...ask }, START.steps[0]]);
+  });
+
+  it('shares work out among a role, by who has the fewest, and gives the one it picked to the next step', async () => {
+    api.roles = [
+      { key: 'owner', label: 'Owner' },
+      { key: 'mechanic', label: 'Mechanic' },
+    ];
+    await open();
+    await add('Add a step after step 1', 'Share out');
+    await choose('Among', 'People with the role Mechanic');
+    await choose('Who is next', 'Whoever has the fewest');
+    expect(await screen.findByText('Jobs, by mechanic')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Add a filter' }));
+    await choose('Field of filter 1', 'Kind');
+    publish();
+    expect((await screen.findByRole('alert')).textContent).toContain('Say what Kind is compared with in "Share out".');
+    await choose('Value', 'Repair');
+    await add('Add a step after step 2', 'Update a record');
+    await data('Insert data into Mechanic', 'Step: Share out to whoever has the fewest', 'Who it is');
+    publish();
+    expect((await published()).steps.slice(1)).toEqual([
+      {
+        id: 'share',
+        type: 'share',
+        among: { role: 'mechanic' },
+        how: 'fewest',
+        load: { object: 'custom.job', field: 'mechanic', filter: [{ field: 'kind', op: 'eq', value: 'repair' }] },
+      },
+      {
+        id: 'update',
+        type: 'recordUpdate',
+        object: 'custom.job',
+        record: { $formula: 'record.id' },
+        values: { mechanic: { $formula: 'share.person' } },
+      },
+    ]);
+  });
+
+  it('adds records up, all together or for each of something', async () => {
+    await open();
+    await add('Add a step after step 1', 'Add up records');
+    await choose('Object', 'Jobs');
+    fireEvent.click(await screen.findByLabelText('Worth'));
+    // One total of them all is used as it is.
+    await add('Add a step after step 2', 'Stop with a message');
+    await data('Insert data into What it says', 'Step: Add up jobs', 'Worth');
+    fireEvent.click(screen.getByRole('button', { name: /^Add up records/ }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Group them' }));
+    await choose('For each, 1', 'Customer: Name');
+    publish();
+    const steps = (await published()).steps;
+    expect(steps[1]).toEqual({
+      id: 'totals',
+      type: 'recordGroups',
+      object: 'custom.job',
+      groupBy: [{ field: 'customer.name', as: 'customerName' }],
+      sums: ['worth'],
+      filter: [],
+    });
+    expect(steps[2]).toMatchObject({ message: { $formula: 'TEXT(FIRST(totals).worth)' } });
+  });
+
+  it('runs code with named values in and named results out', async () => {
+    await open();
+    await add('Add a step after step 1', 'Run code');
+    fireEvent.click(await screen.findByRole('button', { name: 'Add a value' }));
+    fireEvent.blur(screen.getByLabelText('Name of value 1'), { target: { value: 'job title' } });
+    await data('Insert data into input.jobTitle', 'Trigger: the job', 'Title');
+    fireEvent.change(screen.getByLabelText('Code (JavaScript)'), { target: { value: 'return { size: input.jobTitle.length };' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add a result' }));
+    fireEvent.blur(screen.getByLabelText('Name of result 1'), { target: { value: 'size' } });
+    await choose('Kind of result 1', 'Number');
+    publish();
+    expect((await published()).steps[1]).toEqual({
+      id: 'code',
+      type: 'code',
+      language: 'javascript',
+      input: { jobTitle: { $formula: 'record.title' } },
+      source: 'return { size: input.jobTitle.length };',
+      outputs: { size: 'number' },
+    });
+  });
+
+  it('writes a choice in a text by its label', async () => {
+    await open();
+    await add('Add a step after step 1', 'Stop with a message');
+    await data('Insert data into What it says', 'Trigger: the job', 'Kind');
+    publish();
+    expect((await published()).steps[1]).toMatchObject({
+      message: { $formula: 'IF(COALESCE(record.kind, "") = "service", "Service", IF(COALESCE(record.kind, "") = "repair", "Repair", ""))' },
+    });
+  });
+
+  it('is tried as it is written, before it is published, on the record that is chosen', async () => {
+    const at = '2026-12-30T10:00:00.000Z';
+    api.records = [
+      {
+        id: 'job-1',
+        object: 'custom.job',
+        version: 1,
+        values: { title: 'Brakes' },
+        createdAt: at,
+        updatedAt: at,
+        createdBy: { type: 'user', id: 'me' },
+        updatedBy: { type: 'user', id: 'me' },
+      },
+    ];
+    api.tried = {
+      status: 'failed',
+      starts: true,
+      startedAt: at,
+      finishedAt: at,
+      trigger: { type: 'manual', record: { id: 'job-1', title: 'Brakes' } },
+      error: { step: 'fail', code: 'WORKFLOW_FAILED', message: 'No parts' },
+      definition: { ...START, steps: [...START.steps, { id: 'fail', type: 'fail', message: 'No parts' }] },
+      steps: [
+        { path: 'wait', status: 'done', output: { waitedUntil: at }, startedAt: at, at },
+        { path: 'fail', status: 'failed', output: null, error: { code: 'WORKFLOW_FAILED', message: 'No parts' }, at },
+      ],
+    };
+    await open();
+    await add('Add a step after step 1', 'Stop with a message');
+    // What is not finished cannot be tried either.
+    fireEvent.click(screen.getByRole('button', { name: 'Try it' }));
+    expect((await screen.findByRole('alert')).textContent).toContain('It cannot be tried yet.');
+    fireEvent.change(await screen.findByLabelText('What it says'), { target: { value: 'No parts' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Try it' }));
+    await choose('Which job', 'Brakes');
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Try it' }));
+    const bar = await screen.findByRole('region', { name: 'Try' });
+    expect(bar.textContent).toContain('Would fail');
+    expect(bar.textContent).toContain('No parts');
+    expect(bar.textContent).toContain('Nothing was saved or sent.');
+    expect(api.calls.findLast((x) => x.name === 'workflows.try')?.input).toEqual({
+      props: { ...START, steps: [...START.steps, { id: 'fail', type: 'fail', message: 'No parts' }] },
+      recordIds: ['job-1'],
+    });
+    expect(api.calls.some((x) => x.name === 'metadata.apply')).toBe(false);
+    expect(screen.getByRole('button', { name: /Wait.*Succeeded/ })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
+    fireEvent.click(within(bar).getByRole('button', { name: 'Back to editing' }));
+    expect(await screen.findByRole('button', { name: 'Try it' })).toBeTruthy();
   });
 });
