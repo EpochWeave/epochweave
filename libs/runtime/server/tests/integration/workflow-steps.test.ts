@@ -279,7 +279,7 @@ describe('trying a workflow before it is published', () => {
   it('stops where a real run would, and says why', async () => {
     await lodge.apply(object('custom.test', 'Test', 'Tests', 'grade'), field('custom.test', 'grade', 'text', 'Grade', { required: true }));
     const steps = [log('"no grade"')];
-    expect(await attempt({ type: 'manual' }, steps)).toMatchObject({
+    expect(await attempt({ type: 'manual' }, [{ id: 'log', type: 'recordCreate', object: 'custom.test', values: {} }])).toMatchObject({
       status: 'failed',
       error: { step: 'log', message: 'Grade is required' },
     });
