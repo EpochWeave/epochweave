@@ -2,6 +2,7 @@ import { Checkbox, Input, OptionSelect, Switch, Textarea, cn } from '@ew/ui/comp
 import type { ReactElement } from 'react';
 import type { FieldInfo } from '../../../shared/metadata/metadata';
 import { FileInput } from './files';
+import { PersonInput } from './person-input';
 import { RelationInput } from './relation-input';
 import { filesDraft, type Draft } from '../../../shared/format/values';
 
@@ -208,6 +209,8 @@ export function FieldInput({
       return (
         <FileInput field={field} record={record} value={filesDraft(value)} onChange={onChange} control={control} disabled={disabled} />
       );
+    case 'person':
+      return <PersonInput value={text} required={f.required === true} onChange={onChange} control={common} />;
     case 'relation':
       return <RelationInput field={field} value={text} onChange={onChange} control={common} />;
     default:

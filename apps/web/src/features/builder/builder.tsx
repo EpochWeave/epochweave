@@ -48,6 +48,7 @@ const TYPE_LABEL: Record<FieldType, string> = {
   boolean: 'Yes or no',
   date: 'Date',
   datetime: 'Date and time',
+  person: 'Person of the workspace',
   select: 'One choice',
   multiSelect: 'Several choices',
   email: 'Email',
@@ -470,6 +471,7 @@ function FieldEditor({
   const [description, setDescription] = useState(p0?.description ?? '');
   const [required, setRequired] = useState(p0?.required === true);
   const [hidden, setHidden] = useState(p0?.hidden === true);
+  const [assigns, setAssigns] = useState(p0 === undefined || p0.assigns === true);
   const [options, setOptions] = useState((p0?.options ?? []).map((o) => o.label).join('\n'));
   const [target, setTarget] = useState(p0?.target);
   const [currency, setCurrency] = useState(p0?.currency ?? '');
@@ -490,6 +492,7 @@ function FieldEditor({
     hidden,
     ...(withOptions ? { options: optionList } : {}),
     ...(type === 'relation' && target !== undefined ? { target } : {}),
+    ...(type === 'person' ? { assigns } : {}),
     ...(type === 'money' && currency !== '' ? { currency: currency.toUpperCase() } : {}),
     ...(isFileField({ type }) && most !== '' ? { maxFiles: Number(most) } : {}),
   };
@@ -500,7 +503,9 @@ function FieldEditor({
         Object.entries(props).filter(
           ([k, v]) =>
             JSON.stringify(v) !==
-            JSON.stringify((field.props as Record<string, unknown>)[k] ?? (k === 'required' || k === 'hidden' ? false : undefined)),
+            JSON.stringify(
+              (field.props as Record<string, unknown>)[k] ?? (k === 'required' || k === 'hidden' || k === 'assigns' ? false : undefined),
+            ),
         ),
       );
       if (Object.keys(changed).length === 0) onClose();
@@ -626,6 +631,24 @@ function FieldEditor({
               />
             )}
           </FormField>
+        ) : null}
+        {type === 'person' ? (
+          <label className="flex items-start gap-2">
+            <Checkbox
+              className="mt-0.5"
+              disabled={locked('assigns')}
+              checked={assigns}
+              onCheckedChange={(v) => {
+                setAssigns(v === true);
+              }}
+            />
+            <span>
+              The record is theirs to work on
+              <span className="block text-sm text-ink-muted">
+                It shows in their My work, and roles that see only their own records see it too.
+              </span>
+            </span>
+          </label>
         ) : null}
         {type === 'money' ? (
           <FormField label="Currency" hint="Leave empty to choose a currency on each record.">

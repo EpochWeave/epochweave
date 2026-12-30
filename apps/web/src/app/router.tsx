@@ -4,6 +4,7 @@ import { ForgotPassword, ResetPassword, SignIn, SignUp, SsoReturn } from '../fea
 import { AcceptInvitation } from '../features/account/invite';
 import { RecordPage } from '../features/records/record-page';
 import { RecordList } from '../features/records/record-list';
+import { MyWork } from '../features/records';
 import { Approvals } from '../features/approvals/approvals';
 import { Home, RequireSession, WorkspaceShell } from './shell';
 import { PageLoading } from './page-loading';
@@ -98,6 +99,7 @@ export const routes: RouteObject[] = [
               { path: 'r/:report', lazy: report, hydrateFallbackElement },
               { path: 'd/:dashboard', lazy: dashboard, hydrateFallbackElement },
               { path: 'reports', lazy: reports, hydrateFallbackElement },
+              { path: 'mine', element: <MyWork /> },
               { path: 'approvals', element: <Approvals /> },
               { path: 'workflows', lazy: workflows, hydrateFallbackElement },
               { path: 'workflows/runs', lazy: workflows, hydrateFallbackElement },

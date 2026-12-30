@@ -156,6 +156,8 @@ export interface ReportData {
   groups(m: ObjectModel, q: GroupQuery): Promise<GroupRow[]>;
   /** Names of records of an object, by id; ones the caller may not read are left out. */
   labels(m: ObjectModel, ids: readonly string[], fields: readonly string[]): Promise<ReadonlyMap<string, string>>;
+  /** The workspace's people, for figures by person. */
+  people?(): Promise<readonly { readonly id: string; readonly name: string }[]>;
   /** Read restrictions on related objects, by relation field of the reported object. */
   relatedRestrict(m: ObjectModel, relations: readonly string[]): Promise<Record<string, NonNullable<ListQuery['restrict']>>>;
   restrict(m: ObjectModel): Promise<ListQuery['restrict'] | undefined>;
@@ -389,7 +391,9 @@ async function runStatement(ds: StatementDataset, ctx: Ctx): Promise<StatementRe
           keys.filter((k): k is string => k !== null),
           e.labelFields ?? [],
         )
-      : new Map((byField?.options ?? []).map((o) => [o.id, o.label] as const));
+      : byField?.type === 'person'
+        ? await peopleNames(data)
+        : new Map((byField?.options ?? []).map((o) => [o.id, o.label] as const));
     const lines: ReportLine[] = keys
       .map((key) => {
         const cells: Record<string, string | null> = {};
@@ -568,6 +572,10 @@ async function runGroups(ds: GroupsDataset, ctx: Ctx): Promise<GroupsResult> {
         const found = target ? await data.labels(target, ids, d.labelFields ?? []) : new Map<string, string>();
         return (k: string) => found.get(k) ?? 'Not visible to you';
       }
+      if (f?.type === 'person') {
+        const people = await peopleNames(data);
+        return (k: string) => people.get(k) ?? 'Someone who left';
+      }
       if (f?.type === 'boolean') return (k: string) => (k === 'true' ? 'Yes' : 'No');
       const options = new Map((f?.options ?? []).map((o) => [o.id, o.label] as const));
       return (k: string) => options.get(k) ?? k;
@@ -732,7 +740,8 @@ async function runRecords(ds: RecordsDataset, ctx: Ctx): Promise<RecordsResult> 
       const target = data.model(f.target);
       const ids = [...new Set(page.records.map((r) => r.values[c.key]).filter((v): v is string => typeof v === 'string'))];
       if (target) names.set(c.key, await data.labels(target, ids, []));
-    } else if (f?.options) names.set(c.key, new Map(f.options.map((o) => [o.id, o.label] as const)));
+    } else if (f?.type === 'person') names.set(c.key, await peopleNames(data));
+    else if (f?.options) names.set(c.key, new Map(f.options.map((o) => [o.id, o.label] as const)));
   }
   return {
     kind: 'records',
@@ -790,3 +799,6 @@ export async function runReport(
     datasets,
   };
 }
+
+const peopleNames = async (data: ReportData): Promise<ReadonlyMap<string, string>> =>
+  new Map(((await data.people?.()) ?? []).map((p) => [p.id, p.name] as const));

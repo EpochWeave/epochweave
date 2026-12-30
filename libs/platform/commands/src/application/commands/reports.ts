@@ -7,6 +7,7 @@ import { runReport, type CompareWith, type ReportData, type ReportResult } from 
 
 /** What reports and dashboards are calculated with. */
 export type ReportDeps = {
+  people?: (tenantId: string) => Promise<readonly { readonly id: string; readonly name: string }[]>;
   repo: Pick<RecordRepository, 'groups' | 'list'>;
   models: (tenantId: string) => Promise<ReadonlyMap<string, ObjectModel>>;
   reports: (tenantId: string) => Promise<ReadonlyMap<string, ReportProps>>;
@@ -48,6 +49,7 @@ function reportData(deps: ReportDeps) {
       }
       return out;
     },
+    ...(deps.people ? { people: () => deps.people?.(ctx.tenantId) ?? Promise.resolve([]) } : {}),
     labels: async (m, ids, fields) => {
       const out = new Map<string, string>();
       if (ids.length === 0) return out;
@@ -58,7 +60,8 @@ function reportData(deps: ReportDeps) {
         scope.ids.includes(r.id) ||
         (scope.ownedBy !== undefined &&
           ((r.createdBy.type === 'user' && r.createdBy.id === scope.ownedBy) ||
-            (r.createdBy.type === 'agent' && (r.createdBy as { onBehalfOf?: string }).onBehalfOf === scope.ownedBy)));
+            (r.createdBy.type === 'agent' && (r.createdBy as { onBehalfOf?: string }).onBehalfOf === scope.ownedBy) ||
+            r.assignedTo?.includes(scope.ownedBy) === true));
       const keys = fields.length > 0 ? fields : [m.object.titleField ?? m.fields.find((f) => f.type === 'text')?.key ?? ''];
       for (let i = 0; i < ids.length; i += 500) {
         const page = await deps.repo.list(rc(ctx), m, { restrict: { ids: ids.slice(i, i + 500) }, limit: 500 });

@@ -19,6 +19,7 @@ import { useEffect, useMemo, useState, type ReactElement } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router';
 import { describeError } from '../../shared/api/client';
 import { useRelationTitles } from './views/relation-titles';
+import { useMe } from '../../shared/workspace/people';
 import { useSession } from '../../shared/workspace/session';
 import { ErrorNote, PageTitle, TitleRow } from '../../shared/ui/page';
 import { useRead, useWorkspace, useWrite } from '../../shared/workspace/workspace';
@@ -62,6 +63,7 @@ function ObjectRecords({ object }: { object: string }): ReactElement {
   const { api } = useSession();
   const [params, setParams] = useSearchParams();
   const views = useViews(object);
+  const me = useMe();
   const [search, setSearch] = useState('');
   const [creating, setCreating] = useState<Record<string, unknown>>();
   const peek = params.get('peek') ?? undefined;
@@ -137,7 +139,7 @@ function ObjectRecords({ object }: { object: string }): ReactElement {
   const prefill = (): Record<string, unknown> => {
     const fromParams: Record<string, unknown> = {};
     for (const [k, v] of params) if (meta.field(object, k) !== undefined) fromParams[k] = v;
-    return { ...prefillFromFilters(s.filters, (k) => meta.field(object, k)), ...fromParams };
+    return { ...prefillFromFilters(s.filters, (k) => meta.field(object, k), me), ...fromParams };
   };
   const startWith = (values: Record<string, unknown>): void => {
     setCreating({ ...prefill(), ...values });

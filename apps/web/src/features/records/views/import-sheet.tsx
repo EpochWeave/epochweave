@@ -148,7 +148,7 @@ export function ImportSheet({
     ].join(', ');
   const changes = result?.changes ?? [];
   const relationTitle = useRelationTitles(
-    fields.filter((f) => f.props.type === 'relation'),
+    fields.filter((f) => f.props.type === 'relation' || f.props.type === 'person'),
     changes.flatMap((c) => [{ [c.field]: c.from }, { [c.field]: c.to }]),
   );
   const shown = (field: string, v: unknown): string => {

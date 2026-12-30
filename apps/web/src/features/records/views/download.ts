@@ -27,6 +27,7 @@ function cellOf(f: FieldProps, v: unknown, title: (id: string) => string | undef
     case 'multiSelect':
       return Array.isArray(v) ? v.map(label).join(', ') : asText(v);
     case 'relation':
+    case 'person':
       return title(asText(v)) ?? '';
     case 'file':
     case 'image':
@@ -58,6 +59,9 @@ export async function downloadList(o: {
     after = page.next;
   } while (after !== undefined);
   const titles = new Map<string, string>();
+  if (o.fields.some((f) => f.props.type === 'person'))
+    for (const m of await o.command<{ user: { id: string; displayName: string } }[]>('members.list', {}))
+      titles.set(m.user.id, m.user.displayName);
   for (const f of o.fields) {
     if (f.props.type !== 'relation' || f.props.target === undefined) continue;
     const ids = [...new Set(records.map((r) => r.values[f.props.key]).filter((v): v is string => typeof v === 'string'))];

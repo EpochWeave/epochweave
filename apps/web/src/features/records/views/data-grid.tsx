@@ -37,7 +37,7 @@ const DEFAULT_WIDTH = 180;
 const FIRST_ROWS = 10;
 const MORE_ROWS = 3;
 /** Field types edited by choosing, which save as soon as a choice is made. */
-const PICKED = new Set(['select', 'multiSelect', 'boolean', 'relation', 'date']);
+const PICKED = new Set(['select', 'multiSelect', 'boolean', 'relation', 'person', 'date']);
 
 interface Cell {
   readonly row: number;

@@ -152,6 +152,8 @@ export function fieldText(f: Pick<FieldProps, 'type' | 'options'>, v: unknown, c
       return Array.isArray(v) ? v.map(option).join(', ') : plainText(v);
     case 'relation':
       return ctx.relationTitle?.(plainText(v)) ?? plainText(v);
+    case 'person':
+      return ctx.relationTitle?.(plainText(v)) ?? 'Someone who left';
     case 'file':
     case 'image':
       return Array.isArray(v) ? v.map((x: { readonly name: string }) => x.name).join(', ') : plainText(v);

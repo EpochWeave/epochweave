@@ -18,10 +18,13 @@ one before.
   that could not and why.
 - **Import that updates** (WP-56): rows find their record by a column such as a code, the changes are shown first, and all rows are
   saved or none. Excel files are read directly, and a list downloads as Excel.
+- **Assigning** (WP-57, [ADR 0053](docs/adr/0053-records-assigned-to-people.md)): a field for a person of the workspace, who then works on
+  the record as if they had made it; "Me" in filters; a page My work.
 
 Needs human approval:
 
 - **Tenant isolation:** the split of the database logins, and the list of what each may touch (`login-rights.ts`).
+- **Permissions:** whoever a record is assigned to has the rights of its maker (`access-control.ts`, `record-repository.ts`).
 
 ## Earlier session (2026-12-29): interfaces as packages, as a test
 

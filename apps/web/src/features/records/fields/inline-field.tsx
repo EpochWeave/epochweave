@@ -14,7 +14,7 @@ import { SaveHint } from './save-hint';
 import { FileInput, FilesShown } from './files';
 
 /** Field types whose control saves as soon as a choice is made. */
-const SAVES_ON_CHOICE: ReadonlySet<string> = new Set(['boolean', 'select', 'relation']);
+const SAVES_ON_CHOICE: ReadonlySet<string> = new Set(['boolean', 'select', 'relation', 'person']);
 
 interface InlineFieldProps {
   readonly field: FieldInfo;
@@ -85,7 +85,7 @@ function InlineValue({ field, value, editable, calculated, onSave, compact }: In
   const f = field.props;
   const { meta, settings } = useWorkspace();
   const asking = useRecordRights().asking === true;
-  const titles = useRelationTitles(f.type === 'relation' ? [field] : [], [{ [f.key]: value }]);
+  const titles = useRelationTitles(f.type === 'relation' || f.type === 'person' ? [field] : [], [{ [f.key]: value }]);
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState<Draft>(() => toDraft(f, value));
   const [error, setError] = useState<string>();
@@ -138,6 +138,7 @@ function InlineValue({ field, value, editable, calculated, onSave, compact }: In
     if ((f.type === 'select' || f.type === 'status') && typeof value === 'string')
       return <OptionPill color={f.options?.find((o) => o.id === value)?.color}>{text}</OptionPill>;
     if (f.type === 'relation') return <LinkChip picture={pictureKind(meta, f.target ?? '')}>{text}</LinkChip>;
+    if (f.type === 'person') return <LinkChip picture="person">{text}</LinkChip>;
     if (f.type === 'money' || f.type === 'integer' || f.type === 'decimal') return <span className="ew-figures font-medium">{text}</span>;
     if (f.type === 'url' && typeof value === 'string')
       return (
