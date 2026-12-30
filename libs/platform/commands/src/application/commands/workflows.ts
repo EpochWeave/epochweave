@@ -1,12 +1,15 @@
 import { z } from 'zod';
-import type { Actor } from '@ew/shared/contracts';
+import type { Actor, WorkflowProps } from '@ew/shared/contracts';
 import { DomainError, type Clock } from '@ew/shared/utils';
 import { defineCommand, type AnyCommand, type CommandContext } from '../../domain/command';
 import { values } from './schemas';
+import { parseWorkflow } from './workflow-builder';
 
 /** What the workflow commands need from the workflow runtime (implemented by @ew/runtime/workflows). */
 export interface WorkflowsPort {
   startManually(ctx: CommandContext, workflow: string, recordIds?: readonly string[]): Promise<string[]>;
+  /** Go through a workflow that is still being written; nothing is saved or sent. */
+  rehearse(ctx: CommandContext, workflow: WorkflowProps, recordIds?: readonly string[]): Promise<unknown>;
   tasks(ctx: CommandContext, filter: 'open' | 'waiting' | 'forms' | 'asked' | 'decided'): Promise<unknown[]>;
   tasksFor(ctx: CommandContext, object: string, recordId: string): Promise<unknown[]>;
   answer(
@@ -62,6 +65,18 @@ export function workflowCommands(deps: { workflows: WorkflowsPort; clock: Clock 
         const runs = await deps.workflows.startManually(ctx, i.workflow, i.recordIds ?? (i.recordId !== undefined ? [i.recordId] : []));
         return { runId: runs[0], runs: runs.length };
       },
+    }),
+    defineCommand({
+      name: 'workflows.try',
+      title: 'Try a workflow',
+      description:
+        'Go through a workflow as it is written, published or not, and see what each step would do. Records are read, but nothing is saved, sent or asked: approvals are taken as given, forms as filled in and waits as over. Give the records to try it on; without them it takes the latest.',
+      requires: 'manageMetadata',
+      readOnly: true,
+      ai: true,
+      surfaces: { ui: 'Automations > Workflow editor > Try it', ai: true },
+      input: z.object({ props: z.record(z.string(), z.unknown()), recordIds: z.array(z.uuid()).min(1).max(100).optional() }),
+      handler: (ctx, i) => deps.workflows.rehearse(ctx, parseWorkflow(i.props), i.recordIds),
     }),
     defineCommand({
       name: 'workflows.runs',

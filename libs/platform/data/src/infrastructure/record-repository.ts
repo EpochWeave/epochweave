@@ -1179,6 +1179,8 @@ export class RecordRepository {
     // row has exactly one place and a page can continue right after the last row it showed.
     const keys: SortKey[] = [
       ...(q.sort ?? []).map((s) => {
+        if (s.field === 'createdAt' && !m.fields.some((f) => f.key === s.field))
+          return { expr: 'created_at', type: 'timestamptz', desc: s.direction === 'desc', nullable: false };
         const c = col(s.field);
         const [expr, type] = this.placeOf(ctx, m, c, params) ?? [ident(c.column), c.sqlType];
         return { expr, type, desc: s.direction === 'desc', nullable: true };

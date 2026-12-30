@@ -778,6 +778,17 @@
       "review": "pending",
       "test": "apps/web/tests/workflow-blocks.test.tsx",
       "notes": "What WP-63 found missing. Paths, repeats, finding, saving by a field, deleting and asking have screens, and steps can be named, moved and copied; conditions are sentences; values are typed as their fields; formulas follow links (ADR 0059); lists are searched by linked names within the reader's rights; a workflow can be offered while there are no records of an object (accounting 0.8.0 uses it); whole numbers can show their digits only."
+    },
+    {
+      "id": "WP-65",
+      "title": "Workflows: share work out, try before publishing, forms for adding up and code",
+      "deps": [
+        "WP-64"
+      ],
+      "status": "done",
+      "review": "pending",
+      "test": "libs/runtime/server/tests/integration/workflow-steps.test.ts, apps/web/tests/workflow-blocks.test.tsx",
+      "notes": "A `share` step picks who is next, in turn, by who has the fewest or by chance; `workflows.try` goes through a workflow without saving or sending anything (ADR 0060)."
     }
   ]
 }

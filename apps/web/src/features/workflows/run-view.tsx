@@ -15,7 +15,7 @@ import {
 } from './domain/run-inspect';
 import { TryAgain } from './try-again';
 import { RUN_LABEL, RUN_TONE } from './domain/runs';
-import { STEP_LABEL, stepText, triggerText } from './domain/workflows';
+import { STEP_LABEL, stepName, stepText, triggerText } from './domain/workflows';
 import { JsonView } from './json-view';
 import { formatMoment } from '../../shared/format/dates';
 
@@ -36,9 +36,36 @@ const DOT: Readonly<Record<StepStatus, string>> = {
 
 /** Above the canvas while a run is shown: when it ran, how it ended, and the way back. */
 export function RunBar({ run, onClose }: { run: InspectedRun; onClose: () => void }): ReactElement {
-  const { settings } = useWorkspace();
+  const { meta, settings } = useWorkspace();
   const when = (at: string): string => formatMoment(at, settings.timeZone, 'exact');
   const failedAt = run.error?.step !== undefined ? stepAt(run, run.error.step) : undefined;
+  if (run.tried)
+    return (
+      <div
+        className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-rule bg-sunken px-4 py-2 text-sm"
+        role="region"
+        aria-label="Try"
+      >
+        <StatusBadge tone={!run.tried.starts ? 'neutral' : run.status === 'failed' ? 'refused' : 'settled'}>
+          {!run.tried.starts ? 'Would not start' : run.status === 'failed' ? 'Would fail' : 'Works'}
+        </StatusBadge>
+        {!run.tried.starts ? (
+          <span>The condition of the trigger does not hold for this record.</span>
+        ) : run.error ? (
+          <span className="min-w-0 text-refused">
+            {failedAt ? `${stepName(meta, failedAt)}: ` : ''}
+            {run.error.message}
+          </span>
+        ) : (
+          <span>Select a step to see what it would do.</span>
+        )}
+        <span className="text-ink-muted">Nothing was saved or sent.</span>
+        <Button variant="ghost" size="sm" className="ml-auto" onClick={onClose}>
+          <X aria-hidden />
+          Back to editing
+        </Button>
+      </div>
+    );
   return (
     <div className="flex flex-wrap items-center gap-3 border-b border-rule bg-sunken px-4 py-2 text-sm" role="region" aria-label="Run">
       <StatusBadge tone={RUN_TONE[run.status]}>{RUN_LABEL[run.status]}</StatusBadge>
@@ -87,6 +114,12 @@ export function RunStepPanel({
           <p className="text-xs font-medium text-ink-muted">Trigger</p>
           <p className="text-sm font-medium">{run.definition ? triggerText(meta, run.definition.trigger) : 'Trigger'}</p>
         </div>
+        {run.tried ? (
+          <p className="rounded-lg bg-sunken px-3 py-2 text-sm text-ink-muted">
+            Approvals counted as given, questions as answered with examples, and waits as over. What a record works out when it is saved,
+            such as a total, is still empty.
+          </p>
+        ) : null}
         {Object.keys(triggerData(run)).length > 0 ? (
           <>
             <p className="text-xs text-ink-muted">What the run started with; later steps use it by these names.</p>

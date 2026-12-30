@@ -13,6 +13,9 @@ const arrived = (id: string): StoredFile => ({
 export class FakeApi {
   readonly calls: { name: string; input: Record<string, unknown> }[] = [];
   records: RecordJson[] = [];
+  roles: { key: string; label: string }[] = [];
+  /** What trying a workflow gives back (workflows.try). */
+  tried: Record<string, unknown> = {};
   /** Records deleted, newest last, each with when. */
   deleted: { record: RecordJson; deletedAt: string }[] = [];
   capabilities: string[] = ['manageMetadata', 'manageMembers', 'manageRoles', 'manageConnections', 'manageViews'];
@@ -732,7 +735,9 @@ export class FakeApi {
         return found;
       }
       case 'roles.list':
-        return [];
+        return this.roles;
+      case 'workflows.try':
+        return this.tried;
       case 'connections.list':
         return this.connections;
       case 'connections.actions':

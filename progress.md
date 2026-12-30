@@ -1,10 +1,24 @@
 # Progress
 
-Last updated: 2026-12-30. Everything up to pull request #60 is on `main`.
+Last updated: 2026-12-30. Everything up to pull request #61 is on `main`.
 Status of every package, with notes: [work-packages.json](work-packages.json).
 Older session notes, with what each asked approval for: [docs/progress](docs/progress).
 
-## Latest session (2026-12-30): before the first client
+## Latest session (2026-12-30): sharing out and trying
+
+What was left of the workflow work (WP-65, [ADR 0060](docs/adr/0060-sharing-out-and-trying-workflows.md)):
+
+- **Share out:** a step that picks who is next, among a role or found records: in turn, whoever has the fewest, or by chance.
+- **Try it:** the editor goes through a workflow before it is published, on a record that is chosen or the latest, and shows each step
+  like a run. Nothing is saved or sent.
+- **Forms** for "Add up records" and "Run code"; one total can be used as it is, without a repeat. A choice in a text is written by its
+  label. Runs show people by name.
+
+Needs human approval:
+
+- **Permissions:** what a share step counts, and that a try reads with the rights of whoever tries it (`rehearsal.ts`).
+
+## Earlier session (2026-12-30): before the first client
 
 The owner asked for what the garage showed to be missing (WP-64). All of it is made of general blocks; nothing is made for one client.
 
@@ -45,33 +59,6 @@ Faults that lost work, showed a wrong figure or stopped someone, all fixed:
   out from its own lines; filters offered only the first 200 linked records; the signing rules shown for web requests were wrong.
 - **Done without asking:** removing a member, a role or an agent, and restoring an older version of the setup.
 - **Left behind:** a sign-up refused for a taken email made a workspace without an owner.
-
-## Earlier session (2026-12-29): what a first client needs
-
-The owner asked for eleven things after a review of how ready the platform is. Each is a pull request of its own, on top of the
-one before.
-
-- **Database logins** (WP-36, [ADR 0052](docs/adr/0052-one-owner-of-the-tables.md)): only a small schema service signs in as the
-  owner of the tables. The API, the worker and the console have logins that reach no records and change no table.
-- **Calendar view** (WP-53, [spec](docs/specs/views.md)): a month or a week, records over several days, dragging to another day, a
-  list by day on a phone.
-- **Search across all records** (WP-54): the search box finds records of every kind, by name first, and only what the person may read.
-- **Bulk edit** (WP-55): change a field, move to a stage or delete, for the records chosen or all that match, with a list of those
-  that could not and why.
-- **Import that updates** (WP-56): rows find their record by a column such as a code, the changes are shown first, and all rows are
-  saved or none. Excel files are read directly, and a list downloads as Excel.
-- **Assigning** (WP-57, [ADR 0053](docs/adr/0053-records-assigned-to-people.md)): a field that names a person of the workspace. It gives no
-  rights. "Me" in filters makes a view of everyone's own.
-- WP-58 (ADR 0054): the bell and email now cover records assigned, moved and shared, reminders on date fields, failed workflows and a Notify people step. Each person turns kinds off.
-- WP-59 (ADR 0055): a role can hide fields. The server leaves them out of every read and refuses to filter, sort, group or write by them; Settings > Roles chooses them.
-- WP-61 (ADR 0057): the Builder makes stages with their conditions and roles, checks, numbering, starting and copied values, lines, and what can run out; Reports makes new reports.
-- WP-62 (ADR 0058): a failed run is tried again from the step that failed, without repeating the finished ones, from Runs, the workflow's own runs and the run itself.
-
-Needs human approval:
-
-- **Tenant isolation:** the split of the database logins, and the list of what each may touch (`login-rights.ts`).
-- WP-58: who is told what about records (ADR 0054), and the new table `ew.reminder_days`.
-- WP-59: permissions. Fields hidden by role, and that workflow steps see every field (ADR 0055).
 
 ## Done
 
@@ -116,8 +103,8 @@ Needs human approval:
    person leaves, units on quantities, favourites.
 3. Later: accounting dimensions, screens for calculation models and for scenarios, larger lists in interface packages and modules that
    bring one (WP-52), an analytics store for very large data (WP-28), rate limits shared by several API processes, offline (WP-25).
-4. In workflows: forms for "Add up records", code and module steps, which are still JSON; following links inside functions; giving
-   out records in turn or to who has the fewest; a try on sample data before publishing; choices written by their label in a text.
+4. In workflows: a form for module steps, which are still JSON; following links inside functions; totals and checks of the Builder in a
+   try.
 
 ## Open problems
 

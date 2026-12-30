@@ -21,6 +21,7 @@ export function workflowsPort(
   };
   return {
     startManually: (ctx, workflow, recordIds) => w.startManually(ctx, workflow, recordIds),
+    rehearse: (ctx, workflow, recordIds) => w.rehearse(ctx, workflow, recordIds),
     tasks: async (ctx, filter) => named(ctx.tenantId, await w.tasks.list(ctx, filter)),
     tasksFor: async (ctx, object, id) => {
       await mayRead(ctx, object, id);

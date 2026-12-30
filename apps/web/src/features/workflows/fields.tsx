@@ -12,6 +12,8 @@ import { isFormula, valueFrom, valueText } from './domain/workflows';
 /** Kinds of field that hold plain text, which data can be joined into. */
 const TEXT: ReadonlySet<FieldProps['type']> = new Set(['text', 'longText', 'email', 'phone', 'url']);
 const LEAVE = '#leave';
+/** A formula is at most 4,000 characters, so a long list of choices is written by its keys. */
+const MOST_OPTIONS = 20;
 const TEXT_ONLY = /^"(?:[^"\\]|\\.)*"$/;
 
 /** Whether a piece of data can be the whole value of a field. */
@@ -58,6 +60,13 @@ export function ValueInput({
     if (!asText || kindOf(v.field) === undefined) return v.path;
     if (v.object !== undefined) return v.named ?? v.path;
     if (kindOf(v.field) === 'bool') return `IF(ISBLANK(${v.path}), "", IF(${v.path}, "Yes", "No"))`;
+    const { options } = v.field;
+    // A choice is kept by its key; people know it by its label.
+    if (options && options.length > 0 && options.length <= MOST_OPTIONS)
+      return options.reduceRight(
+        (rest, o) => `IF(COALESCE(${v.path}, "") = ${JSON.stringify(o.id)}, ${JSON.stringify(o.label)}, ${rest})`,
+        '""',
+      );
     return kindOf(v.field) === 'text' ? v.path : `TEXT(${v.path})`;
   };
   const offered =

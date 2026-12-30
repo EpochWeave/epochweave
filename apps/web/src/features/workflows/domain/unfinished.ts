@@ -3,7 +3,9 @@ import type { WorkspaceMeta } from '../../../shared/metadata/metadata';
 import { missingIn } from './conditions';
 import { allSteps, blocksOf, pathsOf, type AnyStep } from './step-tree';
 import { overOf, variablesAt } from './variables';
-import { stepText, valueText } from './workflows';
+import { STEP_LABEL, stepText, valueText } from './workflows';
+
+type Filters = readonly { field: string; op: string; value?: unknown }[];
 
 /** The first thing a workflow still needs before it can be published, and the step it is on. */
 export function unfinishedStep(meta: WorkspaceMeta, w: WorkflowProps): { step?: string; message: string } | undefined {
@@ -31,12 +33,13 @@ export function unfinishedStep(meta: WorkspaceMeta, w: WorkflowProps): { step?: 
       if (overOf(s) === '') return { step: s.id, message: 'Choose what "Repeat for each item" goes through.' };
       if (blocksOf(s)[0]?.steps.length === 0) return { step: s.id, message: 'Add a step inside "Repeat for each item".' };
     }
-    if (s.type === 'recordFind') {
-      const filters = (st['filter'] as { field: string; op: string; value?: unknown }[] | undefined) ?? [];
+    if (s.type === 'recordFind' || s.type === 'recordGroups' || s.type === 'share') {
+      const load = st['load'] as { object: string; filter?: Filters } | undefined;
+      const filters = (s.type === 'share' ? load?.filter : (st['filter'] as Filters | undefined)) ?? [];
       const open = filters.find((f) => f.op !== 'isNull' && f.value === undefined);
       if (open) {
-        const label = meta.field(String(st['object']), open.field)?.props.label ?? open.field;
-        return { step: s.id, message: `Say what ${label} is compared with in "Find records".` };
+        const label = meta.field(load?.object ?? String(st['object']), open.field)?.props.label ?? open.field;
+        return { step: s.id, message: `Say what ${label} is compared with in "${STEP_LABEL[s.type]}".` };
       }
     }
     if (

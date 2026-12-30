@@ -20,6 +20,8 @@ export interface Variable {
 }
 
 interface Item {
+  /** Only its id is known: formulas cannot go on from it to the record. */
+  readonly idOnly?: true;
   readonly key: string;
   readonly field: FieldProps;
   readonly object?: string;
@@ -70,7 +72,7 @@ function itemsOf(meta: WorkspaceMeta, object: string): Item[] {
 /** The name of the record an id or a link stands for. Formulas follow links from a record by its name, not from the result of a function. */
 function nameOf(meta: WorkspaceMeta, i: Item, prefix: string): { named?: string } {
   const title = meta.titleField(i.object ?? '')?.props.key;
-  if (title === undefined || (i.key !== 'id' && prefix.includes('('))) return {};
+  if (title === undefined || i.idOnly === true || (i.key !== 'id' && prefix.includes('('))) return {};
   return { named: i.key === 'id' ? `${prefix}.${title}` : `${prefix}.${i.key}.${title}` };
 }
 
@@ -85,7 +87,7 @@ function recordData(meta: WorkspaceMeta, items: readonly Item[], prefix: string,
   }));
   if (!links) return own;
   const linked = items.flatMap((i) =>
-    i.key === 'id' || i.object === undefined
+    i.key === 'id' || i.object === undefined || i.idOnly === true
       ? []
       : recordData(
           meta,
@@ -115,7 +117,7 @@ function listData(meta: WorkspaceMeta, path: string, group: string, items: reado
 }
 
 /** What a step gives the steps after it. */
-function given(meta: WorkspaceMeta, s: WorkflowStep): Variable[] {
+function given(meta: WorkspaceMeta, s: WorkflowStep, known: readonly Variable[]): Variable[] {
   const st = s as AnyStep;
   const group = `Step: ${stepName(meta, s)}`;
   const object = typeof st['object'] === 'string' ? st['object'] : '';
@@ -135,13 +137,21 @@ function given(meta: WorkspaceMeta, s: WorkflowStep): Variable[] {
         const own = meta.field(object, first);
         const f = second === undefined ? own : meta.field(own?.props.target ?? '', second);
         const to = f?.props.type === 'relation' ? f.props.target : undefined;
-        return f ? [{ key: g.as, field: f.props, ...(to !== undefined ? { object: to } : {}) }] : [];
+        return f ? [{ key: g.as, field: f.props, ...(to !== undefined ? { object: to, idOnly: true as const } : {}) }] : [];
       });
       const sums = ((st['sums'] as string[] | undefined) ?? []).flatMap((k): Item[] => {
         const f = meta.field(object, k);
         return f ? [{ key: k, field: f.props }] : [];
       });
-      return listData(meta, s.id, group, [...by, ...sums, { key: 'count', field: made('integer', 'How many') }]);
+      const items = [...by, ...sums, { key: 'count', field: made('integer', 'How many') }];
+      // Without groups there is one total, and it can be used as it is.
+      return by.length === 0 ? recordData(meta, items, `FIRST(${s.id})`, group, false) : listData(meta, s.id, group, items);
+    }
+    case 'share': {
+      const list = (st['among'] as { list?: { $formula: string } } | undefined)?.list;
+      if (!list) return [{ path: `${s.id}.person`, label: 'Who it is', group, field: made('person', 'Who it is') }];
+      const from = known.find((v) => v.path === list.$formula)?.items;
+      return from ? recordData(meta, from, s.id, group) : [];
     }
     case 'approval':
       return [
@@ -222,20 +232,16 @@ function triggerDataOf(meta: WorkspaceMeta, w: WorkflowProps): Variable[] {
 export function variablesAt(meta: WorkspaceMeta, w: WorkflowProps, step?: string): Variable[] {
   const seen = triggerDataOf(meta, w);
   const way = step === undefined ? [] : (wayTo(w.steps, step) ?? []);
+  /** With what each step before gives, which may be about what the steps before that one gave. */
+  const after = (data: Variable[], steps: readonly WorkflowStep[]): Variable[] =>
+    steps.reduce<Variable[]>((known, s) => [...known, ...given(meta, s, known)], data);
   const all = way.reduce<Variable[]>((data, { holder, before }) => {
-    const known = [...data];
-    if (holder?.type === 'iterator') {
-      const over = overOf(holder);
-      const list = known.find((v) => v.path === over && v.items !== undefined);
-      // Inside a repeat in a repeat, "item" is the inner one; and the first of the list is not the item at hand.
-      const others = known.filter((v) => !v.path.startsWith('item.') && !v.path.startsWith(`FIRST(${over})`));
-      return [
-        ...others,
-        ...(list?.items ? recordData(meta, list.items, 'item', 'Each item') : []),
-        ...before.flatMap((s) => given(meta, s)),
-      ];
-    }
-    return [...known, ...before.flatMap((s) => given(meta, s))];
+    if (holder?.type !== 'iterator') return after(data, before);
+    const over = overOf(holder);
+    const list = data.find((v) => v.path === over && v.items !== undefined);
+    // Inside a repeat in a repeat, "item" is the inner one; and the first of the list is not the item at hand.
+    const others = data.filter((v) => !v.path.startsWith('item.') && !v.path.startsWith(`FIRST(${over})`));
+    return after([...others, ...(list?.items ? recordData(meta, list.items, 'item', 'Each item') : [])], before);
   }, seen);
   // What is nearest first: the item at hand, then what started it, then the steps.
   const rank = (v: Variable): number =>

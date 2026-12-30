@@ -11,6 +11,7 @@ import {
   type GroupsStepShape,
   recordEngineType,
   sameEngineType,
+  SHARE_OUTPUT_TYPE,
   UNAVAILABLE_STEP_TYPES,
   UNAVAILABLE_TRIGGERS,
   workflowPropsSchema,
@@ -273,6 +274,31 @@ export function workflowIssues(
             values(f.value, local, `${at}.filter[${i}]`);
           }
           if (out.type !== undefined) gives(s.id, out.type);
+          break;
+        }
+        case 'share': {
+          const among = st['among'] as { role?: string; list?: { $formula: string } };
+          let type: EngineType | undefined = SHARE_OUTPUT_TYPE;
+          let of: string | undefined;
+          if (among.list) {
+            const list = typeOf(among.list.$formula, local, `${at}.among`);
+            type = list !== undefined && typeof list === 'object' && 'list' in list ? list.list : undefined;
+            of = local.objects[among.list.$formula.trim()];
+            if (list !== undefined && of === undefined) err(`${at} shares out among found records, and this is not a list of them`, s.id);
+          }
+          const load = st['load'] as { object: string; field: string; filter?: { field: string; value?: WorkflowValue }[] } | undefined;
+          if (load && objectType(load.object, at) !== undefined) {
+            const its = fieldsOf(components, load.object);
+            const whose = its.find((f) => f.key === load.field);
+            const fits = among.list ? whose?.type === 'relation' && whose.target === of : whose?.type === 'person';
+            if (!whose) err(`${at} counts by "${load.field}", which ${load.object} does not have`, s.id, 'BROKEN_REFERENCE');
+            else if (!fits) err(`${at} counts by ${whose.label}, which does not say whose a record is`, s.id);
+            for (const [i, f] of (load.filter ?? []).entries()) {
+              if (!its.some((x) => x.key === f.field)) err(`${at} filters on "${f.field}", which does not exist`, s.id, 'BROKEN_REFERENCE');
+              values(f.value, local, `${at}.load.filter[${String(i)}]`);
+            }
+          }
+          if (type !== undefined) gives(s.id, type, of);
           break;
         }
         case 'command':

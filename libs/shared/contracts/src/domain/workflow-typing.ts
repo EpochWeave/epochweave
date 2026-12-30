@@ -17,6 +17,9 @@ export function recordEngineType(fields: readonly Pick<FieldProps, 'key' | 'type
 /** What an approval step gives later steps. */
 export const APPROVAL_OUTPUT_TYPE: EngineType = { record: { decision: 'text', comment: 'text', decidedBy: 'text' } };
 
+/** What a share step among people gives later steps; among the records of a list it gives the record. */
+export const SHARE_OUTPUT_TYPE: EngineType = { record: { person: 'text' } };
+
 export const FORM_FIELD_ENGINE_TYPE: Readonly<Record<'text' | 'number' | 'money' | 'bool' | 'date', EngineType>> = {
   text: 'text',
   number: 'number',

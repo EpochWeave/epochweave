@@ -8,6 +8,7 @@ import {
   groupsOutputType,
   type GroupsStepShape,
   recordEngineType,
+  SHARE_OUTPUT_TYPE,
   type Actor,
   type EngineType,
   type WorkflowStep,
@@ -33,8 +34,8 @@ export interface ExecutionParts {
   readonly deps: WorkflowEngineDeps;
   readonly clock: Clock;
   readonly formulas: Formulas;
-  readonly journal: Journal;
-  readonly tasks: WorkflowTasks;
+  readonly journal: Pick<Journal, 'record' | 'takeTurn'>;
+  readonly tasks: Pick<WorkflowTasks, 'at' | 'create' | 'expire'>;
 }
 
 /** Not a failure: a run stops here and continues when woken (at `until`, or when a task is answered). */
@@ -48,6 +49,13 @@ export class Wait extends Error {
 interface EmailAttachment {
   readonly document: string;
   readonly record: WorkflowValue;
+}
+
+/** What is counted to see who has the fewest. */
+interface Load {
+  readonly object: string;
+  readonly field: string;
+  readonly filter?: readonly { readonly field: string; readonly op: string; readonly value?: WorkflowValue }[];
 }
 
 /** One replay of one run. */
@@ -141,6 +149,30 @@ export class Execution {
     }
   }
 
+  /** The object of the records that are shared out among; none when it is among people. */
+  private sharedObject(st: Record<string, unknown>, scope: Scope): string | undefined {
+    const { list } = st['among'] as { list?: { $formula: string } };
+    return list && scope.objects[list.$formula.trim()];
+  }
+
+  private shareType(st: Record<string, unknown>, scope: Scope): EngineType {
+    const object = this.sharedObject(st, scope);
+    return object !== undefined ? this.recordType(object) : SHARE_OUTPUT_TYPE;
+  }
+
+  /** Who has the fewest records, those who have none first of all; of several, the first. */
+  private async fewest(ids: readonly string[], load: Load, scope: Scope): Promise<string> {
+    const filter = await Promise.all(
+      (load.filter ?? []).map(async (f) => ({ field: f.field, op: f.op, value: await this.resolve(f.value, scope) })),
+    );
+    const { groups } = (await this.exec('records.count', { object: load.object, filter, groupBy: load.field })) as {
+      groups?: { value: string | null; count: number }[];
+    };
+    const has = new Map((groups ?? []).map((g) => [g.value, g.count]));
+    const [least = ''] = [...ids].sort((a, b) => (has.get(a) ?? 0) - (has.get(b) ?? 0) || (a < b ? -1 : 1));
+    return least;
+  }
+
   private async idFrom(st: Record<string, unknown>, path: string, scope: Scope): Promise<string> {
     const id = await this.w.formulas.evaluate((st['record'] as { $formula: string }).$formula, scope);
     if (typeof id !== 'string') throw new DomainError('VALIDATION_FAILED', `${path}: the record formula gave no id`);
@@ -165,7 +197,9 @@ export class Execution {
     const entry = this.journal.get(path);
     const object = st['object'] as string | undefined;
     if (entry?.status === 'done' && step.type !== 'branch' && step.type !== 'iterator')
-      return scope.with(step.id, this.outputType(st), entry.output, step.type === 'recordGroups' ? undefined : object);
+      return step.type === 'share'
+        ? scope.with(step.id, this.shareType(st, scope), entry.output, this.sharedObject(st, scope))
+        : scope.with(step.id, this.outputType(st), entry.output, step.type === 'recordGroups' ? undefined : object);
     switch (step.type) {
       case 'recordCreate': {
         const values = (await this.resolve(st['values'] as WorkflowValue, scope)) as Record<string, unknown>;
@@ -302,6 +336,41 @@ export class Execution {
         const out = page.rows.map((r) => groupVariable(r, shape));
         await this.done(path, out);
         return scope.with(step.id, typed.type, out);
+      }
+      case 'share': {
+        const among = st['among'] as { role?: string; list?: { $formula: string } };
+        const how = st['how'] as 'turn' | 'fewest' | 'random';
+        const listed = among.list ? await this.w.formulas.evaluate(among.list.$formula, scope) : undefined;
+        const records = Array.isArray(listed) ? (listed as { id: string }[]) : [];
+        const people = among.role !== undefined ? await this.w.deps.peopleWith?.(this.run.tenant_id, [among.role]) : undefined;
+        if (among.role !== undefined && !people)
+          throw new DomainError('NOT_CONFIGURED', 'Sharing out among people is not set up on this server');
+        // In one order for good, whatever order they were found in, so that taking turns goes round.
+        const ids = [...(people ?? records.map((r) => r.id))].sort();
+        this.given(path, { among: ids, how });
+        const [any] = ids;
+        if (any === undefined)
+          throw new DomainError(
+            'VALIDATION_FAILED',
+            people
+              ? 'Nobody has this role, so there is no one to share out to'
+              : 'The list is empty, so there is nothing to share out among',
+          );
+        // Chosen before a restart: it stays who it was.
+        const before = this.journal.get(`${path}#turn`)?.output as { picked: string } | undefined;
+        const picked =
+          before?.picked ??
+          (how === 'turn'
+            ? await this.w.journal.takeTurn(this.run, path, step.id, (last) =>
+                last === undefined ? any : (ids.find((id) => id > last) ?? any),
+              )
+            : how === 'random'
+              ? (ids[Math.floor(Math.random() * ids.length)] ?? any)
+              : await this.fewest(ids, st['load'] as Load, scope));
+        const out = people ? { person: picked } : records.find((r) => r.id === picked);
+        if (out === undefined) throw new DomainError('CONFLICT', 'The one whose turn it was is no longer in the list');
+        await this.done(path, out);
+        return scope.with(step.id, this.shareType(st, scope), out, this.sharedObject(st, scope));
       }
       case 'command': {
         const commandInput = await this.resolve(st['input'] as WorkflowValue, scope);

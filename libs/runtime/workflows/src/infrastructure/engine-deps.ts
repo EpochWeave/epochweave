@@ -49,6 +49,8 @@ export interface WorkflowEngineDeps {
     tenantId: string,
     run: { readonly id: string; readonly workflow: string; readonly name: string; readonly error: string },
   ) => Promise<void>;
+  /** The members with one of the roles, by user id. Without it nothing is shared out among people. */
+  readonly peopleWith?: (tenantId: string, roles: readonly string[]) => Promise<readonly string[]>;
   /** Shows people a notification in the app (and by email, as each wants). Without it notify steps fail. */
   readonly notify?: (
     tenantId: string,

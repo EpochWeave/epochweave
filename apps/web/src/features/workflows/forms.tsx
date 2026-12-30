@@ -6,6 +6,7 @@ import { useRead, useWorkspace } from '../../shared/workspace/workspace';
 import { isFileField } from '../../shared/format/files';
 import { FindForm, PathsForm, RepeatForm } from './block-forms';
 import { ConditionEditor } from './condition';
+import { AddUpForm, CodeForm, ShareForm } from './more-forms';
 import { AskForm, CopyTo, WhoIsAsked } from './people-forms';
 import { ScheduleForm } from './schedule-form';
 import { filledByPlatform, flowStates } from '../../shared/metadata/metadata';
@@ -429,6 +430,7 @@ function FormStepFields({
               object: v,
               ...('values' in st ? { values: {} } : {}),
               ...('filter' in st ? { filter: [], sort: undefined } : {}),
+              ...('groupBy' in st ? { groupBy: [], sums: [] } : {}),
               ...('match' in st ? { match: matchable(meta, v)[0]?.props.key ?? '' } : {}),
               ...('event' in st ? { event: '' } : {}),
               ...('record' in st ? { record: { $formula: known?.path ?? '' } } : {}),
@@ -570,6 +572,12 @@ function FormStepFields({
           />
         </div>
       );
+    case 'recordGroups':
+      return <AddUpForm st={st} onChange={onChange} variables={variables} objectPicker={objectPicker} />;
+    case 'share':
+      return <ShareForm st={st} onChange={onChange} variables={variables} />;
+    case 'code':
+      return <CodeForm st={st} onChange={onChange} variables={variables} />;
     case 'form':
       return <AskForm st={st} onChange={onChange} variables={variables} />;
     case 'recordFind':
@@ -928,7 +936,7 @@ function DurationInput({
   );
 }
 
-/** Any step, as its JSON: forms, code, adding up and module steps. */
+/** Any step, as its JSON: module steps and commands. */
 export function JsonStep({ step, onChange }: { step: WorkflowStep; onChange: (s: WorkflowStep) => void }): ReactElement {
   return (
     <JsonEditor
