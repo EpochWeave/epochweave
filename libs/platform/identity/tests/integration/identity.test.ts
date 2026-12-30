@@ -54,6 +54,15 @@ describe('identity', () => {
     expect(await code(ids.signUp({ email: 'DUP@shop.test', password: PASS, displayName: 'D', workspaceName: 'D2' }))).toBe('CONFLICT');
   });
 
+  it('leaves no workspace without an owner when a sign-up is refused, also when two race for one email', async () => {
+    const ask = (workspaceName: string) => ids.signUp({ email: 'race@shop.test', password: PASS, displayName: 'R', workspaceName });
+    const said = await Promise.all([code(ask('Race 1')), code(ask('Race 2'))]);
+    expect(said.sort()).toEqual(['CONFLICT', 'OK']);
+    expect(await code(ask('Race 3'))).toBe('CONFLICT');
+    const { rows } = await t.owner.query<{ n: string }>("SELECT count(*) AS n FROM ew.tenants WHERE name LIKE 'Race %'");
+    expect(Number(rows[0]?.n)).toBe(1);
+  });
+
   it('sessions expire', async () => {
     const s = await ids.signUp({ email: 'exp@shop.test', password: PASS, displayName: 'E', workspaceName: 'E' });
     clock.advance(15 * 86_400_000);

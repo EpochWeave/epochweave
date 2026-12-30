@@ -52,23 +52,38 @@ export class Accounts {
     checkPassword(input.password, email);
     const displayName = validName(input.displayName, 120, 'Enter your name (up to 120 characters)', 'displayName');
     const workspaceName = validName(input.workspaceName, 200, 'Enter a workspace name (up to 200 characters)', 'workspaceName');
+    const taken = new DomainError('CONFLICT', 'An account with this email already exists; sign in instead');
+    if (await this.db.appDb.selectFrom('ew.users').select('id').where('email', '=', email).executeTakeFirst()) throw taken;
     const passwordHash = await hash(input.password, ARGON);
     const tenantId = uuidv7();
-    await this.db.provisionTenant(tenantId, workspaceName);
     const user: User = { id: uuidv7(), email, displayName };
-    return this.db.appTx(async (q) => {
-      await q
-        .insertInto('ew.users')
-        .values({ id: user.id, email, display_name: displayName, password_hash: passwordHash })
-        .execute()
-        .catch((e: unknown) => {
-          if (isUniqueViolation(e)) throw new DomainError('CONFLICT', 'An account with this email already exists; sign in instead');
-          throw e;
-        });
-      await this.memberships.addOwner(q, tenantId, user.id);
-      return { ...(await this.sessions.start(q, user)), tenantId };
-    });
+    return this.inNewWorkspace(tenantId, workspaceName, () =>
+      this.db.appTx(async (q) => {
+        await q
+          .insertInto('ew.users')
+          .values({ id: user.id, email, display_name: displayName, password_hash: passwordHash })
+          .execute()
+          .catch((e: unknown) => {
+            // Someone took it since it was looked up.
+            throw isUniqueViolation(e) ? taken : e;
+          });
+        await this.memberships.addOwner(q, tenantId, user.id);
+        return { ...(await this.sessions.start(q, user)), tenantId };
+      }),
+    );
   }
+
+  /** Make a workspace and give it to someone; when that fails, no workspace without an owner stays behind. */
+  private async inNewWorkspace<T>(tenantId: string, name: string, give: () => Promise<T>): Promise<T> {
+    await this.db.provisionTenant(tenantId, name);
+    try {
+      return await give();
+    } catch (e) {
+      await this.db.dropTenant(tenantId).catch(() => undefined);
+      throw e;
+    }
+  }
+
   /**
    * Join a workspace from an invitation without an account yet: the login is made for the address
    * the invitation was sent to, with the role it gives. The invitation is the permission, so this
@@ -223,8 +238,7 @@ export class Accounts {
   /** Create another workspace for a signed-in person, who owns it. */
   async createWorkspace(user: User | { readonly id: string }, name: string, tenantId: string = uuidv7()): Promise<Membership> {
     const workspaceName = validName(name, 200, 'Enter a workspace name (up to 200 characters)', 'workspaceName');
-    await this.db.provisionTenant(tenantId, workspaceName);
-    await this.db.appTx((q) => this.memberships.addOwner(q, tenantId, user.id));
+    await this.inNewWorkspace(tenantId, workspaceName, () => this.db.appTx((q) => this.memberships.addOwner(q, tenantId, user.id)));
     return { tenantId, workspaceName, role: OWNER_ROLE };
   }
 }
