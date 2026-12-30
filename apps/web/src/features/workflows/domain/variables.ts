@@ -2,7 +2,7 @@ import type { FieldProps, WorkflowProps, WorkflowStep } from '@ew/shared/contrac
 import { isFileField } from '../../../shared/format/files';
 import type { WorkspaceMeta } from '../../../shared/metadata/metadata';
 import { wayTo, type AnyStep } from './step-tree';
-import { stepText } from './workflows';
+import { stepName } from './workflows';
 
 /** A piece of data a step can use: its formula and how people read it. */
 export interface Variable {
@@ -117,13 +117,15 @@ function listData(meta: WorkspaceMeta, path: string, group: string, items: reado
 /** What a step gives the steps after it. */
 function given(meta: WorkspaceMeta, s: WorkflowStep): Variable[] {
   const st = s as AnyStep;
-  const group = `Step: ${stepText(meta, s)}`;
+  const group = `Step: ${stepName(meta, s)}`;
   const object = typeof st['object'] === 'string' ? st['object'] : '';
   const outputs = (st['outputs'] as Outputs | undefined) ?? {};
   switch (s.type) {
     case 'recordCreate':
     case 'recordUpdate':
     case 'recordTransition':
+    case 'recordUpsert':
+    case 'recordDelete':
       return recordData(meta, itemsOf(meta, object), s.id, group);
     case 'recordFind':
       return listData(meta, s.id, group, itemsOf(meta, object), object);
@@ -175,13 +177,20 @@ function given(meta: WorkspaceMeta, s: WorkflowStep): Variable[] {
 /** What the start of the workflow gives every step. */
 function triggerDataOf(meta: WorkspaceMeta, w: WorkflowProps): Variable[] {
   const t = w.trigger;
-  const out: Variable[] = [{ path: 'today', label: 'Today', group: 'Workflow', field: made('date', 'Today') }];
+  const out: Variable[] = [
+    { path: 'today', label: 'Today', group: 'Workflow', field: made('date', 'Today') },
+    { path: 'startedBy', label: 'Whoever started it', group: 'Workflow', field: made('person', 'Whoever started it') },
+  ];
   switch (t.type) {
     case 'recordEvent':
     case 'manual': {
       if (t.object === undefined) return out;
       const name = `Trigger: the ${(meta.object(t.object)?.props.labelSingular ?? t.object).toLowerCase()}`;
       const items = itemsOf(meta, t.object);
+      if (t.type === 'manual' && t.many === true) {
+        const many = `Trigger: the chosen ${(meta.object(t.object)?.props.labelPlural ?? t.object).toLowerCase()}`;
+        return [...out, ...listData(meta, 'records', many, items, t.object)];
+      }
       out.push(...recordData(meta, items, 'record', name));
       if (t.type === 'recordEvent' && t.event === 'updated')
         out.push(...recordData(meta, items, 'before', `${name} before the change`, false));

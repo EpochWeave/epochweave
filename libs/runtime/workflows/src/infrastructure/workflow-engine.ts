@@ -20,7 +20,7 @@ import type { WorkflowEngineDeps } from './engine-deps';
 import { Execution, Wait } from './execution';
 import { Formulas } from './formulas';
 import { Journal } from './journal';
-import { type RunRow, asRun, stripVia } from './rows';
+import { type RunRow, asRun, stripVia, personOf } from './rows';
 import { RunHistory } from './run-history';
 import { WorkflowTasks } from './tasks';
 
@@ -91,7 +91,7 @@ export class WorkflowEngine {
   }
 
   /** Start a workflow with a manual trigger, as the caller, optionally on one record. */
-  async startManually(ctx: CommandContext, workflowId: string, recordId?: string): Promise<string> {
+  async startManually(ctx: CommandContext, workflowId: string, recordIds: readonly string[] = []): Promise<string[]> {
     const components = await this.deps.components(ctx.tenantId);
     const comp = components.get(workflowId);
     const def = comp?.type === 'workflow' ? workflowPropsSchema.safeParse(comp.props) : undefined;
@@ -100,20 +100,35 @@ export class WorkflowEngine {
       throw new DomainError('VALIDATION_FAILED', `${def.data.name} starts on its own; it cannot be started by hand`);
     if (def.data.enabled === false) throw new DomainError('CONFLICT', `${def.data.name} is switched off`);
     const object = def.data.trigger.object;
-    let record: Record<string, unknown> | null = null;
+    const records: Record<string, unknown>[] = [];
     if (object !== undefined) {
-      if (recordId === undefined)
+      if (recordIds.length === 0)
         throw new DomainError('VALIDATION_FAILED', `${def.data.name} runs on a ${object} record; say which`, { field: 'recordId' });
-      const r = (await this.deps.execute(ctx, 'records.get', { object, id: recordId })) as { id: string; values: Record<string, unknown> };
-      record = { ...r.values, id: r.id };
+      // Every one is read before anything starts, so a record that is gone starts nothing.
+      for (const id of new Set(recordIds)) {
+        const r = (await this.deps.execute(ctx, 'records.get', { object, id })) as { id: string; values: Record<string, unknown> };
+        records.push({ ...r.values, id: r.id });
+      }
     }
-    return this.start(ctx.tenantId, {
-      workflow: workflowId,
-      definition: def.data,
-      trigger: { type: 'manual', ...(object !== undefined ? { object } : {}), record },
-      actor: stripVia(ctx.actor),
-      depth: (ctx.actor.type === 'user' || ctx.actor.type === 'agent' ? (ctx.actor.via?.depth ?? 0) : 0) + 1,
-    });
+    const about = object !== undefined ? { object } : {};
+    const triggers: RunTrigger[] =
+      def.data.trigger.many === true
+        ? [{ type: 'manual', ...about, record: null, records }]
+        : records.length > 0
+          ? records.map((record) => ({ type: 'manual', ...about, record }))
+          : [{ type: 'manual', ...about, record: null }];
+    const runs: string[] = [];
+    for (const trigger of triggers)
+      runs.push(
+        await this.start(ctx.tenantId, {
+          workflow: workflowId,
+          definition: def.data,
+          trigger,
+          actor: stripVia(ctx.actor),
+          depth: (ctx.actor.type === 'user' || ctx.actor.type === 'agent' ? (ctx.actor.via?.depth ?? 0) : 0) + 1,
+        }),
+      );
+    return runs;
   }
 
   /**
@@ -141,7 +156,10 @@ export class WorkflowEngine {
           const def = workflowPropsSchema.safeParse(c.props);
           if (!def.success || def.data.enabled === false) continue;
           const t = def.data.trigger;
-          if (t.type !== 'recordEvent' || t.object !== p.object || t.event !== event) continue;
+          if (t.type !== 'recordEvent' || t.object !== p.object) continue;
+          if (t.event !== event && !(t.event === 'saved' && (event === 'created' || event === 'updated'))) continue;
+          const changed = (key: string): boolean => JSON.stringify(p.before?.[key] ?? null) !== JSON.stringify(p.after?.[key] ?? null);
+          if (event === 'updated' && t.fields !== undefined && !t.fields.some(changed)) continue;
           if (t.transitionEvent !== undefined && p.transition?.event !== t.transitionEvent) continue;
           if (t.toState !== undefined && p.transition?.to !== t.toState) continue;
           const record = p.after ? { ...p.after, id: p.id } : null;
@@ -149,8 +167,13 @@ export class WorkflowEngine {
           if (t.condition !== undefined) {
             const fields = fieldsOf(components, p.object);
             const scope = new Scope(
-              { today: 'date', record: recordEngineType(fields), ...(event === 'updated' ? { before: recordEngineType(fields) } : {}) },
-              { today: this.formulas.today(), record: record ?? before, before },
+              {
+                today: 'date',
+                startedBy: 'text',
+                record: recordEngineType(fields),
+                ...(event === 'updated' ? { before: recordEngineType(fields) } : {}),
+              },
+              { today: this.formulas.today(), startedBy: personOf(actor) ?? null, record: record ?? before, before },
               { record: p.object, before: p.object },
               linksAs(this.deps, { tenantId: e.tenantId, actor, access: this.deps.access(e.tenantId, actor) }, components),
             );
@@ -287,7 +310,9 @@ export class WorkflowEngine {
     const scope = new Scope(
       {
         today: 'date',
-        ...(recordType && t.record !== undefined ? { record: recordType } : {}),
+        startedBy: 'text',
+        ...(recordType && t.record !== undefined && t.record !== null ? { record: recordType } : {}),
+        ...(recordType && t.records ? { records: { list: recordType } } : {}),
         ...(recordType && t.before ? { before: recordType } : {}),
         ...(t.type === 'schedule' ? { scheduledAt: 'text' } : {}),
         ...(payloadType ? { payload: payloadType } : {}),
@@ -296,12 +321,14 @@ export class WorkflowEngine {
       {
         event: eventType ? (t.payload ?? null) : null,
         today: this.formulas.today(),
+        startedBy: personOf(run.actor) ?? null,
+        records: t.records ?? null,
         record: t.record ?? null,
         before: t.before ?? null,
         scheduledAt: t.scheduledAt ?? null,
         payload: t.payload ?? null,
       },
-      t.object !== undefined ? { record: t.object, before: t.object } : {},
+      t.object !== undefined ? { record: t.object, before: t.object, records: t.object } : {},
       exec.links(),
     );
     try {

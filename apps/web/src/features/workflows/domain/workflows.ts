@@ -1,5 +1,6 @@
 import type { WorkflowProps, WorkflowStep, WorkflowTrigger, WorkflowValue } from '@ew/shared/contracts';
-import type { WorkspaceMeta } from '../../../shared/metadata/metadata';
+import type { FieldInfo, WorkspaceMeta } from '../../../shared/metadata/metadata';
+import { scheduleText } from './schedule';
 import { allSteps, blocksOf, pathsOf } from './step-tree';
 
 /** Steps the editor builds with a form; any other step is edited as JSON. */
@@ -7,11 +8,15 @@ export const FORM_STEPS = [
   'recordCreate',
   'recordUpdate',
   'recordTransition',
+  'recordUpsert',
+  'recordDelete',
   'recordFind',
   'branch',
+  'onlyIf',
   'iterator',
   'fail',
   'approval',
+  'form',
   'delay',
   'notify',
   'sendEmail',
@@ -25,10 +30,13 @@ export const STEP_LABEL: Readonly<Record<WorkflowStep['type'], string>> = {
   recordCreate: 'Create a record',
   recordUpdate: 'Update a record',
   recordTransition: 'Move a record to another stage',
+  recordUpsert: 'Create or update a record',
+  recordDelete: 'Delete a record',
   recordFind: 'Find records',
   recordGroups: 'Add up records',
   command: 'Run a command',
   branch: 'Choose a path',
+  onlyIf: 'Continue only if',
   iterator: 'Repeat for each item',
   delay: 'Wait',
   fail: 'Stop with a message',
@@ -54,9 +62,10 @@ export const TRIGGER_LABEL: Readonly<Record<WorkflowTrigger['type'], string>> = 
   connector: 'When something happens in a connected service',
 };
 
-const RECORD_EVENT_LABEL: Readonly<Record<'created' | 'updated' | 'deleted' | 'restored' | 'transitioned', string>> = {
+const RECORD_EVENT_LABEL: Readonly<Record<Extract<WorkflowTrigger, { type: 'recordEvent' }>['event'], string>> = {
   created: 'is created',
   updated: 'is updated',
+  saved: 'is created or updated',
   deleted: 'is deleted',
   restored: 'is restored',
   transitioned: 'changes stage',
@@ -102,33 +111,16 @@ function objectLabel(meta: WorkspaceMeta, key: string | undefined, plural = fals
 
 const a = (noun: string): string => `${/^[aeio]/i.test(noun) ? 'an' : 'a'} ${noun}`;
 
-const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
-
-/** A schedule in words where it is a plain one ("Every weekday at 08:00"); undefined for the rest. */
-export function scheduleText(cron: string): string | undefined {
-  const [minute = '', hour = '', date = '', month = '', day = ''] = cron.trim().split(/\s+/);
-  if (month !== '*') return undefined;
-  const everyDay = date === '*' && day === '*';
-  const step = /^\*\/(\d+)$/.exec(minute)?.[1];
-  if (step !== undefined && hour === '*' && everyDay) return `Every ${step} minutes`;
-  if (!/^\d+$/.test(minute)) return undefined;
-  if (hour === '*' && everyDay) return 'Every hour';
-  if (!/^\d+$/.test(hour)) return undefined;
-  const at = `at ${hour.padStart(2, '0')}:${minute.padStart(2, '0')}`;
-  if (everyDay) return `Every day ${at}`;
-  if (date === '*' && day === '1-5') return `Every weekday ${at}`;
-  if (date === '*' && /^[0-7]$/.test(day)) return `Every ${DAYS[Number(day)] ?? ''} ${at}`;
-  if (day === '*' && /^\d+$/.test(date)) return `On day ${date} of each month ${at}`;
-  return undefined;
-}
-
 /** The trigger in words: "When a Lease is created". */
 export function triggerText(meta: WorkspaceMeta, t: WorkflowTrigger): string {
   switch (t.type) {
     case 'recordEvent':
       return `When ${a(objectLabel(meta, t.object).toLowerCase())} ${RECORD_EVENT_LABEL[t.event]}${t.condition !== undefined ? ' (with a condition)' : ''}`;
     case 'manual':
-      return t.object !== undefined ? `Run by hand on ${a(objectLabel(meta, t.object).toLowerCase())}` : 'Run by hand';
+      if (t.object === undefined) return 'Run by hand';
+      return t.many === true
+        ? `Run by hand on many ${objectLabel(meta, t.object, true).toLowerCase()}`
+        : `Run by hand on ${a(objectLabel(meta, t.object).toLowerCase())}`;
     case 'schedule':
       return `${scheduleText(t.cron) ?? `On the schedule ${t.cron}`}${t.timeZone !== undefined ? ` (${t.timeZone})` : ''}`;
     case 'webhook':
@@ -142,7 +134,11 @@ export function triggerText(meta: WorkspaceMeta, t: WorkflowTrigger): string {
   }
 }
 
-/** One line about a step, for the list. */
+/** What a step is called: its own name, else what it does. */
+export const stepName = (meta: WorkspaceMeta, s: WorkflowStep): string =>
+  s.name !== undefined && s.name.trim() !== '' ? s.name : stepText(meta, s);
+
+/** One line about what a step does. */
 export function stepText(meta: WorkspaceMeta, s: WorkflowStep): string {
   const st = s as WorkflowStep & Record<string, unknown>;
   const object = typeof st['object'] === 'string' ? st['object'] : undefined;
@@ -153,6 +149,12 @@ export function stepText(meta: WorkspaceMeta, s: WorkflowStep): string {
       return `Update a ${objectLabel(meta, object).toLowerCase()}`;
     case 'recordTransition':
       return `Move a ${objectLabel(meta, object).toLowerCase()}: ${String(st['event'])}`;
+    case 'recordUpsert':
+      return `Create or update a ${objectLabel(meta, object).toLowerCase()} by ${(meta.field(object ?? '', String(st['match']))?.props.label ?? '…').toLowerCase()}`;
+    case 'recordDelete':
+      return `Delete a ${objectLabel(meta, object).toLowerCase()}`;
+    case 'form':
+      return `Ask for information: ${String(st['title'])}`;
     case 'recordFind': {
       const many = objectLabel(meta, object, true).toLowerCase();
       const by = ((st['filter'] as { field: string }[] | undefined) ?? []).map(
@@ -205,14 +207,34 @@ export function durationText(iso: string): string {
 /** A unique step id in the workflow: "createRecord", "createRecord2", … */
 export function newStepId(steps: readonly WorkflowStep[], type: WorkflowStep['type']): string {
   const base =
-    { recordCreate: 'create', recordUpdate: 'update', recordTransition: 'move', recordFind: 'find', iterator: 'each', branch: 'choose' }[
-      type as string
-    ] ?? type;
+    {
+      recordCreate: 'create',
+      recordUpdate: 'update',
+      recordTransition: 'move',
+      recordUpsert: 'save',
+      recordDelete: 'delete',
+      recordFind: 'find',
+      onlyIf: 'check',
+      form: 'ask',
+      iterator: 'each',
+      branch: 'choose',
+    }[type as string] ?? type;
   const taken = new Set(allSteps(steps).map((s) => s.id));
   let id = base;
   for (let n = 2; taken.has(id); n++) id = `${base}${String(n)}`;
   return id;
 }
+
+/** The question a new form starts with. */
+const ASKED_FIRST = { key: 'question1', label: 'Question 1', type: 'text', required: true };
+
+const NAMES_IT: ReadonlySet<string> = new Set(['text', 'email', 'phone', 'url', 'integer', 'relation', 'person', 'date']);
+/** The fields a record can be found by, those that no two records share first. */
+export const matchable = (meta: WorkspaceMeta, object: string): FieldInfo[] =>
+  meta
+    .fields(object)
+    .filter((f) => NAMES_IT.has(f.props.type))
+    .sort((x, y) => Number(y.props.unique === true) - Number(x.props.unique === true));
 
 /** A new step of a type the editor builds: about the record that starts the workflow, else filled with what the workspace offers first. */
 export function newStep(meta: WorkspaceMeta, steps: readonly WorkflowStep[], type: FormStep, trigger?: WorkflowTrigger): WorkflowStep {
@@ -226,6 +248,16 @@ export function newStep(meta: WorkspaceMeta, steps: readonly WorkflowStep[], typ
       return { id, type, object, record: { $formula: 'record.id' }, values: {} };
     case 'recordTransition':
       return { id, type, object, record: { $formula: 'record.id' }, event: '' };
+    case 'recordUpsert': {
+      const by = matchable(meta, object)[0]?.props.key ?? '';
+      return { id, type, object, match: by, values: {} };
+    }
+    case 'recordDelete':
+      return { id, type, object, record: { $formula: '' } };
+    case 'onlyIf':
+      return { id, type, when: '' };
+    case 'form':
+      return { id, type, title: 'Please fill this in', assignees: { users: [{ $formula: 'startedBy' }] }, fields: [ASKED_FIRST] };
     case 'recordFind':
       return { id, type, object, filter: [] };
     case 'branch':

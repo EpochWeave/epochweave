@@ -27,14 +27,17 @@ export const BUILTIN_GROUPS: readonly { readonly name: string; readonly steps: r
     steps: [
       { type: 'recordCreate', label: STEP_LABEL.recordCreate, hint: 'Add a record with values from earlier steps' },
       { type: 'recordUpdate', label: STEP_LABEL.recordUpdate, hint: 'Change fields of a record' },
+      { type: 'recordUpsert', label: STEP_LABEL.recordUpsert, hint: 'Change the one that is there, or make it' },
       { type: 'recordTransition', label: STEP_LABEL.recordTransition, hint: 'Move it along its stages' },
       { type: 'recordFind', label: STEP_LABEL.recordFind, hint: 'Look records up by what their fields hold' },
+      { type: 'recordDelete', label: STEP_LABEL.recordDelete, hint: 'It stays in the history' },
     ],
   },
   {
     name: 'People',
     steps: [
       { type: 'approval', label: STEP_LABEL.approval, hint: 'Wait until someone approves or declines' },
+      { type: 'form', label: STEP_LABEL.form, hint: 'Wait until someone answers your questions' },
       { type: 'notify', label: STEP_LABEL.notify, hint: 'Under their bell, and by email if they like' },
     ],
   },
@@ -42,6 +45,7 @@ export const BUILTIN_GROUPS: readonly { readonly name: string; readonly steps: r
     name: 'Logic and timing',
     steps: [
       { type: 'branch', label: STEP_LABEL.branch, hint: 'Go one way or another by a condition' },
+      { type: 'onlyIf', label: STEP_LABEL.onlyIf, hint: 'Leave the rest out unless something holds' },
       { type: 'iterator', label: STEP_LABEL.iterator, hint: 'Do the same with every record that was found' },
       { type: 'delay', label: STEP_LABEL.delay, hint: 'Pause for a while before going on' },
       { type: 'fail', label: STEP_LABEL.fail, hint: 'End the run here and say why' },

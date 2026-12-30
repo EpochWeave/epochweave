@@ -6,7 +6,8 @@ import { useWorkspace } from '../../shared/workspace/workspace';
 import { STEP_STATUS_LABEL, type StepStatus } from './domain/run-inspect';
 import { newerVersion } from './domain/step-catalog';
 import { blocksOf, pathsOf, type Block, type Place } from './domain/step-tree';
-import { STEP_LABEL, stepText, triggerText } from './domain/workflows';
+import { STEP_LABEL, stepName, triggerText } from './domain/workflows';
+import { STEP_ICON } from './step-icons';
 import { ModuleTile } from '../../shared/ui/module-art';
 import { connectorLook, type AvailableConnector } from '../connectors';
 
@@ -100,7 +101,10 @@ export function WorkflowCanvas({
             narrow={block !== 'workflow'}
             {...(() => {
               const look = s.type === 'connectorAction' ? appLook(s, 'action') : undefined;
-              return look ? { text: look.text, detail: look.detail, logo: look.icon, newer: look.newer } : { text: stepText(meta, s) };
+              const Icon = STEP_ICON[s.type];
+              return look
+                ? { text: s.name ?? look.text, detail: look.detail, logo: look.icon, newer: look.newer }
+                : { text: stepName(meta, s), icon: <Icon aria-hidden className="size-3.5" /> };
             })()}
             status={statuses?.get(s.id) ?? (statuses ? 'skipped' : undefined)}
             active={selected?.kind === 'step' && selected.id === s.id}

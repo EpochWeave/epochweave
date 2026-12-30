@@ -2,6 +2,7 @@ import type { ConnectionAbilities, WorkflowProps, WorkflowStep } from '@ew/share
 import {
   ActionGroup,
   ActionItems,
+  ActionMenu,
   Button,
   FormField,
   formatTime,
@@ -13,10 +14,12 @@ import {
   TabsList,
   TabsTrigger,
   useToast,
+  type ActionItem,
   Loading,
   BoxSkeleton,
   TextSkeleton,
 } from '@ew/ui/components';
+import { MoreHorizontal } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from 'react';
 import { NavigationType, useLocation, useNavigate, useNavigationType, useParams, useSearchParams } from 'react-router';
 import { useApply } from '../../shared/metadata/apply';
@@ -27,9 +30,9 @@ import { keyFromLabel, type ChangeOp } from '../../shared/metadata/changes';
 import type { WorkflowInfo } from '../../shared/metadata/metadata';
 import { stepPlaces, stepStatuses, type InspectedRun } from './domain/run-inspect';
 import { RUN_LABEL, RUN_TONE, type RunRow } from './domain/runs';
-import { newStep, newStepId, newTrigger, newWorkflow, newWorkflowId, STEP_LABEL } from './domain/workflows';
+import { newStep, newStepId, newTrigger, newWorkflow, newWorkflowId, STEP_LABEL, stepText } from './domain/workflows';
 import { unfinishedStep } from './domain/unfinished';
-import { changeStep, findStep, insertStep, removeStep, type Place } from './domain/step-tree';
+import { changeStep, duplicateStep, findStep, insertStep, moveStep, neighbours, removeStep, type Place } from './domain/step-tree';
 import { variablesAt } from './domain/variables';
 import { WorkflowCanvas, type Selection } from './canvas';
 import { TryAgain } from './try-again';
@@ -340,7 +343,7 @@ function Editor({
     // A repeat is most often about what was just found.
     const found = step.type === 'iterator' ? variablesAt(meta, next, step.id).findLast((v) => v.items !== undefined) : undefined;
     if (found) next = { ...next, steps: changeStep(next.steps, step.id, { ...step, over: { $formula: found.path } }) };
-    if (step.type === 'recordUpdate' || step.type === 'recordTransition') {
+    if (step.type === 'recordUpdate' || step.type === 'recordTransition' || step.type === 'recordDelete') {
       // It is about the record at hand: the item of a repeat, the one that started it, or one made before.
       const own = variablesAt(meta, next, step.id).find((v) => v.object !== undefined && v.path.endsWith('.id'));
       const about = { ...step, ...(own ? { object: own.object } : {}), record: { $formula: own?.path ?? '' } };
@@ -389,6 +392,34 @@ function Editor({
   };
   const status = existing === undefined ? 'Not published' : existing.props.enabled === false ? 'Off' : 'Active';
   const step = selected?.kind === 'step' ? findStep(draft.steps, selected.id) : undefined;
+  const stepActions = (of: WorkflowStep): ActionItem[] => {
+    const { before, after } = neighbours(draft.steps, of.id);
+    const move = (by: -1 | 1) => () => {
+      setDraft({ ...draft, steps: moveStep(draft.steps, of.id, by) });
+    };
+    return [
+      { label: 'Move up', disabled: !before, onSelect: move(-1) },
+      { label: 'Move down', disabled: !after, onSelect: move(1) },
+      {
+        label: 'Duplicate step',
+        onSelect: () => {
+          const made = duplicateStep(draft.steps, of.id);
+          if (!made) return;
+          setDraft({ ...draft, steps: made.steps });
+          setSelected({ kind: 'step', id: made.copy });
+        },
+      },
+      {
+        label: 'Remove this step',
+        separated: true,
+        danger: true,
+        onSelect: () => {
+          setDraft({ ...draft, steps: removeStep(draft.steps, of.id) });
+          setSelected({ kind: 'trigger' });
+        },
+      },
+    ];
+  };
   const savedText =
     saveState.kind === 'saving'
       ? 'Saving…'
@@ -580,7 +611,35 @@ function Editor({
                 </div>
               ) : step && selected?.kind === 'step' ? (
                 <div className="flex flex-col gap-4" key={step.id}>
-                  <p className="text-sm font-medium">{STEP_LABEL[step.type]}</p>
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-sm font-medium">{STEP_LABEL[step.type]}</p>
+                    {editable ? (
+                      <ActionMenu
+                        label="Step actions"
+                        items={stepActions(step)}
+                        trigger={
+                          <Button variant="ghost" size="icon-sm">
+                            <MoreHorizontal aria-hidden />
+                          </Button>
+                        }
+                      />
+                    ) : null}
+                  </div>
+                  <FormField label="Step name" hint="Shown on the canvas and where its data is picked">
+                    {(p) => (
+                      <Input
+                        {...p}
+                        value={step.name ?? ''}
+                        maxLength={120}
+                        placeholder={stepText(meta, step)}
+                        onChange={(e) => {
+                          const { name: _n, ...rest } = step;
+                          const named = e.target.value === '' ? (rest as WorkflowStep) : { ...step, name: e.target.value };
+                          setDraft({ ...draft, steps: changeStep(draft.steps, step.id, named) });
+                        }}
+                      />
+                    )}
+                  </FormField>
                   <StepForm
                     step={step}
                     variables={variablesAt(meta, draft, step.id)}
@@ -590,17 +649,6 @@ function Editor({
                       if (s.id !== step.id) setSelected({ kind: 'step', id: s.id });
                     }}
                   />
-                  <Button
-                    variant="ghost"
-                    className="self-start text-refused"
-                    disabled={!editable}
-                    onClick={() => {
-                      setDraft({ ...draft, steps: removeStep(draft.steps, step.id) });
-                      setSelected({ kind: 'trigger' });
-                    }}
-                  >
-                    Remove this step
-                  </Button>
                 </div>
               ) : (
                 <p className="text-sm text-ink-muted">Select the trigger or a step to change it.</p>

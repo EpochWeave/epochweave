@@ -151,7 +151,8 @@ describe('steps inside steps, on screen', () => {
     fireEvent.change(await screen.findByLabelText('What it says'), { target: { value: '007' } });
     // A step inside is opened from the canvas, and removed from its own path only.
     await add('Add a step to Repairs, after step 1', 'Wait');
-    fireEvent.click(screen.getByRole('button', { name: 'Remove this step' }));
+    fireEvent.pointerDown(screen.getByRole('button', { name: 'Step actions' }), { button: 0, ctrlKey: false });
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Remove this step' }));
     publish();
     expect((await published()).steps[1]).toEqual({
       id: 'choose',
@@ -165,5 +166,68 @@ describe('steps inside steps, on screen', () => {
       ],
       otherwise: [{ id: 'fail', type: 'fail', message: '007' }],
     });
+  });
+
+  it('is started by chosen fields of a record made or changed, and goes on only if something holds', async () => {
+    await open();
+    fireEvent.click(screen.getByRole('button', { name: 'Change' }));
+    fireEvent.click(await within(await screen.findByRole('dialog')).findByText('When a record changes'));
+    await choose('Object', 'Jobs');
+    await choose('When a record', 'is created or updated');
+    await choose('Watch a field', 'Due');
+    expect(screen.getByRole('button', { name: 'Do not watch Due' })).toBeTruthy();
+    await add('Add a step first', 'Continue only if');
+    publish();
+    expect((await screen.findByRole('alert')).textContent).toContain('Say what must be true');
+    await data('Add a condition', 'Trigger: the job', 'Due');
+    await add('Add a step after step 1', 'Create or update a record');
+    await choose('Object', 'Customers');
+    await choose('Find it by', 'Phone');
+    publish();
+    expect((await screen.findByRole('alert')).textContent).toContain('Fill in Phone');
+    fireEvent.change(screen.getByLabelText('Phone'), { target: { value: '0712000001' } });
+    fireEvent.change(screen.getByLabelText('Step name'), { target: { value: 'Keep the caller' } });
+    publish();
+    const w = await published();
+    expect(w.trigger).toEqual({ type: 'recordEvent', object: 'custom.job', event: 'saved', fields: ['due'] });
+    expect(w.steps.slice(0, 2)).toEqual([
+      { id: 'check', type: 'onlyIf', when: 'NOT ISBLANK(record.due)' },
+      {
+        id: 'save',
+        type: 'recordUpsert',
+        object: 'custom.customer',
+        match: 'phone',
+        values: { phone: '0712000001' },
+        name: 'Keep the caller',
+      },
+    ]);
+    // It is called by its own name from now on.
+    expect(screen.getByRole('button', { name: /Keep the caller/ })).toBeTruthy();
+  });
+
+  it('asks whoever started it, and moves and copies steps', async () => {
+    await open();
+    await add('Add a step after step 1', 'Ask for information');
+    fireEvent.change(await screen.findByLabelText('Question 1'), { target: { value: 'Which bay?' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add a question' }));
+    fireEvent.change(await screen.findByLabelText('Question 2'), { target: { value: 'Is it urgent?' } });
+    await choose('Kind of question 2', 'Yes or no');
+    const act = async (label: string): Promise<void> => {
+      fireEvent.pointerDown(screen.getByRole('button', { name: 'Step actions' }), { button: 0, ctrlKey: false });
+      fireEvent.click(await screen.findByRole('menuitem', { name: label }));
+    };
+    await act('Move up');
+    await act('Duplicate step');
+    publish();
+    const ask = {
+      type: 'form',
+      title: 'Please fill this in',
+      assignees: { users: [{ $formula: 'startedBy' }] },
+      fields: [
+        { key: 'question1', label: 'Which bay?', type: 'text', required: true },
+        { key: 'question2', label: 'Is it urgent?', type: 'bool', required: true },
+      ],
+    };
+    expect((await published()).steps).toEqual([{ id: 'ask', ...ask }, { id: 'ask2', ...ask }, START.steps[0]]);
   });
 });

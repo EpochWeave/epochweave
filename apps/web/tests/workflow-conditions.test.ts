@@ -1,7 +1,17 @@
 import type { FieldProps, WorkflowStep } from '@ew/shared/contracts';
 import { describe, expect, it } from 'vitest';
 import { conditionFormula, missingIn, readCondition, type Condition } from '../src/features/workflows/domain/conditions';
-import { allSteps, changeStep, insertStep, removeStep, wayTo } from '../src/features/workflows/domain/step-tree';
+import { cronOf, planOf, scheduleText } from '../src/features/workflows/domain/schedule';
+import {
+  allSteps,
+  changeStep,
+  duplicateStep,
+  insertStep,
+  moveStep,
+  neighbours,
+  removeStep,
+  wayTo,
+} from '../src/features/workflows/domain/step-tree';
 import type { Variable } from '../src/features/workflows/domain/variables';
 
 const v = (path: string, type: FieldProps['type'], object?: string): Variable => ({
@@ -132,5 +142,60 @@ describe('steps inside steps', () => {
       ['each', []],
     ]);
     expect(wayTo(TREE, 'gone')).toBeUndefined();
+  });
+
+  it('change places within their own list only', () => {
+    expect(ids(moveStep(TREE, 'each', -1))).toEqual(['first', 'choose', 'each', 'deep', 'a', 'last']);
+    expect(moveStep(TREE, 'first', -1)).toEqual(TREE);
+    expect(neighbours(TREE, 'a')).toEqual({ before: false, after: true });
+    expect(neighbours(TREE, 'deep')).toEqual({ before: false, after: false });
+  });
+
+  it('are copied with names of their own, which the formulas inside follow', () => {
+    const find: WorkflowStep = { id: 'find', type: 'recordFind', object: 'custom.job' };
+    const each: WorkflowStep = {
+      id: 'each',
+      type: 'iterator',
+      over: { $formula: 'find' },
+      steps: [
+        { id: 'made', type: 'recordCreate', object: 'custom.job', values: { title: { $formula: 'item.made & "made" & find' } } },
+        { id: 'check', type: 'onlyIf', when: 'made.total > 1 AND item.total > COUNT(find)' },
+      ],
+    };
+    const r = duplicateStep([find, each], 'each');
+    expect(r?.copy).toBe('each2');
+    expect(r?.steps.slice(0, 2)).toEqual([find, each]);
+    expect(r?.steps[2]).toEqual({
+      id: 'each2',
+      type: 'iterator',
+      over: { $formula: 'find' },
+      steps: [
+        { id: 'made2', type: 'recordCreate', object: 'custom.job', values: { title: { $formula: 'item.made & "made" & find' } } },
+        { id: 'check2', type: 'onlyIf', when: 'made2.total > 1 AND item.total > COUNT(find)' },
+      ],
+    });
+  });
+});
+
+describe('schedules in words', () => {
+  it('are kept as cron and read back the same', () => {
+    for (const [cron, text] of [
+      ['* * * * *', 'Every minute'],
+      ['*/10 * * * *', 'Every 10 minutes'],
+      ['30 * * * *', 'Every hour, at 30 past'],
+      ['15 7 * * *', 'Every day at 07:15'],
+      ['0 8 * * 1-5', 'Every weekday at 08:00'],
+      ['0 18 * * 5,6,0', 'Every Friday, Saturday and Sunday at 18:00'],
+      ['0 6 31 * *', 'On day 31 of each month at 06:00'],
+    ] as const) {
+      const plan = planOf(cron);
+      expect(plan && cronOf(plan)).toBe(cron);
+      expect(scheduleText(cron)).toBe(text);
+    }
+  });
+
+  it('are left as cron when they say more', () => {
+    for (const cron of ['*/7 * * * *', '0 8,12 * * 1', '0 8 1 1 *', '0 8 1 * 1', '0 8-17 * * *', 'soon'])
+      expect(planOf(cron)).toBeUndefined();
   });
 });

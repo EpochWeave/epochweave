@@ -122,7 +122,7 @@ export function workflowIssues(
   // The trigger decides what the first step can see.
   const t = w.trigger;
   // `today` is the date a step runs; it is kept in the run's journal, so replays see the same date.
-  const base: Scope = { types: { today: 'date' }, objects: {} };
+  const base: Scope = { types: { today: 'date', startedBy: 'text' }, objects: {} };
   if (t.type === 'schedule') {
     base.types['scheduledAt'] = 'text';
     if (t.cron.trim().split(/\s+/).length !== 5) err('the schedule needs five cron fields: minute hour day month weekday', 'trigger.cron');
@@ -165,12 +165,16 @@ export function workflowIssues(
   if (t.type === 'recordEvent' || (t.type === 'manual' && t.object !== undefined)) {
     const rt = objectType(t.object as string, 'The trigger');
     if (rt !== undefined) {
-      base.types['record'] = rt;
-      base.objects['record'] = t.object as string;
+      const name = t.type === 'manual' && t.many === true ? 'records' : 'record';
+      base.types[name] = name === 'records' ? { list: rt } : rt;
+      base.objects[name] = t.object as string;
       if (t.type === 'recordEvent' && t.event === 'updated') {
         base.types['before'] = rt;
         base.objects['before'] = t.object;
       }
+      for (const key of t.type === 'recordEvent' ? (t.fields ?? []) : [])
+        if (!fieldsOf(components, t.object as string).some((f) => f.key === key))
+          err(`the trigger watches "${key}", which ${t.object as string} does not have`, 'trigger.fields', 'BROKEN_REFERENCE');
       if (t.type === 'recordEvent' && t.condition !== undefined) expect(t.condition, base, 'trigger.condition', 'bool', 'true or false');
       if (t.type === 'recordEvent' && t.toState !== undefined) {
         const states = [...components.values()]
@@ -216,6 +220,27 @@ export function workflowIssues(
           if (rt !== undefined) gives(s.id, rt, object);
           break;
         }
+        case 'recordDelete':
+        case 'recordUpsert': {
+          const object = st['object'] as string;
+          const rt = objectType(object, at);
+          if (rt === undefined) break;
+          if (s.type === 'recordDelete')
+            expect((st['record'] as { $formula: string }).$formula, local, `${at}.record`, 'text', 'a record id (text)');
+          else {
+            const vals = st['values'] as Record<string, WorkflowValue>;
+            fieldValues(object, vals, local, at);
+            const by = fieldsOf(components, object).find((f) => f.key === st['match']);
+            if (!by) err(`${at} finds the record by "${String(st['match'])}", which ${object} does not have`, s.id, 'BROKEN_REFERENCE');
+            else if (typeof FIELD_ENGINE_TYPE[by.type] !== 'string') err(`${at} cannot find a record by ${by.label}`, s.id);
+            else if (!(by.key in vals)) err(`${at} finds the record by ${by.label}, so it needs a value for it`, s.id);
+          }
+          gives(s.id, rt, object);
+          break;
+        }
+        case 'onlyIf':
+          expect(st['when'] as string, local, `${at}.when`, 'bool', 'true or false');
+          break;
         case 'recordFind': {
           const rt = objectType(st['object'] as string, at);
           for (const [i, f] of ((st['filter'] as { field: string; value?: WorkflowValue }[] | undefined) ?? []).entries()) {
@@ -224,6 +249,9 @@ export function workflowIssues(
               err(`${at} filters on "${f.field}", which does not exist`, s.id, 'BROKEN_REFERENCE');
             values(f.value, local, `${at}.filter[${i}]`);
           }
+          for (const by of (st['sort'] as { field: string }[] | undefined) ?? [])
+            if (!fieldsOf(components, st['object'] as string).some((x) => x.key === by.field))
+              err(`${at} sorts by "${by.field}", which does not exist`, s.id, 'BROKEN_REFERENCE');
           if (rt !== undefined) gives(s.id, { list: rt }, st['object'] as string);
           break;
         }

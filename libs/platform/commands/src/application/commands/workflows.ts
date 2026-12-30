@@ -6,7 +6,7 @@ import { values } from './schemas';
 
 /** What the workflow commands need from the workflow runtime (implemented by @ew/runtime/workflows). */
 export interface WorkflowsPort {
-  startManually(ctx: CommandContext, workflow: string, recordId?: string): Promise<string>;
+  startManually(ctx: CommandContext, workflow: string, recordIds?: readonly string[]): Promise<string[]>;
   tasks(ctx: CommandContext, filter: 'open' | 'waiting' | 'forms' | 'asked' | 'decided'): Promise<unknown[]>;
   tasksFor(ctx: CommandContext, object: string, recordId: string): Promise<unknown[]>;
   answer(
@@ -47,13 +47,21 @@ export function workflowCommands(deps: { workflows: WorkflowsPort; clock: Clock 
     defineCommand({
       name: 'workflows.start',
       title: 'Run a workflow',
-      description: 'Start a workflow that is run by hand, on a record when it needs one. It acts as you.',
+      description:
+        'Start a workflow that is run by hand, on a record when it needs one, or on many with recordIds: once for each, or once for all when the workflow is made for many. It acts as you.',
       requires: 'member',
       readOnly: false,
       ai: true,
-      surfaces: { ui: 'Record > Run workflow', ai: true },
-      input: z.object({ workflow: z.string().regex(/^workflow:[a-zA-Z0-9._-]{3,160}$/), recordId: z.uuid().optional() }),
-      handler: async (ctx, i) => ({ runId: await deps.workflows.startManually(ctx, i.workflow, i.recordId) }),
+      surfaces: { ui: 'Record > Run workflow; Object list > chosen records > Run workflow', ai: true },
+      input: z.object({
+        workflow: z.string().regex(/^workflow:[a-zA-Z0-9._-]{3,160}$/),
+        recordId: z.uuid().optional(),
+        recordIds: z.array(z.uuid()).min(1).max(100).optional(),
+      }),
+      handler: async (ctx, i) => {
+        const runs = await deps.workflows.startManually(ctx, i.workflow, i.recordIds ?? (i.recordId !== undefined ? [i.recordId] : []));
+        return { runId: runs[0], runs: runs.length };
+      },
     }),
     defineCommand({
       name: 'workflows.runs',

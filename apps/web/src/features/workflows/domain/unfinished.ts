@@ -19,6 +19,14 @@ export function unfinishedStep(meta: WorkspaceMeta, w: WorkflowProps): { step?: 
         if (missingIn(p.when, data) !== undefined)
           return { step: s.id, message: `Say when "${p.label ?? `Path ${String(n + 1)}`}" of "Choose a path" is taken.` };
     }
+    if (s.type === 'onlyIf' && missingIn(String(st['when']), variablesAt(meta, w, s.id)) !== undefined)
+      return { step: s.id, message: 'Say what must be true in "Continue only if".' };
+    if (s.type === 'recordUpsert' && !(String(st['match']) in (st['values'] as Record<string, unknown>))) {
+      const label = meta.field(String(st['object']), String(st['match']))?.props.label ?? 'the field';
+      return { step: s.id, message: `Fill in ${label} in "Create or update a record": the record is found by it.` };
+    }
+    if (s.type === 'form' && (st['fields'] as { label: string }[]).some((f) => f.label.trim() === ''))
+      return { step: s.id, message: 'Write every question of "Ask for information".' };
     if (s.type === 'iterator') {
       if (overOf(s) === '') return { step: s.id, message: 'Choose what "Repeat for each item" goes through.' };
       if (blocksOf(s)[0]?.steps.length === 0) return { step: s.id, message: 'Add a step inside "Repeat for each item".' };
@@ -31,7 +39,10 @@ export function unfinishedStep(meta: WorkspaceMeta, w: WorkflowProps): { step?: 
         return { step: s.id, message: `Say what ${label} is compared with in "Find records".` };
       }
     }
-    if ((s.type === 'recordUpdate' || s.type === 'recordTransition') && valueText(st['record'] as WorkflowValue).trim() === '')
+    if (
+      (s.type === 'recordUpdate' || s.type === 'recordTransition' || s.type === 'recordDelete') &&
+      valueText(st['record'] as WorkflowValue).trim() === ''
+    )
       return { step: s.id, message: `Choose which record in "${stepText(meta, s)}".` };
     if (s.type === 'recordTransition' && st['event'] === '')
       return { step: s.id, message: 'Choose the move in "Move a record to another stage".' };

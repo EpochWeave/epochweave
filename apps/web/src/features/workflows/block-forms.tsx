@@ -266,6 +266,7 @@ export function FindForm({ st, onChange, variables, objectPicker }: FormProps & 
           Add a filter
         </Button>
       </div>
+      <SortBy st={st} onChange={onChange} />
       <FormField
         label="How many to take"
         hint={
@@ -289,5 +290,65 @@ export function FindForm({ st, onChange, variables, objectPicker }: FormProps & 
         )}
       </FormField>
     </div>
+  );
+}
+
+const UNSORTED: ReadonlySet<FieldProps['type']> = new Set(['multiSelect', 'json', 'file', 'image']);
+const NOT_SORTED = '#none';
+
+/** In what order, which decides who is first and who is taken when only some are. */
+function SortBy({ st, onChange }: Pick<FormProps, 'st' | 'onChange'>): ReactElement {
+  const { meta } = useWorkspace();
+  const object = typeof st['object'] === 'string' ? st['object'] : '';
+  const [first, ...more] = (st['sort'] as { field: string; direction: 'asc' | 'desc' }[] | undefined) ?? [];
+  const set = (sort: { field: string; direction: 'asc' | 'desc' } | undefined): void => {
+    const { sort: _s, ...rest } = st;
+    onChange(sort ? { ...rest, sort: [sort, ...more] } : rest);
+  };
+  const type = meta.field(object, first?.field ?? '')?.props.type;
+  const words =
+    type === 'date' || type === 'datetime'
+      ? ['Earliest first', 'Latest first']
+      : type !== undefined && ORDERED.has(type)
+        ? ['Smallest first', 'Largest first']
+        : ['From A to Z', 'From Z to A'];
+  return (
+    <FormField label="In the order of">
+      {(p) => (
+        <div className="flex flex-wrap gap-2">
+          <div className="min-w-40 flex-1">
+            <OptionSelect
+              {...p}
+              value={first?.field ?? NOT_SORTED}
+              options={[
+                { value: NOT_SORTED, label: 'When they were made' },
+                ...meta
+                  .fields(object)
+                  .filter((f) => !UNSORTED.has(f.props.type))
+                  .map((f) => ({ value: f.props.key, label: f.props.label })),
+              ]}
+              onValueChange={(v) => {
+                set(v === NOT_SORTED ? undefined : { field: v, direction: first?.direction ?? 'asc' });
+              }}
+            />
+          </div>
+          {first ? (
+            <div className="min-w-36 flex-1">
+              <OptionSelect
+                aria-label="Which come first"
+                value={first.direction}
+                options={[
+                  { value: 'asc', label: words[0] ?? '' },
+                  { value: 'desc', label: words[1] ?? '' },
+                ]}
+                onValueChange={(v) => {
+                  set({ field: first.field, direction: v === 'desc' ? 'desc' : 'asc' });
+                }}
+              />
+            </div>
+          ) : null}
+        </div>
+      )}
+    </FormField>
   );
 }

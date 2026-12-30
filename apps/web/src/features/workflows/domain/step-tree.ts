@@ -96,3 +96,52 @@ export function wayTo(
     }
   return undefined;
 }
+
+/** A step one place earlier or later in its own list. */
+export function moveStep(steps: readonly WorkflowStep[], id: string, by: -1 | 1): WorkflowStep[] {
+  return changeBlocks(steps, (list) => {
+    const at = list.findIndex((s) => s.id === id);
+    const [step, other] = [list[at], list[at + by]];
+    return step && other ? list.map((s, i) => (i === at ? other : i === at + by ? step : s)) : list;
+  });
+}
+
+/** Whether a step has another before and after it in its own list. */
+export function neighbours(steps: readonly WorkflowStep[], id: string): { before: boolean; after: boolean } {
+  const own =
+    [steps, ...allSteps(steps).flatMap((s) => blocksOf(s).map((b) => b.steps))].find((list) => list.some((s) => s.id === id)) ?? [];
+  const at = own.findIndex((s) => s.id === id);
+  return { before: at > 0, after: at >= 0 && at < own.length - 1 };
+}
+
+const NAME_OR_TEXT = /"(?:[^"\\]|\\.)*"|(?<![\w.])[A-Za-z_]\w*/g;
+
+/** A copy of a step right after it. Everything inside gets an id of its own, and formulas inside follow. */
+export function duplicateStep(steps: readonly WorkflowStep[], id: string): { steps: WorkflowStep[]; copy: string } | undefined {
+  const step = findStep(steps, id);
+  if (!step) return undefined;
+  const taken = new Set(allSteps(steps).map((s) => s.id));
+  const ids = new Map(
+    allSteps([step]).map((s) => {
+      const base = s.id.replace(/\d+$/, '') || s.id;
+      let next = `${base}2`;
+      for (let n = 3; taken.has(next); n++) next = `${base}${String(n)}`;
+      taken.add(next);
+      return [s.id, next];
+    }),
+  );
+  const formula = (f: string): string => f.replace(NAME_OR_TEXT, (w) => ids.get(w) ?? w);
+  const copyOf = (v: unknown, key?: string): unknown => {
+    if (typeof v === 'string') return key === '$formula' || key === 'when' ? formula(v) : v;
+    if (Array.isArray(v)) return v.map((x) => copyOf(x));
+    if (v === null || typeof v !== 'object') return v;
+    return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, copyOf(x, k)]));
+  };
+  const renamed = (s: WorkflowStep): WorkflowStep =>
+    blocksOf(s).reduce<WorkflowStep>((out, b) => withBlock(out, b.block.path, b.steps.map(renamed)), { ...s, id: ids.get(s.id) ?? s.id });
+  const copied = copyOf(renamed(step)) as WorkflowStep;
+  return {
+    steps: changeBlocks(steps, (list) => list.flatMap((s) => (s.id === id ? [s, copied] : [s]))),
+    copy: copied.id,
+  };
+}

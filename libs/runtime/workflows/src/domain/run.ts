@@ -17,6 +17,8 @@ export interface RunTrigger {
   /** The record as it was when the run started (values plus id). */
   readonly record?: Record<string, unknown> | null;
   readonly before?: Record<string, unknown> | null;
+  /** manual, for many at once: the records that were chosen. */
+  readonly records?: readonly Record<string, unknown>[];
 }
 
 export interface WorkflowRun {
