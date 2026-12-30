@@ -400,7 +400,18 @@ export function platformCommands(parts: CommandParts): CommandRegistry {
     }),
     ...(params.commands ? params.commands(services) : []),
     ...settingsCommands({ pipeline }),
-    ...sandboxCommands({ sandboxes: new Sandboxes({ db, identity, pipeline, store, modules, files, settle: () => access.settle() }) }),
+    ...sandboxCommands({
+      sandboxes: new Sandboxes({
+        db,
+        identity,
+        pipeline,
+        store,
+        modules,
+        files,
+        hideSetup: (tenantId) => setupStore.dismiss(tenantId, true, clock.now()),
+        settle: () => access.settle(),
+      }),
+    }),
     ...sampleDataCommands({ samples: sampleData }),
     ...ratesCommands({
       settings,

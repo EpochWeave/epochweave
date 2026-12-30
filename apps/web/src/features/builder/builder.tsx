@@ -24,7 +24,10 @@ import { ObjectChecks } from './checks';
 import { FieldMore, moreProps, numberProblem, readMore } from './field-more';
 import { Stages } from './stages';
 import { InterfaceGallery } from '../interfaces';
-import { useApply } from '../../shared/metadata/apply';
+import { ApiError } from '../../shared/api/client';
+import { DataLossDialog, lossOf, useApply } from '../../shared/metadata/apply';
+import { usePeople } from '../../shared/workspace/people';
+import { ConfirmButton } from '../../shared/ui/confirm-button';
 import { CalculationEditor, RecalculationNote } from './calculation';
 import { Documents } from './documents';
 import { ErrorNote, PageHeader, Section } from '../../shared/ui/page';
@@ -748,12 +751,29 @@ interface Version {
 function MetadataHistory(): ReactElement {
   const { meta, settings } = useWorkspace();
   const history = useRead<Version[]>('metadata.history');
-  const rollback = useWrite<{ toVersion: number; expectedVersion: number }>('metadata.rollback');
+  const rollback = useWrite<{ toVersion: number; expectedVersion: number; approveDestructive?: boolean }>('metadata.rollback');
   const toast = useToast();
+  const { names } = usePeople();
+  const [losing, setLosing] = useState<{ version: number; message: string }>();
+  const restore = (version: number, approveDestructive = false): void => {
+    setLosing(undefined);
+    rollback.mutate(
+      { toVersion: version, expectedVersion: meta.version, ...(approveDestructive ? { approveDestructive } : {}) },
+      {
+        onSuccess: () => {
+          toast({ tone: 'settled', message: `Restored version ${String(version)}` });
+        },
+        onError: (e) => {
+          if (e instanceof ApiError && e.code === 'DESTRUCTIVE_CHANGE_NEEDS_APPROVAL') setLosing({ version, message: lossOf(e) });
+        },
+      },
+    );
+  };
+  const error = history.error ?? (losing === undefined ? rollback.error : null);
   const when = (at: string): string => formatMoment(at, settings.timeZone);
   return (
     <Section title="Versions">
-      {(history.error ?? rollback.error) ? <ErrorNote error={history.error ?? rollback.error} /> : null}
+      {error ? <ErrorNote error={error} /> : null}
       <LedgerTable
         caption="Metadata versions"
         rows={[...(history.data ?? [])].reverse()}
@@ -766,7 +786,8 @@ function MetadataHistory(): ReactElement {
           {
             key: 'by',
             label: 'By',
-            render: (v) => (v.source === 'ai' ? 'AI' : v.actor.type === 'module' ? `Module ${v.actor.id}` : 'A person'),
+            render: (v) =>
+              v.source === 'ai' ? 'AI' : v.actor.type === 'module' ? `Module ${v.actor.id}` : (names.get(v.actor.id) ?? 'Someone who left'),
           },
           { key: 'at', label: 'When', render: (v) => when(v.at) },
           {
@@ -777,26 +798,29 @@ function MetadataHistory(): ReactElement {
               v.version === meta.version ? (
                 <StatusBadge tone="settled">Current</StatusBadge>
               ) : (
-                <Button
-                  size="sm"
-                  variant="ghost"
+                <ConfirmButton
+                  label="Restore"
+                  tone="plain"
+                  title={`Go back to version ${String(v.version)}?`}
+                  description={`Everything built since then goes, for everyone: objects, fields, screens, reports and workflows. You can come back to version ${String(meta.version)} from here.`}
                   disabled={rollback.isPending}
-                  onClick={() => {
-                    rollback.mutate(
-                      { toVersion: v.version, expectedVersion: meta.version },
-                      {
-                        onSuccess: () => {
-                          toast({ tone: 'settled', message: `Restored version ${String(v.version)}` });
-                        },
-                      },
-                    );
+                  onConfirm={() => {
+                    restore(v.version);
                   }}
-                >
-                  Restore
-                </Button>
+                />
               ),
           },
         ]}
+      />
+      <DataLossDialog
+        message={losing?.message}
+        onKeep={() => {
+          setLosing(undefined);
+          rollback.reset();
+        }}
+        onRemove={() => {
+          if (losing) restore(losing.version, true);
+        }}
       />
     </Section>
   );

@@ -107,6 +107,7 @@ describe('sandboxes', () => {
     await p.access.flush();
     expect(made.name).toBe('Duka sandbox');
     expect(await titles(sandbox)).toEqual(['Salt', 'Sugar']);
+    expect(await run<{ dismissed: boolean }>(sandbox, 'setup.status', {})).toMatchObject({ dismissed: true });
     expect((await p.identity.workspaces(owner)).map((w) => w.tenantId)).toContain(sandbox);
     expect((await p.identity.workspaces(member)).map((w) => w.tenantId)).not.toContain(sandbox);
     const rates = await run<{ rate: string; day: string }[]>(sandbox, 'rates.history', { from: 'USD', to: 'KES' });

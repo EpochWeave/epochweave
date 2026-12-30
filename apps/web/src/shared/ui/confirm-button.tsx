@@ -17,17 +17,22 @@ export function ConfirmButton({
   label,
   title,
   description,
+  tone = 'danger',
+  disabled,
   onConfirm,
 }: {
   label: string;
   title: string;
   description: string;
+  /** Red for what deletes or ends something. */
+  tone?: 'danger' | 'plain';
+  disabled?: boolean;
   onConfirm: () => void;
 }): ReactElement {
   return (
     <AlertDialog>
       <AlertDialogTrigger asChild>
-        <Button variant="ghost" size="sm">
+        <Button variant="ghost" size="sm" disabled={disabled}>
           {label}
         </Button>
       </AlertDialogTrigger>
@@ -38,7 +43,7 @@ export function ConfirmButton({
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel>Cancel</AlertDialogCancel>
-          <AlertDialogAction variant="destructive" onClick={onConfirm}>
+          <AlertDialogAction variant={tone === 'danger' ? 'destructive' : 'default'} onClick={onConfirm}>
             {label}
           </AlertDialogAction>
         </AlertDialogFooter>

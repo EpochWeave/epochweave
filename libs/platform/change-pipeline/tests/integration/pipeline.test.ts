@@ -244,6 +244,21 @@ describe('change pipeline', () => {
     expect((await store.load(T)).tenantEntries).toEqual([]);
   });
 
+  it('asks before a roll back deletes what was stored since, naming the field', async () => {
+    const { pipeline } = await installed();
+    const field: LayerEntry = {
+      op: 'define',
+      id: 'field:shop.order.note',
+      type: 'field',
+      props: { object: 'shop.order', key: 'note', type: 'text', label: 'Note' },
+    };
+    await pipeline.apply(T, cs([{ op: 'upsertEntry', entry: field }]), user, 1);
+    const err = await rejection(pipeline.rollback(T, 1, user, 2));
+    expect(err.code).toBe('DESTRUCTIVE_CHANGE_NEEDS_APPROVAL');
+    expect(err.message).toContain('Note of ');
+    expect((await pipeline.rollback(T, 1, user, 2, true)).version).toBe(3);
+  });
+
   it('upgrades a module: conflicts need a decision, then the tenant value is kept or dropped', async () => {
     const { pipeline, store } = await installed();
     await pipeline.apply(

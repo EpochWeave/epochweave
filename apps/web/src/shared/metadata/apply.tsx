@@ -1,8 +1,48 @@
 import { Button, SimpleDialog, useToast } from '@ew/ui/components';
-import { useState } from 'react';
+import { useState, type ReactElement } from 'react';
 import { ApiError } from '../api/client';
 import type { ChangeOp } from './changes';
 import { useWorkspace, useWrite } from '../workspace/workspace';
+
+/** What a refused change would delete, as said to a person. */
+export const lossOf = (e: Error): string => e.message.replace(/; approve it explicitly$/, '.');
+
+/** The question asked before a change that deletes what is stored in a field or an object. */
+export function DataLossDialog({
+  message,
+  onKeep,
+  onRemove,
+}: {
+  /** What would go; undefined: nothing to ask. */
+  message: string | undefined;
+  onKeep: () => void;
+  onRemove: () => void;
+}): ReactElement {
+  return (
+    <SimpleDialog
+      open={message !== undefined}
+      onOpenChange={(o) => {
+        if (!o) onKeep();
+      }}
+      title="This removes stored data"
+      description={message}
+      actions={
+        <>
+          <Button variant="outline" onClick={onKeep}>
+            Keep the data
+          </Button>
+          <Button variant="destructive" onClick={onRemove}>
+            Remove the data
+          </Button>
+        </>
+      }
+    >
+      <p className="text-ink-muted">
+        The values stored in what you remove are deleted. You can roll back the metadata later, but not the deleted values.
+      </p>
+    </SimpleDialog>
+  );
+}
 
 /** Apply a change set at the version you are looking at. Data-removing changes ask first. */
 export function useApply() {
@@ -27,44 +67,21 @@ export function useApply() {
         },
         onError: (e) => {
           if (e instanceof ApiError && e.code === 'DESTRUCTIVE_CHANGE_NEEDS_APPROVAL')
-            setPending({ title, ops, message: e.message, ...(done ? { done } : {}) });
+            setPending({ title, ops, message: lossOf(e), ...(done ? { done } : {}) });
         },
       },
     );
   };
   const confirm = (
-    <SimpleDialog
-      open={pending !== undefined}
-      onOpenChange={(o) => {
-        if (!o) setPending(undefined);
+    <DataLossDialog
+      message={pending?.message}
+      onKeep={() => {
+        setPending(undefined);
       }}
-      title="This removes stored data"
-      description={pending?.message}
-      actions={
-        <>
-          <Button
-            variant="outline"
-            onClick={() => {
-              setPending(undefined);
-            }}
-          >
-            Keep the data
-          </Button>
-          <Button
-            variant="destructive"
-            onClick={() => {
-              if (pending) run(pending.title, pending.ops, pending.done, true);
-            }}
-          >
-            Remove the data
-          </Button>
-        </>
-      }
-    >
-      <p className="text-ink-muted">
-        The values stored in what you remove are deleted. You can roll back the metadata later, but not the deleted values.
-      </p>
-    </SimpleDialog>
+      onRemove={() => {
+        if (pending) run(pending.title, pending.ops, pending.done, true);
+      }}
+    />
   );
   return { run, error: pending ? undefined : apply.error, busy: apply.isPending, confirm };
 }
