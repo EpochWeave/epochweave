@@ -8,7 +8,7 @@ export { planDdl } from './domain/ddl';
 export type { DdlPlan, DdlStep, ActualTable, ActualColumn } from './domain/ddl';
 export { encodeValues, decodeValues, normalizeDecimal } from './domain/values';
 export type { FieldValue } from './domain/values';
-export { objectModels } from './domain/object-model';
+export { noSuchField, objectModels, withoutFields } from './domain/object-model';
 export type { ObjectModel } from './domain/object-model';
 export { readCatalog, recordTables, syncSchema } from './infrastructure/schema-sync';
 export type { RecordTables } from './infrastructure/schema-sync';

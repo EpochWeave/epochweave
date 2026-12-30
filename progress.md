@@ -21,12 +21,14 @@ one before.
 - **Assigning** (WP-57, [ADR 0053](docs/adr/0053-records-assigned-to-people.md)): a field for a person of the workspace, who then works on
   the record as if they had made it; "Me" in filters; a page My work.
 - WP-58 (ADR 0054): the bell and email now cover records assigned, moved and shared, reminders on date fields, failed workflows and a Notify people step. Each person turns kinds off.
+- WP-59 (ADR 0055): a role can hide fields. The server leaves them out of every read and refuses to filter, sort, group or write by them; Settings > Roles chooses them.
 
 Needs human approval:
 
 - **Tenant isolation:** the split of the database logins, and the list of what each may touch (`login-rights.ts`).
 - **Permissions:** whoever a record is assigned to has the rights of its maker (`access-control.ts`, `record-repository.ts`).
 - WP-58: who is told what about records (ADR 0054), and the new table `ew.reminder_days`.
+- WP-59: permissions. Fields hidden by role, and that workflow steps see every field (ADR 0055).
 
 ## Earlier session (2026-12-29): interfaces as packages, as a test
 

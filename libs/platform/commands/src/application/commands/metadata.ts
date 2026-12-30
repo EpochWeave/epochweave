@@ -32,7 +32,8 @@ export function metadataCommands(deps: { pipeline: MetadataPipeline }): AnyComma
     defineCommand({
       name: 'workspace.myAccess',
       title: 'What you may do',
-      description: 'Your workspace capabilities and the objects you may create records of, to show only actions you can take.',
+      description:
+        'Your workspace capabilities, the objects you may create records of, and the fields your role does not see, to show only actions you can take.',
       requires: 'member',
       readOnly: true,
       ai: true,
@@ -43,11 +44,14 @@ export function metadataCommands(deps: { pipeline: MetadataPipeline }): AnyComma
         const capabilities: string[] = [];
         for (const c of CAPABILITIES) if (await ctx.access.can(c)) capabilities.push(c);
         const canCreate: string[] = [];
+        const hidden: Record<string, string[]> = {};
         for (const c of r.components) {
           const key = c.type === 'object' ? c.props['key'] : undefined;
           if (typeof key === 'string' && (await ctx.access.canCreate(key))) canCreate.push(key);
+          const fields = typeof key === 'string' ? await ctx.access.hiddenFields(key) : new Set<string>();
+          if (typeof key === 'string' && fields.size > 0) hidden[key] = [...fields];
         }
-        return { capabilities, canCreate };
+        return { capabilities, canCreate, hidden };
       },
     }),
     defineCommand({

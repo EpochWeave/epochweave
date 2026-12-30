@@ -3,6 +3,7 @@ import { reportPropsSchema, type ReportProps } from '@ew/shared/contracts';
 import type { ObjectModel, RecordJson, RecordRepository } from '@ew/platform/data';
 import { DomainError } from '@ew/shared/utils';
 import { defineCommand, type AnyCommand, type CommandContext } from '../../domain/command';
+import { seenModels } from '../seen';
 import { runReport, type CompareWith, type ReportData, type ReportResult } from '../report-runner';
 
 /** What reports and dashboards are calculated with. */
@@ -95,7 +96,7 @@ export function reportRunner(
       period,
       dataFor(
         ctx,
-        await deps.models(ctx.tenantId),
+        await seenModels(ctx, await deps.models(ctx.tenantId)),
         deps.timeZone ? await deps.timeZone(ctx.tenantId) : undefined,
         deps.baseCurrency ? await deps.baseCurrency(ctx.tenantId) : undefined,
       ),
@@ -218,7 +219,7 @@ export function reportCommands(deps: ReportDeps): AnyCommand[] {
         limit: z.number().int().min(1).max(5000).optional(),
       }),
       handler: async (ctx, i) => {
-        const models = await deps.models(ctx.tenantId);
+        const models = await seenModels(ctx, await deps.models(ctx.tenantId));
         const m = models.get(i.object);
         if (!m) throw new DomainError('NOT_FOUND', `This workspace has no object "${i.object}"`);
         const path = (p: string) => {

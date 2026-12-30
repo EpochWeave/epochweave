@@ -2,10 +2,11 @@ import { z } from 'zod';
 import { roleKeySchema, type RecordRef } from '@ew/platform/authz';
 import type { ObjectModel, RecordJson, RecordRepository, WriteGuards } from '@ew/platform/data';
 import { isFileField, type FileChanges } from '@ew/platform/files';
-import { DomainError, isUuid } from '@ew/shared/utils';
+import { DomainError, isRecord, isUuid } from '@ew/shared/utils';
 import { defineCommand, type AnyCommand, type CommandContext } from '../../domain/command';
 import { canMatch, changesOf, matchKey, shownChanges } from '../import-matching';
 import { importRow } from '../import-values';
+import { refuseHidden, seenModel, seenRecord, seenValues } from '../seen';
 import { objectKey, values, version, filter } from './schemas';
 
 /** Changes shown of an import before it is saved: enough to see that the columns are right. */
@@ -85,6 +86,10 @@ export interface RecordRulesPort {
   together?<T>(ctx: CommandContext, save: () => Promise<T>): Promise<T>;
 }
 
+/** An entry of the history that says nothing: an edit of which every change is hidden from its reader. */
+const isNothing = (h: { action: string; before: unknown; after: unknown }): boolean =>
+  h.action === 'update' && JSON.stringify(h.before) === JSON.stringify(h.after);
+
 export interface RecordCommandDeps {
   repo: RecordStore;
   models: (tenantId: string) => Promise<ReadonlyMap<string, ObjectModel>>;
@@ -117,6 +122,9 @@ export function recordCommands(deps: RecordCommandDeps): AnyCommand[] {
     if (!m) throw new DomainError('NOT_FOUND', `This workspace has no object "${object}"`);
     return m;
   };
+  /** The object as the caller sees it, for whatever is read for them. */
+  const seen = async (ctx: CommandContext, object: string): Promise<ObjectModel> => seenModel(ctx, await model(ctx, object));
+  const shown = async (ctx: CommandContext, m: ObjectModel, r: RecordJson): Promise<RecordJson> => seenRecord(await seenModel(ctx, m), r);
   const ref = (r: RecordJson): RecordRef => ({
     id: r.id,
     createdBy: r.createdBy,
@@ -170,7 +178,7 @@ export function recordCommands(deps: RecordCommandDeps): AnyCommand[] {
         ),
       ];
       if (texts.length === 0) continue;
-      const tm = await model(ctx, f.target);
+      const tm = await seen(ctx, f.target);
       const keys = [
         ...new Set([tm.object.titleField, ...tm.fields.filter((x) => x.unique === true && x.type === 'text').map((x) => x.key)]),
       ].filter((k): k is string => k !== undefined && tm.fields.some((x) => x.key === k));
@@ -262,6 +270,7 @@ export function recordCommands(deps: RecordCommandDeps): AnyCommand[] {
       handler: async (ctx, i) => {
         const m = await model(ctx, i.object);
         await ctx.access.assertCanCreate(i.object);
+        refuseHidden(await seenModel(ctx, m), i.values);
         const files = await withFiles(ctx, m, i.values);
         const values = deps.rules ? await deps.rules.prepareCreate(ctx, m, files.values) : files.values;
         const guards = alsoSaving(await deps.rules?.guards?.(ctx, m, 'create', values), files);
@@ -271,7 +280,7 @@ export function recordCommands(deps: RecordCommandDeps): AnyCommand[] {
             ...(guards !== undefined ? { guards } : {}),
           });
           await follow(ctx, m, [{ id: created.id, before: null, after: created.values }]);
-          return created;
+          return shown(ctx, m, created);
         });
       },
     }),
@@ -287,13 +296,14 @@ export function recordCommands(deps: RecordCommandDeps): AnyCommand[] {
       handler: async (ctx, i) => {
         const m = await model(ctx, i.object);
         const current = await load(ctx, m, i.id, 'update');
+        refuseHidden(await seenModel(ctx, m), i.values);
         const files = await withFiles(ctx, m, i.values, current.values);
         const changes = deps.rules ? await deps.rules.checkUpdate(ctx, m, current, files.values) : files.values;
         const guards = alsoSaving(await deps.rules?.guards?.(ctx, m, 'update', { ...current.values, ...changes }, current.values), files);
         return together(ctx, async () => {
           const updated = await deps.repo.update(rc(ctx), m, i.id, i.version, changes, guards);
           await follow(ctx, m, [{ id: i.id, before: current.values, after: updated.values }]);
-          return updated;
+          return shown(ctx, m, updated);
         });
       },
     }),
@@ -349,7 +359,10 @@ export function recordCommands(deps: RecordCommandDeps): AnyCommand[] {
       }),
       handler: async (ctx, i) => {
         const m = await model(ctx, i.object);
-        const by = i.match ? m.fields.find((f) => f.key === i.match?.field) : undefined;
+        const visible = await seenModel(ctx, m);
+        refuseHidden(visible, i.values ?? {});
+        for (const row of i.rows) refuseHidden(visible, row);
+        const by = i.match ? visible.fields.find((f) => f.key === i.match?.field) : undefined;
         if (i.match && (!by || !canMatch(by)))
           throw new DomainError('VALIDATION_FAILED', 'Rows can be matched by a text, number, email or phone field', {
             field: i.match.field,
@@ -443,7 +456,9 @@ export function recordCommands(deps: RecordCommandDeps): AnyCommand[] {
               updated: updates.length,
               unchanged,
               skipped,
-              changes: updates.flatMap((u) => shownChanges(m, u.row, u.record, u.changes)).slice(0, SHOWN_CHANGES),
+              changes: updates
+                .flatMap((u) => shownChanges(visible, u.row, u.record, seenValues(visible, u.changes)))
+                .slice(0, SHOWN_CHANGES),
             }
           : {};
         if (errors.length > 0 || i.check === true)
@@ -480,13 +495,13 @@ export function recordCommands(deps: RecordCommandDeps): AnyCommand[] {
       handler: async (ctx, i) => {
         const m = await model(ctx, i.object);
         const r = await load(ctx, m, i.id, 'update');
-        if (!deps.rules?.recalculate) return r;
+        if (!deps.rules?.recalculate) return shown(ctx, m, r);
         try {
-          return await deps.rules.recalculate(ctx, m, r);
+          return await shown(ctx, m, await deps.rules.recalculate(ctx, m, r));
         } catch (e) {
           // Someone saved it meanwhile: once more on the fresh record.
           if (!(e instanceof DomainError && e.code === 'VERSION_CONFLICT')) throw e;
-          return deps.rules.recalculate(ctx, m, await load(ctx, m, i.id, 'update'));
+          return shown(ctx, m, await deps.rules.recalculate(ctx, m, await load(ctx, m, i.id, 'update')));
         }
       },
     }),
@@ -500,13 +515,14 @@ export function recordCommands(deps: RecordCommandDeps): AnyCommand[] {
       surfaces: { ui: 'Object list > More actions > Recently deleted', ai: true },
       input: z.object({ object: objectKey, limit: z.number().int().min(1).max(500).optional(), after: z.string().max(2000).optional() }),
       handler: async (ctx, i) => {
-        const m = await model(ctx, i.object);
+        const m = await seen(ctx, i.object);
         const scope = await ctx.access.readScope(i.object);
-        return deps.repo.deleted(rc(ctx), m, {
+        const page = await deps.repo.deleted(rc(ctx), m, {
           ...(i.limit !== undefined ? { limit: i.limit } : {}),
           ...(i.after !== undefined ? { after: i.after } : {}),
           ...(scope.all ? {} : { restrict: { ...(scope.ownedBy !== undefined ? { ownedBy: scope.ownedBy } : {}), ids: scope.ids } }),
         });
+        return { ...page, records: page.records.map((d) => ({ ...d, record: seenRecord(m, d.record) })) };
       },
     }),
     defineCommand({
@@ -531,7 +547,7 @@ export function recordCommands(deps: RecordCommandDeps): AnyCommand[] {
           // What it sums may have changed while it was gone.
           const settled = (await deps.rules?.recalculate?.(ctx, m, back)) ?? back;
           await follow(ctx, m, [{ id: i.id, before: null, after: settled.values }]);
-          return settled;
+          return shown(ctx, m, settled);
         });
       },
     }),
@@ -544,7 +560,10 @@ export function recordCommands(deps: RecordCommandDeps): AnyCommand[] {
       ai: true,
       surfaces: { ui: 'Record page', ai: true },
       input: z.object({ object: objectKey, id: z.uuid() }),
-      handler: async (ctx, i) => load(ctx, await model(ctx, i.object), i.id, 'read'),
+      handler: async (ctx, i) => {
+        const m = await model(ctx, i.object);
+        return shown(ctx, m, await load(ctx, m, i.id, 'read'));
+      },
     }),
     defineCommand({
       name: 'records.list',
@@ -567,13 +586,14 @@ export function recordCommands(deps: RecordCommandDeps): AnyCommand[] {
       }),
       handler: async (ctx, i) => {
         const { object, ...q } = i;
-        const m = await model(ctx, object);
+        const m = await seen(ctx, object);
         const scope = await ctx.access.readScope(object);
-        return deps.repo.list(
+        const page = await deps.repo.list(
           rc(ctx),
           m,
           scope.all ? q : { ...q, restrict: { ...(scope.ownedBy !== undefined ? { ownedBy: scope.ownedBy } : {}), ids: scope.ids } },
         );
+        return { ...page, records: page.records.map((r) => seenRecord(m, r)) };
       },
     }),
     defineCommand({
@@ -592,7 +612,7 @@ export function recordCommands(deps: RecordCommandDeps): AnyCommand[] {
       }),
       handler: async (ctx, i) => {
         const { object, ...q } = i;
-        const m = await model(ctx, object);
+        const m = await seen(ctx, object);
         const scope = await ctx.access.readScope(object);
         return deps.repo.count(
           rc(ctx),
@@ -614,7 +634,7 @@ export function recordCommands(deps: RecordCommandDeps): AnyCommand[] {
         queries: z.array(z.object({ filter: z.array(filter).max(20).optional(), search: z.string().max(200).optional() })).max(20),
       }),
       handler: async (ctx, i) => {
-        const m = await model(ctx, i.object);
+        const m = await seen(ctx, i.object);
         const scope = await ctx.access.readScope(i.object);
         const queries = i.queries.map((q) => ({
           ...(q.filter !== undefined ? { filter: q.filter } : {}),
@@ -647,10 +667,11 @@ export function recordCommands(deps: RecordCommandDeps): AnyCommand[] {
         const places = await Promise.all(
           [...(await deps.models(ctx.tenantId)).values()]
             .filter((m) => m.object.hidden !== true)
-            .map(async (m) => {
-              const scope = await ctx.access.readScope(m.object.key);
+            .map(async (whole) => {
+              const scope = await ctx.access.readScope(whole.object.key);
+              if (!scope.all && scope.ownedBy === undefined && scope.ids.length === 0) return undefined;
+              const m = await seenModel(ctx, whole);
               if (scope.all) return { model: m };
-              if (scope.ownedBy === undefined && scope.ids.length === 0) return undefined;
               return { model: m, restrict: { ...(scope.ownedBy !== undefined ? { ownedBy: scope.ownedBy } : {}), ids: scope.ids } };
             }),
         );
@@ -673,7 +694,7 @@ export function recordCommands(deps: RecordCommandDeps): AnyCommand[] {
       surfaces: { ui: 'Lists and record pages > linked record names', ai: true },
       input: z.object({ object: objectKey, ids: z.array(z.uuid()).max(500) }),
       handler: async (ctx, i) => {
-        const m = await model(ctx, i.object);
+        const m = await seen(ctx, i.object);
         const scope = await ctx.access.readScope(i.object);
         const titles = await deps.repo.titles(
           rc(ctx),
@@ -696,7 +717,11 @@ export function recordCommands(deps: RecordCommandDeps): AnyCommand[] {
       handler: async (ctx, i) => {
         const m = await model(ctx, i.object);
         await load(ctx, m, i.id, 'read');
-        return deps.repo.history(rc(ctx), m, i.id);
+        const visible = await seenModel(ctx, m);
+        const part = (v: unknown): unknown => (isRecord(v) ? seenValues(visible, v) : v);
+        const all = await deps.repo.history(rc(ctx), m, i.id);
+        // That something they do not see changed is left out too.
+        return all.map((h) => ({ ...h, before: part(h.before), after: part(h.after) })).filter((h) => !isNothing(h));
       },
     }),
     defineCommand({
@@ -714,7 +739,10 @@ export function recordCommands(deps: RecordCommandDeps): AnyCommand[] {
         if (!deps.rules) return [];
         // Without edit rights nothing is possible, whatever the flow says.
         const editable = await ctx.access.canRecord(i.object, ref(r), 'update');
-        const options = (await deps.rules.options(ctx, m, r)) as { allowed: boolean; reasons: string[] }[];
+        const hidden = (await seenModel(ctx, m)).withheld?.keys;
+        const options = ((await deps.rules.options(ctx, m, r)) as { field: string; allowed: boolean; reasons: string[] }[]).filter(
+          (o) => hidden?.has(o.field) !== true,
+        );
         return editable ? options : options.map((o) => ({ ...o, allowed: false, reasons: ['You may not edit this record'] }));
       },
     }),
@@ -744,13 +772,14 @@ export function recordCommands(deps: RecordCommandDeps): AnyCommand[] {
             { current: r.version },
           );
         const move = await deps.rules.transition(ctx, m, r, i.event, i.field);
+        refuseHidden(await seenModel(ctx, m), { [move.field]: move.to });
         const guards = await deps.rules.transitionGuards?.(ctx, m, r, move);
         return together(ctx, async () => {
           const moved = await deps.repo.transition(rc(ctx), m, i.id, i.version, move, guards);
           // A calculation may use the stage, here or in the records that sum this one.
           const settled = (await deps.rules?.afterMove?.(ctx, m, moved, move.field)) ?? moved;
           await follow(ctx, m, [{ id: i.id, before: r.values, after: settled.values }]);
-          return settled;
+          return shown(ctx, m, settled);
         });
       },
     }),

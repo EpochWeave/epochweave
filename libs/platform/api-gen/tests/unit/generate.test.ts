@@ -44,7 +44,7 @@ const pipeline: MetadataPipeline = { check: unused, apply: unused, history: unus
 const registry = new CommandRegistry().register(
   ...recordCommands({ repo, models: () => Promise.resolve(new Map()) }),
   ...metadataCommands({ pipeline }),
-  ...roleCommands({ roles }),
+  ...roleCommands({ roles, models: () => Promise.resolve(new Map()) }),
   ...memberCommands({ members: { members: unused, invite: unused, setRole: unused }, roles }),
   ...agentCommands({ agents: { createAgent: unused, agents: unused, revokeAgent: unused }, roles }),
   ...workflowCommands({

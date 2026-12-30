@@ -1,11 +1,15 @@
 import { z } from 'zod';
 import { OWNER_ROLE, roleInputSchema, roleKeySchema } from '@ew/platform/authz';
+import type { ObjectModel } from '@ew/platform/data';
 import { DomainError } from '@ew/shared/utils';
 import { defineCommand, type AnyCommand, type CommandContext } from '../../domain/command';
 import type { RoleStore, MemberDirectory, AgentDirectory } from './ports';
 
 /** Roles are workspace data: list them, define your own, remove unused ones. */
-export function roleCommands(deps: { roles: RoleStore }): AnyCommand[] {
+export function roleCommands(deps: {
+  roles: RoleStore;
+  models: (tenantId: string) => Promise<ReadonlyMap<string, ObjectModel>>;
+}): AnyCommand[] {
   return [
     defineCommand({
       name: 'roles.list',
@@ -22,7 +26,7 @@ export function roleCommands(deps: { roles: RoleStore }): AnyCommand[] {
       name: 'roles.define',
       title: 'Define a role',
       description:
-        'Create a role or change one (give the version you read). Grants say what holders may do per object or for all objects ("*").',
+        'Create a role or change one (give the version you read). Grants say what holders may do per object or for all objects ("*"); hide lists fields of an object that they neither see nor change.',
       requires: 'manageRoles',
       readOnly: false,
       ai: false,
@@ -32,6 +36,16 @@ export function roleCommands(deps: { roles: RoleStore }): AnyCommand[] {
         // Nobody hands out a workspace capability they do not hold themselves.
         for (const c of i.role.grants.capabilities) {
           if (!(await ctx.access.can(c))) throw new DomainError('FORBIDDEN', `You cannot grant ${c}: your own role does not have it`);
+        }
+        // Nor do they show to others, or through another role to themselves, a field kept from them.
+        for (const m of (await deps.models(ctx.tenantId)).values()) {
+          const kept = await ctx.access.hiddenFields(m.object.key);
+          const open = [...kept].find((k) => i.role.grants.objects[m.object.key]?.hide?.includes(k) !== true);
+          if (open !== undefined)
+            throw new DomainError(
+              'FORBIDDEN',
+              `Your own role does not see ${open} of ${m.object.labelPlural}, so this one must hide it too`,
+            );
         }
         return deps.roles.defineRole(ctx.tenantId, i.role, i.version);
       },

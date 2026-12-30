@@ -4,6 +4,7 @@ import type { ObjectModel, RecordJson, RecordRepository } from '@ew/platform/dat
 import { isFileField, type FileService } from '@ew/platform/files';
 import { DomainError } from '@ew/shared/utils';
 import { defineCommand, type AnyCommand, type CommandContext } from '../../domain/command';
+import { seenModel } from '../seen';
 import { objectKey } from './schemas';
 
 /** Records one request may ask links for: a page of a list. */
@@ -20,7 +21,7 @@ export function fileCommands(deps: {
   const model = async (ctx: CommandContext, object: string): Promise<ObjectModel> => {
     const m = (await deps.models(ctx.tenantId)).get(object);
     if (!m) throw new DomainError('NOT_FOUND', `This workspace has no object "${object}"`);
-    return m;
+    return seenModel(ctx, m);
   };
   const fileField = (m: ObjectModel, key: string): FieldProps => {
     const f = m.fields.find((x) => x.key === key);
@@ -86,7 +87,8 @@ export function fileCommands(deps: {
         const scope = await ctx.access.readScope(i.object);
         const restrict = scope.all ? undefined : { ...(scope.ownedBy !== undefined ? { ownedBy: scope.ownedBy } : {}), ids: scope.ids };
         const readable = Object.keys(await deps.repo.titles(rc(ctx), m, i.records, restrict));
-        return { files: await deps.files.links(ctx.tenantId, i.object, readable) };
+        const fields = m.fields.filter(isFileField).map((f) => f.key);
+        return { files: await deps.files.links(ctx.tenantId, i.object, readable, fields) };
       },
     }),
   ];
