@@ -576,7 +576,7 @@ export class FakeApi {
       case 'records.list': {
         const all = this.matching(i);
         const limit = typeof i['limit'] === 'number' ? i['limit'] : 100;
-        return { records: all.slice(0, limit), next: all.length > limit ? 'more' : null };
+        return { records: all.slice(0, limit), ...(all.length > limit ? { next: 'more' } : {}) };
       }
       case 'records.countEach': {
         // Enough of the server's filters for the tests: equals and one-of.

@@ -7,7 +7,6 @@ import { IconByName } from '../../shared/ui/icons';
 import { useFoldedGroups } from './sidebar-state';
 import { useRead, useWorkspace } from '../../shared/workspace/workspace';
 import { initials } from '../../shared/metadata/layout';
-import { useMyWork } from '../records';
 import { navigationElements, navigationTree, sidebarParts, type NavEntry } from './domain/navigation';
 import { changesSetup, seesSettings } from '../../shared/workspace/access';
 
@@ -33,7 +32,6 @@ const page = (id: string, label: string, icon: string, to: string): NavEntry => 
   children: [],
 });
 /** Shown once a field can assign a record to someone. */
-const MINE = page('mine', 'My work', 'user-check', '/mine');
 const BUILDER = page('builder', 'Builder', 'shapes', '/builder');
 /** Whoever cannot change workflows sees only how theirs went. */
 const RUNS = page('runs', 'Workflow runs', 'workflow', '/workflows/runs');
@@ -78,7 +76,6 @@ export function Sidebar({
   const { loose, groups, pages } = sidebarParts(useNavEntries());
   const { folded, fold } = useFoldedGroups(id);
   const waiting = useWaitingCount();
-  const mine = useMyWork();
   const { base, narrow } = look;
   const shown = (e: NavEntry): boolean => !e.hidden;
   const isApprovals = (e: NavEntry): boolean => e.to === '/approvals';
@@ -135,7 +132,6 @@ export function Sidebar({
             icon={<Sparkles aria-hidden className={cn(ICON, 'text-night-accent')} strokeWidth={1.8} />}
           />
         ) : null}
-        {mine.any ? <Row entry={MINE} look={look} count={mine.count} /> : null}
         {pages
           .filter((p) => shown(p) && isApprovals(p))
           .map((p) => (

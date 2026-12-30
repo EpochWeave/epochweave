@@ -41,7 +41,6 @@ interface Notice {
     tab?: 'waiting' | 'forms';
     object?: string;
     record?: string;
-    mine?: true;
     run?: string;
     workflow?: string;
   };
@@ -52,8 +51,7 @@ interface Notice {
 /** Where a notification opens. A message that is about nothing in particular opens nothing. */
 export function noticePath(n: Pick<Notice, 'link'>): string | undefined {
   const l = n.link;
-  if (l?.object !== undefined && l.record !== undefined) return `/o/${l.object}/${l.record}`;
-  if (l?.mine === true) return '/mine';
+  if (l?.object !== undefined) return `/o/${l.object}${l.record === undefined ? '' : `/${l.record}`}`;
   if (l?.run !== undefined && l.workflow !== undefined) return `/workflows/${l.workflow}?run=${l.run}`;
   if (l?.task !== undefined) return `/approvals?tab=${l.tab ?? 'waiting'}&task=${l.task}`;
   return undefined;

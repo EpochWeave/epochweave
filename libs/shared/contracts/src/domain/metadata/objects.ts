@@ -86,13 +86,8 @@ export const fieldPropsSchema = z.object({
   hidden: z.boolean().optional(),
   readOnly: z.boolean().optional(),
   /**
-   * person: whoever is chosen may do with the record what their role allows with records they made, such as
-   * open and change it when the role says "their own".
-   */
-  assigns: z.boolean().optional(),
-  /**
-   * date and datetime: how many days before to remind whoever the record is assigned to, or its maker when it is
-   * assigned to nobody. 0 is on the day.
+   * date and datetime: how many days before to remind the people named on the record, or its maker when it
+   * names nobody. 0 is on the day.
    */
   remind: z.number().int().min(0).max(365).optional(),
   /** relation: the record is part of its target (lines of an invoice, messages of a ticket). */
@@ -203,13 +198,10 @@ export const FIELD_ENGINE_TYPE: Readonly<Record<FieldType, unknown>> = {
 /** Stands for whoever asks, in a filter on a person: a view of "my jobs" is one view for everybody. */
 export const ME = '@me';
 
-/** The people a record is assigned to, by what its person fields hold. */
-export function assignedTo(
-  fields: readonly Pick<FieldProps, 'key' | 'type' | 'assigns'>[],
-  values: Readonly<Record<string, unknown>>,
-): string[] {
+/** The people a record is assigned to: those its person fields name. */
+export function assignedTo(fields: readonly Pick<FieldProps, 'key' | 'type'>[], values: Readonly<Record<string, unknown>>): string[] {
   return fields.flatMap((f) => {
-    const id = f.type === 'person' && f.assigns === true ? values[f.key] : undefined;
+    const id = f.type === 'person' ? values[f.key] : undefined;
     return typeof id === 'string' ? [id] : [];
   });
 }

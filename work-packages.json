@@ -703,14 +703,14 @@
     },
     {
       "id": "WP-57",
-      "title": "Assign records to people: a person field, their rights, and My work",
+      "title": "Assign records to people: a person field",
       "deps": [
         "WP-09"
       ],
       "status": "done",
       "review": "pending",
       "test": "libs/runtime/server/tests/integration/assigning.test.ts",
-      "notes": "Done 2026-12-29 (ADR 0053). Field type person, assigns gives the maker's rights, @me in filters, names in lists, reports, documents, imports and downloads, a My work page. Not offered by Build with AI yet."
+      "notes": "Done 2026-12-29 (ADR 0053). Field type person that gives no rights, @me in filters, names in lists, reports, documents, imports and downloads. Not offered by Build with AI yet."
     },
     {
       "id": "WP-58",

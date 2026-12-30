@@ -1,4 +1,3 @@
-import type { FieldProps } from '@ew/shared/contracts';
 import { withoutFields, type ObjectModel, type RecordJson } from '@ew/platform/data';
 import { DomainError } from '@ew/shared/utils';
 import type { CommandContext } from '../domain/command';
@@ -22,10 +21,7 @@ export function seenValues(m: ObjectModel, values: Readonly<Record<string, unkno
 export function seenRecord(m: ObjectModel, r: RecordJson): RecordJson {
   const { withheld } = m;
   if (!withheld) return r;
-  const values = Object.fromEntries(Object.entries(r.values).filter(([key]) => !withheld.keys.has(key)));
-  const { assignedTo, ...rest } = r;
-  const named = m.fields.some((f: FieldProps) => f.type === 'person' && f.assigns === true);
-  return { ...rest, values, ...(assignedTo !== undefined && named ? { assignedTo } : {}) };
+  return { ...r, values: Object.fromEntries(Object.entries(r.values).filter(([key]) => !withheld.keys.has(key))) };
 }
 
 /** Nobody writes what they may not see: they could not tell what they replace. */

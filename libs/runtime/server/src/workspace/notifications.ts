@@ -60,10 +60,9 @@ export interface NotificationLink {
   readonly task?: string;
   /** The Approvals tab the task is on. */
   readonly tab?: 'waiting' | 'forms';
+  /** An object, or one of its records. */
   readonly object?: string;
   readonly record?: string;
-  /** My work, for several records at once. */
-  readonly mine?: true;
   /** A workflow run, and its workflow. */
   readonly run?: string;
   readonly workflow?: string;
@@ -357,8 +356,7 @@ export class Notifier {
 }
 
 function pathOf(l: NotificationLink | undefined): string {
-  if (l?.object !== undefined && l.record !== undefined) return `/o/${l.object}/${l.record}`;
-  if (l?.mine === true) return '/mine';
+  if (l?.object !== undefined) return `/o/${l.object}${l.record === undefined ? '' : `/${l.record}`}`;
   if (l?.run !== undefined && l.workflow !== undefined) return `/workflows/${l.workflow}?run=${l.run}`;
   if (l?.task !== undefined) return `/approvals?tab=${l.tab ?? 'waiting'}&task=${l.task}`;
   return '';

@@ -61,8 +61,7 @@ function reportData(deps: ReportDeps) {
         scope.ids.includes(r.id) ||
         (scope.ownedBy !== undefined &&
           ((r.createdBy.type === 'user' && r.createdBy.id === scope.ownedBy) ||
-            (r.createdBy.type === 'agent' && (r.createdBy as { onBehalfOf?: string }).onBehalfOf === scope.ownedBy) ||
-            r.assignedTo?.includes(scope.ownedBy) === true));
+            (r.createdBy.type === 'agent' && (r.createdBy as { onBehalfOf?: string }).onBehalfOf === scope.ownedBy)));
       const keys = fields.length > 0 ? fields : [m.object.titleField ?? m.fields.find((f) => f.type === 'text')?.key ?? ''];
       for (let i = 0; i < ids.length; i += 500) {
         const page = await deps.repo.list(rc(ctx), m, { restrict: { ids: ids.slice(i, i + 500) }, limit: 500 });

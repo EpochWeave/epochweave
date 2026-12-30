@@ -1,5 +1,5 @@
 import type { PoolClient } from 'pg';
-import { assignedTo, ME, type Actor } from '@ew/shared/contracts';
+import { ME, type Actor } from '@ew/shared/contracts';
 import { ident, kyselyOn, tenantSchema, type Query, type TenantDatabase } from '@ew/platform/tenancy';
 import { currencyExponent, DomainError, systemClock, uuidv7, type Clock } from '@ew/shared/utils';
 import { noSuchField, type ObjectModel } from '../domain/object-model';
@@ -20,8 +20,6 @@ export interface RecordJson {
   readonly createdBy: Actor;
   readonly updatedBy: Actor;
   readonly values: Record<string, FieldValue>;
-  /** People it is assigned to, who have the rights of its maker. Left out when there is nobody. */
-  readonly assignedTo?: readonly string[];
 }
 
 export type FilterOp = 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'contains' | 'notContains' | 'in' | 'notIn' | 'isNull';
@@ -185,11 +183,6 @@ export class RecordRepository {
   }
 
   private toJson(m: ObjectModel, row: Record<string, unknown>): RecordJson {
-    const values = decodeValues(m.fields, m.table.columns, row);
-    const all = m.withheld?.all;
-    const people = assignedTo(m.fields, values);
-    // Whose it is decides what they may do with it, whether or not they see the field that says so.
-    const theirs = all ? assignedTo(all, decodeValues(all, m.table.columns, row)) : people;
     return {
       id: String(row['id']),
       object: m.object.key,
@@ -198,8 +191,7 @@ export class RecordRepository {
       updatedAt: new Date(String(row['updated_at'])).toISOString(),
       createdBy: row['created_by'] as Actor,
       updatedBy: row['updated_by'] as Actor,
-      values,
-      ...(theirs.length > 0 ? { assignedTo: theirs } : {}),
+      values: decodeValues(m.fields, m.table.columns, row),
     };
   }
 
@@ -703,11 +695,6 @@ export class RecordRepository {
         any.push(
           `(${p}created_by->>'type' = 'user' AND ${p}created_by->>'id' = $${params.length})`,
           `(${p}created_by->>'type' = 'agent' AND ${p}created_by->>'onBehalfOf' = $${params.length})`,
-          // What is assigned to someone is as much theirs as what they made.
-          ...(m.withheld?.all ?? m.fields)
-            .filter((f) => f.type === 'person' && f.assigns === true)
-            .flatMap((f) => m.table.columns.filter((x) => x.field === f.key))
-            .map((x) => `${p}${ident(x.column)}::text = $${params.length}`),
         );
       }
       if (q.restrict.ids.length > 0) {

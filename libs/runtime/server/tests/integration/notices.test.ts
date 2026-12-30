@@ -43,12 +43,12 @@ beforeAll(async () => {
   await lodge.apply(
     object(JOB, 'Job', 'Jobs', 'title'),
     field(JOB, 'title', 'text', 'Job'),
-    field(JOB, 'doer', 'person', 'Done by', { assigns: true }),
+    field(JOB, 'doer', 'person', 'Done by'),
     field(JOB, 'due', 'date', 'Due', { remind: 1 }),
     field(JOB, 'cost', 'integer', 'Cost'),
   );
   desk = await lodge.staff('Desk', { objects: { [BOOKING]: all, [JOB]: all } });
-  clean = await lodge.staff('Cleaner', { objects: { [JOB]: { read: 'own', update: 'own' } } });
+  clean = await lodge.staff('Cleaner', { objects: { [JOB]: { read: 'all', update: 'all' } } });
   blind = await lodge.staff('Guard', { objects: { [BOOKING]: { read: 'own' } } });
 }, 120_000);
 afterAll(() => lodge.close());
@@ -79,7 +79,7 @@ describe('records given to someone', () => {
 
   it('keeps many at once on one line with one email', async () => {
     for (let i = 0; i < 12; i++) await lodge.add(JOB, { title: `Room ${String(i)}`, doer: clean.id });
-    expect(await news(clean)).toMatchObject([{ title: '12 jobs are assigned to you', link: { mine: true } }]);
+    expect(await news(clean)).toMatchObject([{ title: '12 jobs are assigned to you', link: { object: JOB } }]);
     expect(mailed(clean)).toHaveLength(1);
   });
 

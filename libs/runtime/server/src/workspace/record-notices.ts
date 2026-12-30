@@ -107,7 +107,7 @@ export class RecordNotices {
       body,
       link: { object: m.object.key, record: id },
       group: `assigned:${m.object.key}`,
-      several: (n) => ({ title: `${String(n)} ${lower(m.object.labelPlural)} are assigned to you`, body, link: { mine: true } }),
+      several: (n) => ({ title: `${String(n)} ${lower(m.object.labelPlural)} are assigned to you`, body, link: { object: m.object.key } }),
       idFor: (u) => stableUuid(e.id, u, 'assigned'),
     });
   }
@@ -221,11 +221,13 @@ export class RecordNotices {
     }
     const line = ({ d, r }: { d: Due; r: RecordJson }): string => `${called(d.m, r)}: ${lower(d.field.label)} ${when(d.field.remind ?? 0)}`;
     if (seen.length > EACH) {
+      const objects = new Set(seen.map(({ d }) => d.m.object.key));
+      const [only] = objects;
       await this.deps.tell(tenantId, [person], {
         kind: 'reminder',
         title: `${String(seen.length)} dates are coming up`,
         body: `${seen.slice(0, EACH).map(line).join('; ')}; and ${String(seen.length - EACH)} more`,
-        link: { mine: true },
+        ...(objects.size === 1 && only !== undefined ? { link: { object: only } } : {}),
         idFor: (u) => stableUuid(tenantId, today, u, 'reminders'),
       });
       return;
