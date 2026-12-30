@@ -1,5 +1,5 @@
-import type { PoolClient } from 'pg';
-import { tenantSchema, type TenantDatabase } from '@ew/platform/tenancy';
+import type { Pool, PoolClient } from 'pg';
+import { tenantSchema } from '@ew/platform/tenancy';
 import { DomainError } from '@ew/shared/utils';
 import { planDdl, type ActualTable, type DdlPlan } from '../domain/ddl';
 import type { TableSpec } from '../domain/storage';
@@ -50,13 +50,13 @@ export async function readCatalog(c: PoolClient, schema: string): Promise<Actual
  * transaction. Blocked changes and unapproved destructive steps stop it before anything runs.
  */
 export async function syncSchema(
-  db: TenantDatabase,
+  owner: Pool,
   tenantId: string,
   desired: readonly TableSpec[],
   options: { approveDestructive?: boolean } = {},
 ): Promise<DdlPlan> {
   const schema = tenantSchema(tenantId);
-  const c = await db.owner.connect();
+  const c = await owner.connect();
   try {
     await c.query('BEGIN');
     await c.query('SELECT pg_advisory_xact_lock(hashtext($1))', [schema]);
@@ -82,4 +82,28 @@ export async function syncSchema(
   } finally {
     c.release();
   }
+}
+
+/** The record tables of a workspace, made to follow its metadata. The owner of the tables does it. */
+export interface RecordTables {
+  /** What cannot be done to them without moving data first. Changes nothing. */
+  blocked(tenantId: string, desired: readonly TableSpec[]): Promise<readonly string[]>;
+  sync(tenantId: string, desired: readonly TableSpec[], options: { readonly approveDestructive: boolean }): Promise<void>;
+}
+
+export function recordTables(owner: Pool): RecordTables {
+  return {
+    async blocked(tenantId, desired) {
+      const schema = tenantSchema(tenantId);
+      const c = await owner.connect();
+      try {
+        return planDdl(schema, desired, await readCatalog(c, schema)).blocked;
+      } finally {
+        c.release();
+      }
+    },
+    async sync(tenantId, desired, options) {
+      await syncSchema(owner, tenantId, desired, options);
+    },
+  };
 }

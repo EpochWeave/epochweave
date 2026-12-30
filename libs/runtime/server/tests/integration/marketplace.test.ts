@@ -123,11 +123,10 @@ const upload = (mod: ModulePackage, key = devKey.privateKey) =>
 
 beforeAll(async () => {
   t = await createTestDatabase();
-  const o = t.db.owner.options as { connectionString: string };
-  const a = t.db.app.options as { connectionString: string };
   p = await createPlatform({
-    ownerUrl: o.connectionString,
-    appUrl: a.connectionString,
+    schema: { ownerUrl: t.urls.ownerUrl },
+    systemUrl: t.urls.consoleUrl,
+    appUrl: t.urls.appUrl,
     registryDir: fileURLToPath(new URL('../../../../../modules/', import.meta.url)),
     openFga: {
       apiUrl: process.env['EW_TEST_OPENFGA_URL'] ?? 'http://localhost:58080',
@@ -372,7 +371,7 @@ describe('the module marketplace', () => {
 
   it('nothing the registry did not sign is ever installed', async () => {
     // A row changed in the database without the registry's signature is ignored.
-    await t.db.owner.query(
+    await t.owner.query(
       "UPDATE ew.registry_versions SET package = jsonb_set(package, '{signatures}', '[]') WHERE key = 'acme-notes' AND version = '1.1.0'",
     );
     await new Promise((r) => setTimeout(r, 5100));

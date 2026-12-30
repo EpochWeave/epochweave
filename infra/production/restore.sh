@@ -12,15 +12,15 @@ sql() { docker compose exec -T postgres psql -v ON_ERROR_STOP=1 -U postgres -d "
 
 sql 'DROP DATABASE IF EXISTS restored'
 sql 'CREATE DATABASE restored OWNER ew_owner'
-sql 'GRANT CONNECT ON DATABASE restored TO ew_app'
+sql 'GRANT CONNECT ON DATABASE restored TO ew_app, ew_system, ew_console'
 docker compose exec -T backup /opt/ew/restore.sh "/backups/$name" postgresql:///restored
 docker compose exec -T backup /opt/ew/restore-files.sh "$name" postgresql:///restored
 
-docker compose stop api worker admin-api openfga
+docker compose stop api worker admin-api schema openfga
 sql "ALTER DATABASE epochweave RENAME TO $kept"
 sql 'ALTER DATABASE restored RENAME TO epochweave'
 sql 'DROP DATABASE openfga'
-sql 'CREATE DATABASE openfga OWNER ew_owner'
+sql 'CREATE DATABASE openfga OWNER ew_openfga'
 
 # Permissions are replayed in order, so nobody may sign in until the last change is applied.
 docker compose up -d --wait worker

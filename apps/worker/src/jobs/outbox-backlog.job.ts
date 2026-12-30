@@ -26,7 +26,7 @@ export class OutboxBacklogJob extends PeriodicJob {
   }
 
   protected async run(): Promise<void> {
-    const r = await this.platform.db.ownerDb
+    const r = await this.platform.db.systemDb
       .selectFrom('ew.outbox')
       .select((eb) => [
         eb.fn.countAll<string>().as('waiting'),

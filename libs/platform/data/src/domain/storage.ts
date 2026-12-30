@@ -1,3 +1,4 @@
+import { z } from 'zod';
 import type { FieldProps, ObjectProps } from '@ew/shared/contracts';
 import { snakeCase } from '@ew/shared/utils';
 
@@ -50,6 +51,30 @@ const SQL_TYPE: Readonly<Record<FieldProps['type'], string>> = {
   file: 'jsonb',
   image: 'jsonb',
 };
+
+const sqlName = z.string().regex(/^[a-z_][a-z0-9_]{0,62}$/);
+const sqlType = z.enum([...new Set(Object.values(SQL_TYPE))]);
+/** A table as another process asks for it: only names and types that metadata can lead to. */
+export const tableSpecSchema = z
+  .object({
+    object: z.string().min(1).max(130),
+    table: sqlName,
+    columns: z
+      .array(
+        z
+          .object({
+            field: z.string().min(1).max(64),
+            column: sqlName.refine((c) => !(SYSTEM_COLUMNS as readonly string[]).includes(c), 'A reserved column name'),
+            sqlType,
+            references: sqlName.optional(),
+            unique: z.boolean(),
+            companion: z.object({ column: sqlName, sqlType }).strict().optional(),
+          })
+          .strict(),
+      )
+      .max(1000),
+  })
+  .strict();
 
 export class StorageError extends Error {
   override readonly name = 'StorageError';

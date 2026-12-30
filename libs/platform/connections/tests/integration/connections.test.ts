@@ -34,7 +34,7 @@ async function code(p: Promise<unknown>): Promise<string> {
 
 beforeAll(async () => {
   t = await createTestDatabase();
-  await t.db.migrate([...PLATFORM_MIGRATIONS, ...CONNECTIONS_MIGRATIONS]);
+  await t.schemas.migrate([...PLATFORM_MIGRATIONS, ...CONNECTIONS_MIGRATIONS]);
   await t.db.provisionTenant(T, 'Conn');
   web = http.createServer((req, res) => {
     let body = '';
@@ -140,7 +140,7 @@ describe('web API connections', () => {
     expect(conn).toMatchObject({ key: 'shop', secretsSet: ['token'], version: 1 });
     expect(JSON.stringify(await dev().list(T))).not.toContain('tok-123');
     const stored =
-      (await t.db.owner.query<{ secrets: string }>("SELECT secrets FROM ew.connections WHERE key = 'shop'")).rows[0]?.secrets ?? '';
+      (await t.owner.query<{ secrets: string }>("SELECT secrets FROM ew.connections WHERE key = 'shop'")).rows[0]?.secrets ?? '';
     expect(stored).not.toContain('tok-123');
 
     const r = await dev().http(T, 'shop', {

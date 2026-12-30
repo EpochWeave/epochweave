@@ -60,7 +60,7 @@ beforeAll(async () => {
   t = await createTestDatabase();
   for (const id of [A, B]) {
     await t.db.provisionTenant(id, id);
-    await syncSchema(t.db, id, [table]);
+    await syncSchema(t.owner, id, [table]);
   }
   repo = new RecordRepository(t.db);
 });
@@ -287,17 +287,17 @@ describe('search, exclusions and counts', () => {
 describe('schema changes from metadata', () => {
   it('adds new fields automatically, asks before dropping, blocks type changes', async () => {
     const more = desiredTables([customer], [...fields, { object: 'crm.customer', key: 'notes', type: 'longText', label: 'Notes' }]);
-    const plan = await syncSchema(t.db, A, more);
+    const plan = await syncSchema(t.owner, A, more);
     expect(plan.steps.map((s) => s.description)).toEqual(['add crm.customer.notes']);
-    expect(await code(syncSchema(t.db, A, desiredTables([customer], fields)))).toBe('DESTRUCTIVE_CHANGE_NEEDS_APPROVAL');
+    expect(await code(syncSchema(t.owner, A, desiredTables([customer], fields)))).toBe('DESTRUCTIVE_CHANGE_NEEDS_APPROVAL');
     const changed = desiredTables(
       [customer],
       fields
         .map((f) => (f.key === 'email' ? { ...f, type: 'integer' as const } : f))
         .concat([{ object: 'crm.customer', key: 'notes', type: 'longText', label: 'Notes' }]),
     );
-    expect(await code(syncSchema(t.db, A, changed))).toBe('VALIDATION_FAILED');
-    const dropped = await syncSchema(t.db, A, desiredTables([customer], fields), { approveDestructive: true });
+    expect(await code(syncSchema(t.owner, A, changed))).toBe('VALIDATION_FAILED');
+    const dropped = await syncSchema(t.owner, A, desiredTables([customer], fields), { approveDestructive: true });
     expect(dropped.steps.map((s) => s.description)).toEqual(['drop column crm__customer.notes']);
   });
 });

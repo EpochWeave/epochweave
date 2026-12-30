@@ -120,7 +120,7 @@ export class SampleData implements SampleDataPort {
    */
   async runNext(): Promise<boolean> {
     let unexpected: unknown;
-    const found = await this.deps.db.ownerTx(async (q) => {
+    const found = await this.deps.db.systemTx(async (q) => {
       const request = await q
         .selectFrom('ew.sample_requests')
         .selectAll()

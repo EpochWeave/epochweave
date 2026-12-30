@@ -43,11 +43,10 @@ async function code(x: Promise<unknown>): Promise<string> {
 
 beforeAll(async () => {
   t = await createTestDatabase();
-  const o = t.db.owner.options as { connectionString: string };
-  const a = t.db.app.options as { connectionString: string };
   p = await createPlatform({
-    ownerUrl: o.connectionString,
-    appUrl: a.connectionString,
+    schema: { ownerUrl: t.urls.ownerUrl },
+    systemUrl: t.urls.consoleUrl,
+    appUrl: t.urls.appUrl,
     registryDir: fileURLToPath(new URL('../../../../../modules/', import.meta.url)),
     openFga: {
       apiUrl: process.env['EW_TEST_OPENFGA_URL'] ?? 'http://localhost:58080',
@@ -268,16 +267,14 @@ describe('a workspace’s end of life', () => {
     expect(await p.lifecycle.purgeDue()).toEqual([]);
     clock.advance(2 * 86_400_000);
     expect(await p.lifecycle.purgeDue()).toEqual([shop.tenant]);
-    const rows = await t.db.owner.query<{ name: string; purged_at: Date | null }>('SELECT name, purged_at FROM ew.tenants WHERE id = $1', [
+    const rows = await t.owner.query<{ name: string; purged_at: Date | null }>('SELECT name, purged_at FROM ew.tenants WHERE id = $1', [
       shop.tenant,
     ]);
     expect(rows.rows[0]?.name).toBe('Corner Shop');
     expect(rows.rows[0]?.purged_at).not.toBeNull();
-    expect((await t.db.owner.query('SELECT 1 FROM ew.memberships WHERE tenant_id = $1', [shop.tenant])).rowCount).toBe(0);
-    expect((await t.db.owner.query('SELECT 1 FROM ew.audit_log WHERE tenant_id = $1', [shop.tenant])).rowCount).toBe(0);
-    expect((await t.db.owner.query('SELECT 1 FROM pg_namespace WHERE nspname = $1', [`t_${shop.tenant.replace(/-/g, '')}`])).rowCount).toBe(
-      0,
-    );
+    expect((await t.owner.query('SELECT 1 FROM ew.memberships WHERE tenant_id = $1', [shop.tenant])).rowCount).toBe(0);
+    expect((await t.owner.query('SELECT 1 FROM ew.audit_log WHERE tenant_id = $1', [shop.tenant])).rowCount).toBe(0);
+    expect((await t.owner.query('SELECT 1 FROM pg_namespace WHERE nspname = $1', [`t_${shop.tenant.replace(/-/g, '')}`])).rowCount).toBe(0);
     expect(await p.identity.workspaces(shop.clerk)).toHaveLength(1);
     expect((await p.console.clients(support, 'Corner')).length).toBe(0);
     const log = await p.console.log(owner, { tenantId: shop.tenant });

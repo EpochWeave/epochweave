@@ -130,7 +130,7 @@ export class AccessControl {
     const until = Date.now() + waitMs;
     const mark =
       (
-        await this.db.ownerDb
+        await this.db.systemDb
           .selectFrom('ew.authz_changes')
           .select((eb) => eb.fn.max('id').as('id'))
           .executeTakeFirst()
@@ -150,7 +150,7 @@ export class AccessControl {
 
   /** Changes not applied yet; only those up to `through` when it is given. */
   private async pending(through?: string): Promise<number> {
-    let query = this.db.ownerDb
+    let query = this.db.systemDb
       .selectFrom('ew.authz_changes')
       .select((eb) => eb.fn.countAll<string>().as('n'))
       .where('applied_at', 'is', null);
@@ -175,7 +175,7 @@ export class AccessControl {
   private async oneTurn(batch: number, waitMs: number | undefined): Promise<{ applied: number; error?: string; failed?: true }> {
     let applied = 0;
     try {
-      return await this.db.ownerTx(async (q) => {
+      return await this.db.systemTx(async (q) => {
         if (!(await takeQueueTurn(q, waitMs))) return { applied: 0 };
         const rows = await q
           .selectFrom('ew.authz_changes')

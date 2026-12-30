@@ -1,4 +1,4 @@
-/** The API, the worker and the built web app on a database of their own, for the browser tests: `stack.ts <port>`. */
+/** The schema service, the API, the worker and the built web app on a database of their own, for the browser tests: `stack.ts <port>`. */
 import { spawn, type ChildProcess } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
@@ -10,10 +10,10 @@ import { createTestDatabase } from '@ew/platform/tenancy';
 const port = Number(process.argv[2]);
 const api = port + 1;
 const health = port + 2;
+const schema = port + 3;
 const root = fileURLToPath(new URL('../../../', import.meta.url));
 
 const t = await createTestDatabase();
-const urlOf = (pool: typeof t.db.owner): string => (pool.options as { connectionString: string }).connectionString;
 const files = {
   endpoint: process.env['EW_TEST_S3_URL'] ?? 'http://localhost:58333',
   bucket: 'ew-test',
@@ -26,8 +26,11 @@ await new S3Store(files).write('ready', Buffer.from('ready'), 'text/plain');
 
 const env = {
   ...process.env,
-  DATABASE_OWNER_URL: urlOf(t.db.owner),
-  DATABASE_APP_URL: urlOf(t.db.app),
+  // As in production: only the schema service signs in as the owner of the tables.
+  SCHEMA_URL: `http://localhost:${String(schema)}`,
+  SCHEMA_TOKEN: randomBytes(24).toString('hex'),
+  DATABASE_SYSTEM_URL: t.urls.systemUrl,
+  DATABASE_APP_URL: t.urls.appUrl,
   OPENFGA_URL: process.env['EW_TEST_OPENFGA_URL'] ?? 'http://localhost:58080',
   OPENFGA_STORE: t.name,
   MODULE_REGISTRY: 'modules',
@@ -96,6 +99,7 @@ const tidyUp = (): void => {
   }
 };
 tidyUp();
+start('schema', { PORT: String(schema), DATABASE_OWNER_URL: t.urls.ownerUrl });
 start('api', { PORT: String(api) });
 await ready(api);
 start('worker', { HEALTH_PORT: String(health) });

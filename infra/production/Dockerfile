@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1.7
 # EpochWeave production images (WP-45). One build, three images:
-#   server  the API, the worker and the console API (same image, different commands)
+#   server  the API, the worker, the console API and the schema service (same image, different commands)
 #   proxy   Caddy with HTTPS, serving the web app and the console and forwarding /v1
 #   backup  scheduled database backups with off-site copies
 # Build from the repository root: docker compose -f infra/production/compose.yml build
@@ -23,7 +23,7 @@ WORKDIR /src
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 RUN pnpm install --frozen-lockfile
 COPY . .
-RUN pnpm nx run-many -t build -p api worker admin-api web admin --skip-nx-cache
+RUN pnpm nx run-many -t build -p api worker admin-api schema web admin --skip-nx-cache
 # Real modules only (the fixture-* modules are for tests), built to src/module.mjs with the
 # TypeScript removed, so the registry loads plain JavaScript.
 RUN mkdir -p /out/modules \
@@ -47,6 +47,7 @@ COPY package.json ./
 COPY --from=build /src/dist/apps/api ./dist/apps/api
 COPY --from=build /src/dist/apps/worker ./dist/apps/worker
 COPY --from=build /src/dist/apps/admin-api ./dist/apps/admin-api
+COPY --from=build /src/dist/apps/schema ./dist/apps/schema
 COPY --from=build /out/modules ./modules
 COPY connectors ./connectors
 COPY --from=kernel /out/ew-kernel.wasm ./kernel/ew-kernel.wasm

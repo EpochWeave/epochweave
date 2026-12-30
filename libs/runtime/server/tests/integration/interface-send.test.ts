@@ -79,7 +79,7 @@ const visits = {
 /** Put an approved interface in the registry, as a review would. */
 async function approved(manifest: { key: string; version: string }): Promise<void> {
   const pkg = signPackage(packInterface(manifest, { script: '1', styles: '' }), 'registry', key.privateKey);
-  const q = t.db.owner;
+  const q = t.owner;
   const publisher = (await q.query<{ id: string }>(`SELECT id FROM ew.registry_publishers LIMIT 1`)).rows[0]?.id;
   await q.query('INSERT INTO ew.registry_interfaces (key, publisher_id) VALUES ($1, $2)', [manifest.key, publisher]);
   await q.query(
@@ -106,8 +106,9 @@ const left = async (id: string): Promise<number> =>
 beforeAll(async () => {
   t = await createTestDatabase();
   p = await createPlatform({
-    ownerUrl: (t.db.owner.options as { connectionString: string }).connectionString,
-    appUrl: (t.db.app.options as { connectionString: string }).connectionString,
+    schema: { ownerUrl: t.urls.ownerUrl },
+    systemUrl: t.urls.consoleUrl,
+    appUrl: t.urls.appUrl,
     registryDir: fileURLToPath(new URL('../../../../../modules/', import.meta.url)),
     registrySigningKey: key.privateKey,
     openFga: {
@@ -124,7 +125,7 @@ beforeAll(async () => {
   await p.access.settle();
   ws = { id: s.tenantId, owner: s.session.user.id };
   const staff = await p.staff.createFirstOwner({ email: 's@send.test', name: 'S' });
-  await t.db.owner.query('INSERT INTO ew.registry_publishers (id, name, created_by) VALUES ($1, $2, $3)', [
+  await t.owner.query('INSERT INTO ew.registry_publishers (id, name, created_by) VALUES ($1, $2, $3)', [
     randomUUID(),
     'Acme',
     staff.staff.id,

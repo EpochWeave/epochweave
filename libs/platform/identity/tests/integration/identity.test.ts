@@ -20,7 +20,7 @@ async function code(p: Promise<unknown>): Promise<string> {
 
 beforeAll(async () => {
   t = await createTestDatabase();
-  await t.db.migrate([...PLATFORM_MIGRATIONS, ...IDENTITY_MIGRATIONS]);
+  await t.schemas.migrate([...PLATFORM_MIGRATIONS, ...IDENTITY_MIGRATIONS]);
   ids = new IdentityService(t.db, clock);
 });
 afterAll(async () => {

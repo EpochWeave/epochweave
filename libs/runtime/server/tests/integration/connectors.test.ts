@@ -109,11 +109,10 @@ beforeAll(async () => {
   base = `http://127.0.0.1:${String((server.address() as AddressInfo).port)}`;
 
   t = await createTestDatabase();
-  const o = t.db.owner.options as { connectionString: string };
-  const a = t.db.app.options as { connectionString: string };
   p = await createPlatform({
-    ownerUrl: o.connectionString,
-    appUrl: a.connectionString,
+    schema: { ownerUrl: t.urls.ownerUrl },
+    systemUrl: t.urls.systemUrl,
+    appUrl: t.urls.appUrl,
     registryDir: fileURLToPath(new URL('../../../../../modules/', import.meta.url)),
     openFga: {
       apiUrl: process.env['EW_TEST_OPENFGA_URL'] ?? 'http://localhost:58080',
@@ -131,7 +130,7 @@ beforeAll(async () => {
   tenant = s.tenantId;
   owner = s.session.user.id;
   // This workspace writes its own connectors, which EpochWeave turns on per workspace (ADR 0039).
-  await p.db.ownerDb
+  await t.db.systemDb
     .insertInto('ew.workspace_switches')
     .values({ tenant_id: tenant, key: 'workspaceConnectors', enabled: true, updated_at: new Date(), updated_by: null })
     .execute();

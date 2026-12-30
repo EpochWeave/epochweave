@@ -101,11 +101,10 @@ beforeAll(async () => {
   await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
   base = `http://127.0.0.1:${String((server.address() as AddressInfo).port)}`;
   t = await createTestDatabase();
-  const o = t.db.owner.options as { connectionString: string };
-  const a = t.db.app.options as { connectionString: string };
   p = await createPlatform({
-    ownerUrl: o.connectionString,
-    appUrl: a.connectionString,
+    schema: { ownerUrl: t.urls.ownerUrl },
+    systemUrl: t.urls.consoleUrl,
+    appUrl: t.urls.appUrl,
     registryDir: fileURLToPath(new URL('../../../../../modules/', import.meta.url)),
     openFga: {
       apiUrl: process.env['EW_TEST_OPENFGA_URL'] ?? 'http://localhost:58080',
@@ -307,7 +306,7 @@ describe('connectors in the console', () => {
     const listed = (await p.consoleConnectors.list(reviewer)).find((c) => c.key === 'local-sms');
     expect(listed?.oauthApp).toMatchObject({ clientId: 'id-2' });
     expect(JSON.stringify(listed)).not.toContain('secret-1');
-    const row = await p.db.ownerDb.selectFrom('ew.connector_oauth_apps').select('client_secret').executeTakeFirstOrThrow();
+    const row = await p.db.systemDb.selectFrom('ew.connector_oauth_apps').select('client_secret').executeTakeFirstOrThrow();
     expect(row.client_secret).not.toContain('secret-1');
     await p.consoleConnectors.removeOauthApp(reviewer, 'local-sms', 'We no longer use it');
     expect(await p.connectorRegistry.oauthApp('local-sms')).toBeUndefined();

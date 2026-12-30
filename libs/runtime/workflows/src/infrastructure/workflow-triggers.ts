@@ -238,7 +238,7 @@ export class WorkflowTriggers {
 
   /** Workspaces whose triggers lag their metadata (a sync was missed): sync them. */
   async heal(limit = 50): Promise<number> {
-    const stale = await this.deps.db.ownerDb
+    const stale = await this.deps.db.systemDb
       .selectFrom('ew.workspace_metadata as m')
       .innerJoin('ew.metadata_versions as v', (j) => j.onRef('v.tenant_id', '=', 'm.tenant_id').onRef('v.version', '=', 'm.version'))
       .leftJoin('ew.workflow_trigger_sync as s', 's.tenant_id', 'm.tenant_id')
@@ -254,7 +254,7 @@ export class WorkflowTriggers {
   /** Start runs for schedules that are due; each schedule fires once and moves to its next time. */
   async fire(limit = 50): Promise<number> {
     let fired = 0;
-    return this.deps.db.ownerTx(async (q) => {
+    return this.deps.db.systemTx(async (q) => {
       const now = this.clock.now();
       const due = await q
         .selectFrom('ew.workflow_schedules')
@@ -393,7 +393,7 @@ export class WorkflowTriggers {
     if (!port) return 0;
     const now = this.clock.now();
     // Claim the due rows briefly, so the requests run outside any transaction.
-    const due = await this.deps.db.ownerTx(async (q) => {
+    const due = await this.deps.db.systemTx(async (q) => {
       const rows = await q
         .selectFrom('ew.workflow_connector_triggers')
         .selectAll()

@@ -48,7 +48,7 @@ beforeAll(async () => {
   t = await createTestDatabase();
   for (const id of [A, B]) {
     await t.db.provisionTenant(id, id);
-    await syncSchema(t.db, id, [table]);
+    await syncSchema(t.owner, id, [table]);
   }
   repo = new RecordRepository(t.db);
 });
@@ -137,7 +137,7 @@ describe('keyset paging', () => {
 
   beforeAll(async () => {
     await t.db.provisionTenant(C, C);
-    await syncSchema(t.db, C, [table]);
+    await syncSchema(t.owner, C, [table]);
     // 1,000 records with repeated values and empty ones, so ties and NULLs are exercised.
     for (let i = 0; i < 1000; i++) {
       all.push(

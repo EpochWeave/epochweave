@@ -41,7 +41,7 @@ const ids: Record<string, string> = {};
 beforeAll(async () => {
   t = await createTestDatabase();
   await t.db.provisionTenant(A, A);
-  await syncSchema(t.db, A, tables);
+  await syncSchema(t.owner, A, tables);
   repo = new RecordRepository(t.db);
   for (const [name, region] of [
     ['Mama Mboga', 'nairobi'],

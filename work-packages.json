@@ -475,10 +475,10 @@
         "WP-31",
         "WP-35"
       ],
-      "status": "deferred",
-      "review": "none",
-      "test": "",
-      "notes": "Found in WP-31 part B and WP-35 part B (ADR 0033, ADR 0034): the worker needs the owner login because workflow steps can change metadata (DDL), and the console reads across workspaces with it. A small service owns migrations, workspace schemas and metadata DDL; the API, worker and console then use logins limited to the tables they touch, with tests that each login is refused elsewhere. Deferred 2026-12-26 (ADR 0043): not part of Phase 1. Listed as an open risk on the go-live checklist (docs/operations/launch-criteria.md) so the owner decides on it before real client data goes in."
+      "status": "done",
+      "review": "pending",
+      "test": "libs/runtime/server/tests/integration/schema-service.test.ts",
+      "notes": "Done 2026-12-29 (ADR 0052): apps/schema is the only process with the owner login and takes no SQL; ew_system and ew_console reach only the platform tables their work needs, granted one by one, and no records; OpenFGA has its own login. Platform tests run on the narrow logins, browser tests with the service."
     },
     {
       "id": "WP-38",

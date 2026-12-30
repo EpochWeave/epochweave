@@ -2,36 +2,37 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import { Pool, type PoolClient } from 'pg';
 import { DomainError } from '@ew/shared/utils';
 import { ident, tenantSchema } from '../domain/identifiers';
-import { PLATFORM_MIGRATIONS, type Migration } from './platform-migrations';
+import { heldBack, seesEveryWorkspace, type WorkspaceSchemas } from './schema-owner';
 import { kyselyForPool, kyselyOn, type Query } from './sql';
 
 /**
  * Limits that keep one stuck request from holding a connection or a lock for good. A statement
- * runs at most a minute; a transaction left open and idle is ended by the server. The owner pool
- * has no statement limit because migrations wait on an advisory lock and can rewrite large tables.
+ * runs at most a minute; a transaction left open and idle is ended by the server.
  */
 const CONNECT_TIMEOUT_MS = 10_000;
 const APP_STATEMENT_TIMEOUT_MS = 60_000;
 const IDLE_IN_TRANSACTION_MS = 60_000;
-const OWNER_IDLE_IN_TRANSACTION_MS = 5 * 60_000;
+const SYSTEM_IDLE_IN_TRANSACTION_MS = 5 * 60_000;
 
 /**
  * Two connection pools with different powers:
- * - owner: runs migrations, metadata-driven DDL and system work that spans workspaces, so it must
- *   see past row-level security (`checkOwnerLogin`); never used for a workspace's own data access;
+ * - system: work that spans workspaces, on the platform's own tables, so it must see past row-level
+ *   security (`checkSystemLogin`). It has no right to any workspace's records and none to change tables;
  * - app: the runtime role (no BYPASSRLS); every query runs inside `withTenant`, so row-level
  *   security applies to it.
+ * Making and changing tables is neither's: that goes through `WorkspaceSchemas`.
  */
 export class TenantDatabase {
   private readonly current = new AsyncLocalStorage<Joined>();
-  /** Typed queries on the owner pool: platform-wide reads and system writes, outside any workspace. */
-  readonly ownerDb: Query;
+  /** Typed queries on the system pool: platform-wide reads and system writes, outside any workspace. */
+  readonly systemDb: Query;
   /** Typed queries on the runtime pool; workspace data goes through `tx` instead. */
   readonly appDb: Query;
 
   constructor(
-    readonly owner: Pool,
+    readonly system: Pool,
     readonly app: Pool,
+    private readonly schemas: WorkspaceSchemas,
     /**
      * An idle pooled connection failed (the server restarted, failed over or ended it). The pool
      * has already dropped it and opens a new one when needed. Without a listener, node-postgres
@@ -41,19 +42,19 @@ export class TenantDatabase {
       process.emitWarning(`An idle database connection was closed: ${e.message}`, 'DatabaseWarning');
     },
   ) {
-    owner.on('error', onIdleError);
+    system.on('error', onIdleError);
     app.on('error', onIdleError);
-    this.ownerDb = kyselyForPool(owner);
+    this.systemDb = kyselyForPool(system);
     this.appDb = kyselyForPool(app);
   }
 
-  static fromUrls(ownerUrl: string, appUrl: string): TenantDatabase {
+  static fromUrls(systemUrl: string, appUrl: string, schemas: WorkspaceSchemas): TenantDatabase {
     return new TenantDatabase(
       new Pool({
-        connectionString: ownerUrl,
+        connectionString: systemUrl,
         max: 4,
         connectionTimeoutMillis: CONNECT_TIMEOUT_MS,
-        idle_in_transaction_session_timeout: OWNER_IDLE_IN_TRANSACTION_MS,
+        idle_in_transaction_session_timeout: SYSTEM_IDLE_IN_TRANSACTION_MS,
       }),
       new Pool({
         connectionString: appUrl,
@@ -62,75 +63,41 @@ export class TenantDatabase {
         statement_timeout: APP_STATEMENT_TIMEOUT_MS,
         idle_in_transaction_session_timeout: IDLE_IN_TRANSACTION_MS,
       }),
+      schemas,
     );
   }
 
   async close(): Promise<void> {
-    await Promise.all([this.owner.end(), this.app.end()]);
+    await Promise.all([this.system.end(), this.app.end()]);
   }
 
   /**
-   * Refuse an owner login that row-level security applies to. Workspace tables force it on their owner
-   * too, so work that spans workspaces would find no rows and raise no error.
+   * Refuse a system login that row-level security applies to. Workspace tables force it on every login
+   * without BYPASSRLS, so work that spans workspaces would find no rows and raise no error. With
+   * `narrow`, also refuse one that could change tables or read records.
    */
-  async checkOwnerLogin(): Promise<void> {
-    const { rows } = await this.owner.query<{ login: string; reaches: boolean }>(
-      'SELECT quote_ident(rolname) AS login, rolsuper OR rolbypassrls AS reaches FROM pg_roles WHERE rolname = current_user',
+  async checkSystemLogin(options: { readonly narrow: boolean }): Promise<void> {
+    const { login, sees } = await seesEveryWorkspace(this.system);
+    if (!sees) throw new Error(heldBack('system', login));
+    if (!options.narrow) return;
+    const { rows } = await this.system.query<{ wide: boolean }>(
+      `SELECT r.rolsuper OR has_schema_privilege(current_user, 'ew', 'CREATE') AS wide FROM pg_roles r WHERE r.rolname = current_user`,
     );
-    if (rows[0]?.reaches === true) return;
-    const login = rows[0]?.login ?? 'in DATABASE_OWNER_URL';
-    throw new Error(
-      `The owner database login ${login} is held back by row-level security, so events, invitations and schedules would stop ` +
-        `without an error. As the database superuser, run: ALTER ROLE ${login} BYPASSRLS`,
-    );
-  }
-
-  /** Apply platform migrations not yet applied, in order, each in its own transaction. */
-  async migrate(migrations: readonly Migration[] = PLATFORM_MIGRATIONS): Promise<string[]> {
-    const c = await this.owner.connect();
-    try {
-      await c.query(
-        'CREATE TABLE IF NOT EXISTS public.ew_schema_migrations (id text PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now())',
+    if (rows[0]?.wide !== false)
+      throw new Error(
+        `The system database login ${login} may change tables. Only the schema service signs in as their owner; ` +
+          'give this process ew_system or ew_console (docs/operations/hosting.md)',
       );
-      await c.query('SELECT pg_advisory_lock(7465746)');
-      const done = new Set((await c.query<{ id: string }>('SELECT id FROM public.ew_schema_migrations')).rows.map((r) => r.id));
-      const applied: string[] = [];
-      for (const m of migrations) {
-        if (done.has(m.id)) continue;
-        await c.query('BEGIN');
-        try {
-          await c.query(m.sql);
-          await c.query('INSERT INTO public.ew_schema_migrations (id) VALUES ($1)', [m.id]);
-          await c.query('COMMIT');
-          applied.push(m.id);
-        } catch (e) {
-          await c.query('ROLLBACK');
-          throw e;
-        }
-      }
-      return applied;
-    } finally {
-      await c.query('SELECT pg_advisory_unlock(7465746)').catch(() => undefined);
-      c.release();
-    }
   }
 
-  /** Create a workspace: its row and its own schema for records, usable by the runtime role. */
-  async provisionTenant(tenantId: string, name: string): Promise<void> {
-    const schema = ident(tenantSchema(tenantId));
-    const c = await this.owner.connect();
-    try {
-      await c.query('BEGIN');
-      await c.query('INSERT INTO ew.tenants (id, name) VALUES ($1, $2) ON CONFLICT (id) DO NOTHING', [tenantId, name]);
-      await c.query(`CREATE SCHEMA IF NOT EXISTS ${schema}`);
-      await c.query(`GRANT USAGE ON SCHEMA ${schema} TO ew_app`);
-      await c.query('COMMIT');
-    } catch (e) {
-      await c.query('ROLLBACK');
-      throw e;
-    } finally {
-      c.release();
-    }
+  /** Create a workspace: its row and its own schema for records. */
+  provisionTenant(tenantId: string, name: string): Promise<void> {
+    return this.schemas.provision(tenantId, name);
+  }
+
+  /** Remove a workspace: every row it owns, its schema and its tenant row. */
+  dropTenant(tenantId: string): Promise<void> {
+    return this.schemas.drop(tenantId);
   }
 
   /**
@@ -234,81 +201,14 @@ export class TenantDatabase {
     }
   }
 
-  /**
-   * Remove a workspace: every `ew.*` row it owns, its schema and its tenant row. Used for sandboxes
-   * (ADR 0029) and deleted workspaces (ADR 0034). Like provisioning, this is schema work, so it runs
-   * as the owner; rows are deleted in passes so foreign keys between tables do not matter.
-   *
-   * Append-only evidence about the workspace (the staff action log) is kept. Its rows still point at
-   * the tenant row, which then stays as a tombstone: its name and `purged_at`, nothing else.
-   */
-  async dropTenant(tenantId: string): Promise<void> {
-    const schema = tenantSchema(tenantId);
-    const c = await this.owner.connect();
-    try {
-      await c.query('BEGIN');
-      await c.query("SELECT set_config('app.tenant_id', $1, true)", [tenantId]);
-      let pending = (
-        await c.query<{ table_name: string }>(
-          `SELECT c.table_name FROM information_schema.columns c
-             JOIN information_schema.tables t ON t.table_schema = c.table_schema AND t.table_name = c.table_name AND t.table_type = 'BASE TABLE'
-            WHERE c.table_schema = 'ew' AND c.column_name = 'tenant_id' AND c.table_name <> 'sandboxes'`,
-        )
-      ).rows.map((r) => r.table_name);
-      await c.query("SELECT set_config('ew.dropping_tenant', $1, true)", [tenantId]);
-      // Its files go from object storage once this commits (ADR 0046).
-      // Not before the last upload link it gave out has expired.
-      await c.query("INSERT INTO ew.file_removals (prefix, due_at) VALUES ($1, now() + interval '20 minutes')", [`${tenantId}/`]);
-      for (let pass = 0; pending.length > 0; pass++) {
-        if (pass > pending.length + 2) throw new Error(`Could not delete the rows of ${pending.join(', ')}`);
-        const left: string[] = [];
-        for (const t of pending) {
-          await c.query('SAVEPOINT drop_rows');
-          try {
-            await c.query(`DELETE FROM ew.${ident(t)} WHERE tenant_id = $1`, [tenantId]);
-            await c.query('RELEASE SAVEPOINT drop_rows');
-          } catch (e) {
-            const code = (e as { code?: string }).code;
-            if (code !== '23503' && code !== '42501') throw e;
-            await c.query('ROLLBACK TO SAVEPOINT drop_rows');
-            // 42501: an append-only table refused; its rows are evidence and stay.
-            if (code === '23503') left.push(t);
-          }
-        }
-        pending = left;
-      }
-      await c.query('DELETE FROM ew.sandboxes WHERE tenant_id = $1', [tenantId]);
-      await c.query(`DROP SCHEMA IF EXISTS ${ident(schema)} CASCADE`);
-      await c.query('SAVEPOINT drop_tenant');
-      try {
-        await c.query('DELETE FROM ew.tenants WHERE id = $1', [tenantId]);
-      } catch (e) {
-        if ((e as { code?: string }).code !== '23503') throw e;
-        await c.query('ROLLBACK TO SAVEPOINT drop_tenant');
-        await c.query(
-          `UPDATE ew.tenants SET purged_at = now(), settings = '{}'::jsonb, logo = NULL, logo_type = NULL, deletion_requested_at = NULL,
-             deletion_due_at = NULL, deletion_requested_by = NULL, suspended_at = NULL, suspended_reason = NULL
-           WHERE id = $1`,
-          [tenantId],
-        );
-      }
-      await c.query('COMMIT');
-    } catch (e) {
-      await c.query('ROLLBACK');
-      throw e;
-    } finally {
-      c.release();
-    }
-  }
-
   /** One transaction as the runtime role inside the workspace (row-level security), with typed queries. */
   tx<T>(tenantId: string, fn: (q: Query, client: PoolClient) => Promise<T>): Promise<T> {
     return this.withTenant(tenantId, (c) => fn(kyselyOn(c), c));
   }
 
-  /** One transaction on the owner pool, for system work that spans workspaces. */
-  ownerTx<T>(fn: (q: Query, client: PoolClient) => Promise<T>): Promise<T> {
-    return this.transaction(this.owner, fn);
+  /** One transaction on the system pool, for system work that spans workspaces. */
+  systemTx<T>(fn: (q: Query, client: PoolClient) => Promise<T>): Promise<T> {
+    return this.transaction(this.system, fn);
   }
 
   /**

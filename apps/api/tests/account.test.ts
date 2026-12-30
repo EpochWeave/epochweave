@@ -75,11 +75,10 @@ beforeAll(async () => {
   signingKey = keys.privateKey;
   jwk = { ...(await exportJWK(keys.publicKey)), kid: 'k1', alg: 'RS256' };
   t = await createTestDatabase();
-  const owner = t.db.owner.options as { connectionString: string };
-  const appDb = t.db.app.options as { connectionString: string };
   platform = await createPlatform({
-    ownerUrl: owner.connectionString,
-    appUrl: appDb.connectionString,
+    schema: { ownerUrl: t.urls.ownerUrl },
+    systemUrl: t.urls.consoleUrl,
+    appUrl: t.urls.appUrl,
     registryDir: fileURLToPath(new URL('../../../modules/', import.meta.url)),
     secrets: new SecretBox({ k1: randomBytes(32).toString('base64') }, 'k1'),
     mailer: mail,

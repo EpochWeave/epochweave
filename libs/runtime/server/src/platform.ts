@@ -37,7 +37,6 @@ import { documentPropsSchema, type DocumentProps } from '@ew/shared/contracts';
 import { DomainError, systemClock } from '@ew/shared/utils';
 import { httpCall } from './composition/adapters';
 import { platformCommands } from './composition/commands';
-import { ALL_MIGRATIONS } from './composition/migrations';
 import { moduleSources } from './composition/module-sources';
 import { writeText, platformServices } from './composition/services';
 import { suspensionCheck } from './composition/suspension';
@@ -49,6 +48,7 @@ import { moneyConversions } from './saving/conversions';
 import { linkedRecords } from './saving/linked-records';
 import { Recalculations, requestRecalculation } from './saving/recalculations';
 import { recordRules } from './saving/record-rules';
+import { ownSchemaWork, remoteSchemaWork } from './schema/schema-work';
 import { WorkspaceLifecycle } from './workspace/lifecycle';
 import { NotificationStore, Notifier } from './workspace/notifications';
 import { SampleData } from './workspace/sample-data';
@@ -56,14 +56,16 @@ import { SampleData } from './workspace/sample-data';
 /** Everything the API and the worker need, wired once. Framework-free so it can be tested and reused. */
 export async function createPlatform(params: PlatformParams): Promise<Platform> {
   const clock = params.clock ?? systemClock;
-  const db = TenantDatabase.fromUrls(params.ownerUrl, params.appUrl);
+  const remote = 'url' in params.schema;
+  const schema = 'url' in params.schema ? remoteSchemaWork(params.schema) : ownSchemaWork(params.schema.ownerUrl);
+  const db = TenantDatabase.fromUrls(params.systemUrl, params.appUrl, schema);
   try {
-    await db.checkOwnerLogin();
+    await schema.ready();
+    await db.checkSystemLogin({ narrow: remote });
   } catch (e) {
-    await db.close();
+    await Promise.all([db.close(), schema.close()]);
     throw e;
   }
-  await db.migrate(ALL_MIGRATIONS);
   const relationships = 'store' in params.openFga ? params.openFga.store : await OpenFgaStore.connect(params.openFga);
   const access = new AccessControl(db, relationships);
   const identity = new IdentityService(db, clock, access.identityHooks(), params.secrets);
@@ -128,7 +130,7 @@ export async function createPlatform(params: PlatformParams): Promise<Platform> 
     modules,
     engine,
     clock,
-    storage: metadataStorage(db),
+    storage: metadataStorage(schema),
     // Workflow schedules and webhooks follow every metadata change (the worker heals misses).
     onApplied: async (tenantId, version, actor) => {
       await followers.triggers?.sync(tenantId, version, actor);
@@ -379,6 +381,7 @@ export async function createPlatform(params: PlatformParams): Promise<Platform> 
       await extensionDeps.host.close();
       await code.close();
       await db.close();
+      await schema.close();
     },
   };
 }

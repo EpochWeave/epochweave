@@ -16,7 +16,8 @@ libraries; `src/platform.ts` wires them once without any framework.
 Workspace routes take a member's session token or an agent token (`ewa_…`, made with the
 `agents.create` command). Every command checks access through `@ew/platform/authz`.
 
-Configuration (environment): `DATABASE_OWNER_URL`, `DATABASE_APP_URL`, `OPENFGA_URL`,
+Configuration (environment): `DATABASE_SYSTEM_URL`, `DATABASE_APP_URL`, `SCHEMA_URL` and
+`SCHEMA_TOKEN` (or, in development, `DATABASE_OWNER_URL`), `OPENFGA_URL`,
 `OPENFGA_STORE`, `OPENFGA_TOKEN`, `MODULE_REGISTRY`, `PORT`, `HOST`, `LOG_LEVEL`, `SECRETS_KEYS`,
 `FX_FETCH`, `FX_PROVIDER_URL`. Accounts (ADR 0027): `WEB_URL`, `SMTP_URL` (required in production),
 `MAIL_FROM`, `OIDC_PROVIDERS`. Limits (ADR 0028, per minute): `AUTH_RATE_LIMIT`,

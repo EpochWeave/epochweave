@@ -86,7 +86,7 @@ beforeAll(async () => {
   t = await createTestDatabase();
   for (const id of [A, B]) {
     await t.db.provisionTenant(id, id);
-    await syncSchema(t.db, id, tables);
+    await syncSchema(t.owner, id, tables);
   }
   repo = new RecordRepository(t.db);
   // 01:30 on 10 March in Nairobi, still 9 March in UTC.

@@ -86,13 +86,12 @@ function repoRoot(from: string): string {
 export async function createScenario(options: ScenarioOptions): Promise<Scenario> {
   const clock = new FixedClock(new Date(options.now ?? '2026-12-24T08:00:00Z'));
   const db: TestDatabase = await createTestDatabase();
-  const ownerUrl = (db.db.owner.options as { connectionString: string }).connectionString;
-  const appUrl = (db.db.app.options as { connectionString: string }).connectionString;
   let platform: Platform | undefined;
   try {
     platform = await createPlatform({
-      ownerUrl,
-      appUrl,
+      schema: { ownerUrl: db.urls.ownerUrl },
+      systemUrl: db.urls.systemUrl,
+      appUrl: db.urls.appUrl,
       registryDir: options.registry ?? join(repoRoot(process.cwd()), 'modules'),
       openFga: {
         apiUrl: process.env['EW_TEST_OPENFGA_URL'] ?? 'http://localhost:58080',
@@ -110,7 +109,12 @@ export async function createScenario(options: ScenarioOptions): Promise<Scenario
       clock,
     });
     const p = platform;
-    const signed = await p.identity.signUp({ email: 'owner@scenario.test', password: PASS, displayName: 'Owner', workspaceName: 'Scenario' });
+    const signed = await p.identity.signUp({
+      email: 'owner@scenario.test',
+      password: PASS,
+      displayName: 'Owner',
+      workspaceName: 'Scenario',
+    });
     const tenantId = signed.tenantId;
     const people: Record<string, string> = { owner: signed.session.user.id };
     await p.access.flush();
@@ -136,7 +140,10 @@ export async function createScenario(options: ScenarioOptions): Promise<Scenario
         return { op: 'installModule', module: key, version: version ?? found.latest };
       });
       try {
-        await run('metadata.apply', { expectedVersion: 0, changeSet: { title: `Install ${options.install.join(', ')}`, source: 'user', ops } });
+        await run('metadata.apply', {
+          expectedVersion: 0,
+          changeSet: { title: `Install ${options.install.join(', ')}`, source: 'user', ops },
+        });
       } catch (e) {
         // Say what the checks found, not only that something did.
         const issues = (e as { details?: { report?: { issues?: { severity: string; message: string }[] } } }).details?.report?.issues ?? [];
@@ -173,7 +180,11 @@ export async function createScenario(options: ScenarioOptions): Promise<Scenario
         return run<ScenarioRecord>('records.transition', { object, id, version: r.version, event }, as);
       },
       workflow: async (id, recordId, as = 'owner') => {
-        const { runId } = await run<{ runId: string }>('workflows.start', { workflow: id, ...(recordId !== undefined ? { recordId } : {}) }, as);
+        const { runId } = await run<{ runId: string }>(
+          'workflows.start',
+          { workflow: id, ...(recordId !== undefined ? { recordId } : {}) },
+          as,
+        );
         await p.workflows.tick();
         return run('workflows.run', { runId }, as);
       },

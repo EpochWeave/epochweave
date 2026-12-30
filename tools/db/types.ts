@@ -17,8 +17,8 @@ const verify = process.argv.includes('--verify');
 
 const t = await createTestDatabase();
 try {
-  await t.db.migrate(ALL_MIGRATIONS);
-  const url = (t.db.owner.options as { connectionString: string }).connectionString;
+  await t.schemas.migrate(ALL_MIGRATIONS);
+  const url = (t.owner.options as { connectionString: string }).connectionString;
   execFileSync(
     'pnpm',
     [

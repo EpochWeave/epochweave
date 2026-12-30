@@ -49,8 +49,9 @@ const tasks = async (): Promise<unknown[]> =>
 
 const connect = (db: TestDatabase): Promise<Platform> =>
   createPlatform({
-    ownerUrl: (db.db.owner.options as { connectionString: string }).connectionString,
-    appUrl: (db.db.app.options as { connectionString: string }).connectionString,
+    schema: { ownerUrl: db.urls.ownerUrl },
+    systemUrl: db.urls.systemUrl,
+    appUrl: db.urls.appUrl,
     registryDir: fileURLToPath(new URL('../../../../../modules/', import.meta.url)),
     openFga: {
       apiUrl: process.env['EW_TEST_OPENFGA_URL'] ?? 'http://localhost:58080',
@@ -142,9 +143,18 @@ describe('with an owner login that is not a superuser', () => {
   });
 });
 
+async function asSuperuser(statement: string): Promise<void> {
+  const admin = new Client({
+    connectionString: process.env['EW_TEST_ADMIN_URL'] ?? 'postgres://ew_owner:ew_owner_dev@localhost:55432/postgres',
+  });
+  await admin.connect();
+  await admin.query(statement).finally(() => admin.end());
+}
+
 describe('with an owner login that row-level security applies to', () => {
   it('the platform refuses to start, says what to run, and starts once that was run', async () => {
-    const blind = await createTestDatabase({ ordinaryOwner: { bypassRls: false } });
+    const blind = await createTestDatabase({ ordinaryOwner: { bypassRls: true } });
+    await asSuperuser(`ALTER ROLE ${blind.name} NOBYPASSRLS`);
     try {
       const refusal = await connect(blind).then(
         () => '',
@@ -153,11 +163,7 @@ describe('with an owner login that row-level security applies to', () => {
       const [fix] = /ALTER ROLE \S+ BYPASSRLS$/.exec(refusal) ?? [];
       expect(refusal).toContain('row-level security');
       expect(fix).toBe(`ALTER ROLE ${blind.name} BYPASSRLS`);
-      const admin = new Client({
-        connectionString: process.env['EW_TEST_ADMIN_URL'] ?? 'postgres://ew_owner:ew_owner_dev@localhost:55432/postgres',
-      });
-      await admin.connect();
-      await admin.query(fix ?? '').finally(() => admin.end());
+      await asSuperuser(fix ?? '');
       await (await connect(blind)).close();
     } finally {
       await blind.drop();

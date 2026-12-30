@@ -4,6 +4,8 @@
  */
 export { ident, tenantSchema } from './domain/identifiers';
 export { TenantDatabase } from './infrastructure/database';
+export { SchemaOwner } from './infrastructure/schema-owner';
+export type { WorkspaceSchemas } from './infrastructure/schema-owner';
 export { jsonb, kyselyForPool, kyselyOn } from './infrastructure/sql';
 export type { Database, Query, TableRow } from './infrastructure/sql';
 export { PLATFORM_MIGRATIONS } from './infrastructure/platform-migrations';

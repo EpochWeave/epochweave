@@ -45,7 +45,7 @@ const sign = (secret: string, ts: string, body: string): string =>
   `sha256=${createHmac('sha256', secret).update(`${ts}.${body}`).digest('hex')}`;
 const schedule = async (): Promise<{ next_at: Date; run_as: Actor; time_zone: string } | undefined> =>
   (
-    await t.db.owner.query<{ next_at: Date; run_as: Actor; time_zone: string }>(
+    await t.owner.query<{ next_at: Date; run_as: Actor; time_zone: string }>(
       "SELECT next_at, run_as, time_zone FROM ew.workflow_schedules WHERE workflow = 'workflow:custom.digest'",
     )
   ).rows[0];
@@ -65,11 +65,10 @@ const digest = (cron: string) =>
 
 beforeAll(async () => {
   t = await createTestDatabase();
-  const o = t.db.owner.options as { connectionString: string };
-  const a = t.db.app.options as { connectionString: string };
   p = await createPlatform({
-    ownerUrl: o.connectionString,
-    appUrl: a.connectionString,
+    schema: { ownerUrl: t.urls.ownerUrl },
+    systemUrl: t.urls.systemUrl,
+    appUrl: t.urls.appUrl,
     registryDir: fileURLToPath(new URL('../../../../../modules/', import.meta.url)),
     openFga: {
       apiUrl: process.env['EW_TEST_OPENFGA_URL'] ?? 'http://localhost:58080',
@@ -144,8 +143,8 @@ describe('schedules', () => {
     expect(await schedule()).toMatchObject({ run_as: { type: 'user', id: a.session.user.id } });
 
     // A missed sync (the change was stored, the sync never ran) heals.
-    await t.db.owner.query('DELETE FROM ew.workflow_schedules');
-    await t.db.owner.query('DELETE FROM ew.workflow_trigger_sync');
+    await t.owner.query('DELETE FROM ew.workflow_schedules');
+    await t.owner.query('DELETE FROM ew.workflow_trigger_sync');
     expect(await p.triggers.heal()).toBe(1);
     expect(await schedule()).toMatchObject({ run_as: { id: a.session.user.id } });
 
@@ -162,7 +161,7 @@ describe('webhooks', () => {
     };
     expect(path).toBe('orders');
     expect(secret).toMatch(/^whsec_/);
-    const stored = (await t.db.owner.query<{ secret: string }>('SELECT secret FROM ew.workflow_webhooks')).rows[0]?.secret;
+    const stored = (await t.owner.query<{ secret: string }>('SELECT secret FROM ew.workflow_webhooks')).rows[0]?.secret;
     expect(stored).not.toContain(secret); // sealed at rest
 
     const body = JSON.stringify({ ref: 'A-7', total: 1250.5, ignored: true });

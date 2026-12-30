@@ -119,7 +119,7 @@ export class SupportGrants {
   async forWorkspace(actor: StaffActor, tenantId: string): Promise<SupportGrant[]> {
     requireCapability(actor.staff.roles, 'clients.read');
     const now = this.clock.now();
-    const rows = await this.db.ownerDb
+    const rows = await this.db.systemDb
       .selectFrom('ew.support_grants')
       .selectAll()
       .where('tenant_id', '=', tenantId)
@@ -132,7 +132,7 @@ export class SupportGrants {
   /** The acting staff member's own requests and grants. */
   async mine(actor: StaffActor): Promise<SupportGrant[]> {
     const now = this.clock.now();
-    const rows = await this.db.ownerDb
+    const rows = await this.db.systemDb
       .selectFrom('ew.support_grants')
       .selectAll()
       .where('staff_id', '=', actor.staff.id)
@@ -146,7 +146,7 @@ export class SupportGrants {
   async requireActive(actor: StaffActor, tenantId: string): Promise<SupportGrant> {
     requireCapability(actor.staff.roles, 'support.access');
     const now = this.clock.now();
-    const rows = await this.db.ownerDb
+    const rows = await this.db.systemDb
       .selectFrom('ew.support_grants')
       .selectAll()
       .where('tenant_id', '=', tenantId)

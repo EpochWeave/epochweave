@@ -127,7 +127,7 @@ const json = (res: http.ServerResponse, status: number, body: unknown): true => 
 
 beforeAll(async () => {
   t = await createTestDatabase();
-  await t.db.migrate([...PLATFORM_MIGRATIONS, ...CONNECTIONS_MIGRATIONS]);
+  await t.schemas.migrate([...PLATFORM_MIGRATIONS, ...CONNECTIONS_MIGRATIONS]);
   await t.db.provisionTenant(T, 'Connectors');
   server = http.createServer((req, res) => {
     let raw = '';

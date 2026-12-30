@@ -45,17 +45,17 @@ const counts = async (q: (sql: string) => Promise<{ rows: { table_name: string; 
 beforeAll(async () => {
   dir = mkdtempSync(join(tmpdir(), 'ew-drill-'));
   source = await createTestDatabase();
-  await source.db.migrate(ALL_MIGRATIONS);
+  await source.schemas.migrate(ALL_MIGRATIONS);
   const tenantId = randomUUID();
   await source.db.provisionTenant(tenantId, 'Drill Workspace');
-  await source.db.owner.query(
+  await source.owner.query(
     `INSERT INTO ew.audit_log (id, tenant_id, at, actor, object, record_id, action, after)
      VALUES ($1, $2, now(), '{"type":"user","id":"u1"}', 'crm.deal', $3, 'create', '{"name":"Mill"}')`,
     [randomUUID(), tenantId, randomUUID()],
   );
-  await source.db.owner.query('INSERT INTO ew.authz_changes (tenant_id, applied_at, attempts) VALUES ($1, now(), 1)', [tenantId]);
-  const log = new StaffLog(source.db.ownerDb);
-  await source.db.ownerTx(async (q) => {
+  await source.owner.query('INSERT INTO ew.authz_changes (tenant_id, applied_at, attempts) VALUES ($1, now(), 1)', [tenantId]);
+  const log = new StaffLog(source.db.systemDb);
+  await source.db.systemTx(async (q) => {
     for (const action of ['client.note', 'client.suspend', 'client.restore'])
       await log.append(q, { staffId: null, action, targetType: 'workspace', targetId: tenantId, tenantId, reason: 'Drill' }, new Date());
   });
@@ -77,9 +77,9 @@ describe('backup and restore', () => {
     execFileSync(join(tools, 'backup.sh'), [urlOf(source.name), file], { stdio: 'pipe' });
     execFileSync(join(tools, 'restore.sh'), [file, urlOf(targetName)], { stdio: 'pipe' });
 
-    expect(await counts((s) => target.query(s))).toEqual(await counts((s) => source.db.owner.query(s)));
+    expect(await counts((s) => target.query(s))).toEqual(await counts((s) => source.owner.query(s)));
     const migrations = async (p: Pool) => (await p.query<{ id: string }>('SELECT id FROM public.ew_schema_migrations ORDER BY id')).rows;
-    expect(await migrations(target)).toEqual(await migrations(source.db.owner));
+    expect(await migrations(target)).toEqual(await migrations(source.owner));
     expect((await target.query<{ n: number }>("SELECT count(*)::int AS n FROM pg_namespace WHERE nspname LIKE 't\\_%'")).rows[0]?.n).toBe(
       1,
     );
