@@ -56,7 +56,7 @@ test('books, takes a deposit, hands out, takes back with damage, charges and set
   const pay = async (amount: string, kind?: string): Promise<void> => {
     await page.goto(booking);
     await page.getByRole('tab', { name: 'Payments' }).tap();
-    await page.getByRole('link', { name: 'Add payment' }).tap();
+    await page.getByRole('button', { name: 'Add payment' }).tap();
     const payment = page.getByRole('dialog', { name: 'New payment' });
     if (kind !== undefined)
       await payment
@@ -65,8 +65,9 @@ test('books, takes a deposit, hands out, takes back with damage, charges and set
         .tap();
     await payment.getByLabel(/^Amount/).fill(amount);
     await payment.getByRole('button', { name: 'Create payment' }).tap();
+    // The booking is still there under it.
     await expect(payment).toBeHidden();
-    await page.goto(booking);
+    await expect(page).toHaveURL(booking);
   };
   await pay('1000', 'Deposit');
   await action(page, 'Hand out').tap();
@@ -75,7 +76,7 @@ test('books, takes a deposit, hands out, takes back with damage, charges and set
   // One chair is broken; the rest comes back as it went.
   await page.getByRole('link', { name: 'Plastic chair, white' }).tap();
   await expect(heading(page, 'Plastic chair, white')).toBeVisible();
-  await page.getByRole('link', { name: 'Add return' }).tap();
+  await page.getByRole('button', { name: 'Add return' }).tap();
   const back = page.getByRole('dialog', { name: 'New return' });
   await back.getByLabel(/^In good order/).fill('99');
   await back.getByLabel(/^Damaged/).fill('1');

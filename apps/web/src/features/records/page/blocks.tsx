@@ -17,6 +17,7 @@ import { MessagesLoading, RunsLoading, TableLoading, TimelineLoading } from './b
 import { useFreeNote } from './free-note';
 import { useRecordRights, useRightsFor } from './use-record';
 import { asText, displayValue, fromDraft, sumAmounts, toDraft, type Draft, type RecordJson } from '../../../shared/format/values';
+import { CreateSheet } from '../create-sheet';
 import { ImportSheet } from '../views/import-sheet';
 import { LinkChip, OptionPill, RecordAvatar } from '../../../shared/ui/option-mark';
 import { FieldInput } from '../fields/field-input';
@@ -147,6 +148,7 @@ function Related({ element, record }: { element: LayoutElement; record: RecordJs
   const columns = relatedColumns(meta, element, via);
   const list = useLinked(o ? other : '', via, record);
   const [open, setOpen] = useState(false);
+  const [adding, setAdding] = useState(false);
   const every = list.data?.records ?? [];
   const rows = open ? every : every.slice(0, FIRST);
   const titles = useRelationTitles(
@@ -163,11 +165,16 @@ function Related({ element, record }: { element: LayoutElement; record: RecordJs
       title={element.label ?? o.props.labelPlural}
       action={
         canCreate ? (
-          <Button asChild variant="ghost" size="xs" className="text-xs font-semibold text-thread">
-            <Link to={`/w/${ws}/o/${other}?new=1&${encodeURIComponent(via.props.key)}=${record.id}`}>
-              <Plus aria-hidden />
-              Add {o.props.labelSingular.toLowerCase()}
-            </Link>
+          <Button
+            variant="ghost"
+            size="xs"
+            className="text-xs font-semibold text-thread"
+            onClick={() => {
+              setAdding(true);
+            }}
+          >
+            <Plus aria-hidden />
+            Add {o.props.labelSingular.toLowerCase()}
           </Button>
         ) : undefined
       }
@@ -267,6 +274,19 @@ function Related({ element, record }: { element: LayoutElement; record: RecordJs
           ) : null}
         </div>
       )}
+      {/* Over the page, so that whoever adds one is still where they were. */}
+      {adding ? (
+        <CreateSheet
+          object={other}
+          initial={{ [via.props.key]: record.id }}
+          onClose={() => {
+            setAdding(false);
+          }}
+          onCreated={() => {
+            setAdding(false);
+          }}
+        />
+      ) : null}
     </BlockFrame>
   );
 }

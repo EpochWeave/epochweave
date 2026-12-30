@@ -297,13 +297,13 @@ describe('web app', () => {
     const plain = api.metadata;
     api.metadata = withLayout();
     open(`/w/${WS}/o/crm.deal/0190f5a2-0000-7000-8000-0000000000a1`);
-    expect(await screen.findByRole('link', { name: 'Add deal' })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: 'Add deal' })).toBeTruthy();
     cleanup();
     api.metadata = withLayout(false);
     open(`/w/${WS}/o/crm.deal/0190f5a2-0000-7000-8000-0000000000a1`);
     await screen.findByRole('heading', { name: 'Acme mill' });
     await screen.findByText('Follow-ups');
-    expect(screen.queryByRole('link', { name: 'Add deal' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Add deal' })).toBeNull();
     api.metadata = plain;
   });
 
