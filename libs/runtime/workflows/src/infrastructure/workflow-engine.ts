@@ -6,7 +6,6 @@ import {
   recordEngineType,
   workflowPropsSchema,
   type Actor,
-  type EngineType,
   type WorkflowProps,
   eventEngineType,
 } from '@ew/shared/contracts';
@@ -16,6 +15,8 @@ import { continues } from '../domain/continues';
 import type { RunTrigger, WorkflowRun } from '../domain/run';
 import { Scope, fieldsOf } from '../domain/variables';
 import { linksAs } from './links';
+import { startScope } from './start-scope';
+import { rehearse, type Rehearsal } from './rehearsal';
 import type { WorkflowEngineDeps } from './engine-deps';
 import { Execution, Wait } from './execution';
 import { Formulas } from './formulas';
@@ -129,6 +130,11 @@ export class WorkflowEngine {
         }),
       );
     return runs;
+  }
+
+  /** Go through a workflow as it is written, saving and sending nothing, to see what each step would do. */
+  async rehearse(ctx: CommandContext, props: WorkflowProps, recordIds: readonly string[] = []): Promise<Rehearsal> {
+    return rehearse(this.deps, ctx, props, recordIds, this.clock);
   }
 
   /**
@@ -293,44 +299,13 @@ export class WorkflowEngine {
   private async execute(run: RunRow): Promise<void> {
     const journal = await this.journal.of(run);
     const components = await this.deps.components(run.tenant_id);
-    const t = run.trigger;
-    const recordType = t.object !== undefined ? recordEngineType(fieldsOf(components, t.object)) : undefined;
-    const dt = run.definition.trigger;
-    const payloadType: EngineType | undefined =
-      dt.type === 'webhook' || dt.type === 'connector'
-        ? { record: Object.fromEntries(Object.entries(dt.fields).map(([k, ty]) => [k, FORM_FIELD_ENGINE_TYPE[ty]])) }
-        : undefined;
-    const eventType = t.type === 'moduleEvent' && t.eventFields ? eventEngineType(t.eventFields) : undefined;
     const exec = new Execution(
       { deps: this.deps, clock: this.clock, formulas: this.formulas, journal: this.journal, tasks: this.tasks },
       run,
       journal,
       components,
     );
-    const scope = new Scope(
-      {
-        today: 'date',
-        startedBy: 'text',
-        ...(recordType && t.record !== undefined && t.record !== null ? { record: recordType } : {}),
-        ...(recordType && t.records ? { records: { list: recordType } } : {}),
-        ...(recordType && t.before ? { before: recordType } : {}),
-        ...(t.type === 'schedule' ? { scheduledAt: 'text' } : {}),
-        ...(payloadType ? { payload: payloadType } : {}),
-        ...(eventType ? { event: eventType } : {}),
-      },
-      {
-        event: eventType ? (t.payload ?? null) : null,
-        today: this.formulas.today(),
-        startedBy: personOf(run.actor) ?? null,
-        records: t.records ?? null,
-        record: t.record ?? null,
-        before: t.before ?? null,
-        scheduledAt: t.scheduledAt ?? null,
-        payload: t.payload ?? null,
-      },
-      t.object !== undefined ? { record: t.object, before: t.object, records: t.object } : {},
-      exec.links(),
-    );
+    const scope = startScope(run, components, this.formulas.today(), exec.links());
     try {
       await exec.steps(run.definition.steps, '', scope);
       await this.finish(run, 'completed');

@@ -5,7 +5,7 @@ import { defineCommand, type AnyCommand, type CommandContext } from '../../domai
 import type { MetadataPipeline } from './ports';
 
 /** A workflow as written, or a validation error saying where it is wrong. */
-function parseWorkflow(raw: unknown): ReturnType<typeof workflowPropsSchema.parse> {
+export function parseWorkflow(raw: unknown): ReturnType<typeof workflowPropsSchema.parse> {
   const w = workflowPropsSchema.safeParse(raw);
   if (!w.success)
     throw new DomainError(

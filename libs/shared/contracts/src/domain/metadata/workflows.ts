@@ -59,6 +59,7 @@ export interface WorkflowStep {
     | 'recordDelete'
     | 'recordFind'
     | 'recordGroups'
+    | 'share'
     | 'command'
     | 'branch'
     | 'onlyIf'
@@ -105,6 +106,19 @@ const connectorPin = {
     .optional(),
 };
 
+/** Which records: every one of these must hold. */
+const findFilterSchema = z
+  .array(
+    z
+      .object({
+        field: identSchema,
+        op: z.enum(['eq', 'neq', 'gt', 'gte', 'lt', 'lte', 'contains', 'in', 'isNull']),
+        value: workflowValueSchema.optional(),
+      })
+      .strict(),
+  )
+  .max(20);
+
 export const workflowStepSchema: z.ZodType<WorkflowStep> = z.lazy(() =>
   z.discriminatedUnion('type', [
     z
@@ -145,18 +159,7 @@ export const workflowStepSchema: z.ZodType<WorkflowStep> = z.lazy(() =>
         ...stepBase,
         type: z.literal('recordFind'),
         object: objectKeySchema,
-        filter: z
-          .array(
-            z
-              .object({
-                field: identSchema,
-                op: z.enum(['eq', 'neq', 'gt', 'gte', 'lt', 'lte', 'contains', 'in', 'isNull']),
-                value: workflowValueSchema.optional(),
-              })
-              .strict(),
-          )
-          .max(20)
-          .optional(),
+        filter: findFilterSchema.optional(),
         sort: z
           .array(z.object({ field: identSchema, direction: z.enum(['asc', 'desc']) }).strict())
           .max(3)
@@ -172,8 +175,8 @@ export const workflowStepSchema: z.ZodType<WorkflowStep> = z.lazy(() =>
         object: objectKeySchema,
         /** Up to three fields or relation.field paths; `as` names the value for later steps. */
         groupBy: z.array(z.object({ field: fieldPathSchema, as: identSchema }).strict()).max(3),
-        /** Number or money fields of the object, added up per group (named by the field). */
-        sums: z.array(identSchema).min(1).max(6),
+        /** Number or money fields of the object, added up per group (named by the field); with none, the groups are only counted. */
+        sums: z.array(identSchema).max(6),
         filter: z
           .array(
             z
@@ -190,6 +193,29 @@ export const workflowStepSchema: z.ZodType<WorkflowStep> = z.lazy(() =>
         limit: z.number().int().min(1).max(100).optional(),
       })
       .strict(),
+    /** Pick one out of several, so that work is shared out: among the people of a role, or the records of a list. */
+    z
+      .object({
+        ...stepBase,
+        type: z.literal('share'),
+        among: z.union([
+          z.object({ role: z.string().regex(/^[a-z][a-z0-9_]{1,39}$/) }).strict(),
+          z.object({ list: formulaRefSchema }).strict(),
+        ]),
+        /** turn: one after the other, run after run. fewest: who has the fewest records of `load`. random: by chance. */
+        how: z.enum(['turn', 'fewest', 'random']),
+        load: z
+          .object({
+            object: objectKeySchema,
+            /** The field that says whose a record is. */
+            field: identSchema,
+            filter: findFilterSchema.optional(),
+          })
+          .strict()
+          .optional(),
+      })
+      .strict()
+      .refine((s) => (s.how === 'fewest') === (s.load !== undefined), 'What is counted goes with "fewest", and only with it'),
     z
       .object({
         ...stepBase,

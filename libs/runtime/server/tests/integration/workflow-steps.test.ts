@@ -164,6 +164,141 @@ describe('what starts a workflow', () => {
   });
 });
 
+describe('sharing out', () => {
+  it('goes round the people of a role, run after run and item after item, whoever joins or leaves', async () => {
+    const role = 'role_fitter';
+    const team = [await lodge.staff('Fitter', { objects: { '*': { read: 'all' } } }), await lodge.staff('Second', role)];
+    const order = team.map((t) => t.id).sort();
+    await save({ type: 'manual' }, [
+      { id: 'who', type: 'share', among: { role }, how: 'turn' },
+      log('who.person'),
+      { id: 'jobs', type: 'recordFind', object: PART },
+      {
+        id: 'each',
+        type: 'iterator',
+        over: { $formula: 'jobs' },
+        steps: [{ id: 'next', type: 'share', among: { role }, how: 'turn' }, log('"job " & next.person', 'job')],
+      },
+    ]);
+    for (const name of ['A', 'B', 'C']) await lodge.add(PART, { name });
+    await start();
+    await start();
+    const all = await logs();
+    // One each, over two runs; and three items then three more make three each.
+    expect(all.filter((t) => !String(t).startsWith('job'))).toEqual(order);
+    for (const id of order) expect(all.filter((t) => t === `job ${id}`)).toHaveLength(3);
+  });
+
+  it('gives to who has the fewest of what is counted, or to a record of a list', async () => {
+    const [bench, ramp] = [await lodge.add(PART, { name: 'Bench' }), await lodge.add(PART, { name: 'Ramp' })];
+    await lodge.apply(field(LOG, 'at', 'relation', 'At', { target: PART }), field(LOG, 'closed', 'boolean', 'Closed'));
+    await lodge.add(LOG, { text: 'x', at: bench.id });
+    for (const text of ['y', 'z']) await lodge.add(LOG, { text, at: ramp.id, closed: true });
+    const share = (filter: unknown[]) => [
+      { id: 'places', type: 'recordFind', object: PART },
+      { id: 'free', type: 'share', among: { list: { $formula: 'places' } }, how: 'fewest', load: { object: LOG, field: 'at', filter } },
+      log('"to " & free.name'),
+    ];
+    await save({ type: 'manual' }, share([]));
+    expect(await start()).toMatchObject({ status: 'completed' });
+    await save({ type: 'manual' }, share([{ field: 'closed', op: 'neq', value: true }]));
+    expect(await start()).toMatchObject({ status: 'completed' });
+    expect((await logs()).filter((t) => String(t).startsWith('to'))).toEqual(['to Bench', 'to Ramp']);
+  });
+
+  it('says so when there is nobody', async () => {
+    await save({ type: 'manual' }, [{ id: 'who', type: 'share', among: { role: 'nobody_yet' }, how: 'turn' }]);
+    expect(await start()).toMatchObject({
+      status: 'failed',
+      error: { message: expect.stringContaining('Nobody has this role') as string },
+    });
+  });
+});
+
+describe('trying a workflow before it is published', () => {
+  interface Tried {
+    readonly status: string;
+    readonly starts: boolean;
+    readonly error?: { step?: string; message: string };
+    readonly steps: readonly { path: string; status: string; output: unknown; input?: unknown }[];
+  }
+  const attempt = (trigger: Record<string, unknown>, steps: unknown[], recordIds?: string[], who?: Person): Promise<Tried> =>
+    lodge.run<Tried>('workflows.try', { props: { name: 'T', trigger, steps }, ...(recordIds ? { recordIds } : {}) }, who);
+  const outputOf = (t: Tried, path: string): unknown => t.steps.find((s) => s.path === path)?.output;
+
+  it('goes through every kind of step, and leaves everything as it was', async () => {
+    const part = await lodge.add(PART, { name: 'Pump', stock: 2 });
+    const before = [
+      await list(PART),
+      await list(LOG),
+      await lodge.run('workflows.runs', { limit: 200 }),
+      await lodge.run('workflows.tasks', {}),
+    ];
+    const t = await attempt({ type: 'manual', object: PART }, [
+      { id: 'ask', type: 'approval', title: 'May we?', assignees: { roles: ['owner'] }, timeout: 'P2D' },
+      { id: 'yes', type: 'onlyIf', when: 'ask.decision = "approved"' },
+      { id: 'form', type: 'form', title: 'How many?', assignees: { roles: ['owner'] }, fields: [{ key: 'n', label: 'N', type: 'number' }] },
+      { id: 'wait', type: 'delay', for: 'P3D' },
+      {
+        id: 'up',
+        type: 'recordUpdate',
+        object: PART,
+        record: { $formula: 'record.id' },
+        values: { stock: { $formula: 'record.stock + form.n' } },
+      },
+      {
+        id: 'again',
+        type: 'recordUpdate',
+        object: PART,
+        record: { $formula: 'record.id' },
+        values: { code: { $formula: '"S" & TEXT(up.stock)' } },
+      },
+      { id: 'made', type: 'recordCreate', object: LOG, values: { text: { $formula: '"on " & TEXT(today)' } } },
+      { id: 'gone', type: 'recordDelete', object: LOG, record: { $formula: 'made.id' } },
+      { id: 'mail', type: 'sendEmail', connection: 'none', to: 'a@b.test', subject: { $formula: 'again.code' }, text: 'Hi' },
+      { id: 'call', type: 'httpRequest', connection: 'none', method: 'POST', path: '/x' },
+      { id: 'who', type: 'share', among: { role: 'owner' }, how: 'turn' },
+      { id: 'tell', type: 'notify', to: { roles: ['owner'] }, title: 'Done' },
+    ]);
+    expect(t).toMatchObject({ status: 'completed', starts: true });
+    expect(t.steps.every((s) => s.status === 'done')).toBe(true);
+    // Later steps see what earlier ones would have saved, and the days that would have passed.
+    expect(outputOf(t, 'again')).toMatchObject({ id: part.id, name: 'Pump', stock: '3', code: 'S3' });
+    const day = new Date(lodge.clock.now().getTime() + 3 * 86_400_000).toISOString().slice(0, 10);
+    expect(JSON.stringify(outputOf(t, 'made'))).toContain(day.slice(0, 4));
+    expect(t.steps.find((s) => s.path === 'mail')?.input).toMatchObject({ subject: 'S3' });
+    await settle();
+    expect([
+      await list(PART),
+      await list(LOG),
+      await lodge.run('workflows.runs', { limit: 200 }),
+      await lodge.run('workflows.tasks', {}),
+    ]).toEqual(before);
+  });
+
+  it('stops where a real run would, and says why', async () => {
+    await lodge.apply(object('custom.test', 'Test', 'Tests', 'grade'), field('custom.test', 'grade', 'text', 'Grade', { required: true }));
+    const steps = [log('"no grade"')];
+    expect(await attempt({ type: 'manual' }, steps)).toMatchObject({
+      status: 'failed',
+      error: { step: 'log', message: 'Grade is required' },
+    });
+    const part = await lodge.add(PART, { name: 'Belt', stock: 9 });
+    const low = { type: 'recordEvent', object: PART, event: 'created', condition: 'record.stock < 5' };
+    expect(await attempt(low, steps, [part.id])).toMatchObject({ status: 'completed', starts: false, steps: [] });
+    expect(await attempt({ type: 'manual' }, [{ id: 'bad', type: 'fail', message: 'Wrong day' }])).toMatchObject({
+      error: { step: 'bad', message: 'Wrong day' },
+    });
+    await clear(PART);
+    expect(await lodge.refusal('workflows.try', { props: { name: 'T', trigger: low, steps } })).toBe('NOT_FOUND');
+  });
+
+  it('is for those who may change workflows', async () => {
+    const props = { name: 'T', trigger: { type: 'manual' }, steps: [log('"x"')] };
+    expect(await lodge.refusal('workflows.try', { props }, desk)).toBe('FORBIDDEN');
+  });
+});
+
 describe('what a workflow says before it is published', () => {
   it('names what does not fit in the new steps', async () => {
     const refused = (trigger: Record<string, unknown>, step: Record<string, unknown>): Promise<string> =>

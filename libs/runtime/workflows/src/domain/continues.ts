@@ -30,7 +30,7 @@ export function continues(was: WorkflowProps, now: WorkflowProps, journal: Reado
   const [before, after] = [places(was.steps), places(now.steps)];
   return [...journal].every(([path, { status }]) => {
     if (status !== 'done' || path.startsWith('#')) return true;
-    const at = path.replace(/#(choice|items)$/, '').replace(/\[\d+\]/g, '[]');
+    const at = path.replace(/#(choice|items|turn)$/, '').replace(/\[\d+\]/g, '[]');
     return after.get(at) !== undefined && after.get(at) === before.get(at);
   });
 }

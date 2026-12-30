@@ -263,6 +263,7 @@ export async function createPlatform(params: PlatformParams): Promise<Platform> 
       assigned: (tenantId, task) => notifier.assigned(tenantId, task),
       decided: (tenantId, task) => notifier.decided(tenantId, task),
     },
+    peopleWith: (tenantId, roles) => holding(tenantId, roles),
     notify: async (tenantId, n) => {
       const to = [...new Set([...n.people, ...(await holding(tenantId, n.roles))])];
       await notifier.tell(tenantId, to, {
