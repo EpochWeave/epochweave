@@ -112,7 +112,7 @@ function Editor({
   /** The draft as it now is, or none, for when the editor starts afresh. */
   onDraft: (workflow: string, draft: SavedDraft | null) => void;
 }): ReactElement {
-  const { id: workspace, meta, can } = useWorkspace();
+  const { id: workspace, meta, can, settings } = useWorkspace();
   const existing = workflowId === undefined ? undefined : (meta.component(workflowId) as WorkflowInfo | undefined);
   const published = useMemo(() => existing?.props ?? newWorkflow(meta), [existing, meta]);
   // A draft that matches what is published (as right after publishing) is no draft.
@@ -401,7 +401,7 @@ function Editor({
               ? 'Published'
               : ''
             : saveState.at !== undefined
-              ? `Draft saved ${formatTime(new Date(saveState.at))}`
+              ? `Draft saved ${formatTime(new Date(saveState.at), settings.timeZone)}`
               : 'Draft saved';
   const canTest = existing !== undefined && existing.props.trigger.type === 'manual' && existing.props.trigger.object === undefined;
   const cannotTest = startRun.isPending || changed;

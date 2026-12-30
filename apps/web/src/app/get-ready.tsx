@@ -80,33 +80,35 @@ function Offer({ workflow, object, onClose }: { workflow: WorkflowInfo; object: 
     <div
       role="note"
       aria-label={name}
-      className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-rule bg-thread-soft px-5 py-2 text-[13px] text-ink"
+      className="flex items-center gap-3 border-b border-rule bg-thread-soft px-5 py-2 text-[13px] text-ink max-sm:items-start"
     >
-      <ListChecks aria-hidden className="size-4 shrink-0 text-thread" />
-      <p className="min-w-52 flex-1">
-        <span className="font-medium">{name}</span>
-        {failed !== undefined ? (
-          <span className="text-refused"> It stopped: {failed}</span>
-        ) : description !== undefined ? (
-          <span> {description}</span>
-        ) : null}
-      </p>
-      {status === 'waiting' ? (
-        <Link className="font-medium underline" to={`/w/${id}/workflows/${workflow.id}?run=${runId ?? ''}`}>
-          It waits for an answer
-        </Link>
-      ) : (
-        <Button
-          size="sm"
-          disabled={busy}
-          onClick={() => {
-            start.mutate({ workflow: workflow.id });
-          }}
-        >
-          {busy ? <Spinner /> : null}
-          {busy ? 'Working on it' : failed !== undefined ? 'Try again' : 'Do it now'}
-        </Button>
-      )}
+      <ListChecks aria-hidden className="size-4 shrink-0 text-thread max-sm:mt-0.5" />
+      <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1.5">
+        <p className="min-w-60 flex-1">
+          <span className="font-medium">{name}</span>
+          {failed !== undefined ? (
+            <span className="text-refused"> It stopped: {failed}</span>
+          ) : description !== undefined ? (
+            <span> {description}</span>
+          ) : null}
+        </p>
+        {status === 'waiting' ? (
+          <Link className="font-medium underline" to={`/w/${id}/workflows/${workflow.id}?run=${runId ?? ''}`}>
+            It waits for an answer
+          </Link>
+        ) : (
+          <Button
+            size="sm"
+            disabled={busy}
+            onClick={() => {
+              start.mutate({ workflow: workflow.id });
+            }}
+          >
+            {busy ? <Spinner /> : null}
+            {busy ? 'Working on it' : failed !== undefined ? 'Try again' : 'Do it now'}
+          </Button>
+        )}
+      </div>
       <Button variant="ghost" size="icon" className="-my-1 size-7" aria-label={`Not now: ${name}`} onClick={onClose}>
         <X aria-hidden className="size-4" />
       </Button>

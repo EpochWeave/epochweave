@@ -767,6 +767,17 @@
       "review": "pending",
       "test": "libs/runtime/server/tests/integration/first-records.test.ts",
       "notes": "A garage was built and run through the screens as owner, front desk and mechanic, with every figure checked against a separate sum. What was wrong is fixed; what is missing is under Next in progress.md."
+    },
+    {
+      "id": "WP-64",
+      "title": "Before the first client: steps inside steps, data through links, search by linked names, a prompt to get ready",
+      "deps": [
+        "WP-63"
+      ],
+      "status": "done",
+      "review": "pending",
+      "test": "apps/web/tests/workflow-blocks.test.tsx",
+      "notes": "What WP-63 found missing. Paths, repeats and finding records have screens; conditions are sentences; values are typed as their fields; formulas follow links (ADR 0059); lists are searched by linked names within the reader's rights; a workflow can be offered while there are no records of an object (accounting 0.8.0 uses it); whole numbers can show their digits only."
     }
   ]
 }
