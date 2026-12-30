@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { Actor } from '@ew/shared/contracts';
 import { DomainError, type Clock } from '@ew/shared/utils';
 import { defineCommand, type AnyCommand, type CommandContext } from '../../domain/command';
 import { values } from './schemas';
@@ -22,6 +23,8 @@ export interface WorkflowsPort {
   activity(tenantId: string, since: Date): Promise<unknown[]>;
   run(tenantId: string, runId: string): Promise<{ actor: CommandContext['actor'] }>;
   cancel(tenantId: string, runId: string): Promise<void>;
+  /** Go on with a failed run; whether it uses the workflow as it is now. */
+  tryAgain(tenantId: string, runId: string, by: Actor): Promise<{ latest: boolean }>;
   webhookSecret(tenantId: string, workflow: string): Promise<{ path: string; secret: string; rotatedAt: string }>;
   rotateWebhookSecret(tenantId: string, workflow: string): Promise<{ path: string; secret: string; rotatedAt: string }>;
   /** The secret address a connector trigger's service sends to (ADR 0038). */
@@ -112,6 +115,22 @@ export function workflowCommands(deps: { workflows: WorkflowsPort; clock: Clock 
         if (!mine(ctx, r) && !(await seeAll(ctx))) throw new DomainError('NOT_FOUND', `No run ${i.runId}`);
         await deps.workflows.cancel(ctx.tenantId, i.runId);
         return { cancelled: true };
+      },
+    }),
+    defineCommand({
+      name: 'workflows.retry',
+      title: 'Try a failed run again',
+      description:
+        'Go on with a run that failed, from the step that failed. Steps that were done are not done again. If the workflow was changed since, the run goes on as it is now when that still fits what was done.',
+      requires: 'member',
+      readOnly: false,
+      ai: true,
+      surfaces: { ui: 'Automations > Runs > Try again', ai: true },
+      input: z.object({ runId: z.uuid() }),
+      handler: async (ctx, i) => {
+        const r = await deps.workflows.run(ctx.tenantId, i.runId);
+        if (!mine(ctx, r) && !(await seeAll(ctx))) throw new DomainError('NOT_FOUND', `No run ${i.runId}`);
+        return deps.workflows.tryAgain(ctx.tenantId, i.runId, ctx.actor);
       },
     }),
     defineCommand({

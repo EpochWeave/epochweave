@@ -28,6 +28,7 @@ import { stepStatuses, type InspectedRun } from './domain/run-inspect';
 import { RUN_LABEL, RUN_TONE, type RunRow } from './domain/runs';
 import { newStep, newStepId, newTrigger, newWorkflow, newWorkflowId, STEP_LABEL, variablesAt, type FormStep } from './domain/workflows';
 import { WorkflowCanvas, type Selection } from './canvas';
+import { TryAgain } from './try-again';
 import { RunBar, RunStepPanel, parentOf } from './run-view';
 import { StepForm, TriggerForm } from './forms';
 import { StepPanel, type PanelPick } from './step-panel';
@@ -658,7 +659,10 @@ function RunsPanel({
                   Cancel
                 </Button>
               ) : r.error ? (
-                <span className="text-xs text-refused">{r.error.message}</span>
+                <span className="flex flex-col items-start gap-1.5">
+                  <span className="text-xs text-refused">{r.error.message}</span>
+                  {r.status === 'failed' ? <TryAgain run={r.id} /> : null}
+                </span>
               ) : null,
           },
         ]}

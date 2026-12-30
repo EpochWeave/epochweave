@@ -35,6 +35,7 @@ export function workflowsPort(
     activity: (tenantId, since) => w.history.activity(tenantId, since),
     run: (tenantId, runId) => w.history.one(tenantId, runId),
     cancel: (tenantId, runId) => w.history.cancel(tenantId, runId),
+    tryAgain: (tenantId, runId, by) => w.tryAgain(tenantId, runId, by),
   };
 }
 

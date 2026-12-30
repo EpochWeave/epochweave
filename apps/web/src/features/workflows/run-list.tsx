@@ -3,6 +3,7 @@ import { useState, type ReactElement } from 'react';
 import { Link } from 'react-router';
 import { ErrorNote } from '../../shared/ui/page';
 import { useRead, useWorkspace } from '../../shared/workspace/workspace';
+import { TryAgain } from './try-again';
 import { RUN_LABEL, RUN_TONE, startedBy, took, type RunRow } from './domain/runs';
 import { changesSetup } from '../../shared/workspace/access';
 import { formatMoment, ago } from '../../shared/format/dates';
@@ -72,7 +73,10 @@ export function RunList(): ReactElement {
                 <span className="flex flex-wrap items-center gap-x-2.5 gap-y-1 max-md:justify-end">
                   <StatusBadge tone={RUN_TONE[r.status]}>{RUN_LABEL[r.status]}</StatusBadge>
                   {r.error !== undefined ? (
-                    <span className="whitespace-normal text-refused">{r.error.message}</span>
+                    <>
+                      <span className="whitespace-normal text-refused">{r.error.message}</span>
+                      {r.status === 'failed' ? <TryAgain run={r.id} /> : null}
+                    </>
                   ) : r.status === 'completed' && time !== undefined ? (
                     <span className="text-ink-muted">in {time}</span>
                   ) : null}

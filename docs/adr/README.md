@@ -58,6 +58,7 @@
 | 0054 | [People are told about records that concern them](0054-telling-people-about-their-records.md)                                             | Accepted, pending human review |
 | 0055 | [A role can hide fields, and hidden values leave the server for nobody who holds it](0055-fields-a-role-does-not-see.md)          | Accepted, pending human review |
 | 0057 | [Rules are made in the Builder as sentences](0057-rules-as-sentences.md)                                                     | Accepted, pending human review |
+| 0058 | [A failed workflow run goes on from where it stopped](0058-trying-a-run-again.md)                                           | Accepted, pending human review |
 
 Statuses: Proposed, Accepted, Superseded by NNNN. "Pending human review" means an agent made the
 decision under the owner's standing "proceed and flag" instruction (2026-12-20); a human confirms it.

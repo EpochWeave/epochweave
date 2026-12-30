@@ -10,8 +10,9 @@ import {
   type WorkflowProps,
   eventEngineType,
 } from '@ew/shared/contracts';
-import { DomainError, isDomainError, systemClock, uuidv7, type Clock } from '@ew/shared/utils';
+import { DomainError, isDomainError, stableStringify, systemClock, uuidv7, type Clock } from '@ew/shared/utils';
 import { sql } from 'kysely';
+import { continues } from '../domain/continues';
 import type { RunTrigger, WorkflowRun } from '../domain/run';
 import { Scope, fieldsOf } from '../domain/variables';
 import type { WorkflowEngineDeps } from './engine-deps';
@@ -329,6 +330,50 @@ export class WorkflowEngine {
         .execute(),
     );
     if (status === 'failed' && error) await this.tellFailed(run, error.message);
+  }
+
+  /**
+   * Go on with a failed run from the step that failed: finished steps are not done again, and the step is tried with
+   * the same keys, so a service that heard it the first time can tell. When the workflow was changed since and still
+   * has the finished steps, the run goes on as the workflow is now, so that what was put right counts.
+   */
+  async tryAgain(tenantId: string, runId: string, by: Actor): Promise<{ latest: boolean }> {
+    const run = await this.deps.db.tx(tenantId, async (q) => {
+      const r = await q.selectFrom('ew.workflow_runs').selectAll().where('id', '=', runId).executeTakeFirst();
+      if (!r) throw new DomainError('NOT_FOUND', `No run ${runId}`);
+      return asRun(r);
+    });
+    if (run.status !== 'failed') throw new DomainError('CONFLICT', 'Only a run that failed can be tried again');
+    if (run.depth > MAX_DEPTH) throw new DomainError('CONFLICT', TOO_DEEP);
+    const journal = await this.journal.of(run);
+    const now = this.clock.now();
+    const current = workflowPropsSchema.safeParse((await this.deps.components(tenantId)).get(run.workflow)?.props);
+    const latest =
+      current.success &&
+      stableStringify(current.data) !== stableStringify(run.definition) &&
+      continues(run.definition, current.data, journal);
+    // Before the run is let go: a worker may pick it up at once.
+    if (run.error?.step !== undefined) await this.tasks.reopen(run, run.error.step);
+    await this.journal.record(run, '#again', 'done', { by, latest });
+    await this.deps.db.tx(tenantId, async (q) => {
+      const again = await q
+        .updateTable('ew.workflow_runs')
+        .set({
+          status: 'running',
+          error: null,
+          attempts: 0,
+          finished_at: null,
+          wake_at: null,
+          lease_until: null,
+          updated_at: now,
+          ...(latest ? { definition: jsonb(current.data) } : {}),
+        })
+        .where('id', '=', runId)
+        .where('status', '=', 'failed')
+        .executeTakeFirst();
+      if (again.numUpdatedRows === 0n) throw new DomainError('CONFLICT', 'Someone is trying this run again already');
+    });
+    return { latest };
   }
 
   /** Telling is best effort: the run is saved as failed either way. */
