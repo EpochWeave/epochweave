@@ -44,8 +44,9 @@ import {
   removeElement,
   reparent,
 } from '../../../shared/metadata/layout';
-import { flowStates } from '../../../shared/metadata/metadata';
+import { flowStates, type FieldInfo } from '../../../shared/metadata/metadata';
 import { RenameText } from '../../../shared/ui/rename-text';
+import { blockColumns, linesObject, linkOf } from './block-columns';
 
 /** Drag with a pointer, or pick up with Space and move with the arrow keys. */
 function useEditSensors() {
@@ -482,6 +483,120 @@ export function EditBlock({ element, object, children }: { element: LayoutElemen
   );
 }
 
+/** Fields a block shows, ticked one by one; one just ticked comes last. */
+function FieldTicks({
+  legend,
+  fields,
+  chosen,
+  most,
+  least = 0,
+  onChange,
+}: {
+  legend: string;
+  fields: readonly FieldInfo[];
+  chosen: readonly string[];
+  most: number;
+  least?: number;
+  onChange: (keys: string[]) => void;
+}): ReactElement | null {
+  if (fields.length === 0) return null;
+  return (
+    <fieldset className="flex flex-col gap-1.5">
+      <legend className="mb-1 text-sm font-medium">{legend}</legend>
+      {fields.map(({ id, props: { key, label } }) => {
+        const on = chosen.includes(key);
+        return (
+          <label key={id} className="flex items-center gap-2 text-sm">
+            <Checkbox
+              checked={on}
+              disabled={on ? chosen.length <= least : chosen.length >= most}
+              onCheckedChange={(v) => {
+                onChange(v === true ? [...chosen, key] : chosen.filter((k) => k !== key));
+              }}
+            />
+            {label}
+          </label>
+        );
+      })}
+    </fieldset>
+  );
+}
+
+/** What a table or a document holds: which of the record's lines, their columns, and the record's own fields around them. */
+function TableSettings({
+  element,
+  object,
+  set,
+}: {
+  element: LayoutElement;
+  object: string;
+  set: (patch: Partial<LayoutElement>) => void;
+}): ReactElement {
+  const { meta } = useWorkspace();
+  const related = element.block === 'related';
+  const kids = related ? [] : meta.children(object);
+  const listed = related ? element.object : linesObject(meta, object, element)?.object.props.key;
+  const link = related
+    ? linkOf(meta, element.object ?? '', object, element.via)?.props.key
+    : kids.find((k) => k.object.props.key === listed)?.via.props.key;
+  const columns = meta.fields(listed ?? '').filter((f) => f.props.key !== link && f.props.type !== 'json');
+  const own = meta.fields(object).filter((f) => f.props.type !== 'json');
+  return (
+    <>
+      {kids.length > 1 ? (
+        <fieldset className="flex flex-col gap-1.5">
+          <legend className="mb-1 text-sm font-medium">Lines shown</legend>
+          <RadioGroup
+            value={listed ?? ''}
+            onValueChange={(v) => {
+              set({ object: v, columns: undefined });
+            }}
+          >
+            {kids.map((k) => (
+              <label key={k.object.id} className="flex items-center gap-2 text-sm">
+                <RadioGroupItem value={k.object.props.key} />
+                {k.object.props.labelPlural}
+              </label>
+            ))}
+          </RadioGroup>
+        </fieldset>
+      ) : null}
+      <FieldTicks
+        legend={related ? 'Columns (up to four)' : 'Columns'}
+        fields={columns}
+        chosen={(blockColumns(meta, object, element)?.columns ?? []).map((f) => f.props.key)}
+        least={1}
+        most={related ? 4 : 12}
+        onChange={(keys) => {
+          set({ columns: keys });
+        }}
+      />
+      {element.block === 'document' ? (
+        <FieldTicks
+          legend="At the top"
+          fields={own}
+          chosen={element.fields ?? []}
+          most={12}
+          onChange={(keys) => {
+            set({ fields: keys });
+          }}
+        />
+      ) : null}
+      {related ? null : (
+        <FieldTicks
+          legend="Totals under the lines"
+          fields={own.filter((f) => f.props.type === 'money')}
+          chosen={element.totals ?? []}
+          most={6}
+          onChange={(keys) => {
+            set({ totals: keys });
+          }}
+        />
+      )}
+    </>
+  );
+}
+
 /** Where a block shows (stages, drawer, phones) and what it holds, next to the block. */
 function BlockSettings({ element, object }: { element: LayoutElement; object: string }): ReactElement {
   const { meta } = useWorkspace();
@@ -508,7 +623,7 @@ function BlockSettings({ element, object }: { element: LayoutElement; object: st
           <Settings2 aria-hidden className="size-4" />
         </button>
       </PopoverTrigger>
-      <PopoverContent align="end" className="flex w-80 flex-col gap-4">
+      <PopoverContent align="end" className="flex max-h-(--radix-popover-content-available-height) w-80 flex-col gap-4 overflow-y-auto">
         <div className="flex flex-col gap-1.5">
           <Label htmlFor={`title-${element.id}`}>Title</Label>
           <Input
@@ -568,6 +683,9 @@ function BlockSettings({ element, object }: { element: LayoutElement; object: st
             </RadioGroup>
           </fieldset>
         ) : null}
+        {element.block === 'related' || element.block === 'lines' || element.block === 'document' ? (
+          <TableSettings element={element} object={object} set={set} />
+        ) : null}
         {stages.length > 0 ? (
           <fieldset className="flex flex-col gap-1.5">
             <legend className="mb-1 text-sm font-medium">Show in these stages</legend>
@@ -626,7 +744,9 @@ export function AddBlock({ object, tab }: { object: string; tab: string }): Reac
   const edit = useEditMode();
   const els = edit.layoutDraft ?? [];
   const choices = blockChoices(meta, object);
-  const linking = meta.linking(object);
+  // Records to choose between: those that link here, and the record's lines where it has more than one kind.
+  const kids = meta.children(object);
+  const offered = (b: LayoutElement['block']): typeof kids => (b === 'related' ? meta.linking(object) : b === 'lines' ? kids : []);
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -638,11 +758,11 @@ export function AddBlock({ object, tab }: { object: string; tab: string }): Reac
       <DropdownMenuContent align="center" className="w-64">
         <DropdownMenuLabel>Blocks</DropdownMenuLabel>
         {choices.map((b) =>
-          b === 'related' ? (
+          b === 'related' || (b === 'lines' && kids.length > 1) ? (
             <DropdownMenuSub key={b}>
               <DropdownMenuSubTrigger>{BLOCK_LABEL[b]}</DropdownMenuSubTrigger>
               <DropdownMenuSubContent>
-                {linking.map((l) => (
+                {offered(b).map((l) => (
                   <DropdownMenuItem
                     key={`${l.object.id}:${l.via.id}`}
                     onSelect={() => {
@@ -650,9 +770,9 @@ export function AddBlock({ object, tab }: { object: string; tab: string }): Reac
                         addElement(els, {
                           kind: 'block',
                           parent: tab,
-                          block: 'related',
+                          block: b,
                           object: l.object.props.key,
-                          via: l.via.props.key,
+                          ...(b === 'related' ? { via: l.via.props.key } : {}),
                           label: l.object.props.labelPlural,
                         }),
                       );

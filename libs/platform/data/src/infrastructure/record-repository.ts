@@ -1463,6 +1463,25 @@ export class RecordRepository {
     );
   }
 
+  /** The latest changes of one record, last first: who made each, and what it held before and after. */
+  async latest(
+    ctx: RecordContext,
+    m: ObjectModel,
+    id: string,
+    limit: number,
+  ): Promise<{ actor: Actor; before: RecordJson['values'] | null; after: RecordJson['values'] | null }[]> {
+    return this.db.withTenant(
+      ctx.tenantId,
+      async (c) =>
+        (
+          await c.query<{ actor: Actor; before: RecordJson['values'] | null; after: RecordJson['values'] | null }>(
+            'SELECT actor, before, after FROM ew.audit_log WHERE object = $1 AND record_id = $2 ORDER BY at DESC, id DESC LIMIT $3',
+            [m.object.key, id, limit],
+          )
+        ).rows,
+    );
+  }
+
   /** The audit trail of one record, oldest first. */
   async history(
     ctx: RecordContext,
