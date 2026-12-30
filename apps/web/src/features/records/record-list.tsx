@@ -10,7 +10,7 @@ import { useSession } from '../../shared/workspace/session';
 import { NotFound, goneReason } from '../../shared/workspace/not-found';
 import { ErrorNote, PageTitle, TitleRow } from '../../shared/ui/page';
 import { useRead, useWorkspace, useWrite } from '../../shared/workspace/workspace';
-import { flowStates, type FieldInfo } from '../../shared/metadata/metadata';
+import { type FieldInfo } from '../../shared/metadata/metadata';
 import { type RecordJson } from '../../shared/format/values';
 import { RecordLoading } from './record-loading';
 import { DataGrid } from './views/data-grid';

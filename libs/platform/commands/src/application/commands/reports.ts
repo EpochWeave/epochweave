@@ -3,6 +3,7 @@ import { reportPropsSchema, type ReportProps } from '@ew/shared/contracts';
 import type { ObjectModel, RecordJson, RecordRepository } from '@ew/platform/data';
 import { DomainError } from '@ew/shared/utils';
 import { defineCommand, type AnyCommand, type CommandContext } from '../../domain/command';
+import { openReports } from '../opens';
 import { seenModels } from '../seen';
 import { runReport, type CompareWith, type ReportData, type ReportResult } from '../report-runner';
 
@@ -88,10 +89,11 @@ export function reportRunner(
   compare?: CompareWith,
 ) => Promise<ReportResult> {
   const { dataFor } = reportData(deps);
-  return async (ctx, id, props, period, compare) =>
-    runReport(
+  return async (ctx, id, props, period, compare) => {
+    const pinned = await withoutClosed(deps, ctx, props);
+    const result = await runReport(
       id,
-      props,
+      pinned.props,
       period,
       dataFor(
         ctx,
@@ -101,6 +103,17 @@ export function reportRunner(
       ),
       compare ?? props.compare ?? 'none',
     );
+    return pinned.closed ? { ...result, withheld: true } : result;
+  };
+}
+
+/** A dashboard without the blocks that came from reports its reader does not open. */
+async function withoutClosed(deps: ReportDeps, ctx: CommandContext, props: ReportProps): Promise<{ props: ReportProps; closed: boolean }> {
+  if (!props.elements.some((b) => b.source !== undefined)) return { props, closed: false };
+  const all = await deps.reports(ctx.tenantId);
+  const open = await openReports(ctx, all);
+  const elements = props.elements.filter((b) => b.source === undefined || !all.has(b.source.report) || open.has(b.source.report));
+  return { props: { ...props, elements }, closed: elements.length < props.elements.length };
 }
 
 /**
@@ -133,7 +146,7 @@ export function reportCommands(deps: ReportDeps): AnyCommand[] {
       surfaces: { ui: 'Sidebar > reports', ai: true },
       input: z.object({}),
       handler: async (ctx) =>
-        [...(await deps.reports(ctx.tenantId)).entries()].map(([id, r]) => ({
+        [...(await openReports(ctx, await deps.reports(ctx.tenantId))).entries()].map(([id, r]) => ({
           id,
           name: r.name,
           kind: r.kind ?? 'report',
@@ -161,7 +174,7 @@ export function reportCommands(deps: ReportDeps): AnyCommand[] {
         compare: z.enum(['none', 'previous', 'lastYear']).optional(),
       }),
       handler: async (ctx, i) => {
-        const r = (await deps.reports(ctx.tenantId)).get(i.report);
+        const r = (await openReports(ctx, await deps.reports(ctx.tenantId))).get(i.report);
         if (!r) throw new DomainError('NOT_FOUND', `This workspace has no report ${i.report}`);
         return run(ctx, i.report, r, { ...(i.from !== undefined ? { from: i.from } : {}), to: i.to }, i.compare);
       },

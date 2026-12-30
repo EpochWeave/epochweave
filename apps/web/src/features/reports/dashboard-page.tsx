@@ -19,6 +19,7 @@ import { useRead, useWorkspace, useWrite } from '../../shared/workspace/workspac
 import { ReportBlockView } from './blocks';
 import { BlocksLoading } from './blocks/block-loading';
 import { blockEdits } from './editor';
+import { WhoOpens } from './who-opens';
 import { describePeriod, usePeriod } from './period';
 import { blockSpan, defaultWidth, type ReportResult } from './domain/result';
 import { NotFound } from '../../shared/workspace/not-found';
@@ -167,6 +168,16 @@ export function DashboardPage(): ReactElement {
       <div className="min-h-0 flex-1 overflow-auto px-6 pb-8 pt-5 md:px-8 print:overflow-visible print:px-0">
         {!valid ? <ErrorNote error={new Error('The period must end on or after its first day')} /> : null}
         {result.error ? <ErrorNote error={result.error} /> : null}
+        {editing && d.shared ? (
+          <div className="mb-6 rounded-xl border border-hairline p-4">
+            <WhoOpens
+              roles={editing.roles ?? []}
+              onChange={(roles) => {
+                change({ ...editing, roles });
+              }}
+            />
+          </div>
+        ) : null}
         {blocks.length === 0 ? (
           <div className="mx-auto flex max-w-md flex-col items-center gap-2 py-16 text-center">
             <h2 className="text-[17px] font-semibold text-ink">Nothing pinned yet</h2>

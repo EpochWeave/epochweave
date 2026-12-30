@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { reportPropsSchema, type ReportBlock, type ReportProps } from '@ew/shared/contracts';
 import { DomainError } from '@ew/shared/utils';
 import { defineCommand, type AnyCommand, type CommandContext } from '../../domain/command';
+import { openReports } from '../opens';
 import type { MetadataPipeline } from './ports';
 import { reportRunner, type ReportDeps } from './reports';
 
@@ -113,7 +114,7 @@ export function dashboardCommands(deps: ReportDeps & { personal: PersonalDashboa
       const d = await deps.personal.get(ctx.tenantId, personOf(ctx.actor), id.slice('mine:'.length));
       return { props: d.props, shared: false, version: d.version };
     }
-    const r = (await deps.reports(ctx.tenantId)).get(id);
+    const r = (await openReports(ctx, await deps.reports(ctx.tenantId))).get(id);
     if (r?.kind !== 'dashboard') throw new DomainError('NOT_FOUND', `This workspace has no dashboard ${id}`);
     return { props: r, shared: true, version: (await deps.pipeline.resolved(ctx.tenantId)).version };
   };
@@ -172,7 +173,7 @@ export function dashboardCommands(deps: ReportDeps & { personal: PersonalDashboa
       surfaces: { ui: 'Reports; Pin to dashboard', ai: true },
       input: z.object({}),
       handler: async (ctx) => {
-        const shared = [...(await deps.reports(ctx.tenantId)).entries()]
+        const shared = [...(await openReports(ctx, await deps.reports(ctx.tenantId))).entries()]
           .filter(([, r]) => r.kind === 'dashboard')
           .map(([id, r]) => ({ id, name: r.name, shared: true, blocks: r.elements.filter((b) => b.hidden !== true).length }));
         const mine = (await deps.personal.list(ctx.tenantId, personOf(ctx.actor))).map((d) => ({
@@ -227,7 +228,7 @@ export function dashboardCommands(deps: ReportDeps & { personal: PersonalDashboa
         ]),
       }),
       handler: async (ctx, i) => {
-        const report = (await deps.reports(ctx.tenantId)).get(i.report);
+        const report = (await openReports(ctx, await deps.reports(ctx.tenantId))).get(i.report);
         if (!report) throw new DomainError('NOT_FOUND', `This workspace has no report ${i.report}`);
         if ('id' in i.to) {
           const d = await load(ctx, i.to.id);

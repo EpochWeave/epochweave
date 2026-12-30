@@ -175,9 +175,11 @@ export function assistantCommands(services: AssistantServices): AnyCommand[] {
     const mayChangeSetup = await ctx.access.can('manageMetadata');
     const tools = catalog();
     const byName = new Map(tools.map((t) => [t.name, t]));
-    const reports = resolved.components
-      .filter((c) => c.type === 'report')
-      .map((c) => ({ id: c.id, name: typeof c.props['name'] === 'string' ? c.props['name'] : c.id }));
+    // Only those this person opens: a name says something too.
+    const reports = ((await services.commands.run(ctx, 'reports.list', {})) as { id: string; name: string }[]).map(({ id, name }) => ({
+      id,
+      name,
+    }));
     const system = assistantPrompt({
       workspace: ws.name,
       today: dayIn(services.now(), ws.locale.timeZone),

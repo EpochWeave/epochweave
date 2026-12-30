@@ -2,8 +2,18 @@ import { z } from 'zod';
 import { changeSetInputSchema } from '@ew/shared/contracts';
 import { CAPABILITIES } from '@ew/platform/authz';
 import { memberMetadata } from '../../domain/member-metadata';
-import { defineCommand, type AnyCommand } from '../../domain/command';
+import { defineCommand, type AnyCommand, type CommandContext } from '../../domain/command';
+import { opens } from '../opens';
 import type { MetadataPipeline } from './ports';
+
+/** Without the reports kept to other roles. */
+async function openTo<C extends { readonly type: string; readonly props: Readonly<Record<string, unknown>> }>(
+  ctx: CommandContext,
+  components: readonly C[],
+): Promise<C[]> {
+  const open = await Promise.all(components.map(async (c) => c.type !== 'report' || (await opens(ctx, c.props))));
+  return components.filter((_, i) => open[i]);
+}
 
 /** Metadata commands: every customization, by a person or the AI, goes through the change pipeline. */
 export function metadataCommands(deps: { pipeline: MetadataPipeline }): AnyCommand[] {
@@ -24,7 +34,7 @@ export function metadataCommands(deps: { pipeline: MetadataPipeline }): AnyComma
         return {
           version: r.version,
           modules: r.modules,
-          components: memberMetadata(r.components),
+          components: await openTo(ctx, memberMetadata(r.components)),
           tenantEntries: [],
         };
       },
