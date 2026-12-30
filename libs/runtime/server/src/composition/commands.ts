@@ -11,6 +11,7 @@ import {
   moduleCommands,
   reportCommands,
   recordCommands,
+  type RecordCommandDeps,
   bulkCommands,
   roleCommands,
   workflowCommands,
@@ -128,6 +129,7 @@ interface CommandParts {
   readonly linkedFor: LinkedFor;
   readonly capacity: CapacityBook;
   readonly recalculations: Recalculations;
+  readonly shared: NonNullable<RecordCommandDeps['shared']>;
   readonly files: FileService;
   readonly documents: DocumentService;
   readonly people: (tenantId: string) => Promise<readonly { readonly id: string; readonly name: string; readonly email: string }[]>;
@@ -208,7 +210,14 @@ export function platformCommands(parts: CommandParts): CommandRegistry {
   // A workspace may ask for fresh rates at most once a minute.
   const lastRefresh = new Map<string, number>();
   return new CommandRegistry().register(
-    ...recordCommands({ repo, models: async (tenantId) => (await workspace(tenantId)).models, rules: parts.rules, files, people }),
+    ...recordCommands({
+      repo,
+      models: async (tenantId) => (await workspace(tenantId)).models,
+      rules: parts.rules,
+      files,
+      people,
+      shared: parts.shared,
+    }),
     ...bulkCommands({ models: async (tenantId) => (await workspace(tenantId)).models, execute }),
     ...capacityCommands({
       book: capacity,

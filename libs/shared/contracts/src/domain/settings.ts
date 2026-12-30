@@ -138,6 +138,10 @@ export const workspaceSettingsChangeSchema = z.object({
 });
 export type WorkspaceSettingsChange = z.infer<typeof workspaceSettingsChangeSchema>;
 
+/** Kinds of notification people can turn off. Approvals always come: work waits on them. */
+export const QUIET_KINDS = ['assigned', 'moved', 'shared', 'reminder', 'message', 'runFailed'] as const;
+export type QuietKind = (typeof QUIET_KINDS)[number];
+
 /** A person's preferences: how things look to them. Unset formats follow the workspace. */
 export const userPreferencesSchema = z.object({
   theme: z.enum(['system', 'light', 'dark']).default('system'),
@@ -147,6 +151,8 @@ export const userPreferencesSchema = z.object({
   weekStart: z.enum(WEEK_STARTS).optional(),
   /** Email them their notifications as well as showing them in the app. */
   notifyByEmail: z.boolean().default(true),
+  /** Kinds of notification they do not want at all. */
+  quiet: z.array(z.enum(QUIET_KINDS)).default([]),
 });
 export type UserPreferences = z.infer<typeof userPreferencesSchema>;
 

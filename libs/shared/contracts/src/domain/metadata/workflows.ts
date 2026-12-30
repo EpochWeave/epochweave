@@ -63,6 +63,7 @@ export interface WorkflowStep {
     | 'fail'
     | 'approval'
     | 'form'
+    | 'notify'
     | 'sendEmail'
     | 'sendMessage'
     | 'httpRequest'
@@ -278,6 +279,22 @@ export const workflowStepSchema: z.ZodType<WorkflowStep> = z.lazy(() =>
         outputs: stepOutputsSchema.optional(),
         /** Fail the run on a 4xx or 5xx answer (default). With false, later steps check `ok`. */
         failOnError: z.boolean().optional(),
+      })
+      .strict(),
+    z
+      .object({
+        ...stepBase,
+        type: z.literal('notify'),
+        /** Everyone with one of the roles, and the people named: their ids, such as a person field of the record. */
+        to: z
+          .object({ roles: z.array(z.string().regex(/^[a-z][a-z0-9_]{1,39}$/)).max(20), people: z.array(workflowValueSchema).max(20) })
+          .partial()
+          .strict()
+          .refine((t) => (t.roles?.length ?? 0) + (t.people?.length ?? 0) > 0, 'Name at least one role or person'),
+        title: workflowValueSchema,
+        text: workflowValueSchema.optional(),
+        /** What it opens: the id of a record of the object. Without it, the record the workflow started with. */
+        opens: z.object({ object: objectKeySchema, record: workflowValueSchema }).strict().optional(),
       })
       .strict(),
     z

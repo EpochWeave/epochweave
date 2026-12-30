@@ -90,6 +90,8 @@ export interface Platform {
   readonly sampleData: SampleData;
   /** Existing records worked out again after a calculation changed (ADR 0048). */
   readonly recalculations: Recalculations;
+  /** Send the day's reminders where the morning has come; returns how many workspaces had their turn. */
+  remind(): Promise<number>;
   /** Files and photos of records (ADR 0046); the worker calls `tick`. */
   readonly files: FileService;
   /** Records without permission checks: for exports the caller has already allowed. */

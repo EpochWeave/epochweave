@@ -44,6 +44,24 @@ export interface WorkflowEngineDeps {
     assigned(tenantId: string, task: TaskView): Promise<void>;
     decided(tenantId: string, task: TaskView): Promise<void>;
   };
+  /** Told once when a run stops with an error it cannot get past. */
+  readonly runFailed?: (
+    tenantId: string,
+    run: { readonly id: string; readonly workflow: string; readonly name: string; readonly error: string },
+  ) => Promise<void>;
+  /** Shows people a notification in the app (and by email, as each wants). Without it notify steps fail. */
+  readonly notify?: (
+    tenantId: string,
+    n: {
+      readonly people: readonly string[];
+      readonly roles: readonly string[];
+      readonly title: string;
+      readonly text: string;
+      readonly opens?: { readonly object: string; readonly record: string };
+      /** The same step of the same run tells each person once. */
+      readonly key: string;
+    },
+  ) => Promise<number>;
   /**
    * Runs an action of a connector connection (ADR 0038), retried with the same idempotency key.
    * Without it connectorAction steps fail.

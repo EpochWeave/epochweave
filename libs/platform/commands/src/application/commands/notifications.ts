@@ -13,14 +13,14 @@ const personOf = (actor: CommandContext['actor']): string => {
   throw new DomainError('FORBIDDEN', 'Only people have notifications');
 };
 
-/** Each person's notifications in this workspace (ADR 0036): approvals assigned to them, and decisions on theirs. */
+/** Each person's notifications in this workspace (ADR 0036): approvals, and what happens to records of theirs (ADR 0054). */
 export function notificationCommands(deps: { notifications: NotificationsPort }): AnyCommand[] {
   return [
     defineCommand({
       name: 'notifications.list',
       title: 'My notifications',
       description:
-        'Your newest notifications in this workspace (approvals given to you, decisions on what you asked for) and how many are unread.',
+        'Your newest notifications in this workspace (approvals, records assigned to you or shared with you, stage changes, reminders, messages from workflows and workflows that failed) and how many are unread.',
       requires: 'member',
       readOnly: true,
       ai: true,

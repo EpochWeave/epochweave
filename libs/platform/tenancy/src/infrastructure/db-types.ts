@@ -231,11 +231,13 @@ export interface EwMfaChallenges {
 export interface EwNotifications {
   body: Generated<string>;
   created_at: Timestamp;
+  group_key: string | null;
   id: string;
   kind: string;
   link: Json | null;
   read_at: Timestamp | null;
   tenant_id: string;
+  times: Generated<number>;
   title: string;
   user_id: string;
 }
@@ -427,6 +429,11 @@ export interface EwRegistryVersions {
   uploaded_at: Generated<Timestamp>;
   uploaded_by: string;
   version: string;
+}
+
+export interface EwReminderDays {
+  day: string;
+  tenant_id: string;
 }
 
 export interface EwRoles {
@@ -808,6 +815,7 @@ export interface DB {
   "ew.registry_publishers": EwRegistryPublishers;
   "ew.registry_tokens": EwRegistryTokens;
   "ew.registry_versions": EwRegistryVersions;
+  "ew.reminder_days": EwReminderDays;
   "ew.roles": EwRoles;
   "ew.sample_records": EwSampleRecords;
   "ew.sample_requests": EwSampleRequests;

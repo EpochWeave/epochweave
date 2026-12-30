@@ -32,6 +32,8 @@ const schema = z.object({
   PURGE_EVERY_MS: z.coerce.number().int().min(60_000).max(86_400_000).default(3_600_000),
   /** How often the outbox backlog is measured for metrics. */
   BACKLOG_EVERY_MS: z.coerce.number().int().min(1000).max(3_600_000).default(15_000),
+  /** How often the worker looks for workspaces whose reminders of the day are still to be sent. */
+  REMINDERS_EVERY_MS: z.coerce.number().int().min(1000).max(3_600_000).default(600_000),
   /** How often the worker checks whether today's rates are in (it fetches once a day). */
   FX_CHECK_EVERY_MS: z.coerce.number().int().min(60_000).max(86_400_000).default(3_600_000),
 });

@@ -24,6 +24,7 @@ import { WorkflowTasks } from './tasks';
 
 /** Workflows that start workflows stop at this depth. */
 export const MAX_DEPTH = 5;
+const TOO_DEEP = `Workflows started each other ${String(MAX_DEPTH)} levels deep; stopped to prevent a loop`;
 /** Retries for infrastructure failures (database, network) before a run fails. */
 const MAX_ATTEMPTS = 10;
 const LEASE_MS = 120_000;
@@ -75,9 +76,7 @@ export class WorkflowEngine {
           actor: jsonb(input.actor),
           depth: input.depth,
           status: tooDeep ? 'failed' : 'running',
-          error: tooDeep
-            ? jsonb({ code: 'LIMIT', message: `Workflows started each other ${String(MAX_DEPTH)} levels deep; stopped to prevent a loop` })
-            : null,
+          error: tooDeep ? jsonb({ code: 'LIMIT', message: TOO_DEEP }) : null,
           started_at: now,
           updated_at: now,
           finished_at: tooDeep ? now : null,
@@ -85,6 +84,7 @@ export class WorkflowEngine {
         .execute();
     if (q) await insert(q);
     else await this.deps.db.tx(tenantId, insert);
+    if (tooDeep) await this.tellFailed({ id, tenant_id: tenantId, ...input }, TOO_DEEP);
     return id;
   }
 
@@ -328,6 +328,16 @@ export class WorkflowEngine {
         .where('status', '<>', 'cancelled')
         .execute(),
     );
+    if (status === 'failed' && error) await this.tellFailed(run, error.message);
+  }
+
+  /** Telling is best effort: the run is saved as failed either way. */
+  private async tellFailed(run: Pick<RunRow, 'id' | 'tenant_id' | 'workflow' | 'definition'>, error: string): Promise<void> {
+    try {
+      await this.deps.runFailed?.(run.tenant_id, { id: run.id, workflow: run.workflow, name: run.definition.name, error });
+    } catch {
+      // Nothing to undo.
+    }
   }
 
   /** Wait; a task answered while this run was executing wakes it again at once. */

@@ -253,6 +253,18 @@ export function workflowIssues(
           values(st['input'] as WorkflowValue | undefined, local, `${at}.input`);
           local[s.id] = { record: { text: 'text' } };
           break;
+        case 'notify': {
+          const to = st['to'] as { people?: WorkflowValue[] };
+          for (const [i, p] of (to.people ?? []).entries()) values(p, local, `${at}.to.people[${String(i)}]`);
+          values(st['title'] as WorkflowValue, local, `${at}.title`);
+          values(st['text'] as WorkflowValue | undefined, local, `${at}.text`);
+          const opens = st['opens'] as { object: string; record: WorkflowValue } | undefined;
+          if (opens) {
+            objectType(opens.object, at);
+            values(opens.record, local, `${at}.opens.record`);
+          }
+          break;
+        }
         case 'sendEmail':
           for (const k of ['to', 'cc', 'subject', 'text', 'html'] as const) values(st[k] as WorkflowValue | undefined, local, `${at}.${k}`);
           for (const [i, a] of ((st['attachments'] as { document: string; record: WorkflowValue }[] | undefined) ?? []).entries()) {

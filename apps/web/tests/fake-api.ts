@@ -64,7 +64,7 @@ export class FakeApi {
     },
     branding: { palette: { preset: 'epochweave' }, pins: {} },
   };
-  prefs: Record<string, unknown> = { theme: 'system' };
+  prefs: Record<string, unknown> = { theme: 'system', notifyByEmail: true, quiet: [] };
   rates: { from: string; to: string; day: string; rate: string; source: string }[] = [
     { from: 'USD', to: 'KES', day: '2026-12-23', rate: '129.5', source: 'frankfurter' },
   ];

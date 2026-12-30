@@ -30,7 +30,13 @@ export const BUILTIN_GROUPS: readonly { readonly name: string; readonly steps: r
       { type: 'recordTransition', label: STEP_LABEL.recordTransition, hint: 'Move it along its stages' },
     ],
   },
-  { name: 'People', steps: [{ type: 'approval', label: STEP_LABEL.approval, hint: 'Wait until someone approves or declines' }] },
+  {
+    name: 'People',
+    steps: [
+      { type: 'approval', label: STEP_LABEL.approval, hint: 'Wait until someone approves or declines' },
+      { type: 'notify', label: STEP_LABEL.notify, hint: 'Under their bell, and by email if they like' },
+    ],
+  },
   {
     name: 'Logic and timing',
     steps: [

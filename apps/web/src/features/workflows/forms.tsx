@@ -1,5 +1,5 @@
 import type { ConnectionAbilities, WorkflowStep, WorkflowTrigger, WorkflowValue } from '@ew/shared/contracts';
-import { Button, FormField, Input, OptionSelect, Textarea } from '@ew/ui/components';
+import { Button, Checkbox, FormField, Input, OptionSelect, Textarea, TextSkeleton } from '@ew/ui/components';
 import { useState, type ReactElement } from 'react';
 import { useRead, useWorkspace } from '../../shared/workspace/workspace';
 import { isFileField } from '../../shared/format/files';
@@ -295,7 +295,7 @@ function FormStepFields({
   variables: readonly Variable[];
 }): ReactElement {
   const { meta, can } = useWorkspace();
-  const roles = useRead<Role[]>('roles.list', {}, { enabled: type === 'approval' });
+  const roles = useRead<Role[]>('roles.list', {}, { enabled: type === 'approval' || type === 'notify' });
   const abilities = useRead<ConnectionAbilities[]>(
     'connections.actions',
     {},
@@ -531,6 +531,64 @@ function FormStepFields({
           </FormField>
         </div>
       );
+    case 'notify': {
+      const to = (st['to'] as { roles?: string[]; people?: WorkflowValue[] } | undefined) ?? {};
+      const chosen = to.roles ?? [];
+      const setTo = (roleKeys: readonly string[], person: WorkflowValue | undefined): void => {
+        set({
+          to: {
+            ...(roleKeys.length > 0 ? { roles: roleKeys } : {}),
+            ...(person !== undefined && person !== '' ? { people: [person, ...(to.people ?? []).slice(1)] } : {}),
+          },
+        });
+      };
+      return (
+        <div className="flex flex-col gap-4">
+          <fieldset className="grid gap-2">
+            <legend className="mb-1.5 text-sm font-medium text-ink">Everyone with the role</legend>
+            {roles.isLoading ? <TextSkeleton className="w-40" /> : null}
+            {(roles.data ?? []).map((r) => (
+              <label key={r.key} className="flex items-center gap-2.5 text-sm text-ink">
+                <Checkbox
+                  checked={chosen.includes(r.key)}
+                  onCheckedChange={(on) => {
+                    setTo(on === true ? [...chosen, r.key] : chosen.filter((k) => k !== r.key), to.people?.[0]);
+                  }}
+                />
+                {r.label}
+              </label>
+            ))}
+          </fieldset>
+          <ValueInput
+            label="And this person"
+            placeholder="A person field, such as who it is assigned to"
+            value={to.people?.[0]}
+            variables={variables}
+            onChange={(v) => {
+              setTo(chosen, v);
+            }}
+          />
+          <ValueInput
+            label="What it says"
+            value={st['title'] as WorkflowValue}
+            variables={variables}
+            onChange={(v) => {
+              set({ title: v ?? '' });
+            }}
+          />
+          <ValueInput
+            label="Details"
+            multiline
+            value={st['text'] as WorkflowValue}
+            variables={variables}
+            onChange={(v) => {
+              const { text: _t, ...rest } = st;
+              onChange(v === undefined || v === '' ? rest : { ...rest, text: v });
+            }}
+          />
+        </div>
+      );
+    }
     case 'sendEmail':
     case 'httpRequest': {
       const kind = type === 'sendEmail' ? 'smtp' : 'http';

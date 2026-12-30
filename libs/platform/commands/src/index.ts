@@ -8,6 +8,7 @@ export { CommandBus, CommandRegistry, parityIssues } from './application/command
 export type { CommandAudit } from './application/command-bus';
 export {
   recordCommands,
+  type RecordCommandDeps,
   bulkCommands,
   metadataCommands,
   moduleCommands,

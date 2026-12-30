@@ -9,6 +9,7 @@ export const FORM_STEPS = [
   'recordTransition',
   'approval',
   'delay',
+  'notify',
   'sendEmail',
   'connectorAction',
   'aiAgent',
@@ -29,6 +30,7 @@ export const STEP_LABEL: Readonly<Record<WorkflowStep['type'], string>> = {
   fail: 'Stop with a message',
   approval: 'Ask for approval',
   form: 'Ask for information',
+  notify: 'Notify people',
   sendEmail: 'Send an email',
   sendMessage: 'Send a message',
   httpRequest: 'Call a web API',
@@ -140,6 +142,8 @@ export function stepText(meta: WorkspaceMeta, s: WorkflowStep): string {
       return `Ask for approval: ${String(st['title'])}`;
     case 'delay':
       return typeof st['for'] === 'string' ? `Wait ${durationText(st['for'])}` : 'Wait until a date';
+    case 'notify':
+      return `Notify people: ${valueText(st['title'] as WorkflowValue)}`;
     case 'sendEmail':
       return `Send an email: ${valueText(st['subject'] as WorkflowValue)}`;
     case 'httpRequest':
@@ -202,6 +206,8 @@ export function newStep(meta: WorkspaceMeta, steps: readonly WorkflowStep[], typ
       return { id, type, title: 'Please approve', assignees: { roles: ['owner'] } };
     case 'delay':
       return { id, type, for: 'PT1H' };
+    case 'notify':
+      return { id, type, to: { roles: ['owner'] }, title: '' };
     case 'sendEmail':
       return { id, type, connection: '', to: '', subject: '', text: '' };
     case 'httpRequest':

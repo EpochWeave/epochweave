@@ -472,6 +472,7 @@ function FieldEditor({
   const [required, setRequired] = useState(p0?.required === true);
   const [hidden, setHidden] = useState(p0?.hidden === true);
   const [assigns, setAssigns] = useState(p0 === undefined || p0.assigns === true);
+  const [remind, setRemind] = useState(p0?.remind === undefined ? '' : String(p0.remind));
   const [options, setOptions] = useState((p0?.options ?? []).map((o) => o.label).join('\n'));
   const [target, setTarget] = useState(p0?.target);
   const [currency, setCurrency] = useState(p0?.currency ?? '');
@@ -493,6 +494,8 @@ function FieldEditor({
     ...(withOptions ? { options: optionList } : {}),
     ...(type === 'relation' && target !== undefined ? { target } : {}),
     ...(type === 'person' ? { assigns } : {}),
+    // Undefined takes an earlier reminder off again.
+    ...(type === 'date' || type === 'datetime' ? { remind: remind === '' ? undefined : Number(remind) } : {}),
     ...(type === 'money' && currency !== '' ? { currency: currency.toUpperCase() } : {}),
     ...(isFileField({ type }) && most !== '' ? { maxFiles: Number(most) } : {}),
   };
@@ -649,6 +652,26 @@ function FieldEditor({
               </span>
             </span>
           </label>
+        ) : null}
+        {type === 'date' || type === 'datetime' ? (
+          <FormField
+            label="Remind, days before"
+            hint="In the morning: whoever the record is assigned to, or its maker. 0 is on the day; leave empty for no reminder."
+          >
+            {(p) => (
+              <Input
+                {...p}
+                className="w-24"
+                inputMode="numeric"
+                maxLength={3}
+                disabled={locked('remind')}
+                value={remind}
+                onChange={(e) => {
+                  setRemind(e.target.value.replace(/\D/g, ''));
+                }}
+              />
+            )}
+          </FormField>
         ) : null}
         {type === 'money' ? (
           <FormField label="Currency" hint="Leave empty to choose a currency on each record.">
