@@ -288,7 +288,6 @@ export function defaultView(meta: WorkspaceMeta, object: string): ViewState {
   };
 }
 
-/** Screen state as view props to store. */
 export function toProps(object: string, s: ViewState, fieldType: (field: string) => FieldType | undefined): ViewProps {
   const kept = (f: ApiCondition) => ({ field: f.field, op: f.op, value: f.value ?? null });
   const filter = toApiFilter(s.filters, fieldType).map(({ or, ...f }) => ({ ...kept(f), ...(or ? { or: or.map(kept) } : {}) }));
@@ -364,7 +363,6 @@ export const kindOf = (props: Pick<ViewProps, 'kind'> | undefined): ViewKind =>
 export const calendarFields = (meta: WorkspaceMeta, object: string): FieldInfo[] =>
   meta.fields(object).filter((f) => f.props.type === 'date' || f.props.type === 'datetime');
 
-/** A view's kind, with the fields that kind is drawn from. */
 export type KindChoice = Pick<ViewState, 'kind' | 'groupBy' | 'dateField' | 'endField'>;
 
 /** Whether it names the field its kind cannot be drawn without. */

@@ -99,7 +99,6 @@ const OP: Record<string, string> = {
   lessOrEqual: '<=',
 };
 
-/** The comparisons a field type allows besides filled and empty. */
 function allows(type: string, is: string): boolean {
   if (is === 'filled' || is === 'empty') return true;
   // Links compare with links (the same record or not), by id.

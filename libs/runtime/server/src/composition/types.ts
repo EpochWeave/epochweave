@@ -38,7 +38,6 @@ export interface WorkspaceView {
   readonly version: number;
   readonly components: ReadonlyMap<string, ResolvedComponent>;
   readonly models: ReadonlyMap<string, ObjectModel>;
-  /** Installed modules and their versions. */
   readonly modules: ReadonlyMap<string, string>;
   /** Extensions of the installed modules (Wasm at extension points). */
   readonly extensions: readonly InstalledExtension[];
@@ -129,7 +128,6 @@ export interface PlatformParams {
   readonly registrySigningKey?: string;
   /** The registry's public key, for processes that install marketplace packages but never approve (the API and the worker). */
   readonly registryPublicKey?: string;
-  /** OpenFGA to connect to, or a ready relationship store. */
   readonly openFga:
     { readonly apiUrl: string; readonly storeName: string; readonly apiToken?: string } | { readonly store: RelationshipStore };
   readonly clock?: Clock;

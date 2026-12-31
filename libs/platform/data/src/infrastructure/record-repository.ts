@@ -156,14 +156,12 @@ export interface GroupQuery {
   readonly measures?: readonly GroupMeasure[];
   /** The time zone date-time buckets are taken in (the workspace's). Default UTC. */
   readonly timeZone?: string;
-  /** Order by a measure instead of by the keys. */
   readonly orderBy?: { readonly measure: string; readonly direction: 'asc' | 'desc' };
   /** Keep only the first rows (after ordering); more groups than this is not an error. */
   readonly top?: number;
   /** One with `or` compares fields of the object itself. */
   readonly filter: readonly (FieldPath & RecordFilter)[];
   readonly restrict?: ListQuery['restrict'];
-  /** Read restrictions on related objects, by relation field. */
   readonly relatedRestrict?: Readonly<Record<string, NonNullable<ListQuery['restrict']>>>;
   readonly limit?: number;
   /** Leave out one record (the one a rule checks). */
@@ -1561,7 +1559,6 @@ function noRate(e: unknown): never {
   throw e;
 }
 
-/** A piece of a long text around a word, on one line. */
 function around(text: string, word: string): string {
   const line = text.replace(/\s+/g, ' ').trim();
   if (line.length <= 90) return line;

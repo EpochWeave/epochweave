@@ -208,7 +208,6 @@ export class ModulesController {
   }
 }
 
-/** Publishers of the marketplace. */
 @Controller('v1/publishers')
 export class PublishersController {
   constructor(@Inject(PLATFORM) private readonly p: Platform) {}

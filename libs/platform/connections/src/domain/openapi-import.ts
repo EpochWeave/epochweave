@@ -215,7 +215,6 @@ export function importOpenApi(doc: unknown, opts: { select?: readonly string[] }
   }
   for (const t of tagInfo.keys()) groupFor(t);
 
-  // Operations.
   const operations: ImportedOperation[] = [];
   const actions: ConnectorAction[] = [];
   const keys = new Set<string>();

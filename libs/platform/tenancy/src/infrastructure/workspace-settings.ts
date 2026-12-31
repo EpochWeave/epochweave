@@ -139,7 +139,6 @@ export class WorkspaceSettingsStore {
     return this.get(tenantId);
   }
 
-  /** The logo as a data URL, or null. */
   async logo(tenantId: string): Promise<string | null> {
     const r = await this.db.appDb.selectFrom('ew.tenants').select(['logo', 'logo_type']).where('id', '=', tenantId).executeTakeFirst();
     return r?.logo && r.logo_type ? `data:${r.logo_type};base64,${r.logo.toString('base64')}` : null;

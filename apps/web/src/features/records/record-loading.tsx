@@ -170,7 +170,6 @@ function Main({ object, elements }: { object: string; elements: readonly LayoutE
   );
 }
 
-/** One block of the layout on its way. */
 function BlockLoading({ element, object }: { element: LayoutElement; object: string }): ReactElement | null {
   const { meta } = useWorkspace();
   const kind = element.block;

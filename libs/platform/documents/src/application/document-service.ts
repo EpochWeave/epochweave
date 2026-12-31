@@ -30,7 +30,6 @@ export interface DocumentDeps {
   readonly settings: (tenantId: string) => Promise<WorkspaceSettingsDoc>;
   /** The workspace's people, for fields that name one. */
   readonly people: (tenantId: string) => Promise<readonly { readonly id: string; readonly name: string }[]>;
-  /** The logo as it was saved, or null. */
   readonly logo: (tenantId: string) => Promise<string | null>;
   readonly draw: (document: PrintedDocument, logo: string | null) => Promise<Uint8Array>;
 }
@@ -160,7 +159,6 @@ class Reading {
     throw new DomainError('VALIDATION_FAILED', `"${name}" can be made once the record is ${stages.map(label).join(' or ')}`);
   }
 
-  /** A field of a record, or of one it links to, as people read it. */
   private async at(record: RecordJson, path: string): Promise<string> {
     const { links, field } = this.follow(path, record.object);
     const holder = await this.reach(record, links);

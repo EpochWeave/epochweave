@@ -218,7 +218,6 @@ export class ModuleRegistry {
     return this.publisher(id, q);
   }
 
-  /** Every publisher, for the console. */
   async publishers(): Promise<PublisherInfo[]> {
     const ids = await this.q.selectFrom('ew.registry_publishers').select('id').orderBy('name').execute();
     return Promise.all(ids.map((r) => this.publisher(r.id)));
@@ -628,7 +627,6 @@ export class ModuleRegistry {
     // Callers refresh after their transaction commits (see reviewCommitted).
   }
 
-  /** Tell installers that a review committed. */
   reviewCommitted(): void {
     this.changed();
   }

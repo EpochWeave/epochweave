@@ -204,7 +204,6 @@ export default defineModule({
       ],
     }),
 
-    // Invoices and quotes share one document layout.
     object('invoice', 'Invoice', 'Invoices', { titleField: 'number', icon: 'receipt', layout: `layout:${NS}.document` }),
     field('invoice', 'number', 'text', 'Number', { required: true }),
     field('invoice', 'customer', 'relation', 'Customer', { target: `${NS}.person` }),

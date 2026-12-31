@@ -40,7 +40,6 @@ function withBlock(s: WorkflowStep, path: number | 'otherwise' | 'items', steps:
   return { ...s, branches: pathsOf(s).map((p, n) => (n === path ? { ...p, steps } : p)) };
 }
 
-/** Every list of steps, changed from the inside out. */
 function changeBlocks(steps: readonly WorkflowStep[], change: (steps: WorkflowStep[], block: Block) => WorkflowStep[]): WorkflowStep[] {
   const inside = (list: readonly WorkflowStep[], block: Block): WorkflowStep[] =>
     change(

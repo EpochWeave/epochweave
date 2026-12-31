@@ -125,7 +125,6 @@ export class Money {
   }
 }
 
-/** Sum a list of Money values in one currency. */
 export function sumMoney(values: readonly Money[], currency: string): Money {
   return values.reduce((acc, v) => acc.add(v), Money.zero(currency));
 }

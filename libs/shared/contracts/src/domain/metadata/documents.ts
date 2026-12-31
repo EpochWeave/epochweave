@@ -13,7 +13,6 @@ const linkedFieldSchema = z
 const printedTableSchema = z
   .object({
     object: objectKeySchema,
-    /** Its field that links to the printed record. */
     via: identSchema,
     columns: z.array(printedFieldSchema).min(1).max(8),
     /** Above the table, where a document has several; the records' own name unless set. */
@@ -67,7 +66,6 @@ export const documentPropsSchema = z
   .strict();
 export type DocumentProps = z.infer<typeof documentPropsSchema>;
 
-/** Every table of a document, in the order they are printed. */
 export const tablesOf = (d: Pick<DocumentProps, 'lines' | 'moreLines'>): PrintedTableProps[] => [
   ...(d.lines ? [d.lines] : []),
   ...(d.moreLines ?? []),

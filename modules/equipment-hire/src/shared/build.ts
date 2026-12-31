@@ -19,13 +19,11 @@ export const f = (formula: string): { $formula: string } => ({ $formula: formula
 
 /** Every amount is in shillings. */
 export const KES = { currency: 'KES' } as const;
-/** An input of a model. */
 export const input = (name: string, type: unknown): Props => ({ id: name, kind: 'input', name, type });
 /** A value a model works out, for the field of the same name. */
 export const value = (name: string, formula: string): Props => ({ id: name, kind: 'value', name, formula });
 /** What must hold, and what people read when it does not. */
 export const check = (name: string, formula: string, message: string): Props => ({ id: name, kind: 'check', name, formula, message });
-/** A field on a record page, in a section. */
 export const shown = (section: string, ...fields: string[]): Props[] =>
   fields.map((key) => ({ id: key, kind: 'field', parent: section, field: key }));
 /** The last tab of every record page. */

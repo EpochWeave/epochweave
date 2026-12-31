@@ -133,7 +133,6 @@ export class ApiClient {
     return json as T;
   }
 
-  /** Run a workspace command and return its result. */
   async command<T>(workspaceId: string, name: string, input: unknown = {}): Promise<T> {
     const r = await this.request<{ result: T }>('POST', `/v1/workspaces/${encodeURIComponent(workspaceId)}/commands/${name}`, input);
     return r.result;

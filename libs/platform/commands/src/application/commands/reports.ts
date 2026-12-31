@@ -13,11 +13,9 @@ export type ReportDeps = {
   repo: Pick<RecordRepository, 'groups' | 'list'>;
   models: (tenantId: string) => Promise<ReadonlyMap<string, ObjectModel>>;
   reports: (tenantId: string) => Promise<ReadonlyMap<string, ReportProps>>;
-  /** The workspace's time zone, for date-time buckets. */
   timeZone?: (tenantId: string) => Promise<string>;
   /** The workspace's base currency; reports show money in it. */
   baseCurrency?: (tenantId: string) => Promise<string>;
-  /** Evaluate report formulas with the engine. */
   evaluate?: ReportData['evaluate'];
 };
 

@@ -387,7 +387,6 @@ export const workflowStepSchema: z.ZodType<WorkflowStep> = z.lazy(() =>
         /** A connector connection of the workspace (its key) (ADR 0038). */
         connection: connectionKey,
         ...connectorPin,
-        /** The connector's action. */
         action: connectorName,
         input: z.record(connectorName, workflowValueSchema).optional(),
         /** The action's result fields later steps use (the editor fills them from the action); status and ok are always there. */

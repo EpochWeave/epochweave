@@ -3,9 +3,7 @@ import { ACCOUNTANTS, clearDrafts, define, type Entry, f, field, NS, object, onl
 
 const money2 = (x: string, cur: string): string => `MONEY(ROUND(${x}, 0.01, "half-up"), ${cur})`;
 
-// ---------------------------------------------------------------------------------------------
 // Invoices and bills: one shape, mirrored
-// ---------------------------------------------------------------------------------------------
 
 interface DocSpec {
   readonly key: 'invoice' | 'bill';

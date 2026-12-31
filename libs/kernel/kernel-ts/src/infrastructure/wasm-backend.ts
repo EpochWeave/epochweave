@@ -19,7 +19,6 @@ function isEngineExports(x: WebAssembly.Exports): x is WebAssembly.Exports & Eng
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 
-/** Instantiate the engine from its WebAssembly bytes. Works in Node, browsers and other WASM hosts. */
 export async function createWasmBackend(bytes: BufferSource): Promise<EngineBackend> {
   const { instance } = await WebAssembly.instantiate(bytes, {});
   const exp = instance.exports;

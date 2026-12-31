@@ -183,7 +183,6 @@ export const motion = { quick: '120ms', move: '220ms', ease: 'cubic-bezier(0.2, 
 
 const kebab = (s: string): string => s.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`);
 
-/** The CSS custom properties of one theme. */
 export function cssVariables(theme: 'light' | 'dark'): Record<string, string> {
   const out: Record<string, string> = {};
   for (const [k, v] of Object.entries(palette[theme])) out[`--ew-${kebab(k)}`] = v;

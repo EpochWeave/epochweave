@@ -26,7 +26,6 @@ export interface ResolvedComponent {
   readonly type: ComponentType;
   readonly props: Readonly<Record<string, unknown>>;
   readonly ownership: Readonly<Record<string, Ownership>>;
-  /** Layer that defined the component. */
   readonly definedBy: string;
   /** Layer that supplied each top-level property's effective value. */
   readonly propSources: Readonly<Record<string, string>>;

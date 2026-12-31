@@ -14,7 +14,6 @@ export class Scope {
   constructor(
     readonly types: Readonly<Record<string, EngineType>>,
     readonly values: Readonly<Record<string, unknown>>,
-    /** The object of each variable that is a record, or a list of records. */
     readonly objects: Readonly<Record<string, string>> = {},
     readonly links?: Links,
   ) {}

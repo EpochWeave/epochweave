@@ -385,7 +385,6 @@ export class ConsoleApi {
   acceptInvite = (token: string, password: string, code: string): Promise<{ staff: StaffMember }> =>
     this.request('POST', '/v1/invites/accept', { token, password, code });
 
-  // Clients
   clients = async (search: string): Promise<Client[]> =>
     (await this.request<{ clients: Client[] }>('GET', `/v1/clients${search ? `?search=${enc(search)}` : ''}`)).clients;
   client = (id: string): Promise<{ client: Client; notes: Note[]; access: Grant[]; activity: LogEntry[] }> =>
@@ -405,7 +404,6 @@ export class ConsoleApi {
     this.request('POST', `/v1/clients/${enc(id)}/ownership`, input);
   myAccess = async (): Promise<Grant[]> => (await this.request<{ access: Grant[] }>('GET', '/v1/access/mine')).access;
 
-  // Customer accounts
   accounts = async (search: string): Promise<Account[]> =>
     (await this.request<{ accounts: Account[] }>('GET', `/v1/accounts${search ? `?search=${enc(search)}` : ''}`)).accounts;
   account = (id: string): Promise<AccountDetail> => this.request('GET', `/v1/accounts/${enc(id)}`);
@@ -417,7 +415,6 @@ export class ConsoleApi {
   ): Promise<AccountDetail> =>
     this.request('POST', `/v1/accounts/${enc(id)}/${action}`, { reason, ...(code !== undefined ? { code } : {}) });
 
-  // Platform
   switches = async (): Promise<Switch[]> => (await this.request<{ switches: Switch[] }>('GET', '/v1/platform/switches')).switches;
   setSwitch = async (key: string, enabled: boolean, reason: string, code?: string): Promise<Switch[]> =>
     (
@@ -499,7 +496,6 @@ export class ConsoleApi {
   removeOauthApp = (key: string, reason: string): Promise<void> =>
     this.request('DELETE', `/v1/connectors/${enc(key)}/oauth-app`, { reason });
 
-  // Publishers
   publishers = async (): Promise<Publisher[]> => (await this.request<{ publishers: Publisher[] }>('GET', '/v1/publishers')).publishers;
   publisher = (id: string): Promise<{ publisher: Publisher; versions: Version[]; activity: LogEntry[] }> =>
     this.request('GET', `/v1/publishers/${enc(id)}`);
@@ -515,7 +511,6 @@ export class ConsoleApi {
   revokeKey = (id: string, keyId: string, reason: string, code: string): Promise<void> =>
     this.request('POST', `/v1/publishers/${enc(id)}/keys/${enc(keyId)}/revoke`, { reason, code });
 
-  // Staff
   staff = async (): Promise<StaffMember[]> => (await this.request<{ staff: StaffMember[] }>('GET', '/v1/staff')).staff;
   inviteStaff = (input: {
     email: string;
@@ -530,7 +525,6 @@ export class ConsoleApi {
     input: { reason: string; code: string; roles?: StaffRole[] },
   ): Promise<{ staff: StaffMember; inviteLink?: string }> => this.request('POST', `/v1/staff/${enc(id)}/${action}`, input);
 
-  // Log
   log = async (filter: { staff?: string; workspace?: string; action?: string; before?: number }): Promise<LogEntry[]> => {
     const q = new URLSearchParams(
       Object.entries(filter)

@@ -97,7 +97,6 @@ export type ModuleEvent = z.infer<typeof moduleEventSchema>;
 /** A reference to a module event: "<module>.<name>@<version>", such as "fixture-calc.quoteReady@1". */
 export const moduleEventRefSchema = z.string().regex(/^[a-z][a-z0-9-]{1,39}\.[a-z][a-zA-Z0-9]{0,39}@[1-9]\d{0,2}$/);
 
-/** The full type of a module's event, as it travels on the event bus. */
 export function moduleEventType(moduleKey: string, name: string): string {
   return `${moduleKey}.${name}`;
 }

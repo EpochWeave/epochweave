@@ -1,7 +1,6 @@
 import { ACCOUNTANTS, define, type Entry, field, NS, object, options } from '../shared/build';
 
 // Fiscal periods
-// ---------------------------------------------------------------------------------------------
 
 export const periods: Entry[] = [
   object('period', 'Fiscal period', 'Fiscal periods', { titleField: 'name', icon: 'calendar-range' }),

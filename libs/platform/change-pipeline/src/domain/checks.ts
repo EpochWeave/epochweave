@@ -744,7 +744,6 @@ function isRecordType(t: unknown): t is { record: Record<string, unknown> } {
   return t !== null && typeof t === 'object' && 'record' in t && typeof t.record === 'object';
 }
 
-/** The object a link field of an object points to. */
 function linkTarget(components: Components, object: string, key: string): string | undefined {
   for (const c of components.values())
     if (c.type === 'field' && c.props['object'] === object && c.props['key'] === key) return str(c.props['target']);

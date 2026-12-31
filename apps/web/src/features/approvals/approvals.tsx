@@ -329,7 +329,6 @@ function ApprovalPanel({ task, onClose }: { task: Approval; onClose: () => void 
   );
 }
 
-/** Approve, reject or fill in a task, with an optional comment the asker sees. */
 export function Answer({ task, onDone, compact }: { task: Approval; onDone?: () => void; compact?: boolean }): ReactElement {
   const answer = useWrite<{ taskId: string; decision?: 'approved' | 'rejected'; comment?: string; values?: Record<string, unknown> }>(
     'workflows.answer',

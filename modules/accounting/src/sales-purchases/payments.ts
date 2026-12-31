@@ -4,9 +4,7 @@ import { ACCOUNTANTS, clearDrafts, define, type Entry, f, field, NS, object, onl
 const PAYMENT_TEXT =
   'IF(record.direction = "received", "Payment received", "Payment sent") & IF(ISBLANK(record.reference), "", " " & record.reference)';
 
-// ---------------------------------------------------------------------------------------------
 // Payments and allocations
-// ---------------------------------------------------------------------------------------------
 
 export const payments: Entry[] = [
   object('payment', 'Payment', 'Payments', { titleField: 'number', icon: 'wallet', layout: `layout:${NS}.payment` }),

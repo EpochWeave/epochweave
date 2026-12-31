@@ -68,9 +68,7 @@ export function agingExtras(
   };
 }
 
-// ---------------------------------------------------------------------------------------------
 // Aging
-// ---------------------------------------------------------------------------------------------
 
 export function aging(doc: 'invoice' | 'bill', party: 'customer' | 'supplier', open: string, name: string, icon: string): Entry {
   const bucket = (id: string, label: string, from?: number, to?: number): Props => ({

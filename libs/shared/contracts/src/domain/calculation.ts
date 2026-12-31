@@ -26,7 +26,6 @@ export interface Calculation {
   readonly round: boolean;
 }
 
-/** The model behind a field calculated in the Builder. */
 export const calculationId = (object: string, field: string): string => `model:custom.${object.replace('.', '_')}_${field}`;
 
 export const MAX_FORMULA = 2000;
@@ -149,7 +148,6 @@ function readSum(a: ModelAggregate): LinkedSum | undefined {
   };
 }
 
-/** The type of field that holds a result, by the engine's type. */
 export function resultFieldType(type: unknown): FieldProps['type'] | undefined {
   const types: Readonly<Record<string, FieldProps['type']>> = {
     number: 'decimal',

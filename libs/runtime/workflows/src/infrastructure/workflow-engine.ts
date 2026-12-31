@@ -25,7 +25,6 @@ import { type RunRow, asRun, stripVia, personOf } from './rows';
 import { RunHistory } from './run-history';
 import { WorkflowTasks } from './tasks';
 
-/** Workflows that start workflows stop at this depth. */
 export const MAX_DEPTH = 5;
 const TOO_DEEP = `Workflows started each other ${String(MAX_DEPTH)} levels deep; stopped to prevent a loop`;
 /** Retries for infrastructure failures (database, network) before a run fails. */
@@ -62,8 +61,6 @@ export class WorkflowEngine {
     this.history = new RunHistory(deps, this.clock);
   }
 
-  // ---------------------------------------------------------------- starting runs
-
   /** Start a run. Pass the caller's transaction to start it atomically with something else. */
   async start(
     tenantId: string,
@@ -97,7 +94,6 @@ export class WorkflowEngine {
     return id;
   }
 
-  /** Start a workflow with a manual trigger, as the caller, optionally on one record. */
   async startManually(ctx: CommandContext, workflowId: string, recordIds: readonly string[] = []): Promise<string[]> {
     const components = await this.deps.components(ctx.tenantId);
     const comp = components.get(workflowId);
@@ -264,8 +260,6 @@ export class WorkflowEngine {
       };
     });
   }
-
-  // ---------------------------------------------------------------- running
 
   /**
    * Take the runs that are due (new, woken by a task, or past their wake time) and start on them. Each workspace is

@@ -2,7 +2,6 @@ import { Checkbox } from '@ew/ui/components';
 import type { ReactElement, ReactNode } from 'react';
 import type { Choice } from '../../shared/metadata/documents';
 
-/** A titled part of an editor. */
 export function Part({
   title,
   hint,

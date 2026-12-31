@@ -14,7 +14,6 @@ export interface StoredFile {
   readonly size: number;
 }
 
-/** How a file can be opened now. */
 export interface FileLinks {
   /** processing: a picture nobody can open yet. failed: a picture that cannot be read. */
   readonly state: 'ready' | 'processing' | 'failed';
@@ -32,7 +31,6 @@ interface Caller {
 
 /** What a record write does to files, once its values are known to be good. */
 export interface FileChanges {
-  /** The record's values, with each file field as the server writes it. */
   readonly values: Record<string, unknown>;
   /** Runs in the write's own transaction. */
   readonly apply?: (q: Query, recordId: string) => Promise<void>;
@@ -456,7 +454,6 @@ const stored = (r: Pick<FileRow, 'id' | 'name' | 'type' | 'size'>): StoredFile =
   size: Number(r.size),
 });
 
-/** The files a stored value holds. */
 export function filesIn(value: unknown): StoredFile[] {
   if (!Array.isArray(value)) return [];
   return value.filter(

@@ -980,7 +980,6 @@ const RUN_TONE = {
   cancelled: 'bg-ink-faint',
 } as const;
 
-/** Workflow runs that started from this record. */
 function Runs({ record }: { record: RecordJson }): ReactElement {
   const { id: ws, settings } = useWorkspace();
   const runs = useRead<

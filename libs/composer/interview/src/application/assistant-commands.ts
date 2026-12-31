@@ -15,7 +15,6 @@ import {
 } from '../domain/assistant';
 import { existingObjects } from '../domain/existing';
 
-/** A record an answer links to. */
 export interface AnswerRecord {
   readonly object: string;
   readonly id: string;

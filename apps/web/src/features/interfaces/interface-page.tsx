@@ -36,7 +36,6 @@ export function NewInterface(): ReactElement {
   return <Shown key={key} manifest={m} start={draft} startName={m.name} />;
 }
 
-/** A saved screen that an interface draws. */
 export function InterfacePage({ id, name, saved }: { id: string; name: string; saved: InterfaceUse }): ReactElement {
   const m = useRead<InterfaceManifest>('interfaces.get', { key: saved.key, version: saved.version });
   if (!m.data) return <Waiting error={m.error} />;

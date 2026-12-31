@@ -11,7 +11,6 @@ export interface CallScope {
   readonly actor: unknown;
   readonly module: string;
   readonly extension: string;
-  /** Objects the extension declared it reads. */
   readonly reads: readonly string[];
   /** Whether it declared it calls the workspace's web API connections. */
   readonly network?: boolean;

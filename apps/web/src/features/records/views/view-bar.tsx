@@ -131,14 +131,12 @@ function ConditionText({ condition, field }: { condition: ViewCondition; field: 
   return <>{conditionText(condition, field, choices, settings.timeZone)}</>;
 }
 
-/** What a new condition on a field starts as. */
 function startOn(f: FieldInfo): ViewCondition {
   const condition = CONDITIONS[f.props.type][0] ?? 'is';
   const list = condition === 'anyOf' || condition === 'noneOf';
   return { field: f.props.key, condition, ...(NO_VALUE.has(condition) ? {} : { value: list ? [] : '' }) };
 }
 
-/** How a field compares and with what. */
 function ConditionFields({
   condition: filter,
   field,
@@ -989,7 +987,6 @@ const KIND_HINT: Readonly<Record<ViewKind, string>> = {
   calendar: 'Calendar: records on their dates',
 };
 
-/** The icon of a view's kind. */
 function KindIcon({ kind, className }: { kind: ViewKind; className?: string }): ReactElement {
   const Icon = KIND_ICON[kind];
   return <Icon aria-hidden className={className ?? 'size-4 shrink-0'} strokeWidth={1.8} />;

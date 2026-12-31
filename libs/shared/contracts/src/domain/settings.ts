@@ -188,9 +188,7 @@ export function workspaceSettingValue(s: WorkspaceSettingsDoc, name: string): st
   }
 }
 
-// ---------------------------------------------------------------------------------------------
 // Module settings: the `settings` component
-// ---------------------------------------------------------------------------------------------
 
 export const SETTING_TYPES = ['text', 'number', 'boolean', 'select', 'date', 'currency', 'record', 'pattern'] as const;
 

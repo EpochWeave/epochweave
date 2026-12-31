@@ -174,7 +174,6 @@ export interface InterfaceRow {
   readonly cells: Readonly<Record<string, InterfaceCell>>;
   /** The other fields the workspace chose to show, as text. */
   readonly extra: Readonly<Record<string, string>>;
-  /** What rules put on it. */
   readonly labels: readonly string[];
   /** Values the workspace's rules look at while someone puts an order together. */
   readonly facts: Readonly<Record<string, string>>;
@@ -350,7 +349,6 @@ export function interfaceProblems(m: InterfaceManifest, use: InterfaceUse, field
 
 const LINE_PART_KEYS = Object.keys(LINE_PARTS) as LinePart[];
 
-/** Whether a field can hold a part of a line. */
 export const lineTakes = (part: LinePart, f: Pick<FieldShape, 'type'>): boolean => LINE_TAKES[part].includes(f.type);
 
 /** The words of a `list` option. */

@@ -114,7 +114,6 @@ export function FilterChip({ children, onRemove }: { children: ReactNode; onRemo
   );
 }
 
-/** The dashed button that adds a filter. */
 export const addFilterClass = 'h-[34px] rounded-[9px] border-dashed border-rule-strong px-[11px] font-normal text-ink-muted';
 
 export interface Column<T> {

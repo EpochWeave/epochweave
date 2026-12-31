@@ -88,7 +88,6 @@ function sheetXml(s: XlsxSheet): string {
 <worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>${cols}</cols><sheetData>${rows}</sheetData></worksheet>`;
 }
 
-/** The workbook's parts, by path. */
 export function workbookParts(sheets: readonly XlsxSheet[]): Record<string, string> {
   const names = sheetNames(sheets);
   const parts: Record<string, string> = {
@@ -121,8 +120,6 @@ export function workbookParts(sheets: readonly XlsxSheet[]): Record<string, stri
   });
   return parts;
 }
-
-// ------------------------------------------------------------------------------------ zip (stored)
 
 const CRC_TABLE = (() => {
   const t = new Uint32Array(256);
