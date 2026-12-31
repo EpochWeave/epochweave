@@ -10,6 +10,7 @@ export * from './domain/settings';
 export * from './domain/csv';
 export * from './domain/connector';
 export * from './domain/display';
+export * from './domain/icons';
 export * from './domain/document';
 export * from './domain/calculation';
 export * from './domain/checks';

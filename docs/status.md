@@ -10,7 +10,7 @@ As of 31 December 2026. Everything described here is on `main`. Nothing is hoste
 - Calculations: totals, sums over linked records, dates, conversion of currencies
 - Checks in plain sentences, with conditions, which can also stop other records from breaking them, such as selling more than is in stock
 - Hiding fields from a role; assigning records to people
-- Record pages, the sidebar and start pages, changed on the screen itself
+- Record pages, the sidebar and start pages, changed on the screen itself; reports pinned to the sidebar, an icon for each kind of record
 - A sandbox to try changes in, and a history with a way back
 
 **Using it**

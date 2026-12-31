@@ -7,6 +7,8 @@ import { type ReactElement, useState } from 'react';
 import { NavLink, useNavigate } from 'react-router';
 import { useWorkspace } from '../../shared/workspace/workspace';
 import { useApply } from '../../shared/metadata/apply';
+import { IconByName } from '../../shared/ui/icons';
+import { objectIcon } from '../../shared/ui/own-icon';
 
 export function Objects(): ReactElement {
   const { id, meta } = useWorkspace();
@@ -38,7 +40,12 @@ export function Objects(): ReactElement {
             key: 'name',
             label: 'Name',
             render: (o) => (
-              <NavLink className="font-medium hover:underline" to={`/w/${id}/builder/${o.props.key}`}>
+              <NavLink className="inline-flex items-center gap-2.5 font-medium hover:underline" to={`/w/${id}/builder/${o.props.key}`}>
+                <IconByName
+                  name={objectIcon(o.props, () => meta.fields(o.props.key).map((f) => f.props.type))}
+                  className="size-4 shrink-0 text-ink-muted"
+                  strokeWidth={1.8}
+                />
                 {o.props.labelPlural}
               </NavLink>
             ),

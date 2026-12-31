@@ -1,6 +1,7 @@
 import type { NavigationElement } from '@ew/shared/contracts';
 import type { WorkspaceMeta } from '../../../shared/metadata/metadata';
 import { reportPath } from '../../../shared/metadata/report-path';
+import { objectIcon, reportIcon } from '../../../shared/ui/own-icon';
 
 /** A sidebar entry ready to draw: where it goes, what it is called, what it shows. */
 export interface NavEntry {
@@ -13,6 +14,8 @@ export interface NavEntry {
   readonly to?: string;
   readonly external?: boolean;
   readonly object?: string;
+  /** Somebody put it here: taking it away keeps it away. */
+  readonly added: boolean;
   readonly children: readonly NavEntry[];
 }
 
@@ -45,27 +48,28 @@ function moduleOf(definedBy: string | undefined): { readonly group: string; read
 }
 
 /**
- * The sidebar when nobody arranged it: every object people can open, every screen, every report
- * and shared dashboard, then Approvals, Reports and Workflows. A module's front report comes before
- * its records. When entries come from two modules or more, each module's are a group.
+ * The sidebar when nobody arranged it: every object people look for by itself, every screen, then
+ * Approvals, Reports and Workflows. Lines and other parts are found in the record they belong to, and
+ * reports on the Reports page, until someone puts them here; only a module's front report is here from
+ * the start, before its records. When entries come from two modules or more, each module's are a group.
  */
 export function defaultNavigation(meta: WorkspaceMeta): NavigationElement[] {
-  const reports = meta.reports().map((r) => ({
-    front: r.props.front === true,
-    from: r.definedBy,
-    el: { id: reportNavId(r.id), kind: 'report', report: r.id } satisfies NavigationElement,
-  }));
   const own: { from: string; el: NavigationElement }[] = [
-    ...reports.filter((r) => r.front),
-    ...meta.objects().map((o) => ({
-      from: o.definedBy,
-      el: { id: `o_${o.props.key.replace('.', '_')}`, kind: 'object', object: o.props.key } satisfies NavigationElement,
-    })),
+    ...meta
+      .reports()
+      .filter((r) => r.props.front === true)
+      .map((r) => ({ from: r.definedBy, el: { id: reportNavId(r.id), kind: 'report', report: r.id } satisfies NavigationElement })),
+    ...meta
+      .objects()
+      .filter((o) => o.props.listed ?? !meta.isPart(o.props.key))
+      .map((o) => ({
+        from: o.definedBy,
+        el: { id: objectNavId(o.props.key), kind: 'object', object: o.props.key } satisfies NavigationElement,
+      })),
     ...meta.screens().map((s) => ({
       from: s.definedBy,
       el: { id: `s_${s.id.slice('screen:'.length).replace('.', '_')}`, kind: 'screen', screen: s.id } satisfies NavigationElement,
     })),
-    ...reports.filter((r) => !r.front),
   ];
   const groups = new Map(own.flatMap(({ from }) => [moduleOf(from)].flatMap((m) => (m ? [[m.group, m.label] as const] : []))));
   const grouped = groups.size > 1;
@@ -80,11 +84,61 @@ export function defaultNavigation(meta: WorkspaceMeta): NavigationElement[] {
   return els.map((e, i) => ({ ...e, position: i }));
 }
 
+const objectNavId = (key: string): string => `o_${key.replace('.', '_')}`;
 const reportNavId = (id: string): string => `r_${id.slice('report:'.length).replace(/\./g, '_')}`;
 
+const isLeadingReport = (e: NavigationElement): boolean => e.kind === 'report' && e.parent === undefined;
+
+/** Whether a report or dashboard is in the sidebar for people to see. */
+export function isPinned(meta: WorkspaceMeta, report: string): boolean {
+  return navigationElements(meta).some((e) => e.report === report && e.hidden !== true);
+}
+
+/** Pin a report or dashboard: first in the sidebar, after the ones pinned before it. */
+export function pinReport(elements: readonly NavigationElement[], report: string): NavigationElement[] {
+  if (elements.some((e) => e.report === report))
+    return elements.map((e) => {
+      if (e.report !== report) return e;
+      const { hidden: _was, ...rest } = e;
+      return rest;
+    });
+  const all = sorted(elements);
+  const next = all.findIndex((e) => !isLeadingReport(e));
+  const at = next < 0 ? all.length : next;
+  return [...all.slice(0, at), { id: reportNavId(report), kind: 'report' as const, report }, ...all.slice(at)].map((e, position) => ({
+    ...e,
+    position,
+  }));
+}
+
+/** Take a report or dashboard out of the sidebar; a module's front report would come back, so it is hidden. */
+export function unpinReport(meta: WorkspaceMeta, elements: readonly NavigationElement[], report: string): NavigationElement[] {
+  return meta.report(report)?.props.front === true
+    ? elements.map((e) => (e.report === report ? { ...e, hidden: true } : e))
+    : elements.filter((e) => e.report !== report);
+}
+
+/** What can be put in the sidebar and is not there: parts of other records, and reports and dashboards. */
+export function notInSidebar(
+  meta: WorkspaceMeta,
+  elements: readonly NavigationElement[],
+): { readonly objects: readonly NavigationElement[]; readonly reports: readonly NavigationElement[] } {
+  const there = new Set(elements.flatMap((e) => [e.object, e.report]));
+  return {
+    objects: meta
+      .objects()
+      .filter((o) => !there.has(o.props.key))
+      .map((o) => ({ id: objectNavId(o.props.key), kind: 'object', object: o.props.key })),
+    reports: meta
+      .reports()
+      .filter((r) => !there.has(r.id))
+      .map((r) => ({ id: reportNavId(r.id), kind: 'report', report: r.id })),
+  };
+}
+
 /**
- * The sidebar's elements: the workspace's own, plus objects, screens, reports and platform pages
- * added since (at the end).
+ * The sidebar's elements: the workspace's own, plus objects, screens, front reports and platform
+ * pages added since (at the end).
  */
 export function navigationElements(meta: WorkspaceMeta): NavigationElement[] {
   const saved = meta.navigation()?.props.elements;
@@ -112,8 +166,14 @@ export function navigationElements(meta: WorkspaceMeta): NavigationElement[] {
 
 /** Sidebar entries in order, folders holding their children. Objects and screens that are gone or hidden are left out. */
 export function navigationTree(meta: WorkspaceMeta, elements: readonly NavigationElement[]): NavEntry[] {
+  const always = new Set(defaultNavigation(meta).flatMap((e) => [e.object, e.screen, e.report, e.page]));
   const entry = (e: NavigationElement): NavEntry | undefined => {
-    const base = { id: e.id, kind: e.kind, hidden: e.hidden === true };
+    const base = {
+      id: e.id,
+      kind: e.kind,
+      hidden: e.hidden === true,
+      added: isCustom(e) || !always.has(e.object ?? e.screen ?? e.report ?? e.page),
+    };
     switch (e.kind) {
       case 'page': {
         // The old Home page is gone; its entry stays in saved sidebars but is not drawn.
@@ -127,7 +187,7 @@ export function navigationTree(meta: WorkspaceMeta, elements: readonly Navigatio
         return {
           ...base,
           label: e.label ?? o.props.labelPlural,
-          icon: e.icon ?? o.props.icon ?? 'table',
+          icon: e.icon ?? objectIcon(o.props, () => meta.fields(o.props.key).map((f) => f.props.type)),
           to: `/o/${o.props.key}`,
           object: o.props.key,
           children: [],
@@ -164,7 +224,7 @@ export function navigationTree(meta: WorkspaceMeta, elements: readonly Navigatio
         return {
           ...base,
           label: e.label ?? r.props.name,
-          icon: e.icon ?? r.props.icon ?? (r.props.kind === 'dashboard' ? 'dashboard' : 'chart'),
+          icon: e.icon ?? reportIcon(r.props),
           to: reportPath(r),
           children: [],
         };
@@ -215,7 +275,7 @@ export function sidebarParts(tree: readonly NavEntry[]): SidebarParts {
   };
 }
 
-/** Entries people made themselves can be renamed, given an icon and removed; the rest only arranged and hidden. */
+/** Entries people made themselves can be renamed; the rest keep their own names. */
 export function isCustom(e: Pick<NavEntry, 'kind'>): boolean {
   return e.kind === 'folder' || e.kind === 'link' || e.kind === 'view';
 }

@@ -10,6 +10,8 @@ import { useRead, useWorkspace, useWrite } from '../../shared/workspace/workspac
 import type { Match } from './domain/blueprint-words';
 import { changesSaid, chosenBlueprint, draftSaid, WORK_GROUPS, workKept, workKey, workOf, type Unticked, type Work } from './domain/draft';
 import { CatalogBrowser, installOrder, useOffer } from './catalog';
+import { IconByName } from '../../shared/ui/icons';
+import { objectIcon } from '../../shared/ui/own-icon';
 import { AskedDetail, DetailLoading, ModuleDetail, ObjectDetail, WorkDetail } from './details';
 import { SetupBar } from './setup-page';
 
@@ -497,6 +499,7 @@ function Studio({ use, onBack }: { use: StudioUse; onBack?: () => void }): React
                       <Item
                         key={o.name}
                         label={o.name}
+                        icon={objectIcon({ icon: o.icon, labelSingular: o.name })}
                         on={!s.off.objects.includes(o.name)}
                         tag={tagFor(o, s, modules, meta)}
                         selected={selectedObject?.name === o.name}
@@ -762,6 +765,7 @@ function Group({ title, children }: { title: string; children: React.ReactNode }
 
 function Item({
   label,
+  icon,
   on,
   tag,
   selected,
@@ -770,6 +774,7 @@ function Item({
   onSelect,
 }: {
   label: string;
+  icon?: string;
   on: boolean;
   tag?: string | undefined;
   selected: boolean;
@@ -789,11 +794,12 @@ function Item({
       />
       <button
         type="button"
-        className={cn('min-w-0 truncate text-left text-sm', on ? 'text-ink' : 'text-ink-muted line-through')}
+        className={cn('flex min-w-0 items-center gap-2 text-left text-sm', on ? 'text-ink' : 'text-ink-muted line-through')}
         aria-current={selected ? 'true' : undefined}
         onClick={onSelect}
       >
-        {label}
+        {icon !== undefined ? <IconByName name={icon} className="size-4 shrink-0 text-ink-muted" strokeWidth={1.8} /> : null}
+        <span className="truncate">{label}</span>
       </button>
       {tag !== undefined ? (
         <span

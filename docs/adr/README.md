@@ -68,6 +68,7 @@
 | 0065 | [A check can hold against other records too](0065-checks-other-records-may-not-break.md)                                                          | Accepted            |
 | 0066 | [AI that builds more, and agents that are offered less](0066-ai-that-builds-more-and-agents-that-are-offered-less.md)                             | Accepted            |
 | 0067 | [AI that proves what it builds, and parts that follow their whole](0067-ai-that-proves-what-it-builds.md)                                         | Accepted            |
+| 0068 | [A sidebar of what people go to, and icons that say what a thing is](0068-a-sidebar-of-what-people-go-to.md)                                      | Accepted            |
 
 A number that is missing was never merged. A decision that no longer holds says which one replaced it; it stays here because it explains
 how the current one came about.

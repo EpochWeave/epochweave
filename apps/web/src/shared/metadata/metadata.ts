@@ -198,6 +198,7 @@ export class WorkspaceMeta {
   }
 
   private readonly components: readonly Component[];
+  private parts: ReadonlySet<string> | undefined;
 
   get version(): number {
     return this.resolved.version;
@@ -337,6 +338,17 @@ export class WorkspaceMeta {
         const o = this.object(f.props.object);
         return o ? [{ object: o, via: f }] : [];
       });
+  }
+
+  /** Whether its records are kept inside another object's record: lines, messages. */
+  isPart(objectKey: string): boolean {
+    this.parts ??= new Set(
+      this.ofType<FieldProps>('field')
+        .map((f) => f.props)
+        .filter((f) => f.type === 'relation' && f.parent === true && f.target !== f.object && this.object(f.target ?? '') !== undefined)
+        .map((f) => f.object),
+    );
+    return this.parts.has(objectKey);
   }
 
   /** Other objects whose records link to this one (not its parts). */

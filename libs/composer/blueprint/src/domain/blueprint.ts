@@ -1,3 +1,4 @@
+import { ICON_NAMES } from '@ew/shared/contracts';
 import { z } from 'zod';
 
 /** Field types a blueprint may use. Status fields come from status flows, not from this list. */
@@ -198,6 +199,11 @@ export const blueprintObjectSchema = z.object({
   name: name.describe('Singular, such as "Lease"'),
   plural: name.describe('Such as "Leases"'),
   description: z.string().max(500).optional(),
+  icon: z.enum(ICON_NAMES).optional().describe('What people know it by at a glance; another one for each object'),
+  listed: z
+    .boolean()
+    .optional()
+    .describe('Only for a partOf record that people also look through by itself, such as payments: it is in the sidebar too'),
   fields: z.array(blueprintFieldSchema).min(1).max(60),
   statusFlow: blueprintFlowSchema.optional(),
   rules: z.array(blueprintRuleSchema).max(30).optional(),
@@ -305,7 +311,12 @@ export const blueprintReportPartSchema = z.object({
 export type BlueprintReportPart = z.infer<typeof blueprintReportPartSchema>;
 
 export const blueprintReportSchema = z.object({
-  name: z.string().trim().min(1).max(120).describe('Such as "How the shop is doing"'),
+  name: z
+    .string()
+    .trim()
+    .min(1)
+    .max(120)
+    .describe('One to three words, as on a tab: "Takings", "Hires out", "Best sellers". Never a sentence'),
   description: z.string().max(500).optional(),
   parts: z.array(blueprintReportPartSchema).min(1).max(12),
 });

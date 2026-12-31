@@ -14,6 +14,7 @@ import { downloadCsv, downloadWorkbook } from './export';
 import { resolvePalette } from '../../shared/ui/palette';
 import { describePeriod, usePeriod } from './period';
 import { PinToDashboard } from './pin';
+import { PinMenuItem } from '../sidebar';
 import { blockSpan, defaultWidth, type ReportResult } from './domain/result';
 import { NotFound } from '../../shared/workspace/not-found';
 import { RenameText } from '../../shared/ui/rename-text';
@@ -82,6 +83,7 @@ export function ReportPage(): ReactElement {
                     menuLabel="More report actions"
                     menu={
                       <>
+                        <PinMenuItem report={def.id} />
                         <DropdownMenuItem
                           disabled={!result.data}
                           onSelect={() => {

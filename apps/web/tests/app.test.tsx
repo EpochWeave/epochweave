@@ -517,11 +517,17 @@ describe('web app', () => {
       ],
     });
 
-  it('lists reports in the sidebar and runs one for the chosen period and comparison', async () => {
+  it('pins a report to the sidebar, and runs it for the chosen period and comparison', async () => {
     api.metadata = { ...api.metadata, components: [...api.metadata.components, pnlReport()] };
     open(`/w/${WS}/o/crm.deal`);
     const nav = await screen.findByRole('navigation', { name: 'Workspace' });
-    fireEvent.click(await within(nav).findByRole('link', { name: 'Profit and loss' }));
+    fireEvent.click(await within(nav).findByRole('link', { name: 'Reports' }));
+    expect(within(nav).queryByRole('link', { name: 'Profit and loss' })).toBeNull();
+    fireEvent.click(await screen.findByRole('button', { name: 'Pin Profit and loss to sidebar' }));
+    await waitFor(() => {
+      expect(JSON.stringify(api.calls.find((c) => c.name === 'navigation.save')?.input)).toContain('"report":"report:crm.pnl"');
+    });
+    fireEvent.click(await screen.findByRole('link', { name: /Profit and loss/ }));
     const table = await screen.findByRole('table', { name: 'Statement' });
     expect(within(table).getByRole('link', { name: '4000 Sales' }).getAttribute('href')).toBe(`/w/${WS}/o/crm.deal/a1`);
     expect(within(table).getByText('Net profit')).toBeTruthy();
@@ -550,6 +556,7 @@ describe('web app', () => {
     expect(within(actions).getByRole('button', { name: 'Edit' })).toBeTruthy();
     fireEvent.pointerDown(within(actions).getByRole('button', { name: 'More report actions' }), { button: 0, ctrlKey: false });
     expect((await screen.findAllByRole('menuitem')).map((m) => m.textContent)).toEqual([
+      'Pin to sidebar',
       'Download for Excel (.xlsx)',
       'Download as CSV',
       'Print or save as PDF',
@@ -871,7 +878,7 @@ describe('web app', () => {
     it('changes a module’s settings, previewing a numbering pattern', async () => {
       api.metadata = { ...api.metadata, modules: [...api.metadata.modules, { key: 'accounting', version: '0.2.0' }] };
       open(`/w/${WS}/settings/module-accounting`);
-      expect(await screen.findByText('Next looks like INV-2026-0001')).toBeTruthy();
+      expect(await screen.findByText(`Next looks like INV-${String(new Date().getFullYear())}-0001`)).toBeTruthy();
       const terms = screen.getByLabelText('Default payment terms (days)');
       fireEvent.change(terms, { target: { value: '45' } });
       fireEvent.blur(terms);

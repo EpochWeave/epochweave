@@ -40,8 +40,6 @@ describe('start pages', () => {
     expect(entries.map((e) => entryTarget(e, meta))).toEqual([
       'object:shop.item',
       'object:shop.order',
-      'report:shop.sales',
-      'report:dashboard.team',
       'page:approvals',
       'page:reports',
       'page:workflows',
@@ -50,6 +48,11 @@ describe('start pages', () => {
 
   it('open the workspace’s choice, else the first entry; a gone or hidden one falls through', () => {
     expect(resolveStart(meta, entries, 'report:shop.sales')).toBe('/r/shop.sales');
+    const unpinned = navigationTree(meta, [
+      ...navigationElements(meta),
+      { id: 'r', kind: 'report', report: 'report:shop.sales', hidden: true },
+    ]);
+    expect(resolveStart(meta, unpinned, 'report:shop.sales')).toBe('/o/shop.item');
     expect(resolveStart(meta, entries, undefined)).toBe('/o/shop.item');
     expect(resolveStart(meta, entries, 'object:shop.gone')).toBe('/o/shop.item');
     const hidden = entries.map((e) => (e.object === 'shop.order' ? { ...e, hidden: true } : e));

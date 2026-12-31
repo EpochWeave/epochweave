@@ -2,6 +2,7 @@ import { Button, EmptyState, SimpleDialog, Spinner, cn, Loading, TextSkeleton, B
 import { useState, type ReactElement, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { IconByName } from '../../shared/ui/icons';
+import { objectIcon } from '../../shared/ui/own-icon';
 import { ErrorNote } from '../../shared/ui/page';
 import { useRead, useWorkspace, useWrite } from '../../shared/workspace/workspace';
 import { countOf, sampleKinds, totalRecords, type SamplePreview, type SampleStatus } from '../../shared/metadata/sample-data';
@@ -88,7 +89,7 @@ export function SampleDataSettings(): ReactElement {
               object: o.object,
               label: o.records === 1 ? (meta.object(o.object)?.props.labelSingular ?? o.label) : o.label,
               records: o.records,
-              icon: meta.object(o.object)?.props.icon,
+              icon: objectIcon(meta.object(o.object)?.props ?? { labelSingular: o.label }),
               // Lines and messages have no list of their own.
               to: meta.object(o.object)?.props.hidden === true ? undefined : `/w/${id}/o/${o.object}`,
             }))}

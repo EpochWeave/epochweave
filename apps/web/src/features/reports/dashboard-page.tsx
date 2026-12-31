@@ -20,6 +20,7 @@ import { ReportBlockView } from './blocks';
 import { BlocksLoading } from './blocks/block-loading';
 import { blockEdits } from './editor';
 import { WhoOpens } from './who-opens';
+import { PinMenuItem } from '../sidebar';
 import { describePeriod, usePeriod } from './period';
 import { blockSpan, defaultWidth, type ReportResult } from './domain/result';
 import { NotFound } from '../../shared/workspace/not-found';
@@ -106,6 +107,7 @@ export function DashboardPage(): ReactElement {
                   menuLabel="More dashboard actions"
                   menu={
                     <>
+                      <PinMenuItem report={id} />
                       <DropdownMenuItem
                         onSelect={() => {
                           window.print();

@@ -7,8 +7,9 @@ a badge and notifications. Dashboards are built from the reports a workspace alr
 
 ## 1. The sidebar a workspace starts with
 
-When nobody has arranged the sidebar it shows, in order: first screens of modules, every object people can
-open, every screen, every other report and dashboard, in a group per module when there are two or more. Three
+When nobody has arranged the sidebar it shows, in order: first screens of modules, the objects people go to by
+themselves and every screen, in a group per module when there are two or more. Lines and other parts are found in
+the record they belong to, and reports on the Reports page, until someone puts them here. Three
 platform pages have a place of their own: **Approvals**, **Reports** and **Workflows**. A saved sidebar
 gains new entries at its end. The sidebar itself, its groups and editing it: [sidebar.md](sidebar.md).
 
@@ -92,7 +93,7 @@ Opening a workspace goes to its start page.
 - **Workspace setting** `start.page`: what it opens, by what it is rather than its place in the
   sidebar, so rearranging the sidebar keeps it: a metadata id (`object:…`, `view:…`, `screen:…`,
   `report:…`, shared dashboards included) or `page:approvals|reports|workflows`. Owners and
-  admins choose it in Settings > Start page from the sidebar's entries. Unset: the first sidebar
+  admins choose it in Settings > Start page from the sidebar's entries and the reports. Unset: the first sidebar
   entry.
 - One start page per workspace, for everyone. The profile holds only a person's own settings
   (theme, formats, notification emails); a personal start page may come later if asked for.
@@ -111,7 +112,7 @@ A dashboard is a report whose blocks were pinned from other reports.
   manageViews. **Personal** dashboards belong to one person (`ew.personal_dashboards`).
 - A dashboard opens like a report: one period control and comparison for every block. The links to
   each block's report show only in edit mode, where blocks move, resize and are removed.
-- Dashboards appear in the sidebar (shared ones by default), on the Reports page and as start pages.
+- Dashboards appear on the Reports page and as start pages. Shared ones can be pinned to the sidebar.
 - Commands: `dashboards.list`, `dashboards.get`, `dashboards.run`, `dashboards.pin`,
   `dashboards.save`, `dashboards.remove`.
 - Every block shows only what the person may read, as reports do.

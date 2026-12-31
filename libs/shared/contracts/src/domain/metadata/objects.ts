@@ -1,6 +1,7 @@
 /** Objects and their fields. */
 import { z } from 'zod';
 import { settingNameSchema } from '../settings';
+import { ICON_NAMES } from '../icons';
 import { identSchema, objectKeySchema } from './names';
 
 export const FIELD_TYPES = [
@@ -173,9 +174,15 @@ export const objectPropsSchema = z.object({
   labelSingular: z.string().min(1).max(120),
   labelPlural: z.string().min(1).max(120),
   description: z.string().max(500).optional(),
-  icon: z.string().max(40).optional(),
+  icon: z
+    .string()
+    .max(40)
+    .optional()
+    .describe(`One of: ${ICON_NAMES.join(', ')}. Left out, one is chosen by the name`),
   titleField: identSchema.optional(),
   hidden: z.boolean().optional(),
+  /** In the sidebar without anyone putting it there. Left out: yes, unless its records are parts of another object's. */
+  listed: z.boolean().optional(),
   /** true for typed tables owned by an official module's SQL migrations (no generated DDL). */
   managedStorage: z.boolean().optional(),
   /** Records of this object are people or companies: they show a picture (or initials). */

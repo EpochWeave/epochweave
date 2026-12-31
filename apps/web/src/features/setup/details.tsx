@@ -3,6 +3,7 @@ import { cn, Loading, BoxSkeleton, TextSkeleton, times } from '@ew/ui/components
 import { ChartColumn, CircleAlert, CircleCheck, FileText, ListChecks, Package, Workflow, type LucideIcon } from 'lucide-react';
 import { useState, type ReactElement, type ReactNode } from 'react';
 import { IconByName } from '../../shared/ui/icons';
+import { objectIcon } from '../../shared/ui/own-icon';
 import { TableShape } from '../../shared/ui/block-shapes';
 import { ErrorNote } from '../../shared/ui/page';
 import { useRead } from '../../shared/workspace/workspace';
@@ -153,7 +154,7 @@ export function ObjectDetail({ object, uses }: { object: BlueprintObject; uses?:
   return (
     <Panel
       label={object.name}
-      icon={<IconByName name="table" className="size-[18px]" strokeWidth={1.8} />}
+      icon={<IconByName name={objectIcon({ icon: object.icon, labelSingular: object.name })} className="size-[18px]" strokeWidth={1.8} />}
       title={object.name}
       tag={
         <span className="rounded-md border border-rule px-2 py-0.5 text-xs text-ink-muted">

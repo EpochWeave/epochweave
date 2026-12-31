@@ -104,6 +104,15 @@ export function misplaced(bp: Blueprint): string[] {
   );
 }
 
+const MOST_WORDS = 4;
+
+/** Reports named with a sentence: the name has to fit the sidebar once somebody pins it. */
+export function wordy(bp: Blueprint): string[] {
+  return (bp.reports ?? [])
+    .filter((r) => r.name.split(/\s+/).length > MOST_WORDS)
+    .map((r) => `The report "${r.name}" needs a short name, one to three words, such as "Takings"`);
+}
+
 /** Fields copied once from the record they are part of: they stay as they were when that record changes. */
 export function stale(bp: Blueprint): string[] {
   return bp.objects.flatMap((o) =>

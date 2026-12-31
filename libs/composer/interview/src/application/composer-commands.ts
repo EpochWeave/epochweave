@@ -9,7 +9,7 @@ import {
   type Decision,
 } from '@ew/composer/blueprint';
 import { REUSE_AT, suggestMatches, type MatchSuggestion } from '@ew/composer/matching';
-import { compileScenarios, generatedScenarios, misplaced, stale, unmet, unproven } from '@ew/composer/scenario-gen';
+import { compileScenarios, generatedScenarios, misplaced, stale, unmet, unproven, wordy } from '@ew/composer/scenario-gen';
 import type { AiGateway, ChatMessage } from '@ew/platform/ai-gateway';
 import { defineCommand, type AnyCommand, type CommandContext, type MetadataPipeline } from '@ew/platform/commands';
 import { compareVersions, type LayerEntry, type ModuleManifest, type ScenarioInput, type ScenarioResult } from '@ew/shared/contracts';
@@ -171,7 +171,7 @@ export function composerCommands(services: ComposerServices): AnyCommand[] {
       o.labelPlural,
       ...o.fields.flatMap((f) => [f.label, `${o.labelSingular}.${f.label}`]),
     ]);
-    const remarks = [...misplaced(bp), ...stale(bp), ...unmet(bp, known), ...unproven(bp)];
+    const remarks = [...misplaced(bp), ...stale(bp), ...wordy(bp), ...unmet(bp, known), ...unproven(bp)];
     const changeSet = { title: compiled.title, description: bp.summary, source: 'ai' as const, ops: [...installOps, ...compiled.ops] };
     if (changeSet.ops.length === 0)
       return {

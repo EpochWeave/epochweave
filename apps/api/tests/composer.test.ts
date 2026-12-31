@@ -111,7 +111,7 @@ const shop: BlueprintInput = {
   ],
   reports: [
     {
-      name: 'How the shop is doing',
+      name: 'Shop',
       parts: [
         { title: 'Sold', of: 'Orders', show: 'number', measures: [{ is: 'sum', field: 'Total' }] },
         { title: 'By customer', of: 'Orders', show: 'bars', measures: [{ is: 'sum', field: 'Total' }], by: 'Customer' },

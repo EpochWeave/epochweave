@@ -458,6 +458,8 @@ function compileObject(
       labelSingular: o.name,
       labelPlural: o.plural,
       ...(o.description ? { description: o.description } : {}),
+      ...(o.icon ? { icon: o.icon } : {}),
+      ...(o.listed === true ? { listed: true } : {}),
       ...(titleField ? { titleField } : {}),
     });
   }

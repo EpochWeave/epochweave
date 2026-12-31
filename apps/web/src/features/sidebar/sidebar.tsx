@@ -29,6 +29,7 @@ const page = (id: string, label: string, icon: string, to: string): NavEntry => 
   icon,
   to,
   hidden: false,
+  added: false,
   children: [],
 });
 /** Shown once a field can assign a record to someone. */

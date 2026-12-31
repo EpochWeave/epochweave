@@ -1,25 +1,37 @@
 import type { ReportProps } from '@ew/shared/contracts';
 import { Button, EmptyState, Loading } from '@ew/ui/components';
-import { ArrowRight, Plus } from 'lucide-react';
+import { Plus } from 'lucide-react';
 import { useState, type ReactElement } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { IconByName } from '../../shared/ui/icons';
 import { ErrorNote, PageHeader } from '../../shared/ui/page';
 import { LinksLoading } from '../../shared/ui/page-loading';
 import { useRead, useWorkspace, useWrite } from '../../shared/workspace/workspace';
+import { PinButton } from '../sidebar';
+import { reportIcon } from '../../shared/ui/own-icon';
 import { dashboardPath, type DashboardSummary } from './pin';
 import { keyFromLabel } from '../../shared/metadata/changes';
 import { newReport } from './domain/figures';
 import { FiguresDialog } from './figures-dialog';
 import { reportPath } from '../../shared/metadata/report-path';
 
-function Row({ to, icon, name, note }: { to: string; icon: string; name: string; note: string }): ReactElement {
+function Row({
+  to,
+  icon,
+  name,
+  note,
+  report,
+}: {
+  to: string;
+  icon: string;
+  name: string;
+  note: string;
+  /** What to pin; a personal dashboard cannot be in everyone's sidebar. */
+  report: string;
+}): ReactElement {
   return (
-    <li className="bg-paper">
-      <Link
-        to={to}
-        className="group flex items-center gap-3 px-4 py-3 transition-colors hover:bg-sunken focus-visible:relative focus-visible:z-10"
-      >
+    <li className="flex min-w-0 items-center bg-paper pr-2 transition-colors hover:bg-sunken">
+      <Link to={to} className="group flex min-w-0 flex-1 items-center gap-3 py-3 pr-2 pl-4 focus-visible:relative focus-visible:z-10">
         <span
           aria-hidden
           className="grid size-9 shrink-0 place-items-center rounded-lg bg-sunken text-ink-muted group-hover:bg-thread-soft group-hover:text-thread"
@@ -30,8 +42,8 @@ function Row({ to, icon, name, note }: { to: string; icon: string; name: string;
           <span className="block truncate font-medium text-ink">{name}</span>
           <span className="block truncate text-sm text-ink-muted">{note}</span>
         </span>
-        <ArrowRight aria-hidden className="size-4 text-ink-faint group-hover:text-ink" />
       </Link>
+      <PinButton report={report} name={name} />
     </li>
   );
 }
@@ -50,7 +62,7 @@ export function ReportsList(): ReactElement {
     <>
       <PageHeader
         title="Reports"
-        description="Reports and dashboards. Pin any report block to a dashboard to keep the numbers you check together."
+        description="Reports and dashboards. Pin the ones you check often to the sidebar, or single figures to a dashboard."
         {...(can('manageViews') && meta.objects().length > 0
           ? {
               actions: (
@@ -85,6 +97,7 @@ export function ReportsList(): ReactElement {
                 <Row
                   key={d.id}
                   to={`${base}${dashboardPath(d.id)}`}
+                  report={d.id}
                   icon="dashboard"
                   name={d.name}
                   note={`${d.shared ? 'Shared' : 'Only you'}, ${String(d.blocks)} block${d.blocks === 1 ? '' : 's'}`}
@@ -106,7 +119,8 @@ export function ReportsList(): ReactElement {
                 <Row
                   key={r.id}
                   to={`${base}${reportPath(r)}`}
-                  icon={r.props.icon ?? 'chart'}
+                  report={r.id}
+                  icon={reportIcon(r.props)}
                   name={r.props.name}
                   note={r.props.description ?? `${String(r.props.elements.filter((b) => b.hidden !== true).length)} blocks`}
                 />
