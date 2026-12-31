@@ -1,14 +1,22 @@
 import { z } from 'zod';
-import { blueprintSchema, compileBlueprint, type Blueprint, type Decision } from '@ew/composer/blueprint';
-import { suggestMatches, type MatchSuggestion } from '@ew/composer/matching';
-import { compileScenarios, generatedScenarios } from '@ew/composer/scenario-gen';
-import type { AiGateway, ChatMessage } from '@ew/platform/ai-gateway';
+import {
+  blueprintChangesSchema,
+  blueprintSchema,
+  changeBlueprint,
+  compileBlueprint,
+  type Blueprint,
+  type Decision,
+} from '@ew/composer/blueprint';
+import { REUSE_AT, suggestMatches, type MatchSuggestion } from '@ew/composer/matching';
+import { compileScenarios, generatedScenarios, misplaced, unmet, unproven } from '@ew/composer/scenario-gen';
+import type { AiGateway } from '@ew/platform/ai-gateway';
 import { defineCommand, type AnyCommand, type CommandContext, type MetadataPipeline } from '@ew/platform/commands';
 import { compareVersions, type LayerEntry, type ModuleManifest, type ScenarioInput, type ScenarioResult } from '@ew/shared/contracts';
 import { DomainError } from '@ew/shared/utils';
 import { existingObjects } from '../domain/existing';
 import {
   blueprintPrompt,
+  designGuide,
   interviewPrompt,
   interviewSchema,
   PROMPT_VERSION,
@@ -19,6 +27,8 @@ import {
 
 /** As many findings as help the model; the rest usually follow from them. */
 const MOST_FOUND = 20;
+/** Corrections are paid for. A second one only when something still does not work. */
+const MOST_CORRECTIONS = 2;
 
 const reportSchema = z.object({ ok: z.boolean(), issues: z.array(z.object({ severity: z.string(), message: z.string() })) });
 const settingsSchema = z.object({ locale: z.object({ baseCurrency: z.string() }) });
@@ -74,6 +84,10 @@ interface Preview {
   readonly decisions: Readonly<Record<string, Decision>>;
   readonly report: unknown;
   readonly results: readonly ScenarioResult[];
+  /** What it says it does and no example shows. It can be built all the same. */
+  readonly remarks: readonly string[];
+  /** What people should settle in the workspace itself, not in the blueprint. */
+  readonly notices: readonly string[];
   /** No problems, the pipeline accepts the change set, and every scenario passed. */
   readonly passed: boolean;
   readonly metadataVersion: number;
@@ -147,6 +161,12 @@ export function composerCommands(services: ComposerServices): AnyCommand[] {
     const compiled = compileBlueprint(bp, objects, decisions, { roles: await roles(ctx), taken: ws.ids });
     const fromBlueprint = compileScenarios(bp, compiled);
     const problems = [...compiled.problems, ...fromBlueprint.problems];
+    const known = objects.flatMap((o) => [
+      o.labelSingular,
+      o.labelPlural,
+      ...o.fields.flatMap((f) => [f.label, `${o.labelSingular}.${f.label}`]),
+    ]);
+    const remarks = [...misplaced(bp), ...unmet(bp, known), ...unproven(bp)];
     const changeSet = { title: compiled.title, description: bp.summary, source: 'ai' as const, ops: [...installOps, ...compiled.ops] };
     if (changeSet.ops.length === 0)
       return {
@@ -157,6 +177,8 @@ export function composerCommands(services: ComposerServices): AnyCommand[] {
         decisions,
         report: null,
         results: [],
+        remarks,
+        notices: [],
         passed: false,
         metadataVersion: version,
       };
@@ -173,6 +195,8 @@ export function composerCommands(services: ComposerServices): AnyCommand[] {
       decisions,
       report: run.report,
       results: run.results,
+      remarks,
+      notices: currencyNotice(bp, (await facts(ctx)).currency),
       passed: problems.length === 0 && ok && run.results.every((r) => r.ok),
       metadataVersion: version,
     };
@@ -193,34 +217,54 @@ export function composerCommands(services: ComposerServices): AnyCommand[] {
   };
 
   /**
-   * A blueprint from the model. One that does not pass the checks and tests goes back once with what they
-   * found, and the better of the two is kept: a second try costs less than people finding it out.
+   * A blueprint checked, tested and corrected: what does not work, or is promised and not shown, goes back to
+   * the model, which answers with only what it changes. The best so far is kept.
    */
-  const draft = async (ctx: CommandContext, system: string, content: string, purpose: string): Promise<Blueprint> => {
-    const write = async (messages: readonly ChatMessage[]): Promise<Blueprint> =>
-      (
-        await services.ai.generate(ctx.tenantId, ctx.actor, {
-          purpose: `${purpose}@${PROMPT_VERSION}`,
-          system,
-          messages,
-          schema: blueprintSchema,
-          schemaName: 'blueprint',
-          maxTokens: 16_000,
-        })
-      ).value;
-    const asked: ChatMessage = { role: 'user', content };
-    const first = await write([asked]);
-    const found = shortcomings(await preview(ctx, first, undefined));
-    if (found.length === 0) return first;
-    const second = await write([
-      asked,
-      { role: 'assistant', content: JSON.stringify(first) },
-      { role: 'user', content: repairRequest(found.slice(0, MOST_FOUND)) },
-    ]);
-    return shortcomings(await preview(ctx, second, undefined)).length < found.length ? second : first;
+  const corrected = async (ctx: CommandContext, first: Blueprint, system: string, asked: string, purpose: string): Promise<Blueprint> => {
+    const look = async (bp: Blueprint): Promise<{ bp: Blueprint; broken: string[]; remarks: readonly string[] }> => {
+      const p = await preview(ctx, bp, undefined);
+      return { bp, broken: shortcomings(p), remarks: p.remarks };
+    };
+    let best = await look(first);
+    for (let n = 0; n < MOST_CORRECTIONS; n++) {
+      const found = [...best.broken, ...best.remarks];
+      if (found.length === 0 || (n > 0 && best.broken.length === 0)) break;
+      const { value } = await services.ai.generate(ctx.tenantId, ctx.actor, {
+        purpose: `${purpose}@${PROMPT_VERSION}`,
+        system,
+        messages: [
+          { role: 'user', content: asked },
+          { role: 'assistant', content: JSON.stringify(best.bp) },
+          { role: 'user', content: repairRequest(found.slice(0, MOST_FOUND)) },
+        ],
+        schema: blueprintChangesSchema,
+        schemaName: 'changes',
+        maxTokens: 16_000,
+      });
+      const changed = changeBlueprint(best.bp, value);
+      if (!changed) break;
+      const next = await look(changed);
+      const better =
+        next.broken.length < best.broken.length || (next.broken.length === best.broken.length && next.remarks.length < best.remarks.length);
+      if (!better) break;
+      best = next;
+    }
+    return best.bp;
   };
 
   return [
+    defineCommand({
+      name: 'composer.guide',
+      title: 'How to write a blueprint',
+      description:
+        'Read this before writing a blueprint for composer.preview: what can be built and how to describe it, how to prove it with examples, and the objects, roles and currency this workspace has.',
+      requires: 'manageMetadata',
+      readOnly: true,
+      ai: false,
+      surfaces: { ui: 'Builder > Build with AI', ai: true },
+      input: z.object({}),
+      handler: async (ctx) => ({ guide: designGuide((await existing(ctx.tenantId)).objects, await facts(ctx)) }),
+    }),
     defineCommand({
       name: 'composer.interview',
       title: 'Ask about a system',
@@ -248,7 +292,7 @@ export function composerCommands(services: ComposerServices): AnyCommand[] {
       name: 'composer.draft',
       title: 'Draft a blueprint',
       description:
-        'Write the blueprint of a system (objects, fields, calculations, status flows, documents, reports, workflows, scenarios) from its description and the answers to the questions. One that does not pass the checks is corrected once.',
+        'Write the blueprint of a system (objects, fields, calculations, status flows, documents, reports, workflows, scenarios) from its description and the answers to the questions. What does not pass the checks and tests is corrected before it is given.',
       requires: 'manageMetadata',
       readOnly: true,
       ai: false,
@@ -264,12 +308,17 @@ export function composerCommands(services: ComposerServices): AnyCommand[] {
       handler: async (ctx, i) => {
         const { objects } = await existing(ctx.tenantId);
         const qa = i.answers.map((a) => `Q: ${a.question}\nA: ${a.answer}`).join('\n\n');
-        const bp = await draft(
-          ctx,
-          blueprintPrompt(objects, await facts(ctx)),
-          `${i.description}${qa ? `\n\n${qa}` : ''}`,
-          'composer.draft',
-        );
+        const system = blueprintPrompt(objects, await facts(ctx));
+        const asked = `${i.description}${qa ? `\n\n${qa}` : ''}`;
+        const { value } = await services.ai.generate(ctx.tenantId, ctx.actor, {
+          purpose: `composer.draft@${PROMPT_VERSION}`,
+          system,
+          messages: [{ role: 'user', content: asked }],
+          schema: blueprintSchema,
+          schemaName: 'blueprint',
+          maxTokens: 16_000,
+        });
+        const bp = await corrected(ctx, value, system, asked, 'composer.draft');
         return { blueprint: bp, matches: suggestMatches(bp, objects) };
       },
     }),
@@ -285,12 +334,19 @@ export function composerCommands(services: ComposerServices): AnyCommand[] {
       input: z.object({ blueprint: blueprintSchema, request: z.string().trim().min(2).max(2000) }),
       handler: async (ctx, i) => {
         const { objects } = await existing(ctx.tenantId);
-        const bp = await draft(
-          ctx,
-          revisePrompt(objects, await facts(ctx)),
-          `The blueprint:\n${JSON.stringify(i.blueprint)}\n\nThe change asked for:\n${i.request}`,
-          'composer.revise',
-        );
+        const system = revisePrompt(objects, await facts(ctx));
+        const asked = `The blueprint:\n${JSON.stringify(i.blueprint)}\n\nThe change asked for:\n${i.request}`;
+        const { value } = await services.ai.generate(ctx.tenantId, ctx.actor, {
+          purpose: `composer.revise@${PROMPT_VERSION}`,
+          system,
+          messages: [{ role: 'user', content: asked }],
+          schema: blueprintChangesSchema,
+          schemaName: 'changes',
+          maxTokens: 16_000,
+        });
+        const changed = changeBlueprint(i.blueprint, value);
+        if (!changed) throw new DomainError('UPSTREAM_FAILED', 'That change would leave no system to build; say it another way');
+        const bp = await corrected(ctx, changed, system, asked, 'composer.revise');
         return { blueprint: bp, matches: suggestMatches(bp, objects) };
       },
     }),
@@ -314,7 +370,7 @@ export function composerCommands(services: ComposerServices): AnyCommand[] {
           const { layer } = await modules.load(m.key, m.version);
           const theirs = existingObjects(layer.filter((e) => e.op === 'define'));
           const covers = suggestMatches(i.blueprint, theirs).flatMap((s) => {
-            if (s.suggestion.action !== 'reuse') return [];
+            if (s.suggestion.action !== 'reuse' || (s.candidates[0]?.score ?? 0) < REUSE_AT) return [];
             const object = s.suggestion.object;
             const label = theirs.find((o) => o.key === object)?.labelSingular ?? object;
             return [{ name: s.name, object, label }];
@@ -336,13 +392,27 @@ export function composerCommands(services: ComposerServices): AnyCommand[] {
       name: 'composer.preview',
       title: 'Preview a blueprint',
       description:
-        'Compile a blueprint into a change set (with your decisions to reuse or create objects, and any modules to install with it), check it against the whole workspace, and run its scenarios and generated tests on the result in memory. Nothing is stored.',
+        'Check and test a blueprint without storing anything: compile it into a change set (with your decisions to reuse or create objects, and any modules to install with it), check it against the whole workspace, and run its scenarios and generated tests in memory. Fix what "problems" and failed results say, and show what "remarks" say is not shown.',
       requires: 'manageMetadata',
       readOnly: true,
       ai: false,
       surfaces: { ui: 'Builder > Build with AI > Preview', ai: true },
-      input: z.object({ blueprint: blueprintSchema, decisions: decisionsSchema, modules: modulesSchema }),
-      handler: (ctx, i) => preview(ctx, i.blueprint, i.decisions, i.modules),
+      input: z.object({
+        blueprint: blueprintSchema,
+        decisions: decisionsSchema,
+        modules: modulesSchema,
+        brief: z.boolean().optional().describe('Only what to act on: without the change set, the report and the tests that passed'),
+      }),
+      handler: async (ctx, i) => {
+        const p = await preview(ctx, i.blueprint, i.decisions, i.modules);
+        if (i.brief !== true) return p;
+        const { changeSet, report: _report, results, matches: _matches, ...rest } = p;
+        return {
+          ...rest,
+          adds: changeSet.ops.length,
+          tests: { passed: results.filter((r) => r.ok).length, failed: results.filter((r) => !r.ok) },
+        };
+      },
     }),
     defineCommand({
       name: 'composer.apply',
@@ -379,6 +449,18 @@ export function composerCommands(services: ComposerServices): AnyCommand[] {
       },
     }),
   ];
+}
+
+/** Reports add up in the workspace's own currency; a system all in another one needs that settled first. */
+function currencyNotice(bp: Blueprint, base: string): string[] {
+  const used = new Set(
+    bp.objects.flatMap((o) => o.fields.flatMap((f) => (f.type === 'money' && f.currency !== undefined ? [f.currency] : []))),
+  );
+  return used.size === 0 || used.has(base)
+    ? []
+    : [
+        `Amounts are in ${[...used].join(' and ')}, and this workspace adds up in ${base}. Change its currency in Settings > General, or its reports need exchange rates.`,
+      ];
 }
 
 /** Module keys the workspace has installed, read from its resolved components' layers. */

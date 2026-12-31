@@ -1,4 +1,4 @@
-import type { Blueprint } from '@ew/composer/blueprint';
+import type { Blueprint, BlueprintStep } from '@ew/composer/blueprint';
 
 /** What a draft adds besides records and their rules. */
 export type WorkKind = 'document' | 'report' | 'workflow';
@@ -73,8 +73,17 @@ export function chosenBlueprint(bp: Blueprint, off: Unticked): Blueprint {
     });
   // Scenarios about a record that was left out would fail; they go with it.
   const names = new Set(objects.map((o) => o.name));
-  const scenarios = bp.scenarios.filter((sc) => sc.steps.every((st) => !('object' in st) || names.has(st.object)));
+  const scenarios = bp.scenarios
+    .filter((sc) => sc.steps.every((st) => !('object' in st) || names.has(st.object)))
+    .map((sc) => ({ ...sc, steps: withoutRefusalsOf(sc.steps, off.rules) }))
+    .filter((sc) => sc.steps.length > 0);
   return { summary: bp.summary, objects, ...workKept(bp, off), scenarios };
+}
+
+/** The steps of an example without those that a rule people unticked would refuse. */
+function withoutRefusalsOf(steps: readonly BlueprintStep[], rules: readonly string[]): BlueprintStep[] {
+  const gone = new Set(rules.map((r) => r.slice(r.indexOf('/') + 1)));
+  return steps.filter((s) => !('because' in s) || s.because === undefined || !gone.has(s.because));
 }
 
 /** Everything in a draft by name, with what it holds, to tell one draft from the next. */

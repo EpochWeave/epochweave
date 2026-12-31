@@ -38,6 +38,15 @@ describe('a formula as people write it, for the engine', () => {
     expect(other('end - hours')).toBe('ADDDAYS(end, -(hours))');
   });
 
+  it('takes a day that is not known yet for neither before nor after another', () => {
+    const known = (f: string): string => engineFormula(f, kinds, { kind: 'number', emptyDates: true });
+    expect(known('IF(end > start, end - start, 0)')).toBe(
+      'IF((NOT ISBLANK(end) AND NOT ISBLANK(start) AND end > start), DAYS(start, end), 0)',
+    );
+    expect(known('IF(start + 7 < end, 1, 0)')).toBe('IF((NOT ISBLANK(start) AND NOT ISBLANK(end) AND ADDDAYS(start, 7) < end), 1, 0)');
+    expect(known('IF(hours > 7, 1, 0)')).toBe('IF(hours > 7, 1, 0)');
+  });
+
   it('gives the kind of value the field holds', () => {
     expect(number('saved / hours')).toBe('AMOUNT(saved / hours)');
     expect(number('saved / owed')).toBe('saved / owed');

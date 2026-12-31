@@ -35,7 +35,7 @@ function likeness(a: string, b: string): number {
 }
 
 /** Above this score the suggestion is to add to the existing object rather than make another. */
-const REUSE_AT = 0.75;
+export const REUSE_AT = 0.75;
 
 /**
  * For each object of a blueprint, the existing objects it may duplicate and a suggestion: reuse
@@ -60,8 +60,11 @@ export function suggestMatches(bp: Blueprint, existing: readonly ExistingObject[
       .filter((c) => c.score >= 0.3)
       .sort((a, b) => b.score - a.score)
       .slice(0, 3);
-    const best = candidates[0];
-    if (best && best.score >= REUSE_AT)
+    const [first] = candidates;
+    // One name is one thing: a described Vehicle is the Vehicle there is, however few fields were named again.
+    const same = existing.find((e) => sameName(o.name, e.labelSingular));
+    const best = candidates.find((c) => c.object === same?.key) ?? first;
+    if (best && (best.score >= REUSE_AT || best.object === same?.key))
       return {
         name: o.name,
         suggestion: { action: 'reuse', object: best.object },

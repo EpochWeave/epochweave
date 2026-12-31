@@ -1,7 +1,8 @@
 import { z } from 'zod';
-import { changeSetInputSchema } from '@ew/shared/contracts';
+import { changeSetInputSchema, componentTypeSchema, PROPS_SCHEMA_BY_TYPE } from '@ew/shared/contracts';
 import { CAPABILITIES } from '@ew/platform/authz';
 import { memberMetadata } from '../../domain/member-metadata';
+import { aboutObject, outline } from '../../domain/outline';
 import { defineCommand, type AnyCommand, type CommandContext } from '../../domain/command';
 import { opens } from '../opens';
 import type { MetadataPipeline } from './ports';
@@ -27,17 +28,32 @@ export function metadataCommands(deps: { pipeline: MetadataPipeline }): AnyComma
       readOnly: true,
       ai: true,
       surfaces: { ui: 'Every page (what objects and fields exist)', ai: true },
-      input: z.object({}),
-      handler: async (ctx) => {
+      input: z.object({
+        brief: z.boolean().optional().describe('Only the objects with their fields and stages, and the names of the rest'),
+        object: z.string().max(80).optional().describe('Only what is about this object, such as "custom.order"'),
+      }),
+      handler: async (ctx, i) => {
         const r = await deps.pipeline.resolved(ctx.tenantId);
-        if (await ctx.access.can('manageMetadata')) return r;
-        return {
-          version: r.version,
-          modules: r.modules,
-          components: await openTo(ctx, memberMetadata(r.components)),
-          tenantEntries: [],
-        };
+        const manages = await ctx.access.can('manageMetadata');
+        const { object } = i;
+        const open = manages ? r.components : await openTo(ctx, memberMetadata(r.components));
+        const components = object === undefined ? open : aboutObject(open, object);
+        if (i.brief === true) return { version: r.version, ...outline(components) };
+        if (manages && object === undefined) return r;
+        return { version: r.version, modules: r.modules, components, tenantEntries: [] };
       },
+    }),
+    defineCommand({
+      name: 'metadata.schema',
+      title: 'How a component is written',
+      description:
+        'The JSON schema of the properties of one kind of component (object, field, flow, model, view, report, document and so on), for the changes metadata.check and metadata.apply take.',
+      requires: 'manageMetadata',
+      readOnly: true,
+      ai: true,
+      surfaces: { ui: 'Builder', ai: true },
+      input: z.object({ type: componentTypeSchema }),
+      handler: (_ctx, i) => Promise.resolve(z.toJSONSchema(PROPS_SCHEMA_BY_TYPE[i.type], { unrepresentable: 'any', io: 'input' })),
     }),
     defineCommand({
       name: 'workspace.myAccess',

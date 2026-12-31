@@ -294,6 +294,22 @@ describe('line total, document total and outstanding balance', () => {
   });
 });
 
+describe('two totals of one record', () => {
+  it('keep apart when both call their sum by the same name', async () => {
+    const who = await shop();
+    await calculate(who, 'invoice', 'Pieces', {
+      field: 'pieces',
+      formula: 'lines',
+      sums: { lines: { measure: 'sum', object: 'custom.line', via: 'invoice', field: 'qty' } },
+    });
+    await workThrough();
+    const inv = await create(who, 'invoice', { name: 'INV-1' });
+    await create(who, 'line', { name: 'Chairs', invoice: inv.id, qty: 3, price: KES('250') });
+    await create(who, 'line', { name: 'Tables', invoice: inv.id, qty: 2, price: KES('1000') });
+    expect((await get(who, 'invoice', inv.id)).values).toMatchObject({ total: KES('2750'), pieces: '5' });
+  });
+});
+
 describe('empty fields and rounding', () => {
   it('leaves the result empty, or counts an empty field as 0', async () => {
     const who = await shop(false);
@@ -304,6 +320,22 @@ describe('empty fields and rounding', () => {
     expect(line.values['twice'] ?? null).toBeNull();
     expect(Number(line.values['thrice'])).toBe(0);
     expect(line.values['third']).toEqual(KES('33.33'));
+  });
+});
+
+describe('a date that is not known yet', () => {
+  it('leaves the result empty and never stops the record from being saved', async () => {
+    const who = await shop();
+    await apply(who, field('invoice', 'due', 'date', 'Due'), field('invoice', 'paidOn', 'date', 'Paid on'));
+    await calculate(who, 'invoice', 'Days late', {
+      field: 'daysLate',
+      formula: 'IF(paidOn > due, DAYS(due, paidOn), 0)',
+      empty: 'zero',
+      round: false,
+    });
+    const inv = await create(who, 'invoice', { name: 'INV-1', due: '2027-03-01' });
+    expect(inv.values['daysLate'] ?? null).toBeNull();
+    expect((await update(who, 'invoice', inv.id, { paidOn: '2027-03-04' })).values['daysLate']).toBe('3');
   });
 });
 

@@ -1,5 +1,5 @@
 import type { CommandContext, SavedRecord } from '@ew/platform/commands';
-import { capacityOf, shortageError, takesMore, type CapacityBook, type CapacityModel, type ObjectModel } from '@ew/platform/data';
+import { capacitiesTouching, shortageError, takesMore, type CapacityBook, type ObjectModel } from '@ew/platform/data';
 
 type Models = ReadonlyMap<string, ObjectModel>;
 
@@ -20,18 +20,4 @@ export async function refuseShortages(
     const found = await deps.book.shortages(ctx.tenantId, capacity, { side, ids }, timeZone);
     if (found) throw shortageError(capacity, found.period, found.short, timeZone);
   }
-}
-
-interface Touching {
-  readonly side: 'holder' | 'parent';
-  readonly capacity: CapacityModel;
-}
-
-function capacitiesTouching(models: Models, m: ObjectModel): Touching[] {
-  return [...models.values()].flatMap((holder): Touching[] => {
-    const capacity = holder.object.capacity ? capacityOf(models, holder) : undefined;
-    if (!capacity) return [];
-    if (holder.object.key === m.object.key) return [{ side: 'holder', capacity }];
-    return capacity.parent?.model.object.key === m.object.key ? [{ side: 'parent', capacity }] : [];
-  });
 }

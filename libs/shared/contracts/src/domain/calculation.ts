@@ -20,7 +20,7 @@ export interface Calculation {
   readonly formula: string;
   /** Sums and counts, by the name the formula uses. */
   readonly sums: Readonly<Record<string, LinkedSum>>;
-  /** An empty field leaves the result empty, or counts as 0. */
+  /** An empty field leaves the result empty, or an empty amount or number counts as 0. */
   readonly empty: 'blank' | 'zero';
   /** Keep two decimals. */
   readonly round: boolean;
@@ -73,7 +73,8 @@ export function calculationModel(c: Calculation, object: string, label: string, 
   });
   const amounts = fields.filter((f) => f.amount).map((f) => f.name);
   // A formula that deals with empty values itself is left alone.
-  const guarded = /\b(ISBLANK|COALESCE)\s*\(/i.test(c.formula) || c.empty === 'zero' ? [] : fields.filter((f) => f.type !== 'bool');
+  const dealsWithEmpty = /\b(ISBLANK|COALESCE)\s*\(/i.test(c.formula);
+  const guarded = dealsWithEmpty ? [] : fields.filter((f) => (c.empty === 'zero' ? f.type === 'date' : f.type !== 'bool'));
   const zeros = [...sums.map(([name]) => name), ...(c.empty === 'zero' ? amounts : [])];
   return {
     name: label,

@@ -40,10 +40,8 @@ export function CapacitySection({ object }: { object: string }): ReactElement | 
   const { meta } = useWorkspace();
   const [editing, setEditing] = useState(false);
   const o = meta.object(object);
-  const links = meta
-    .allFields(object)
-    .filter((f) => f.props.type === 'relation' && meta.allFields(f.props.target ?? '').some((x) => NUMBERS.includes(x.props.type)));
-  if (!o || (links.length === 0 && !o.props.capacity)) return null;
+  const links = meta.allFields(object).filter((f) => f.props.type === 'relation');
+  if (!o || (!o.props.capacity && (links.length === 0 || ownOrLinked(meta, object, DATES).length < 2))) return null;
   const c = o.props.capacity;
   const name = (path: string): string => {
     const [first = '', second] = path.split('.');
@@ -70,8 +68,10 @@ export function CapacitySection({ object }: { object: string }): ReactElement | 
       {c ? (
         <p>
           {o.props.labelPlural} take {c.quantity !== undefined ? name(c.quantity).toLowerCase() : 'one'} of {name(c.resource).toLowerCase()}
-          , from {name(c.from).toLowerCase()} to {name(c.to).toLowerCase()}. No save may take more than its{' '}
-          {meta.field(meta.field(object, c.resource)?.props.target ?? '', c.limit)?.props.label.toLowerCase() ?? c.limit}.
+          , from {name(c.from).toLowerCase()} to {name(c.to).toLowerCase()}.{' '}
+          {c.limit === undefined
+            ? 'There is one of each, and it is never given out twice.'
+            : `No save may take more than its ${meta.field(meta.field(object, c.resource)?.props.target ?? '', c.limit)?.props.label.toLowerCase() ?? c.limit}.`}
         </p>
       ) : (
         <p className="text-ink-muted">
@@ -97,9 +97,7 @@ function CapacityDialog({ object, start, onClose }: { object: string; start: Cap
   const o = meta.object(object);
   const many = o?.props.labelPlural.toLowerCase() ?? 'records';
   const [c, setC] = useState<Partial<Capacity>>(start ?? {});
-  const links = meta
-    .allFields(object)
-    .filter((f) => f.props.type === 'relation' && meta.allFields(f.props.target ?? '').some((x) => NUMBERS.includes(x.props.type)));
+  const links = meta.allFields(object).filter((f) => f.props.type === 'relation');
   const target = links.find((l) => l.props.key === c.resource)?.props.target;
   const limits = meta.allFields(target ?? '').filter((f) => NUMBERS.includes(f.props.type));
   const dates = ownOrLinked(meta, object, DATES);
@@ -123,12 +121,7 @@ function CapacityDialog({ object, start, onClose }: { object: string; start: Cap
   const set = (patch: Partial<Capacity>): void => {
     setC((x) => Object.fromEntries(Object.entries({ ...x, ...patch }).filter(([, v]) => v !== undefined)));
   };
-  const ready =
-    c.resource !== undefined &&
-    c.limit !== undefined &&
-    c.from !== undefined &&
-    c.to !== undefined &&
-    (c.while === undefined || c.while.in.length > 0);
+  const ready = c.resource !== undefined && c.from !== undefined && c.to !== undefined && (c.while === undefined || c.while.in.length > 0);
   if (!o) return <></>;
   return (
     <SimpleDialog
@@ -230,11 +223,10 @@ function CapacityDialog({ object, start, onClose }: { object: string; start: Cap
             <OptionSelect
               {...p}
               disabled={target === undefined}
-              value={c.limit}
-              placeholder="Choose a number field"
-              options={limits.map((f) => ({ value: f.props.key, label: f.props.label }))}
+              value={c.limit ?? NONE}
+              options={[{ value: NONE, label: 'One of each' }, ...limits.map((f) => ({ value: f.props.key, label: f.props.label }))]}
               onValueChange={(limit) => {
-                set({ limit });
+                set({ limit: limit === NONE ? undefined : limit });
               }}
             />
           )}

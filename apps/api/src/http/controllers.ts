@@ -9,6 +9,7 @@ import { errorAnswer, parseBody } from '@ew/runtime/http';
 import { exportFiles, type Platform } from '@ew/runtime/server';
 import { bearer, workspaceContext } from './auth';
 import { publicErrors, runGraphql } from './graphql-limits';
+import { mcpGuide, refusalText } from './mcp-guide';
 import type { CommandLimits, RateLimiter } from './rate-limit';
 import { deliverSession, forgetSession } from './session-cookie';
 import { AUTH_LIMITER, COMMAND_LIMITS, CONFIG, ERROR_LOG, PLATFORM } from './tokens';
@@ -349,6 +350,7 @@ export class WorkspaceController {
           protocolVersion: '2025-06-18',
           capabilities: { tools: { listChanged: false } },
           serverInfo: { name: 'epochweave', version: '1.0.0' },
+          instructions: mcpGuide(await this.p.mcpTools(ctx.access)),
         });
       case 'ping':
         return reply({});
@@ -374,7 +376,7 @@ export class WorkspaceController {
       const result = await this.run(ctx, name.replace(/_/g, '.'), params['arguments'] ?? {});
       return { content: [{ type: 'text', text: JSON.stringify(result) }], structuredContent: { result } };
     } catch (e) {
-      if (e instanceof DomainError) return { isError: true, content: [{ type: 'text', text: `${e.code}: ${e.message}` }] };
+      if (e instanceof DomainError) return { isError: true, content: [{ type: 'text', text: refusalText(e) }] };
       throw e;
     }
   }

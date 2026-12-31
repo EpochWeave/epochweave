@@ -2,14 +2,9 @@ import type { WorkflowProps, WorkflowStep, WorkflowTrigger, WorkflowValue } from
 import type { BlueprintWorkflow, BlueprintWorkflowStep } from './blueprint';
 import { compileFilters, filterFormula } from './filters';
 import { keyOf, sameName } from './keys';
+import { rolesNamed, type NamedRole } from './roles';
 import { literal, type RuleField } from './rules';
 import type { FoundField, NamedObject, Setup } from './setup';
-
-/** A role of the workspace, for work that names one. */
-export interface NamedRole {
-  readonly key: string;
-  readonly label: string;
-}
 
 const EVERY = { day: '* * *', weekday: '* * 1-5', week: '* * 1', month: '1 * *' } as const;
 const PLACE = /\{([^{}]+)\}/g;
@@ -208,11 +203,7 @@ class StepWriter {
   }
 
   private rolesNamed(names: readonly string[]): string[] {
-    return names.flatMap((name) => {
-      const hit = this.roles.find((r) => r.key === name || sameName(r.label, name) || sameName(`${r.label}s`, name));
-      if (!hit) this.refuse(`there is no role "${name}"; the roles are ${this.roles.map((r) => r.label).join(', ')}`);
-      return hit ? [hit.key] : [];
-    });
+    return rolesNamed(names, this.roles, (what) => this.refuse(what));
   }
 
   /** Text with values of the record in it, as a formula; plain text stays text. */

@@ -10,7 +10,7 @@ import { useRead, useWorkspace, useWrite } from '../../shared/workspace/workspac
 import type { Match } from './domain/blueprint-words';
 import { changesSaid, chosenBlueprint, draftSaid, WORK_GROUPS, workKept, workKey, workOf, type Unticked, type Work } from './domain/draft';
 import { CatalogBrowser, installOrder, useOffer } from './catalog';
-import { DetailLoading, ModuleDetail, ObjectDetail, WorkDetail } from './details';
+import { AskedDetail, DetailLoading, ModuleDetail, ObjectDetail, WorkDetail } from './details';
 import { SetupBar } from './setup-page';
 
 interface Question {
@@ -31,6 +31,7 @@ interface Suggestion {
 interface Preview {
   readonly problems: readonly string[];
   readonly results: readonly { name: string; ok: boolean; origin: string }[];
+  readonly notices: readonly string[];
   readonly passed: boolean;
   readonly metadataVersion: number;
   readonly changeSet: { ops: { op: string; entry?: { id: string; type: string } }[] };
@@ -41,7 +42,7 @@ interface Message {
   /** Records the message is about, offered as buttons that show them. */
   readonly refs?: readonly string[];
 }
-type Selected = { kind: 'object'; name: string } | { kind: 'module'; key: string } | { kind: 'work'; work: Work };
+type Selected = { kind: 'asked' } | { kind: 'object'; name: string } | { kind: 'module'; key: string } | { kind: 'work'; work: Work };
 
 /** Everything the studio holds, kept on this device so a reload or a break loses nothing. */
 interface Studio {
@@ -85,9 +86,23 @@ const selectedBy = (bp: Blueprint | undefined, name: string): Selected => {
   return work ? { kind: 'work', work } : { kind: 'object', name };
 };
 const firstOf = (bp: Blueprint): Selected | undefined => {
+  if ((bp.requirements ?? []).length > 0) return { kind: 'asked' };
   const [name] = refsOf(bp);
   return name === undefined ? undefined : selectedBy(bp, name);
 };
+/** The part of the draft that a name such as "Hire.Late charge" or "Paid before collection" belongs to, when it has a page. */
+function partNamed(bp: Blueprint, name: string): Selected | undefined {
+  const [owner = name] = name.split('.');
+  const object = bp.objects.find(
+    (o) =>
+      o.name === owner ||
+      o.plural === owner ||
+      [...o.fields, ...(o.rules ?? []), ...(o.statusFlow?.moves ?? [])].some((x) => x.name === name),
+  );
+  if (object) return { kind: 'object', name: object.name };
+  const work = workOf(bp).find((w) => w.name === name);
+  return work && { kind: 'work', work };
+}
 /** Where the studio is used: onboarding's last step, or Build with AI afterwards. Each keeps its own draft. */
 export type StudioUse = 'onboarding' | 'build';
 const key = (ws: string, use: StudioUse): string => (use === 'onboarding' ? `ew.setup.assistant.${ws}` : `ew.build.assistant.${ws}`);
@@ -364,6 +379,7 @@ function Studio({ use, onBack }: { use: StudioUse; onBack?: () => void }): React
     s.selected?.kind === 'object' ? s.blueprint?.objects.find((o) => o.name === (s.selected as { name: string }).name) : undefined;
   const selectedModule = s.selected?.kind === 'module' ? s.selected.key : undefined;
   const p = preview.data;
+  const asked = s.blueprint?.requirements ?? [];
   const failedScenarios = p ? p.results.filter((r) => !r.ok) : [];
   const ready = p !== undefined && p.problems.length === 0;
   const holds = (bp: Blueprint): number =>
@@ -426,6 +442,24 @@ function Studio({ use, onBack }: { use: StudioUse; onBack?: () => void }): React
                 <span className="block text-[12.5px] text-ink-muted">Untick what you don’t want</span>
               </div>
               <div className="flex-1 overflow-auto px-1.5 py-1">
+                {asked.length > 0 ? (
+                  <button
+                    type="button"
+                    aria-current={s.selected?.kind === 'asked' ? 'true' : undefined}
+                    onClick={() => {
+                      show({ kind: 'asked' });
+                    }}
+                    className={cn(
+                      'mt-1 flex w-full items-baseline justify-between gap-2 rounded-[9px] px-2.5 py-2 text-left text-sm',
+                      s.selected?.kind === 'asked' ? 'bg-ground font-semibold text-ink' : 'text-ink hover:bg-ground/60',
+                    )}
+                  >
+                    What you asked for
+                    <span className="text-xs font-normal text-ink-muted">
+                      {asked.filter((r) => r.missing === undefined).length} of {asked.length}
+                    </span>
+                  </button>
+                ) : null}
                 {s.suggestions.length + s.extra.length > 0 ? (
                   <Group title="Modules">
                     {[
@@ -521,7 +555,20 @@ function Studio({ use, onBack }: { use: StudioUse; onBack?: () => void }): React
                 Add a module from the catalog
               </Button>
             </nav>
-            {selectedModule !== undefined ? (
+            {s.selected?.kind === 'asked' && asked.length > 0 ? (
+              <AskedDetail
+                requirements={asked}
+                examples={p?.results.filter((r) => r.origin === 'blueprint') ?? []}
+                onShow={(name) => {
+                  const part = s.blueprint && partNamed(s.blueprint, name);
+                  return part
+                    ? () => {
+                        show(part);
+                      }
+                    : undefined;
+                }}
+              />
+            ) : selectedModule !== undefined ? (
               <ModuleDetail key={selectedModule} moduleKey={selectedModule} />
             ) : selectedWork ? (
               <WorkDetail key={workKey(selectedWork)} blueprint={s.blueprint} work={selectedWork} />
@@ -593,6 +640,14 @@ function Studio({ use, onBack }: { use: StudioUse; onBack?: () => void }): React
             </span>
           ) : null
         ) : null}
+        {p && p.problems.length === 0
+          ? p.notices.map((n) => (
+              <span key={n} className="inline-flex max-w-xl items-center gap-2 text-[13px] text-attention">
+                <CircleAlert aria-hidden className="size-4 shrink-0" />
+                {n}
+              </span>
+            ))
+          : null}
         {(apply.error ?? confirm.error) ? <ErrorNote error={apply.error ?? confirm.error} /> : null}
         <span className="flex-1" />
         {counts ? (

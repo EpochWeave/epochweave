@@ -1,9 +1,19 @@
 import type { Engine } from '@ew/kernel';
-import { decodeValues, encodeValues, objectModels, type ObjectModel } from '@ew/platform/data';
+import {
+  capacitiesTouching,
+  decodeValues,
+  encodeValues,
+  objectModels,
+  shortageAmong,
+  shortageError,
+  takesMore,
+  type ObjectModel,
+} from '@ew/platform/data';
 import type { ResolvedComponent } from '@ew/platform/layering';
-import type { Scenario, ScenarioResult, ScenarioStep, ScenarioStepResult } from '@ew/shared/contracts';
+import { startingValues, type Scenario, type ScenarioResult, type ScenarioStep, type ScenarioStepResult } from '@ew/shared/contracts';
 import { DomainError, systemClock, uuidv7, type Clock } from '@ew/shared/utils';
-import { RecordRules, type LinkedRecords, dayIn } from './record-rules';
+import { RecordRules, sameValue, type LinkedRecords, dayIn } from './record-rules';
+import { sequenceFormat } from '../domain/sequence';
 import { settingReader } from '../domain/settings';
 
 type Values = Record<string, unknown>;
@@ -38,8 +48,8 @@ const same = (a: unknown, b: unknown): boolean => {
 };
 
 /**
- * Runs scenarios on metadata in memory: field checks, status flows and validation models, exactly
- * as saves and transitions apply them, without storing anything or running workflows. Used to
+ * Runs scenarios on metadata in memory: field checks, status flows, validation models, locks, numbers,
+ * unique values and what can run out, as saves and transitions apply them, without storing anything or running workflows. Used to
  * test proposed metadata before it is applied. Role limits on transitions are taken as held.
  */
 export class ScenarioRunner {
@@ -50,7 +60,7 @@ export class ScenarioRunner {
   constructor(
     components: ReadonlyMap<string, ResolvedComponent>,
     engine: Engine,
-    clock: Clock = systemClock,
+    private readonly clock: Clock = systemClock,
     private readonly timeZone = 'UTC',
     /** Settings and rates as the workspace has them; without them settings take their defaults and rates are empty. */
     private readonly env: {
@@ -87,10 +97,13 @@ export class ScenarioRunner {
           steps.push({ index, ok: true, message: `${step.record}.${step.field} is ${JSON.stringify(step.equals)}` });
         } else if (step.do === 'expectRefused') {
           let refusal: string | undefined;
+          const were = new Map([...records].map(([name, r]) => [name, { ...r }]));
           try {
             await this.act(records, step.step);
           } catch (e) {
             refusal = describe(e);
+            records.clear();
+            for (const [name, r] of were) records.set(name, r);
           }
           if (refusal === undefined) throw new Error(`${this.label(step.step)} was allowed, but should have been refused`);
           if (step.because !== undefined && !refusal.toLowerCase().includes(step.because.toLowerCase()))
@@ -178,8 +191,8 @@ export class ScenarioRunner {
         const currencies = new Set(money.map((v) => v.currency));
         if (currencies.size > 1)
           throw new DomainError('VALIDATION_FAILED', `${spec.field ?? ''} is in several currencies, so it cannot be added up`);
-        out[name] = { amount: String(money.reduce((t, v) => t + Number(v.amount), 0)), currency: [...currencies][0] };
-      } else out[name] = String(amounts.reduce((t: number, v) => t + Number(v), 0));
+        out[name] = { amount: added(money.map((v) => v.amount)), currency: [...currencies][0] };
+      } else out[name] = added(amounts);
     }
     return out;
   }
@@ -204,6 +217,10 @@ export class ScenarioRunner {
         const before = r.values;
         const m = this.model(target);
         r.values = this.rules.calculate(target, m.fields, before, this.linkedFor(records, target, before, r.id));
+        if (this.rules.guardsFigures(target)) {
+          const broken = this.rules.brokenByOthers(target, m.fields, before, r.values, this.linkedFor(records, target, r.values, r.id));
+          if (broken.length > 0) throw new DomainError('VALIDATION_FAILED', broken.join('; '));
+        }
         if (JSON.stringify(r.values) !== JSON.stringify(before)) this.follow(records, target, [before, r.values]);
       }
     }
@@ -231,10 +248,15 @@ export class ScenarioRunner {
     if (a.do === 'create') {
       const m = this.model(a.object);
       // Links name records of the scenario; rules see their ids, as they do on a real save.
-      const given = this.filledFromLinks(records, m, this.resolveRefs(records, a.values));
+      const linked = this.filledFromLinks(records, m, this.resolveRefs(records, a.values));
+      const given = { ...linked, ...startingValues(m.fields, linked, this.today()) };
       const prepared = this.rules.prepareCreate(a.object, m.fields, given, this.linkedFor(records, a.object, given, undefined));
-      const values = this.normalize(records, m, prepared, false);
-      records.set(a.as, { id: uuidv7(), object: a.object, values });
+      this.refuseLockedParent(records, m, null, prepared);
+      const values = this.normalize(records, m, { ...prepared, ...this.numbers(records, m, prepared, 'create') }, false);
+      const id = uuidv7();
+      this.refuseTaken(records, m, id, values);
+      records.set(a.as, { id, object: a.object, values });
+      this.refuseShortage(records, m, id, null, values);
       this.follow(records, a.object, [values]);
       return;
     }
@@ -250,7 +272,11 @@ export class ScenarioRunner {
         this.linkedFor(records, r.object, { ...r.values, ...changes }, r.id),
       );
       const before = r.values;
-      r.values = { ...before, ...saved };
+      const after = { ...before, ...saved };
+      this.refuseLockedParent(records, m, before, after);
+      this.refuseTaken(records, m, r.id, after);
+      r.values = after;
+      this.refuseShortage(records, m, r.id, before, after);
       this.follow(records, r.object, [before, r.values]);
       return;
     }
@@ -264,10 +290,61 @@ export class ScenarioRunner {
       this.linkedFor(records, r.object, r.values, r.id),
     );
     const before = r.values;
-    r.values = { ...before, [t.field]: t.to };
+    const moved = { ...before, [t.field]: t.to };
+    const numbered = { ...moved, ...this.numbers(records, m, moved, { to: t.to }) };
+    r.values = this.rules.calculatesWith(r.object, t.field)
+      ? this.rules.calculate(r.object, m.fields, numbered, this.linkedFor(records, r.object, numbered, r.id))
+      : numbered;
+    this.refuseShortage(records, m, r.id, before, r.values);
     this.follow(records, r.object, [before, r.values]);
   }
+
+  private today(): string {
+    return dayIn(this.clock.now().toISOString(), this.timeZone) ?? '';
+  }
+
+  /** Numbers the platform gives on this save, counted from the scenario's own records. */
+  private numbers(records: Map<string, Rec>, m: ObjectModel, values: Values, when: 'create' | { readonly to: string }): Values {
+    return Object.fromEntries(
+      this.rules.sequencesDue(m.fields, values, when).flatMap((f) => {
+        if (!f.sequence) return [];
+        const given = [...records.values()].filter((r) => r.object === m.object.key && (r.values[f.key] ?? '') !== '').length;
+        return [[f.key, sequenceFormat(f.sequence, values, this.today()).render(given + 1)]];
+      }),
+    );
+  }
+
+  /** A part of a record that is locked stays as it is, but for fields that stay open. */
+  private refuseLockedParent(records: Map<string, Rec>, m: ObjectModel, before: Values | null, after: Values): void {
+    const changed = before ? Object.keys(after).filter((k) => !sameValue(after[k], before[k])) : [];
+    if (changed.length > 0 && changed.every((k) => m.fields.find((f) => f.key === k)?.editableWhenLocked === true)) return;
+    for (const lock of this.rules.parentLocks(m.fields)) {
+      const ids = new Set([after[lock.relation], before?.[lock.relation]]);
+      const locked = [...records.values()].some((r) => ids.has(r.id) && lock.blocked.includes(String(r.values[lock.field])));
+      if (locked) throw new DomainError('CONFLICT', `It is part of a record that is ${lock.labels.join(' or ')}, so it cannot be changed`);
+    }
+  }
+
+  private refuseTaken(records: Map<string, Rec>, m: ObjectModel, id: string, values: Values): void {
+    for (const f of m.fields) {
+      if (f.unique !== true || (values[f.key] ?? '') === '') continue;
+      if ([...records.values()].some((r) => r.object === m.object.key && r.id !== id && sameValue(r.values[f.key], values[f.key])))
+        throw new DomainError('CONFLICT', `Another record has the same "${f.label}"`, { field: f.key });
+    }
+  }
+
+  private refuseShortage(records: Map<string, Rec>, m: ObjectModel, id: string, before: Values | null, after: Values): void {
+    for (const { side, capacity } of capacitiesTouching(this.models, m)) {
+      if (!takesMore(capacity, side, before, after)) continue;
+      const recordsOf = (object: string): Rec[] => [...records.values()].filter((r) => r.object === object);
+      const found = shortageAmong(capacity, recordsOf, { side, id }, this.clock.now());
+      if (found) throw shortageError(capacity, found.period, found.short, this.timeZone);
+    }
+  }
 }
+
+/** Amounts added up without the dust that binary fractions leave. */
+const added = (amounts: readonly unknown[]): string => String(Number(amounts.reduce((t: number, v) => t + Number(v), 0).toFixed(6)));
 
 /** One filter of an aggregate on one value, as SQL would decide it. */
 function matches(op: string, left: unknown, right: unknown): boolean {

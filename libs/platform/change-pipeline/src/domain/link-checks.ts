@@ -35,7 +35,7 @@ function capacityProblems(c: Capacity, fields: Fields, object: string): string[]
   const out: string[] = [];
   const target = linkTarget(own, c.resource);
   if (target === undefined) out.push(`takes from "${c.resource}", which is not a link of ${object}`);
-  else if (!NUMBERS.has(fields(target).get(c.limit)?.type ?? ''))
+  else if (c.limit !== undefined && !NUMBERS.has(fields(target).get(c.limit)?.type ?? ''))
     out.push(`has its limit in "${c.limit}", which is not a number of ${target}`);
   if (c.quantity !== undefined && !NUMBERS.has(own.get(c.quantity)?.type ?? ''))
     out.push(`takes "${c.quantity}", which is not a number of ${object}`);

@@ -84,7 +84,11 @@ export function compileCalculation(
       KIND[setup.byKey(s.object)?.fields.find((f) => f.key === s.field)?.type ?? 'integer'] ?? 'number',
     ]),
   ]);
-  const formula = engineFormula(written, kinds, { kind: KIND[field.type] ?? 'other', currency: field.currency });
+  const formula = engineFormula(written, kinds, {
+    kind: KIND[field.type] ?? 'other',
+    currency: field.currency,
+    emptyDates: c.emptyIsZero === true,
+  });
   return {
     id: calculationId(o.key, field.key),
     props: calculationModel(

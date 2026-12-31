@@ -13,6 +13,10 @@ export interface RuleField {
   readonly target?: string;
   /** The system works it out; nobody fills it in. */
   readonly calculated?: boolean;
+  /** What it is worked out to depends on other records too: stock, a balance. */
+  readonly byOthers?: boolean;
+  /** For a link: the record is part of the one it points to. */
+  readonly parent?: boolean;
 }
 
 /** A field a condition names: one of the record's own, or "Link.Field" of the record a link points to. */
@@ -61,6 +65,8 @@ export interface RuleModel {
   readonly aggregates?: Readonly<Record<string, ModelAggregate>>;
   /** Inputs holding the calendar day of a date-time field, in the workspace's time zone. */
   readonly days?: Readonly<Record<string, string>>;
+  /** Checks that other records may not break either: stock does not go below nothing by a sale (ADR 0065). */
+  readonly alwaysHold?: readonly string[];
 }
 
 /** The logic engine's input type for a field; undefined when rules cannot look at it. */
@@ -304,6 +310,7 @@ export function compileRules(
   const save: { inputs: Set<string>; checks: Record<string, unknown>[] } = { inputs: new Set(), checks: [] };
   const byMove = new Map<string, { inputs: Set<string>; checks: Record<string, unknown>[] }>();
   const compiled: CompiledRule[] = [];
+  const always: string[] = [];
   let n = 0;
   for (const r of rules) {
     const where = `${objectName}: rule "${r.name}"`;
@@ -341,6 +348,7 @@ export function compileRules(
     const target = move === undefined ? save : (byMove.get(move) ?? { inputs: new Set<string>(), checks: [] });
     if (move !== undefined) byMove.set(move, target);
     for (const k of used) target.inputs.add(k);
+    if (move === undefined && [...used].some((k) => fields.find((f) => f.key === k)?.byOthers === true)) always.push(`rule${String(n)}`);
     target.checks.push({
       id: `rule${String(n)}`,
       kind: 'check',
@@ -379,7 +387,7 @@ export function compileRules(
     };
   };
   return {
-    ...(save.checks.length > 0 ? { save: model(save) } : {}),
+    ...(save.checks.length > 0 ? { save: { ...model(save), ...(always.length > 0 ? { alwaysHold: always } : {}) } } : {}),
     byMove: new Map([...byMove].map(([k, v]) => [k, model(v)])),
     compiled,
   };

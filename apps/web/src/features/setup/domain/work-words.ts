@@ -3,6 +3,7 @@ import type {
   BlueprintDocument,
   BlueprintField,
   BlueprintFilter,
+  BlueprintLimit,
   BlueprintReport,
   BlueprintWorkflow,
   BlueprintWorkflowStep,
@@ -44,7 +45,46 @@ export function filledText(f: BlueprintField): string | undefined {
     );
     return `Worked out: ${f.calculated.formula.replace(/\[([^\]]+)\]/g, '$1')}${sums.length > 0 ? `, where ${list(sums)}` : ''}`;
   }
+  if (f.numbered)
+    return `Numbered by the system, like ${numberLike(f.numbered.pattern)}${f.numbered.when !== undefined ? `, once ${f.numbered.when.toLowerCase()}` : ''}`;
   return f.copiedFrom !== undefined ? `Filled in from the ${spoken(f.copiedFrom).toLowerCase()}` : undefined;
+}
+
+/** The first number a pattern gives: "INV-{YYYY}-{####}" is "INV-2027-0001". */
+const numberLike = (pattern: string): string =>
+  pattern.replace(/\{([^}]*)\}/g, (_, token: string) => {
+    const year = String(new Date().getFullYear());
+    if (/^#+$/.test(token)) return '1'.padStart(token.length, '0');
+    return token === 'YYYY' ? year : token === 'YY' ? year.slice(2) : token === 'MM' ? '01' : '…';
+  });
+
+/** What holds for a field people fill in themselves. */
+export function fieldRule(f: BlueprintField): string {
+  const said = [
+    f.partOf === true ? `Part of the ${(f.linksTo ?? 'record').toLowerCase()}` : f.required === true ? 'Required' : '',
+    f.unique === true ? 'No two the same' : '',
+    f.startsWith !== undefined
+      ? `Starts as ${typeof f.startsWith === 'boolean' ? (f.startsWith ? 'yes' : 'no') : String(f.startsWith)}`
+      : '',
+    f.remindDaysBefore !== undefined
+      ? f.remindDaysBefore === 0
+        ? 'Reminds on the day'
+        : `Reminds ${String(f.remindDaysBefore)} day${f.remindDaysBefore === 1 ? '' : 's'} before`
+      : '',
+    f.opensWhenLocked === true ? 'Stays open when locked' : '',
+  ];
+  return said.filter((x) => x !== '').join('. ');
+}
+
+/** How a limit reads: "Never more Tool than Pieces owned, from Start of the hire to Return by of the hire". */
+export function limitText(l: BlueprintLimit): string {
+  const stages = l.stages && l.stages.length > 0 ? `. Counts while ${list(l.stages, 'or').toLowerCase()}` : '';
+  const back = l.untilBack && l.untilBack.length > 0 ? `, and while ${list(l.untilBack, 'or').toLowerCase()} until it is back` : '';
+  const most =
+    l.outOf === undefined
+      ? `Never the same ${l.what.toLowerCase()} twice`
+      : `Never more of a ${l.what.toLowerCase()} than its ${l.outOf.toLowerCase()}`;
+  return `${most}, at any moment from ${spoken(l.from)} to ${spoken(l.to)}${stages}${back}`;
 }
 
 function documentText(d: BlueprintDocument): Said[] {

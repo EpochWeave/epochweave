@@ -10,7 +10,7 @@ import {
   type ModelAggregate,
   type ModelProps,
 } from '@ew/shared/contracts';
-import { DomainError, systemClock, type Clock } from '@ew/shared/utils';
+import { DomainError, stableStringify, systemClock, type Clock } from '@ew/shared/utils';
 import { compileFlow, transitionsFrom, type Flow, type Transition } from '../domain/flow';
 
 /** Why a rule said no: one failed check of one model. */
@@ -48,8 +48,8 @@ type Values = Readonly<Record<string, unknown>>;
 
 /**
  * What the caller loaded for rules that read beyond the record: linked records by link field (the
- * record's id and values, or null when the link is empty or not readable), and aggregate values by
- * aggregate name (a count, a sum, or null for a sum over nothing).
+ * record's id and values, or null when the link is empty or not readable), and what the rules ask for
+ * (a count, a sum, or null for a sum over nothing) by the name each was asked under.
  */
 export type LinkedRecords = Readonly<Record<string, unknown>>;
 
@@ -69,6 +69,12 @@ interface RecordModel {
   /** Inputs computed from other records, with their types. */
   readonly aggregates: ReadonlyMap<string, { readonly spec: ModelAggregate; readonly type: unknown }>;
 }
+
+/**
+ * What a model asks of its caller, by what it is. Two models may call different things by one name, and each
+ * must get its own.
+ */
+const asked = (kind: 'aggregate' | 'day' | 'setting' | 'rate', what: unknown): string => `${kind} ${stableStringify(what)}`;
 
 /** Who may make a move, by name ("Owner or Front desk"), when the caller may not. */
 async function othersWho(t: Transition, holds: RoleCheck): Promise<string | undefined> {
@@ -135,20 +141,17 @@ export class RecordRules {
   /** The aggregates the rules of an object need; callers compute them (LinkedRecords). */
   aggregatesFor(object: string): RuleAggregate[] {
     const guards = this.guardsOf(object);
-    const out: RuleAggregate[] = [];
+    const out = new Map<string, RuleAggregate>();
     for (const m of this.models.values())
-      if (m.props.object === object || guards.has(m.id)) for (const [name, a] of m.aggregates) out.push({ name, spec: a.spec });
-    return out;
+      if (m.props.object === object || guards.has(m.id))
+        for (const { spec } of m.aggregates.values()) out.set(asked('aggregate', spec), { name: asked('aggregate', spec), spec });
+    return [...out.values()];
   }
 
   /** Inputs holding the calendar day of a date-time field; callers fill them in the workspace's time zone. */
   daysFor(object: string): { name: string; field: string }[] {
-    const guards = this.guardsOf(object);
-    const out = new Map<string, string>();
-    for (const m of this.models.values())
-      if (m.props.object === object || guards.has(m.id))
-        for (const [name, field] of Object.entries(m.props.days ?? {})) out.set(name, field);
-    return [...out].map(([name, field]) => ({ name, field }));
+    const fields = new Set(this.modelsFor(object).flatMap((m) => Object.values(m.props.days ?? {})));
+    return [...fields].map((field) => ({ name: asked('day', field), field }));
   }
 
   /** The models that are a condition of one move of the object's records. */
@@ -163,15 +166,14 @@ export class RecordRules {
 
   /** Inputs holding a setting (ADR 0025); callers fill them by name ("workspace.baseCurrency"). */
   settingsFor(object: string): { name: string; setting: string }[] {
-    const out = new Map<string, string>();
-    for (const m of this.modelsFor(object)) for (const [name, setting] of Object.entries(m.props.settings ?? {})) out.set(name, setting);
-    return [...out].map(([name, setting]) => ({ name, setting }));
+    const settings = new Set(this.modelsFor(object).flatMap((m) => Object.values(m.props.settings ?? {})));
+    return [...settings].map((setting) => ({ name: asked('setting', setting), setting }));
   }
 
   /** Inputs holding an exchange rate to the base currency (ADR 0026); callers fill them. */
   ratesFor(object: string): { name: string; amount: readonly string[]; date?: string }[] {
     const out = new Map<string, { amount: readonly string[]; date?: string }>();
-    for (const m of this.modelsFor(object)) for (const [name, spec] of Object.entries(m.props.rates ?? {})) out.set(name, spec);
+    for (const m of this.modelsFor(object)) for (const spec of Object.values(m.props.rates ?? {})) out.set(asked('rate', spec), spec);
     return [...out].map(([name, spec]) => ({ name, ...spec }));
   }
 
@@ -611,17 +613,20 @@ export class RecordRules {
     for (const name of m.inputs) {
       const agg = m.aggregates.get(name);
       if (agg !== undefined) {
-        input[name] = bySpec(agg.type, linked?.[name]);
+        input[name] = bySpec(agg.type, linked?.[asked('aggregate', agg.spec)]);
         continue;
       }
-      if (m.props.days?.[name] !== undefined) {
-        const day = linked?.[name];
+      const dayOf = m.props.days?.[name];
+      if (dayOf !== undefined) {
+        const day = linked?.[asked('day', dayOf)];
         input[name] = typeof day === 'string' ? day : null;
         continue;
       }
-      if (m.props.settings?.[name] !== undefined || m.props.rates?.[name] !== undefined) {
+      const setting = m.props.settings?.[name];
+      const rate = m.props.rates?.[name];
+      if (setting !== undefined || rate !== undefined) {
         // A setting (text, a number as text, or on/off) or a rate (a decimal as text), filled by the caller.
-        const v = linked?.[name];
+        const v = linked?.[setting !== undefined ? asked('setting', setting) : asked('rate', rate)];
         input[name] = typeof v === 'string' || typeof v === 'boolean' ? v : null;
         continue;
       }

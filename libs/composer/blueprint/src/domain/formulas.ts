@@ -8,10 +8,13 @@ interface Part {
   readonly literal?: true;
   /** An amount it is made of, whose currency a plain number beside it takes. */
   readonly amount?: string;
+  /** The dates it reads. */
+  readonly dates?: readonly string[];
 }
 
 const TOKEN = /\s*(?:("(?:[^"]|"")*")|(\d+(?:\.\d+)?)|([A-Za-z_][\w.]*)|(<>|<=|>=|[-+*/&=<>(),]))/y;
 const COMPARISONS = new Set(['=', '<>', '<', '<=', '>', '>=']);
+const ORDERS = new Set(['<', '<=', '>', '>=']);
 const SAME_KIND = new Set(['MAX', 'MIN', 'COALESCE']);
 const NUMBERS = new Set(['DAYS', 'YEAR', 'MONTH', 'DAY', 'COUNT', 'AMOUNT']);
 const DATES = new Set(['DATE', 'ADDDAYS', 'EDATE', 'EOMONTH']);
@@ -43,11 +46,13 @@ function tokens(formula: string): string[] {
  * A formula as people write it, in the engine's stricter terms: a plain number beside an amount is an amount in
  * its currency, ROUND takes decimals, and days are added to and counted between dates. The result is of the
  * kind the field holds. What cannot be read is left as it is, for the engine to say what is wrong.
+ * With `emptyDates`, a day that is not known yet is neither before nor after another: "late" is false
+ * until something has come back.
  */
 export function engineFormula(
   formula: string,
   kinds: ReadonlyMap<string, FormulaKind>,
-  result: { readonly kind: FormulaKind; readonly currency?: string | undefined },
+  result: { readonly kind: FormulaKind; readonly currency?: string | undefined; readonly emptyDates?: boolean },
 ): string {
   let left: string[];
   try {
@@ -78,6 +83,11 @@ export function engineFormula(
     return amount === undefined ? {} : { amount };
   };
 
+  const datesOf = (...parts: readonly Part[]): { dates?: readonly string[] } => {
+    const dates = [...new Set(parts.flatMap((p) => p.dates ?? []))];
+    return dates.length === 0 ? {} : { dates };
+  };
+
   const call = (name: string): Part => {
     take('(');
     const args: Part[] = [];
@@ -91,13 +101,18 @@ export function engineFormula(
       const [value, digits] = args as [Part, Part];
       const n = digits.literal && /^\d$/.test(digits.text) ? Number(digits.text) : undefined;
       const step = n === undefined || n > MOST_DECIMALS ? digits.text : n === 0 ? '1' : `0.${'0'.repeat(n - 1)}1`;
-      return { text: `${f}(${value.text}, ${step})`, kind: value.kind, ...amountOf(value) };
+      return { text: `${f}(${value.text}, ${step})`, kind: value.kind, ...amountOf(value), ...datesOf(value) };
     }
     const alike = f === 'IF' ? args.slice(1) : SAME_KIND.has(f) ? args : [];
     const money = alike.find((a) => a.kind === 'money');
     const fixed = args.map((a) => (money && alike.includes(a) ? beside(a, money) : a));
     const kind = kindOfCall(f, args, alike);
-    return { text: `${f}(${fixed.map((a) => a.text).join(', ')})`, kind, ...(kind === 'money' ? amountOf(...args) : {}) };
+    return {
+      text: `${f}(${fixed.map((a) => a.text).join(', ')})`,
+      kind,
+      ...(kind === 'money' ? amountOf(...args) : {}),
+      ...datesOf(...args),
+    };
   };
 
   const single = (): Part => {
@@ -116,7 +131,7 @@ export function engineFormula(
     if (!/^[A-Za-z_]/.test(t)) throw new NotUnderstood();
     if (peek() === '(' && t.toUpperCase() !== 'NOT') return call(t);
     const kind = kinds.get(t) ?? 'other';
-    return { text: t, kind, ...(kind === 'money' ? { amount: t } : {}) };
+    return { text: t, kind, ...(kind === 'money' ? { amount: t } : {}), ...(kind === 'date' ? { dates: [t] } : {}) };
   };
 
   const times = (): Part => {
@@ -133,7 +148,7 @@ export function engineFormula(
             : a.kind === 'number' && b.kind === 'number'
               ? 'number'
               : 'other';
-      a = { text: `${a.text} ${op} ${b.text}`, kind, ...(kind === 'money' ? amountOf(a, b) : {}) };
+      a = { text: `${a.text} ${op} ${b.text}`, kind, ...(kind === 'money' ? amountOf(a, b) : {}), ...datesOf(a, b) };
     }
     return a;
   };
@@ -144,15 +159,15 @@ export function engineFormula(
       const op = take();
       const b = times();
       if (a.kind === 'date' && b.kind === 'number') {
-        a = { text: `ADDDAYS(${a.text}, ${op === '-' ? `-(${b.text})` : b.text})`, kind: 'date' };
+        a = { text: `ADDDAYS(${a.text}, ${op === '-' ? `-(${b.text})` : b.text})`, kind: 'date', ...datesOf(a, b) };
         continue;
       }
       if (a.kind === 'date' && b.kind === 'date' && op === '-') {
-        a = { text: `DAYS(${b.text}, ${a.text})`, kind: 'number' };
+        a = { text: `DAYS(${b.text}, ${a.text})`, kind: 'number', ...datesOf(a, b) };
         continue;
       }
       const [x, y] = [beside(a, b), beside(b, a)];
-      a = { text: `${x.text} ${op} ${y.text}`, kind: x.kind === y.kind ? x.kind : 'other', ...amountOf(a, b) };
+      a = { text: `${x.text} ${op} ${y.text}`, kind: x.kind === y.kind ? x.kind : 'other', ...amountOf(a, b), ...datesOf(a, b) };
     }
     return a;
   };
@@ -167,7 +182,9 @@ export function engineFormula(
       const op = take();
       const b = plus();
       const [x, y] = op === '&' ? [a, b] : [beside(a, b), beside(b, a)];
-      a = { text: `${x.text} ${op} ${y.text}`, kind: 'other' };
+      const known = result.emptyDates === true && ORDERS.has(op) ? (datesOf(a, b).dates ?? []) : [];
+      const text = `${x.text} ${op} ${y.text}`;
+      a = { text: known.length === 0 ? text : `(${[...known.map((d) => `NOT ISBLANK(${d})`), text].join(' AND ')})`, kind: 'other' };
     }
     return a;
   };

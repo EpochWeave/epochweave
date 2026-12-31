@@ -17,6 +17,8 @@ export const BLUEPRINT_FIELD_TYPES = [
   'url',
   'relation',
   'person',
+  'image',
+  'file',
 ] as const;
 
 const name = z.string().trim().min(1).max(80);
@@ -58,6 +60,25 @@ export const blueprintFieldSchema = z.object({
     .optional()
     .describe('For money with one fixed currency, an ISO code such as KES'),
   partOf: z.boolean().optional().describe('For relation: this record is a line or part of that one, such as an order line of its order'),
+  unique: z.boolean().optional().describe('No two records may have the same, such as a number plate'),
+  startsWith: z
+    .union([z.string().max(200), z.number(), z.boolean()])
+    .optional()
+    .describe('What a new record starts with; "today" for a date'),
+  numbered: z
+    .object({
+      pattern: words(60).describe('One run of # in braces for the number, and {YYYY}, {YY} or {MM}: "INV-{YYYY}-{####}"'),
+      when: name.optional().describe('The stage in which it gets its number; leave out for when it is made'),
+    })
+    .optional()
+    .describe('For text: the system numbers the records, without gaps; people never type it'),
+  remindDaysBefore: z.number().int().min(0).max(365).optional().describe('For a date: tell the person the record is assigned to'),
+  opensWhenLocked: z
+    .boolean()
+    .optional()
+    .describe(
+      'Can still be changed in a locked stage; on a partOf link: such parts can still be added, such as payments of an issued invoice',
+    ),
   copiedFrom: name.optional().describe('"Link.Field": filled from the linked record when left empty, such as "Item.Price"'),
   calculated: blueprintCalculationSchema.optional().describe('The system works this field out; people do not fill it in'),
 });
@@ -67,11 +88,24 @@ export const blueprintFlowSchema = z.object({
   name: name.describe('Such as "Lease stages"'),
   start: name.describe('The state new records start in'),
   states: z
-    .array(z.object({ name, final: z.boolean().optional() }))
+    .array(
+      z.object({
+        name,
+        final: z.boolean().optional(),
+        locked: z.boolean().optional().describe('The record and its parts can no longer be changed, such as an issued invoice'),
+      }),
+    )
     .min(2)
     .max(20),
   moves: z
-    .array(z.object({ name: name.describe('An action, such as "Mark as signed"'), from: name, to: name }))
+    .array(
+      z.object({
+        name: name.describe('An action, such as "Mark as signed"'),
+        from: name,
+        to: name,
+        roles: z.array(name).min(1).max(10).optional().describe('Only people with one of these roles may make it'),
+      }),
+    )
     .min(1)
     .max(40),
 });
@@ -142,6 +176,22 @@ export const blueprintRuleSchema = z.object({
 });
 export type BlueprintRule = z.infer<typeof blueprintRuleSchema>;
 
+/** Records take some of what a linked record has, over a period: never more than there is at any moment. */
+export const blueprintLimitSchema = z.object({
+  what: name.describe('The link field to what is taken, such as "Room" or "Tool"'),
+  outOf: name
+    .optional()
+    .describe(
+      'The number field of that record with how much there is, such as "Pieces owned"; one of each when left out, such as a stylist',
+    ),
+  quantity: name.optional().describe('The number field of this record with how much it takes; one when left out'),
+  from: name.describe('The first day or time: a field, or "Link.Field" of the record it is part of'),
+  to: name.describe('The last day (included) or the end time'),
+  stages: z.array(name).min(1).max(20).optional().describe('Counts only in these stages, of this record or the one it is part of'),
+  untilBack: z.array(name).min(1).max(20).optional().describe('Of those stages, the ones in which it counts even after the last day'),
+});
+export type BlueprintLimit = z.infer<typeof blueprintLimitSchema>;
+
 export const blueprintObjectSchema = z.object({
   name: name.describe('Singular, such as "Lease"'),
   plural: name.describe('Such as "Leases"'),
@@ -149,6 +199,9 @@ export const blueprintObjectSchema = z.object({
   fields: z.array(blueprintFieldSchema).min(1).max(60),
   statusFlow: blueprintFlowSchema.optional(),
   rules: z.array(blueprintRuleSchema).max(30).optional(),
+  limited: blueprintLimitSchema
+    .optional()
+    .describe('For bookings and hires of things there are only so many of: the system refuses to promise more than there is'),
 });
 export type BlueprintObject = z.infer<typeof blueprintObjectSchema>;
 
@@ -161,13 +214,16 @@ const values = z
   .record(z.string(), value)
   .describe('Field name to value; a relation takes the short name of a record of this scenario; money is a number, or "85000 KES"');
 
+const because = name.describe('The name of the rule that refuses it');
+
 export const blueprintStepSchema = z.discriminatedUnion('do', [
   z.object({ do: z.literal('create'), object: name, as: ref, values: values.optional() }),
   z.object({ do: z.literal('update'), record: ref, values }),
   z.object({ do: z.literal('move'), record: ref, move: name.describe('The name of a move of the status flow') }),
   z.object({ do: z.literal('check'), record: ref, field: name, equals: value.describe('For the status, the state name') }),
-  z.object({ do: z.literal('cannotMove'), record: ref, move: name }),
-  z.object({ do: z.literal('cannotCreate'), object: name, as: ref, values: values.optional() }),
+  z.object({ do: z.literal('cannotMove'), record: ref, move: name, because: because.optional() }),
+  z.object({ do: z.literal('cannotUpdate'), record: ref, values, because: because.optional() }),
+  z.object({ do: z.literal('cannotCreate'), object: name, as: ref, values: values.optional(), because: because.optional() }),
 ]);
 export type BlueprintStep = z.infer<typeof blueprintStepSchema>;
 
@@ -304,6 +360,20 @@ export const blueprintWorkflowSchema = z.object({
 });
 export type BlueprintWorkflow = z.infer<typeof blueprintWorkflowSchema>;
 
+/** One thing the people asked for, and what of the blueprint gives it to them. */
+export const blueprintRequirementSchema = z.object({
+  need: words(300).describe('One thing they asked for, in their words'),
+  by: z
+    .array(words(170))
+    .max(8)
+    .default([])
+    .describe(
+      'Names from this blueprint that do it: an object, "Object.Field", a rule, a move, a document, a report, a workflow, a scenario',
+    ),
+  missing: words(300).optional().describe('Only when it is not, or not wholly, done: what is missing, and what they can do instead'),
+});
+export type BlueprintRequirement = z.infer<typeof blueprintRequirementSchema>;
+
 /**
  * A business system described in people's words: the objects it keeps, their fields, how records
  * move through stages, what it prints, reports and does by itself, and examples of how it must behave. The AI writes it, people can change it,
@@ -312,6 +382,7 @@ export type BlueprintWorkflow = z.infer<typeof blueprintWorkflowSchema>;
 export const blueprintSchema = z
   .object({
     summary: z.string().trim().min(1).max(4000),
+    requirements: z.array(blueprintRequirementSchema).max(40).optional(),
     objects: z.array(blueprintObjectSchema).max(30),
     documents: z.array(blueprintDocumentSchema).max(10).optional(),
     reports: z.array(blueprintReportSchema).max(6).optional(),
@@ -323,4 +394,23 @@ export const blueprintSchema = z
     path: ['objects'],
   });
 export type Blueprint = z.infer<typeof blueprintSchema>;
+
+const PARTS = ['object', 'document', 'report', 'workflow', 'scenario'] as const;
+
+/** What to change in a blueprint. Whatever is not named stays exactly as it was. */
+export const blueprintChangesSchema = z.object({
+  summary: z.string().trim().min(1).max(4000).optional(),
+  requirements: z.array(blueprintRequirementSchema).max(40).optional().describe('Only new or changed ones'),
+  objects: z.array(blueprintObjectSchema).max(30).optional().describe('Only new or changed ones, each whole'),
+  documents: z.array(blueprintDocumentSchema).max(10).optional().describe('Only new or changed ones, each whole'),
+  reports: z.array(blueprintReportSchema).max(6).optional().describe('Only new or changed ones, each whole'),
+  workflows: z.array(blueprintWorkflowSchema).max(12).optional().describe('Only new or changed ones, each whole'),
+  scenarios: z.array(blueprintScenarioSchema).max(30).optional().describe('Only new or changed ones, each whole'),
+  remove: z
+    .array(z.object({ what: z.enum(PARTS), name: words(200) }))
+    .max(60)
+    .optional()
+    .describe('What goes; to rename something, remove the old name and give it whole under the new one'),
+});
+export type BlueprintChanges = z.infer<typeof blueprintChangesSchema>;
 export type BlueprintInput = z.input<typeof blueprintSchema>;

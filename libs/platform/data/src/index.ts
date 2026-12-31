@@ -14,7 +14,7 @@ export { metadataStorage } from './infrastructure/storage-sync';
 export { RecordRepository } from './infrastructure/record-repository';
 export { SampleRecords } from './infrastructure/sample-records';
 export type { UsedSample } from './infrastructure/sample-records';
-export { capacityOf, shortageError, takesMore } from './domain/capacity';
+export { capacitiesTouching, capacityOf, shortageAmong, shortageError, takesMore } from './domain/capacity';
 export type { CapacityModel } from './domain/capacity';
 export { CapacityBook } from './infrastructure/capacity-book';
 export { ExchangeRates, FrankfurterProvider, refreshRates } from './infrastructure/exchange-rates';

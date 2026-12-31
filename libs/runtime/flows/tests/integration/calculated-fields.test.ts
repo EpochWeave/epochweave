@@ -8,7 +8,7 @@ import { createNodeEngine } from '@ew/kernel';
 import type { ResolvedComponent } from '@ew/platform/layering';
 import type { FieldProps } from '@ew/shared/contracts';
 import { FixedClock } from '@ew/shared/utils';
-import { RecordRules, sameValue } from '../../src';
+import { RecordRules, sameValue, type LinkedRecords } from '../../src';
 
 const L = 'test.line';
 const D = 'test.doc';
@@ -79,6 +79,10 @@ beforeAll(async () => {
   rules = new RecordRules(components, await createNodeEngine(), new FixedClock(new Date('2026-12-24T08:00:00Z')));
 });
 
+/** What a caller loads for a document: the sum of its lines, and how many there are. */
+const summed = (sum: unknown, count: number): LinkedRecords =>
+  Object.fromEntries(rules.aggregatesFor(D).map(({ name, spec }) => [name, spec.measure === 'sum' ? sum : count]));
+
 describe('calculated fields', () => {
   it('fill the line amount on create, replacing a typed value, exactly', () => {
     expect(rules.prepareCreate(L, lineFields, { qty: 3, price: kes('19.99'), amount: kes('1') })).toMatchObject({
@@ -112,12 +116,12 @@ describe('calculated fields', () => {
 
   it('total a document from the sums its caller loaded', () => {
     expect(rules.calculatedFields(D, docFields)).toEqual(['total', 'lines']);
-    expect(rules.calculate(D, docFields, { title: 'INV-1' }, { sumOfLines: kes('59.97'), lineCount: 2 })).toEqual({
+    expect(rules.calculate(D, docFields, { title: 'INV-1' }, summed(kes('59.97'), 2))).toEqual({
       title: 'INV-1',
       total: kes('59.97'),
       lines: '2',
     });
-    expect(rules.calculate(D, docFields, { title: 'INV-1' }, { sumOfLines: null, lineCount: 0 })).toEqual({
+    expect(rules.calculate(D, docFields, { title: 'INV-1' }, summed(null, 0))).toEqual({
       title: 'INV-1',
       total: null,
       lines: '0',
@@ -125,6 +129,6 @@ describe('calculated fields', () => {
   });
 
   it('report a calculation that gives a fraction for a whole-number field', () => {
-    expect(() => rules.calculate(D, docFields, {}, { sumOfLines: null, lineCount: 2.5 })).toThrow(/not a valid integer/);
+    expect(() => rules.calculate(D, docFields, {}, summed(null, 2.5))).toThrow(/not a valid integer/);
   });
 });
