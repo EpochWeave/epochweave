@@ -124,6 +124,9 @@ export function generateLayout(meta: WorkspaceMeta, objectKey: string): PageLayo
   const money = fields.filter((f) => f.props.type === 'money');
   const totals = money.filter((f) => calculated.has(f.props.key)).map((f) => f.props.key);
   if (template === 'document') {
+    // The lines a block shows unless it says which, then the others that have a price: parts beside the labour.
+    const priced = meta.children(objectKey).filter((k) => meta.fields(k.object.props.key).some((f) => f.props.type === 'money'));
+    const others = priced.slice(1, 5).map((k) => k.object.props.key);
     tab('documentTab', 'Document');
     block('documentTab', 'paper', {
       block: 'document',
@@ -131,10 +134,12 @@ export function generateLayout(meta: WorkspaceMeta, objectKey: string): PageLayo
         .filter((f) => !calculated.has(f.props.key) && (f.props.type === 'relation' || f.props.type === 'date'))
         .map((f) => f.props.key)
         .slice(0, 6),
+      ...(others.length > 0 ? { tables: others.map((object) => ({ object })) } : {}),
       totals,
     });
     tab('linesTab', 'Lines');
-    block('linesTab', 'lines', { block: 'lines', totals });
+    block('linesTab', 'lines', { block: 'lines', totals: others.length > 0 ? [] : totals });
+    for (const object of others) block('linesTab', `lines_${object.replace('.', '_')}`, { block: 'lines', object });
   } else if (template === 'work') {
     tab('talk', 'Conversation');
     block('talk', 'conversation', { block: 'conversation' });

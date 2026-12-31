@@ -111,6 +111,7 @@ export function RecordFields({
           control={control}
           chips={properties !== true}
           record={record}
+          beside={form.drafts}
           {...(disabled !== undefined ? { disabled } : {})}
         />
       )}

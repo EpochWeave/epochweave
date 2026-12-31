@@ -11,12 +11,13 @@ import { BLOCK_LABEL, pictureKind } from '../../../shared/metadata/layout';
 import { NUMERIC, filledByPlatform, type FieldInfo } from '../../../shared/metadata/metadata';
 import { todayIn } from '../../../shared/format/periods';
 import { RowsLoading } from '../fields/value-loading';
-import { documentColumns, lineColumns, linesObject, linkOf, relatedColumns, totalColumns } from './block-columns';
+import { documentTables, lineColumns, linesObject, linkOf, relatedColumns, totalColumns } from './block-columns';
 import { BlockFrame } from './block-frame';
 import { MessagesLoading, RunsLoading, TableLoading, TimelineLoading } from './block-loading';
 import { useFreeNote } from './free-note';
 import { useRecordRights, useRightsFor } from './use-record';
 import { asText, displayValue, fromDraft, sumAmounts, toDraft, type Draft, type RecordJson } from '../../../shared/format/values';
+import { CreateSheet } from '../create-sheet';
 import { ImportSheet } from '../views/import-sheet';
 import { LinkChip, OptionPill, RecordAvatar } from '../../../shared/ui/option-mark';
 import { FieldInput } from '../fields/field-input';
@@ -147,6 +148,7 @@ function Related({ element, record }: { element: LayoutElement; record: RecordJs
   const columns = relatedColumns(meta, element, via);
   const list = useLinked(o ? other : '', via, record);
   const [open, setOpen] = useState(false);
+  const [adding, setAdding] = useState(false);
   const every = list.data?.records ?? [];
   const rows = open ? every : every.slice(0, FIRST);
   const titles = useRelationTitles(
@@ -163,11 +165,16 @@ function Related({ element, record }: { element: LayoutElement; record: RecordJs
       title={element.label ?? o.props.labelPlural}
       action={
         canCreate ? (
-          <Button asChild variant="ghost" size="xs" className="text-xs font-semibold text-thread">
-            <Link to={`/w/${ws}/o/${other}?new=1&${encodeURIComponent(via.props.key)}=${record.id}`}>
-              <Plus aria-hidden />
-              Add {o.props.labelSingular.toLowerCase()}
-            </Link>
+          <Button
+            variant="ghost"
+            size="xs"
+            className="text-xs font-semibold text-thread"
+            onClick={() => {
+              setAdding(true);
+            }}
+          >
+            <Plus aria-hidden />
+            Add {o.props.labelSingular.toLowerCase()}
           </Button>
         ) : undefined
       }
@@ -267,6 +274,19 @@ function Related({ element, record }: { element: LayoutElement; record: RecordJs
           ) : null}
         </div>
       )}
+      {/* Over the page, so that whoever adds one is still where they were. */}
+      {adding ? (
+        <CreateSheet
+          object={other}
+          initial={{ [via.props.key]: record.id }}
+          onClose={() => {
+            setAdding(false);
+          }}
+          onCreated={() => {
+            setAdding(false);
+          }}
+        />
+      ) : null}
     </BlockFrame>
   );
 }
@@ -328,6 +348,7 @@ function LinesTable({
   record,
   columns: chosen,
   totals,
+  heading,
   paper,
 }: {
   object: string;
@@ -335,8 +356,10 @@ function LinesTable({
   record: RecordJson;
   columns?: readonly string[] | undefined;
   totals?: readonly string[] | undefined;
+  /** What it lists, where there are several tables. One that stays empty is left out. */
+  heading?: string | undefined;
   paper?: boolean;
-}): ReactElement {
+}): ReactElement | null {
   const { id: ws, meta, settings, access } = useWorkspace();
   const calculated = meta.calculatedFields(object);
   // A line with parts of its own (what came back of it) has a page worth opening.
@@ -360,8 +383,10 @@ function LinesTable({
   const shown = (c: FieldInfo, r: RecordJson): string =>
     displayValue(c.props, r.values[c.props.key], { timeZone: settings.timeZone, relationTitle: titles });
   const right = (f: FieldInfo): boolean => NUMERIC.has(f.props.type);
+  if (heading !== undefined && !canAdd && !list.isLoading && rows.length === 0) return null;
   return (
     <div className={cn('relative min-w-0 overflow-x-auto', paper !== true && 'rounded-xl border border-rule')}>
+      {heading !== undefined ? <p className="pb-1 text-sm font-semibold text-ink">{heading}</p> : null}
       <table className="cards-on-phone w-full text-sm">
         <thead>
           <tr
@@ -584,6 +609,7 @@ function LineEditor({
                 field={c}
                 value={drafts[c.props.key] ?? ''}
                 record={record?.id}
+                beside={{ ...values, ...drafts }}
                 control={{ id: `line-${record?.id ?? 'new'}-${c.props.key}`, 'aria-label': c.props.label, ...(i === 0 ? {} : {}) }}
                 onChange={(d) => {
                   setDrafts((x) => ({ ...x, [c.props.key]: d }));
@@ -637,6 +663,7 @@ function LineEditor({
                     field={f}
                     value={drafts[f.props.key] ?? ''}
                     record={record?.id}
+                    beside={{ ...values, ...drafts }}
                     control={{ id: `line-${record?.id ?? 'new'}-${f.props.key}` }}
                     onChange={(d) => {
                       setDrafts((x) => ({ ...x, [f.props.key]: d }));
@@ -670,6 +697,25 @@ function DeleteLine({ record, disabled, onDelete }: { record: RecordJson; disabl
   ) : null;
 }
 
+/** What a document comes to, under all of its tables. */
+function DocumentTotals({ fields, record }: { fields: readonly string[]; record: RecordJson }): ReactElement | null {
+  const { meta, settings } = useWorkspace();
+  const shown = fields.map((k) => meta.field(record.object, k)).filter((f): f is FieldInfo => f !== undefined);
+  if (shown.length === 0) return null;
+  return (
+    <dl className="grid grid-cols-[auto_auto] gap-x-6 gap-y-2 self-end border-t-[1.5px] border-ink pt-3 text-right text-sm font-semibold">
+      {shown.map((f) => (
+        <div key={f.id} className="col-span-2 grid grid-cols-subgrid">
+          <dt>{f.props.label}</dt>
+          <dd className="ew-figures whitespace-nowrap">
+            {displayValue(f.props, record.values[f.props.key], { timeZone: settings.timeZone }) || '—'}
+          </dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
 /** The record as a printable page: who it is for, its dates, its lines and its totals. */
 function DocumentBlock({ element, record }: { element: LayoutElement; record: RecordJson }): ReactElement {
   const { meta, settings } = useWorkspace();
@@ -677,8 +723,8 @@ function DocumentBlock({ element, record }: { element: LayoutElement; record: Re
   const o = meta.object(record.object);
   const header = (element.fields ?? []).map((k) => meta.field(record.object, k)).filter((f): f is FieldInfo => f !== undefined);
   const titles = useRelationTitles(header, [record.values]);
-  const kid = linesObject(meta, record.object, element);
-  const lineCols = kid ? documentColumns(meta, element, kid.object.props.key, kid.via.props.key) : [];
+  const tables = documentTables(meta, record.object, element);
+  const several = tables.length > 1;
   const party = header.find((f) => f.props.type === 'relation');
   const rest = header.filter((f) => f !== party);
   const show = (f: FieldInfo): string =>
@@ -718,16 +764,19 @@ function DocumentBlock({ element, record }: { element: LayoutElement; record: Re
           </div>
         ))}
       </dl>
-      {kid ? (
+      {tables.map((t) => (
         <LinesTable
-          object={kid.object.props.key}
-          via={kid.via.props.key}
+          key={t.object}
+          object={t.object}
+          via={t.via}
           record={record}
-          columns={lineCols}
-          totals={element.totals}
+          columns={t.columns}
+          totals={several ? undefined : element.totals}
+          heading={several ? t.title : undefined}
           paper
         />
-      ) : null}
+      ))}
+      {several ? <DocumentTotals fields={element.totals ?? []} record={record} /> : null}
     </article>
   );
 }
@@ -933,15 +982,18 @@ const RUN_TONE = {
 
 /** Workflow runs that started from this record. */
 function Runs({ record }: { record: RecordJson }): ReactElement {
-  const { id: ws, meta, settings } = useWorkspace();
+  const { id: ws, settings } = useWorkspace();
   const runs = useRead<
-    { id: string; workflow: string; status: keyof typeof RUN_TONE; startedAt: string; trigger: { record?: { id?: unknown } | null } }[]
+    {
+      id: string;
+      workflow: string;
+      name?: string;
+      status: keyof typeof RUN_TONE;
+      startedAt: string;
+      trigger: { record?: { id?: unknown } | null };
+    }[]
   >('workflows.runs', { limit: 200 });
   const mine = (runs.data ?? []).filter((r) => r.trigger.record?.id === record.id).slice(0, 10);
-  const name = (id: string): string => {
-    const n = meta.component(id)?.props['name'];
-    return typeof n === 'string' ? n : id;
-  };
   const when = (at: string): string => formatMoment(at, settings.timeZone, 'recent');
   return (
     <BlockFrame
@@ -963,7 +1015,7 @@ function Runs({ record }: { record: RecordJson }): ReactElement {
           {mine.map((r) => (
             <li key={r.id} className="flex items-center gap-2.5">
               <span aria-hidden className={cn('size-2 rounded-full', RUN_TONE[r.status])} />
-              <span className="flex-1 truncate text-ink">{name(r.workflow)}</span>
+              <span className="flex-1 truncate text-ink">{r.name ?? r.workflow}</span>
               <span className="text-xs text-ink-muted">{r.status}</span>
               <span className="ew-figures text-xs text-ink-faint">{when(r.startedAt)}</span>
             </li>

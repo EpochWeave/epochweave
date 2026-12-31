@@ -22,16 +22,25 @@ export const DATE_WORDS: Partial<Record<Comparison, string>> = {
   atMost: 'is on or before',
 };
 
-/** One thing that must be true of a record, as the Builder shows it: a sentence, not a formula. */
-export interface Check {
+/** A field and how it compares: "Paid by is Card". */
+export interface Comparing {
   readonly field: string;
   readonly is: Comparison;
   /** What it is compared with; neither for "is filled in" and "is empty". */
   readonly other?: string;
   readonly value?: string;
+}
+
+/** One thing that must be true of a record, as the Builder shows it: a sentence, not a formula. */
+export interface Check extends Comparing {
+  /** It is asked only of records where all of these hold; of every record without any. */
+  readonly when?: readonly Comparing[];
   /** What people are told when it is not so. */
   readonly message: string;
 }
+
+/** As many conditions as a sentence can still be read with. */
+export const MOST_CONDITIONS = 5;
 
 const SIGNS: Partial<Record<Comparison, string>> = { is: '=', isNot: '<>', more: '>', atLeast: '>=', less: '<', atMost: '<=' };
 const ORDERED: ReadonlySet<string> = new Set(['number', 'money', 'date']);
@@ -71,8 +80,11 @@ function literal(f: Field, value: string): string | undefined {
   return value === '' ? undefined : quoted(value);
 }
 
-/** A check in the platform's formula language, or undefined while it is unfinished. */
-function formulaOf(c: Check, fields: Fields, strict: boolean): string | undefined {
+/** How a comparison takes an empty field: as another check's business, as not good enough, or as not being the value. */
+type Blank = 'passes' | 'fails' | 'differs';
+
+/** A comparison in the platform's formula language, or undefined while it is unfinished. */
+function comparingFormula(c: Comparing, fields: Fields, empty: Blank): string | undefined {
   const f = fields.find((x) => x.key === c.field);
   if (!f) return undefined;
   const name = nameOf(f);
@@ -85,30 +97,49 @@ function formulaOf(c: Check, fields: Fields, strict: boolean): string | undefine
   if (sign === undefined || right === undefined) return undefined;
   const blank = [f, ...(o ? [o] : [])].map((x) => `ISBLANK(${nameOf(x)})`);
   const compared = `${amount(f)} ${sign} ${right}`;
-  // On save an empty field is another check's business. Before a stage, empty is not good enough; nor is it a yes.
-  return strict || kindOf(f) === 'bool'
-    ? `${blank.map((b) => `NOT ${b}`).join(' AND ')} AND ${compared}`
-    : `${blank.join(' OR ')} OR ${compared}`;
+  const no = kindOf(f) === 'bool' && c.value === 'false';
+  const strict = empty === 'differs' ? c.is !== 'isNot' && !no : empty === 'fails' || kindOf(f) === 'bool';
+  return strict ? `${blank.map((b) => `NOT ${b}`).join(' AND ')} AND ${compared}` : `${blank.join(' OR ')} OR ${compared}`;
+}
+
+/**
+ * A check with what it depends on. On save an empty field is another check's business; before a stage, empty
+ * is not good enough, nor is it a yes.
+ */
+function formulaOf(c: Check, fields: Fields, strict: boolean): string | undefined {
+  const must = comparingFormula(c, fields, strict ? 'fails' : 'passes');
+  if (c.when === undefined || c.when.length === 0) return must;
+  const conditions = c.when.map((w) => comparingFormula(w, fields, 'differs'));
+  if (must === undefined || conditions.includes(undefined)) return undefined;
+  return `IF(${conditions.map((w) => `(${String(w)})`).join(' AND ')}, (${must}), true)`;
 }
 
 /** What is still missing from a check, or undefined when it can be saved. */
 export function unfinished(c: Check, fields: Fields): string | undefined {
-  if (!fields.some((f) => f.key === c.field)) return 'Choose a field';
-  if (formulaOf(c, fields, false) === undefined) return 'Say what it is compared with';
+  const all = [c, ...(c.when ?? [])];
+  if (all.some((x) => !fields.some((f) => f.key === x.field))) return 'Choose a field';
+  if (all.some((x) => comparingFormula(x, fields, 'passes') === undefined)) return 'Say what it is compared with';
   return c.message.trim() === '' ? 'Say what people are told' : undefined;
 }
 
-/** "Departs is after Arrives": what a check says when nobody wrote it another way. */
-export function checkText(c: Check, fields: Fields): string {
+/** "Paid by is Card", or with `must` "Paid by must be Card". */
+function comparingText(c: Comparing, fields: Fields, must: boolean): string {
   const f = fields.find((x) => x.key === c.field);
   if (!f) return '';
   const words = (kindOf(f) === 'date' ? DATE_WORDS[c.is] : undefined) ?? COMPARISONS[c.is];
-  const must = words.replace(/^is/, 'must be').replace('must be not', 'must not be');
-  if (c.is === 'filled' || c.is === 'empty') return `${f.label} ${must}`;
-  if (kindOf(f) === 'bool') return `${f.label} must be ${c.value === 'false' ? 'no' : 'yes'}`;
+  const said = must ? words.replace(/^is/, 'must be').replace('must be not', 'must not be') : words;
+  if (c.is === 'filled' || c.is === 'empty') return `${f.label} ${said}`;
+  if (kindOf(f) === 'bool') return `${f.label} ${must ? 'must be' : 'is'} ${c.value === 'false' ? 'no' : 'yes'}`;
   const other = c.other === undefined ? undefined : fields.find((x) => x.key === c.other)?.label;
   const value = f.options?.find((o) => o.id === c.value)?.label ?? c.value ?? '';
-  return `${f.label} ${must} ${other ?? value}`;
+  return `${f.label} ${said} ${other ?? value}`;
+}
+
+/** "Departs must be after Arrives", "Code must be filled in when Paid by is Card": what a check says when nobody wrote it another way. */
+export function checkText(c: Check, fields: Fields): string {
+  const when = (c.when ?? []).map((w) => comparingText(w, fields, false)).join(' and ');
+  const text = comparingText(c, fields, true);
+  return when === '' ? text : `${text} when ${when}`;
 }
 
 /**
@@ -121,7 +152,9 @@ export function checksModel(
   fields: Fields,
 ): ModelProps {
   const formulas = checks.map((c) => formulaOf(c, fields, o.on === 'transition') ?? 'true');
-  const used = fields.filter((f) => canCheck(f) && checks.some((c) => c.field === f.key || c.other === f.key));
+  const used = fields.filter(
+    (f) => canCheck(f) && checks.some((c) => [c, ...(c.when ?? [])].some((x) => x.field === f.key || x.other === f.key)),
+  );
   const days = used.filter((f) => f.type === 'datetime');
   return {
     name: o.name,
@@ -147,6 +180,38 @@ const FILLED = new RegExp(`^NOT ISBLANK\\(${NAME}\\)$`);
 const EMPTY = new RegExp(`^ISBLANK\\(${NAME}\\)$`);
 const COMPARED = new RegExp(`(?:OR|AND) (?:AMOUNT\\(${NAME}\\)|${NAME}) (=|<>|>=|<=|>|<) (.+)$`);
 
+/** The parts of "(…) AND (…)", or undefined when it is not all in parentheses. */
+function groups(text: string): string[] | undefined {
+  const out: string[] = [];
+  let depth = 0;
+  let from = 0;
+  let quote = false;
+  for (let i = 0; i < text.length; i += 1) {
+    const c = text[i];
+    if (c === '"') quote = !quote;
+    if (quote) continue;
+    if (c === '(') {
+      if (depth === 0) from = i + 1;
+      depth += 1;
+    } else if (c === ')') {
+      depth -= 1;
+      if (depth === 0) out.push(text.slice(from, i));
+    }
+  }
+  return out.length > 0 && out.map((g) => `(${g})`).join(' AND ') === text ? out : undefined;
+}
+
+/** What a check asks and what it depends on, taken apart again. */
+function apart(formula: string): { readonly must: string; readonly when: readonly string[] } | undefined {
+  const [start, middle, end] = ['IF(', '), (', '), true)'];
+  if (!formula.startsWith(start) || !formula.endsWith(end)) return { must: formula, when: [] };
+  for (let at = formula.indexOf(middle); at >= 0; at = formula.indexOf(middle, at + 1)) {
+    const when = groups(formula.slice(start.length, at + 1));
+    if (when) return { must: formula.slice(at + middle.length, -end.length), when };
+  }
+  return undefined;
+}
+
 /** The checks of a model as sentences, or undefined when it says more than the Builder can show. */
 export function readChecks(model: unknown, fields: Fields): Check[] | undefined {
   const parsed = modelPropsSchema.safeParse(model);
@@ -155,26 +220,33 @@ export function readChecks(model: unknown, fields: Fields): Check[] | undefined 
   if (purpose !== 'validation' || (on !== 'save' && on !== 'transition') || aggregates || settings || rates || emptyIsZero)
     return undefined;
   const fieldOf = (n: string | undefined): Field | undefined => fields.find((f) => nameOf(f) === n);
+  const comparing = (formula: string): Comparing | undefined => {
+    const filled = fieldOf(FILLED.exec(formula)?.[1]);
+    if (filled) return { field: filled.key, is: 'filled' };
+    const empty = fieldOf(EMPTY.exec(formula)?.[1]);
+    if (empty) return { field: empty.key, is: 'empty' };
+    const m = COMPARED.exec(formula);
+    const f = fieldOf(m?.[1] ?? m?.[2]);
+    const is = (Object.keys(SIGNS) as Comparison[]).find((k) => SIGNS[k] === m?.[3]);
+    const right = m?.[4];
+    if (!f || is === undefined || right === undefined) return undefined;
+    const other = fieldOf(/^AMOUNT\((.+)\)$/.exec(right)?.[1] ?? right);
+    if (other) return { field: f.key, is, other: other.key };
+    const [, y, mo, d] = /^DATE\((\d+), (\d+), (\d+)\)$/.exec(right) ?? [];
+    const value = y !== undefined ? `${y}-${(mo ?? '').padStart(2, '0')}-${(d ?? '').padStart(2, '0')}` : right.replace(/^"(.*)"$/, '$1');
+    return { field: f.key, is, value };
+  };
   const checks = elements
     .filter((e) => e.kind !== 'input')
     .map((e): Check | undefined => {
       const formula = e['formula'];
       const message = e['message'];
       if (e.kind !== 'check' || typeof formula !== 'string' || typeof message !== 'string') return undefined;
-      const filled = fieldOf(FILLED.exec(formula)?.[1]);
-      if (filled) return { field: filled.key, is: 'filled', message };
-      const empty = fieldOf(EMPTY.exec(formula)?.[1]);
-      if (empty) return { field: empty.key, is: 'empty', message };
-      const m = COMPARED.exec(formula);
-      const f = fieldOf(m?.[1] ?? m?.[2]);
-      const is = (Object.keys(SIGNS) as Comparison[]).find((k) => SIGNS[k] === m?.[3]);
-      const right = m?.[4];
-      if (!f || is === undefined || right === undefined) return undefined;
-      const other = fieldOf(/^AMOUNT\((.+)\)$/.exec(right)?.[1] ?? right);
-      if (other) return { field: f.key, is, other: other.key, message };
-      const [, y, mo, d] = /^DATE\((\d+), (\d+), (\d+)\)$/.exec(right) ?? [];
-      const value = y !== undefined ? `${y}-${(mo ?? '').padStart(2, '0')}-${(d ?? '').padStart(2, '0')}` : right.replace(/^"(.*)"$/, '$1');
-      return { field: f.key, is, value, message };
+      const read = apart(formula);
+      const must = read && comparing(read.must);
+      const when = (read?.when ?? []).map(comparing).filter((w) => w !== undefined);
+      if (!read || !must || when.length !== read.when.length) return undefined;
+      return { ...must, ...(when.length > 0 ? { when } : {}), message };
     });
   const all = checks.filter((c) => c !== undefined);
   if (all.length !== checks.length || all.length === 0) return undefined;

@@ -417,6 +417,28 @@ describe('existing records', () => {
     expect(Number((await get(who, 'invoice', closed.id)).values['lineCount'])).toBe(1);
   });
 
+  it('are filled where a field starts being copied and is empty, and what they add up to follows', async () => {
+    const who = await shop();
+    await apply(
+      who,
+      object('item', 'Item', 'Items'),
+      field('item', 'name', 'text', 'Name', { required: true }),
+      field('item', 'price', 'money', 'Price'),
+      field('line', 'item', 'relation', 'Item', { target: 'custom.item' }),
+    );
+    const item = await create(who, 'item', { name: 'Hair', price: KES('30') });
+    const invoice = await create(who, 'invoice', { name: 'I-1' });
+    const line = (values: Props) => create(who, 'line', { name: 'x', invoice: invoice.id, qty: 2, ...values });
+    const [empty, typed, loose] = [await line({ item: item.id }), await line({ item: item.id, price: KES('5') }), await line({})];
+    await apply(who, field('line', 'price', 'money', 'Price', { fillFrom: 'item.price' }));
+    await workThrough();
+    const values = async (r: RecordJson) => (await get(who, 'line', r.id)).values;
+    expect(await values(empty)).toMatchObject({ price: KES('30'), total: KES('60') });
+    expect(await values(typed)).toMatchObject({ price: KES('5'), total: KES('10') });
+    expect((await values(loose))['price'] ?? null).toBeNull();
+    expect((await get(who, 'invoice', invoice.id)).values['total']).toEqual(KES('70'));
+  });
+
   it('that cannot be worked out are counted, with the reason, and the others go on', async () => {
     const who = await shop(false);
     await create(who, 'line', { name: 'bad', qty: 0, price: KES('10') });

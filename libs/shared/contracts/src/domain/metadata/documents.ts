@@ -9,6 +9,19 @@ const linkedFieldSchema = z
   .string()
   .regex(/^[a-z][a-zA-Z0-9]{0,39}(\.[a-z][a-zA-Z0-9]{0,39}){0,2}$/, 'a field, or a field of a linked record');
 
+/** Records that belong to this one, as a table in the order they were entered. */
+const printedTableSchema = z
+  .object({
+    object: objectKeySchema,
+    /** Its field that links to the printed record. */
+    via: identSchema,
+    columns: z.array(printedFieldSchema).min(1).max(8),
+    /** Above the table, where a document has several; the records' own name unless set. */
+    heading: z.string().trim().min(1).max(60).optional(),
+  })
+  .strict();
+export type PrintedTableProps = z.infer<typeof printedTableSchema>;
+
 /** One printed document of an object, such as a quote (ADR 0047). It says what is printed, not where. */
 export const documentPropsSchema = z
   .object({
@@ -28,11 +41,9 @@ export const documentPropsSchema = z
       .array(printedFieldSchema.extend({ field: linkedFieldSchema }))
       .max(20)
       .optional(),
-    /** The records that are part of this one, as a table in the order they were entered. */
-    lines: z
-      .object({ object: objectKeySchema, via: identSchema, columns: z.array(printedFieldSchema).min(1).max(8) })
-      .strict()
-      .optional(),
+    lines: printedTableSchema.optional(),
+    /** Tables under the first, such as the parts under the labour, or the payments. One without rows is left out. */
+    moreLines: z.array(printedTableSchema).max(4).optional(),
     /** Amounts of the record itself; the last one stands out. */
     totals: z.array(printedFieldSchema).max(10).optional(),
     /** Fixed text, or a text field of the record. */
@@ -55,3 +66,9 @@ export const documentPropsSchema = z
   })
   .strict();
 export type DocumentProps = z.infer<typeof documentPropsSchema>;
+
+/** Every table of a document, in the order they are printed. */
+export const tablesOf = (d: Pick<DocumentProps, 'lines' | 'moreLines'>): PrintedTableProps[] => [
+  ...(d.lines ? [d.lines] : []),
+  ...(d.moreLines ?? []),
+];

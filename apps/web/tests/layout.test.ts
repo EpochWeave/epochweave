@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { documentTables } from '../src/features/records/page/block-columns';
 import {
   addElement,
   avatarTint,
@@ -106,6 +107,28 @@ describe('templates and generated layouts', () => {
     expect(sectionFields(meta, 'shop.invoice', l.elements, 'totals').map((f) => f.props.key)).toEqual(['total']);
     expect(childrenOf(l.elements, 'tab').map((t) => t.label)).toEqual(['Document', 'Lines', 'History']);
     expect(l.elements.find((e) => e.id === 'paper')).toMatchObject({ block: 'document', fields: ['customer'], totals: ['total'] });
+  });
+
+  it('give a document every kind of line that has a price', () => {
+    const part = (key: string): Component[] => [
+      c(`object:shop.${key}`, 'object', { key: `shop.${key}`, labelSingular: key, labelPlural: `${key}s` }),
+      c(`field:shop.${key}.invoice`, 'field', {
+        object: `shop.${key}`,
+        key: 'invoice',
+        type: 'relation',
+        label: 'Invoice',
+        target: 'shop.invoice',
+        parent: true,
+      }),
+      c(`field:shop.${key}.price`, 'field', { object: `shop.${key}`, key: 'price', type: 'money', label: 'Price' }),
+    ];
+    const two = new WorkspaceMeta({ version: 3, modules: [], components: [...components, ...part('part')], tenantEntries: [] });
+    const l = generateLayout(two, 'shop.invoice');
+    expect(l.elements.find((e) => e.id === 'paper')?.tables).toHaveLength(1);
+    expect(l.elements.filter((e) => e.block === 'lines')).toHaveLength(2);
+    expect(
+      documentTables(two, 'shop.invoice', { id: 'x', kind: 'block', block: 'document', object: 'shop.part', columns: ['price'] }),
+    ).toEqual([{ object: 'shop.part', title: 'parts', via: 'invoice', columns: ['price'] }]);
   });
 
   it('give a ticket its conversation, and a person the records that link to them', () => {

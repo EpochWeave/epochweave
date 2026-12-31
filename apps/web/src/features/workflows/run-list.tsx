@@ -22,10 +22,6 @@ export function RunList(): ReactElement {
   const { id, meta, settings, can } = useWorkspace();
   const [show, setShow] = useState('all');
   const runs = useRead<RunRow[]>('workflows.runs', { limit: 200, ...(show === 'all' ? {} : { status: show }) }, { keepPrevious: true });
-  const nameOf = (workflow: string): string => {
-    const name = meta.component(workflow)?.props['name'];
-    return typeof name === 'string' ? name : workflow.replace(/^workflow:/, '');
-  };
   const exactly = (at: string): string => formatMoment(at, settings.timeZone);
   return (
     <div className="flex flex-col gap-3">
@@ -45,10 +41,10 @@ export function RunList(): ReactElement {
             render: (r) =>
               changesSetup(can) ? (
                 <Link className="font-medium underline-offset-2 hover:underline" to={`/w/${id}/workflows/${r.workflow}?run=${r.id}`}>
-                  {nameOf(r.workflow)}
+                  {r.name ?? r.workflow.replace(/^workflow:/, '')}
                 </Link>
               ) : (
-                <span className="font-medium">{nameOf(r.workflow)}</span>
+                <span className="font-medium">{r.name ?? r.workflow.replace(/^workflow:/, '')}</span>
               ),
           },
           {

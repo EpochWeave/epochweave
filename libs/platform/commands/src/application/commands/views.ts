@@ -4,6 +4,7 @@ import { DomainError } from '@ew/shared/utils';
 import { defineCommand, type AnyCommand, type CommandContext } from '../../domain/command';
 import { checkInterfaceUse, type InterfacesPort } from './interfaces';
 import { objectKey, version } from './schemas';
+import { opens } from '../opens';
 import type { MetadataPipeline } from './ports';
 
 /** Personal views (implemented by @ew/platform/data). */
@@ -193,6 +194,8 @@ export function layoutCommands(deps: { pipeline: MetadataPipeline; interfaces: I
           });
         const r = await deps.pipeline.resolved(ctx.tenantId);
         const existing = r.components.find((c) => c.id === i.id);
+        // Someone else's roles keep it: to them it is not there, so it is not theirs to replace.
+        if (existing && !(await opens(ctx, existing.props))) throw new DomainError('NOT_FOUND', `This workspace has no ${k.type} ${i.id}`);
         if (existing && existing.type !== k.type) throw new DomainError('VALIDATION_FAILED', `${i.id} is not a ${k.type}`);
         if (i.props['interface'] !== undefined) await checkInterfaceUse(deps.interfaces, r.components, i.props['interface']);
         let entry: LayerEntry;

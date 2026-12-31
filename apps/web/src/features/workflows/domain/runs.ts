@@ -4,6 +4,8 @@ export type RunStatus = 'running' | 'waiting' | 'completed' | 'failed' | 'cancel
 export interface RunRow {
   readonly id: string;
   readonly workflow: string;
+  /** What the workflow is called; none once it is gone. */
+  readonly name?: string;
   readonly status: RunStatus;
   readonly trigger: { readonly type: string };
   readonly startedAt: string;

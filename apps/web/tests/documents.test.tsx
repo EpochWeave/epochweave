@@ -114,6 +114,44 @@ describe('on a record', () => {
 });
 
 describe('in the Builder', () => {
+  it('prints several kinds of lines, and what links to the record, each under its heading', async () => {
+    start(
+      object('part', 'Part', 'Parts'),
+      field('part', 'deal', 'relation', 'Deal', { target: 'crm.deal', parent: true }),
+      field('part', 'code', 'text', 'Code'),
+      field('part', 'price', 'money', 'Price'),
+      object('payment', 'Payment', 'Payments'),
+      field('payment', 'deal', 'relation', 'Deal', { target: 'crm.deal' }),
+      field('payment', 'paid', 'money', 'Paid'),
+    );
+    open('builder/crm.deal');
+    fireEvent.click(await screen.findByRole('button', { name: 'New document' }));
+    const form = within(await screen.findByRole('dialog', { name: 'New document' }));
+    // Every kind of line with a price is there from the start.
+    fireEvent.change(form.getByLabelText('Heading of table 2'), { target: { value: 'Parts used' } });
+    fireEvent.click(form.getByRole('combobox', { name: 'Add a table' }));
+    fireEvent.click(await screen.findByRole('option', { name: 'Payments' }));
+    fireEvent.click(form.getByRole('button', { name: 'Remove table 1' }));
+    fireEvent.click(form.getByRole('button', { name: 'Add document' }));
+    await waitFor(() => {
+      expect(JSON.stringify(sentTo('metadata.apply')[0])).toContain(
+        JSON.stringify({
+          object: 'crm.part',
+          via: 'deal',
+          columns: [{ field: 'code' }, { field: 'price' }],
+          heading: 'Parts used',
+        }),
+      );
+    });
+    expect(sentTo('metadata.apply')[0]).toMatchObject({
+      changeSet: {
+        ops: [
+          { entry: { props: { lines: { object: 'crm.part' }, moreLines: [{ object: 'crm.payment', columns: [{ field: 'paid' }] }] } } },
+        ],
+      },
+    });
+  });
+
   it('starts from a layout made of the object’s fields, tries it on a record, and adds it', async () => {
     start();
     expect(suggestDocument(new WorkspaceMeta(metadata()), 'crm.deal')).toEqual({

@@ -297,13 +297,13 @@ describe('web app', () => {
     const plain = api.metadata;
     api.metadata = withLayout();
     open(`/w/${WS}/o/crm.deal/0190f5a2-0000-7000-8000-0000000000a1`);
-    expect(await screen.findByRole('link', { name: 'Add deal' })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: 'Add deal' })).toBeTruthy();
     cleanup();
     api.metadata = withLayout(false);
     open(`/w/${WS}/o/crm.deal/0190f5a2-0000-7000-8000-0000000000a1`);
     await screen.findByRole('heading', { name: 'Acme mill' });
     await screen.findByText('Follow-ups');
-    expect(screen.queryByRole('link', { name: 'Add deal' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Add deal' })).toBeNull();
     api.metadata = plain;
   });
 
@@ -339,6 +339,42 @@ describe('web app', () => {
       expect(saved).toContain('"block":"lines","object":"crm.part"');
       expect(saved).toContain('"columns":["price"]');
     });
+  });
+
+  it('adds a linked record over the page, which stays where it was', async () => {
+    const paid = (key: string, type: string, more = {}): Component =>
+      comp(`field:crm.payment.${key}`, 'field', { object: 'crm.payment', key, type, label: key, ...more });
+    api.metadata = {
+      ...api.metadata,
+      components: [
+        ...api.metadata.components,
+        comp('object:crm.payment', 'object', { key: 'crm.payment', labelSingular: 'Payment', labelPlural: 'Payments' }),
+        paid('deal', 'relation', { target: 'crm.deal' }),
+        paid('remark', 'text'),
+        comp('layout:crm.deal', 'layout', {
+          name: 'Deal',
+          template: 'standard',
+          elements: [
+            { id: 'tab', kind: 'tab', label: 'Money' },
+            { id: 'paid', kind: 'block', parent: 'tab', block: 'related', object: 'crm.payment', via: 'deal' },
+          ],
+        }),
+      ].map((c) => (c.id === 'object:crm.deal' ? { ...c, props: { ...c.props, layout: 'layout:crm.deal' } } : c)),
+    };
+    api.canCreate = ['crm.payment'];
+    open(`/w/${WS}/o/crm.deal/0190f5a2-0000-7000-8000-0000000000a1`);
+    fireEvent.click(await screen.findByRole('button', { name: 'Add payment' }));
+    const form = within(await screen.findByRole('dialog', { name: 'New payment' }));
+    fireEvent.change(form.getByLabelText('remark'), { target: { value: 'Half' } });
+    fireEvent.click(form.getByRole('button', { name: 'Create payment' }));
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: 'New payment' })).toBeNull();
+    });
+    expect(api.calls.find((c) => c.name === 'records.create')?.input).toMatchObject({
+      object: 'crm.payment',
+      values: { deal: '0190f5a2-0000-7000-8000-0000000000a1', remark: 'Half' },
+    });
+    expect(screen.getByRole('heading', { name: 'Acme mill' })).toBeTruthy();
   });
 
   it('undoes a delete from its notice, restoring the record at the version deleting gave it', async () => {

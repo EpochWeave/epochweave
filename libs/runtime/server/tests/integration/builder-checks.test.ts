@@ -52,6 +52,16 @@ beforeAll(async () => {
           { field: 'total', is: 'atLeast', value: '100.50', message: 'Too cheap' },
           { field: 'kind', is: 'isNot', value: 'house', message: 'The house is closed' },
           { field: 'agreed', is: 'is', value: 'true', message: 'They must agree' },
+          { field: 'guests', is: 'filled', when: [{ field: 'kind', is: 'is', value: 'tent' }], message: 'Say how many for a tent' },
+          {
+            field: 'paid',
+            is: 'filled',
+            when: [
+              { field: 'total', is: 'more', value: '50000' },
+              { field: 'kind', is: 'isNot', value: 'tent' },
+            ],
+            message: 'A large stay is paid first',
+          },
         ],
         'save',
       ),
@@ -94,9 +104,19 @@ describe('checks made in the Builder', () => {
     expect(await save({ total: KES('200'), paid: KES('200.01') })).toBe('Paid too much');
     expect(await save({ total: KES('100.49') })).toBe('Too cheap');
     expect(await save({ kind: 'house' })).toBe('The house is closed');
-    expect(await save({ kind: 'tent' })).toBe('saved');
+    expect(await save({ kind: 'tent', guests: 2 })).toBe('saved');
     expect(await save({ agreed: false })).toBe('They must agree');
     expect(await save({ agreed: null })).toBe('They must agree');
+  });
+
+  it('ask only of the records they are about', async () => {
+    expect(await save({ kind: 'tent' })).toBe('Say how many for a tent');
+    // Without a kind it is not a tent; the second asks for both of its conditions.
+    expect(await save({})).toBe('saved');
+    expect(await save({ total: KES('60000') })).toBe('A large stay is paid first');
+    expect(await save({ total: KES('60000'), paid: KES('1000') })).toBe('saved');
+    expect(await save({ total: KES('60000'), kind: 'tent', guests: 1 })).toBe('saved');
+    expect(await save({ total: KES('40000') })).toBe('saved');
   });
 });
 

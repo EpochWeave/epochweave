@@ -7,9 +7,11 @@ import {
   comparable,
   comparisonsFor,
   DATE_WORDS,
+  MOST_CONDITIONS,
   readChecks,
   unfinished,
   type Check,
+  type Comparing,
   type Comparison,
   type FieldProps,
 } from '@ew/shared/contracts';
@@ -93,6 +95,82 @@ export function CheckList({
   );
 }
 
+/** A field, how it compares and with what, one choice after the other. `of` names it for who cannot see it: "check 1". */
+function Sentence({
+  of,
+  comparing: c,
+  fields,
+  onChange,
+}: {
+  of: string;
+  comparing: Comparing;
+  fields: readonly FieldProps[];
+  onChange: (c: Comparing) => void;
+}): ReactElement {
+  const f = fields.find((x) => x.key === c.field);
+  const others = f ? comparable(f, fields) : [];
+  const compared = c.is !== 'filled' && c.is !== 'empty';
+  const isDate = f?.type === 'date' || f?.type === 'datetime';
+  const bare: Comparing = { field: c.field, is: c.is };
+  return (
+    <>
+      <div className="min-w-36 flex-1">
+        <OptionSelect
+          aria-label={`Field of ${of}`}
+          value={c.field}
+          options={fields.map((x) => ({ value: x.key, label: x.label }))}
+          onValueChange={(field) => {
+            const next = fields.find((x) => x.key === field);
+            const fits = next ? comparisonsFor(next) : [];
+            onChange({
+              field,
+              is: fits.includes(c.is) ? c.is : (fits[0] ?? 'filled'),
+              ...(next?.type === 'boolean' ? { value: 'true' } : {}),
+            });
+          }}
+        />
+      </div>
+      <div className="min-w-36 flex-1">
+        <OptionSelect
+          aria-label={`Comparison of ${of}`}
+          value={c.is}
+          options={(f ? comparisonsFor(f) : []).map((k) => ({
+            value: k,
+            label: (isDate ? DATE_WORDS[k] : undefined) ?? COMPARISONS[k],
+          }))}
+          onValueChange={(is) => {
+            onChange(is === 'filled' || is === 'empty' ? { ...bare, is } : { ...c, is: is as Comparison });
+          }}
+        />
+      </div>
+      {compared && others.length > 0 ? (
+        <div className="min-w-36 flex-1">
+          <OptionSelect
+            aria-label={`Compared with, ${of}`}
+            value={c.other ?? VALUE}
+            options={[{ value: VALUE, label: isDate ? 'A day' : 'This' }, ...others.map((x) => ({ value: x.key, label: x.label }))]}
+            onValueChange={(other) => {
+              onChange(other === VALUE ? { ...bare, value: '' } : { ...bare, other });
+            }}
+          />
+        </div>
+      ) : null}
+      {compared && c.other === undefined && f ? (
+        <div className="min-w-28 flex-1">
+          <CheckValue
+            label={`Value of ${of}`}
+            field={f}
+            value={c.value ?? ''}
+            onChange={(value) => {
+              onChange({ ...c, value });
+            }}
+          />
+        </div>
+      ) : null}
+    </>
+  );
+}
+
 function CheckRow({
   n,
   check: c,
@@ -108,79 +186,88 @@ function CheckRow({
   onMessage: (message: string) => void;
   onRemove: () => void;
 }): ReactElement {
-  const f = fields.find((x) => x.key === c.field);
-  const others = f ? comparable(f, fields) : [];
-  const compared = c.is !== 'filled' && c.is !== 'empty';
-  const isDate = f?.type === 'date' || f?.type === 'datetime';
-  const { other: _other, value: _value, ...bare } = c;
+  const { when = [], message, ...comparing } = c;
   const missing = unfinished(c, fields);
+  const set = (next: Comparing, conditions: readonly Comparing[]): void => {
+    onChange({ ...next, ...(conditions.length > 0 ? { when: conditions } : {}), message });
+  };
+  // What a check depends on is most often another field, one with choices.
+  const next = fields.find((x) => x.key !== c.field && (x.options?.length ?? 0) > 0) ?? fields.find((x) => x.key !== c.field);
   return (
     <fieldset className="rounded-xl border border-rule p-3">
       <legend className="sr-only">Check {n}</legend>
       <div className="flex flex-wrap items-center gap-2">
-        <div className="min-w-36 flex-1">
-          <OptionSelect
-            aria-label={`Field of check ${String(n)}`}
-            value={c.field}
-            options={fields.map((x) => ({ value: x.key, label: x.label }))}
-            onValueChange={(field) => {
-              const next = fields.find((x) => x.key === field);
-              const fits = next ? comparisonsFor(next) : [];
-              onChange({
-                field,
-                is: fits.includes(c.is) ? c.is : (fits[0] ?? 'filled'),
-                ...(next?.type === 'boolean' ? { value: 'true' } : {}),
-                message: c.message,
-              });
-            }}
-          />
-        </div>
-        <div className="min-w-36 flex-1">
-          <OptionSelect
-            aria-label={`Comparison of check ${String(n)}`}
-            value={c.is}
-            options={(f ? comparisonsFor(f) : []).map((k) => ({
-              value: k,
-              label: (isDate ? DATE_WORDS[k] : undefined) ?? COMPARISONS[k],
-            }))}
-            onValueChange={(is) => {
-              onChange(is === 'filled' || is === 'empty' ? { ...bare, is } : { ...c, is: is as Comparison });
-            }}
-          />
-        </div>
-        {compared && others.length > 0 ? (
-          <div className="min-w-36 flex-1">
-            <OptionSelect
-              aria-label={`Compared with, check ${String(n)}`}
-              value={c.other ?? VALUE}
-              options={[{ value: VALUE, label: isDate ? 'A day' : 'This' }, ...others.map((x) => ({ value: x.key, label: x.label }))]}
-              onValueChange={(other) => {
-                onChange(other === VALUE ? { ...bare, value: '' } : { ...bare, other });
-              }}
-            />
-          </div>
-        ) : null}
-        {compared && c.other === undefined && f ? (
-          <div className="min-w-28 flex-1">
-            <CheckValue
-              label={`Value of check ${String(n)}`}
-              field={f}
-              value={c.value ?? ''}
-              onChange={(value) => {
-                onChange({ ...c, value });
-              }}
-            />
-          </div>
-        ) : null}
+        <Sentence
+          of={`check ${String(n)}`}
+          comparing={comparing}
+          fields={fields}
+          onChange={(x) => {
+            set(x, when);
+          }}
+        />
         <Button variant="ghost" size="icon" aria-label={`Remove check ${String(n)}`} onClick={onRemove}>
           <X aria-hidden />
         </Button>
       </div>
+      {when.map((w, i) => {
+        const of = `condition ${String(i + 1)} of check ${String(n)}`;
+        return (
+          <div key={i} className="mt-2 flex flex-wrap items-center gap-2">
+            <span className="w-20 text-sm text-ink-muted">{i === 0 ? 'only when' : 'and'}</span>
+            <Sentence
+              of={of}
+              comparing={w}
+              fields={fields}
+              onChange={(x) => {
+                set(
+                  comparing,
+                  when.map((old, k) => (k === i ? x : old)),
+                );
+              }}
+            />
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label={`Remove ${of}`}
+              onClick={() => {
+                set(
+                  comparing,
+                  when.filter((_, k) => k !== i),
+                );
+              }}
+            >
+              <X aria-hidden />
+            </Button>
+          </div>
+        );
+      })}
+      {next && when.length < MOST_CONDITIONS ? (
+        <Button
+          variant="ghost"
+          size="sm"
+          className="mt-1.5 -ml-2 text-thread"
+          aria-label={when.length === 0 ? `Ask check ${String(n)} only when` : `Add a condition to check ${String(n)}`}
+          onClick={() => {
+            const choices = next.options !== undefined && next.options.length > 0;
+            set(comparing, [
+              ...when,
+              {
+                field: next.key,
+                is: choices || next.type === 'boolean' ? 'is' : (comparisonsFor(next)[0] ?? 'filled'),
+                ...(next.type === 'boolean' ? { value: 'true' } : {}),
+              },
+            ]);
+          }}
+        >
+          <Plus aria-hidden />
+          {when.length === 0 ? 'Only when' : 'And'}
+        </Button>
+      ) : null}
       <label className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
         <span className="text-ink-muted">If not, people read</span>
         <Input
           className="min-w-48 flex-1"
-          value={c.message}
+          value={message}
           onChange={(e) => {
             onMessage(e.target.value);
           }}

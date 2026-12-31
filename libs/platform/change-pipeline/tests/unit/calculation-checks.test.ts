@@ -79,6 +79,15 @@ describe('what must be worked out again', () => {
     expect(objectsToRecalculate(map(one), map(other))).toEqual(['t.order']);
   });
 
+  it('names the object of a field that starts being copied, or is copied from elsewhere', () => {
+    const copied = (from?: string) =>
+      map(c('field:t.order.net', 'field', { ...FIELDS.find((f) => f.key === 'net'), ...(from !== undefined ? { fillFrom: from } : {}) }));
+    expect(objectsToRecalculate(map(), copied('customer.credit'))).toEqual(['t.order']);
+    expect(objectsToRecalculate(copied('customer.credit'), copied('customer.balance'))).toEqual(['t.order']);
+    expect(objectsToRecalculate(copied('customer.credit'), copied('customer.credit'))).toEqual([]);
+    expect(objectsToRecalculate(copied('customer.credit'), copied())).toEqual([]);
+  });
+
   it('is nothing when a calculation stays or goes', () => {
     expect(objectsToRecalculate(map(one), map(one))).toEqual([]);
     expect(objectsToRecalculate(map(one), map())).toEqual([]);

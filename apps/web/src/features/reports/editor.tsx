@@ -46,6 +46,7 @@ import { useWorkspace } from '../../shared/workspace/workspace';
 import { PRESETS, presetModes, resolvePalette, weakContrast } from '../../shared/ui/palette';
 import { withFigures } from './domain/figures';
 import { FiguresDialog } from './figures-dialog';
+import { WhoOpens } from './who-opens';
 import { KIND_LABEL, defaultWidth } from './domain/result';
 
 const ICONS: Record<ReportBlock['kind'], LucideIcon> = {
@@ -229,6 +230,12 @@ export function ReportEditPanel({
         className="flex w-full flex-col gap-3 border-hairline p-4 text-sm text-ink-muted lg:w-[380px] lg:border-l"
       >
         <p>Select a block to change what it shows and how it looks, or add one.</p>
+        <WhoOpens
+          roles={report.roles ?? []}
+          onChange={(roles) => {
+            onChange({ ...report, roles });
+          }}
+        />
         <ReportColours
           palette={report.palette}
           onChange={(palette) => {

@@ -30,7 +30,8 @@ export class RunHistory {
     const components = await this.deps.components(tenantId);
     return rows.map((row) => {
       const r = toRun(asRun(row));
-      return { ...r, ...aboutOf(r.trigger, components) };
+      const name = components.get(r.workflow)?.props['name'];
+      return { ...r, ...(typeof name === 'string' ? { name } : {}), ...aboutOf(r.trigger, components) };
     });
   }
 

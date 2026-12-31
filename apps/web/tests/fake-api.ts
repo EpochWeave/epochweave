@@ -287,6 +287,7 @@ export class FakeApi {
     number: 'Q-1',
     business: { name: 'Acme', lines: [] },
     details: [],
+    tables: [],
     totals: [],
     notes: [],
     signatures: [],
@@ -732,7 +733,7 @@ export class FakeApi {
       case 'workflows.runs':
         return this.runs
           .filter((r) => i['status'] === undefined || r['status'] === i['status'])
-          .map(({ steps: _s, definition: _d, ...r }) => r);
+          .map(({ steps: _s, definition: d, ...r }) => ({ ...r, ...pickName(d) }));
       case 'workflows.activity':
         return this.activity;
       case 'workflows.start':
@@ -909,3 +910,8 @@ export class FakeApi {
 function json(status: number, body: unknown): Response {
   return new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 }
+
+const pickName = (d: unknown): object => {
+  const name = (d as { name?: unknown } | undefined)?.name;
+  return typeof name === 'string' ? { name } : {};
+};

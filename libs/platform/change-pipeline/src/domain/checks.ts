@@ -330,6 +330,11 @@ function layoutIssues(components: Components): Issue[] {
       if (lines)
         for (const col of strs(e['columns']))
           if (!onLines(col)) bad(`"${col}" is not a field of the lines of ${users.join(', ')} (${lineObjects.join(', ') || 'none'})`);
+      for (const t of Array.isArray(e['tables']) ? (e['tables'] as El[]) : []) {
+        const of = str(t['object']) ?? '';
+        if (users.length > 0 && !lineObjects.includes(of)) bad(`block "${id}" lists "${of}", which is not part of ${users.join(', ')}`);
+        for (const col of strs(t['columns'])) if (!components.has(`field:${of}.${col}`)) bad(`"${col}" is not a field of ${of}`);
+      }
       const other = str(e['object']);
       if (other !== undefined) {
         if (!components.has(`object:${other}`)) bad(`block "${id}" shows "${other}", which does not exist`);

@@ -1,10 +1,13 @@
 import {
   fieldText,
   followPath,
+  tablesOf,
   type DocumentProps,
   type FieldProps,
   type FieldTextContext,
   type PrintedDocument,
+  type PrintedTable,
+  type PrintedTableProps,
   type WorkspaceSettingsDoc,
 } from '@ew/shared/contracts';
 import type { Access } from '@ew/platform/authz';
@@ -82,7 +85,7 @@ class Reading {
     if (!record) throw new DomainError('NOT_FOUND', `No ${this.model(layout.object).object.labelSingular.toLowerCase()} ${recordId}`);
     this.checkStage(record);
     const party = await this.party(record);
-    const table = await this.table(record);
+    const tables = await this.tables(record);
     const paths = [
       ...(layout.fields ?? []).map((f) => f.field),
       ...(layout.totals ?? []).map((f) => f.field),
@@ -95,7 +98,7 @@ class Reading {
       text: (path) => texts.get(path) ?? '',
       label: (path) => this.follow(path, layout.object).field.label,
       party,
-      table,
+      tables,
     };
   }
 
@@ -221,9 +224,20 @@ class Reading {
     return { label: party.label ?? field.label, name: await this.nameOf(who), lines: lines.filter((l) => l !== '') };
   }
 
-  private async table(record: RecordJson): Promise<PrintedValues['table']> {
-    const { lines } = this.layout;
-    if (!lines) return undefined;
+  /** The tables in their order. With several, each says what it lists, and one without rows is left out. */
+  private async tables(record: RecordJson): Promise<PrintedTable[]> {
+    const [first, ...more] = tablesOf(this.layout);
+    if (!first) return [];
+    if (more.length === 0) return [await this.table(record, first)];
+    const out: PrintedTable[] = [];
+    for (const lines of [first, ...more]) {
+      const table = await this.table(record, lines);
+      if (table.rows.length > 0) out.push({ heading: lines.heading ?? this.model(lines.object).object.labelPlural, ...table });
+    }
+    return out;
+  }
+
+  private async table(record: RecordJson, lines: PrintedTableProps): Promise<PrintedTable> {
     const m = this.model(lines.object);
     const plural = m.object.labelPlural.toLowerCase();
     const filter = [{ field: lines.via, op: 'eq' as const, value: record.id }];

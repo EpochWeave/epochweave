@@ -822,6 +822,17 @@
       "review": "pending",
       "test": "libs/runtime/server/tests/integration/changed-meanwhile.test.ts, libs/runtime/server/tests/integration/hidden-fields.test.ts, apps/web/tests/workflow-blocks.test.tsx, apps/web/tests/app.test.tsx",
       "notes": "Runs no longer show hidden fields, and a change goes on top of what workflows filled in meanwhile (ADR 0062). Objects closed to a role leave the sidebar. The lines, columns and totals of a block are chosen on screen."
+    },
+    {
+      "id": "WP-69",
+      "title": "Checks that depend, documents with several tables, reports for some roles",
+      "deps": [
+        "WP-68"
+      ],
+      "status": "done",
+      "review": "pending",
+      "test": "libs/runtime/server/tests/integration/report-roles.test.ts, libs/runtime/server/tests/integration/documents.test.ts, libs/runtime/server/tests/integration/calculations.test.ts, apps/web/tests/typed-values.test.tsx",
+      "notes": "A check can hold only when other fields say so; a document and a document block list up to five kinds of linked records; a report or shared dashboard can be kept to roles; records that have a newly copied field empty are filled (ADR 0063). Linked records are added over the page they belong to."
     }
   ]
 }

@@ -63,6 +63,7 @@
 | 0060 | [Sharing work out, and trying a workflow without doing it](0060-sharing-out-and-trying-workflows.md)                       | Accepted, pending human review |
 | 0061 | [Indexes for the order of lists, and saving many records at once](0061-indexes-for-lists-and-saving-many.md)               | Accepted, pending human review |
 | 0062 | [What workflows change while you work, and what their runs show](0062-what-workflows-change-and-show.md)                 | Accepted, pending human review |
+| 0063 | [Checks that depend, documents with several tables, reports for some roles](0063-checks-documents-and-reports-that-fit-the-work.md) | Accepted, pending human review |
 
 Statuses: Proposed, Accepted, Superseded by NNNN. "Pending human review" means an agent made the
 decision under the owner's standing "proceed and flag" instruction (2026-12-20); a human confirms it.

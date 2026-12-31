@@ -11,14 +11,16 @@ const QUOTE: PrintedDocument = {
   accent: '#0f766e',
   party: { label: 'Customer', name: 'Wanjikũ Ñandú Žižek', lines: ['Kĩambu Road'] },
   details: [{ label: 'Valid until', value: '10/01/2027' }],
-  table: {
-    columns: [
-      { label: 'Item', amount: false },
-      { label: 'Quantity', amount: true },
-      { label: 'Amount', amount: true },
-    ],
-    rows: [['Tent', '3', 'KES 37,500.00']],
-  },
+  tables: [
+    {
+      columns: [
+        { label: 'Item', amount: false },
+        { label: 'Quantity', amount: true },
+        { label: 'Amount', amount: true },
+      ],
+      rows: [['Tent', '3', 'KES 37,500.00']],
+    },
+  ],
   totals: [
     { label: 'Subtotal', value: 'KES 37,500.00' },
     { label: 'Total', value: 'KES 43,500.00' },
@@ -59,13 +61,37 @@ describe('a drawn document', () => {
     ]);
   });
 
+  it('prints several tables one after the other, each under what it lists', async () => {
+    const [page = []] = await read({
+      tables: [
+        { heading: 'Work', columns: [{ label: 'What', amount: false }], rows: [['Fit tyre']] },
+        {
+          heading: 'Parts',
+          columns: [
+            { label: 'Part', amount: false },
+            { label: 'Price', amount: true },
+          ],
+          rows: [['Tyre', 'KES 9.00']],
+        },
+      ],
+    });
+    expect(page.slice(page.indexOf('Work'), page.indexOf('Subtotal KES 37,500.00'))).toEqual([
+      'Work',
+      'What',
+      'Fit tyre',
+      'Parts',
+      'Part Price',
+      'Tyre KES 9.00',
+    ]);
+  });
+
   it('breaks a long table between rows, with its headings and a page count on every page', async () => {
     const rows = Array.from({ length: 120 }, (_, i) => [
       `Item ${String(i + 1)} ${i % 9 === 0 ? 'with a long description '.repeat(6) : ''}`,
       '1',
       `KES ${String(i + 1)}.00`,
     ]);
-    const pages = await read({ table: { columns: QUOTE.table?.columns ?? [], rows } });
+    const pages = await read({ tables: [{ columns: QUOTE.tables[0]?.columns ?? [], rows }] });
     expect(pages.length).toBeGreaterThan(3);
     const last = pages.length;
     pages.forEach((lines, i) => {
@@ -79,11 +105,11 @@ describe('a drawn document', () => {
   });
 
   it('keeps amounts on the page beside a word without spaces, and prints a cell longer than a page', async () => {
-    const columns = QUOTE.table?.columns ?? [];
-    const [page] = await read({ table: { columns, rows: [['x'.repeat(400), '7', 'KES 9.00']] } });
+    const columns = QUOTE.tables[0]?.columns ?? [];
+    const [page] = await read({ tables: [{ columns, rows: [['x'.repeat(400), '7', 'KES 9.00']] }] });
     expect(page?.join('').replace(/[^x]/g, '').length).toBeGreaterThanOrEqual(400);
     expect(page?.some((l) => /^x+\u200b* 7 KES\s9\.00$/.test(l))).toBe(true);
-    const long = await read({ table: { columns, rows: [['word '.repeat(2000), '1', '1']] } });
+    const long = await read({ tables: [{ columns, rows: [['word '.repeat(2000), '1', '1']] }] });
     expect(long.flat().join(' ').match(/word/g)).toHaveLength(2000);
   });
 
@@ -96,7 +122,7 @@ describe('a drawn document', () => {
   it('prints an address as text: nothing is fetched and nothing is a link', async () => {
     const url = 'https://example.com/logo.png';
     const bytes = await drawPdf(
-      { ...QUOTE, notes: [{ text: url }], business: { name: url, lines: [] }, table: undefined, totals: [], party: undefined },
+      { ...QUOTE, notes: [{ text: url }], business: { name: url, lines: [] }, tables: [], totals: [], party: undefined },
       null,
     );
     expect(

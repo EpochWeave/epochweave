@@ -216,6 +216,70 @@ describe('what a document prints', () => {
   });
 });
 
+describe('a document of several tables', () => {
+  it('lists each kind under its heading, leaves out one without rows, and hides none that the reader may not see', async () => {
+    const who = await owner('Garage');
+    const table = (key: string, ...columns: string[]) => ({
+      object: `custom.${key}`,
+      via: 'job',
+      columns: columns.map((f) => ({ field: f })),
+    });
+    const kind = (key: string, one: string, many: string, parent: boolean) => [
+      object(key, one, many),
+      field(key, 'name', 'text', one),
+      field(key, 'job', 'relation', 'Job', { target: 'custom.job', ...(parent ? { parent } : {}) }),
+      field(key, 'price', 'money', 'Price', { currency: 'KES' }),
+    ];
+    const layout = {
+      name: 'Bill',
+      object: 'custom.job',
+      lines: table('work', 'name', 'price'),
+      moreLines: [{ ...table('part', 'name', 'price'), heading: 'Parts used' }, table('payment', 'price')],
+    };
+    await apply(
+      who,
+      object('job', 'Job', 'Jobs'),
+      field('job', 'name', 'text', 'Number'),
+      ...kind('work', 'Work', 'Work done', true),
+      ...kind('part', 'Part', 'Parts', true),
+      ...kind('payment', 'Payment', 'Payments', false),
+      define('document:custom.bill', 'document', layout),
+    );
+    const job = await create(who, 'custom.job', { name: 'J-1' });
+    const other = await create(who, 'custom.job', { name: 'J-2' });
+    await create(who, 'custom.work', { name: 'Fit tyre', job: job.id, price: KES('300') });
+    await create(who, 'custom.part', { name: 'Someone else’s', job: other.id, price: KES('1') });
+    const lines = async (as: Person): Promise<string[]> => {
+      const [page = []] = await pages(await make(as, 'custom.bill', job.id));
+      return page.slice(page.findIndex((l) => l.includes('J-1')) + 1);
+    };
+    expect(await lines(who)).toEqual(['Work done', 'Work Price', 'Fit tyre KES 300.00']);
+    await create(who, 'custom.part', { name: 'Tyre', job: job.id, price: KES('9000') });
+    await create(who, 'custom.payment', { name: 'P-1', job: job.id, price: KES('500') });
+    expect(await lines(who)).toEqual([
+      'Work done',
+      'Work Price',
+      'Fit tyre KES 300.00',
+      'Parts used',
+      'Part Price',
+      'Tyre KES 9,000.00',
+      'Payments',
+      'Price',
+      'KES 500.00',
+    ]);
+    const all = { read: 'all' };
+    const grants = {
+      objects: { 'custom.job': all, 'custom.work': all, 'custom.part': all, 'custom.payment': { read: 'own', create: true } },
+    };
+    await run(who, 'roles.define', { role: { key: 'fitter', label: 'Fitter', grants } });
+    expect((await failure(make(await member(who, 'fitter'), 'custom.bill', job.id))).message).toBe(
+      'This document lists payments you may not read',
+    );
+    const wrong = { ...layout, moreLines: [{ ...table('part', 'weight') }] };
+    expect((await failure(run(who, 'documents.page', { layout: wrong, id: job.id }))).message).toContain('has the column "weight"');
+  });
+});
+
 describe('who may make one', () => {
   it('whoever may read all of it; never with a gap that is not said', async () => {
     const who = await owner('Rights');

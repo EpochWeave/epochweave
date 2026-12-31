@@ -1,6 +1,7 @@
 import { Checkbox, Input, OptionSelect, Switch, Textarea, cn } from '@ew/ui/components';
 import type { ReactElement } from 'react';
 import type { FieldInfo } from '../../../shared/metadata/metadata';
+import { useCopiedValue } from './copied-value';
 import { FileInput } from './files';
 import { PersonInput } from './person-input';
 import { NOTHING, RelationInput, nothing } from './relation-input';
@@ -33,6 +34,7 @@ export function FieldInput({
   disabled,
   chips,
   record,
+  beside,
 }: {
   field: FieldInfo;
   value: Draft;
@@ -43,12 +45,14 @@ export function FieldInput({
   chips?: boolean;
   /** The record being changed; none while it is new. */
   record?: string | undefined;
+  /** What the other fields hold, for a field that takes its value from a record picked in one of them. */
+  beside?: Readonly<Record<string, unknown>>;
 }): ReactElement {
   const f = field.props;
   const base = useWorkspace().settings.locale.baseCurrency;
   const text = typeof value === 'string' ? value : '';
-  // Left empty, it takes its value from the record that is picked beside it.
-  const blank = f.fillFrom !== undefined ? { placeholder: 'Automatic' } : {};
+  const copied = useCopiedValue(field, beside);
+  const blank = copied !== undefined ? { placeholder: copied } : {};
   const common = { ...control, ...(disabled !== undefined ? { disabled } : {}) };
   switch (f.type) {
     case 'longText':
@@ -133,7 +137,7 @@ export function FieldInput({
                   aria-checked={on}
                   disabled={disabled}
                   onClick={() => {
-                    onChange(on ? '' : o.id);
+                    onChange(on && f.required !== true ? '' : o.id);
                   }}
                   className={cn(
                     'h-[34px] rounded-[9px] border px-3.5 font-medium transition-colors',
