@@ -3,13 +3,22 @@ import type { Actor } from '@ew/shared/contracts';
 import { DomainError } from '@ew/shared/utils';
 import type { ChatMessage, ModelAnswer, ProviderCall, StructuredRequest, Usage } from '../domain/request';
 import type { AiSettings } from '../domain/settings';
+import { eventReader } from '../infrastructure/event-stream';
 import { PROVIDERS, providerError } from '../infrastructure/providers';
 
 /** Send a request through a workspace connection (implemented by @ew/platform/connections). */
 export type ConnectionHttp = (
   tenantId: string,
   connection: string,
-  call: { method: 'POST'; path: string; headers: Record<string, string>; body: unknown; timeoutMs: number },
+  call: {
+    method: 'POST';
+    path: string;
+    headers: Record<string, string>;
+    body: unknown;
+    timeoutMs: number;
+    /** Hears the text of a successful answer as it arrives. */
+    onText?: (piece: string) => void;
+  },
 ) => Promise<{ status: number; ok: boolean; body: unknown; headers?: Readonly<Record<string, string>> }>;
 
 export interface GatewayStore {
@@ -19,10 +28,13 @@ export interface GatewayStore {
 }
 
 /** A model the gateway can call directly, instead of a provider over HTTP (the fake in tests). */
-export type DirectModel = (call: ProviderCall) => Promise<ModelAnswer>;
+export type DirectModel = (call: ProviderCall, onPartial?: (json: string) => void) => Promise<ModelAnswer>;
 
 /** How many times a wrong answer is sent back with the reason before giving up. */
 const RETRIES = 2;
+
+/** The most an answer may grow to when the first one did not fit. */
+const MOST_TOKENS = 32_000;
 
 /** Statuses that mean "busy, ask again later": rate limited, unavailable, overloaded. */
 const BUSY = new Set([429, 503, 529]);
@@ -75,6 +87,7 @@ export class AiGateway {
     const jsonSchema = z.toJSONSchema(req.schema, { target: 'draft-7', unrepresentable: 'any' }) as Record<string, unknown>;
     const messages: ChatMessage[] = [...req.messages];
     const total = { inputTokens: 0, outputTokens: 0 };
+    let maxTokens = req.maxTokens ?? 8000;
     for (let attempt = 0; ; attempt++) {
       const call: ProviderCall = {
         model: settings?.model ?? 'fake',
@@ -82,9 +95,9 @@ export class AiGateway {
         messages,
         schemaName: req.schemaName,
         jsonSchema,
-        maxTokens: req.maxTokens ?? 8000,
+        maxTokens,
       };
-      const answer = await this.call(tenantId, settings, call);
+      const answer = await this.call(tenantId, settings, call, req.onPartial);
       total.inputTokens += answer.usage.inputTokens;
       total.outputTokens += answer.usage.outputTokens;
       await this.deps.store.record(tenantId, {
@@ -94,15 +107,23 @@ export class AiGateway {
         model: call.model,
         usage: answer.usage,
       });
+      if (answer.cutOff) {
+        // Asking for the same again would be cut off at the same place, and paid for again.
+        if (maxTokens >= MOST_TOKENS || attempt >= RETRIES)
+          throw new DomainError('UPSTREAM_FAILED', 'The answer is too long for the model. Ask for less at a time.');
+        maxTokens = Math.min(maxTokens * 2, MOST_TOKENS);
+        continue;
+      }
       const parsed = req.schema.safeParse(answer.json);
       if (parsed.success) return { value: parsed.data, usage: total };
+      if (answer.json === undefined && attempt >= RETRIES) throw new DomainError('UPSTREAM_FAILED', 'The model gave no structured answer');
       if (attempt >= RETRIES)
         throw new DomainError('UPSTREAM_FAILED', `The model's answer did not have the expected shape after ${String(RETRIES + 1)} tries`, {
           issues: parsed.error.issues.slice(0, 10).map((i) => `${i.path.join('.')}: ${i.message}`),
         });
       // Tell the model what was wrong, and ask again.
       messages.push(
-        { role: 'assistant', content: JSON.stringify(answer.json).slice(0, 20_000) },
+        { role: 'assistant', content: (JSON.stringify(answer.json) ?? '(no JSON)').slice(0, 20_000) },
         {
           role: 'user',
           content: `That answer does not match the required shape:\n${parsed.error.issues
@@ -114,23 +135,48 @@ export class AiGateway {
     }
   }
 
-  private async call(tenantId: string, settings: AiSettings | undefined, call: ProviderCall): Promise<ModelAnswer> {
-    if (this.deps.direct) return this.deps.direct(call);
+  private async call(
+    tenantId: string,
+    settings: AiSettings | undefined,
+    call: ProviderCall,
+    onPartial?: (json: string) => void,
+  ): Promise<ModelAnswer> {
+    if (this.deps.direct) return this.deps.direct(call, onPartial);
     if (!settings) throw new DomainError('NOT_CONFIGURED', 'AI is not set up in this workspace');
     const p = PROVIDERS[settings.provider];
-    const req = p.request(call);
-    const send = () =>
-      this.deps.http(tenantId, settings.connection, {
+    const stream = onPartial !== undefined;
+    let olderLimit = false;
+    const send = async () => {
+      const req = p.request(call, { stream, olderLimit });
+      const answer = p.collect();
+      let json = '';
+      const read = eventReader((event) => {
+        const more = answer.add(event);
+        if (more === '') return;
+        json += more;
+        onPartial?.(json);
+      });
+      const r = await this.deps.http(tenantId, settings.connection, {
         method: 'POST',
         path: req.path,
-        headers: { ...req.headers },
+        headers: { ...req.headers, ...(stream ? { accept: 'text/event-stream' } : {}) },
         body: req.body,
         timeoutMs: this.deps.timeoutMs ?? 170_000,
+        ...(stream ? { onText: read } : {}),
       });
+      // A server that does not stream answers whole all the same.
+      if (!stream || !r.ok || typeof r.body !== 'string') return r;
+      read('\n');
+      return { ...r, body: answer.body() };
+    };
     // A busy provider (rate limited or overloaded) is asked again a few times, as long as it says
     // to wait (retry-after) or with growing pauses, within a bounded total wait.
     const sleep = this.deps.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
     let res = await send();
+    if (res.status === 400 && providerError(400, res.body).message.includes('max_completion_tokens')) {
+      olderLimit = true;
+      res = await send();
+    }
     let waited = 0;
     for (let attempt = 0; attempt < BUSY_RETRIES && BUSY.has(res.status); attempt++) {
       const ms = waitFor(res.headers?.['retry-after'], attempt);
@@ -148,16 +194,22 @@ export class AiGateway {
  * A scripted model for tests and evals: each call gets the next answer (`{ json }`, or `{ from }`
  * computed from the call), so prompts and retries can be tested without a provider.
  */
-export type ScriptedAnswer = { readonly json: unknown } | { readonly from: (call: ProviderCall) => unknown };
+export type ScriptedAnswer = { readonly json: unknown; readonly cutOff?: boolean } | { readonly from: (call: ProviderCall) => unknown };
 
 export function scriptedModel(answers: readonly ScriptedAnswer[]): DirectModel & { calls: ProviderCall[] } {
   const calls: ProviderCall[] = [];
-  const fn = (call: ProviderCall): Promise<ModelAnswer> => {
+  const fn = (call: ProviderCall, onPartial?: (json: string) => void): Promise<ModelAnswer> => {
     calls.push(call);
     const next = answers[calls.length - 1];
     if (next === undefined) return Promise.reject(new Error(`The scripted model has no answer for call ${String(calls.length)}`));
     const json = 'from' in next ? next.from(call) : next.json;
-    return Promise.resolve({ json, usage: { inputTokens: 100, outputTokens: 50 } });
+    const text = JSON.stringify(json) ?? '';
+    for (let end = 12; end < text.length + 12; end += 12) onPartial?.(text.slice(0, end));
+    return Promise.resolve({
+      json,
+      usage: { inputTokens: 100, outputTokens: 50 },
+      ...('cutOff' in next && next.cutOff ? { cutOff: true } : {}),
+    });
   };
   return Object.assign(fn, { calls });
 }

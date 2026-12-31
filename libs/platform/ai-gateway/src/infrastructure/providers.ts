@@ -9,7 +9,33 @@ export interface ProviderHttp {
   readonly body: Record<string, unknown>;
 }
 
+/** How a request is sent, apart from what it asks. */
+export interface SendOptions {
+  /** The answer comes in pieces, as server-sent events. */
+  readonly stream?: boolean;
+  /** For servers that only know the older name of the answer's limit. */
+  readonly olderLimit?: boolean;
+}
+
+export interface Provider {
+  request(c: ProviderCall, how?: SendOptions): ProviderHttp;
+  answer(body: unknown): ModelAnswer;
+  /** Puts a streamed answer together: takes each event and returns the JSON text it adds; `body` is then as if it had come whole. */
+  collect(): { add(event: unknown): string; body(): unknown };
+}
+
 const num = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
+
+interface AnthropicBlock {
+  type?: string;
+  input?: unknown;
+  text?: unknown;
+}
+interface AnthropicBody {
+  content?: AnthropicBlock[];
+  stop_reason?: unknown;
+  usage?: Record<string, unknown>;
+}
 
 /**
  * Anthropic Messages API: the answer is asked for as a call of one tool whose input schema is the
@@ -17,36 +43,75 @@ const num = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v)
  * refuse forced tool use. A model that answers in text instead is read as JSON; a wrong shape goes
  * back to the model through the gateway's retries.
  */
-const anthropic = {
-  request(c: ProviderCall): ProviderHttp {
+const anthropic: Provider = {
+  request(c, how = {}) {
     return {
       path: 'v1/messages',
       headers: { 'anthropic-version': '2023-06-01' },
       body: {
         model: c.model,
         max_tokens: c.maxTokens,
-        system: `${c.system}\n\nGive your answer only by calling the ${c.schemaName} tool, once, with the whole answer as its input.`,
+        // The instructions and the answer's shape are the same from call to call: read again from the provider's
+        // cache, they cost a tenth.
+        system: [
+          {
+            type: 'text',
+            text: `${c.system}\n\nGive your answer only by calling the ${c.schemaName} tool, once, with the whole answer as its input.`,
+            cache_control: { type: 'ephemeral' },
+          },
+        ],
         messages: c.messages.map((m) => ({ role: m.role, content: m.content })),
         tools: [{ name: c.schemaName, description: 'Give your answer by calling this tool.', input_schema: c.jsonSchema }],
         tool_choice: { type: 'auto' },
+        ...(how.stream ? { stream: true } : {}),
       },
     };
   },
-  answer(body: unknown): ModelAnswer {
-    const b = body as {
-      content?: { type?: string; input?: unknown; text?: unknown }[];
-      usage?: { input_tokens?: unknown; output_tokens?: unknown };
+  answer(body) {
+    const b = body as AnthropicBody;
+    const u = b.usage ?? {};
+    const usage = {
+      inputTokens: num(u['input_tokens']) + num(u['cache_read_input_tokens']) + num(u['cache_creation_input_tokens']),
+      outputTokens: num(u['output_tokens']),
     };
-    const usage = { inputTokens: num(b.usage?.input_tokens), outputTokens: num(b.usage?.output_tokens) };
+    const cutOff = b.stop_reason === 'max_tokens' ? { cutOff: true } : {};
     const tool = b.content?.find((x) => x.type === 'tool_use');
-    if (tool) return { json: tool.input, usage };
+    if (tool) return { json: tool.input, usage, ...cutOff };
     const text = (b.content ?? [])
       .filter((x) => x.type === 'text' && typeof x.text === 'string')
       .map((x) => x.text as string)
       .join('\n');
-    const json = jsonIn(text);
-    if (json === undefined) throw new DomainError('UPSTREAM_FAILED', 'The model gave no structured answer');
-    return { json, usage };
+    return { json: jsonIn(text), usage, ...cutOff };
+  },
+  collect() {
+    const blocks: { type: string; text: string }[] = [];
+    let usage: Record<string, unknown> = {};
+    let stop: unknown;
+    return {
+      add(event) {
+        const e = event as {
+          type?: string;
+          index?: number;
+          message?: { usage?: Record<string, unknown> };
+          content_block?: { type?: string };
+          delta?: { partial_json?: unknown; text?: unknown; stop_reason?: unknown };
+          usage?: Record<string, unknown>;
+        };
+        usage = { ...usage, ...e.message?.usage, ...e.usage };
+        if (e.type === 'content_block_start') blocks[e.index ?? 0] = { type: e.content_block?.type ?? '', text: '' };
+        if (e.type === 'message_delta') stop = e.delta?.stop_reason ?? stop;
+        const block = blocks[e.index ?? 0];
+        const more = e.delta?.partial_json ?? e.delta?.text;
+        if (e.type !== 'content_block_delta' || !block || typeof more !== 'string') return '';
+        block.text += more;
+        return block.type === 'tool_use' ? more : '';
+      },
+      body: (): AnthropicBody => ({
+        content: blocks.filter(Boolean).map((x) => (x.type === 'tool_use' ? { type: x.type, input: jsonIn(x.text) } : x)),
+        stop_reason: stop,
+        usage,
+      }),
+    };
   },
 };
 
@@ -64,39 +129,59 @@ function jsonIn(text: string): unknown {
   return undefined;
 }
 
+interface OpenAiBody {
+  choices?: { message?: { content?: unknown }; delta?: { content?: unknown }; finish_reason?: unknown }[];
+  usage?: { prompt_tokens?: unknown; completion_tokens?: unknown } | null;
+}
+
 /** OpenAI-compatible chat completions with a JSON Schema response format. */
-const openai = {
-  request(c: ProviderCall): ProviderHttp {
+const openai: Provider = {
+  request(c, how = {}) {
     return {
       path: 'chat/completions',
       headers: {},
       body: {
         model: c.model,
-        max_tokens: c.maxTokens,
+        // Its reasoning models refuse the older name; some compatible servers know no other (see the gateway).
+        [how.olderLimit ? 'max_tokens' : 'max_completion_tokens']: c.maxTokens,
         messages: [{ role: 'system', content: c.system }, ...c.messages.map((m) => ({ role: m.role, content: m.content }))],
         response_format: { type: 'json_schema', json_schema: { name: c.schemaName, schema: c.jsonSchema, strict: false } },
+        ...(how.stream ? { stream: true, stream_options: { include_usage: true } } : {}),
       },
     };
   },
-  answer(body: unknown): ModelAnswer {
-    const b = body as { choices?: { message?: { content?: unknown } }[]; usage?: { prompt_tokens?: unknown; completion_tokens?: unknown } };
-    const content = b.choices?.[0]?.message?.content;
-    if (typeof content !== 'string') throw new DomainError('UPSTREAM_FAILED', 'The model gave no answer');
-    let json: unknown;
-    try {
+  answer(body) {
+    const b = body as OpenAiBody;
+    const [choice] = b.choices ?? [];
+    const content = choice?.message?.content;
+    return {
       // Some servers wrap JSON in a code fence despite the response format.
-      json = JSON.parse(content.replace(/^\s*```(?:json)?\s*|\s*```\s*$/g, ''));
-    } catch {
-      throw new DomainError('UPSTREAM_FAILED', 'The model answered with something that is not JSON');
-    }
-    return { json, usage: { inputTokens: num(b.usage?.prompt_tokens), outputTokens: num(b.usage?.completion_tokens) } };
+      json: typeof content === 'string' ? jsonIn(content) : undefined,
+      usage: { inputTokens: num(b.usage?.prompt_tokens), outputTokens: num(b.usage?.completion_tokens) },
+      ...(choice?.finish_reason === 'length' ? { cutOff: true } : {}),
+    };
+  },
+  collect() {
+    let content = '';
+    let finish: unknown;
+    let usage: OpenAiBody['usage'];
+    return {
+      add(event) {
+        const e = event as OpenAiBody;
+        const [choice] = e.choices ?? [];
+        usage = e.usage ?? usage;
+        finish = choice?.finish_reason ?? finish;
+        const more = choice?.delta?.content;
+        if (typeof more !== 'string') return '';
+        content += more;
+        return more;
+      },
+      body: (): OpenAiBody => ({ choices: [{ message: { content }, finish_reason: finish }], usage }),
+    };
   },
 };
 
-export const PROVIDERS: Readonly<Record<AiProvider, { request(c: ProviderCall): ProviderHttp; answer(body: unknown): ModelAnswer }>> = {
-  anthropic,
-  openai,
-};
+export const PROVIDERS: Readonly<Record<AiProvider, Provider>> = { anthropic, openai };
 
 /** A provider's error body as a message people can act on, without echoing anything secret. */
 export function providerError(status: number, body: unknown): DomainError {

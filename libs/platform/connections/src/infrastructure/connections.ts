@@ -31,6 +31,8 @@ export interface HttpCall {
    * than the connection's own, up to three minutes. Workflow steps never set it.
    */
   readonly timeoutMs?: number;
+  /** For platform callers only: hears the text of a successful answer as it arrives. */
+  readonly onText?: (piece: string) => void;
 }
 
 export interface HttpResult {
@@ -308,6 +310,7 @@ export class Connections {
         ...(body !== undefined ? { body } : {}),
         timeoutMs: Math.min(Math.max(call.timeoutMs ?? cfg.timeoutMs, cfg.timeoutMs), 180_000),
         maxResponseBytes: MAX_RESPONSE,
+        ...(call.onText ? { onText: call.onText } : {}),
       },
       this.opts,
     );

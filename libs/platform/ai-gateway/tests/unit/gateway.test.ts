@@ -80,7 +80,10 @@ describe('AI gateway', () => {
     expect((await ok.generate(T, actor, request)).usage).toEqual({ inputTokens: 7, outputTokens: 3 });
     expect(sent[0]).toMatchObject({ connection: 'claude', path: 'v1/messages', headers: { 'anthropic-version': '2023-06-01' } });
     expect(sent[0]?.body).toMatchObject({ model: 'claude-test', tool_choice: { type: 'auto' }, tools: [{ name: 'answer' }] });
-    expect((sent[0]?.body as { system: string }).system).toMatch(/^Be brief\.\n\nGive your answer only by calling the answer tool/);
+    // The instructions come first and are marked to be kept by the provider between calls.
+    const [system] = (sent[0]?.body as { system: { text: string; cache_control: unknown }[] }).system;
+    expect(system?.text).toMatch(/^Be brief\.\n\nGive your answer only by calling the answer tool/);
+    expect(system?.cache_control).toEqual({ type: 'ephemeral' });
     const refused = new AiGateway({
       store: store(settings),
       http: () => Promise.resolve({ status: 401, ok: false, body: { error: { message: 'invalid x-api-key' } } }),
@@ -104,9 +107,11 @@ describe('AI gateway', () => {
     expect(
       PROVIDERS.anthropic.answer({ content: [{ type: 'text', text: 'Here it is:\n```json\n{"name":"y","count":2}\n```' }], usage }).json,
     ).toEqual({ name: 'y', count: 2 });
-    expect(() => PROVIDERS.anthropic.answer({ content: [{ type: 'text', text: 'I cannot help.' }], usage })).toThrow(
-      'no structured answer',
-    );
+    // An answer without JSON still cost its tokens.
+    expect(PROVIDERS.anthropic.answer({ content: [{ type: 'text', text: 'I cannot help.' }], usage })).toEqual({
+      json: undefined,
+      usage: { inputTokens: 4, outputTokens: 2 },
+    });
   });
 
   it('reads OpenAI-compatible answers, also when wrapped in a code fence', () => {
@@ -146,6 +151,96 @@ describe('AI gateway', () => {
       sleep: () => Promise.resolve(),
     });
     expect(await code(always.generate(T, actor, request))).toBe('RATE_LIMITED');
+  });
+
+  it('says that there was no structured answer after asking three times', async () => {
+    const words = { json: undefined };
+    const s = store();
+    const g = new AiGateway({ store: s, http: neverHttp, direct: scriptedModel([words, words, words]) });
+    await expect(g.generate(T, actor, request)).rejects.toThrow('no structured answer');
+    expect(s.log).toHaveLength(3);
+  });
+
+  it('gives an answer that was cut off twice the room, and stops when it does not fit at all', async () => {
+    const model = scriptedModel([{ json: { name: 'x' }, cutOff: true }, { json: { name: 'x', count: 1 } }]);
+    const r = await new AiGateway({ store: store(), http: neverHttp, direct: model }).generate(T, actor, { ...request, maxTokens: 500 });
+    expect(r.value).toEqual({ name: 'x', count: 1 });
+    expect(model.calls.map((c) => c.maxTokens)).toEqual([500, 1000]);
+    expect(model.calls[1]?.messages).toHaveLength(1);
+
+    const s = store();
+    const long = new AiGateway({ store: s, http: neverHttp, direct: scriptedModel([{ json: undefined, cutOff: true }]) });
+    await expect(long.generate(T, actor, { ...request, maxTokens: 32_000 })).rejects.toThrow('too long');
+    expect(s.log).toHaveLength(1);
+  });
+
+  it('notices a cut-off answer from either provider', () => {
+    expect(PROVIDERS.anthropic.answer({ content: [{ type: 'tool_use', input: {} }], stop_reason: 'max_tokens' }).cutOff).toBe(true);
+    expect(PROVIDERS.openai.answer({ choices: [{ message: { content: '{"na' }, finish_reason: 'length' }] })).toMatchObject({
+      json: undefined,
+      cutOff: true,
+    });
+  });
+
+  it('counts what an Anthropic call read from the cache', () => {
+    const usage = { input_tokens: 5, cache_read_input_tokens: 90, cache_creation_input_tokens: 5, output_tokens: 1 };
+    expect(PROVIDERS.anthropic.answer({ content: [], usage }).usage).toEqual({ inputTokens: 100, outputTokens: 1 });
+  });
+
+  it('limits an OpenAI answer by the current name, and by the older one for a server that knows no other', async () => {
+    const settings: AiSettings = { provider: 'openai', model: 'm', connection: 'ai' };
+    const sent: Record<string, unknown>[] = [];
+    const g = new AiGateway({
+      store: store(settings),
+      http: (_t, _c, call) => {
+        sent.push(call.body as Record<string, unknown>);
+        return Promise.resolve(
+          sent.length === 1
+            ? { status: 400, ok: false, body: { error: { message: 'Unrecognized request argument: max_completion_tokens' } } }
+            : { status: 200, ok: true, body: { choices: [{ message: { content: '{"name":"x","count":1}' } }] } },
+        );
+      },
+    });
+    expect((await g.generate(T, actor, request)).value).toEqual({ name: 'x', count: 1 });
+    expect(sent[0]).toMatchObject({ max_completion_tokens: 8000 });
+    expect(sent[0]).not.toHaveProperty('max_tokens');
+    expect(sent[1]).toMatchObject({ max_tokens: 8000 });
+    expect(sent[1]).not.toHaveProperty('max_completion_tokens');
+  });
+
+  const events = (...all: unknown[]): string => all.map((e) => `data: ${JSON.stringify(e)}\n\n`).join('');
+  const streams = {
+    anthropic: events(
+      { type: 'message_start', message: { usage: { input_tokens: 9, output_tokens: 1 } } },
+      { type: 'content_block_start', index: 0, content_block: { type: 'tool_use' } },
+      { type: 'content_block_delta', index: 0, delta: { type: 'input_json_delta', partial_json: '{"name":"Åsa",' } },
+      { type: 'content_block_delta', index: 0, delta: { type: 'input_json_delta', partial_json: '"count":2}' } },
+      { type: 'content_block_stop', index: 0 },
+      { type: 'message_delta', delta: { stop_reason: 'tool_use' }, usage: { output_tokens: 4 } },
+      { type: 'message_stop' },
+    ),
+    openai: `${events(
+      { choices: [{ delta: { role: 'assistant' } }] },
+      { choices: [{ delta: { content: '{"name":"Åsa",' } }] },
+      { choices: [{ delta: { content: '"count":2}' }, finish_reason: 'stop' }] },
+      { choices: [], usage: { prompt_tokens: 9, completion_tokens: 4 } },
+    )}data: [DONE]\n\n`,
+  };
+  it.each(['anthropic', 'openai'] as const)('hands over an answer of %s as it comes, whatever the size of the pieces', async (provider) => {
+    const heard: string[] = [];
+    const s = store({ provider, model: 'm', connection: 'ai' });
+    const g = new AiGateway({
+      store: s,
+      http: (_t, _c, call) => {
+        expect(call.body).toMatchObject({ stream: true });
+        for (const piece of streams[provider].match(/[\s\S]{1,7}/g) ?? []) call.onText?.(piece);
+        return Promise.resolve({ status: 200, ok: true, body: streams[provider] });
+      },
+    });
+    const r = await g.generate(T, actor, { ...request, onPartial: (json) => heard.push(json) });
+    expect(r.value).toEqual({ name: 'Åsa', count: 2 });
+    expect(heard).toEqual(['{"name":"Åsa",', '{"name":"Åsa","count":2}']);
+    expect(s.log[0]?.usage).toEqual({ inputTokens: 9, outputTokens: 4 });
   });
 
   it('reads retry-after as seconds or a date, within limits', () => {

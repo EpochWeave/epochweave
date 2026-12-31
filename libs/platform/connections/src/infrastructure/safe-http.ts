@@ -18,6 +18,8 @@ export interface SafeRequest {
   readonly timeoutMs: number;
   readonly maxResponseBytes: number;
   readonly maxRedirects?: number;
+  /** Hears the text of a successful answer as it arrives; the whole of it still comes back. */
+  readonly onText?: (piece: string) => void;
 }
 
 export interface SafeResponse {
@@ -70,7 +72,17 @@ export async function safeRequest(req: SafeRequest, opts: NetworkOptions = {}): 
     let res: Omit<SafeResponse, 'url'> | undefined;
     for (const [i, target] of targets.entries()) {
       try {
-        res = await once(url, method, headers, body, target, Math.max(1, deadline - Date.now()), req.maxResponseBytes, req.timeoutMs);
+        res = await once(
+          url,
+          method,
+          headers,
+          body,
+          target,
+          Math.max(1, deadline - Date.now()),
+          req.maxResponseBytes,
+          req.timeoutMs,
+          req.onText,
+        );
         break;
       } catch (e) {
         if (i === targets.length - 1 || !(e instanceof DomainError) || !UNREACHABLE.test(e.message)) throw e;
@@ -108,6 +120,7 @@ function once(
   maxBytes: number,
   /** The request's whole time limit, for the message (timeoutMs is what is left of it). */
   limitMs: number,
+  onText?: (piece: string) => void,
 ): Promise<Omit<SafeResponse, 'url'>> {
   // Pin the vetted address: the socket connects there whatever DNS says now.
   const lookup: LookupFunction = (_host, options, cb) => {
@@ -127,6 +140,8 @@ function once(
       },
       (res) => {
         const chunks: Buffer[] = [];
+        const heard = res.statusCode !== undefined && res.statusCode >= 200 && res.statusCode < 300 ? onText : undefined;
+        const text = new TextDecoder();
         let size = 0;
         res.on('data', (c: Buffer) => {
           size += c.length;
@@ -135,6 +150,7 @@ function once(
             return;
           }
           chunks.push(c);
+          heard?.(text.decode(c, { stream: true }));
         });
         res.on('end', () => {
           const out: Record<string, string> = {};
