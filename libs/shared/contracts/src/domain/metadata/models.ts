@@ -88,6 +88,14 @@ export const modelPropsSchema = z.object({
   elements: z.array(modelElementSchema).max(2000),
   /** Inputs computed from other records, by input name (validation models of an object). */
   aggregates: z.record(z.string().regex(/^[a-z][a-zA-Z0-9]{0,62}$/), modelAggregateSchema).optional(),
+  /**
+   * Checks, by id, that also hold when other records change what they look at: a sale that would take the stock
+   * of its product below nothing is refused. The others hold only when the record itself is saved.
+   */
+  alwaysHold: z
+    .array(z.string().regex(/^[a-zA-Z0-9._:-]{1,160}$/))
+    .max(200)
+    .optional(),
   /** Inputs that count as 0 when they are empty: a number, an amount, or a sum over no records. */
   emptyIsZero: z
     .array(z.string().regex(/^[a-z][a-zA-Z0-9]{0,62}$/))

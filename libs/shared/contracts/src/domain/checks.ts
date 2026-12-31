@@ -35,6 +35,8 @@ export interface Comparing {
 export interface Check extends Comparing {
   /** It is asked only of records where all of these hold; of every record without any. */
   readonly when?: readonly Comparing[];
+  /** Other records may not break it either: a sale may not take the stock of its product below nothing. */
+  readonly always?: boolean;
   /** What people are told when it is not so. */
   readonly message: string;
 }
@@ -153,12 +155,14 @@ export function checksModel(
     (f) => canCheck(f) && checks.some((c) => [c, ...(c.when ?? [])].some((x) => x.field === f.key || x.other === f.key)),
   );
   const days = used.filter((f) => f.type === 'datetime');
+  const always = checks.flatMap((c, n) => (c.always === true && o.on === 'save' ? [`check${String(n + 1)}`] : []));
   return {
     name: o.name,
     object: o.object,
     purpose: 'validation',
     on: o.on,
     ...(days.length > 0 ? { days: Object.fromEntries(days.map((f) => [nameOf(f), f.key])) } : {}),
+    ...(always.length > 0 ? { alwaysHold: always } : {}),
     elements: [
       ...used.map((f) => ({ id: nameOf(f), kind: 'input' as const, name: nameOf(f), type: kindOf(f) })),
       ...checks.map((c, n) => ({
@@ -170,6 +174,35 @@ export function checksModel(
       })),
     ],
   };
+}
+
+/** How far a value is along its scale, for comparisons that have a direction; undefined for one that is empty or has no scale. */
+function reach(f: Field | undefined, v: unknown): number | undefined {
+  const kind = f && kindOf(f);
+  const plain = kind === 'money' && typeof v === 'object' && v !== null && 'amount' in v ? v.amount : v;
+  if ((typeof plain !== 'string' && typeof plain !== 'number') || plain === '') return undefined;
+  const n = kind === 'date' ? Date.parse(String(plain)) : kind === 'number' || kind === 'money' ? Number(plain) : NaN;
+  return Number.isNaN(n) ? undefined : n;
+}
+
+/** Whether a record that does not pass a check went further from passing it, such as stock that is short and is sold again. */
+export function furtherOff(
+  c: Check,
+  fields: Fields,
+  before: Readonly<Record<string, unknown>>,
+  after: Readonly<Record<string, unknown>>,
+): boolean {
+  const over = c.is === 'more' || c.is === 'atLeast';
+  if (!over && c.is !== 'less' && c.is !== 'atMost') return false;
+  const f = fields.find((x) => x.key === c.field);
+  const o = c.other === undefined ? undefined : fields.find((x) => x.key === c.other);
+  const ahead = (values: Readonly<Record<string, unknown>>): number | undefined => {
+    const mine = reach(f, values[c.field]);
+    const theirs = o ? reach(o, values[o.key]) : 0;
+    return mine === undefined || theirs === undefined ? undefined : mine - theirs;
+  };
+  const [was, is] = [ahead(before), ahead(after)];
+  return was !== undefined && is !== undefined && (over ? is < was : is > was);
 }
 
 const NAME = '([a-z][a-zA-Z0-9]*)';
@@ -213,7 +246,7 @@ function apart(formula: string): { readonly must: string; readonly when: readonl
 export function readChecks(model: unknown, fields: Fields): Check[] | undefined {
   const parsed = modelPropsSchema.safeParse(model);
   if (!parsed.success) return undefined;
-  const { purpose, on, elements, aggregates, settings, rates, emptyIsZero, object, name } = parsed.data;
+  const { purpose, on, elements, aggregates, settings, rates, emptyIsZero, alwaysHold = [], object, name } = parsed.data;
   if (purpose !== 'validation' || (on !== 'save' && on !== 'transition') || aggregates || settings || rates || emptyIsZero)
     return undefined;
   const fieldOf = (n: string | undefined): Field | undefined => fields.find((f) => nameOf(f) === n);
@@ -243,7 +276,7 @@ export function readChecks(model: unknown, fields: Fields): Check[] | undefined 
       const must = read && comparing(read.must);
       const when = (read?.when ?? []).map(comparing).filter((w) => w !== undefined);
       if (!read || !must || when.length !== read.when.length) return undefined;
-      return { ...must, ...(when.length > 0 ? { when } : {}), message };
+      return { ...must, ...(when.length > 0 ? { when } : {}), ...(alwaysHold.includes(e.id) ? { always: true } : {}), message };
     });
   const all = checks.filter((c) => c !== undefined);
   if (all.length !== checks.length || all.length === 0) return undefined;

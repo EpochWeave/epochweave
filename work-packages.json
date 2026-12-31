@@ -844,6 +844,17 @@
       "review": "pending",
       "test": "libs/runtime/server/tests/integration/workflow-lanes.test.ts, libs/runtime/server/tests/integration/housekeeping.test.ts, libs/runtime/server/tests/integration/broken-workspace.test.ts, apps/api/tests/limits.test.ts, apps/web/tests/documents.test.tsx",
       "notes": "Workflows of different workspaces run side by side and a run keeps its hold; expired sign-in steps are deleted, events are kept (ADR 0064). The largest files are split. Every screen and form was opened on a desktop, in the dark and on a phone and checked for errors, overflow and accessibility."
+    },
+    {
+      "id": "WP-71",
+      "title": "Checks that other records may not break, such as stock that may not go below nothing",
+      "deps": [
+        "WP-70"
+      ],
+      "status": "done",
+      "review": "pending",
+      "test": "libs/runtime/server/tests/integration/checks-always.test.ts, apps/web/tests/checks-always.test.tsx",
+      "notes": "Chosen for each check in the Builder (ADR 0065). Set up and tried in the salon workspace through the screens."
     }
   ]
 }

@@ -1,4 +1,4 @@
-import { Button, Input, OptionSelect, SimpleDialog } from '@ew/ui/components';
+import { Button, Checkbox, Input, OptionSelect, SimpleDialog } from '@ew/ui/components';
 import {
   canCheck,
   checksModel,
@@ -38,16 +38,21 @@ export function CheckList({
   object,
   checks,
   add,
+  onSave = false,
   onChange,
 }: {
   object: string;
   checks: readonly Check[];
   /** The button that adds one. */
   add: string;
+  /** They hold whenever a record is saved, so that other records can be kept from breaking them. */
+  onSave?: boolean;
   onChange: (checks: Check[]) => void;
 }): ReactElement {
   const fields = useCheckFields(object);
   const choices = fields.filter(canCheck);
+  const { meta } = useWorkspace();
+  const figures = onSave ? meta.figuresOfOthers(object) : new Set<string>();
   const change = (at: number, next: Check): void => {
     const old = checks[at];
     // The words follow the check until someone writes their own.
@@ -62,6 +67,7 @@ export function CheckList({
           n={n + 1}
           check={c}
           fields={choices}
+          figures={figures}
           onChange={(next) => {
             change(n, next);
           }}
@@ -81,7 +87,12 @@ export function CheckList({
           onClick={() => {
             const [f] = choices;
             if (!f) return;
-            const made: Check = { field: f.key, is: comparisonsFor(f)[0] ?? 'filled', message: '' };
+            const made: Check = {
+              field: f.key,
+              is: comparisonsFor(f)[0] ?? 'filled',
+              ...(figures.has(f.key) ? { always: true } : {}),
+              message: '',
+            };
             onChange([...checks, { ...made, message: checkText(made, fields) }]);
           }}
         >
@@ -175,6 +186,7 @@ function CheckRow({
   n,
   check: c,
   fields,
+  figures,
   onChange,
   onMessage,
   onRemove,
@@ -182,14 +194,19 @@ function CheckRow({
   n: number;
   check: Check;
   fields: readonly FieldProps[];
+  /** Fields that other records change. */
+  figures: ReadonlySet<string>;
   onChange: (c: Check) => void;
   onMessage: (message: string) => void;
   onRemove: () => void;
 }): ReactElement {
-  const { when = [], message, ...comparing } = c;
+  const { when = [], message, always, ...comparing } = c;
+  const followsOthers = (x: Comparing): boolean => figures.has(x.field) || (x.other !== undefined && figures.has(x.other));
   const missing = unfinished(c, fields);
   const set = (next: Comparing, conditions: readonly Comparing[]): void => {
-    onChange({ ...next, ...(conditions.length > 0 ? { when: conditions } : {}), message });
+    // On from the start for a figure that other records make: they are what would break it.
+    const holds = followsOthers(next) && (followsOthers(comparing) ? always === true : true);
+    onChange({ ...next, ...(conditions.length > 0 ? { when: conditions } : {}), ...(holds ? { always: true } : {}), message });
   };
   // What a check depends on is most often another field, one with choices.
   const next = fields.find((x) => x.key !== c.field && (x.options?.length ?? 0) > 0) ?? fields.find((x) => x.key !== c.field);
@@ -262,6 +279,21 @@ function CheckRow({
           <Plus aria-hidden />
           {when.length === 0 ? 'Only when' : 'And'}
         </Button>
+      ) : null}
+      {followsOthers(comparing) ? (
+        <label className="mt-2.5 flex items-start gap-2 text-sm">
+          <Checkbox
+            className="mt-0.5"
+            checked={always === true}
+            onCheckedChange={(on) => {
+              onChange({ ...comparing, ...(when.length > 0 ? { when } : {}), ...(on === true ? { always: true } : {}), message });
+            }}
+          />
+          <span>
+            Refuse other records that would break it
+            <span className="block text-ink-muted">Other records make this figure, such as a sale that lowers what is in stock.</span>
+          </span>
+        </label>
       ) : null}
       <label className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
         <span className="text-ink-muted">If not, people read</span>
@@ -362,6 +394,9 @@ export function ObjectChecks({ object }: { object: string }): ReactElement {
             <li key={n} className="py-2.5">
               {checkText(c, fields)}
               {c.message !== checkText(c, fields) ? <span className="block text-sm text-ink-muted">People read: {c.message}</span> : null}
+              {c.always === true ? (
+                <span className="block text-sm text-ink-muted">Other records that would break it are refused.</span>
+              ) : null}
             </li>
           ))}
         </ul>
@@ -425,7 +460,7 @@ function ChecksDialog({
         </>
       }
     >
-      <CheckList object={object} checks={checks} add="Add a check" onChange={setChecks} />
+      <CheckList object={object} checks={checks} add="Add a check" onSave onChange={setChecks} />
       {error ? <ErrorNote error={error} /> : null}
       {confirm}
     </SimpleDialog>

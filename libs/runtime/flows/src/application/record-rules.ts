@@ -1,7 +1,15 @@
 import type { Engine, ModelDefinition, ModelElement, ValueJson } from '@ew/kernel';
 import { EngineError } from '@ew/kernel';
 import type { ResolvedComponent } from '@ew/platform/layering';
-import { flowPropsSchema, modelPropsSchema, type FieldProps, type ModelAggregate, type ModelProps } from '@ew/shared/contracts';
+import {
+  flowPropsSchema,
+  furtherOff,
+  modelPropsSchema,
+  readChecks,
+  type FieldProps,
+  type ModelAggregate,
+  type ModelProps,
+} from '@ew/shared/contracts';
 import { DomainError, systemClock, type Clock } from '@ew/shared/utils';
 import { compileFlow, transitionsFrom, type Flow, type Transition } from '../domain/flow';
 
@@ -238,7 +246,7 @@ export class RecordRules {
         });
     }
     const next = this.calculate(object, fields, { ...current, ...changes }, linked);
-    this.assertValid(object, fields, next, 'save', linked);
+    this.assertValid(object, fields, next, 'save', linked, current);
     const calculated = new Set(this.calculatedFields(object, fields));
     const out: Record<string, unknown> = Object.fromEntries(Object.entries(changes).filter(([k]) => !calculated.has(k)));
     for (const k of calculated) if (!sameValue(next[k], current[k])) out[k] = next[k];
@@ -518,9 +526,57 @@ export class RecordRules {
     );
   }
 
-  private assertValid(object: string, fields: readonly FieldProps[], values: Values, on: 'save', linked?: LinkedRecords): void {
-    const failures = this.rulesFor(object, on).flatMap((m) => this.run(m, fields, values, linked));
+  private assertValid(
+    object: string,
+    fields: readonly FieldProps[],
+    values: Values,
+    on: 'save',
+    linked?: LinkedRecords,
+    before?: Values,
+  ): void {
+    const failures = this.rulesFor(object, on).flatMap((m) => {
+      const found = this.run(m, fields, values, linked);
+      return before === undefined || m.props.alwaysHold === undefined ? found : this.newlyBroken(m, fields, before, values, found, linked);
+    });
     if (failures.length > 0) throw rulesFailed(failures);
+  }
+
+  /** Whether an object has checks that other records may not break. */
+  guardsFigures(object: string): boolean {
+    return this.rulesFor(object, 'save').some((m) => (m.props.alwaysHold ?? []).length > 0);
+  }
+
+  /**
+   * What other records just broke in this one, of the checks that they may not break. One that was broken before
+   * lets a change through that does not take it further off, so that a shortage can be made good bit by bit.
+   */
+  brokenByOthers(object: string, fields: readonly FieldProps[], before: Values, after: Values, linked?: LinkedRecords): string[] {
+    return this.rulesFor(object, 'save').flatMap((m) => {
+      const always = m.props.alwaysHold ?? [];
+      if (always.length === 0) return [];
+      const found = this.run(m, fields, after, linked).filter((x) => x.check !== undefined && always.includes(x.check));
+      return this.newlyBroken(m, fields, before, after, found, linked).map((x) => x.message);
+    });
+  }
+
+  private newlyBroken(
+    m: RecordModel,
+    fields: readonly FieldProps[],
+    before: Values,
+    after: Values,
+    failures: readonly RuleFailure[],
+    linked?: LinkedRecords,
+  ): RuleFailure[] {
+    const always = m.props.alwaysHold ?? [];
+    if (!failures.some((x) => x.check !== undefined && always.includes(x.check))) return [...failures];
+    const old = new Set(this.run(m, fields, before, linked).map((x) => x.check));
+    const checks = readChecks(m.props, fields);
+    const elements = m.definition.elements.filter((e) => e.kind === 'check');
+    return failures.filter((x) => {
+      if (x.check === undefined || !always.includes(x.check) || !old.has(x.check)) return true;
+      const c = checks?.[elements.findIndex((e) => e.id === x.check)];
+      return c !== undefined && furtherOff(c, fields, before, after);
+    });
   }
 
   /** Run one model on record values; every failed check is a failure. */

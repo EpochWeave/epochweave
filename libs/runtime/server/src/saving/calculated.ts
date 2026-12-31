@@ -2,6 +2,7 @@ import type { CommandContext, RecordRulesPort } from '@ew/platform/commands';
 import type { ObjectModel, RecordJson } from '@ew/platform/data';
 import type { TenantDatabase } from '@ew/platform/tenancy';
 import { RecordRules, sameValue } from '@ew/runtime/flows';
+import { DomainError } from '@ew/shared/utils';
 import { moneyConversions } from './conversions';
 import type { SavingDeps } from './deps';
 import { filledFromLinks } from './fill-from';
@@ -47,6 +48,24 @@ export function calculatedRecords({ repo, workspace, db, linkedFor, conversions 
     if (Object.keys(changes).length === 0) return undefined;
     return repo.update({ tenantId: ctx.tenantId, actor: ctx.actor }, m, r.id, r.version, changes);
   };
+  /** Refuse what would break a check of a record that sums it, and say which record, to those who may see it. */
+  const refuseBroken = async (ctx: CommandContext, m: ObjectModel, before: RecordJson, after: RecordJson): Promise<void> => {
+    const { rules } = await workspace(ctx.tenantId);
+    if (!rules.guardsFigures(m.object.key)) return;
+    const linked = await linkedFor(ctx, m, after.values, after.id);
+    const messages = rules.brokenByOthers(m.object.key, m.fields, before.values, after.values, linked);
+    if (messages.length === 0) return;
+    const title = m.object.titleField ?? '';
+    const seen = (await ctx.access.canRecord(m.object.key, after, 'read')) && !(await ctx.access.hiddenFields(m.object.key)).has(title);
+    const name = after.values[title];
+    throw new DomainError(
+      'VALIDATION_FAILED',
+      `${seen && typeof name === 'string' && name !== '' ? `${name}: ` : ''}${messages.join('; ')}`,
+      {
+        object: m.object.key,
+      },
+    );
+  };
   /**
    * Records changed: work out the records that sum them or that they are part of, and then what sums those
    * (ADR 0048). Each is worked out once per round, on what is saved by then. Lines come before documents
@@ -75,7 +94,9 @@ export function calculatedRecords({ repo, workspace, db, linkedFor, conversions 
       for (const id of ids) {
         const r = await repo.hold({ tenantId: ctx.tenantId, actor: ctx.actor }, m, id);
         const saved = r && (await workOut(ctx, m, r));
-        if (saved) follow(m, [saved.values, r.values]);
+        if (!saved) continue;
+        await refuseBroken(ctx, m, r, saved);
+        follow(m, [saved.values, r.values]);
       }
     }
   };
