@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { Blueprint } from '@ew/composer/blueprint';
 import type { AiGateway, ChatMessage } from '@ew/platform/ai-gateway';
 import { defineCommand, type AnyCommand, type CommandContext, type MetadataPipeline } from '@ew/platform/commands';
 import { DomainError } from '@ew/shared/utils';
@@ -235,13 +236,14 @@ export function assistantCommands(services: AssistantServices): AnyCommand[] {
         if (!mayChangeSetup)
           return answer('Changing how the workspace is set up needs someone who manages it. They can make this change in Build with AI.');
         const drafted = (await services.commands.run(ctx, 'composer.draft', { description: request, answers: [] })) as {
-          blueprint: { objects: { name: string }[] };
+          blueprint: Blueprint;
           matches: unknown;
         };
         const suggested = (await services.commands.run(ctx, 'composer.suggestModules', { blueprint: drafted.blueprint })) as {
           modules: unknown;
         };
-        const names = drafted.blueprint.objects.map((o) => o.name);
+        const { objects, documents = [], reports = [], workflows = [] } = drafted.blueprint;
+        const names = [...objects, ...documents, ...reports, ...workflows].map((x) => x.name);
         return answer(
           `Here is the change, ready to check: ${names.join(', ')}. Nothing is added until you review and apply it in Build with AI.`,
           { proposal: { request, blueprint: drafted.blueprint, matches: drafted.matches, modules: suggested.modules } },

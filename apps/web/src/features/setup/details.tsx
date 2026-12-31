@@ -1,12 +1,14 @@
-import type { BlueprintObject } from '@ew/composer/blueprint';
+import type { Blueprint, BlueprintObject } from '@ew/composer/blueprint';
 import { cn, Loading, BoxSkeleton, TextSkeleton, times } from '@ew/ui/components';
-import { Package } from 'lucide-react';
+import { ChartColumn, FileText, Package, Workflow, type LucideIcon } from 'lucide-react';
 import { useState, type ReactElement, type ReactNode } from 'react';
 import { IconByName } from '../../shared/ui/icons';
 import { TableShape } from '../../shared/ui/block-shapes';
 import { ErrorNote } from '../../shared/ui/page';
 import { useRead } from '../../shared/workspace/workspace';
 import { FIELD_TYPE_LABEL, ruleText } from './domain/blueprint-words';
+import type { Work, WorkKind } from './domain/draft';
+import { filledText, workText } from './domain/work-words';
 import { TRIGGER_LABEL } from '../workflows';
 
 /** What `modules.contents` says a module adds. */
@@ -173,7 +175,9 @@ export function ObjectDetail({ object, uses }: { object: BlueprintObject; uses?:
                   : f.type === 'money' && f.currency !== undefined
                     ? `Money, ${f.currency}`
                     : FIELD_TYPE_LABEL[f.type],
-            rule: f.required === true ? 'Required' : '',
+            rule:
+              filledText(f) ??
+              (f.partOf === true ? `Part of the ${(f.linksTo ?? 'record').toLowerCase()}` : f.required === true ? 'Required' : ''),
           }))}
         />
       ) : null}
@@ -229,6 +233,35 @@ export function ObjectDetail({ object, uses }: { object: BlueprintObject; uses?:
           </ul>
         )
       ) : null}
+    </Panel>
+  );
+}
+
+const WORK: Readonly<Record<WorkKind, { icon: LucideIcon; tag: string; lead?: string }>> = {
+  document: { icon: FileText, tag: 'New document' },
+  report: { icon: ChartColumn, tag: 'New report' },
+  workflow: { icon: Workflow, tag: 'New workflow', lead: 'It runs by itself once it is added. You can change or stop it in Workflows.' },
+};
+
+/** A document, report or workflow of the draft in full, in plain words. */
+export function WorkDetail({ blueprint, work }: { blueprint: Blueprint; work: Work }): ReactElement {
+  const { icon: Icon, tag, lead } = WORK[work.kind];
+  return (
+    <Panel
+      label={work.name}
+      icon={<Icon className="size-[18px]" strokeWidth={1.8} />}
+      title={work.name}
+      tag={<span className="rounded-md border border-rule px-2 py-0.5 text-xs text-ink-muted">{tag}</span>}
+      {...(lead !== undefined ? { lead } : {})}
+    >
+      <ol className="flex flex-col divide-y divide-rule border-y border-rule">
+        {workText(blueprint, work).map((said, i) => (
+          <li key={i} className="grid gap-x-6 gap-y-0.5 py-3 text-sm sm:grid-cols-[12rem_1fr]">
+            <b className="font-medium text-ink">{said.label}</b>
+            <span className="text-ink-muted">{said.text}</span>
+          </li>
+        ))}
+      </ol>
     </Panel>
   );
 }
