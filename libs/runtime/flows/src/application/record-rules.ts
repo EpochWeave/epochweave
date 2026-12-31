@@ -76,6 +76,13 @@ interface RecordModel {
  */
 const asked = (kind: 'aggregate' | 'day' | 'setting' | 'rate', what: unknown): string => `${kind} ${stableStringify(what)}`;
 
+/** Records of `part` read these fields of the record that `via` links them to. */
+interface PartReading {
+  readonly part: string;
+  readonly via: string;
+  readonly fields: readonly string[];
+}
+
 /** Who may make a move, by name ("Owner or Front desk"), when the caller may not. */
 async function othersWho(t: Transition, holds: RoleCheck): Promise<string | undefined> {
   if (!t.roles) return undefined;
@@ -92,6 +99,7 @@ async function othersWho(t: Transition, holds: RoleCheck): Promise<string | unde
 export class RecordRules {
   private readonly flows = new Map<string, Flow[]>();
   private readonly models = new Map<string, RecordModel>();
+  private readonly parts = new Map<string, readonly PartReading[]>();
 
   constructor(
     components: ReadonlyMap<string, ResolvedComponent>,
@@ -353,6 +361,27 @@ export class RecordRules {
     });
   }
 
+  /** The objects whose records are worked out from fields of the `object` they are part of (ADR 0067). */
+  partsReading(object: string, all: ReadonlyMap<string, { readonly fields: readonly FieldProps[] }>): readonly PartReading[] {
+    const known = this.parts.get(object);
+    if (known) return known;
+    const found = [...all].flatMap(([part, { fields }]) =>
+      this.wholesRead(part)
+        .filter(({ via }) => fields.some((f) => f.key === via && f.type === 'relation' && f.target === object))
+        .map((x) => ({ part, ...x })),
+    );
+    this.parts.set(object, found);
+    return found;
+  }
+
+  /** The links by which an object's calculations read the records it is part of, with the fields they read there. */
+  wholesRead(object: string): { readonly via: string; readonly fields: readonly string[] }[] {
+    const out = new Map<string, Set<string>>();
+    for (const m of this.calculationsFor(object))
+      for (const [via, record] of m.linked) out.set(via, new Set([...(out.get(via) ?? []), ...Object.keys(record)]));
+    return [...out].map(([via, fields]) => ({ via, fields: [...fields] }));
+  }
+
   /** Calculation models of an object that run on save, in force today: each after those it uses, else by name. */
   private calculationsFor(object: string): RecordModel[] {
     const today = this.clock.now().toISOString().slice(0, 10);
@@ -387,7 +416,10 @@ export class RecordRules {
     if (!m || !field) throw new DomainError('NOT_FOUND', `No calculation ${id}`);
     const used = this.inputOf(m, fields, values, linked);
     const { outputs } = this.engine.evaluate(m.definition, used, { asOf: this.clock.now().toISOString().slice(0, 10) });
-    return { result: fromEngine(field, outputs[output] ?? null), used };
+    const seen = Object.entries(used).flatMap(([name, v]): [string, unknown][] =>
+      m.linked.has(name) ? Object.entries((v ?? {}) as Values).map(([k, x]) => [`${name}.${k}`, x]) : [[name, v]],
+    );
+    return { result: fromEngine(field, outputs[output] ?? null), used: Object.fromEntries(seen) };
   }
 
   calculatesWith(object: string, field: string): boolean {

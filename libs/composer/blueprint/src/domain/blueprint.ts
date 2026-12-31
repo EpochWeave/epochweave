@@ -28,7 +28,9 @@ const words = (max: number) => z.string().trim().min(1).max(max);
 
 /** How a field is worked out from others, on every save. */
 export const blueprintCalculationSchema = z.object({
-  formula: words(1000).describe('Fields and sums by name in square brackets: "[Quantity] * [Unit price]", "[Lines] - [Paid]"'),
+  formula: words(1000).describe(
+    'Fields and sums by name in square brackets: "[Quantity] * [Unit price]", "[Lines] - [Paid]", "[Pieces] * [Hire.Days]" of the record it is part of',
+  ),
   sums: z
     .array(
       z.object({

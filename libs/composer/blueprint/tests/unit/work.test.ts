@@ -64,12 +64,38 @@ describe('calculated fields', () => {
     );
   });
 
+  it('read the record they are part of, where an empty amount or number can count as 0', () => {
+    const task: BlueprintInput['objects'][number] = {
+      name: 'Task',
+      plural: 'Tasks',
+      fields: [
+        { name: 'Job', type: 'relation', linksTo: 'Job', partOf: true },
+        { name: 'Hours', type: 'decimal' },
+        {
+          name: 'Cost',
+          type: 'money',
+          currency: 'KES',
+          calculated: { formula: 'IF([Job.Kind] = "Big one", [Hours] * [Job.Rate], 0)', emptyIsZero: true },
+        },
+      ],
+    };
+    const c = compile({ objects: [job, task] });
+    expect(c.problems).toEqual([]);
+    const elements = made(c, 'model').find((m) => m.id === 'model:custom.custom_task_cost')?.props['elements'];
+    expect(elements).toContainEqual({ id: 'job', kind: 'input', name: 'job', type: { record: { kind: 'text', rate: 'money' } } });
+    expect(elements).toContainEqual(
+      expect.objectContaining({
+        formula: 'ROUND(IF(job.kind = "bigOne", hours * COALESCE(job.rate, MONEY(0, "KES")), MONEY(0, "KES")), 0.01)',
+      }),
+    );
+  });
+
   it('say what a formula or a sum names that is not there', () => {
     expect(withField({ name: 'Cost', type: 'money', calculated: { formula: '[Hours] * [Price]' } }).problems).toEqual([
       'Job, Cost: Job has no field "Price"',
     ]);
     expect(withField({ name: 'Cost', type: 'money', calculated: { formula: '[For.Limit]' } }).problems).toEqual([
-      'Job, Cost: Job has no field "For.Limit"; copy it into a field of its own first',
+      'Job, Cost: Job has no field "For.Limit"; a formula reads only the record it is part of (partOf): copy it into a field of its own first',
     ]);
     expect(withField({ name: 'Cost', type: 'money', calculated: { formula: '[Cost] + 1' } }).problems).toEqual([
       'Job, Cost: it cannot be worked out from itself',

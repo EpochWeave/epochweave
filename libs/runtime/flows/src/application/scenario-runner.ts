@@ -209,8 +209,20 @@ export class ScenarioRunner {
     return out;
   }
 
-  /** Works out again what sums a changed record, and then what sums those (ADR 0048). Circles are refused before a scenario runs. */
-  private follow(records: Map<string, Rec>, object: string, versions: readonly Values[]): void {
+  /**
+   * Works out again what sums a changed record, the parts that read what changed in it, and then what follows from
+   * those (ADR 0048, ADR 0067). Circles are refused before a scenario runs.
+   */
+  private follow(records: Map<string, Rec>, object: string, versions: readonly Values[], id: string): void {
+    const [before = {}, after] = versions;
+    for (const { part, via, fields } of after ? this.rules.partsReading(object, this.models) : []) {
+      if (!after || fields.every((k) => sameValue(before[k], after[k]))) continue;
+      for (const r of [...records.values()].filter((x) => x.object === part && x.values[via] === id)) {
+        const was = r.values;
+        r.values = this.rules.calculate(part, this.model(part).fields, was, this.linkedFor(records, part, was, r.id));
+        if (JSON.stringify(r.values) !== JSON.stringify(was)) this.follow(records, part, [was, r.values], r.id);
+      }
+    }
     for (const { via, target } of this.rules.summedBy(object, this.model(object).fields)) {
       const ids = new Set(versions.map((v) => v[via]));
       for (const r of [...records.values()].filter((x) => x.object === target && ids.has(x.id))) {
@@ -221,7 +233,7 @@ export class ScenarioRunner {
           const broken = this.rules.brokenByOthers(target, m.fields, before, r.values, this.linkedFor(records, target, r.values, r.id));
           if (broken.length > 0) throw new DomainError('VALIDATION_FAILED', broken.join('; '));
         }
-        if (JSON.stringify(r.values) !== JSON.stringify(before)) this.follow(records, target, [before, r.values]);
+        if (JSON.stringify(r.values) !== JSON.stringify(before)) this.follow(records, target, [before, r.values], r.id);
       }
     }
   }
@@ -257,7 +269,7 @@ export class ScenarioRunner {
       this.refuseTaken(records, m, id, values);
       records.set(a.as, { id, object: a.object, values });
       this.refuseShortage(records, m, id, null, values);
-      this.follow(records, a.object, [values]);
+      this.follow(records, a.object, [values], id);
       return;
     }
     const r = this.record(records, a.record);
@@ -277,7 +289,7 @@ export class ScenarioRunner {
       this.refuseTaken(records, m, r.id, after);
       r.values = after;
       this.refuseShortage(records, m, r.id, before, after);
-      this.follow(records, r.object, [before, r.values]);
+      this.follow(records, r.object, [before, r.values], r.id);
       return;
     }
     const t = await this.rules.transition(
@@ -296,7 +308,7 @@ export class ScenarioRunner {
       ? this.rules.calculate(r.object, m.fields, numbered, this.linkedFor(records, r.object, numbered, r.id))
       : numbered;
     this.refuseShortage(records, m, r.id, before, r.values);
-    this.follow(records, r.object, [before, r.values]);
+    this.follow(records, r.object, [before, r.values], r.id);
   }
 
   private today(): string {

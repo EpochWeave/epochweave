@@ -26,6 +26,7 @@ import {
   amountChoices,
   calculationOf,
   fieldChoices,
+  fieldInFormula,
   FORMULA_HELP,
   freeKey,
   linkedChoices,
@@ -35,6 +36,7 @@ import {
   sumName,
   type CalculationProgress,
   type TriedCalculation,
+  wholeChoices,
 } from './domain/calculations';
 import { removeComponent } from '../../shared/metadata/changes';
 import type { FieldInfo, WorkspaceMeta } from '../../shared/metadata/metadata';
@@ -390,6 +392,25 @@ function Palette({
             </span>
           </button>
         ))}
+        {wholeChoices(meta, object).map((c) => (
+          <button
+            key={c.value}
+            type="button"
+            title={c.value}
+            aria-label={`Insert ${c.label}`}
+            className={CHIP}
+            onClick={() => {
+              onInsert(c.value);
+            }}
+          >
+            <span className="truncate">{c.label}</span>
+            {c.value in used ? (
+              <span className="ew-figures max-w-28 truncate text-ink-muted">
+                {shown(fieldInFormula(meta, object, c.value)?.props, used[c.value])}
+              </span>
+            ) : null}
+          </button>
+        ))}
         {Object.entries(sums).map(([name, s]) => (
           <span key={name} className="inline-flex max-w-full">
             <button
@@ -447,7 +468,7 @@ function Palette({
 
 const SIGN: Readonly<Record<string, string>> = { '*': '×', '/': '÷', '-': '−' };
 /** Names, texts and single signs of a formula, in order. */
-const PIECES = /"(?:[^"]|"")*"|[A-Za-z_][A-Za-z0-9_]*|[\d.]+|\S/g;
+const PIECES = /"(?:[^"]|"")*"|[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)?|[\d.]+|\S/g;
 
 /** The worked example on its way: the values it uses, the formula, and the result. */
 function ExampleLoading(): ReactElement {
@@ -496,11 +517,11 @@ function Example({
   const used = example?.used ?? {};
   const fieldOf = (name: string): FieldInfo['props'] | undefined => {
     const sum = sums[name];
-    return sum ? sumField(meta, sum) : meta.field(object, name)?.props;
+    return sum ? sumField(meta, sum) : fieldInFormula(meta, object, name)?.props;
   };
   const nameOf = (name: string): string => {
     const sum = sums[name];
-    return sum ? sumLabel(meta, sum) : (fieldOf(name)?.label ?? name);
+    return sum ? sumLabel(meta, sum) : (wholeChoices(meta, object).find((c) => c.value === name)?.label ?? fieldOf(name)?.label ?? name);
   };
   const names = Object.keys(used);
   if (!example && stale && formula.trim() !== '') return <ExampleLoading />;

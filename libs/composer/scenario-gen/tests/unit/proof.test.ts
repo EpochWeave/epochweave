@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { blueprintSchema, type Blueprint, type BlueprintInput } from '@ew/composer/blueprint';
-import { misplaced, unmet, unproven } from '../../src';
+import { misplaced, stale, unmet, unproven } from '../../src';
 
 const shop = (more: Partial<BlueprintInput> = {}): Blueprint =>
   blueprintSchema.parse({
@@ -69,5 +69,27 @@ describe('a rule in the wrong place', () => {
       expect.stringContaining('Sale, rule "Enough": "Product.Left" already counts this sale. Put the rule on Product instead'),
     ]);
     expect(misplaced(shop())).toEqual([]);
+  });
+});
+
+describe('a copy that goes stale', () => {
+  it('is one of the record that this one is part of', () => {
+    const [product, sales] = shop().objects;
+    if (!product || !sales) throw new Error('No objects');
+    const copied = (partOf: boolean): Blueprint =>
+      shop({
+        objects: [
+          product,
+          {
+            ...sales,
+            fields: [
+              { name: 'Product', type: 'relation', linksTo: 'Product', partOf },
+              { name: 'What was left', type: 'integer', copiedFrom: 'Product.Left' },
+            ],
+          },
+        ],
+      });
+    expect(stale(copied(true))).toEqual([expect.stringContaining('Use "Product.Left" itself in the formulas, rules and reports of Sale')]);
+    expect(stale(copied(false))).toEqual([]);
   });
 });

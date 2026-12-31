@@ -103,3 +103,16 @@ export function misplaced(bp: Blueprint): string[] {
       ),
   );
 }
+
+/** Fields copied once from the record they are part of: they stay as they were when that record changes. */
+export function stale(bp: Blueprint): string[] {
+  return bp.objects.flatMap((o) =>
+    o.fields.flatMap((f) => {
+      const [link = '', field = ''] = f.copiedFrom?.split('.') ?? [];
+      if (o.fields.find((x) => sameName(x.name, link))?.partOf !== true) return [];
+      return [
+        `${o.name}: "${f.name}" is copied once and stays as it is when "${field}" of the ${link.toLowerCase()} changes. Use "${link}.${field}" itself in the formulas, rules and reports of ${o.name}, and leave the copy out`,
+      ];
+    }),
+  );
+}

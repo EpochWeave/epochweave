@@ -38,6 +38,7 @@ export {
 export type {
   RecordStore,
   RecordRulesPort,
+  ChangedRecord,
   SavedRecord,
   MetadataPipeline,
   RoleStore,

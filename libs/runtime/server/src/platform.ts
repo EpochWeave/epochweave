@@ -206,7 +206,10 @@ export async function createPlatform(params: PlatformParams): Promise<Platform> 
     recalculate: async (ctx, m, r) => (await calculated.workOut(ctx, m, r, true)) !== undefined,
     summing: async (tenantId, object) => {
       const { rules, models } = await workspace(tenantId);
-      const targets = rules.summedBy(object, models.get(object)?.fields ?? []).map((s) => s.target);
+      const targets = [
+        ...rules.summedBy(object, models.get(object)?.fields ?? []).map((s) => s.target),
+        ...rules.partsReading(object, models).map((p) => p.part),
+      ];
       return [...new Set(targets)].filter((t) => rules.calculatedFields(t, models.get(t)?.fields ?? []).length > 0);
     },
   });

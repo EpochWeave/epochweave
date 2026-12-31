@@ -82,6 +82,7 @@ export class Setup {
           label: f.name,
           type: type.data,
           ...(f.target !== undefined ? { target: f.target } : {}),
+          ...(f.parent === true ? { parent: true } : {}),
           ...(f.currency !== undefined ? { currency: f.currency } : {}),
         },
       ];

@@ -267,7 +267,7 @@ export function bulkCommands(deps: BulkDeps): AnyCommand[] {
             await deps.rules?.afterChange?.(
               ctx,
               m,
-              checked.map((x) => x.record.values),
+              checked.map((x) => ({ id: x.record.id, before: x.record.values, after: null })),
             );
           },
         ),

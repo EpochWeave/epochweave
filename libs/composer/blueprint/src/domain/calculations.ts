@@ -3,12 +3,21 @@ import type { BlueprintCalculation } from './blueprint';
 import { engineFormula, type FormulaKind } from './formulas';
 import { keyOf, sameName } from './keys';
 import type { RuleField } from './rules';
-import type { NamedObject, Setup } from './setup';
+import type { FoundField, NamedObject, Setup } from './setup';
 
 const RESULTS = new Set(['integer', 'decimal', 'money', 'text', 'longText', 'boolean', 'date']);
 const ADDED_UP = new Set(['integer', 'decimal', 'money']);
 const KIND: Readonly<Record<string, FormulaKind>> = { integer: 'number', decimal: 'number', money: 'money', date: 'date' };
 const TEXT_OR_NAME = /"[^"]*"|\[([^\]]+)\](?:\s*(=|<>)\s*"([^"]*)")?/g;
+
+/** "Hire.Days" in a line of a hire: a field of the record it is part of. */
+function ofWhole(o: NamedObject, name: string, setup: Setup): FoundField | undefined {
+  const [link = '', field, more] = name.split('.');
+  const via = setup.fieldNamed(o, link);
+  const target = via?.type === 'relation' && via.parent === true ? setup.byKey(via.target) : undefined;
+  const found = target && field !== undefined && more === undefined ? setup.fieldNamed(target, field) : undefined;
+  return via && found && { path: `${via.key}.${found.key}`, field: found };
+}
 
 /** The model that works a calculated field out, made as the Builder makes it. */
 export function compileCalculation(
@@ -63,15 +72,21 @@ export function compileCalculation(
     };
   }
 
+  const whole: FoundField[] = [];
   const written = c.formula.replace(TEXT_OR_NAME, (all, name?: string, compared?: string, text?: string) => {
     if (name === undefined) return all;
     const sum = called.get(keyOf(name, 200));
-    const f = sum === undefined ? setup.fieldNamed(o, name) : undefined;
-    const key = sum ?? f?.key;
+    const own = sum === undefined ? setup.fieldNamed(o, name) : undefined;
+    const theirs = sum === undefined && !own ? ofWhole(o, name, setup) : undefined;
+    const f = own ?? theirs?.field;
+    const key = sum ?? own?.key ?? theirs?.path;
+    if (theirs) whole.push(theirs);
     if (key === undefined)
-      return refuse(`${o.name} has no field "${name}"${name.includes('.') ? '; copy it into a field of its own first' : ''}`);
+      return refuse(
+        `${o.name} has no field "${name}"${name.includes('.') ? '; a formula reads only the record it is part of (partOf): copy it into a field of its own first' : ''}`,
+      );
     if (key === field.key) return refuse('it cannot be worked out from itself');
-    if (compared === undefined) return key;
+    if (compared === undefined) return theirs && c.emptyIsZero === true && ADDED_UP.has(theirs.field.type) ? `COALESCE(${key}, 0)` : key;
     // A choice is kept by its key, not by the words people see.
     const choice = f?.options.find((x) => sameName(x.label, text ?? ''))?.id ?? text ?? '';
     return `${key} ${compared} "${choice}"`;
@@ -79,6 +94,7 @@ export function compileCalculation(
   if (!ok) return undefined;
   const kinds = new Map([
     ...o.fields.map((f): [string, FormulaKind] => [f.key, KIND[f.type] ?? 'other']),
+    ...whole.map(({ path, field: f }): [string, FormulaKind] => [path, KIND[f.type] ?? 'other']),
     ...Object.entries(sums).map(([key, s]): [string, FormulaKind] => [
       key,
       KIND[setup.byKey(s.object)?.fields.find((f) => f.key === s.field)?.type ?? 'integer'] ?? 'number',
