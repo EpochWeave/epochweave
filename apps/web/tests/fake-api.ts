@@ -180,8 +180,6 @@ export class FakeApi {
   /** Notifications (notifications.list). */
   notices: { id: string; kind: string; title: string; body: string; link?: Record<string, string>; createdAt: string; read: boolean }[] =
     [];
-  /** Dashboards: id → stored dashboard, as dashboards.get returns it. */
-  dashboards: Record<string, { id: string; props: Record<string, unknown>; shared: boolean; version: number }> = {};
   aiConfigured = true;
   /** What the assistant answers next (assistant.ask), and its stored conversations. */
   assistantAnswers: Record<string, unknown>[] = [];
@@ -461,50 +459,6 @@ export class FakeApi {
         this.notices = this.notices.map((n) => (ids === undefined || ids.includes(n.id) ? { ...n, read: true } : n));
         return { read: true };
       }
-      case 'dashboards.list':
-        return Object.values(this.dashboards).map((d) => ({
-          id: d.id,
-          name: d.props['name'],
-          shared: d.shared,
-          blocks: (d.props['elements'] as unknown[]).length,
-        }));
-      case 'dashboards.get': {
-        const d = this.dashboards[String(i['id'])];
-        return d ?? json(404, { code: 'NOT_FOUND', message: 'No dashboard' });
-      }
-      case 'dashboards.pin': {
-        const to = i['to'] as { id?: string; name?: string; shared?: boolean };
-        const id = to.id ?? (to.shared === true ? 'report:dashboard.new' : 'mine:0190f5a2-0000-7000-8000-0000000000d9');
-        const report = this.metadata.components.find((c) => c.id === i['report']);
-        const block = ((report?.props['elements'] as Record<string, unknown>[] | undefined) ?? []).find((b) => b['id'] === i['block']);
-        const was = this.dashboards[id];
-        const elements = [
-          ...((was?.props['elements'] as unknown[] | undefined) ?? []),
-          { ...block, id: 'pin1', source: { report: i['report'], block: i['block'] } },
-        ];
-        this.dashboards[id] = {
-          id,
-          shared: id.startsWith('report:'),
-          version: (was?.version ?? 0) + 1,
-          props: {
-            name: was?.props['name'] ?? to.name,
-            kind: 'dashboard',
-            period: 'range',
-            datasets: report?.props['datasets'] ?? {},
-            elements,
-          },
-        };
-        return { id, version: this.dashboards[id].version };
-      }
-      case 'dashboards.save': {
-        const d = this.dashboards[String(i['id'])];
-        if (!d) return json(404, { code: 'NOT_FOUND', message: 'No dashboard' });
-        this.dashboards[d.id] = { ...d, props: i['props'] as Record<string, unknown>, version: d.version + 1 };
-        return { id: d.id, version: d.version + 1 };
-      }
-      case 'dashboards.remove':
-        Reflect.deleteProperty(this.dashboards, String(i['id']));
-        return { removed: true };
       case 'assistant.ask': {
         const at = now;
         const question = { role: 'user', text: i['message'], at };
@@ -825,7 +779,6 @@ export class FakeApi {
         return { ok: true, rows: rows.length, created: rows.length, errors: [] };
       }
       case 'reports.run':
-      case 'dashboards.run':
       case 'reports.preview': {
         const props = i['props'] as { elements?: unknown[] } | undefined;
         return {

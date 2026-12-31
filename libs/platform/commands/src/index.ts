@@ -28,7 +28,6 @@ export {
   aiCommands,
   setupCommands,
   notificationCommands,
-  dashboardCommands,
   sampleDataCommands,
   calculationCommands,
   capacityCommands,

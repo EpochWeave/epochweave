@@ -1,9 +1,9 @@
-# Workspace start: onboarding, approvals, the start page and dashboards
+# Workspace start: onboarding, approvals, the start page and pinned reports
 
 Decision: [ADR 0036](../adr/0036-workspace-start.md).
 
 A new workspace opens on something useful instead of a greeting page. Approvals get one place with
-a badge and notifications. Dashboards are built from the reports a workspace already has.
+a badge and notifications. A report can be pinned to the sidebar.
 
 ## 1. The sidebar a workspace starts with
 
@@ -92,7 +92,7 @@ Opening a workspace goes to its start page.
 
 - **Workspace setting** `start.page`: what it opens, by what it is rather than its place in the
   sidebar, so rearranging the sidebar keeps it: a metadata id (`object:…`, `view:…`, `screen:…`,
-  `report:…`, shared dashboards included) or `page:approvals|reports|workflows`. Owners and
+  `report:…`) or `page:approvals|reports|workflows`. Owners and
   admins choose it in Settings > Start page from the sidebar's entries and the reports. Unset: the first sidebar
   entry.
 - One start page per workspace, for everyone. The profile holds only a person's own settings
@@ -102,25 +102,16 @@ Opening a workspace goes to its start page.
 - The setup checklist card shows at the top of the start page for owners until setup is done.
 - The account's `/` opens the last workspace used on this device, else the first.
 
-## 5. Pinned dashboards
+## 5. Pinned reports
 
-A dashboard is a report whose blocks were pinned from other reports.
-
-- "Pin to dashboard" on a report block: pick a dashboard or make a new one. The block and the
-  dataset it shows are copied into the dashboard with a link back (`source`).
-- **Shared** dashboards are workspace reports with `kind: "dashboard"`, changed by people with
-  manageViews. **Personal** dashboards belong to one person (`ew.personal_dashboards`).
-- A dashboard opens like a report: one period control and comparison for every block. The links to
-  each block's report show only in edit mode, where blocks move, resize and are removed.
-- Dashboards appear on the Reports page and as start pages. Shared ones can be pinned to the sidebar.
-- Commands: `dashboards.list`, `dashboards.get`, `dashboards.run`, `dashboards.pin`,
-  `dashboards.save`, `dashboards.remove`.
-- Every block shows only what the person may read, as reports do.
+- There are only reports. The Reports page lists them, and **Pin to sidebar** keeps one in the sidebar for everyone, as a dashboard would be:
+  it holds several figures, charts and lists, with one period and comparison ([sidebar.md](sidebar.md)).
+- A report that the workspace made can be deleted from its own menu by people with `manageViews` (`reports.remove`). A module's cannot.
 
 ## 6. Not built
 
 - Notes on any record: needs a link that can point at any object; comes with that field type.
 - Reminders for approvals left waiting: notifications go out on assign and decide only.
-- Dashboard filters beyond period and comparison (a branch filter): reports have no report-level
+- Report filters beyond period and comparison (a branch filter): reports have no report-level
   filters yet.
 - Offline screens and a native app.

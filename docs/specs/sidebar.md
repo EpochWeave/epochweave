@@ -21,9 +21,9 @@ of [ADR 0018](../adr/0018-record-layouts.md).
 - Every object whose records people go to by themselves, every screen, and the reports modules mark `front`.
 - Not the parts of other records, such as the lines of an order: they are in the order. An object marked `listed`
   is there all the same, such as payments.
-- Not reports and dashboards: they are on the Reports page. **Pin to sidebar**, beside each one there and in its own
+- Not reports: they are on the Reports page. **Pin to sidebar**, beside each one there and in its own
   menu, puts it first in the sidebar for everyone; **Unpin** takes it out.
-- "Add" in the editor offers whatever is left out: reports, dashboards, records kept inside others, saved views.
+- "Add" in the editor offers whatever is left out: reports, records kept inside others, saved views.
 
 ## Icons
 
@@ -52,7 +52,7 @@ in the Builder ("Name and icon") or by Build with AI. One that has none shows wh
 on keyboard focus and always on touch, with "Rename group", "Add link" (it lands in that group) and "Edit sidebar".
 A right-click stays the browser's own.
 
-The sidebar is edited by itself. Editing a layout, report or dashboard leaves it alone, so each Save does what
+The sidebar is edited by itself. Editing a layout or report leaves it alone, so each Save does what
 it says; leaving that page ends the edit, asking first when something changed.
 
 Entries and groups are dragged, or moved from their menu.

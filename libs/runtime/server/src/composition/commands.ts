@@ -28,7 +28,6 @@ import {
   aiCommands,
   setupCommands,
   notificationCommands,
-  dashboardCommands,
   sampleDataCommands,
   fileCommands,
   documentCommands,
@@ -50,7 +49,6 @@ import {
 import {
   type CapacityBook,
   PersonalViews,
-  PersonalDashboards,
   type RecordRepository,
   type ExchangeRates,
   refreshRates,
@@ -311,7 +309,6 @@ export function platformCommands(parts: CommandParts): CommandRegistry {
       },
     }),
     ...reportCommands(reportDeps),
-    ...dashboardCommands({ ...reportDeps, personal: new PersonalDashboards(db, clock), pipeline }),
     ...viewCommands({ pipeline, personal: new PersonalViews(db, clock) }),
     ...layoutCommands({ pipeline, interfaces }),
     ...roleCommands({ roles: access, models: async (tenantId) => (await workspace(tenantId)).models }),

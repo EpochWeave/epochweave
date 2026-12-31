@@ -45,9 +45,6 @@ const newInterface = async (): Promise<{ Component: () => ReactElement }> => ({
 const reports = async (): Promise<{ Component: () => ReactElement }> => ({
   Component: (await import('../features/reports/report-list')).ReportsList,
 });
-const dashboard = async (): Promise<{ Component: () => ReactElement }> => ({
-  Component: (await import('../features/reports/dashboard-page')).DashboardPage,
-});
 const oauthCallback = async (): Promise<{ Component: () => ReactElement }> => ({
   Component: (await import('../features/account/oauth-callback')).OAuthCallback,
 });
@@ -96,7 +93,6 @@ export const routes: RouteObject[] = [
               { path: 's/new/:interface', lazy: newInterface, hydrateFallbackElement },
               { path: 's/:screen', element: <ScreenPage /> },
               { path: 'r/:report', lazy: report, hydrateFallbackElement },
-              { path: 'd/:dashboard', lazy: dashboard, hydrateFallbackElement },
               { path: 'reports', lazy: reports, hydrateFallbackElement },
               { path: 'approvals', element: <Approvals /> },
               { path: 'workflows', lazy: workflows, hydrateFallbackElement },

@@ -1,5 +1,4 @@
 import type { WorkspaceMeta } from '../../../shared/metadata/metadata';
-import { reportPath } from '../../../shared/metadata/report-path';
 import { type NavEntry } from '../../sidebar';
 
 const PAGES: Readonly<Record<string, string>> = { approvals: '/approvals', reports: '/reports', workflows: '/workflows' };
@@ -22,10 +21,8 @@ export function startPath(target: string, meta: WorkspaceMeta): string | undefin
     }
     case 'screen':
       return meta.screen(target) ? `/s/${rest}` : undefined;
-    case 'report': {
-      const r = meta.report(target);
-      return r ? reportPath(r) : undefined;
-    }
+    case 'report':
+      return meta.report(target) ? `/r/${rest}` : undefined;
     case 'page':
       return PAGES[rest];
     default:

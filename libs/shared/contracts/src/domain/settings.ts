@@ -83,13 +83,13 @@ export const brandingSettingsSchema = z.object({
 /** A sidebar entry's id (`NavigationElement.id`). */
 /**
  * What a start page opens, by what it is rather than where it sits in the sidebar, so it survives
- * rearranging: `object:<key>`, `view:<id>`, `screen:<id>`, `report:<id>` (dashboards too),
+ * rearranging: `object:<key>`, `view:<id>`, `screen:<id>`, `report:<id>`,
  * or `page:<name>` (approvals, reports, workflows).
  */
 export const startTargetSchema = z
   .string()
   .max(240)
-  .regex(/^(object|view|screen|report|page):[A-Za-z0-9._:-]{1,230}$/, 'Choose a record list, screen, report, dashboard or page');
+  .regex(/^(object|view|screen|report|page):[A-Za-z0-9._:-]{1,230}$/, 'Choose a record list, screen, report or page');
 
 /** Where the workspace opens (spec workspace-start section 4). Unset: the first sidebar entry. */
 export const startSettingsSchema = z.object({ page: startTargetSchema.optional() });

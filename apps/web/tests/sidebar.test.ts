@@ -77,7 +77,7 @@ describe('what is in the sidebar without being put there', () => {
     { ...object(key, key, 'tenant'), props: { key, labelSingular: key, labelPlural: key, ...more } },
     c(`field:${key}.of`, 'field', { object: key, key: 'of', type: 'relation', label: 'Of', target: of, parent: true }, 'tenant'),
   ];
-  const team = report('team', 'Team', 'tenant', { kind: 'dashboard' });
+  const team = report('team', 'Team', 'tenant');
   const parts = [
     object('shop.hire', 'Hires', 'tenant'),
     ...part('shop.line', 'shop.hire'),

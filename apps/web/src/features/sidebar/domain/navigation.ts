@@ -1,6 +1,5 @@
 import type { NavigationElement } from '@ew/shared/contracts';
 import type { WorkspaceMeta } from '../../../shared/metadata/metadata';
-import { reportPath } from '../../../shared/metadata/report-path';
 import { objectIcon, reportIcon } from '../../../shared/ui/own-icon';
 
 /** A sidebar entry ready to draw: where it goes, what it is called, what it shows. */
@@ -89,12 +88,12 @@ const reportNavId = (id: string): string => `r_${id.slice('report:'.length).repl
 
 const isLeadingReport = (e: NavigationElement): boolean => e.kind === 'report' && e.parent === undefined;
 
-/** Whether a report or dashboard is in the sidebar for people to see. */
+/** Whether a report is in the sidebar for people to see. */
 export function isPinned(meta: WorkspaceMeta, report: string): boolean {
   return navigationElements(meta).some((e) => e.report === report && e.hidden !== true);
 }
 
-/** Pin a report or dashboard: first in the sidebar, after the ones pinned before it. */
+/** Pin a report: first in the sidebar, after the ones pinned before it. */
 export function pinReport(elements: readonly NavigationElement[], report: string): NavigationElement[] {
   if (elements.some((e) => e.report === report))
     return elements.map((e) => {
@@ -111,14 +110,14 @@ export function pinReport(elements: readonly NavigationElement[], report: string
   }));
 }
 
-/** Take a report or dashboard out of the sidebar; a module's front report would come back, so it is hidden. */
+/** Take a report out of the sidebar; a module's front report would come back, so it is hidden. */
 export function unpinReport(meta: WorkspaceMeta, elements: readonly NavigationElement[], report: string): NavigationElement[] {
   return meta.report(report)?.props.front === true
     ? elements.map((e) => (e.report === report ? { ...e, hidden: true } : e))
     : elements.filter((e) => e.report !== report);
 }
 
-/** What can be put in the sidebar and is not there: parts of other records, and reports and dashboards. */
+/** What can be put in the sidebar and is not there: parts of other records, and reports. */
 export function notInSidebar(
   meta: WorkspaceMeta,
   elements: readonly NavigationElement[],
@@ -225,7 +224,7 @@ export function navigationTree(meta: WorkspaceMeta, elements: readonly Navigatio
           ...base,
           label: e.label ?? r.props.name,
           icon: e.icon ?? reportIcon(r.props),
-          to: reportPath(r),
+          to: `/r/${r.id.slice('report:'.length)}`,
           children: [],
         };
       }

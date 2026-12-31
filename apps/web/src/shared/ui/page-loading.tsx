@@ -110,10 +110,10 @@ function Tabs({ names }: { names: number | readonly string[] }): ReactElement {
   );
 }
 
-/** A report or a dashboard: its name, its period, figures in a row, charts and a table. */
-export function ReportPageLoading({ label = 'Opening the report' }: { label?: string }): ReactElement {
+/** A report: its name, its period, figures in a row, charts and a table. */
+export function ReportPageLoading(): ReactElement {
   return (
-    <Loading label={label} className="flex min-h-0 flex-1 flex-col">
+    <Loading label="Opening the report" className="flex min-h-0 flex-1 flex-col">
       <div className="flex flex-col gap-3 border-b border-hairline px-6 pb-3 pt-3.5 md:px-8">
         <div className="flex flex-col gap-0.5">
           <span className="text-[13px] text-ink-muted">Reports</span>
@@ -145,27 +145,19 @@ export function ReportPageLoading({ label = 'Opening the report' }: { label?: st
   );
 }
 
-/** Two groups of links in two columns, each with a mark, a name and a line under it. */
+/** Links in two columns, each with a mark, a name and a line under it. */
 export function ReportListLoading(): ReactElement {
   return (
     <Loading>
-      <PageHeader
-        title="Reports"
-        description="Reports and dashboards. Pin any report block to a dashboard to keep the numbers you check together."
-      />
-      <div className="flex max-w-4xl flex-col gap-8 px-6 pb-10 pt-2">
-        {['Dashboards', 'Reports'].map((name, i) => (
-          <div key={name} className="flex flex-col gap-3">
-            <p className="text-sm font-medium text-ink-muted">{name}</p>
-            <LinksLoading links={i === 0 ? 2 : 6} />
-          </div>
-        ))}
+      <PageHeader title="Reports" description="Pin the ones you check often to the sidebar." />
+      <div className="max-w-4xl px-6 pb-10 pt-2">
+        <LinksLoading links={6} />
       </div>
     </Loading>
   );
 }
 
-/** Links two to a row, as reports and dashboards are listed. */
+/** Links two to a row, as reports are listed. */
 export function LinksLoading({ links }: { links: number }): ReactElement {
   return (
     <div className="grid gap-px overflow-hidden rounded-sheet border border-rule bg-rule sm:grid-cols-2">

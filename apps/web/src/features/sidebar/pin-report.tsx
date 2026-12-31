@@ -12,7 +12,7 @@ interface Pinning {
   readonly toggle: () => void;
 }
 
-/** Keeps a report or shared dashboard in everyone's sidebar; nothing for who may not arrange it. */
+/** Keeps a report in everyone's sidebar; nothing for who may not arrange it. */
 function usePinning(report: string): Pinning | undefined {
   const { meta, can } = useWorkspace();
   const edit = useEditMode();
@@ -47,7 +47,7 @@ function usePinning(report: string): Pinning | undefined {
 
 const words = (pinned: boolean): string => (pinned ? 'Unpin from sidebar' : 'Pin to sidebar');
 
-/** In the menu of a report or dashboard. */
+/** In the menu of a report. */
 export function PinMenuItem({ report }: { report: string }): ReactElement | null {
   const pin = usePinning(report);
   if (!pin) return null;
@@ -60,7 +60,7 @@ export function PinMenuItem({ report }: { report: string }): ReactElement | null
   );
 }
 
-/** Beside a report or dashboard in a list. */
+/** Beside a report in a list. */
 export function PinButton({ report, name }: { report: string; name: string }): ReactElement | null {
   const pin = usePinning(report);
   if (!pin) return null;

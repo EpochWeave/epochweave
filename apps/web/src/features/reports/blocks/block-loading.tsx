@@ -4,7 +4,7 @@ import type { ReactElement } from 'react';
 import { CardShape, ChartShape, FigureShape, RingShape, TableShape } from '../../../shared/ui/block-shapes';
 import { blockSpan, defaultWidth } from '../domain/result';
 
-/** A report's or dashboard's blocks on their way: each in its place and width, in the shape of its kind. */
+/** A report's blocks on their way: each in its place and width, in the shape of its kind. */
 export function BlocksLoading({ blocks }: { blocks: readonly ReportBlock[] }): ReactElement {
   return (
     <Loading label="Working out the figures" className="grid grid-cols-12 gap-4">

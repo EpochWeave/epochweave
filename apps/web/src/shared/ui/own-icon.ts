@@ -214,9 +214,8 @@ const SHOWN: Partial<Record<ReportProps['elements'][number]['kind'], IconName>> 
 };
 
 /** A report's icon: the one it was given, else what its first chart or list looks like. */
-export function reportIcon(r: Pick<ReportProps, 'icon' | 'kind' | 'elements'>): string {
+export function reportIcon(r: Pick<ReportProps, 'icon' | 'elements'>): string {
   if (isIcon(r.icon)) return r.icon;
-  if (r.kind === 'dashboard') return 'dashboard';
   const main = r.elements.find((e) => e.hidden !== true && e.kind !== 'kpi' && e.kind !== 'text');
   return (main && SHOWN[main.kind]) ?? 'chart';
 }

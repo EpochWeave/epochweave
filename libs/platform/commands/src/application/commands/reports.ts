@@ -7,7 +7,7 @@ import { openReports } from '../opens';
 import { seenModels } from '../seen';
 import { runReport, type CompareWith, type ReportData, type ReportResult } from '../report-runner';
 
-/** What reports and dashboards are calculated with. */
+/** What reports are calculated with. */
 export type ReportDeps = {
   people?: (tenantId: string) => Promise<readonly { readonly id: string; readonly name: string }[]>;
   repo: Pick<RecordRepository, 'groups' | 'list'>;
@@ -76,7 +76,7 @@ function reportData(deps: ReportDeps) {
   return { dataFor, rc };
 }
 
-/** Run report props (a saved report, a draft or a dashboard) for one caller. */
+/** Run report props (a saved report or a draft) for one caller. */
 export function reportRunner(
   deps: ReportDeps,
 ): (
@@ -87,11 +87,10 @@ export function reportRunner(
   compare?: CompareWith,
 ) => Promise<ReportResult> {
   const { dataFor } = reportData(deps);
-  return async (ctx, id, props, period, compare) => {
-    const pinned = await withoutClosed(deps, ctx, props);
-    const result = await runReport(
+  return async (ctx, id, props, period, compare) =>
+    runReport(
       id,
-      pinned.props,
+      props,
       period,
       dataFor(
         ctx,
@@ -101,17 +100,6 @@ export function reportRunner(
       ),
       compare ?? props.compare ?? 'none',
     );
-    return pinned.closed ? { ...result, withheld: true } : result;
-  };
-}
-
-/** A dashboard without the blocks that came from reports its reader does not open. */
-async function withoutClosed(deps: ReportDeps, ctx: CommandContext, props: ReportProps): Promise<{ props: ReportProps; closed: boolean }> {
-  if (!props.elements.some((b) => b.source !== undefined)) return { props, closed: false };
-  const all = await deps.reports(ctx.tenantId);
-  const open = await openReports(ctx, all);
-  const elements = props.elements.filter((b) => b.source === undefined || !all.has(b.source.report) || open.has(b.source.report));
-  return { props: { ...props, elements }, closed: elements.length < props.elements.length };
 }
 
 /**
@@ -137,17 +125,16 @@ export function reportCommands(deps: ReportDeps): AnyCommand[] {
     defineCommand({
       name: 'reports.list',
       title: 'Reports',
-      description: 'The reports of this workspace (shared dashboards included, kind "dashboard"), with what each covers.',
+      description: 'The reports of this workspace, with what each covers.',
       requires: 'member',
       readOnly: true,
       ai: true,
-      surfaces: { ui: 'Sidebar > reports', ai: true },
+      surfaces: { ui: 'Reports', ai: true },
       input: z.object({}),
       handler: async (ctx) =>
         [...(await openReports(ctx, await deps.reports(ctx.tenantId))).entries()].map(([id, r]) => ({
           id,
           name: r.name,
-          kind: r.kind ?? 'report',
           ...(r.description !== undefined ? { description: r.description } : {}),
           objects: [...new Set(Object.values(r.datasets).map((d) => d.object))],
           period: r.period,
@@ -203,7 +190,7 @@ export function reportCommands(deps: ReportDeps): AnyCommand[] {
       requires: 'member',
       readOnly: true,
       ai: true,
-      surfaces: { ui: 'Reports and dashboards', ai: true },
+      surfaces: { ui: 'Reports', ai: true },
       input: z.object({
         object: z.string().regex(/^[a-z][a-zA-Z0-9]*\.[a-z][a-zA-Z0-9]*$/),
         groupBy: z

@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { expect, test } from '@playwright/test';
 import { expectToFit } from './fits';
-import { client, create, dashboard, invite, NS, owner, PASSWORD, records, signIn } from './world';
+import { client, create, invite, NS, owner, PASSWORD, records, signIn } from './world';
 
 for (const width of [360, 390])
   test(`every screen fits at ${String(width)} px`, async ({ page, request }) => {
@@ -16,7 +16,6 @@ for (const width of [360, 390])
     const vincent = await owner(request);
     const amina = await client(request, vincent);
     const made = await records(request, amina);
-    const today = await dashboard(request, vincent);
     await signIn(page, amina);
     const at = `/w/${amina.workspace}`;
     const screens: readonly (readonly [string, string])[] = [
@@ -30,7 +29,7 @@ for (const width of [360, 390])
       ['/approvals', 'Approvals'],
       ['/reports', 'Reports'],
       ['/r/custom.invoices', 'Money coming in'],
-      [`/d/${today}`, 'Today'],
+      ['/r/custom.invoices', 'Money coming in'],
       ['/profile', 'Amina Otieno'],
     ];
     for (const [path, heading] of screens) {
@@ -165,13 +164,12 @@ test('approves what waits for a decision', async ({ page, request }) => {
   await expect(page.getByText('Approved by Amina Otieno')).toBeVisible();
 });
 
-test('reads a dashboard', async ({ page, request }) => {
+test('reads a report', async ({ page, request }) => {
   const vincent = await owner(request);
   await records(request, vincent);
-  const today = await dashboard(request, vincent);
   const amina = await client(request, vincent);
   await signIn(page, amina);
-  await page.goto(`/w/${amina.workspace}/d/${today}`);
+  await page.goto(`/w/${amina.workspace}/r/custom.invoices`);
   await page.getByRole('combobox', { name: 'Period' }).tap();
   await page.getByRole('option', { name: 'This year' }).tap();
   await expect(page.getByText('KES 33.75K').first()).toBeVisible();

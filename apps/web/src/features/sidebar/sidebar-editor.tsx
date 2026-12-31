@@ -387,7 +387,7 @@ function EditRow({
   );
 }
 
-/** A web address, or a report, a dashboard, a saved view, or records kept inside others, that is not in the sidebar yet. */
+/** A web address, or a report, a saved view, or records kept inside others, that is not in the sidebar yet. */
 function AddEntry({
   els,
   onAdd,
@@ -406,7 +406,7 @@ function AddEntry({
   const screens = meta.screens().filter((s) => !inNav.has(s.id));
   const { objects, reports } = notInSidebar(meta, els);
   const all: readonly { readonly title: string; readonly entries: readonly NavigationElement[] }[] = [
-    { title: 'Reports and dashboards', entries: reports },
+    { title: 'Reports', entries: reports },
     { title: 'Records kept inside others', entries: objects },
   ];
   return (

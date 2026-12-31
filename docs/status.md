@@ -10,7 +10,7 @@ As of 31 December 2026. Everything described here is on `main`. Nothing is hoste
 - Calculations: totals, sums over linked records, dates, conversion of currencies
 - Checks in plain sentences, with conditions, which can also stop other records from breaking them, such as selling more than is in stock
 - Hiding fields from a role; assigning records to people
-- Record pages, the sidebar and start pages, changed on the screen itself; reports pinned to the sidebar, an icon for each kind of record
+- Record pages, the sidebar and start pages, changed on the screen itself, with an icon for each kind of record
 - A sandbox to try changes in, and a history with a way back
 
 **Using it**
@@ -18,7 +18,7 @@ As of 31 December 2026. Everything described here is on `main`. Nothing is hoste
 - Lists as a table, a board or a calendar; filters joined with "and" or "or"; search across all records; changing many at once
 - Import from CSV, for new records and for updates; export of everything
 - Files and photos; quotes, invoices and receipts as PDF with the client's logo
-- Reports and dashboards, which can be kept to some roles
+- Reports with several figures, charts and lists, which can be pinned to the sidebar and kept to some roles
 - Notifications and approvals; every client screen works on a phone
 
 **Automation and connections**

@@ -29,7 +29,7 @@ interface Contents {
     fields: readonly { key: string; label: string; type: string; required?: boolean }[];
     states?: readonly string[];
   }[];
-  readonly reports: readonly { id: string; name: string; description?: string; dashboard?: boolean }[];
+  readonly reports: readonly { id: string; name: string; description?: string }[];
   readonly workflows: readonly { id: string; name: string; trigger: string; enabled: boolean }[];
   readonly screens: readonly { id: string; name: string }[];
 }
@@ -499,7 +499,7 @@ export function ModuleDetail({ moduleKey }: { moduleKey: string }): ReactElement
           {c.reports.map((r) => (
             <li key={r.id} className="rounded-xl border border-rule px-4 py-3">
               <b className="block font-semibold text-ink">{r.name}</b>
-              <span className="block text-[13px] text-ink-muted">{r.dashboard === true ? 'Dashboard' : (r.description ?? 'Report')}</span>
+              <span className="block text-[13px] text-ink-muted">{r.description ?? 'Report'}</span>
             </li>
           ))}
         </ul>

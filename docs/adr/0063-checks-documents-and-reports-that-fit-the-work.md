@@ -18,7 +18,7 @@ back from it, so there is one form of the rule and the engine is as it was. A co
 and heading. With more than one, each has a heading and one without rows is left out. The document block of a record page does the same
 (`tables`). Any records that link to the document's can be a table, so payments can be listed too.
 
-**A report and a shared dashboard can be kept to roles.** With `roles`, only those roles find or run it, over every way in: lists, the
+**A report can be kept to roles** (dashboards ended with ADR 0068)**.** With `roles`, only those roles find or run it, over every way in: lists, the
 sidebar, the API, the assistant and blocks pinned to a dashboard, which are left out for others and said to be. Whoever manages metadata
 always opens it, as they could take the roles off. It answers "not found" to others.
 

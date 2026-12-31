@@ -22,16 +22,14 @@ const meta = new WorkspaceMeta({
     c('object:shop.order', 'object', { key: 'shop.order', labelSingular: 'Order', labelPlural: 'Orders' }),
     c('object:shop.item', 'object', { key: 'shop.item', labelSingular: 'Item', labelPlural: 'Items' }),
     c('report:shop.sales', 'report', { name: 'Sales', period: 'range', datasets: {}, elements: [] }),
-    c('report:dashboard.team', 'report', { name: 'Team', kind: 'dashboard', period: 'range', datasets: {}, elements: [] }),
   ],
 });
 const entries = navigationTree(meta, navigationElements(meta));
 
 describe('start pages', () => {
-  it('open what they name, dashboards on the dashboard page', () => {
+  it('open what they name, reports on the report page', () => {
     expect(startPath('object:shop.order', meta)).toBe('/o/shop.order');
     expect(startPath('report:shop.sales', meta)).toBe('/r/shop.sales');
-    expect(startPath('report:dashboard.team', meta)).toBe('/d/dashboard.team');
     expect(startPath('page:approvals', meta)).toBe('/approvals');
     expect(startPath('object:shop.gone', meta)).toBeUndefined();
   });

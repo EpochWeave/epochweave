@@ -34,7 +34,7 @@ as a second reporting system fed from ClickHouse.
    app resolves it against the sidebar the person sees, so a removed or hidden entry falls back to
    the first one. There is no personal start page: the profile is about the person, and one can be
    added later if asked for.
-7. **A dashboard is a report.** A shared dashboard is a `report` component with
+7. **A dashboard is a report** (replaced by ADR 0068: there are only reports). A shared dashboard is a `report` component with
    `kind: "dashboard"`. A personal one is a row in `ew.personal_dashboards` holding the same props.
    Pinning copies the block and its dataset, with `source` naming the report and block it came from.
    Dashboards therefore run through the same report runner, permissions, period control and edit

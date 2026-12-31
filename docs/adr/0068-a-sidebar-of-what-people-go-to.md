@@ -4,7 +4,8 @@ Date: 2026-12-31. Status: accepted. Replaces points of ADR 0022, ADR 0036 and AD
 
 ## Context
 
-The default sidebar held every object, every report and every shared dashboard. In a system built with Build with AI that gave a long list in
+The default sidebar held every object, every report and every shared dashboard. Dashboards were a second thing beside reports, made by pinning
+single blocks, with their own page, their own list and a table for personal ones. In a system built with Build with AI that gave a long list in
 which "Hire lines" stood beside "Hires", reports had a sentence for a name, and every record had the same table icon, because no part of a design
 said anything about icons.
 
@@ -14,7 +15,10 @@ said anything about icons.
 and is left out. `listed` on the object says otherwise, for parts that people also go through by themselves, such as payments. Anyone who
 arranges the sidebar can still add such an object by hand.
 
-**Reports and shared dashboards are on the Reports page until someone pins them.** Pinning is an entry in the workspace's `navigation`, so it is
+**There are only reports.** Dashboards, shared and personal, are gone, with the pin on a block (decision 7 of ADR 0036). A report already holds
+several figures, charts and lists from any records, arranged and kept to roles, so a pinned report is the dashboard.
+
+**Reports are on the Reports page until someone pins them.** Pinning is an entry in the workspace's `navigation`, so it is
 for everyone, needs `manageViews`, and has the history and rollback of any other change. There is no second place that says what is pinned. A
 module's `front` report stays in the sidebar from the start.
 
@@ -27,6 +31,8 @@ words. The review remarks on a longer name.
 
 ## Consequences
 
+- A shared dashboard made before is a report like any other. Personal ones are no longer reachable; their table is kept, so nothing is deleted.
+- A report that the workspace made can be deleted (`reports.remove`), which only dashboards could be.
 - A sidebar arranged before this keeps the lines and reports it was saved with. Each can be taken out.
 - A start page may be a report that is not in the sidebar.
 - The words that suggest an icon are English. Names in other languages get a plain icon until someone chooses one.

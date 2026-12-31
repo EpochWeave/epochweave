@@ -241,70 +241,21 @@ describe('approvals', () => {
   });
 });
 
-describe('dashboards', () => {
-  it('pins a report block to a new dashboard of your own', async () => {
-    open(`/w/${WS}/r/crm.pnl`);
-    fireEvent.click(await screen.findByRole('button', { name: 'Pin Net profit by month to a dashboard' }));
-    fireEvent.change(await screen.findByRole('textbox', { name: 'Dashboard name' }), { target: { value: 'My week' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Pin' }));
-    await waitFor(() => {
-      expect(last('dashboards.pin')).toEqual({ report: 'report:crm.pnl', block: 'trend', to: { name: 'My week', shared: false } });
-    });
-  });
-
-  it('shows where blocks came from only in edit mode, and saves the arrangement', async () => {
-    api.dashboards['mine:0190f5a2-0000-7000-8000-0000000000d9'] = {
-      id: 'mine:0190f5a2-0000-7000-8000-0000000000d9',
-      shared: false,
-      version: 3,
-      props: {
-        name: 'My week',
-        kind: 'dashboard',
-        period: 'range',
-        datasets: { pin1: (report.props['datasets'] as Record<string, unknown>)['monthly'] },
-        elements: [
-          { id: 'pin1', kind: 'kpi', dataset: 'pin1', measures: ['net'], width: 3, source: { report: 'report:crm.pnl', block: 'net' } },
-          {
-            id: 'pin2',
-            kind: 'bar',
-            dataset: 'pin1',
-            measures: ['net'],
-            title: 'Net profit by month',
-            source: { report: 'report:crm.pnl', block: 'trend' },
-          },
-        ],
-      },
-    };
-    open(`/w/${WS}/d/mine:0190f5a2-0000-7000-8000-0000000000d9`);
-    expect(await screen.findByRole('heading', { name: 'My week', level: 1 })).toBeTruthy();
-    await screen.findByRole('region', { name: 'Net profit by month' });
-    expect(screen.queryByRole('link', { name: 'From Profit and loss' })).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
-    expect(await screen.findAllByRole('link', { name: 'From Profit and loss' })).toHaveLength(2);
-    fireEvent.click(screen.getByRole('button', { name: 'Remove Net profit by month' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Save dashboard' }));
-    await waitFor(() => {
-      expect(last('dashboards.save')).toMatchObject({ id: 'mine:0190f5a2-0000-7000-8000-0000000000d9', version: 3 });
-    });
-    const saved = last('dashboards.save') as { props: { elements: { id: string }[] } };
-    expect(saved.props.elements.map((b) => b.id)).toEqual(['pin1']);
-  });
-
-  it('lists dashboards and reports on the Reports page', async () => {
-    api.dashboards['report:dashboard.team'] = {
-      id: 'report:dashboard.team',
-      shared: true,
-      version: 7,
-      props: { name: 'Team', elements: [{}] },
-    };
+describe('reports', () => {
+  it('are one list, and one that the workspace made can be deleted', async () => {
+    const own = { ...report, id: 'report:custom.takings', definedBy: 'tenant', props: { ...report.props, name: 'Takings' } };
+    api.metadata = { ...api.metadata, components: [...api.metadata.components, own] };
     open(`/w/${WS}/reports`);
     const main = await screen.findByRole('main');
-    expect((await within(main).findByRole('link', { name: /Team/ })).getAttribute('href')).toBe(`/w/${WS}/d/dashboard.team`);
-    expect(
-      within(screen.getByRole('main'))
-        .getByRole('link', { name: /Profit and loss/ })
-        .getAttribute('href'),
-    ).toBe(`/w/${WS}/r/crm.pnl`);
+    expect(await within(main).findByRole('link', { name: /Profit and loss/ })).toBeTruthy();
+    expect(within(main).queryByRole('heading', { name: 'Dashboards' })).toBeNull();
+    fireEvent.click(within(main).getByRole('link', { name: /Takings/ }));
+    fireEvent.pointerDown(await screen.findByRole('button', { name: 'More report actions' }), { button: 0, ctrlKey: false });
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Delete report' }));
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Delete report' }));
+    await waitFor(() => {
+      expect(last('reports.remove')).toMatchObject({ id: 'report:custom.takings' });
+    });
   });
 });
 
