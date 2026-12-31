@@ -1,4 +1,4 @@
-import { assignedTo, flowPropsSchema, type Actor, type EventEnvelope, type FieldProps } from '@ew/shared/contracts';
+import { assignedTo, flowPropsSchema, type Actor, type EventEnvelope, type FieldProps, withArticle } from '@ew/shared/contracts';
 import type { EventHandler } from '@ew/platform/events';
 import type { ObjectModel, RecordContext, RecordJson, RecordRepository } from '@ew/platform/data';
 import type { ResolvedComponent } from '@ew/platform/layering';
@@ -51,13 +51,14 @@ const without = (people: readonly (string | undefined)[], who: string | undefine
   ...new Set(people.filter((p): p is string => p !== undefined && p !== who)),
 ];
 
+const upper = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
 const lower = (s: string): string => s.charAt(0).toLowerCase() + s.slice(1);
 
 /** What a record is called, from what its reader may see. */
 function called(m: ObjectModel, r: RecordJson): string {
   const key = m.object.titleField ?? m.fields.find((f) => f.type === 'text')?.key;
   const v = key === undefined ? undefined : r.values[key];
-  return typeof v === 'string' && v !== '' ? v : typeof v === 'number' ? String(v) : `A ${lower(m.object.labelSingular)}`;
+  return typeof v === 'string' && v !== '' ? v : typeof v === 'number' ? String(v) : upper(withArticle(lower(m.object.labelSingular)));
 }
 
 /**

@@ -1,6 +1,6 @@
 import { cn, Button, FormField, Input, LedgerTable, OptionSelect, Spinner, Textarea, Loading, BoxSkeleton } from '@ew/ui/components';
-import { tablesOf, type DocumentProps, type PrintedDocument, type PrintedTableProps } from '@ew/shared/contracts';
-import { ArrowDown, ArrowUp, FileDown, X } from 'lucide-react';
+import { tablesOf, type DocumentProps, type PrintedDocument, type PrintedTableProps, withArticle } from '@ew/shared/contracts';
+import { ArrowDown, ArrowUp, FileDown, X, Plus } from 'lucide-react';
 import { useMemo, useState, type ReactElement } from 'react';
 import { useApply } from '../../shared/metadata/apply';
 import { useSettled } from '../../shared/ui/settled';
@@ -46,6 +46,10 @@ export function Documents({ object }: { object: string }): ReactElement {
   const { meta } = useWorkspace();
   const [editing, setEditing] = useState<DocumentInfo | 'new'>();
   const documents = meta.documents(object);
+  const roles = useRead<{ grants: { objects: Record<string, { hide?: readonly string[] }> } }[]>('roles.list').data ?? [];
+  const hidden = new Set(
+    roles.flatMap((r) => Object.entries(r.grants.objects).flatMap(([of, g]) => (g.hide ?? []).map((f) => `${of}.${f}`))),
+  );
   return (
     <Section
       title="Documents"
@@ -56,6 +60,7 @@ export function Documents({ object }: { object: string }): ReactElement {
             setEditing('new');
           }}
         >
+          <Plus aria-hidden />
           New document
         </Button>
       }
@@ -74,6 +79,7 @@ export function Documents({ object }: { object: string }): ReactElement {
       {editing !== undefined ? (
         <DocumentEditor
           object={object}
+          hidden={hidden}
           document={editing === 'new' ? undefined : editing}
           onClose={() => {
             setEditing(undefined);
@@ -88,16 +94,19 @@ type Printed = NonNullable<DocumentProps['totals']>[number];
 
 function DocumentEditor({
   object,
+  hidden,
   document,
   onClose,
 }: {
   object: string;
+  /** Fields that some role does not see, as "object.field". */
+  hidden: ReadonlySet<string>;
   document: DocumentInfo | undefined;
   onClose: () => void;
 }): ReactElement {
   const { meta } = useWorkspace();
   const { run, error, busy, confirm } = useApply();
-  const [d, setD] = useState<DocumentProps>(() => document?.props ?? suggestDocument(meta, object));
+  const [d, setD] = useState<DocumentProps>(() => document?.props ?? suggestDocument(meta, object, hidden));
   const set = (patch: Partial<DocumentProps>): void => {
     setD((x) => ({ ...x, ...patch }));
   };
@@ -421,7 +430,11 @@ function Page({ object, layout, region }: { object: string; layout: DocumentProp
       </Loading>
     );
   if (id === undefined)
-    return <p className="text-ink-muted">Add a {meta.object(object)?.props.labelSingular.toLowerCase()} to see it printed here.</p>;
+    return (
+      <p className="text-ink-muted">
+        Add {withArticle(meta.object(object)?.props.labelSingular.toLowerCase() ?? 'record')} to see it printed here.
+      </p>
+    );
   return (
     <>
       <div className="flex w-full max-w-[640px] items-center gap-2">

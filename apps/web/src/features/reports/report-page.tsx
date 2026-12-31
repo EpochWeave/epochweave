@@ -65,7 +65,7 @@ export function ReportPage(): ReactElement {
   const blocks = [...props.elements].filter((b) => b.hidden !== true);
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
+    <div className={cn('flex min-h-0 flex-1 flex-col lg:flex-row', editing && 'max-lg:block max-lg:overflow-y-auto')}>
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
         <header className="flex flex-col gap-3 border-b border-hairline px-6 pt-3.5 pb-3 md:px-8 print:border-0 print:px-0">
           <div className="flex flex-col gap-0.5">
@@ -160,7 +160,12 @@ export function ReportPage(): ReactElement {
             {result.data?.previous ? `, compared with ${describePeriod(result.data.previous)}` : ''}
           </p>
         </header>
-        <div className="min-h-0 flex-1 overflow-auto px-6 pt-5 pb-8 md:px-8 print:overflow-visible print:px-0">
+        <div
+          className={cn(
+            'min-h-0 flex-1 overflow-auto px-6 pt-5 pb-8 md:px-8 print:overflow-visible print:px-0',
+            editing && 'max-lg:overflow-visible',
+          )}
+        >
           {!valid ? <ErrorNote error={new Error('The period must end on or after its first day')} /> : null}
           {result.error ? <ErrorNote error={result.error} /> : null}
           {props?.palette ? <ReportPalette palette={props.palette} /> : null}
@@ -218,17 +223,19 @@ export function ReportPage(): ReactElement {
                   {editing ? (
                     <GripVertical aria-hidden className="absolute -top-3.5 -left-3.5 z-10 size-4 cursor-grab text-ink-faint" />
                   ) : null}
-                  <ReportBlockView
-                    block={b}
-                    data={b.dataset !== undefined ? result.data?.datasets[b.dataset] : undefined}
-                    withheld={result.data?.withheld === true}
-                    ws={ws}
-                    compared={compare !== 'none'}
-                    editing={editing !== undefined}
-                    {...(editing || b.kind === 'text'
-                      ? {}
-                      : { actions: <PinToDashboard report={`report:${report}`} block={b.id} title={b.title ?? props.name} /> })}
-                  />
+                  <div inert={editing !== undefined} className="h-full">
+                    <ReportBlockView
+                      block={b}
+                      data={b.dataset !== undefined ? result.data?.datasets[b.dataset] : undefined}
+                      withheld={result.data?.withheld === true}
+                      ws={ws}
+                      compared={compare !== 'none'}
+                      editing={editing !== undefined}
+                      {...(editing || b.kind === 'text'
+                        ? {}
+                        : { actions: <PinToDashboard report={`report:${report}`} block={b.id} title={b.title ?? props.name} /> })}
+                    />
+                  </div>
                 </div>
               ))}
               {editing ? (

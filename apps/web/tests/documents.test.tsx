@@ -162,6 +162,11 @@ describe('in the Builder', () => {
       lines: { object: 'crm.line', via: 'deal', columns: [{ field: 'item' }, { field: 'amount' }] },
       totals: [{ field: 'total' }],
     });
+    // What some role does not see is not put on paper unasked.
+    expect(suggestDocument(new WorkspaceMeta(metadata()), 'crm.deal', new Set(['crm.deal.total', 'crm.line.amount']))).toMatchObject({
+      lines: { columns: [{ field: 'item' }] },
+      totals: [],
+    });
     open('builder/crm.deal');
     fireEvent.click(await screen.findByRole('button', { name: 'New document' }));
     const form = within(await screen.findByRole('dialog', { name: 'New document' }));

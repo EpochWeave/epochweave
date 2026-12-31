@@ -75,12 +75,18 @@ export const totalChoices = (meta: WorkspaceMeta, object: string): Choice[] =>
     .filter((f) => printable(f) && AMOUNTS.has(f.props.type))
     .map((f) => ({ value: f.props.key, label: f.props.label }));
 
-/** A first layout made from an object's fields, so there is something good to change. */
-export function suggestDocument(meta: WorkspaceMeta, object: string): DocumentProps {
-  const fields = meta.fields(object).filter(printable);
+/**
+ * A first layout made from an object's fields, so there is something good to change. It is for people outside,
+ * so a field that is hidden from any role is left out until someone adds it.
+ */
+export function suggestDocument(meta: WorkspaceMeta, object: string, hidden: ReadonlySet<string> = new Set()): DocumentProps {
+  const open = (of: string) => (f: FieldInfo) => !hidden.has(`${of}.${f.props.key}`);
+  const fields = meta.fields(object).filter((f) => printable(f) && open(object)(f));
   const calculated = meta.calculatedFields(object);
   const party = fields.find((f) => isLink(f) && f.props.parent !== true);
-  const contacts = meta.fields(party?.props.target ?? '').filter((f) => f.props.type === 'phone' || f.props.type === 'email');
+  const contacts = meta
+    .fields(party?.props.target ?? '')
+    .filter((f) => (f.props.type === 'phone' || f.props.type === 'email') && open(f.props.object)(f));
   const kids = meta.children(object);
   const kid = kids.find((k) => meta.fields(k.object.props.key).some((f) => f.props.type === 'money')) ?? kids[0];
   const starting = (k: (typeof kids)[number]) => {
@@ -88,6 +94,7 @@ export function suggestDocument(meta: WorkspaceMeta, object: string): DocumentPr
     return {
       ...lines,
       columns: columnChoices(meta, lines)
+        .filter((c) => !hidden.has(`${lines.object}.${c.value}`))
         .slice(0, MAX_COLUMNS)
         .map((c) => ({ field: c.value })),
     };

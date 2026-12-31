@@ -1,3 +1,4 @@
+import { withArticle } from '@ew/shared/contracts';
 import type { CommandContext, RecordRulesPort } from '@ew/platform/commands';
 import type { CapacityBook, ObjectModel, WriteGuards } from '@ew/platform/data';
 import { type RecordRules, type RoleCheck, sameValue } from '@ew/runtime/flows';
@@ -120,7 +121,7 @@ export function recordRules(deps: RecordRulesDeps): RecordRulesPort {
             id,
             field: pl.field,
             blocked: pl.blocked,
-            message: `This ${m.object.labelSingular.toLowerCase()} is part of a ${pm.object.labelSingular.toLowerCase()} that is ${pl.labels.join(' or ')}, so it cannot be changed`,
+            message: `This ${m.object.labelSingular.toLowerCase()} is part of ${withArticle(pm.object.labelSingular.toLowerCase())} that is ${pl.labels.join(' or ')}, so it cannot be changed`,
           });
       }
       const due = kind === 'create' && values ? view.rules.sequencesDue(m.fields, values, 'create') : [];

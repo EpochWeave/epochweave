@@ -136,6 +136,10 @@ export function misfit(kind: ReportBlock['kind'], ds: ReportDataset | undefined,
   }
 }
 
+/** Beside the report; on a phone at the foot of the screen, so that the block being changed stays in sight. */
+const PANEL =
+  'flex w-full flex-col overflow-y-auto border-hairline bg-paper p-4 max-lg:sticky max-lg:bottom-0 max-lg:z-20 max-lg:max-h-[45dvh] max-lg:border-t max-lg:shadow-overlay lg:w-[380px] lg:border-l';
+
 const WIDTHS: { value: ReportBlock['width'] & number; label: string }[] = [
   { value: 3, label: 'Quarter' },
   { value: 4, label: 'Third' },
@@ -225,10 +229,7 @@ export function ReportEditPanel({
   const block = report.elements.find((b) => b.id === selected);
   if (!block)
     return (
-      <aside
-        aria-label="Block settings"
-        className="flex w-full flex-col gap-3 border-hairline p-4 text-sm text-ink-muted lg:w-[380px] lg:border-l"
-      >
+      <aside aria-label="Block settings" className={cn(PANEL, 'gap-3 text-sm text-ink-muted')}>
         <p>Select a block to change what it shows and how it looks, or add one.</p>
         <WhoOpens
           roles={report.roles ?? []}
@@ -290,7 +291,7 @@ export function ReportEditPanel({
   };
   const at = report.elements.findIndex((b) => b.id === block.id);
   return (
-    <aside aria-label="Block settings" className="flex w-full flex-col gap-4 border-hairline p-4 lg:w-[380px] lg:border-l">
+    <aside aria-label="Block settings" className={cn(PANEL, 'gap-4')}>
       <div className="flex items-start gap-2">
         <div className="flex min-w-0 flex-1 flex-col">
           <span className="text-[12.5px] text-ink-muted">Block</span>

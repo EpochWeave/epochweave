@@ -9,6 +9,7 @@ import {
   type PrintedTable,
   type PrintedTableProps,
   type WorkspaceSettingsDoc,
+  withArticle,
 } from '@ew/shared/contracts';
 import type { Access } from '@ew/platform/authz';
 import { withoutFields } from '@ew/platform/data';
@@ -142,7 +143,7 @@ class Reading {
   }
 
   private refused(m: ObjectModel): DomainError {
-    return new DomainError('FORBIDDEN', `This document names a ${m.object.labelSingular.toLowerCase()} you may not read`);
+    return new DomainError('FORBIDDEN', `This document names ${withArticle(m.object.labelSingular.toLowerCase())} you may not read`);
   }
 
   private async scope(object: string): Promise<{ ownedBy?: string; ids: readonly string[] } | undefined> {

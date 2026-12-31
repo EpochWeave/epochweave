@@ -1,3 +1,4 @@
+import { withArticle } from '@ew/shared/contracts';
 import type { WorkflowProps, WorkflowStep, WorkflowTrigger, WorkflowValue } from '@ew/shared/contracts';
 import type { FieldInfo, WorkspaceMeta } from '../../../shared/metadata/metadata';
 import { scheduleText } from './schedule';
@@ -116,22 +117,20 @@ function gist(v: WorkflowValue | undefined): string {
 
 function objectLabel(meta: WorkspaceMeta, key: string | undefined, plural = false): string {
   const o = key !== undefined ? meta.object(key) : undefined;
-  if (!o) return key ?? 'a record';
+  if (!o) return key ?? (plural ? 'records' : 'record');
   return plural ? o.props.labelPlural : o.props.labelSingular;
 }
-
-const a = (noun: string): string => `${/^[aeio]/i.test(noun) ? 'an' : 'a'} ${noun}`;
 
 /** The trigger in words: "When a Lease is created". */
 export function triggerText(meta: WorkspaceMeta, t: WorkflowTrigger): string {
   switch (t.type) {
     case 'recordEvent':
-      return `When ${a(objectLabel(meta, t.object).toLowerCase())} ${RECORD_EVENT_LABEL[t.event]}${t.condition !== undefined ? ' (with a condition)' : ''}`;
+      return `When ${withArticle(objectLabel(meta, t.object).toLowerCase())} ${RECORD_EVENT_LABEL[t.event]}${t.condition !== undefined ? ' (with a condition)' : ''}`;
     case 'manual':
       if (t.object === undefined) return 'Run by hand';
       return t.many === true
         ? `Run by hand on many ${objectLabel(meta, t.object, true).toLowerCase()}`
-        : `Run by hand on ${a(objectLabel(meta, t.object).toLowerCase())}`;
+        : `Run by hand on ${withArticle(objectLabel(meta, t.object).toLowerCase())}`;
     case 'schedule':
       return `${scheduleText(t.cron) ?? `On the schedule ${t.cron}`}${t.timeZone !== undefined ? ` (${t.timeZone})` : ''}`;
     case 'webhook':
@@ -155,15 +154,15 @@ export function stepText(meta: WorkspaceMeta, s: WorkflowStep): string {
   const object = typeof st['object'] === 'string' ? st['object'] : undefined;
   switch (s.type) {
     case 'recordCreate':
-      return `Create a ${objectLabel(meta, object).toLowerCase()}`;
+      return `Create ${withArticle(objectLabel(meta, object).toLowerCase())}`;
     case 'recordUpdate':
-      return `Update a ${objectLabel(meta, object).toLowerCase()}`;
+      return `Update ${withArticle(objectLabel(meta, object).toLowerCase())}`;
     case 'recordTransition':
-      return `Move a ${objectLabel(meta, object).toLowerCase()}: ${String(st['event'])}`;
+      return `Move ${withArticle(objectLabel(meta, object).toLowerCase())}: ${String(st['event'])}`;
     case 'recordUpsert':
-      return `Create or update a ${objectLabel(meta, object).toLowerCase()} by ${(meta.field(object ?? '', String(st['match']))?.props.label ?? '…').toLowerCase()}`;
+      return `Create or update ${withArticle(objectLabel(meta, object).toLowerCase())} by ${(meta.field(object ?? '', String(st['match']))?.props.label ?? '…').toLowerCase()}`;
     case 'recordDelete':
-      return `Delete a ${objectLabel(meta, object).toLowerCase()}`;
+      return `Delete ${withArticle(objectLabel(meta, object).toLowerCase())}`;
     case 'form':
       return `Ask for information: ${String(st['title'])}`;
     case 'recordFind': {
