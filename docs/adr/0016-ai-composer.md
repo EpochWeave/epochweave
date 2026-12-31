@@ -73,5 +73,6 @@ beyond a tolerance. A prompt change bumps `PROMPT_VERSION` and is judged by this
 - The model never writes metadata directly; a wrong answer at worst produces a blueprint the
   person rejects, or a change set the pipeline refuses.
 - Workflows are not run in scenario tests yet (they need a sandbox workspace).
+- Calculated fields, documents, reports and workflows were added by [ADR 0066](0066-ai-that-builds-more-and-agents-that-are-offered-less.md).
 - Prompts are versioned in code and covered by tests with the fake provider; real-model evals are
   a follow-up.

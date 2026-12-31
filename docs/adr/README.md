@@ -12,7 +12,7 @@
 | 0008 | [Model-agnostic AI gateway, configured per workspace](0008-ai-gateway-per-workspace.md)                                                           | Accepted            |
 | 0009 | [Logic engine: business methods are data, the engine only runs them](0009-logic-engine.md)                                                        | Accepted            |
 | 0010 | [Access control: roles are data, relationships live in OpenFGA](0010-access-control.md)                                                           | Accepted            |
-| 0011 | [Status flows run on our interpreter](0011-status-flows.md)                                                   | Accepted            |
+| 0011 | [Status flows run on our interpreter](0011-status-flows.md)                                                                                       | Accepted            |
 | 0012 | [Durable workflows on Postgres instead of Restate](0012-workflows-on-postgres.md)                                                                 | Accepted            |
 | 0013 | [Sandboxed code: Extism plugins at extension points, QuickJS for code steps](0013-sandboxed-code.md)                                              | Accepted            |
 | 0014 | [Connections: protocols in the platform, providers in modules, one guarded way out](0014-connections.md)                                          | Accepted            |
@@ -66,6 +66,7 @@
 | 0063 | [Checks that depend, documents with several tables, reports for some roles](0063-checks-documents-and-reports-that-fit-the-work.md)               | Accepted            |
 | 0064 | [Workflows of a workspace run in a lane of their own](0064-workflows-in-lanes.md)                                                                 | Accepted            |
 | 0065 | [A check can hold against other records too](0065-checks-other-records-may-not-break.md)                                                          | Accepted            |
+| 0066 | [AI that builds more, and agents that are offered less](0066-ai-that-builds-more-and-agents-that-are-offered-less.md)                             | Accepted            |
 
 A number that is missing was never merged. A decision that no longer holds says which one replaced it; it stays here because it explains
 how the current one came about.

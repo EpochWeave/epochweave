@@ -22,8 +22,8 @@ does, with no mode switch:
 - Every command says whether the assistant may use it: `ai: true | false` in its definition.
   Commands it must never touch are `ai: false`: access (members, roles, agent tokens, support
   access), secrets and connections, AI settings, workspace settings and deletion, sandboxes, and
-  setup changes (those go through Build with AI). `surfaces.ai` stays what it was: what outside
-  agents and MCP clients may call.
+  setup changes (those go through Build with AI). `surfaces.ai` says what outside agents and MCP
+  clients may call; `forPeople` keeps out of their list what is only for someone at a screen.
 - Reading commands run when it asks, as the person: their roles and record rules apply.
 - Changing commands never run when the model asks. The server keeps them as a proposed action in
   the conversation, checked against the command's input first, for 15 minutes. `assistant.confirm`
@@ -32,8 +32,8 @@ does, with no mode switch:
   and to ask when it is not clear which records are meant.
 - Commands that delete, cancel, change who can see something or decide on someone's behalf are
   marked `destructive: true`. Their card is red, names every record and says it may not be undone.
-  A check fails the build when a command whose name deletes or takes away is offered to the
-  assistant without that mark.
+  AI apps that connect as an agent get the same mark. A check fails the build when a command whose
+  name deletes or takes away lacks it.
 - At most 8 steps per question. Results it reads are cut to a fixed size.
 - Links in an answer point only to records that appeared in what it read.
 - Every model call goes through the AI gateway, counts towards the workspace's monthly tokens and
@@ -48,12 +48,17 @@ does, with no mode switch:
 - What page the person is on (the object, record or report) goes with each question, so "this
   invoice" and "this report" mean the one on screen.
 
+- While it works, the panel says what it is looking at, and then shows the answer as it is written
+  (`POST commands/assistant.ask/live`). Records, tables and proposals come with the finished answer.
+
 ## 4. Build with AI
 
-Build with AI (`/compose`) becomes the assistant studio from onboarding: a tall chat, the suggested
-setup (records, rules, and catalog modules that cover them) to untick, the selected record or module
-in full, the check, and Apply. A proposal from the panel opens there with its draft. The old
-step-by-step page is removed; manual editing stays in the Builder.
+Build with AI (`/compose`) is the assistant studio from onboarding: a tall chat, the suggested setup
+to untick, what is selected in full, the check, and Apply. The setup holds records with their fields,
+stages and rules, documents, reports, workflows, and the catalog modules that cover part of it. A
+module that shares less than half of the records is offered and not chosen. Leaving out a record leaves
+out what is about it. On a phone the parts are under each other. A proposal from the panel opens there
+with its draft. Manual editing stays in the Builder.
 
 ## 5. Commands
 
@@ -67,5 +72,4 @@ step-by-step page is removed; manual editing stays in the Builder.
 ## 6. Not in this work
 
 - Changes that run without a confirmation, even small ones: a later, per-person option.
-- Streaming answers word by word: each answer arrives whole.
 - Sharing a conversation with someone else.

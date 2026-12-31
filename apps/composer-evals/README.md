@@ -43,7 +43,7 @@ server on this machine (never in production). A throwaway database is used unles
 artifact for 90 days and the report appears on the run's summary page.
 
 Cost: a full run is about 1.8 million input and 1.2 million output tokens, about US$16 on Sonnet 5.5
-($2 and $10 per million). Output is three quarters of it. Run all cases when the prompt or
+($2 and $10 per million). The log says why the model was asked again, which costs as much as the first time. Output is three quarters of it. Run all cases when the prompt or
 model changes on purpose, or to wrap up; check a fix on the cases it concerns (`[evals-only: …]`)
 or on the cases the baseline did not build (`[evals-failed]`, `--failed-in baseline.json`), about
 US$0.20 a case.

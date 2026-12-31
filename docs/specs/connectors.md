@@ -133,7 +133,9 @@ a console in `CONNECTOR_OAUTH_APPS` (JSON keyed by connector key with `clientId`
   outputs taken from the action) and a `connector` trigger (connection, trigger, settings, the
   payload fields formulas see). Retries send the same idempotency key. An `aiAgent` step writes
   text from instructions and values with the workspace's model, so "weekly summary to Slack" is a
-  schedule, a find or group step, an AI step and a Slack action.
+  schedule, a find or group step, an AI step and a Slack action. It can answer questions about the
+  values instead (`questions`: text, number, date, yes or no, or one of some choices), for the steps
+  after it to use.
 - **Assistant**: `connections.actions` lists what the person's connections can do,
   `connections.read` runs read actions, and `connections.act` proposes a write, which shows a
   confirmation card titled with the connector and action ("Slack: Send a message"), red for
