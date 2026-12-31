@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Scheduled backups for the production stack (WP-45), run by the backup container.
+# Scheduled backups for the production stack, run by the backup container.
 #   backup-loop.sh loop   every day at BACKUP_AT (in TZ), forever
 #   backup-loop.sh once   one backup now
 # Each run: backup.sh into BACKUP_DIR, delete copies older than BACKUP_KEEP_DAYS, copy new files

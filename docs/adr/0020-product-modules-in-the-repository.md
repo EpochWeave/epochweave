@@ -1,6 +1,6 @@
 # ADR 0020: Product modules in the repository, built as real modules
 
-Status: Accepted. Decided by the owner on 2026-12-24.
+Date: 2026-12-24. Status: accepted.
 
 ## Context
 

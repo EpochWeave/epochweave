@@ -1,6 +1,6 @@
 # 0024. Reports are datasets shown by blocks
 
-Date: 2026-12-24. Status: accepted (owner asked for custom, visual reports; review pending).
+Date: 2026-12-24. Status: accepted.
 
 ## Context
 
@@ -32,5 +32,5 @@ AI needs to be able to build them as data.
 
 - Statements keep their exact table, and gain charts beside them.
 - One more dependency (recharts, MIT). Excel export adds exceljs (MIT), loaded only when used.
-- Very large datasets remain bounded by grouped queries; WP-28's outbox analytics can feed the same
+- Very large datasets remain bounded by grouped queries; analytics fed from the outbox can feed the same
   blocks later.

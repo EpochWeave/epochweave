@@ -18,11 +18,11 @@
     "serve": {
       "executor": "nx:run-commands",
       "dependsOn": ["kernel-rs:build"],
-      "options": { "command": "tsx apps/admin-api/src/main.ts" }
+      "options": { "command": "tsx --tsconfig tsconfig.base.json apps/admin-api/src/main.ts" }
     },
     "create-owner": {
       "executor": "nx:run-commands",
-      "options": { "command": "tsx apps/admin-api/src/create-owner.ts" }
+      "options": { "command": "tsx --tsconfig tsconfig.base.json apps/admin-api/src/create-owner.ts" }
     }
   }
 }

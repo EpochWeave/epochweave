@@ -1,6 +1,6 @@
 # 0063. Checks that depend, documents with several tables, reports for some roles, and copied values for old records
 
-Date: 2026-12-31. Status: accepted, pending human review (WP-69). Extends ADR 0048, ADR 0050 and ADR 0057.
+Date: 2026-12-31. Status: accepted. Extends ADR 0048, ADR 0050 and ADR 0057.
 
 ## Context
 

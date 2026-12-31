@@ -1,23 +1,7 @@
 # @ew/composer/matching
 
-AI schema matching: merge, link or keep separate.
+Finds out whether something the AI wants to add is already there.
 
-- **Owner:** platform team
-- **Tags:** scope:composer, type:lib
-
-## What it does
-
-`suggestMatches`: for each blueprint object, existing objects it may duplicate and a suggestion to
-reuse one (only missing fields are added) or create a new one. Deterministic: names and field
-names, no model.
-
-See ADR 0016.
-
-## Layout
-
-- `src/domain`: entities, value objects, rules (no framework, no I/O)
-- `src/index.ts`: the only public API
-
-## Public API
-
-See `src/index.ts`.
+`suggestMatches` compares each object of a blueprint with the objects of the workspace, by name and by the names of their fields, and
+suggests using the existing one (only missing fields are added) or making a new one. It uses no AI, so the same input always gives the
+same answer. The person decides.

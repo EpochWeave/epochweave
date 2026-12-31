@@ -10,7 +10,7 @@ import { sample } from './data/sample';
 import { today } from './reports/today';
 
 /**
- * Equipment hire (spec: docs/specs/WP-51-equipment-hire.md).
+ * Equipment hire (spec: docs/specs/equipment-hire.md).
  *
  * - A quote promises nothing. A confirmed booking takes its items from the first day to the last, and
  *   the platform's capacity (ADR 0049) refuses one that would take more than there is on any day.

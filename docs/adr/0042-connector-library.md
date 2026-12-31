@@ -1,7 +1,6 @@
 # 0042. A library of common connectors arrives in the console as drafts
 
-Date: 2026-12-26. Status: accepted (owner's direction 2026-12-26: add common connectors to the
-console, not published; credentials are configured later).
+Date: 2026-12-26. Status: accepted.
 
 ## Context
 

@@ -1,6 +1,6 @@
 # 0033. Operations: metrics without a client library, a restore drill in CI, a repeatable load test
 
-Date: 2026-12-25. Status: accepted (owner's direction 2026-12-25, "proceed" with WP-31).
+Date: 2026-12-25. Status: accepted.
 
 ## Decision
 
@@ -27,7 +27,7 @@ Date: 2026-12-25. Status: accepted (owner's direction 2026-12-25, "proceed" with
 - **Database logins stay as they are for now.** The worker needs the owner login, because workflow
   steps can apply metadata changes, which are DDL. A relay-only role would narrow nothing while the
   owner credentials sit in the same process. The narrowing that helps is moving DDL into one small
-  service, planned with WP-35 part B's console login.
+  service, which came with ADR 0052.
 
 ## Consequences
 

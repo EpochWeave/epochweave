@@ -1,10 +1,10 @@
 # 0011. Status flows run on our interpreter; the format stays XState-compatible
 
-Status: Accepted, approved by the owner on 2026-12-24. Date: 2026-12-23.
+Date: 2026-12-23. Status: accepted.
 
 ## Context
 
-WP-13 planned "XState JSON flows". A status flow in EpochWeave is a single-level state machine on
+The first plan was to store flows in the format of a state machine library (XState). A status flow in EpochWeave is a single-level state machine on
 one record field: states, named transitions, a guard per transition, roles allowed to make it.
 The interesting parts (guards as validation models run by the logic engine, permission checks,
 optimistic locking, audit and events in the record's transaction) live outside any statechart
@@ -27,7 +27,7 @@ is the record's field.
    Validation models with `on: "save"` run on create and update. Every failed check is reported
    (the engine's `allChecks` option), not only the first.
 5. **A transition is a versioned write** with audit and a `record.transitioned` event in the same
-   transaction; workflows (WP-14) react to that event.
+   transaction; workflows react to that event.
 6. The change pipeline rejects broken flows (unknown field or state, non-status field, final states
    with exits, guards that are not validation models of the object, two flows on one field) and
    warns about unreachable states. Models that run on records must read fields with matching types.

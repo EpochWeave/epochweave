@@ -1,7 +1,6 @@
 # 0041. Workflow runs are inspected on the canvas: each step's status, input and output
 
-Date: 2026-12-26. Status: accepted (owner's direction 2026-12-26: debug runs the way the reference
-CRM does; successful steps green, failed red, pending yellow; see the input and output of each).
+Date: 2026-12-26. Status: accepted.
 
 ## Context
 

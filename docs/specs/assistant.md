@@ -1,7 +1,6 @@
 # The assistant: questions and build changes from any page
 
-Owner's direction, 2026-12-25 ("one assistant, not modes"; "implement all the way"). Decisions in
-ADR 0037. Work package WP-39.
+Decision: [ADR 0037](../adr/0037-assistant.md).
 
 ## 1. One assistant
 

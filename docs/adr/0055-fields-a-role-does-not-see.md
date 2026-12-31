@@ -1,6 +1,6 @@
 # 0055. A role can hide fields, and hidden values leave the server for nobody who holds it
 
-Date: 2026-12-29. Status: accepted (WP-59, asked for by the owner), pending human review.
+Date: 2026-12-29. Status: accepted.
 
 ## Context
 

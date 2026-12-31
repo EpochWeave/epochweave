@@ -1,7 +1,6 @@
-# WP-49: calculations without code
+# Calculated fields made in the Builder
 
-Status: implemented with the package. Review pending: money, the change pipeline, and records changed
-in the background. Decision: ADR 0048.
+Decision: [ADR 0048](../adr/0048-calculations-without-code.md).
 
 In the Builder, a person adds a field that is worked out: a line's total, a document's total, what a
 customer still owes. The existing logic engine does the arithmetic; there is no second one.

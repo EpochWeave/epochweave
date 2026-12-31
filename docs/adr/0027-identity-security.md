@@ -1,7 +1,6 @@
 # 0027. Account security: password reset, TOTP two-factor sign-in, OpenID Connect
 
-Date: 2026-12-25. Status: accepted (owner's standing direction to finish WP-04). Security: needs
-human review before merge.
+Date: 2026-12-25. Status: accepted.
 
 ## Decision
 

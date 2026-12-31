@@ -1,6 +1,6 @@
-# Identity: profile, password reset, two-factor sign-in, single sign-on
+# Accounts: profile, password reset, two-factor sign-in, single sign-on
 
-Status: built (2026-12-25). Work package WP-04. Decision: ADR 0027.
+Decision: [ADR 0027](../adr/0027-identity-security.md). Code: `libs/platform/identity`.
 
 ## What people can do
 

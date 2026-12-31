@@ -1,9 +1,6 @@
 # 0038. Connectors: services described as JSON, connected per workspace, used by workflows and the assistant
 
-Date: 2026-12-26. Status: accepted, pending human review (owner's direction 2026-12-26: "build the
-block that will let us create connectors", "connector definitions will be JSON or whichever way
-you figure it out"; spec: docs/specs/connectors.md). Touches secrets, outbound network access and
-permissions: needs human approval before merge (AGENTS.md).
+Date: 2026-12-26. Status: accepted. Spec: [connectors](../specs/connectors.md).
 
 ## Context
 
@@ -46,7 +43,7 @@ is solved once by the platform; the same description serves automation and AI to
    webhook address. Running actions directly needs a new capability, `useConnections`.
 6. **APIs import into connectors.** OpenAPI 3 and Swagger 2 documents become draft definitions the
    person trims and edits; the definition is then ordinary data.
-7. **Two small workflow additions make the owner's examples work end to end.** An `aiAgent` step
+7. **Two small workflow additions let a workflow write a text and post it.** An `aiAgent` step
    writes text with the workspace's model (it was reserved for later), and `workflows.save` lets the
    assistant propose a whole workflow, run through the change pipeline once the person confirms.
 

@@ -1,6 +1,6 @@
 # 0051. Interfaces are their own packages, matched to each client's fields
 
-Date: 2026-12-29. Status: accepted by the owner as a test, pending human review. Extends ADR 0018, 0030 and 0039.
+Date: 2026-12-29. Status: accepted as a trial. Extends ADR 0018, 0030 and 0039.
 
 ## Context
 

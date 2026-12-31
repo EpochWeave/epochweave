@@ -1,31 +1,30 @@
 # Go-live checklist
 
 What must be true before a client's real data goes into EpochWeave, who does it, and what one
-simple hosting setup costs (WP-45). How to install is in [hosting.md](hosting.md); the longer-term
+simple hosting setup costs. How to install is in [hosting.md](hosting.md); the longer-term
 targets are in [launch-criteria.md](launch-criteria.md).
 
-## Done in the code (WP-45)
+## Done in the code
 
 - [x] Production images for the API, worker, console API, web app and console
       (`infra/production/Dockerfile`), started together by `infra/production/compose.yml`.
 - [x] The images built and the whole stack started and used in CI (`infra/production/smoke.sh`, run
       by `.github/workflows/images.yml`): HTTPS, headers, health, sign-up, joining by invitation,
-      the console owner, every event published, and a backup restored into a fresh database. First
-      green on 2026-12-28 ([run](https://github.com/EpochWeave/epochweave/actions/runs/52334783619)).
+      the console owner, every event published, and a backup restored into a fresh database.
 - [x] HTTPS for both names, with certificates got and renewed by Caddy; security headers (HSTS,
       content security policy, no framing, no sniffing). The content security policy was checked
       against the built web app: no page was blocked.
 - [x] Secrets only in one root-only settings file on the server (`.env.example` lists them);
       production refuses to start without them.
-- [x] Database migrations when the API starts, under a lock; separate database logins for the
-      owner (not a superuser, but it sees every workspace), the runtime (under row-level security) and backups.
+- [x] Database migrations when the schema service starts, under a lock; one small service alone owns the tables, and the API, the
+      worker, the console, OpenFGA and the backups each have a narrower login ([ADR 0052](../adr/0052-one-owner-of-the-tables.md)).
 - [x] Health checks on every container, restarts when they fail, JSON logs with rotation.
 - [x] A checked backup every night, kept 60 days, copied off site, with an alert when one fails
       or does not happen, and a disk-space warning.
 - [x] A restore tested from a real backup file into a fresh database with an empty permission store:
       the same people, permissions and records come back (`infra/production/restore.sh`).
 - [x] Files and photos in private object storage outside the server, checked by content, with links
-      that expire; mirrored off site every night and brought back by the restore (WP-47). Checked
+      that expire; mirrored off site every night and brought back by the restore. Checked
       against SeaweedFS; the real provider is checked by your first photo.
 - [x] Modules run as built JavaScript in production; test modules are left out of the images.
 
@@ -51,13 +50,6 @@ targets are in [launch-criteria.md](launch-criteria.md).
 
 ## Open risks to decide on
 
-- [ ] **WP-36, narrower database logins.** The worker and the console API still connect with the
-      owner login, because workflow steps can change metadata (DDL) and some work spans workspaces. It
-      owns every table and has `BYPASSRLS`, so **this login can read and change every workspace**: a
-      flaw in the code that uses it is not stopped by the database. The API holds it too. Row-level
-      security still separates workspaces for every query of the runtime login. Narrowing it
-      means a separate service for metadata changes. Deferred on 2026-12-26 (ADR 0043): decide before real client
-      data goes in whether to accept this for the first clients.
 - [ ] **One server.** The database, the services and the newest backups share one machine. With
       off-site copies on, losing the server loses at most a day of data (the time since the last
       nightly backup) and the time to rebuild (about an hour). Continuous backups (WAL archiving)

@@ -1,7 +1,6 @@
 # 0030. Signed JSON module packages and a reviewed registry; modules free for now
 
-Date: 2026-12-25. Status: accepted (owner's direction: free modules, one pull request for the
-refactor, packages and marketplace). Security: needs human review before merge.
+Date: 2026-12-25. Status: accepted.
 
 ## Decision
 

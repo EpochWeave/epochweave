@@ -4,8 +4,9 @@ For a business that hires out tents, chairs, sound equipment and tools: quotes a
 promise the same thing twice, hand-over and return in parts, charges for what is late, damaged or
 missing, deposits, payments, balances, printed quotes and receipts, and a first screen for the day.
 
-Every rule is data. Spec and research: `docs/specs/WP-51-equipment-hire.md`; how it was built and how
-long it took: `docs/reports/WP-51-first-demo.md`; how to show it: `docs/demo-equipment-hire.md`.
+Every rule is data. How such a business works and what the module keeps of it:
+[docs/specs/equipment-hire.md](../../docs/specs/equipment-hire.md). How to show it to a client:
+[docs/demo-equipment-hire.md](../../docs/demo-equipment-hire.md).
 
 ```
 src/

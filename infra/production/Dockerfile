@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1.7
-# EpochWeave production images (WP-45). One build, three images:
+# EpochWeave production images. One build, three images:
 #   server  the API, the worker, the console API and the schema service (same image, different commands)
 #   proxy   Caddy with HTTPS, serving the web app and the console and forwarding /v1
 #   backup  scheduled database backups with off-site copies

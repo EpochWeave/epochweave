@@ -19,7 +19,7 @@
       "executor": "nx:run-commands",
       "dependsOn": [],
       "options": {
-        "command": "tsx apps/schema/src/main.ts"
+        "command": "tsx --tsconfig tsconfig.base.json apps/schema/src/main.ts"
       }
     }
   }

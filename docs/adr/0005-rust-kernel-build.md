@@ -1,6 +1,6 @@
 # 0005. Rust kernel build: one crate, native addon and WASM
 
-Status: Superseded by [0009](0009-logic-engine.md) on 2026-12-20.
+Date: 2026-12-20. Status: superseded by [0009](0009-logic-engine.md).
 
 ## Context
 

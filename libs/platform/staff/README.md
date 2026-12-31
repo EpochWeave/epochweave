@@ -2,16 +2,6 @@
 
 Staff accounts for the operator console: sign-in with required two-factor, sessions, roles, the append-only action log and customer-approved support access (ADR 0031).
 
-- **Owner:** platform team
-- **Tags:** scope:platform, type:lib
-
-## Layout
-
-- `src/domain`: entities, value objects, rules (no framework, no I/O)
-- `src/application`: use cases and ports
-- `src/infrastructure`: adapters
-- `src/index.ts`: the only public API
-
 ## Public API
 
 - `StaffService`: the first owner (server only), invites, accepting an invite (password and

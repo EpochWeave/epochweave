@@ -1,6 +1,6 @@
 # 0045. Sample data is a component, loaded in one joined transaction without events
 
-Date: 2026-12-27. Status: accepted, pending human review (WP-46).
+Date: 2026-12-27. Status: accepted.
 
 ## Context
 

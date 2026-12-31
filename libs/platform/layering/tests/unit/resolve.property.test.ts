@@ -38,7 +38,7 @@ function platformLayer(): Layer {
 const label = fc.string({ minLength: 1, maxLength: 12 });
 const layerIds = fc.uniqueArray(fc.stringMatching(/^[a-z]{3,8}$/), { minLength: 1, maxLength: 6 });
 
-describe('layer resolution (WP-05 acceptance)', () => {
+describe('layer resolution', () => {
   it('top layer wins for customizable properties', async () => {
     await fc.assert(
       fc.property(layerIds, fc.array(label, { minLength: 6, maxLength: 6 }), (ids, labels) => {

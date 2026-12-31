@@ -1,10 +1,10 @@
 # 0010. Access control: roles are data, relationships live in OpenFGA
 
-Status: Accepted, approved by the owner on 2026-12-24. Date: 2026-12-23.
+Date: 2026-12-23. Status: accepted.
 
 ## Context
 
-WP-08 shipped four fixed roles (owner, admin, member, viewer) with fixed permissions in code.
+The first version had four fixed roles (owner, admin, member, viewer) with fixed permissions in code.
 Businesses need their own roles ("sales sees only their own deals"), sharing of single records,
 and AI agents that never exceed the person they act for. ADR 0002 chose OpenFGA (Apache-2.0) for
 relationship-based access.

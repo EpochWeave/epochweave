@@ -4,7 +4,7 @@ import { createTestDatabase, type TestDatabase } from '@ew/platform/tenancy';
 import { DomainError } from '@ew/shared/utils';
 import { desiredTables, RecordRepository, syncSchema, type ObjectModel, type RecordJson } from '../../src';
 
-// Spec: docs/specs/WP-07-restore-and-paging.md
+// Spec: docs/specs/restore-and-paging.md
 const A = '00000000-0000-7000-8000-0000000007a1';
 const B = '00000000-0000-7000-8000-0000000007b1';
 const me: Actor = { type: 'user', id: '00000000-0000-7000-8000-0000000007c1' };

@@ -1,4 +1,4 @@
-/** Calculations made without code (WP-49) end to end: the three everyday ones, changes to them, and existing records. */
+/** Calculations made without code end to end: the three everyday ones, changes to them, and existing records. */
 import { randomBytes } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';

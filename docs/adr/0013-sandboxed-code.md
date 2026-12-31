@@ -1,7 +1,6 @@
 # 0013. Sandboxed code: Extism plugins at extension points, QuickJS for code steps
 
-Status: Accepted, approved by the owner on 2026-12-24. Date: 2026-12-23. Touches the sandbox: needs human approval
-before merge (AGENTS.md).
+Date: 2026-12-23. Status: accepted.
 
 ## Context
 

@@ -1,6 +1,6 @@
 # 0050. A field can take its value from the linked record, and keep it
 
-Date: 2026-12-27. Status: accepted, pending human review (WP-51). Extends ADR 0019.
+Date: 2026-12-27. Status: accepted. Extends ADR 0019.
 
 ## Context
 

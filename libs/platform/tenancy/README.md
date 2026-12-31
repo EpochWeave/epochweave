@@ -2,11 +2,8 @@
 
 Tenant context, row-level security, per-tenant schemas and platform migrations.
 
-- **Owner:** platform team
-- **Tags:** scope:platform, type:lib
-
-- `TenantDatabase` holds two pools: **owner** (migrations, metadata-driven DDL, work that spans
-  workspaces) and **app** (the runtime role `ew_app`: no BYPASSRLS, owns nothing). Tables force
+- `TenantDatabase` holds two pools: **system** or, in the schema service and in development, **owner** (work that spans
+  workspaces; only the owner changes tables) and **app** (the runtime role `ew_app`: no BYPASSRLS, owns nothing). Tables force
   row-level security on their owner too, so the owner login needs BYPASSRLS; `checkOwnerLogin()`
   refuses one without it.
 - `withTenant(tenantId, fn)` runs `fn` in one transaction with `app.tenant_id` set; every

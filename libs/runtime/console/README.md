@@ -1,15 +1,10 @@
 # @ew/runtime/console
 
-What staff do in the operator console (ADR 0031, 0034): clients, customer accounts, connectors, switches, announcements and the platform's health. Used by apps/admin-api; the platform also reads switches and announcements.
+What staff can do in the operator console: look after clients and accounts, connectors and interfaces, switch parts of the platform on
+and off, announce something, and see its health.
 
-- **Owner:** platform team
-- **Tags:** scope:runtime, type:lib
+Every change asks for a reason and is written to the staff log in the same transaction. Staff cannot see inside a workspace unless its
+owner allows it. `apps/admin-api` uses all of it; the platform itself only reads the switches and announcements.
 
-## Layout
-
-- `src/infrastructure`: the services and their tables
-- `src/index.ts`: the only public API
-
-## Public API
-
-See `src/index.ts`.
+Decisions: [ADR 0031](../../../docs/adr/0031-operator-console.md),
+[ADR 0034](../../../docs/adr/0034-console-operations-and-workspace-lifecycle.md).

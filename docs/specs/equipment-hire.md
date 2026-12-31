@@ -1,8 +1,8 @@
-# WP-51: Equipment hire, the first demo
+# Equipment hire module
 
 A system for a business that hires out tents, chairs, sound equipment and tools, built as an ordinary
-module (`modules/equipment-hire`) to prove how quickly a client system can be made, and what the
-platform still lacks. The timed report is [WP-51-report](../reports/WP-51-first-demo.md).
+module (`modules/equipment-hire`). It is a real, installable system and the example of a small module. How to show it to a
+client: [demo-equipment-hire](../demo-equipment-hire.md).
 
 ## Research: how such a business works
 

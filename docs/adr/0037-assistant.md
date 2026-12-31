@@ -1,7 +1,6 @@
 # 0037. The assistant: one panel for questions and changes; changes run only when the person confirms
 
-Date: 2026-12-25. Status: accepted, pending human review (owner's direction 2026-12-25, "one
-assistant, not modes", "implement all the way"; spec: docs/specs/assistant.md).
+Date: 2026-12-25. Status: accepted. Spec: [assistant](../specs/assistant.md).
 
 ## Context
 

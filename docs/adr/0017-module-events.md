@@ -1,6 +1,6 @@
 # 0017. Module event contracts: typed events declared as data
 
-Status: Accepted, approved by the owner on 2026-12-24. Date: 2026-12-24.
+Date: 2026-12-24. Status: accepted.
 
 ## Context
 

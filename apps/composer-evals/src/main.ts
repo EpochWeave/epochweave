@@ -1,5 +1,5 @@
 /**
- * Composer evals (WP-30): run the AI composer over business descriptions with a real model, score
+ * Composer evals: run the AI composer over business descriptions with a real model, score
  * the designs, and compare with a baseline. See apps/composer-evals/README.md.
  *
  *   EW_EVAL_PROVIDER=anthropic EW_EVAL_MODEL=... EW_EVAL_API_KEY=... pnpm nx run composer-evals:eval -- --limit 10

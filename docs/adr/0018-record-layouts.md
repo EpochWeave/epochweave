@@ -1,6 +1,6 @@
 # ADR 0018: Record layouts, navigation and screens as metadata, changed in edit mode
 
-Status: Accepted (owner approved the design on 2026-12-24)
+Date: 2026-12-24. Status: accepted.
 
 ## Context
 

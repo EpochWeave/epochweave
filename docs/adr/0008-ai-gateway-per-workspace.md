@@ -1,6 +1,6 @@
 # 0008. Model-agnostic AI gateway, configured per workspace
 
-Status: Accepted, approved by the owner on 2026-12-24 (owner decision, 2026-12-20). Date: 2026-12-20.
+Date: 2026-12-20. Status: accepted.
 
 ## Decision
 
@@ -13,4 +13,4 @@ depends on one vendor.
 
 - Prompts and tool schemas are written provider-neutrally; provider adapters translate.
 - Cost and rate limits are tracked per workspace.
-- Implemented in WP-26 (ADR 0016): the key lives in a workspace connection; the fake provider is a scripted model.
+- How it is used is in ADR 0016. The key lives in a workspace connection; the fake provider is a scripted model.

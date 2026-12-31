@@ -1,8 +1,8 @@
 # Operator console
 
-Status: built (2026-12-25), parts A and B. Work package: WP-35. Decision records: ADR 0031, ADR 0034. Owner's direction
-(2026-12-25): a separate staff-only console on the same platform; staff never build modules or
-customise workspaces there; support sees inside a workspace only after the customer approves.
+The staff-only app for running the platform: clients, support access, reviews, switches and health. Staff never build modules or customise
+workspaces there, and see inside a workspace only after the customer approves. Decisions: [ADR 0031](../adr/0031-operator-console.md),
+[ADR 0034](../adr/0034-console-operations-and-workspace-lifecycle.md).
 
 ## Shape
 
@@ -89,7 +89,7 @@ Everyone can read the staff action log entries about their own work; owners read
   tokens). `ew.platform_roles` is removed. The registry signing key moves to the console's API;
   the customer API and the worker take only the public key.
 
-## Part B (built 2026-12-25, ADR 0034)
+## Accounts, switches, notices, health and deletion
 
 | Area              | Who                        | What                                                                                          |
 | ----------------- | -------------------------- | --------------------------------------------------------------------------------------------- |
@@ -109,8 +109,3 @@ Customers, in the app:
   can keep the workspace until the wait ends. Everyone sees a banner with the date.
 - When the wait ends, the worker deletes the workspace and its sandboxes. The staff log keeps its
   entries, and the workspace's row stays as a name-only tombstone.
-
-## Later (WP-36)
-
-Least-privilege database logins: a small service owns DDL (migrations, workspace schemas, metadata
-changes), so the console's API and the worker connect without the owner login.

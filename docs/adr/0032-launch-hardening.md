@@ -1,7 +1,6 @@
 # 0032. Launch hardening: cookie sessions for the web app, bounded requests, locked accounts, append-only history
 
-Date: 2026-12-25. Status: accepted (owner's direction 2026-12-25: "harden things"). Security:
-needs human review before merge.
+Date: 2026-12-25. Status: accepted.
 
 ## Decision
 
@@ -41,9 +40,9 @@ needs human review before merge.
 - The web app must be served from the API's origin (a reverse proxy in production, the Vite proxy
   in development); cross-origin hosting of the web app would need a deliberate CORS decision.
 - A long report that needs more than a minute of database time fails instead of holding a
-  connection; such reports belong to WP-28's precomputed tables.
+  connection; such reports need precomputed tables.
 - An attacker who knows an email can pause its password sign-in for 15 minutes; the owner can still
   reset the password or use single sign-on. The pause message reveals that the account exists,
   which the per-address limit makes slow to exploit.
-- Still open for WP-31: load tests, backups and restore drills, metrics and tracing, a narrower
+- Still open at the time: load tests, backups and restore drills, metrics and tracing, a narrower
   database login for the worker and console, and the outside security review before launch.

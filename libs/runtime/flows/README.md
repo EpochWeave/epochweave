@@ -1,14 +1,10 @@
 # @ew/runtime/flows
 
-Status flows: statecharts stored as data (XState-compatible), guards and save rules from validation
-models run by the logic engine, role-limited transitions.
-
-- **Owner:** platform team
-- **Tags:** scope:runtime, type:lib
+The stages a record goes through and the rules that hold when it is saved or moved on. Both are data; the logic engine evaluates them.
 
 ## Pieces
 
-- `domain/flow.ts`: `compileFlow`, `transitionsFrom`, `toXStateConfig` (draw a flow with XState tools).
+- `domain/flow.ts`: reads a flow, and says which moves leave a stage.
 - `application/record-rules.ts`: `RecordRules` for one workspace version: new records start in
   the initial state, status fields change only by transition, transitions check roles, guards and
   `on: "transition"` validation models; `on: "save"` models run on create and update. All failed

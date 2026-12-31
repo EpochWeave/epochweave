@@ -1,4 +1,4 @@
-/** Files and photos of records (WP-47) end to end: commands, Postgres and a real S3 server. */
+/** Files and photos of records end to end: commands, Postgres and a real S3 server. */
 import { randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { inflateRawSync } from 'node:zlib';

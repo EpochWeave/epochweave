@@ -1,8 +1,6 @@
 # 0009. Logic engine: business methods are data, the engine only runs them
 
-Status: Accepted; approved by the owner on 2026-12-20. Date: 2026-12-20.
-Supersedes [0005](0005-rust-kernel-build.md), [0006](0006-kernel-primitives-logic-as-data.md) and
-[0007](0007-rules-runtime.md).
+Date: 2026-12-20. Status: accepted. Supersedes [0005](0005-rust-kernel-build.md), [0006](0006-kernel-primitives-logic-as-data.md) and [0007](0007-rules-runtime.md).
 
 ## Context
 
@@ -52,7 +50,7 @@ same numbers, and run on every build together with diagnostics, limits, trace an
   as tests. Statutory models still need human approval before merge (AGENTS.md "Never").
 - The language is ours to maintain: parser, type checker, interpreter, documentation. It stays
   small on purpose. Its semantics are pinned by the conformance suite.
-- Records not yet built (WP-07) will call models through the same engine; validation and routing
+- Records call models through the same engine; validation and routing
   models use `purpose: validation | routing`.
 - Numbers are exact at any size (big integers), with a size limit of about 1,200 digits per
   number so a runaway model cannot exhaust memory (LIMIT error). Owner approved 2026-12-20.

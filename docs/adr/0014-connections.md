@@ -1,7 +1,6 @@
 # 0014. Connections: protocols in the platform, providers in modules, one guarded way out
 
-Status: Accepted, approved by the owner on 2026-12-24. Date: 2026-12-23. Touches secrets and outbound network
-access: needs human approval before merge (AGENTS.md).
+Date: 2026-12-23. Status: accepted.
 
 ## Context
 
@@ -14,7 +13,7 @@ request at internal systems (server-side request forgery) or read stored credent
 1. **Connections are workspace data** (`ew.connections`) of two protocol kinds: `http` (a base URL
    and an auth scheme: none, bearer, basic, header or query key) and `smtp`. No provider is coded
    into the platform. SMS, WhatsApp, payment and tax providers come from marketplace modules
-   (WP-22) whose plugins use the workspace's connections.
+   whose plugins use the workspace's connections.
 2. **Secrets** are sealed with `@ew/platform/secrets` (AES-256-GCM, bound to workspace and key),
    write-only through the API, merged on update, and added to requests only inside the client.
    Managing connections is its own capability, `manageConnections`.

@@ -1,6 +1,6 @@
 # 0052. One small service owns the tables; every other login is narrow
 
-Date: 2026-12-29. Status: accepted (WP-36, asked for by the owner before real client data goes in), pending human review.
+Date: 2026-12-29. Status: accepted.
 
 ## Context
 

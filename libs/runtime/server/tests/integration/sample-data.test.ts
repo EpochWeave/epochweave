@@ -1,4 +1,4 @@
-/** Sample data (WP-46): loaded through the normal write path in one transaction, without events, and taken away again. */
+/** Sample data: loaded through the normal write path in one transaction, without events, and taken away again. */
 import { randomBytes } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';

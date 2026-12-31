@@ -2,9 +2,6 @@
 
 Design tokens for EpochWeave ("ledger and loom"): colour, type, spacing, radius, shadow and motion, in light and dark.
 
-- **Owner:** platform team
-- **Tags:** scope:ui, type:lib
-
 ## Use
 
 Import `@ew/ui/tokens/src/tokens.css` once in an app's stylesheet. It loads Tailwind and maps the tokens to

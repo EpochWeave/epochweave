@@ -1,7 +1,7 @@
-# WP-48: branded documents
+# Branded documents (quotes, invoices, receipts)
 
-Status: implemented with the package. Review pending: permissions, change pipeline, and amounts on
-documents. Decision: ADR 0047.
+Decisions: [ADR 0047](../adr/0047-branded-documents.md), and [ADR 0063](../adr/0063-checks-documents-and-reports-that-fit-the-work.md)
+for several tables on one document. Code: `libs/platform/documents`.
 
 A record becomes a PDF with the business's logo: a quote, an invoice, a receipt, a delivery note. It
 is downloaded from the record, or attached to an email a workflow sends.

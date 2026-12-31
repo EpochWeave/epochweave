@@ -1,7 +1,6 @@
-# Spec: views (table, kanban, calendar), filters, sorting, grouping, editing in place
+# Views: table, board and calendar, with filters, sorting, grouping and editing in place
 
-Status: built in WP-24b (2026-12-23), except where marked later. Written in our
-own words, from general practice in business software. No other product's source code was read.
+Written from general practice in business software. Parts marked "later" are not built.
 
 ## 1. Views
 
@@ -99,7 +98,7 @@ A view is a saved way to look at one object's records.
 - Everything works with the keyboard and a screen reader; everything works on a phone (on narrow
   screens the view bar collapses into one menu and kanban columns scroll sideways).
 
-## Calendar (2026-12-29)
+## Calendar
 
 - Offered when the object has a date or date-time. **Show** picks the date, an optional last day for records that take several,
   the choice or stage that marks them, and what is written beside the name.

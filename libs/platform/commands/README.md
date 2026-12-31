@@ -1,20 +1,12 @@
 # @ew/platform/commands
 
-The typed command layer shared by UI, AI, API and MCP, with permission parity.
+Everything the system can do, as a list of commands. A button, the API, a workflow and the AI assistant all call the same command, so a
+check or a permission is written once and holds for all of them.
 
-- **Owner:** platform team
-- **Tags:** scope:platform, type:lib
+A command has a name, a schema for its input, the permission it needs, where people find it on the screen, whether AI may use it, and a
+handler. `CommandBus.execute` checks the input, checks what the caller may do (for an agent, no more than its person), runs the handler
+and writes the audit.
 
-## Layout
-
-- `src/domain`: entities, value objects, rules (no framework, no I/O)
-- `src/application`: use cases and ports
-- `src/infrastructure`: adapters
-- `src/index.ts`: the only public API
-
-## How it works
-
-Every capability is a command: a name, a zod input schema, a required permission, a UI path and AI
-exposure, and a handler. `CommandBus.execute` validates the input, checks the caller's effective
-permissions (role; for agents, the intersection with the agent's scope) and audits the call. The
-same commands serve the UI, REST, GraphQL, MCP and agents. Record and metadata commands are built in.
+- To add a capability, add a command in `src/application/commands`. `parityIssues`, which a test runs, fails when a command has no place
+  on the screen or no way for AI to use it, unless it says why.
+- The commands for records and set-ups are here. The apps add those of other parts, such as the composer.

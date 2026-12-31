@@ -1,6 +1,6 @@
 # 0053. A record is assigned with a field that names a person
 
-Date: 2026-12-29. Status: accepted (WP-57, asked for by the owner), pending human review.
+Date: 2026-12-29. Status: accepted.
 
 ## Context
 

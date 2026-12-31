@@ -1,7 +1,6 @@
 # Workspace start: onboarding, approvals, the start page and dashboards
 
-Owner's direction, 2026-12-25 (plan doc "Workspace start, approvals and dashboards plan"; designs in
-the "Workspace start" section of the design canvas). Decisions in ADR 0036. Work package WP-38.
+Decision: [ADR 0036](../adr/0036-workspace-start.md).
 
 A new workspace opens on something useful instead of a greeting page. Approvals get one place with
 a badge and notifications. Dashboards are built from the reports a workspace already has.
@@ -117,10 +116,10 @@ A dashboard is a report whose blocks were pinned from other reports.
   `dashboards.save`, `dashboards.remove`.
 - Every block shows only what the person may read, as reports do.
 
-## 6. Not in this work
+## 6. Not built
 
 - Notes on any record: needs a link that can point at any object; comes with that field type.
 - Reminders for approvals left waiting: notifications go out on assign and decide only.
 - Dashboard filters beyond period and comparison (a branch filter): reports have no report-level
   filters yet.
-- Offline screens and a native app (parked); ClickHouse for reports (deferred).
+- Offline screens and a native app.

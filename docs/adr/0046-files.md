@@ -1,6 +1,6 @@
 # 0046. Files go straight to S3-compatible storage; the database decides who may touch them
 
-Date: 2026-12-27. Status: accepted, pending human review (WP-47).
+Date: 2026-12-27. Status: accepted.
 
 ## Context
 

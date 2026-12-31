@@ -1,7 +1,6 @@
-# WP-47: files and photos
+# Files and photos on records
 
-Status: implemented with the package. Review pending: tenant isolation, permissions, and what is
-kept and deleted. Decision: ADR 0046.
+Decision: [ADR 0046](../adr/0046-files.md). Code: `libs/platform/files`.
 
 A record can hold files and photos: a signed delivery note, pictures of a damaged tent. The files
 live in S3-compatible object storage; the database keeps what each file is and which record holds it.

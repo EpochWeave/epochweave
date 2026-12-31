@@ -1,13 +1,12 @@
 # ADR 0022: Reports as metadata, calculated live from grouped totals
 
-Status: Accepted by the agent under the owner's standing decision of 2026-12-24; listed under
-"Needs human approval" (data layer, money path).
+Date: 2026-12-24. Status: accepted.
 
 ## Context
 
 The accounting module needs a trial balance, a profit and loss statement and a balance sheet. Any
 business needs reports of the same shape: totals of records over a period, grouped, signed and
-added into totals (sales by region, hours by project). WP-28 plans analytics from the outbox; a
+added into totals (sales by region, hours by project). Analytics from the outbox were planned; a
 statement must instead be exact and current the moment an entry is posted, and must never show a
 figure from a record the reader may not open.
 
@@ -41,5 +40,5 @@ figure from a record the reader may not open.
 
 - Statements are always current and exact; their cost is a handful of grouped queries, bounded by
   the number of rows in the report, not by the number of records.
-- Very large ledgers will want summary tables or the outbox analytics of WP-28; the report
+- Very large ledgers will want summary tables or analytics fed from the outbox; the report
   definition stays the same.

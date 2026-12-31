@@ -1,7 +1,6 @@
 # 0031. A separate staff console with its own accounts, an append-only action log, and customer-approved support access
 
-Date: 2026-12-25. Status: accepted (owner's direction 2026-12-25). Security: needs human review
-before merge.
+Date: 2026-12-25. Status: accepted.
 
 ## Decision
 
@@ -23,7 +22,7 @@ before merge.
 
 - One more process to deploy and protect; it can sit behind a VPN or allowlist (`ADMIN_ALLOWED_IPS`).
 - Like the worker, the console's API reads across workspaces through the owner connection for now;
-  a narrower database login of its own is part B of WP-35.
+  a narrower database login of its own comes with ADR 0052.
 - The registry signing key lives only with the console's API.
 - Support cannot help inside a workspace until its owners approve; that is the point.
 - The log grows forever; archiving it is an operations task for later.

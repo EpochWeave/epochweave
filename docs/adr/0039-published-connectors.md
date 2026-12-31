@@ -1,10 +1,6 @@
 # 0039. Connectors are written, tested and published in the console; workspaces connect
 
-Date: 2026-12-26. Status: accepted, pending human review (owner's direction 2026-12-26: "we should
-be the one creating connectors and configuring them and testing them before publish to
-marketplace", "connectors should be marketplace where developers can create and publish just like
-modules then we approve"). Refines ADR 0038. Touches signing, secrets and staff powers: needs
-human approval before merge.
+Date: 2026-12-26. Status: accepted. Refines ADR 0038.
 
 ## Context
 

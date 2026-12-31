@@ -1,6 +1,6 @@
 # 0015. Web app: a metadata-driven single-page app over the command API
 
-Status: Accepted, approved by the owner on 2026-12-24. Date: 2026-12-23.
+Date: 2026-12-23. Status: accepted.
 
 ## Context
 
@@ -23,7 +23,7 @@ possible for the AI and API clients, through the same commands and checks.
 4. **Stack**: Vite and React 19 (a single-page app: the API already renders nothing, and a
    server-rendering framework adds a second server for no gain here), TanStack Query for server
    state (every write refreshes the workspace's cached reads), React Router, and our components
-   (`@ew/ui/components`, the "ledger and loom" design system of WP-23). All MIT.
+   (`@ew/ui/components`, the "ledger and loom" design system). All MIT.
 5. **Same origin**: production serves the app and `/v1` from one origin behind a reverse proxy, so
    the API needs no CORS. In development Vite forwards `/v1` to the API.
 6. **Retry-safe writes**: records are created with an id chosen in the browser, so a retried save
