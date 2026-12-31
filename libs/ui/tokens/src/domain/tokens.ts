@@ -93,7 +93,7 @@ export const palette = {
     settledSoft: '#12301F',
     attention: '#F59E0B',
     attentionSoft: '#33260C',
-    refused: '#F87171',
+    refused: '#fb8f8f',
     refusedSoft: '#3A1717',
     brand: '#FBBF24',
     brandInk: '#151D2A',

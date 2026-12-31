@@ -136,6 +136,8 @@ human review) -> Wasm at an extension point. Module code only maps inputs and ou
 - Strict TypeScript: no `any`, no `!`, no unchecked casts. Validate every external
   input (API, webhook, file, AI output) with a zod schema at the boundary.
 - Typed domain errors (`DomainError` in @ew/shared/utils) mapped to stable API error codes. Never swallow errors.
+- Code explains itself: clear names, small files, one job each. A comment says only what the code cannot, such as a reason, a unit
+  or a limit. No history, no commented-out code.
 - Money is never a float. Calculations use the engine's exact decimals (money carries its currency);
   stored amounts use `Money` in @ew/shared/utils. Store UTC, display tenant time zone.
 - Optimistic locking on records (`version` column). Serializable transactions for ledger and stock.
