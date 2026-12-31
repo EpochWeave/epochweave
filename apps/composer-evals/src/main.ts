@@ -9,10 +9,11 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { composerCommands, PROMPT_VERSION } from '@ew/composer/interview';
+import { assistantCommands, composerCommands, PROMPT_VERSION } from '@ew/composer/interview';
 import { SecretBox } from '@ew/platform/secrets';
 import { createTestDatabase } from '@ew/platform/tenancy';
 import { createPlatform } from '@ew/runtime/server';
+import { everyday, type EverydayResult } from './application/everyday';
 import { runAll, type EvalModel } from './application/harness';
 import { evalSetSchema } from './domain/cases';
 import { markdownReport } from './domain/report';
@@ -81,7 +82,7 @@ async function main(): Promise<number> {
     registryDir: resolve(here, '../../../modules'),
     // Keys exist only for this run.
     secrets: new SecretBox({ eval: randomBytes(32).toString('base64') }, 'eval'),
-    commands: (services) => composerCommands(services),
+    commands: (services) => [...composerCommands(services), ...assistantCommands({ ...services, threads: services.assistantThreads })],
     onAiRefused: (purpose, reasons) => {
       process.stdout.write(`    asked again (${purpose}): ${reasons.join('; ')}\n`);
     },
@@ -93,6 +94,7 @@ async function main(): Promise<number> {
   });
 
   let results: CaseResult[];
+  let others: EverydayResult[];
   try {
     process.stdout.write(`Running ${String(cases.length)} cases with ${model.provider}/${model.model}\n`);
     results = await runAll(platform, cases, {
@@ -108,6 +110,10 @@ async function main(): Promise<number> {
           );
       },
     });
+    others = await everyday(platform, model).catch((e: unknown) => [
+      { what: 'The assistant and AI steps', ok: false, got: e instanceof Error ? e.message : String(e) },
+    ]);
+    for (const o of others) process.stdout.write(`${o.ok ? 'right' : 'WRONG'}: ${o.what}: ${o.got}\n`);
   } finally {
     await platform.close();
     await test?.drop();
@@ -124,9 +130,9 @@ async function main(): Promise<number> {
   };
   writeFileSync(
     join(out, 'results.json'),
-    `${JSON.stringify({ info, summary, ...(comparison ? { comparison } : {}), results }, null, 1)}\n`,
+    `${JSON.stringify({ info, summary, ...(comparison ? { comparison } : {}), everyday: others, results }, null, 1)}\n`,
   );
-  const report = markdownReport(info, summary, results, comparison);
+  const report = markdownReport(info, summary, results, others, comparison);
   writeFileSync(join(out, 'report.md'), report);
   process.stdout.write(`\n${report}\nWritten to ${out}\n`);
   // No case got an answer from the model: the setup (key, model, URL) is wrong, not the designs.

@@ -10,6 +10,10 @@ platform in a workspace of its own, the way a person uses Build with AI:
    and generated tests run in memory;
 4. `composer.apply` when the preview passed.
 
+After the cases it asks the assistant one question and lets a workflow's AI step read one message
+(`src/application/everyday.ts`): whether the answers are right, and whether the assistant's words
+arrive in pieces. That costs a few cents.
+
 Scores: how many designs were built, how many expected concepts and status flows the designs have
 (each case lists the words people might use for them), whether the calculated fields, documents, reports and
 workflows a description asks for are there, scenario pass rate, designs bigger than

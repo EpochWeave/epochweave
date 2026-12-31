@@ -134,7 +134,7 @@ export async function runAll(
   return out;
 }
 
-async function evalWorkspace(p: Platform, id: string): Promise<CommandContext> {
+export async function evalWorkspace(p: Platform, id: string): Promise<CommandContext> {
   const r = await p.identity.signUp({
     email: `eval-${id}-${randomBytes(4).toString('hex')}@evals.invalid`,
     password: randomBytes(24).toString('base64url'),
@@ -155,7 +155,7 @@ async function settled(p: Platform): Promise<void> {
     );
 }
 
-async function setUpModel(p: Platform, ctx: CommandContext, m: EvalModel): Promise<void> {
+export async function setUpModel(p: Platform, ctx: CommandContext, m: EvalModel): Promise<void> {
   const anthropic = m.provider === 'anthropic';
   await p.bus.execute(ctx, 'connections.define', {
     connection: {

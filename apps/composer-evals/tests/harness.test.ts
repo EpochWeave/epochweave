@@ -7,11 +7,12 @@ import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { composerCommands } from '@ew/composer/interview';
+import { assistantCommands, composerCommands } from '@ew/composer/interview';
 import type { ProviderCall } from '@ew/platform/ai-gateway';
 import { SecretBox } from '@ew/platform/secrets';
 import { createTestDatabase, type TestDatabase } from '@ew/platform/tenancy';
 import { createPlatform, type Platform } from '@ew/runtime/server';
+import { everyday } from '../src/application/everyday';
 import { runAll } from '../src/application/harness';
 import type { EvalCase } from '../src/domain/cases';
 import { summarize } from '../src/domain/score';
@@ -66,7 +67,10 @@ const wrongScenario = {
 };
 
 /** Answers by what is asked: the description says which case it is. */
-function model(call: ProviderCall): Promise<{ json: unknown; usage: { inputTokens: number; outputTokens: number } }> {
+function model(
+  call: ProviderCall,
+  onPartial?: (json: string) => void,
+): Promise<{ json: unknown; usage: { inputTokens: number; outputTokens: number } }> {
   const text = call.messages.map((m) => m.content).join('\n');
   const usage = { inputTokens: 100, outputTokens: 40 };
   if (call.schemaName === 'interview')
@@ -77,6 +81,17 @@ function model(call: ProviderCall): Promise<{ json: unknown; usage: { inputToken
       },
       usage,
     });
+  if (call.schemaName === 'workflow_answers')
+    return Promise.resolve({
+      json: { kind: 'Something is broken', urgent: true, paid: 12500, bought: '2026-03-03', phone: null },
+      usage,
+    });
+  if (call.schemaName === 'step') {
+    const json = { kind: 'answer', text: 'The tank is worth the most; together they are worth 15,500.' };
+    const written = JSON.stringify(json);
+    for (let end = 20; end < written.length + 20; end += 20) onPartial?.(written.slice(0, end));
+    return Promise.resolve({ json, usage });
+  }
   if (text.includes('broken')) return Promise.resolve({ json: { summary: 'x', objects: [] }, usage });
   return Promise.resolve({ json: text.includes('wrong') ? wrongScenario : lease, usage });
 }
@@ -100,7 +115,7 @@ beforeAll(async () => {
     registryDir: fileURLToPath(new URL('../../../modules/', import.meta.url)),
     secrets: new SecretBox({ k1: randomBytes(32).toString('base64') }, 'k1'),
     aiModel: model,
-    commands: (services) => composerCommands(services),
+    commands: (services) => [...composerCommands(services), ...assistantCommands({ ...services, threads: services.assistantThreads })],
     openFga: {
       apiUrl: process.env['EW_TEST_OPENFGA_URL'] ?? 'http://localhost:58080',
       storeName: `ew-evals-test-${randomBytes(6).toString('hex')}`,
@@ -137,6 +152,12 @@ describe('composer eval harness', () => {
     expect(broken?.tokens.calls).toBe(4);
 
     expect(summarize(results)).toMatchObject({ cases: 3, buildRate: 0.3333, failedAt: { draft: 1 } });
+  });
+
+  it('also asks the assistant and an AI step what a person would', async () => {
+    const results = await everyday(platform, undefined);
+    expect(results.filter((x) => !x.ok)).toEqual([]);
+    expect(results).toHaveLength(3);
   });
 
   it('can stop before building', async () => {

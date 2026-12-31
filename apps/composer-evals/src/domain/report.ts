@@ -10,7 +10,13 @@ export interface RunInfo {
 const pct = (x: number): string => `${(x * 100).toFixed(1)}%`;
 
 /** A short Markdown report of a run: the headline numbers, then what to look at. */
-export function markdownReport(info: RunInfo, summary: Summary, results: readonly CaseResult[], comparison?: Comparison): string {
+export function markdownReport(
+  info: RunInfo,
+  summary: Summary,
+  results: readonly CaseResult[],
+  everyday: readonly { readonly what: string; readonly ok: boolean; readonly got: string }[],
+  comparison?: Comparison,
+): string {
   const lines: string[] = [
     `# Composer evals, ${info.startedAt.slice(0, 10)}`,
     '',
@@ -30,6 +36,10 @@ export function markdownReport(info: RunInfo, summary: Summary, results: readonl
     '',
     `Failed at: interview ${String(summary.failedAt.interview)}, draft ${String(summary.failedAt.draft)}, preview ${String(summary.failedAt.preview)}, build ${String(summary.failedAt.build)}.`,
   ];
+  if (everyday.length > 0) {
+    lines.push('', '## The assistant and AI steps', '', '| What | Right | Answer |', '| --- | --- | --- |');
+    for (const e of everyday) lines.push(`| ${cell(e.what)} | ${e.ok ? 'yes' : 'NO'} | ${cell(e.got)} |`);
+  }
   if (comparison) {
     lines.push('', '## Against the baseline', '');
     if (comparison.regressions.length === 0 && comparison.newlyFailing.length === 0) lines.push('No regressions.');
