@@ -86,7 +86,7 @@ export function circleIssues(components: Components): Issue[] {
   return issues;
 }
 
-/** The fields a calculation reads: its record's, those of the record it is part of, and those it adds up or filters others by. */
+/** The fields a calculation follows: its record's, those of the record it is part of, and those it adds up or filters others by. */
 function neededFields(c: SavedCalculation, targets: ReadonlyMap<string, string>): string[] {
   const aggregates = c.props.aggregates ?? {};
   const own = c.props.elements.filter((e) => e.kind === 'input' && !(e.name in aggregates)).map((e) => `${c.object}.${e.name}`);
@@ -94,6 +94,7 @@ function neededFields(c: SavedCalculation, targets: ReadonlyMap<string, string>)
     [a.field, ...a.where.map((w) => w.field)].flatMap((f) => (f === undefined || f.includes('.') ? [] : [`${a.object}.${f}`])),
   );
   const whole = c.props.elements.flatMap((e) => {
+    if (c.props.follows?.includes(e.name) !== true) return [];
     const type = e.kind === 'input' ? (e as { type?: unknown }).type : undefined;
     const record = typeof type === 'object' && type !== null && 'record' in type ? (type.record as object) : {};
     return Object.keys(record).map((k) => `${targets.get(`${c.object}.${e.name}`) ?? ''}.${k}`);

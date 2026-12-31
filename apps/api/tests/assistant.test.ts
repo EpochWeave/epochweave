@@ -355,7 +355,7 @@ describe('the assistant', () => {
       ],
       scenarios: [],
     };
-    script.push({ kind: 'propose', request: 'Add a lost reason to deals' }, blueprint);
+    script.push({ kind: 'propose', request: 'Add a lost reason to deals' }, blueprint, {});
     const r = await run<Answer>('assistant.ask', { message: 'Deals should have a lost reason' });
     expect(r.answer.proposal).toMatchObject({ request: 'Add a lost reason to deals', blueprint: { objects: [{ name: 'Deal' }] } });
     expect(Array.isArray(r.answer.proposal?.modules)).toBe(true);

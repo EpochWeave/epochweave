@@ -374,11 +374,11 @@ export class RecordRules {
     return found;
   }
 
-  /** The links by which an object's calculations read the records it is part of, with the fields they read there. */
+  /** The links by which an object's calculations follow the records it is part of, with the fields they read there. */
   wholesRead(object: string): { readonly via: string; readonly fields: readonly string[] }[] {
     const out = new Map<string, Set<string>>();
     for (const m of this.calculationsFor(object))
-      for (const [via, record] of m.linked) out.set(via, new Set([...(out.get(via) ?? []), ...Object.keys(record)]));
+      for (const via of m.props.follows ?? []) out.set(via, new Set([...(out.get(via) ?? []), ...Object.keys(m.linked.get(via) ?? {})]));
     return [...out].map(([via, fields]) => ({ via, fields: [...fields] }));
   }
 

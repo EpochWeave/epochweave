@@ -980,8 +980,10 @@ describe('API', () => {
         },
       ],
     };
-    // The first answer has the wrong shape; the gateway sends the reasons back and asks again.
-    script.push({ summary: 'x', objects: [] }, blueprint);
+    // The first answer has the wrong shape; the gateway sends the reasons back and asks again. Then come the scenarios,
+    // and a correction that has nothing to add.
+    const { summary, objects, scenarios } = blueprint;
+    script.push({ summary: 'x' }, { summary, objects }, { scenarios }, {});
     const drafted = await run('composer.draft', {
       description: 'We rent out flats in Nairobi and track leases and tenants.',
       answers: [{ question: 'Do you take a deposit?', answer: 'Yes' }],
@@ -1105,7 +1107,7 @@ describe('API', () => {
     const signed = await run('records.transition', { object: 'custom.rental', id: flat.id, version: 2, event: 'sign' });
     expect((signed.json['result'] as { values: { status: string } }).values.status).toBe('signed');
     const usage = (await run('ai.settings', {})).json['result'] as { usage: { calls: number } };
-    expect(usage.usage.calls).toBe(3);
+    expect(usage.usage.calls).toBe(5);
   });
 
   it('composer with modules: suggests modules that fit, then installs them and builds on them in one change', async () => {

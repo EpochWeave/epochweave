@@ -35,7 +35,8 @@ that keeps arriving may take ten minutes; one that falls silent is given up on a
 
 **A calculated field may read the record that its own is part of**: `[Pieces] * [Price] * [Hire.Days]`. When that record changes, its parts are worked
 out again in the same save, then everything above them. Only the `parent` link is followed: a line has one order, while a customer may have a hundred
-thousand. For other links a value is still copied (ADR 0050). Before a part is done being saved, its whole is held and read once more, so a change made
+thousand. For other links a value is still copied (ADR 0050). The model names the links it
+`follows`; one written by hand, as in the accounting module, reads without following. Before a part is done being saved, its whole is held and read once more, so a change made
 at the same moment is not missed. The Builder offers these fields beside the record's own.
 
 **AI apps are told how to work here when they connect**, and `composer.guide` gives them the text the model gets. `metadata.resolved` can be asked for in

@@ -109,6 +109,7 @@ export function calculationModel(c: Calculation, object: string, label: string, 
     outputs: [c.field],
     ...(sums.length > 0 ? { aggregates: Object.fromEntries(sums.map(([name, s]) => [name, aggregate(s)])) } : {}),
     ...(zeros.length > 0 ? { emptyIsZero: zeros } : {}),
+    ...(links.length > 0 ? { follows: links } : {}),
     elements: [
       ...fields.map(({ name, type }) => ({ id: name, kind: 'input' as const, name, type })),
       ...links.map((link) => ({

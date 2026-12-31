@@ -120,7 +120,10 @@ export type FieldProps = z.infer<typeof fieldPropsSchema>;
 
 /** What a new record starts with in a field, on a day in the workspace's time zone. */
 export function startingValue(field: Pick<FieldProps, 'type' | 'defaultValue'>, today: string): unknown {
-  return field.type === 'date' && field.defaultValue === 'today' ? today : field.defaultValue;
+  const { type, defaultValue } = field;
+  if (type === 'date' && defaultValue === 'today') return today;
+  // Decimals are kept as text, so that they stay exact.
+  return type === 'decimal' && typeof defaultValue === 'number' ? String(defaultValue) : defaultValue;
 }
 
 /** What a new record starts with in the fields nobody said anything about. A field left empty on purpose stays empty. */

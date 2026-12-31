@@ -1,7 +1,7 @@
 /** Calculation and validation models. */
 import { z } from 'zod';
 import { settingNameSchema } from '../settings';
-import { objectKeySchema, isoDateSchema } from './names';
+import { identSchema, objectKeySchema, isoDateSchema } from './names';
 
 /**
  * One element of a calculation model: input, value, parameter, table, function, check or example.
@@ -87,6 +87,11 @@ export const modelPropsSchema = z.object({
   elements: z.array(modelElementSchema).max(2000),
   /** Inputs computed from other records, by input name (validation models of an object). */
   aggregates: z.record(z.string().regex(/^[a-z][a-zA-Z0-9]{0,62}$/), modelAggregateSchema).optional(),
+  /**
+   * calculation: links to the record this one is part of whose fields the formula reads and follows: when they
+   * change, this record is worked out again (ADR 0067). What is read and not named here is read on save only.
+   */
+  follows: z.array(identSchema).max(5).optional(),
   /**
    * Checks, by id, that also hold when other records change what they look at: a sale that would take the stock
    * of its product below nothing is refused. The others hold only when the record itself is saved.
