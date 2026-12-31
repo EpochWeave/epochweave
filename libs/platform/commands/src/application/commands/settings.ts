@@ -196,6 +196,7 @@ export function workspaceCommands(deps: {
       requires: 'member',
       readOnly: true,
       ai: true,
+      forPeople: true,
       surfaces: { ui: 'Every page (the sidebar)', ai: true },
       input: z.object({}),
       handler: async (ctx) => ({ logo: await deps.settings.logo(ctx.tenantId) }),

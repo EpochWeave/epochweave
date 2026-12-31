@@ -1,13 +1,20 @@
 import type { ComponentType, LayerEntry } from '@ew/shared/contracts';
 import type { Blueprint, BlueprintObject } from './blueprint';
 import { keyOf, sameName } from './keys';
+import { compileCalculation } from './calculations';
+import { compileDocument } from './documents';
+import { compileReport } from './reports';
 import { compileRules, type CompiledRule, type RuleField } from './rules';
+import { freshIds, Setup, type NamedObject } from './setup';
+import { compileWorkflow, type NamedRole } from './workflows';
 
 /** An object that already exists in the workspace, as the compiler needs to see it. */
 export interface ExistingObject {
   readonly key: string;
   readonly labelSingular: string;
   readonly labelPlural: string;
+  /** The field its records are named by. */
+  readonly titleField?: string;
   readonly fields: readonly {
     key: string;
     label: string;
@@ -17,6 +24,8 @@ export interface ExistingObject {
     options?: readonly { id: string; label: string }[];
     currency?: string;
     target?: string;
+    /** The system works it out. */
+    calculated?: boolean;
   }[];
   /** The status field of its flow, when it has one. */
   readonly statusField?: string;
@@ -42,7 +51,10 @@ export interface CompiledObject {
     options: readonly { id: string; label: string }[];
     currency?: string;
     target?: string;
+    /** The system works it out. */
+    calculated?: boolean;
   }[];
+  readonly titleField?: string;
   readonly statusField?: string;
   /** The state new records start in (known for flows this blueprint defines). */
   readonly start?: string;
@@ -62,6 +74,14 @@ export interface Compiled {
 
 const ns = 'custom';
 
+/** What the compiler needs to know of the workspace besides its objects. */
+export interface Workspace {
+  /** The roles that workflows may tell or ask. */
+  readonly roles?: readonly NamedRole[];
+  /** Ids in use, for documents, reports and workflows to keep away from. */
+  readonly taken?: ReadonlySet<string>;
+}
+
 /**
  * Compile a blueprint into a change set. Plain code, no model: the same blueprint and decisions
  * always give the same change set. New objects go in the workspace's own namespace; reused objects
@@ -71,6 +91,7 @@ export function compileBlueprint(
   bp: Blueprint,
   existing: readonly ExistingObject[],
   decisions: Readonly<Record<string, Decision>> = {},
+  workspace: Workspace = {},
 ): Compiled {
   const problems: string[] = [];
   const ops: { op: 'upsertEntry'; entry: LayerEntry }[] = [];
@@ -141,12 +162,82 @@ export function compileBlueprint(
   for (const { o, key, reused } of plan)
     objects.push(compileObject(o, key, reused, objectKeyFor, define, problems, linkedFieldsOf, objectNamed));
 
+  const setup = new Setup(named(bp, objects, existing), problems);
+  for (const [i, o] of bp.objects.entries()) {
+    const made = setup.byKey(objects[i]?.key);
+    if (!made) continue;
+    for (const f of o.fields) {
+      if (f.copiedFrom !== undefined) copyFrom(f.copiedFrom, made, f.name, setup, ops);
+      if (f.calculated === undefined) continue;
+      const field = setup.fieldNamed(made, f.name);
+      const model = field?.calculated === true ? compileCalculation(f.calculated, made, field, setup) : undefined;
+      if (model) define(model.id, 'model', { ...model.props });
+    }
+  }
+  const id = freshIds(workspace.taken ?? new Set());
+  for (const d of bp.documents ?? []) {
+    const props = compileDocument(d, setup);
+    if (props) define(id('document', `${props.object.split('.')[1] ?? ''} ${d.name}`), 'document', props);
+  }
+  for (const r of bp.reports ?? []) define(id('report', r.name), 'report', compileReport(r, setup));
+  for (const w of bp.workflows ?? []) {
+    const props = compileWorkflow(w, workspace.roles ?? [], setup);
+    if (props) define(id('workflow', w.name), 'workflow', props);
+  }
+
   const created = bp.objects.filter((o) => (decisions[o.name] ?? { action: 'create' }).action === 'create').map((o) => o.plural);
   const added = objects.filter((o) => o.reused).map((o) => o.name);
-  const title = [created.length > 0 ? `Add ${list(created)}` : '', added.length > 0 ? `extend ${list(added)}` : '']
-    .filter(Boolean)
-    .join(', ');
+  const extras = [...(bp.documents ?? []), ...(bp.reports ?? []), ...(bp.workflows ?? [])].map((x) => x.name);
+  const news = created.length > 0 ? created : added.length > 0 ? [] : extras;
+  const title = [news.length > 0 ? `Add ${list(news)}` : '', added.length > 0 ? `extend ${list(added)}` : ''].filter(Boolean).join(', ');
   return { title: title.charAt(0).toUpperCase() + title.slice(1) || 'Composer change', ops, objects, problems };
+}
+
+/** Every object the blueprint may name: those it describes as they will be, then the workspace's others. */
+function named(bp: Blueprint, objects: readonly CompiledObject[], existing: readonly ExistingObject[]): NamedObject[] {
+  const stage = (key: string | undefined, states: readonly { key: string; name: string }[]): RuleField[] =>
+    key === undefined ? [] : [{ name: 'Status', key, type: 'status', options: states.map((s) => ({ id: s.key, label: s.name })) }];
+  return [
+    ...objects.map((o, i): NamedObject => ({
+      key: o.key,
+      name: o.name,
+      plural: bp.objects[i]?.plural ?? o.name,
+      fields: [...o.fields.filter((f) => f.type !== 'status'), ...stage(o.statusField, o.states)],
+      ...(o.titleField !== undefined ? { titleField: o.titleField } : {}),
+      moves: o.moves,
+    })),
+    ...existing
+      .filter((e) => !objects.some((o) => o.key === e.key))
+      .map((e): NamedObject => ({
+        key: e.key,
+        name: e.labelSingular,
+        plural: e.labelPlural,
+        fields: [
+          ...e.fields.filter((f) => f.type !== 'status').map(({ label, options = [], ...f }) => ({ ...f, name: label, options })),
+          ...stage(e.statusField, e.flow?.states.map((s) => ({ key: s.key, name: s.label })) ?? []),
+        ],
+        ...(e.titleField !== undefined ? { titleField: e.titleField } : {}),
+        moves: e.flow?.moves.map((m) => ({ name: m.label, event: m.event })) ?? [],
+      })),
+  ];
+}
+
+/** Lets a new field be filled from a linked record: the price of an order line from its item. */
+function copyFrom(from: string, o: NamedObject, name: string, setup: Setup, ops: { op: 'upsertEntry'; entry: LayerEntry }[]): void {
+  const where = `${o.name}, ${name}`;
+  const field = setup.fieldNamed(o, name);
+  const source = setup.field(o, from, where);
+  if (!field || !source) return;
+  if (!source.path.includes('.')) {
+    setup.problem(where, `"${from}" is a field of the same record; write "Link.Field"`);
+    return;
+  }
+  if (source.field.type !== field.type) {
+    setup.problem(where, `"${from}" is another kind of field`);
+    return;
+  }
+  const entry = ops.find((x) => x.entry.id === `field:${o.key}.${field.key}`)?.entry;
+  if (entry?.op === 'define') Object.assign(entry.props, { fillFrom: source.path });
 }
 
 function list(names: readonly string[]): string {
@@ -171,6 +262,7 @@ function compileObject(
     options: { id: string; label: string }[];
     currency?: string;
     target?: string;
+    calculated?: boolean;
   }[] = [];
   const takenFields = new Set(reused?.fields.map((f) => f.key) ?? []);
   // A reused object keeps its fields; blueprint fields with the same name are the same field.
@@ -183,6 +275,7 @@ function compileObject(
       options: [...(f.options ?? [])],
       ...(f.currency ? { currency: f.currency } : {}),
       ...(f.target ? { target: f.target } : {}),
+      ...(f.calculated ? { calculated: true } : {}),
     });
   }
   const seen = new Set<string>();
@@ -213,14 +306,16 @@ function compileObject(
       }
     }
     if ((f.type === 'select' || f.type === 'multiSelect') && options.length === 0) problems.push(`${o.name}: "${f.name}" needs choices`);
+    const required = f.required === true && f.calculated === undefined;
     fields.push({
       name: f.name,
       key: fieldKey,
       type: f.type,
-      required: f.required === true,
+      required,
       options,
       ...(f.currency ? { currency: f.currency } : {}),
       ...(target ? { target } : {}),
+      ...(f.calculated ? { calculated: true } : {}),
     });
     define(`field:${key}.${fieldKey}`, 'field', {
       object: key,
@@ -228,15 +323,16 @@ function compileObject(
       type: f.type,
       label: f.name,
       ...(f.description ? { description: f.description } : {}),
-      ...(f.required === true ? { required: true } : {}),
+      ...(required ? { required: true } : {}),
       ...(options.length > 0 ? { options } : {}),
       ...(target ? { target } : {}),
+      ...(target && f.partOf === true ? { parent: true } : {}),
       ...(f.type === 'money' && f.currency ? { currency: f.currency } : {}),
     });
   }
 
   // Every record needs a name: the first text field, or one added for it.
-  let titleField = fields.find((f) => f.type === 'text')?.key;
+  let titleField = reused ? reused.titleField : fields.find((f) => f.type === 'text')?.key;
   if (!reused && titleField === undefined) {
     titleField = takenFields.has('name') ? 'recordName' : 'name';
     // Added for a title only; the blueprint's scenarios do not know it, so it must not be required.
@@ -367,6 +463,7 @@ function compileObject(
     reused: reused !== undefined,
     fields,
     rules: ruleSet.compiled,
+    ...(titleField !== undefined ? { titleField } : {}),
     ...(statusField ? { statusField } : {}),
     ...(startKey ? { start: startKey } : {}),
     states,

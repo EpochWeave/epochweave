@@ -51,6 +51,7 @@ export function connectorCommands(deps: { connectors: ConnectorsPort }): AnyComm
       requires: 'member',
       readOnly: true,
       ai: false,
+      forPeople: true,
       surfaces: { ui: 'Settings > Connectors', ai: true },
       input: z.object({}),
       handler: async (ctx) => ({ allowed: await deps.connectors.customAllowed(ctx.tenantId) }),
@@ -63,6 +64,7 @@ export function connectorCommands(deps: { connectors: ConnectorsPort }): AnyComm
       requires: 'member',
       readOnly: true,
       ai: false,
+      forPeople: true,
       surfaces: { ui: 'Settings > Connectors > Connector', ai: true },
       input: z.object({
         source: z.enum(['platform', 'workspace']),

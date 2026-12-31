@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { BLUEPRINT_FIELD_TYPES, type ExistingObject } from '@ew/composer/blueprint';
 
 /** Prompt versions travel with usage reports, so answers can be traced to the prompt that asked. */
-export const PROMPT_VERSION = '2026-12-24.4';
+export const PROMPT_VERSION = '2026-12-31.1';
 
 const BASE = `You are Weaver, the assistant that helps people describe a business system so that EpochWeave can build it.
 EpochWeave builds every system from the same generic blocks:
@@ -10,6 +10,10 @@ EpochWeave builds every system from the same generic blocks:
 - fields on objects, of these types only: ${BLUEPRINT_FIELD_TYPES.join(', ')} (relation links one record to a record of another object);
 - status flows: the stages a record moves through and the named moves between them;
 - rules: conditions on a record's fields (and fields of records it links to), checked on every save or before a move;
+- calculated fields: worked out from other fields, or by adding up linked records;
+- documents: printed pages of one record, such as an invoice or a receipt;
+- reports: figures, charts and lists about many records;
+- workflows: work that happens by itself, such as telling someone, or making a record;
 - scenarios: concrete examples of how the system must behave, used as tests before anything is built.
 EpochWeave has no business logic of its own: everything comes from what the people say. So:
 - Write in plain words the people use, in their language.
@@ -24,16 +28,29 @@ Your task now: read the description and ask the few questions whose answers woul
 Skip anything the description already says. Each question has a suggested answer the people can accept as it is.`;
 }
 
-export function blueprintPrompt(existing: readonly ExistingObject[]): string {
-  const have =
-    existing.length === 0
-      ? 'The workspace has no objects yet.'
-      : `The workspace already has these objects; link to them by name instead of describing them again, unless the business needs a separate kind of record:\n${existing
-          .map((o) => `- ${o.labelPlural}: ${o.fields.map((f) => f.label).join(', ') || 'no fields'}`)
-          .join('\n')}`;
+/** What a design depends on besides the objects there are. */
+export interface WorkspaceFacts {
+  readonly roles: readonly string[];
+  readonly currency: string;
+}
+
+/** What the workspace has, as the model needs it to name things right. */
+function haveText(existing: readonly ExistingObject[]): string {
+  if (existing.length === 0) return 'The workspace has no objects yet.';
+  const fieldText = (f: ExistingObject['fields'][number]): string =>
+    `${f.label} (${f.type}${f.options && f.options.length > 0 ? `: ${f.options.map((o) => o.label).join('/')}` : ''}${f.calculated ? ', calculated' : ''})`;
+  const flowText = (f: NonNullable<ExistingObject['flow']>): string =>
+    `; stages ${f.states.map((s) => s.label).join(', ')}; moves ${[...new Set(f.moves.map((m) => m.label))].join(', ')}`;
+  return `The workspace already has these objects; link to them by name instead of describing them again, unless the business needs a separate kind of record or a field they lack:
+${existing.map((o) => `- ${o.labelSingular} / ${o.labelPlural}: ${o.fields.map(fieldText).join(', ') || 'no fields'}${o.flow ? flowText(o.flow) : ''}`).join('\n')}`;
+}
+
+export function blueprintPrompt(existing: readonly ExistingObject[], ws: WorkspaceFacts): string {
   return `${BASE}
 
-${have}
+${haveText(existing)}
+The roles people have: ${ws.roles.join(', ')}.
+Amounts of money are in ${ws.currency} here, unless the people say otherwise.
 
 Your task now: write the blueprint of the system.
 - Every object has a singular and plural name and the fields it needs; mark only truly required fields as required.
@@ -61,13 +78,37 @@ Your task now: write the blueprint of the system.
   A sum over no records counts as nothing: it passes "at most" and "equal 0", and fails "at least".
   Rules needing more than this (three links deep) cannot be expressed yet: write no scenario that
   expects them, and name them at the end of the summary as rules to add later.
-- Scenarios should show each rule refusing what it must (cannotMove, cannotCreate) and allowing what it may.`;
+- Scenarios should show each rule refusing what it must (cannotMove, cannotCreate) and allowing what it may.
+- An amount or number that follows from others is a calculated field, never one people type: a line's total ("[Quantity] * [Unit price]"),
+  an order's total (sums: {name: "Lines", of: "Order lines", field: "Amount"}, formula "[Lines]"), what is still owed
+  ("[Total] - [Paid]", "Paid" a sum of the payments). A formula reads fields of the same record and its sums, with + - * / and
+  IF(test, a, b), MIN, MAX, ROUND(x, 1), DAYS(from, to), ADDDAYS(date, n). It cannot read a linked record's field: give the record its own
+  field "copiedFrom" the link ("Item.Price"), which also keeps an old order as it was when a price changes later.
+  Set emptyIsZero when an empty amount means none (a discount). Give all amounts that are added up the same currency.
+- Lines of a document (order lines, invoice lines, payments) are their own object, with a required relation "partOf" the main record.
+- In a scenario, create the lines and then "check" the calculated totals; never give a calculated field a value.
+- A "person" field says which person of the workspace something belongs to. It is never required, and scenarios leave it out.
+- Documents: write one for each paper or PDF the business gives people (quote, invoice, receipt, delivery note), and only then.
+- Reports: write one when the people say what they want to see or follow, or when the owner clearly runs the business by it (takings by
+  day or month, what is owed, best sellers): 3 to 6 parts, the most important figures first.
+- Workflows: write one only for work the people say must happen by itself. "only" says for which records. A text may hold {Field} or
+  {Link.Field}. A schedule with an object runs its steps for each record that matches "only" (field "Due date" equal daysFromToday 1),
+  comparing fields of type date, not datetime. Workflows can tell people inside EpochWeave, make, change or move records, wait, and ask
+  for approval. Email, SMS, WhatsApp and payments need a connection the people set up themselves: leave them out and say so in the summary.
+- Leave out documents, reports and workflows when nothing asks for them. When only one of those is asked for, objects may be an empty list.`;
 }
 
-export function revisePrompt(existing: readonly ExistingObject[]): string {
-  return `${blueprintPrompt(existing)}
+export function revisePrompt(existing: readonly ExistingObject[], ws: WorkspaceFacts): string {
+  return `${blueprintPrompt(existing, ws)}
 
 You are revising a blueprint the people already have. Change only what they ask for, keep everything else exactly as it is, and return the whole revised blueprint.`;
+}
+
+/** Sent once after a draft that does not build, with what the checks and tests found. */
+export function repairRequest(found: readonly string[]): string {
+  return `The blueprint was checked and tested, and this came up:
+${found.map((p) => `- ${p}`).join('\n')}
+Correct the cause of each, in the design or in the example, whichever is wrong. Keep everything else as it is, and return the whole blueprint.`;
 }
 
 export const interviewSchema = z.object({

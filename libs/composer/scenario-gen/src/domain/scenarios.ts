@@ -327,10 +327,11 @@ function fieldsOf(c: CompiledCondition): string[] {
   return c.is === 'empty' ? [] : [c.field, ...(c.otherField !== undefined ? [c.otherField] : [])];
 }
 
-/** Whether the object's rules read linked or other records: sample values cannot be chosen for those. */
+/** Whether the object's rules read what cannot simply be typed: linked or other records, or a calculated field. */
 function readsLinked(o: CompiledObject): boolean {
+  const given = (path: string | undefined): boolean => path === undefined || (!path.includes('.') && fieldOf(o, path)?.calculated !== true);
   return o.rules.some((r) =>
-    [...r.conditions, ...(r.when ?? [])].some((c) => c.aggregate === true || c.field.includes('.') || (c.otherField ?? '').includes('.')),
+    [...r.conditions, ...(r.when ?? [])].some((c) => c.aggregate === true || !given(c.field) || !given(c.otherField)),
   );
 }
 

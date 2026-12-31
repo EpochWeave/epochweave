@@ -184,6 +184,31 @@ export class ScenarioRunner {
     return out;
   }
 
+  /** What a save leaves empty and takes from a linked record (ADR 0050). */
+  private filledFromLinks(records: Map<string, Rec>, m: ObjectModel, values: Values): Values {
+    const out = { ...values };
+    for (const f of m.fields) {
+      const [link, source] = f.fillFrom?.split('.') ?? [];
+      if (link === undefined || source === undefined || (out[f.key] ?? '') !== '') continue;
+      const from = [...records.values()].find((r) => r.id === out[link])?.values[source];
+      if (from !== undefined && from !== null) out[f.key] = from;
+    }
+    return out;
+  }
+
+  /** Works out again what sums a changed record, and then what sums those (ADR 0048). Circles are refused before a scenario runs. */
+  private follow(records: Map<string, Rec>, object: string, versions: readonly Values[]): void {
+    for (const { via, target } of this.rules.summedBy(object, this.model(object).fields)) {
+      const ids = new Set(versions.map((v) => v[via]));
+      for (const r of [...records.values()].filter((x) => x.object === target && ids.has(x.id))) {
+        const before = r.values;
+        const m = this.model(target);
+        r.values = this.rules.calculate(target, m.fields, before, this.linkedFor(records, target, before, r.id));
+        if (JSON.stringify(r.values) !== JSON.stringify(before)) this.follow(records, target, [before, r.values]);
+      }
+    }
+  }
+
   /** Values with { $ref } replaced by the ids of the scenario's records. */
   private resolveRefs(records: Map<string, Rec>, values: Values): Values {
     const resolved: Values = {};
@@ -206,10 +231,11 @@ export class ScenarioRunner {
     if (a.do === 'create') {
       const m = this.model(a.object);
       // Links name records of the scenario; rules see their ids, as they do on a real save.
-      const given = this.resolveRefs(records, a.values);
+      const given = this.filledFromLinks(records, m, this.resolveRefs(records, a.values));
       const prepared = this.rules.prepareCreate(a.object, m.fields, given, this.linkedFor(records, a.object, given, undefined));
       const values = this.normalize(records, m, prepared, false);
       records.set(a.as, { id: uuidv7(), object: a.object, values });
+      this.follow(records, a.object, [values]);
       return;
     }
     const r = this.record(records, a.record);
@@ -223,7 +249,9 @@ export class ScenarioRunner {
         changes,
         this.linkedFor(records, r.object, { ...r.values, ...changes }, r.id),
       );
-      r.values = { ...r.values, ...saved };
+      const before = r.values;
+      r.values = { ...before, ...saved };
+      this.follow(records, r.object, [before, r.values]);
       return;
     }
     const t = await this.rules.transition(
@@ -235,7 +263,9 @@ export class ScenarioRunner {
       a.field,
       this.linkedFor(records, r.object, r.values, r.id),
     );
-    r.values = { ...r.values, [t.field]: t.to };
+    const before = r.values;
+    r.values = { ...before, [t.field]: t.to };
+    this.follow(records, r.object, [before, r.values]);
   }
 }
 

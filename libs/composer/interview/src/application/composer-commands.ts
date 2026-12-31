@@ -2,17 +2,34 @@ import { z } from 'zod';
 import { blueprintSchema, compileBlueprint, type Blueprint, type Decision } from '@ew/composer/blueprint';
 import { suggestMatches, type MatchSuggestion } from '@ew/composer/matching';
 import { compileScenarios, generatedScenarios } from '@ew/composer/scenario-gen';
-import type { AiGateway } from '@ew/platform/ai-gateway';
+import type { AiGateway, ChatMessage } from '@ew/platform/ai-gateway';
 import { defineCommand, type AnyCommand, type CommandContext, type MetadataPipeline } from '@ew/platform/commands';
 import { compareVersions, type LayerEntry, type ModuleManifest, type ScenarioInput, type ScenarioResult } from '@ew/shared/contracts';
 import { DomainError } from '@ew/shared/utils';
 import { existingObjects } from '../domain/existing';
-import { blueprintPrompt, interviewPrompt, interviewSchema, PROMPT_VERSION, revisePrompt } from '../domain/prompts';
+import {
+  blueprintPrompt,
+  interviewPrompt,
+  interviewSchema,
+  PROMPT_VERSION,
+  repairRequest,
+  revisePrompt,
+  type WorkspaceFacts,
+} from '../domain/prompts';
+
+/** As many findings as help the model; the rest usually follow from them. */
+const MOST_FOUND = 20;
+
+const reportSchema = z.object({ issues: z.array(z.object({ severity: z.string(), message: z.string() })) });
+const settingsSchema = z.object({ locale: z.object({ baseCurrency: z.string() }) });
+const rolesSchema = z.array(z.object({ key: z.string(), label: z.string() }));
 
 /** What the composer builds on (the platform's services; see @ew/runtime/server). */
 export interface ComposerServices {
   readonly pipeline: MetadataPipeline;
   readonly ai: Pick<AiGateway, 'generate'>;
+  /** Runs a reading command as the person. */
+  readonly commands: { run(ctx: CommandContext, name: string, input: unknown): Promise<unknown> };
   readonly scenarios: (
     tenantId: string,
     changeSet: unknown,
@@ -70,8 +87,14 @@ interface Preview {
 export function composerCommands(services: ComposerServices): AnyCommand[] {
   const existing = async (tenantId: string) => {
     const r = await services.pipeline.resolved(tenantId);
-    return { version: r.version, objects: existingObjects(r.components), installed: installedModules(r.components) };
+    return {
+      version: r.version,
+      objects: existingObjects(r.components),
+      installed: installedModules(r.components),
+      ids: new Set(r.components.map((c) => c.id)),
+    };
   };
+  const roles = async (ctx: CommandContext) => rolesSchema.parse(await services.commands.run(ctx, 'roles.list', {}));
   /** The newest version of each module on offer. */
   const newest = async (): Promise<Map<string, ModuleManifest>> => {
     const out = new Map<string, ModuleManifest>();
@@ -106,17 +129,6 @@ export function composerCommands(services: ComposerServices): AnyCommand[] {
       objects: existingObjects(layers.flatMap((l) => l.layer.filter((e) => e.op === 'define'))),
     };
   };
-  const draft = async (ctx: CommandContext, system: string, content: string, purpose: string): Promise<Blueprint> => {
-    const r = await services.ai.generate(ctx.tenantId, ctx.actor, {
-      purpose: `${purpose}@${PROMPT_VERSION}`,
-      system,
-      messages: [{ role: 'user', content }],
-      schema: blueprintSchema,
-      schemaName: 'blueprint',
-      maxTokens: 16_000,
-    });
-    return r.value;
-  };
   const preview = async (
     ctx: CommandContext,
     bp: Blueprint,
@@ -132,7 +144,7 @@ export function composerCommands(services: ComposerServices): AnyCommand[] {
     const matches = suggestMatches(bp, objects);
     // Without decisions, the suggestions decide; people see them and can change them.
     const decisions = given ?? Object.fromEntries(matches.map((m) => [m.name, m.suggestion]));
-    const compiled = compileBlueprint(bp, objects, decisions);
+    const compiled = compileBlueprint(bp, objects, decisions, { roles: await roles(ctx), taken: ws.ids });
     const fromBlueprint = compileScenarios(bp, compiled);
     const problems = [...compiled.problems, ...fromBlueprint.problems];
     const changeSet = { title: compiled.title, description: bp.summary, source: 'ai' as const, ops: [...installOps, ...compiled.ops] };
@@ -163,6 +175,50 @@ export function composerCommands(services: ComposerServices): AnyCommand[] {
     };
   };
 
+  const facts = async (ctx: CommandContext): Promise<WorkspaceFacts> => {
+    const { locale } = settingsSchema.parse(await services.commands.run(ctx, 'workspace.settings', {}));
+    return { roles: (await roles(ctx)).map((r) => r.label), currency: locale.baseCurrency };
+  };
+
+  /** What stands in the way of building it, as the checks and tests say it. */
+  const shortcomings = (p: Preview): string[] => {
+    const report = reportSchema.safeParse(p.report);
+    const refused = report.success ? report.data.issues.filter((i) => i.severity === 'error').map((i) => i.message) : [];
+    const failed = p.results.flatMap((r) => {
+      const step = r.steps.find((x) => !x.ok);
+      return step ? [`The example "${r.name}" fails at step ${String(step.index + 1)}: ${step.message}`] : [];
+    });
+    return [...p.problems, ...refused, ...failed];
+  };
+
+  /**
+   * A blueprint from the model. One that does not pass the checks and tests goes back once with what they
+   * found, and the better of the two is kept: a second try costs less than people finding it out.
+   */
+  const draft = async (ctx: CommandContext, system: string, content: string, purpose: string): Promise<Blueprint> => {
+    const write = async (messages: readonly ChatMessage[]): Promise<Blueprint> =>
+      (
+        await services.ai.generate(ctx.tenantId, ctx.actor, {
+          purpose: `${purpose}@${PROMPT_VERSION}`,
+          system,
+          messages,
+          schema: blueprintSchema,
+          schemaName: 'blueprint',
+          maxTokens: 16_000,
+        })
+      ).value;
+    const asked: ChatMessage = { role: 'user', content };
+    const first = await write([asked]);
+    const found = shortcomings(await preview(ctx, first, undefined));
+    if (found.length === 0) return first;
+    const second = await write([
+      asked,
+      { role: 'assistant', content: JSON.stringify(first) },
+      { role: 'user', content: repairRequest(found.slice(0, MOST_FOUND)) },
+    ]);
+    return shortcomings(await preview(ctx, second, undefined)).length < found.length ? second : first;
+  };
+
   return [
     defineCommand({
       name: 'composer.interview',
@@ -191,7 +247,7 @@ export function composerCommands(services: ComposerServices): AnyCommand[] {
       name: 'composer.draft',
       title: 'Draft a blueprint',
       description:
-        'Write the blueprint of a system (objects, fields, status flows, scenarios) from its description and the answers to the questions.',
+        'Write the blueprint of a system (objects, fields, calculations, status flows, documents, reports, workflows, scenarios) from its description and the answers to the questions. One that does not pass the checks is corrected once.',
       requires: 'manageMetadata',
       readOnly: true,
       ai: false,
@@ -207,7 +263,12 @@ export function composerCommands(services: ComposerServices): AnyCommand[] {
       handler: async (ctx, i) => {
         const { objects } = await existing(ctx.tenantId);
         const qa = i.answers.map((a) => `Q: ${a.question}\nA: ${a.answer}`).join('\n\n');
-        const bp = await draft(ctx, blueprintPrompt(objects), `${i.description}${qa ? `\n\n${qa}` : ''}`, 'composer.draft');
+        const bp = await draft(
+          ctx,
+          blueprintPrompt(objects, await facts(ctx)),
+          `${i.description}${qa ? `\n\n${qa}` : ''}`,
+          'composer.draft',
+        );
         return { blueprint: bp, matches: suggestMatches(bp, objects) };
       },
     }),
@@ -225,7 +286,7 @@ export function composerCommands(services: ComposerServices): AnyCommand[] {
         const { objects } = await existing(ctx.tenantId);
         const bp = await draft(
           ctx,
-          revisePrompt(objects),
+          revisePrompt(objects, await facts(ctx)),
           `The blueprint:\n${JSON.stringify(i.blueprint)}\n\nThe change asked for:\n${i.request}`,
           'composer.revise',
         );

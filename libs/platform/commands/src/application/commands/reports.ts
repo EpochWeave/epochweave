@@ -185,6 +185,7 @@ export function reportCommands(deps: ReportDeps): AnyCommand[] {
       requires: 'member',
       readOnly: true,
       ai: true,
+      forPeople: true,
       surfaces: { ui: 'Report > Edit (live preview)', ai: true },
       input: z.object({
         props: reportPropsSchema,

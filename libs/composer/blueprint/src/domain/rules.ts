@@ -11,6 +11,8 @@ export interface RuleField {
   readonly currency?: string;
   /** For a link: the object it points to. */
   readonly target?: string;
+  /** The system works it out; nobody fills it in. */
+  readonly calculated?: boolean;
 }
 
 /** A field a condition names: one of the record's own, or "Link.Field" of the record a link points to. */
@@ -115,7 +117,7 @@ function quote(s: string): string | undefined {
 }
 
 /** A value written in a blueprint as a formula literal for a field; undefined with a reason when it cannot be. */
-function literal(
+export function literal(
   f: RuleField,
   v: string | number | boolean,
   ref: string,

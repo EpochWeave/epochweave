@@ -185,6 +185,7 @@ export function layoutCommands(deps: { pipeline: MetadataPipeline; interfaces: I
       requires: 'member',
       readOnly: false,
       ai: false,
+      forPeople: true,
       surfaces: { ui: k.ui, ai: true },
       input: z.object({ id: z.string().regex(k.id), props, expectedVersion: z.number().int().min(0) }),
       handler: async (ctx, i) => {

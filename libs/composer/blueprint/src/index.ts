@@ -11,6 +11,12 @@ export type {
   BlueprintStep,
   BlueprintRule,
   BlueprintCondition,
+  BlueprintCalculation,
+  BlueprintDocument,
+  BlueprintFilter,
+  BlueprintReport,
+  BlueprintWorkflow,
+  BlueprintWorkflowStep,
 } from './domain/blueprint';
 export { compileBlueprint } from './domain/compile';
 export type { Compiled, CompiledObject, Decision, ExistingObject } from './domain/compile';
