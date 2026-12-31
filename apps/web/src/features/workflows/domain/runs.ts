@@ -11,7 +11,6 @@ export interface RunRow {
   readonly startedAt: string;
   readonly finishedAt?: string;
   readonly error?: { readonly step?: string; readonly code: string; readonly message: string };
-  /** The record it ran on. */
   readonly about?: { readonly object: string; readonly id: string; readonly label: string };
   /** The person who caused it, by hand or by changing a record. */
   readonly startedBy: { readonly name: string } | null;
@@ -40,7 +39,6 @@ const ON_ITS_OWN: Readonly<Record<string, string>> = {
   connector: 'A connected service',
 };
 
-/** Who or what started a run. */
 export function startedBy(r: Pick<RunRow, 'startedBy' | 'trigger'>): string {
   return ON_ITS_OWN[r.trigger.type] ?? r.startedBy?.name ?? 'The system';
 }

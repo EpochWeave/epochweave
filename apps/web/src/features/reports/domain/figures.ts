@@ -83,7 +83,6 @@ export function withFigures(meta: WorkspaceMeta, report: ReportProps, f: Figures
   return { ...report, datasets, elements: [...report.elements, ...blocks] };
 }
 
-/** A report of one set of figures, to start from. */
 export function newReport(meta: WorkspaceMeta, name: string, f: Figures): ReportProps {
   const dated = f.date !== undefined;
   return withFigures(

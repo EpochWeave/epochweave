@@ -9,7 +9,6 @@ import type { RecordJson } from '../../shared/format/values';
 import { RecordFrame } from './page/frame';
 import { RecordLoading } from './record-loading';
 
-/** A flow's states for the status thread. */
 export function flowOrder(flow: FlowInfo): ThreadState[] {
   return flowStates(flow).map((st) => ({ key: st.key, label: st.label, ...(st.final ? { final: true } : {}) }));
 }

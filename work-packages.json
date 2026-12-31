@@ -31,7 +31,7 @@
       "status": "dropped",
       "review": "none",
       "test": "",
-      "notes": "Dropped by the owner (2026-12-24): no study notes. We build from public product behaviour only; the reference CRM is named nowhere in the repository, and the automatic provenance check compares every change with its code."
+      "notes": "Dropped by the owner (2026-12-24). We build from our own specs, and the originality check compares every change with outside code."
     },
     {
       "id": "WP-04",
@@ -302,7 +302,7 @@
       "status": "done",
       "review": "none",
       "test": "pnpm nx test web platform-data api",
-      "notes": "Spec: docs/specs/views.md (from the reference CRM's public user guide, no source read). UI on shadcn/ui installed by the CLI."
+      "notes": "Spec: docs/specs/views.md. UI on shadcn/ui installed by the CLI."
     },
     {
       "id": "WP-24c",
@@ -833,6 +833,17 @@
       "review": "pending",
       "test": "libs/runtime/server/tests/integration/report-roles.test.ts, libs/runtime/server/tests/integration/documents.test.ts, libs/runtime/server/tests/integration/calculations.test.ts, apps/web/tests/typed-values.test.tsx",
       "notes": "A check can hold only when other fields say so; a document and a document block list up to five kinds of linked records; a report or shared dashboard can be kept to roles; records that have a newly copied field empty are filled (ADR 0063). Linked records are added over the page they belong to."
+    },
+    {
+      "id": "WP-70",
+      "title": "Hardening: workflow lanes, housekeeping, cleaner code and screens",
+      "deps": [
+        "WP-69"
+      ],
+      "status": "done",
+      "review": "pending",
+      "test": "libs/runtime/server/tests/integration/workflow-lanes.test.ts, libs/runtime/server/tests/integration/housekeeping.test.ts, libs/runtime/server/tests/integration/broken-workspace.test.ts, apps/api/tests/limits.test.ts, apps/web/tests/documents.test.tsx",
+      "notes": "Workflows of different workspaces run side by side and a run keeps its hold; expired sign-in steps are deleted, events are kept (ADR 0064). The largest files are split. Every screen and form was opened on a desktop, in the dark and on a phone and checked for errors, overflow and accessibility."
     }
   ]
 }

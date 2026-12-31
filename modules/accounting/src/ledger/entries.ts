@@ -2,7 +2,6 @@ import { mirrorLines } from './mirror';
 import { ACCOUNTANTS, BASE, baseCurrency, define, type Entry, f, field, NS, object, onlyWhen, options, type Props } from '../shared/build';
 
 // Journal entries and lines
-// ---------------------------------------------------------------------------------------------
 
 const ofEntry = (measure: 'sum' | 'count', fieldKey?: string): Props => ({
   measure,

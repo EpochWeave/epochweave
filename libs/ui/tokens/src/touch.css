@@ -44,6 +44,10 @@
  * cell has none and is the card's title.
  */
 @media (width < 40rem) {
+  /* Cards fit; there is nothing to scroll sideways to. */
+  :has(> .cards-on-phone) {
+    overflow-x: clip;
+  }
   .cards-on-phone,
   .cards-on-phone :is(tbody, tfoot, tr, td) {
     display: block;

@@ -9,6 +9,7 @@ import { ConnectorPollJob } from '../jobs/connector-poll.job';
 import { ExchangeRatesJob } from '../jobs/exchange-rates.job';
 import { FilesJob } from '../jobs/files.job';
 import { OutboxBacklogJob } from '../jobs/outbox-backlog.job';
+import { HousekeepingJob } from '../jobs/housekeeping.job';
 import { RelayJob } from '../jobs/relay.job';
 import { RecalculationsJob } from '../jobs/recalculations.job';
 import { RemindersJob } from '../jobs/reminders.job';
@@ -36,6 +37,7 @@ export const WORKER_JOBS = [
   FilesJob,
   RemindersJob,
   OutboxBacklogJob,
+  HousekeepingJob,
 ] as const;
 
 /** The worker's Nest shell: wiring and lifecycle only. All behaviour lives in the platform libraries. */

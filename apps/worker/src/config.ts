@@ -18,6 +18,8 @@ const schema = z.object({
   TRIGGER_HEAL_MS: z.coerce.number().int().min(10_000).max(3_600_000).default(300_000),
   /** How often due workflow runs are picked up. */
   WORKFLOW_TICK_MS: z.coerce.number().int().min(50).max(60_000).default(500),
+  /** How many workspaces' workflows this worker runs at the same time. */
+  WORKFLOW_LANES: z.coerce.number().int().min(1).max(100).default(8),
   /** How often the next records are worked out after a calculation changed. */
   RECALCULATIONS_TICK_MS: z.coerce.number().int().min(50).max(60_000).default(500),
   /** How often requests to load, reset or remove sample data are picked up. */
@@ -30,6 +32,8 @@ const schema = z.object({
   METRICS_TOKEN: optionalSecret(24),
   /** How often workspaces past their deletion date are deleted. */
   PURGE_EVERY_MS: z.coerce.number().int().min(60_000).max(86_400_000).default(3_600_000),
+  /** How often expired sign-in steps are deleted. */
+  HOUSEKEEPING_EVERY_MS: z.coerce.number().int().min(60_000).max(86_400_000).default(21_600_000),
   /** How often the outbox backlog is measured for metrics. */
   BACKLOG_EVERY_MS: z.coerce.number().int().min(1000).max(3_600_000).default(15_000),
   /** How often the worker looks for workspaces whose reminders of the day are still to be sent. */

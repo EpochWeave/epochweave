@@ -195,4 +195,11 @@ ALTER TABLE ew.workflow_journal ADD CONSTRAINT workflow_journal_status_check
   CHECK (status IN ('started', 'waiting', 'done', 'failed'));
 `,
   },
+  {
+    // Each workspace's runs are taken in their order (ADR 0064).
+    id: '0010_workflow_lanes',
+    sql: `
+CREATE INDEX workflow_runs_lane ON ew.workflow_runs (tenant_id, updated_at) WHERE status IN ('running', 'waiting');
+`,
+  },
 ];

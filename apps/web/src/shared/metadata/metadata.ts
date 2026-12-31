@@ -244,7 +244,6 @@ export class WorkspaceMeta {
     );
   }
 
-  /** Every workflow, by name. */
   workflows(): WorkflowInfo[] {
     return this.ofType<WorkflowProps>('workflow').sort((a, b) => a.props.name.localeCompare(b.props.name));
   }

@@ -93,7 +93,7 @@ export const palette = {
     settledSoft: '#12301F',
     attention: '#F59E0B',
     attentionSoft: '#33260C',
-    refused: '#F87171',
+    refused: '#fb8f8f',
     refusedSoft: '#3A1717',
     brand: '#FBBF24',
     brandInk: '#151D2A',
@@ -183,7 +183,6 @@ export const motion = { quick: '120ms', move: '220ms', ease: 'cubic-bezier(0.2, 
 
 const kebab = (s: string): string => s.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`);
 
-/** The CSS custom properties of one theme. */
 export function cssVariables(theme: 'light' | 'dark'): Record<string, string> {
   const out: Record<string, string> = {};
   for (const [k, v] of Object.entries(palette[theme])) out[`--ew-${kebab(k)}`] = v;

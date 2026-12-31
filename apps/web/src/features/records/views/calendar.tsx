@@ -54,7 +54,6 @@ export interface CalendarProps {
   readonly filters: readonly ApiFilter[];
   readonly search: string;
   readonly onOpen: (id: string) => void;
-  /** Open the new-record form with these values. */
   readonly onNew?: ((values: Record<string, unknown>) => void) | undefined;
 }
 

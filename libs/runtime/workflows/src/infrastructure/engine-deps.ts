@@ -11,7 +11,6 @@ export interface WorkflowEngineDeps {
   readonly db: TenantDatabase;
   /** Runs commands as the run's actor (the command bus). */
   readonly execute: (ctx: CommandContext, command: string, input: unknown) => Promise<unknown>;
-  /** Access checks for an actor in a workspace. */
   readonly access: (tenantId: string, actor: Actor) => CommandAccess;
   /** The workspace's resolved metadata. */
   readonly components: (tenantId: string) => Promise<ReadonlyMap<string, ResolvedComponent>>;

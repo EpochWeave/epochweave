@@ -169,7 +169,6 @@ export function DetailSection({ title, children }: { title: string; children: Re
   );
 }
 
-/** A label and its value. */
 export function FieldRow({ label, children }: { label: string; children: ReactNode }): ReactElement {
   return (
     <div className="grid grid-cols-[116px_minmax(0,1fr)] items-center rounded-[9px] px-2.5 py-1.5 hover:bg-sunken">

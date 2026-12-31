@@ -94,7 +94,6 @@ const definitionOf = (model: ModelProps): ModelDefinition => ({
   elements: model.elements as unknown as ModelElement[],
 });
 
-/** The platform's parts that its commands act through. */
 interface CommandParts {
   readonly params: Pick<PlatformParams, 'allowPrivateNetworks' | 'commands'>;
   readonly db: TenantDatabase;
@@ -108,7 +107,6 @@ interface CommandParts {
   readonly preferences: UserPreferencesStore;
   readonly access: AccessControl;
   readonly grants: SupportGrants;
-  // The workspace
   readonly settings: WorkspaceSettingsStore;
   readonly rates: ExchangeRates;
   readonly rateProvider: RateProvider | null;
@@ -123,7 +121,6 @@ interface CommandParts {
   readonly source: ModuleSources['source'];
   readonly marketplace: ModuleRegistry;
   readonly interfaces: InterfaceRegistry;
-  // Records
   readonly repo: RecordRepository;
   readonly rules: RecordRulesPort;
   readonly linkedFor: LinkedFor;

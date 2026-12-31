@@ -47,7 +47,6 @@ export function useSidebarOpen(): { readonly open: boolean; readonly toggle: () 
   return { open, toggle };
 }
 
-/** The groups this person folded away in a workspace. The groups themselves are the workspace's. */
 export function useFoldedGroups(workspace: string): { readonly folded: ReadonlySet<string>; readonly fold: (group: string) => void } {
   const key = `ew.sidebar.folded.${workspace}`;
   const [folded, setFolded] = useState<ReadonlySet<string>>(() => new Set((stored(key) ?? '').split(' ').filter((g) => g !== '')));

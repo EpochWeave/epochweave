@@ -11,3 +11,4 @@ export { stableStringify, deepEqual, cloneJson, isRecord, snakeCase, humanize, p
 export type { Json } from './domain/json';
 export { systemClock, FixedClock, addDays, formatInZone, instantInZone, isoDateInZone } from './domain/clock';
 export type { Clock } from './domain/clock';
+export { eachApart } from './domain/apart';

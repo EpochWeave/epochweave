@@ -1,9 +1,7 @@
 import { balanceSheetExtras, profitAndLossExtras } from './datasets';
 import { define, type Entry, NS, type Props, statementReport } from '../shared/build';
 
-// ---------------------------------------------------------------------------------------------
 // Reports: calculated from posted lines when opened, never stored
-// ---------------------------------------------------------------------------------------------
 
 /** Every report reads posted lines; a reversed entry and its mirror net to zero. */
 const ledgerReport = {

@@ -1,59 +1,51 @@
-import type { ConnectionAbilities, WorkflowProps, WorkflowStep } from '@ew/shared/contracts';
+import { MoreHorizontal } from 'lucide-react';
 import {
   ActionGroup,
+  type ActionItem,
   ActionItems,
   ActionMenu,
+  BoxSkeleton,
   Button,
-  FormField,
   formatTime,
+  FormField,
   Input,
-  LedgerTable,
+  Loading,
   StatusBadge,
   Tabs,
   TabsContent,
   TabsList,
   TabsTrigger,
-  useToast,
-  type ActionItem,
-  Loading,
-  BoxSkeleton,
   TextSkeleton,
+  useToast,
 } from '@ew/ui/components';
-import { MoreHorizontal } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from 'react';
-import { NavigationType, useLocation, useNavigate, useNavigationType, useParams, useSearchParams } from 'react-router';
-import { useApply } from '../../shared/metadata/apply';
-import { ErrorNote, PageHeader } from '../../shared/ui/page';
-import { CanvasPageLoading } from '../../shared/ui/page-loading';
-import { useQuietCommand, useRead, useWorkspace, useWrite } from '../../shared/workspace/workspace';
-import { keyFromLabel, type ChangeOp } from '../../shared/metadata/changes';
-import type { WorkflowInfo } from '../../shared/metadata/metadata';
-import { asRun, stepPlaces, stepStatuses, type InspectedRun, type Rehearsed } from './domain/run-inspect';
-import { RUN_LABEL, RUN_TONE, type RunRow } from './domain/runs';
-import { newStep, newStepId, newTrigger, newWorkflow, newWorkflowId, STEP_LABEL, stepText } from './domain/workflows';
-import { unfinishedStep } from './domain/unfinished';
-import { changeStep, duplicateStep, findStep, insertStep, moveStep, neighbours, removeStep, type Place } from './domain/step-tree';
+import { type ReactElement, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { variablesAt } from './domain/variables';
-import { WorkflowCanvas, type Selection } from './canvas';
-import { TryAgain } from './try-again';
-import { startsWith, TryDialog } from './try-it';
-import { RunBar, RunStepPanel } from './run-view';
+import { type Selection, WorkflowCanvas } from './canvas';
+import { asRun, type InspectedRun, type Rehearsed, stepPlaces, stepStatuses } from './domain/run-inspect';
+import { NavigationType, useLocation, useNavigate, useNavigationType, useParams, useSearchParams } from 'react-router';
+import { changeStep, duplicateStep, findStep, insertStep, moveStep, neighbours, type Place, removeStep } from './domain/step-tree';
+import { useQuietCommand, useRead, useWorkspace, useWrite } from '../../shared/workspace/workspace';
 import { StepForm, TriggerForm } from './forms';
-import { StepPanel, type PanelPick } from './step-panel';
-import { formatMoment } from '../../shared/format/dates';
-import { outputTypes, type AvailableConnector } from '../connectors';
-
-interface Version {
-  readonly version: number;
-  readonly at: string;
-  readonly title: string;
-  readonly ops: readonly { op: string; id?: string; entry?: { id: string; op: string; props?: Record<string, unknown> } }[];
-}
+import { startsWith, TryDialog } from './try-it';
+import type { ConnectionAbilities, WorkflowProps, WorkflowStep } from '@ew/shared/contracts';
+import type { WorkflowInfo } from '../../shared/metadata/metadata';
+import { newStep, newStepId, newTrigger, newWorkflow, newWorkflowId, STEP_LABEL, stepText } from './domain/workflows';
+import { type ChangeOp, keyFromLabel } from '../../shared/metadata/changes';
+import { ErrorNote, PageHeader } from '../../shared/ui/page';
+import { type AvailableConnector, outputTypes } from '../connectors';
+import { RunBar, RunStepPanel } from './run-view';
+import { type PanelPick, StepPanel } from './step-panel';
+import { CanvasPageLoading } from '../../shared/ui/page-loading';
+import { unfinishedStep } from './domain/unfinished';
+import { useApply } from '../../shared/metadata/apply';
+import { RunsPanel, VersionsPanel } from './editor-panels';
+import { ConnectorHook, Webhook } from './webhook';
 
 interface SavedDraft {
   readonly props: WorkflowProps;
   readonly savedAt: string;
 }
+
 type SaveState = { kind: 'saved'; at?: string } | { kind: 'saving' } | { kind: 'pending' } | { kind: 'failed' };
 
 /**
@@ -732,243 +724,6 @@ function Editor({
             </TabsContent>
           </Tabs>
         </aside>
-      </div>
-    </div>
-  );
-}
-
-/** Runs of this workflow; choosing one marks its steps on the canvas. */
-function RunsPanel({
-  workflow,
-  selected,
-  onSelect,
-}: {
-  workflow: string;
-  selected: string | undefined;
-  onSelect: (id: string | undefined) => void;
-}): ReactElement {
-  const { settings } = useWorkspace();
-  const runs = useRead<RunRow[]>('workflows.runs', { workflow, limit: 50 });
-  const cancel = useWrite<{ runId: string }>('workflows.cancel');
-  const when = (at: string): string => formatMoment(at, settings.timeZone);
-  return (
-    <div className="flex flex-col gap-3">
-      {runs.error || cancel.error ? <ErrorNote error={runs.error ?? cancel.error} /> : null}
-      {selected !== undefined ? (
-        <Button
-          variant="ghost"
-          size="sm"
-          className="self-start"
-          onClick={() => {
-            onSelect(undefined);
-          }}
-        >
-          Stop showing the run on the canvas
-        </Button>
-      ) : null}
-      <LedgerTable
-        caption="Runs of this workflow"
-        rows={runs.data ?? []}
-        rowKey={(r) => r.id}
-        loading={runs.isLoading}
-        empty="It has not run yet."
-        columns={[
-          {
-            key: 'status',
-            label: 'Status',
-            skeleton: <BoxSkeleton className="h-5 w-20 rounded-sm" />,
-            render: (r) => (
-              <button
-                type="button"
-                className="text-left underline-offset-2 hover:underline"
-                aria-pressed={r.id === selected}
-                onClick={() => {
-                  onSelect(r.id);
-                }}
-              >
-                <StatusBadge tone={RUN_TONE[r.status]}>{RUN_LABEL[r.status]}</StatusBadge>
-              </button>
-            ),
-          },
-          { key: 'started', label: 'Started', render: (r) => when(r.startedAt) },
-          {
-            key: 'actions',
-            label: '',
-            render: (r) =>
-              r.status === 'running' || r.status === 'waiting' ? (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  disabled={cancel.isPending}
-                  onClick={() => {
-                    cancel.mutate({ runId: r.id });
-                  }}
-                >
-                  Cancel
-                </Button>
-              ) : r.error ? (
-                <span className="flex flex-col items-start gap-1.5">
-                  <span className="text-xs text-refused">{r.error.message}</span>
-                  {r.status === 'failed' ? <TryAgain run={r.id} /> : null}
-                </span>
-              ) : null,
-          },
-        ]}
-      />
-    </div>
-  );
-}
-
-/** Published versions of this workflow, from the workspace's metadata history. */
-function VersionsPanel({ workflow, onRestore }: { workflow: string; onRestore: (props: WorkflowProps) => void }): ReactElement {
-  const { settings } = useWorkspace();
-  const history = useRead<Version[]>('metadata.history');
-  const versions = [...(history.data ?? [])].reverse().flatMap((v) => {
-    const op = v.ops.find((o) => o.entry?.id === workflow || o.id === workflow);
-    return op ? [{ v, props: op.entry?.props }] : [];
-  });
-  const when = (at: string): string => formatMoment(at, settings.timeZone);
-  return (
-    <div className="flex flex-col gap-3">
-      {history.error ? <ErrorNote error={history.error} /> : null}
-      <LedgerTable
-        caption="Versions of this workflow"
-        rows={versions}
-        rowKey={(x) => String(x.v.version)}
-        loading={history.isLoading}
-        empty="No versions yet."
-        columns={[
-          { key: 'version', label: 'Version', render: (x) => `${String(x.v.version)} · ${when(x.v.at)}` },
-          { key: 'title', label: 'Change', render: (x) => x.v.title },
-          {
-            key: 'restore',
-            label: '',
-            render: (x) =>
-              x.props && typeof x.props['name'] === 'string' ? (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => {
-                    onRestore(x.props as unknown as WorkflowProps);
-                  }}
-                >
-                  Restore
-                </Button>
-              ) : null,
-          },
-        ]}
-      />
-    </div>
-  );
-}
-
-/** A connector trigger the service sends to: its secret address, shown on request (polled triggers need none). */
-function ConnectorHook({ workflow }: { workflow: WorkflowInfo }): ReactElement {
-  const [path, setPath] = useState<string>();
-  const reveal = useWrite<{ workflow: string }, { path: string }>('workflows.connectorHook');
-  return (
-    <div className="flex flex-col gap-3 rounded-md border border-rule p-3">
-      <p className="text-sm text-ink-muted">
-        If this trigger is sent by the service, give it this address. Anyone with the address can send to it, so keep it in the
-        service&apos;s settings only.
-      </p>
-      {path !== undefined ? (
-        <FormField label="Address">
-          {(p) => <Input {...p} readOnly value={`${location.origin}${path}`} className="font-mono text-xs" />}
-        </FormField>
-      ) : null}
-      {reveal.error ? <ErrorNote error={reveal.error} /> : null}
-      {path === undefined ? (
-        <Button
-          variant="outline"
-          size="sm"
-          className="self-start"
-          disabled={reveal.isPending}
-          onClick={() => {
-            reveal.mutate(
-              { workflow: workflow.id },
-              {
-                onSuccess: (r) => {
-                  setPath(r.path);
-                },
-              },
-            );
-          }}
-        >
-          Show the address
-        </Button>
-      ) : null}
-    </div>
-  );
-}
-
-const WEBHOOK_HEADERS = [
-  ['x-ew-timestamp', 'The time now, in milliseconds since 1970'],
-  ['x-ew-signature', 'sha256= and the HMAC-SHA256, in hex, of the timestamp, a dot and the exact body, made with the secret'],
-  ['x-ew-delivery', 'Optional: an id of your own. The same id sent twice runs once'],
-] as const;
-
-/** Where other systems send requests, and the secret they sign them with. */
-function Webhook({ workflow }: { workflow: WorkflowInfo }): ReactElement {
-  const { id } = useWorkspace();
-  const [secret, setSecret] = useState<string>();
-  const reveal = useWrite<{ workflow: string }, { path: string; secret: string }>('workflows.webhookSecret');
-  const rotate = useWrite<{ workflow: string }, { path: string; secret: string }>('workflows.rotateWebhookSecret');
-  const path = workflow.props.trigger.type === 'webhook' ? workflow.props.trigger.path : '';
-  return (
-    <div className="flex flex-col gap-3 rounded-md border border-rule p-3">
-      <FormField label="Address" hint="POST the fields here as JSON, with these headers">
-        {(p) => <Input {...p} readOnly value={`${location.origin}/v1/hooks/${id}/${path}`} className="font-mono text-xs" />}
-      </FormField>
-      <dl className="flex flex-col gap-2 text-xs text-ink-muted">
-        {WEBHOOK_HEADERS.map(([header, meaning]) => (
-          <div key={header}>
-            <dt className="font-mono text-ink">{header}</dt>
-            <dd>{meaning}</dd>
-          </div>
-        ))}
-      </dl>
-      {secret !== undefined ? (
-        <FormField label="Secret" hint="Keep it in the sending system only">
-          {(p) => <Input {...p} readOnly value={secret} className="font-mono text-xs" />}
-        </FormField>
-      ) : null}
-      {reveal.error || rotate.error ? <ErrorNote error={reveal.error ?? rotate.error} /> : null}
-      <div className="flex gap-2">
-        <Button
-          variant="outline"
-          size="sm"
-          disabled={reveal.isPending}
-          onClick={() => {
-            reveal.mutate(
-              { workflow: workflow.id },
-              {
-                onSuccess: (r) => {
-                  setSecret(r.secret);
-                },
-              },
-            );
-          }}
-        >
-          Show the secret
-        </Button>
-        <Button
-          variant="ghost"
-          size="sm"
-          disabled={rotate.isPending}
-          onClick={() => {
-            rotate.mutate(
-              { workflow: workflow.id },
-              {
-                onSuccess: (r) => {
-                  setSecret(r.secret);
-                },
-              },
-            );
-          }}
-        >
-          Make a new secret
-        </Button>
       </div>
     </div>
   );

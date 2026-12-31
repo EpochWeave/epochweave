@@ -30,6 +30,7 @@ import type { GraphQLSchema } from 'graphql';
 import type { ExtensionDeps, InstalledExtension } from '../extensions';
 import type { Recalculations } from '../saving/recalculations';
 import type { AssistantThreads } from '../workspace/assistant-threads';
+import type { Housekeeping } from '../workspace/housekeeping';
 import type { WorkspaceLifecycle } from '../workspace/lifecycle';
 import type { SampleData } from '../workspace/sample-data';
 
@@ -37,7 +38,6 @@ export interface WorkspaceView {
   readonly version: number;
   readonly components: ReadonlyMap<string, ResolvedComponent>;
   readonly models: ReadonlyMap<string, ObjectModel>;
-  /** Installed modules and their versions. */
   readonly modules: ReadonlyMap<string, string>;
   /** Extensions of the installed modules (Wasm at extension points). */
   readonly extensions: readonly InstalledExtension[];
@@ -86,6 +86,8 @@ export interface Platform {
   readonly announcements: Announcements;
   /** Workspace deletion with a waiting period, and full exports (ADR 0034). */
   readonly lifecycle: WorkspaceLifecycle;
+  /** Delivered events and expired sign-in steps, deleted once they are old (ADR 0064). */
+  readonly housekeeping: Housekeeping;
   /** Sample records for demos (ADR 0045); the worker carries out what the commands request. */
   readonly sampleData: SampleData;
   /** Existing records worked out again after a calculation changed (ADR 0048). */
@@ -126,7 +128,6 @@ export interface PlatformParams {
   readonly registrySigningKey?: string;
   /** The registry's public key, for processes that install marketplace packages but never approve (the API and the worker). */
   readonly registryPublicKey?: string;
-  /** OpenFGA to connect to, or a ready relationship store. */
   readonly openFga:
     { readonly apiUrl: string; readonly storeName: string; readonly apiToken?: string } | { readonly store: RelationshipStore };
   readonly clock?: Clock;

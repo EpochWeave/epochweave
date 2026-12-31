@@ -58,7 +58,12 @@ export function RecordCards({
                     >
                       {name}
                     </button>
-                    {amount ? <span className="ew-figures shrink-0 text-[15px] font-semibold text-ink">{textOf(amount, r)}</span> : null}
+                    {amount && textOf(amount, r) !== '' ? (
+                      <span className="flex max-w-[60%] flex-wrap items-baseline justify-end gap-x-1.5">
+                        <span className="text-[13px] text-ink-muted">{amount.props.label}</span>
+                        <span className="ew-figures text-[15px] font-semibold text-ink">{textOf(amount, r)}</span>
+                      </span>
+                    ) : null}
                   </div>
                   <div className="flex items-center justify-between gap-4 text-sm">
                     <span className="min-w-0 truncate text-ink">

@@ -15,7 +15,7 @@ import {
   skeletonWidth,
   times,
 } from '@ew/ui/components';
-import { MAX_FORMULA, MAX_SUMS, type Calculation, type LinkedSum } from '@ew/shared/contracts';
+import { MAX_FORMULA, MAX_SUMS, type Calculation, type LinkedSum, withArticle } from '@ew/shared/contracts';
 import { ChevronDown, Plus, X } from 'lucide-react';
 import { useMemo, useRef, useState, type ReactElement } from 'react';
 import { useApply } from '../../shared/metadata/apply';
@@ -113,14 +113,14 @@ export function CalculationEditor({
   return (
     <ProofSheet
       title={field ? `Calculated field: ${field.props.label}` : 'New calculated field'}
-      description={`Worked out whenever a ${one}, or a record it adds up, is saved. Nobody types into it.`}
+      description={`Worked out whenever ${withArticle(one)}, or a record it adds up, is saved. Nobody types into it.`}
       proofName="Example"
       onClose={onClose}
       proof={
         records.isLoading ? (
           <ExampleLoading />
         ) : id === undefined ? (
-          <p className="text-ink-muted">Add a {one} to see a result here before you save.</p>
+          <p className="text-ink-muted">Add {withArticle(one)} to see a result here before you save.</p>
         ) : (
           <>
             <div className="w-full max-w-[520px] sm:w-64">

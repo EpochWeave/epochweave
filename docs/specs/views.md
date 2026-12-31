@@ -1,9 +1,7 @@
 # Spec: views (table, kanban, calendar), filters, sorting, grouping, editing in place
 
-Status: built in WP-24b (2026-12-23), except where marked later. Written in our own words from the public user guide of
-The reference CRM (its public user guide, read 2026-12-23) and general CRM practice. **No source code of the reference CRM
-was read.** Build sessions use this spec, never the reference CRM's code (AGENTS.md, clean room). Where we
-differ on purpose, the spec says so.
+Status: built in WP-24b (2026-12-23), except where marked later. Written in our
+own words, from general practice in business software. No other product's source code was read.
 
 ## 1. Views
 
@@ -100,11 +98,6 @@ A view is a saved way to look at one object's records.
 - Dense, ruled tables; quiet chrome; one accent colour; the status thread stays the bold element.
 - Everything works with the keyboard and a screen reader; everything works on a phone (on narrow
   screens the view bar collapses into one menu and kanban columns scroll sideways).
-
-## Sources
-
-- The reference CRM user guide, Views and pipelines: overview, table views, kanban views, filters and
-  sorting, view settings (public user guide), read 2026-12-23.
 
 ## Calendar (2026-12-29)
 

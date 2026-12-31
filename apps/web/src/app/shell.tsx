@@ -510,7 +510,7 @@ function FrameInside(): ReactElement {
             editingSidebar && 'max-md:hidden',
           )}
         >
-          <div className="flex h-12 shrink-0 items-center gap-2 border-b border-rule bg-paper px-3 md:hidden print:hidden">
+          <header className="flex h-12 shrink-0 items-center gap-2 border-b border-rule bg-paper px-3 md:hidden print:hidden">
             <Button
               variant="ghost"
               size="icon"
@@ -545,7 +545,7 @@ function FrameInside(): ReactElement {
                 <Sparkles aria-hidden />
               </Button>
             ) : null}
-          </div>
+          </header>
           <main
             className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto bg-paper md:rounded-sheet md:shadow-sheet print:block print:overflow-visible print:shadow-none"
             data-metadata-version={meta.version}

@@ -63,7 +63,6 @@ export class IdentityService {
     return this.accounts.createWorkspace(user, name, tenantId);
   }
 
-  // Sessions
   authenticate(token: string): Promise<Session> {
     return this.sessionStore.authenticate(token);
   }
@@ -83,7 +82,6 @@ export class IdentityService {
     return this.sessionStore.note(sessionId, userAgent);
   }
 
-  // Workspaces and members
   workspaces(userId: string): Promise<Membership[]> {
     return this.memberships.workspaces(userId);
   }
@@ -107,7 +105,6 @@ export class IdentityService {
     return this.accounts.joinByInvitation(input);
   }
 
-  /** The workspace and address of a valid invitation, for the invitation page. */
   previewInvitation(token: string): Promise<{ workspaceName: string; email: string }> {
     return this.memberships.previewInvitation(token);
   }
@@ -122,7 +119,6 @@ export class IdentityService {
     return this.memberships.setRole(tenantId, userId, to);
   }
 
-  // Agents
   createAgent(input: {
     tenantId: string;
     userId: string;
@@ -142,7 +138,6 @@ export class IdentityService {
     return this.agentStore.revoke(tenantId, agentId);
   }
 
-  // Password reset
   requestPasswordReset(email: string): Promise<{ token: string; user: User } | undefined> {
     return this.resets.request(email);
   }
@@ -150,7 +145,6 @@ export class IdentityService {
     return this.resets.complete(token, password);
   }
 
-  // Two-factor sign-in
   beginMfa(userId: string): Promise<{ secret: string; uri: string }> {
     return this.twoFactor.begin(userId);
   }
@@ -164,7 +158,6 @@ export class IdentityService {
     return this.twoFactor.complete(challenge, code);
   }
 
-  // Single sign-on
   signInExternal(
     input: ExternalIdentity,
     options: { allowNewAccounts?: boolean } = {},

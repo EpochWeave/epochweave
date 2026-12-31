@@ -86,7 +86,6 @@ export class Engine {
     return this.send<TestRun>('model.test', { model });
   }
 
-  /** Evaluate one formula, for formula bars and previews. */
   evaluateFormula(
     formula: string,
     variables: Record<string, { type: TypeSpec; value: ValueJson }> = {},

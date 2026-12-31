@@ -10,7 +10,6 @@ export interface SampleDataStatus {
   readonly defined: readonly { readonly id: string; readonly name: string; readonly description?: string; readonly records: number }[];
   /** Sample records in the workspace now, by object. */
   readonly loaded: readonly { readonly object: string; readonly label: string; readonly records: number }[];
-  /** The request waiting or running. */
   readonly running: SampleAction | null;
   /** Why the last request failed; nothing of it was kept. */
   readonly error: string | null;

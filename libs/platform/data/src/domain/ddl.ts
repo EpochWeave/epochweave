@@ -9,7 +9,6 @@ export interface ActualTable {
   readonly table: string;
   readonly columns: readonly ActualColumn[];
   readonly uniqueColumns: readonly string[];
-  /** Relation and lookup columns that already have their index. */
   readonly indexedColumns: readonly string[];
   /** The orders that already have their index, as `orderOf` writes them. */
   readonly orders: readonly string[];

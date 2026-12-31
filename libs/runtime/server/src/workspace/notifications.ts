@@ -60,10 +60,8 @@ export interface NotificationLink {
   readonly task?: string;
   /** The Approvals tab the task is on. */
   readonly tab?: 'waiting' | 'forms';
-  /** An object, or one of its records. */
   readonly object?: string;
   readonly record?: string;
-  /** A workflow run, and its workflow. */
   readonly run?: string;
   readonly workflow?: string;
 }

@@ -64,7 +64,6 @@ export function namesConcept(name: string, words: readonly string[]): boolean {
   return words.some((w) => new RegExp(`(^|[^\\p{L}\\p{N}])${escape(fold(w))}(s|es)?($|[^\\p{L}\\p{N}])`, 'u').test(n));
 }
 
-/** How well a blueprint covers what the case expects. */
 export function scoreDesign(c: EvalCase, bp: Blueprint): DesignScore {
   const concepts = { expected: 0, found: 0, missing: [] as string[] };
   const flows = { expected: 0, found: 0, missing: [] as string[] };

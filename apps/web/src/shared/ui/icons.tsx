@@ -93,7 +93,6 @@ export function iconFor(name: string | undefined): LucideIcon {
   return (name !== undefined ? ICONS[name] : undefined) ?? Table2;
 }
 
-/** An icon chosen by its name in metadata. */
 export function IconByName({
   name,
   className,

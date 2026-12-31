@@ -4,7 +4,7 @@ import { ArrowLeft, ArrowUp, Bot, CircleAlert, CircleCheck, Eye, Plus } from 'lu
 import { useEffect, useMemo, useRef, useState, type ReactElement } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { describeError } from '../../shared/api/client';
-import { ErrorNote } from '../../shared/ui/page';
+import { ErrorNote, PageTitle } from '../../shared/ui/page';
 import { StudioLoading } from '../../shared/ui/page-loading';
 import { useRead, useWorkspace, useWrite } from '../../shared/workspace/workspace';
 import type { Match } from './domain/blueprint-words';
@@ -164,7 +164,8 @@ function StudioScreen({ use, onBack }: { use: StudioUse; onBack?: () => void }):
   const ai = useRead<{ configured: boolean }>('ai.status');
   if (!can('manageMetadata'))
     return (
-      <div className="p-6">
+      <div className="flex flex-col gap-4 p-6">
+        <PageTitle>Build with AI</PageTitle>
         <EmptyState title="Changing the setup needs someone who manages the workspace">
           You can still ask the assistant about anything in the workspace.
         </EmptyState>
@@ -172,7 +173,8 @@ function StudioScreen({ use, onBack }: { use: StudioUse; onBack?: () => void }):
     );
   if (ai.data?.configured === false)
     return (
-      <div className="p-6">
+      <div className="flex flex-col gap-4 p-6">
+        <PageTitle>Build with AI</PageTitle>
         <EmptyState
           title="AI is not set up in this workspace"
           action={

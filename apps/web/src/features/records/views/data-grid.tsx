@@ -544,7 +544,7 @@ export function DataGrid({
             >
               <thead className="sticky top-0 z-10 bg-head-band">
                 <tr>
-                  <th scope="col" className="sticky left-0 z-20 h-10 w-10 border-y border-hairline bg-head-band pl-6">
+                  <th scope="col" className="sticky left-0 z-20 h-10 w-12 border-y border-hairline bg-head-band pl-6">
                     <Checkbox
                       aria-label="Select all"
                       checked={allSelected}

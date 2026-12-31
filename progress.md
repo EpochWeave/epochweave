@@ -4,7 +4,28 @@ Last updated: 2026-12-31. Everything up to pull request #65 is on `main`.
 Status of every package, with notes: [work-packages.json](work-packages.json).
 Older session notes, with what each asked approval for: [docs/progress](docs/progress).
 
-## Latest session (2026-12-31): what the salon still lacked
+## Latest session (2026-12-31): hardening
+
+The owner asked for a check of the code, the application and the screens, end to end (WP-70,
+[ADR 0064](docs/adr/0064-workflows-in-lanes.md)):
+
+- **Workflows** of different workspaces run side by side, and a run can no longer be started twice when those before it are slow.
+- **One broken workspace** no longer stops the reminders, schedules, polls and deletions of all others. Found in the log of the live test.
+- **Sign-in steps** that ran out are deleted. Events, runs and notifications are kept for good.
+- **Screens:** 35 screens in light, dark and on a phone, and 20 forms, were opened and checked by a tool and by eye. Fixed: the report
+  editor on a phone, cut-off labels, amounts without a name, three looks for one kind of button, two for an empty page, import, faint text.
+- **Documents:** a suggested document leaves out fields that some role does not see.
+- **API:** a body that cannot be read is answered with 400, not logged as a fault.
+- **Code:** the five largest files are split by what they do; comments that only repeat the code are gone.
+- **Documents of the project** say what the platform does in its own terms.
+
+Open: some `as unknown as` casts where stored JSON gets its type.
+
+Needs human approval:
+
+- **Workflows:** ADR 0064.
+
+## Earlier session (2026-12-31): what the salon still lacked
 
 The owner asked for the four things that stood in the way of the salon, as settings any client can use (WP-69,
 [ADR 0063](docs/adr/0063-checks-documents-and-reports-that-fit-the-work.md)):
@@ -50,28 +71,6 @@ Needs human approval:
 
 - **Permissions:** what someone sees of a run, and when a change goes on top of a workflow's (ADR 0062); `closed` in `workspace.myAccess`.
 
-## Earlier session (2026-12-30): sharing out and trying
-
-What was left of the workflow work (WP-65, [ADR 0060](docs/adr/0060-sharing-out-and-trying-workflows.md)):
-
-- **Share out:** a step that picks who is next, among a role or found records: in turn, whoever has the fewest, or by chance.
-- **Try it:** the editor goes through a workflow before it is published, on a record that is chosen or the latest, and shows each step
-  like a run. Nothing is saved or sent.
-- **Forms** for "Add up records" and "Run code"; one total can be used as it is, without a repeat. A choice in a text is written by its
-  label. Runs show people by name.
-
-- **"Or" in filters** (WP-66): a filter in a list or saved view, and in "Find records", "Add up records" and "Share out", can let through
-  what meets one of several conditions. Reports do not have it yet.
-- **Speed** (WP-67, [ADR 0061](docs/adr/0061-indexes-for-lists-and-saving-many.md)): lists have indexes for their order, and changing
-  many records is one save. With 200,000 records a list takes 8 ms instead of 146, and changing 100 asks the database 9 times instead
-  of 1,603.
-
-Needs human approval:
-
-- **Stored data:** migration `0012_list_orders` adds indexes to every workspace's tables, which waits for writes while it runs.
-- **Permissions:** bulk changes check rights for all records at once (`canRecords`), with the same questions as for one.
-- **Permissions:** what a share step counts, and that a try reads with the rights of whoever tries it (`rehearsal.ts`).
-
 ## Done
 
 | Area                                   | What works                                                                                                                                                                 | Proof                                                        |
@@ -102,9 +101,8 @@ Needs human approval:
 - Merges to `main` go through the owner's pull request (#1, `build/walking-skeleton`), with CI green.
   Merge it with "Create a merge commit" so every commit, with its date, lands on `main`.
 - The eval model and key stay as the owner set them.
-- No legal review or study notes (WP-03 dropped): the reference CRM is named nowhere in the
-  repository; the provenance check reads its address from the repository secret
-  `PROVENANCE_REFERENCE_REPO` (a variable until 2026-12-28).
+- No legal review (the owner's decision, 2026-12-24). The originality check compares every change with outside code; its address
+  is the repository secret `PROVENANCE_REFERENCE_REPO`.
 - From here the agent makes every technical decision itself and records it here or in an ADR.
 
 ## Next (in order)

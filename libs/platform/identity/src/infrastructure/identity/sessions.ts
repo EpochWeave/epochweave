@@ -34,7 +34,6 @@ export class Sessions {
     return { token, session: { user, sessionId: id, expiresAt: expires.toISOString() } };
   }
 
-  /** The session for a bearer token, or UNAUTHENTICATED. */
   async authenticate(token: string): Promise<Session> {
     const row = await this.db.appDb
       .selectFrom('ew.sessions as s')

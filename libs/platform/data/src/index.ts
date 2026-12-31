@@ -40,7 +40,7 @@ export type {
   GroupBucket,
   GroupMeasure,
   GroupRow,
-} from './infrastructure/record-repository';
+} from './infrastructure/record-queries';
 export { PersonalViews, PERSONAL_VIEWS_MIGRATIONS } from './infrastructure/personal-views';
 export { PersonalDashboards, PERSONAL_DASHBOARDS_MIGRATIONS } from './infrastructure/personal-dashboards';
 export type { PersonalDashboard } from './infrastructure/personal-dashboards';

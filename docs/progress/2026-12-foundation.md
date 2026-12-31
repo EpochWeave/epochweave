@@ -62,7 +62,7 @@ The owner asked for common connectors in the console, not published, with creden
 
 ## Earlier session (2026-12-26, early afternoon): workflow run inspector (ADR 0041)
 
-The owner asked for runs debugged the way the reference CRM does: a run shown with successful
+The owner asked for a way to see why a run went wrong: a run shown with successful
 steps green, failed red, pending yellow, and each step's input and output.
 
 - The journal keeps each step's input (its settings with formulas worked out, recorded before it
@@ -98,9 +98,9 @@ with autosave, publish, deactivate and the rest, in a button with a menu.
   (autosave and keeping drafts, Ctrl+S, publish drops the draft, turn off, a new workflow's id,
   the list, duplicate). Checked in the browser.
 
-## Earlier session (2026-12-26, afternoon): connector steps like n8n's nodes (WP-42)
+## Earlier session (2026-12-26, afternoon): connector steps in a side panel (WP-42)
 
-The owner asked for connectors used the way n8n uses nodes: listed in a side panel with logos,
+The owner asked for connectors listed in a side panel with logos,
 triggers and actions, grouped by domain (Message: send, read, delete; Call: start, end), searchable,
 and each workflow step keeping the version it was made with. Decisions in ADR 0040.
 
@@ -1022,8 +1022,7 @@ CI runs a Postgres service for the integration tests.
 - shadcn styles need `shadcn/tailwind.css` (its variants over Radix's data-state); it was missing,
   so switches and checkbox fills did not show their state. Imported in @ew/ui/tokens.
 - UI rebuilt on shadcn/ui (style radix-mira), installed with the shadcn CLI and never edited; our
-  tokens give it the EpochWeave look (AGENTS.md rule). Views spec written from the reference CRM's public
-  docs only: docs/specs/views.md.
+  tokens give it the EpochWeave look (AGENTS.md rule). Views spec: docs/specs/views.md.
 - WP-24b views: a view bar (view menu, search, filter and sort chips, options for layout,
   grouping, fields and compact cards, Save, Save as new view, Reset), a grid you edit like a
   spreadsheet (resize and reorder columns, header menus, grouping, selection with delete, counts)

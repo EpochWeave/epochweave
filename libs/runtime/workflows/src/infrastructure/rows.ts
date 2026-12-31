@@ -19,6 +19,7 @@ export interface RunRow {
   attempts: number;
   error: WorkflowRun['error'] | null;
   started_at: Date;
+  updated_at: Date;
   finished_at: Date | null;
 }
 

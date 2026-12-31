@@ -2,7 +2,6 @@
 import { z } from 'zod';
 import { identSchema, objectKeySchema } from './names';
 
-/** A file of the module that ships the sample, as the value of a file or image field. */
 export const sampleFileSchema = z
   .object({ $file: z.string().regex(/^[a-z0-9][a-z0-9/_-]{0,150}\.[a-z0-9]{1,8}$/, 'A path in the module, such as samples/tent.jpg') })
   .strict();

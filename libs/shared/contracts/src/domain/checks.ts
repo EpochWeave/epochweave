@@ -52,10 +52,8 @@ type Field = Fields[number];
 const kindOf = (f: Pick<FieldProps, 'type'>): unknown => (f.type === 'datetime' ? 'date' : FIELD_ENGINE_TYPE[f.type]);
 const nameOf = (f: Pick<FieldProps, 'key' | 'type'>): string => (f.type === 'datetime' ? `${f.key}Day` : f.key);
 
-/** Fields a check can be about. */
 export const canCheck = (f: Pick<FieldProps, 'type'>): boolean => typeof kindOf(f) === 'string';
 
-/** The comparisons that make sense for a field. */
 export function comparisonsFor(f: Pick<FieldProps, 'type'>): Comparison[] {
   const kind = kindOf(f);
   if (kind === 'bool') return ['is'];
@@ -63,7 +61,6 @@ export function comparisonsFor(f: Pick<FieldProps, 'type'>): Comparison[] {
   return f.type === 'relation' || f.type === 'person' ? ['filled', 'empty'] : ['filled', 'empty', 'is', 'isNot'];
 }
 
-/** Other fields that a field can be compared with. */
 export const comparable = (f: Field, fields: Fields): Field[] =>
   fields.filter((x) => x.key !== f.key && kindOf(x) === kindOf(f) && kindOf(f) !== 'bool' && x.type !== 'relation' && x.type !== 'person');
 

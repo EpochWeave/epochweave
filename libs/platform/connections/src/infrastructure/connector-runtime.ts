@@ -69,7 +69,6 @@ export interface TokenStore {
 
 /** A connection ready to send requests: its connector, values, tokens and where tokens are kept. */
 export interface ConnectorSession {
-  /** The connection's name, for messages. */
   readonly name: string;
   readonly config: ConnectorConfig;
   readonly def: ConnectorDefinition;
@@ -177,7 +176,6 @@ export class ConnectorEngine {
     }
   }
 
-  /** A session over a definition and a connection's values. */
   protected session(
     def: ConnectorDefinition,
     config: ConnectorConfig,
@@ -430,8 +428,6 @@ export class ConnectorEngine {
     return { status: res.status, ok: res.status >= 200 && res.status < 300, headers: res.headers, body };
   }
 
-  // ---- Tokens --------------------------------------------------------------------------------
-
   /** The OAuth app a session signs in with: the connection's own, or the platform's for the connector. */
   protected async client(l: Loaded): Promise<OAuthApp> {
     const platform = l.config.ownApp ? undefined : await this.opts.oauthApp?.(l.def.key);
@@ -560,8 +556,6 @@ export class ConnectorRuntime extends ConnectorEngine {
   ) {
     super(opts);
   }
-
-  // ---- Connecting ----------------------------------------------------------------------------
 
   /**
    * Check a connector connection before it is saved: the connector exists, the environment,
@@ -700,8 +694,6 @@ export class ConnectorRuntime extends ConnectorEngine {
     return this.testSession(await this.load(tenantId, key));
   }
 
-  // ---- Actions -------------------------------------------------------------------------------
-
   /** What each connector connection can do with the permissions it was given. */
   async abilities(tenantId: string, only?: string): Promise<ConnectionAbilities[]> {
     const list = (await this.connections.list(tenantId)).filter((c) => c.kind === 'connector' && (only === undefined || c.key === only));
@@ -773,8 +765,6 @@ export class ConnectorRuntime extends ConnectorEngine {
     await this.connections.refuseInSandbox(tenantId);
     return this.runSession(await this.load(tenantId, key, opts.pin), actionKey, rawInput, opts);
   }
-
-  // ---- Triggers ------------------------------------------------------------------------------
 
   /** Run a poll trigger's request and return its items. */
   async poll(

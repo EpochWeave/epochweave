@@ -137,7 +137,6 @@ export function checkConnectorDefinition(input: unknown): { definition?: Connect
     if (f.type === 'select' && (f.options?.length ?? 0) === 0) add(`fields.${String(i)}.options`, 'A choice needs options');
   });
 
-  // Actions.
   d.actions.forEach((act, i) => {
     const at = `actions.${String(i)}`;
     if (act.permission !== undefined && !permissionKeys.has(act.permission))
@@ -158,7 +157,6 @@ export function checkConnectorDefinition(input: unknown): { definition?: Connect
     dupes(act.output?.fields ?? [], `${at}.output.fields`);
   });
 
-  // Triggers.
   d.triggers.forEach((t, i) => {
     const at = `triggers.${String(i)}`;
     if (t.permission !== undefined && !permissionKeys.has(t.permission)) add(`${at}.permission`, `There is no permission ${t.permission}`);

@@ -54,7 +54,6 @@ export interface KanbanProps {
   readonly state: ViewState;
   readonly filters: readonly ApiFilter[];
   readonly search: string;
-  /** Open the new-record form with these values. */
   readonly onNew?: ((values: Record<string, unknown>) => void) | undefined;
 }
 

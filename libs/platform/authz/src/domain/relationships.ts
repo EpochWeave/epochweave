@@ -42,7 +42,6 @@ export const ACTION_RELATION: Readonly<Record<RecordAction, { all: string; own?:
   delete: { all: 'deleter', own: 'own_deleter' },
 };
 
-/** The record-level relation that decides an action on one record. */
 export const RECORD_RELATION: Readonly<Record<Exclude<RecordAction, 'create'>, string>> = {
   read: 'can_read',
   update: 'can_update',
@@ -80,7 +79,6 @@ export function dedupe(ts: readonly Tuple[]): Tuple[] {
   return [...seen.values()];
 }
 
-/** What to write and delete to go from one set of relationships to another. */
 export function diffTuples(from: readonly Tuple[], to: readonly Tuple[]): { writes: Tuple[]; deletes: Tuple[] } {
   const a = new Set(from.map(key));
   const b = new Set(to.map(key));

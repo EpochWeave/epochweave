@@ -44,7 +44,6 @@ export function useTransitions(record: RecordJson): { readonly moves: readonly T
   };
 }
 
-/** Who someone is, by the members list. */
 export function useWho(): (a: { type: string; id: string }) => string {
   const members = useRead<{ user: { id: string; displayName: string } }[]>('members.list');
   return (a) =>

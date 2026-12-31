@@ -212,7 +212,6 @@ export class WorkflowTasks {
     if (created.numInsertedOrUpdatedRows === 1n) await this.tell(run.tenant_id, id, 'assigned');
   }
 
-  /** Nobody answered in time. */
   /** Ask again what nobody answered in time, with as long to answer as before. People are told again. */
   async reopen(run: RunRow, path: string): Promise<void> {
     const task = await this.at(run, path);

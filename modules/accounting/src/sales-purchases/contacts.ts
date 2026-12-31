@@ -1,8 +1,6 @@
 import { define, type Entry, field, NS, object } from '../shared/build';
 
-// ---------------------------------------------------------------------------------------------
 // Contacts and tax codes
-// ---------------------------------------------------------------------------------------------
 
 export const contacts: Entry[] = [
   object('contact', 'Contact', 'Contacts', { titleField: 'name', icon: 'users', picture: { kind: 'company' } }),

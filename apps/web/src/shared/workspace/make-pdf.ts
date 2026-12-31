@@ -4,7 +4,6 @@ import { describeError } from '../api/client';
 import { saveFile } from '../ui/save-file';
 import { useQuietCommand } from './workspace';
 
-/** Make a PDF with a command and give it to the person. */
 export function useMakePdf(): { readonly make: (command: string, input: unknown) => Promise<void>; readonly making: boolean } {
   const command = useQuietCommand();
   const toast = useToast();

@@ -106,7 +106,6 @@ export type LayerKind = (typeof LAYER_KINDS)[number];
 export const layerSchema = z.object({
   id: z.string().min(1).max(80),
   kind: z.enum(LAYER_KINDS),
-  /** Module key for module layers. */
   module: z.string().optional(),
   version: z.string().optional(),
   entries: z.array(layerEntrySchema),

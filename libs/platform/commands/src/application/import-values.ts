@@ -49,7 +49,6 @@ export function importNumber(text: string): string | undefined {
   return negative && /[1-9]/.test(clean) ? `-${clean}` : clean;
 }
 
-/** A choice by its id or its label. */
 const optionOf = (f: FieldProps, text: string): { readonly id: string } | undefined =>
   (f.options ?? []).find((o) => o.id === text || o.label.toLowerCase() === text.toLowerCase());
 

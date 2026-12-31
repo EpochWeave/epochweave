@@ -1,8 +1,7 @@
 #!/usr/bin/env node
-// Clean-room provenance check (AGENTS.md "Clean-room rules").
+// Originality check (AGENTS.md "Original code").
 //
-// Flags any of our source files that share long identical token runs with a reference codebase
-// (the reference CRM). Uses winnowed k-gram fingerprints (Schleimer, Wilkerson, Aiken: "Winnowing", 2003, the
+// Flags any of our source files that share long identical token runs with outside code. Uses winnowed k-gram fingerprints (Schleimer, Wilkerson, Aiken: "Winnowing", 2003, the
 // method behind MOSS): comments and whitespace are ignored, identifiers and literals are kept, so
 // renaming-free copies and reformatted copies are both caught, while short common idioms are not.
 //
@@ -190,10 +189,10 @@ if (args.has('--self-test')) {
   const src = process.env.REFERENCE_SRC;
   if (!src) {
     if (args.has('--require')) {
-      console.error('provenance: REFERENCE_SRC is required (path to a checkout of the reference codebase)');
+      console.error('provenance: REFERENCE_SRC is required (path to a checkout of the code to compare with)');
       process.exit(1);
     }
-    console.log('provenance: skipped (set REFERENCE_SRC to a checkout of the reference codebase to run it; CI always runs it)');
+    console.log('provenance: skipped (set REFERENCE_SRC to a checkout of the code to compare with to run it; CI always runs it)');
   } else {
     const { hits: raw, refFiles, ourFiles } = compare(OUR_ROOTS, src);
     const allow = loadAllowlist();
@@ -206,7 +205,7 @@ if (args.has('--self-test')) {
     }
     if (hits.length > 0) {
       console.error(
-        `Provenance check failed: these files share long identical code runs with the reference codebase (k=${K}, threshold ${THRESHOLD}).\n` +
+        `Provenance check failed: these files share long identical code runs with outside code (k=${K}, threshold ${THRESHOLD}).\n` +
           'Rewrite them from our own specs and reference notes. Never copy code.\n' +
           hits.map((h) => `  - ${h.file}: ${h.matches} matching fingerprints`).join('\n'),
       );

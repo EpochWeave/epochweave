@@ -7,7 +7,6 @@ import type { PluginHost } from '@ew/runtime/wasm-host';
 import { modelPropsSchema, type Actor, type ExtensionPoint, type ModuleManifest } from '@ew/shared/contracts';
 import { DomainError, type Clock } from '@ew/shared/utils';
 
-/** One extension of an installed module, as a workspace sees it. */
 export interface InstalledExtension {
   readonly module: string;
   readonly version: string;

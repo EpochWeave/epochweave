@@ -23,9 +23,7 @@ export interface LoadedModule {
  * packages (modules/); in production the signed marketplace registry. Nothing else loads module code.
  */
 export interface ModuleSource {
-  /** Manifests of every version on offer. */
   available(): Promise<ModuleManifest[]>;
-  /** Load one version's package. */
   load(key: string, version: string): Promise<ModulePackage>;
   /** A file shipped in a package (e.g. its extension plugin), by its path in the package. */
   readFile(key: string, version: string, file: string): Promise<Uint8Array>;

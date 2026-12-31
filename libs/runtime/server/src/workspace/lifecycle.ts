@@ -3,7 +3,7 @@ import type { ObjectModel } from '@ew/platform/data';
 import type { IdentityService } from '@ew/platform/identity';
 import type { StaffService } from '@ew/platform/staff';
 import type { TableRow, TenantDatabase } from '@ew/platform/tenancy';
-import { DomainError, type Clock } from '@ew/shared/utils';
+import { DomainError, type Clock, eachApart } from '@ew/shared/utils';
 import type { Mailer } from '@ew/platform/identity';
 
 /** How long an owner has to change their mind before a workspace and everything in it is deleted. */
@@ -140,7 +140,7 @@ export class WorkspaceLifecycle {
       .limit(20)
       .execute();
     const done: string[] = [];
-    for (const t of due) {
+    await eachApart(due, async (t) => {
       const owners = (await this.deps.identity.members(t.id)).filter((m) => m.role === 'owner').map((m) => m.user);
       const sandboxes = await this.deps.db.systemDb.selectFrom('ew.sandboxes').select('tenant_id').where('source_id', '=', t.id).execute();
       await this.deps.staff.tx((q) =>
@@ -163,7 +163,7 @@ export class WorkspaceLifecycle {
           text: `Hello ${o.displayName},\n\n${t.name} and everything in it has been deleted, as an owner asked ${String(DELETION_WAIT_DAYS)} days ago. Your EpochWeave account and your other workspaces are unchanged.\n`,
         });
       done.push(t.id);
-    }
+    });
     return done;
   }
 

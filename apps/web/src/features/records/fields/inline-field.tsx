@@ -176,7 +176,7 @@ function InlineValue({ field, value, editable, calculated, onSave, compact }: In
         editing ? 'bg-sunken px-2.5 py-1.5' : 'px-2.5 py-1.5 hover:bg-sunken',
       )}
     >
-      <label htmlFor={id} className="truncate pr-2 text-ink-muted">
+      <label htmlFor={id} className="pr-2 leading-snug text-ink-muted [overflow-wrap:anywhere]">
         {f.label}
         {f.required === true ? <span className="sr-only"> (required)</span> : null}
       </label>

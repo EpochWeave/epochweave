@@ -4,7 +4,6 @@ import { dayIn } from '@ew/runtime/flows';
 import type { Clock } from '@ew/shared/utils';
 import type { WorkspaceView } from '../composition/types';
 
-/** What saving a record works with. */
 export interface SavingDeps {
   readonly repo: RecordRepository;
   readonly workspace: (tenantId: string) => Promise<WorkspaceView>;

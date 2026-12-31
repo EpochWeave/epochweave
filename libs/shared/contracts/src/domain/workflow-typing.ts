@@ -58,12 +58,10 @@ type LinkFields = (object: string) => readonly Pick<FieldProps, 'key' | 'type' |
 
 /** A linked record a formula reads: "record.customer" of `record.customer.phone`. */
 export interface LinkedRead {
-  /** The name the rewritten formula has for it. */
   readonly name: string;
   /** The variable the link is on; a read of a link further on has the name of the read before it. */
   readonly from: string;
   readonly link: string;
-  /** The object it is a record of. */
   readonly object: string;
 }
 
@@ -80,7 +78,6 @@ const PARAMETERS = /(?:\(([^()]*)\)|([A-Za-z_]\w*))\s*=>/g;
  */
 export function linkedReads(
   formula: string,
-  /** The object of each variable that is a record. */
   objects: Readonly<Record<string, string>>,
   fieldsOf: LinkFields,
 ): { formula: string; reads: LinkedRead[] } {

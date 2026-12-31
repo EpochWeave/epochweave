@@ -36,7 +36,6 @@ export type RecordStore = Pick<
   | 'removeMany'
 >;
 
-/** A status move the rules decided on. */
 export interface StatusMove {
   readonly field: string;
   readonly event: string;

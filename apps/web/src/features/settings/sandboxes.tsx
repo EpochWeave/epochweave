@@ -16,7 +16,7 @@ import {
   skeletonWidth,
   times,
 } from '@ew/ui/components';
-import { FlaskConical } from 'lucide-react';
+import { FlaskConical, Plus } from 'lucide-react';
 import { useState, type ReactElement } from 'react';
 import { Link } from 'react-router';
 import { ErrorNote } from '../../shared/ui/page';
@@ -82,6 +82,7 @@ export function Sandboxes(): ReactElement {
         setCreating(true);
       }}
     >
+      <Plus aria-hidden />
       New sandbox
     </Button>
   );

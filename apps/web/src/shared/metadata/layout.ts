@@ -192,7 +192,6 @@ export function layoutFor(meta: WorkspaceMeta, objectKey: string): PageLayout {
   };
 }
 
-/** Elements of one kind under a parent, in their order. */
 export function childrenOf(elements: readonly LayoutElement[], kind: LayoutElement['kind'], parent?: string): LayoutElement[] {
   return elements
     .map((e, i) => ({ e, i }))

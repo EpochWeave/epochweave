@@ -171,7 +171,6 @@ export interface ActionItem {
   readonly separated?: boolean;
 }
 
-/** Actions as the items of a menu. */
 export function ActionItems({ items }: { items: readonly ActionItem[] }): ReactElement {
   return (
     <>

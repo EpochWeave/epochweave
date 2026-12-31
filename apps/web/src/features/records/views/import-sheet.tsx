@@ -1,4 +1,16 @@
-import { Button, Input, OptionSelect, Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, useToast } from '@ew/ui/components';
+import { FileSpreadsheet } from 'lucide-react';
+import {
+  Button,
+  Input,
+  OptionSelect,
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+  useToast,
+  cn,
+} from '@ew/ui/components';
 import { useId, useMemo, useState, type ReactElement } from 'react';
 import { ErrorNote } from '../../../shared/ui/page';
 import { useWorkspace, useWrite } from '../../../shared/workspace/workspace';
@@ -62,6 +74,7 @@ export function ImportSheet({
   const [mode, setMode] = useState<Mode>(access.canCreate.includes(object) ? 'add' : 'update');
   const [chosenKey, setChosenKey] = useState<string>();
   const [unread, setUnread] = useState<unknown>();
+  const [over, setOver] = useState(false);
   const run = useWrite<Record<string, unknown>, Result>('records.import');
 
   // Fields people can fill: not calculated, numbered, moved by stages, or given by `fixed`.
@@ -167,22 +180,51 @@ export function ImportSheet({
           </SheetDescription>
         </SheetHeader>
         <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-5 py-4">
-          <label htmlFor={fileId} className="flex flex-col gap-1.5 text-sm text-ink-muted">
-            Excel or CSV file
-            <Input
+          <label
+            htmlFor={fileId}
+            className={cn(
+              'relative flex flex-col items-center gap-1 rounded-xl border border-dashed px-5 text-center text-sm transition-colors focus-within:border-thread hover:bg-sunken',
+              table ? 'py-4' : 'py-10',
+              over ? 'border-thread bg-thread-soft' : 'border-rule-strong',
+            )}
+            onDragOver={(e) => {
+              e.preventDefault();
+              setOver(true);
+            }}
+            onDragLeave={() => {
+              setOver(false);
+            }}
+            onDrop={(e) => {
+              e.preventDefault();
+              setOver(false);
+              void load(e.dataTransfer.files[0]);
+            }}
+          >
+            {table ? null : <FileSpreadsheet aria-hidden className="mb-2 size-7 text-ink-muted" strokeWidth={1.5} />}
+            <span className="font-medium text-ink">{table ? name : 'Excel or CSV file'}</span>
+            <span className="text-ink-muted">{table ? 'Choose another file' : 'Drop it here, or choose it from this device'}</span>
+            <input
               id={fileId}
               type="file"
+              aria-label="Excel or CSV file"
               accept=".xlsx,.csv,text/csv"
+              className="absolute inset-0 cursor-pointer opacity-0"
               onChange={(e) => {
                 void load(e.target.files?.[0]);
               }}
             />
           </label>
+          {table ? null : (
+            <p className="text-sm text-ink-muted">
+              The first row holds the headings. Each column goes to the field with the same name, and you can change that before anything is
+              saved.
+            </p>
+          )}
           {unread !== undefined ? <ErrorNote error={unread} /> : null}
           {table ? (
             <>
               <p className="text-sm text-ink-muted">
-                {name}: {body.length} {body.length === 1 ? 'row' : 'rows'} under the headings.
+                {body.length} {body.length === 1 ? 'row' : 'rows'} under the headings.
               </p>
               <table aria-label="Columns" className="w-full table-fixed text-sm">
                 <thead>

@@ -1,10 +1,10 @@
-import { assignedTo, flowPropsSchema, type Actor, type EventEnvelope, type FieldProps } from '@ew/shared/contracts';
+import { assignedTo, flowPropsSchema, type Actor, type EventEnvelope, type FieldProps, withArticle } from '@ew/shared/contracts';
 import type { EventHandler } from '@ew/platform/events';
 import type { ObjectModel, RecordContext, RecordJson, RecordRepository } from '@ew/platform/data';
 import type { ResolvedComponent } from '@ew/platform/layering';
 import type { TenantDatabase } from '@ew/platform/tenancy';
 import { stableUuid } from '@ew/runtime/workflows';
-import { addDays, instantInZone, isDomainError, isoDateInZone, type Clock } from '@ew/shared/utils';
+import { addDays, instantInZone, isDomainError, isoDateInZone, type Clock, eachApart } from '@ew/shared/utils';
 import type { GroupedInput } from './notifications';
 
 /** The hour of the workspace's day from which reminders go out. */
@@ -51,13 +51,14 @@ const without = (people: readonly (string | undefined)[], who: string | undefine
   ...new Set(people.filter((p): p is string => p !== undefined && p !== who)),
 ];
 
+const upper = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
 const lower = (s: string): string => s.charAt(0).toLowerCase() + s.slice(1);
 
 /** What a record is called, from what its reader may see. */
 function called(m: ObjectModel, r: RecordJson): string {
   const key = m.object.titleField ?? m.fields.find((f) => f.type === 'text')?.key;
   const v = key === undefined ? undefined : r.values[key];
-  return typeof v === 'string' && v !== '' ? v : typeof v === 'number' ? String(v) : `A ${lower(m.object.labelSingular)}`;
+  return typeof v === 'string' && v !== '' ? v : typeof v === 'number' ? String(v) : upper(withArticle(lower(m.object.labelSingular)));
 }
 
 /**
@@ -171,11 +172,11 @@ export class RecordNotices {
       .where('t.id', 'not in', db.systemDb.selectFrom('ew.sandboxes').select('tenant_id'))
       .execute();
     let done = 0;
-    for (const { id } of tenants) {
+    await eachApart(tenants, async ({ id }) => {
       const zone = await this.deps.timeZone(id);
       const today = isoDateInZone(clock.now(), zone);
       const from = instantInZone(today, `${String(REMIND_FROM_HOUR).padStart(2, '0')}:00`, zone);
-      if (clock.now() < from || (await this.hadTurn(id, today))) continue;
+      if (clock.now() < from || (await this.hadTurn(id, today))) return;
       await this.remindOne(id, today, zone);
       await db.tx(id, async (q) => {
         await q.deleteFrom('ew.reminder_days').where('day', '<', today).execute();
@@ -186,7 +187,7 @@ export class RecordNotices {
           .execute();
       });
       done++;
-    }
+    });
     return done;
   }
 

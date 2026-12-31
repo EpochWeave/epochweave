@@ -148,7 +148,6 @@ export class RecordRules {
     return new Set(this.flowsOf(object).flatMap((f) => [...f.states.values()].flatMap((s) => s.transitions.flatMap((t) => t.guard ?? []))));
   }
 
-  /** Models of an object, and the models its transitions use as guards. */
   private modelsFor(object: string): RecordModel[] {
     const guards = this.guardsOf(object);
     return [...this.models.values()].filter((m) => m.props.object === object || guards.has(m.id));
@@ -381,7 +380,6 @@ export class RecordRules {
     return { result: fromEngine(field, outputs[output] ?? null), used };
   }
 
-  /** Whether a calculation of the object reads this field. */
   calculatesWith(object: string, field: string): boolean {
     return this.calculationsFor(object).some((m) => m.inputs.includes(field));
   }
@@ -507,7 +505,6 @@ export class RecordRules {
     });
   }
 
-  /** Validation models of an object that run on save or on transitions, in force today. */
   private rulesFor(object: string, on: 'save' | 'transition'): RecordModel[] {
     const today = this.clock.now().toISOString().slice(0, 10);
     return [...this.models.values()].filter(
@@ -543,7 +540,6 @@ export class RecordRules {
     }
   }
 
-  /** A model's input from record values, linked records and aggregates. */
   private inputOf(m: RecordModel, fields: readonly FieldProps[], values: Values, linked?: LinkedRecords): Record<string, ValueJson> {
     const input = this.readInputs(m, fields, values, linked);
     for (const name of m.props.emptyIsZero ?? []) {

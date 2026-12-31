@@ -51,7 +51,6 @@ function ahead(timeZone: string, ms: number): number {
   return Date.UTC(n('year'), n('month') - 1, n('day'), n('hour'), n('minute'), n('second')) - Math.floor(ms / 1000) * 1000;
 }
 
-/** The moment a wall clock in the zone shows this day and time. */
 export function momentOf(d: string, time: string, timeZone: string): string {
   const wall = Date.parse(`${d}T${time}:00Z`);
   const guess = wall - ahead(timeZone, wall);

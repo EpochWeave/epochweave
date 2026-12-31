@@ -4,66 +4,44 @@ Dec 20, 2026 · @VincentNdegwa
 
 ## Summary
 
-**A coding agent (Claude Code) builds the platform as an original codebase in our own monorepo design. The reference CRM is studied as a reference, not copied.** The agent learns from what the reference CRM does well (a metadata-driven core, APIs generated from metadata, customizable views and a clean design), then implements those ideas in our stack: hybrid tenancy, layered modules, ZEN rules, XState flows, Restate workflows, an outbox, OpenFGA, Wasm extensions, offline sync and the AI composer.
+**A coding agent (Claude Code) builds the platform as an original codebase in our own monorepo design. ** It is metadata-driven, with APIs generated from metadata, customizable views and a clean design, on our own stack: hybrid tenancy, layered modules, ZEN rules, XState flows, Restate workflows, an outbox, OpenFGA, Wasm extensions, offline sync and the AI composer.
 
 The platform is planned and launched as one system. The work-package order below is build order only, because each package depends on the ones before it. It does not mean product versions.
 
 This plan relies on the architecture in the companion doc, [AI business-system builder: go or no-go](https://claude.ai/artifact/QwpB8qgacLGF4TyQXVxYYn).
 
-## The reference CRM as a reference
+## The order things are built in
 
-**Reference build: the agent studies the reference CRM’s design and behaviour, writes notes in its own words, and builds original code from those notes.** This fits because our technology differs at almost every layer, because we want our own repo standard, and because it keeps the code fully ours. If the product were built on the reference CRM’s AGPL code and offered to others, it would have to be open-sourced or commercially licensed.
-
-### Why your workflow-first attempt failed and the reference CRM works
-
-The reference CRM starts from the data model, not from automations. Its objects, fields, relations, permissions and views are metadata, and the API and UI are generated from that metadata. Workflows sit on top as a convenience layer, and the reference CRM even caps them per workspace at 100 runs a minute (soft) and 5,000 runs an hour (hard).
-
-A Zapier-style system puts business logic inside chains of triggers and actions. That gives you no transactions, no constraints and no single place where rules live. Our design keeps the reference CRM’s order and makes it stricter:
+A system that puts business logic inside chains of triggers and actions has no transactions, no constraints and no single place where rules live. Ours is built in this order:
 
 - data model first
 - business rules in blocks and decision models
 - status flows on records
 - workflows only for orchestration across steps and time
 
-### What the agent learns from the reference CRM
+### Original code
 
-| The reference CRM strength   | What to study                                                                 | How we implement it                                             |
-| ---------------------------- | ----------------------------------------------------------------------------- | --------------------------------------------------------------- |
-| Metadata-driven core         | How object and field metadata drives storage, API and UI                      | Our layered metadata registry (platform → modules → tenant)     |
-| APIs generated from metadata | How the GraphQL schema is generated at runtime and kept in sync               | Our API generator: GraphQL, REST and MCP from resolved metadata |
-| Workspace migrations         | How metadata changes become DDL safely                                        | Our change pipeline with Atlas plans, sandbox and rollback      |
-| Views and layouts            | How table and kanban views, filters, groups and layouts are stored and edited | Our view engine with layer-aware merge                          |
-| Workflow editor              | The builder UX: triggers, steps, runs panel                                   | Our editor on top of Restate, for orchestration only            |
-| Apps SDK                     | How apps declare objects, logic, UI and agents                                | Our module SDK with manifests, contracts and Wasm code          |
-| Design                       | Visual language, density, navigation, command menu                            | Our own design system on MIT-licensed primitives                |
+1. **Everything is written by us**, from our own specs and ADRs. No code, identifiers, comments or tests come from another product.
+2. **A CI originality check** compares new code against outside code and fails on suspicious similarity.
+3. **Dependencies come from a license allowlist** (MIT, Apache-2.0, BSD, ISC, MPL-2.0). AGPL and GPL packages are blocked.
 
-### Clean-room rules
+## What the platform has
 
-1. **Study sessions and build sessions are separate.** Study sessions read the reference CRM’s docs and source and write notes in `docs/reference/`. The notes describe behaviour and patterns in prose and diagrams, never code.
-2. **Build sessions read only our notes, specs and ADRs**, never the reference CRM’s source.
-3. **No copied code, identifiers, comments or tests** from the reference CRM. Ever.
-4. **A CI provenance check** compares new code against the reference CRM’s source and fails on suspicious similarity.
-5. **Dependencies come from a license allowlist** (MIT, Apache-2.0, BSD, ISC, MPL-2.0). AGPL and GPL packages are blocked.
+**Any kind of business system can be built on it and kept correct.**
 
-The owner decided (2026-12-24) that no study notes are written and no legal review is needed: we build from public behaviour, and the provenance check guards the code.
-
-## Going beyond the reference CRM
-
-**The reference CRM is a strong, customizable CRM. Our platform takes its ideas further, so any kind of business system can be built and kept correct.**
-
-| Area                 | The reference CRM                                                 | Our platform                                                                                                                    |
-| -------------------- | ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| Data model           | Custom objects and fields, with a PostgreSQL schema per workspace | Layered metadata (platform → modules → tenant), ownership per property, shared typed core tables plus per-tenant custom schemas |
-| Customization safety | Edits apply directly to the workspace                             | Every change goes through one pipeline: checks, Atlas plan, sandbox, scenario tests, preview, versioned apply, rollback         |
-| Extensions           | TypeScript apps with logic functions in isolated Node processes   | Modules with manifests, dependencies, contracts and upgrade merge. Custom code runs as Wasm at released extension points.       |
-| Business logic       | CRM objects. Logic lives in code or workflows                     | Business blocks (ledger, stock, billing, payroll), ZEN decision models, XState status flows                                     |
-| Workflows            | Triggers and actions on BullMQ, with workspace run limits         | Durable orchestration on Restate. Business rules never live in workflow steps.                                                  |
-| Events               | Database events queued as jobs                                    | Transactional outbox and inbox, exactly-once handlers                                                                           |
-| Permissions          | Roles. Advanced permissions are under an enterprise license       | OpenFGA: tenant roles, record sharing, agent scopes                                                                             |
-| AI                   | Chatbot, agents, MCP server                                       | AI composer: interview, blueprint, change sets, scenario tests, schema matching                                                 |
-| Offline              | None                                                              | PowerSync + SQLite, with the Rust kernel and ZEN in WASM on device                                                              |
-| Local compliance     | None for Kenya                                                    | eTIMS, M-Pesa Daraja and statutory payroll, as modules                                                                          |
-| Marketplace          | Apps published to workspaces                                      | Modules, blueprints and views with an install planner, three-way upgrade merge, review and payouts                              |
+| Area                 | Our platform                                                                                                                    |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| Data model           | Layered metadata (platform → modules → tenant), ownership per property, shared typed core tables plus per-tenant custom schemas |
+| Customization safety | Every change goes through one pipeline: checks, Atlas plan, sandbox, scenario tests, preview, versioned apply, rollback         |
+| Extensions           | Modules with manifests, dependencies, contracts and upgrade merge. Custom code runs as Wasm at released extension points.       |
+| Business logic       | Business blocks (ledger, stock, billing, payroll), ZEN decision models, XState status flows                                     |
+| Workflows            | Durable orchestration on Restate. Business rules never live in workflow steps.                                                  |
+| Events               | Transactional outbox and inbox, exactly-once handlers                                                                           |
+| Permissions          | OpenFGA: tenant roles, record sharing, agent scopes                                                                             |
+| AI                   | AI composer: interview, blueprint, change sets, scenario tests, schema matching                                                 |
+| Offline              | PowerSync + SQLite, with the Rust kernel and ZEN in WASM on device                                                              |
+| Local compliance     | eTIMS, M-Pesa Daraja and statutory payroll, as modules                                                                          |
+| Marketplace          | Modules, blueprints and views with an install planner, three-way upgrade merge, review and payouts                              |
 
 ## How the agent works
 
@@ -71,15 +49,14 @@ The owner decided (2026-12-24) that no study notes are written and no legal revi
 
 ### Files the agent reads and maintains
 
-| File                                         | Purpose                                                                                                                                  |
-| -------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| `AGENTS.md` (and `CLAUDE.md` pointing to it) | Standing rules: architecture, repo conventions, commands, clean-room rules, what never to do                                             |
-| `docs/architecture.md`                       | The target architecture from the go/no-go doc                                                                                            |
-| `docs/adr/NNNN-*.md`                         | Architecture decision records. One per significant choice, written before coding.                                                        |
-| `docs/reference/*.md`                        | Study notes on the reference CRM’s patterns, in our own words with no code. Build sessions read these, never the reference CRM’s source. |
-| `specs/WP-NN.md`                             | One spec per work package: goal, reference notes to read, design, acceptance tests                                                       |
-| `work-packages.json`                         | Every package with status (todo, in progress, done, blocked), dependencies and the test command that proves it                           |
-| `progress.md`                                | Running log: what the last session did, what’s next, open problems                                                                       |
+| File                                         | Purpose                                                                                                        |
+| -------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `AGENTS.md` (and `CLAUDE.md` pointing to it) | Standing rules: architecture, repo conventions, commands, original-code rules, what never to do                |
+| `docs/architecture.md`                       | The target architecture from the go/no-go doc                                                                  |
+| `docs/adr/NNNN-*.md`                         | Architecture decision records. One per significant choice, written before coding.                              |
+| `specs/WP-NN.md`                             | One spec per work package: goal, reference notes to read, design, acceptance tests                             |
+| `work-packages.json`                         | Every package with status (todo, in progress, done, blocked), dependencies and the test command that proves it |
+| `progress.md`                                | Running log: what the last session did, what’s next, open problems                                             |
 
 ### Session loop
 
@@ -91,7 +68,7 @@ The owner decided (2026-12-24) that no study notes are written and no legal revi
 6. Open a pull request with a summary. A separate reviewer agent checks security, tenant isolation and spec fit.
 7. Update `progress.md` and `work-packages.json`, then commit.
 
-The very first session is different. It scaffolds the monorepo from the layout below, sets up CI with every gate, and writes `work-packages.json`. Study sessions (WP-03) run as their own sessions and only produce reference notes.
+The very first session is different. It scaffolds the monorepo from the layout below, sets up CI with every gate, and writes `work-packages.json`.
 
 ### Where a human must decide
 
@@ -241,63 +218,58 @@ A change set from a user, the AI or a module goes through the change pipeline. I
 - **Visible and editable.** Every AI change appears as the same change set a user could build in the editors. The user can edit it before applying it.
 - **No AI-only features.** A CI check confirms that every command has a UI path as well as an AI and MCP tool.
 
-## AI and workflows: the reference CRM’s model, our implementation
+## AI and workflows
 
-**We match the reference CRM’s AI and workflow features and user experience, rebuilt in our own code (clean-room) on durable engines.**
+**AI and workflows run on durable engines, in our own code.**
 
-| The reference CRM feature                                                                             | Ours                                                                                                                                                                                                 |
-| ----------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Triggers: record event, manual, schedule, webhook                                                     | The same four, plus events from installed modules                                                                                                                                                    |
-| Actions: record operations, send email, HTTP request, code, branches, iterator, AI agent, delay, form | The same set. Code steps are written in JavaScript and run as Wasm, the approach [Shopify uses for partner JavaScript](https://shopify.engineering/javascript-in-webassembly-for-shopify-functions). |
-| Runs panel with statuses and step inputs and outputs                                                  | The same, and runs resume after crashes because they run on Restate                                                                                                                                  |
-| AI chatbot that uses page context, needs an “Ask AI” permission and acts with the user’s permissions  | The same                                                                                                                                                                                             |
-| Agents assigned a role under Settings, with “Assignable to Agents” turned on for that role            | The same, with roles stored in OpenFGA                                                                                                                                                               |
-| Skills as reusable instructions for agents                                                            | The same, published and installable like modules                                                                                                                                                     |
-| MCP server at `/mcp` with OAuth or API key                                                            | The same                                                                                                                                                                                             |
-| Workspace choice of AI models from several providers                                                  | The same, through our model gateway                                                                                                                                                                  |
-| Not in the reference CRM                                                                              | Weaver, the AI composer: interview, blueprint, change sets through the pipeline, scenario tests                                                                                                      |
+- Triggers: record event, manual, schedule, webhook, and events from installed modules.
+- Actions: record operations, send email, HTTP request, code, branches, iterator, AI agent, delay, form. Code steps are written in JavaScript and run as Wasm.
+- A runs panel with statuses and step inputs and outputs. Runs resume after crashes.
+- An AI chatbot that uses page context, needs an “Ask AI” permission and acts with the user’s permissions.
+- Agents with a role of their own, stored in OpenFGA; skills as reusable instructions, installable like modules.
+- An MCP server at `/mcp` with OAuth or API key, and a choice of AI models from several providers through our model gateway.
+- Weaver, the AI composer: interview, blueprint, change sets through the pipeline, scenario tests.
 
 ## Work packages
 
 **31 packages, each finished only when its acceptance test passes in CI.** Packages that don’t depend on each other can run in parallel sessions in separate git worktrees.
 
-| ID    | Package                                                                                                                                                                                                           | Depends on         | Done when                                                                                                                         |
-| ----- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------ | --------------------------------------------------------------------------------------------------------------------------------- |
-| WP-01 | Repo scaffold: pnpm + Nx, tags and boundary rules, strict TypeScript, generators, CI, license allowlist, provenance check                                                                                         | —                  | CI is green on the skeleton, and a deliberately forbidden import fails the build                                                  |
-| WP-02 | Local infra: PostgreSQL, Redis, Restate, OpenFGA, PowerSync, ClickHouse                                                                                                                                           | 01                 | One command starts everything, and health checks pass                                                                             |
-| WP-03 | Reference study notes: metadata engine, API generation, migrations, views, workflow editor, apps SDK, design (prose only)                                                                                         | 01                 | A human confirms the notes contain no code                                                                                        |
-| WP-04 | Identity and workspaces: sign-up, users, invitations, sessions, OIDC SSO                                                                                                                                          | 01, 02             | Auth end-to-end tests pass. Sessions never cross workspaces.                                                                      |
-| WP-05 | Layered metadata registry: layers, component IDs, resolution, merge for views and forms, ownership per property                                                                                                   | 01, 03             | Property tests: top layer wins, views merge by element ID, removing a layer reveals the one below, locked properties refuse edits |
-| WP-06 | Change pipeline: change sets, static checks, Atlas plan and lint, sandbox copy, versioning, rollback                                                                                                              | 02, 05             | Destructive change blocked without approval. Rollback restores schema and data.                                                   |
-| WP-07 | Hybrid tenancy and data layer: shared core tables with `tenant_id` + RLS, per-tenant schemas, dynamic DDL, query builder                                                                                          | 05                 | Cross-tenant leak tests all fail to read other tenants’ data                                                                      |
-| WP-08 | Command layer and API generation: typed commands shared by UI, AI and API, plus GraphQL, REST and MCP from resolved metadata, plus the CI parity check                                                            | 05, 07             | Adding a field through the pipeline appears in all three APIs without a deploy                                                    |
-| WP-09 | Permissions on OpenFGA: tenant roles, record sharing, agent scopes                                                                                                                                                | 04, 07             | Permission matrix tests pass. AI agents can never exceed the user they act for.                                                   |
-| WP-10 | Events: outbox, relay, inbox, versioned event contracts                                                                                                                                                           | 07                 | Killing the relay mid-flight loses no events, and no handler runs twice                                                           |
-| WP-11 | Rules: ZEN Engine bound to metadata types, validation at save, plain-sentence rendering                                                                                                                           | 05                 | The same fixtures give identical results in Node and WASM                                                                         |
-| WP-12 | Rust kernel: tax, pricing, discounts, stock costing → Node addon + WASM                                                                                                                                           | 01                 | Golden test vectors match exactly on both targets, with decimal-exact money                                                       |
-| WP-13 | Status flows: XState JSON flows on objects, guards from ZEN, transitions permission-checked                                                                                                                       | 09, 11             | Invalid transitions rejected on server and client                                                                                 |
-| WP-14 | Workflows on Restate: interpreter, waits, approvals, AI steps                                                                                                                                                     | 10, 13             | A workflow survives a server restart mid-run and resumes                                                                          |
-| WP-15 | Wasm host on Extism: extension points, memory and time limits, scoped host functions                                                                                                                              | 05, 09             | Hostile plugins (infinite loop, memory bomb, cross-tenant read) are contained                                                     |
-| WP-16 | Module system and SDK: manifests, dependencies, contracts, install planner, three-way upgrade merge, uninstall and archive                                                                                        | 06, 10, 15         | Install, upgrade and uninstall round-trip cleanly on a workspace with customizations                                              |
-| WP-17 | Core objects module: Party, Item, Account, Document, Payment, Location, Person, Asset                                                                                                                             | 16                 | Other modules extend these objects without duplicating them                                                                       |
-| WP-18 | Ledger module: double entry, periods, statements                                                                                                                                                                  | 12, 17             | Randomized posting tests always leave the trial balance at zero                                                                   |
-| WP-19 | Stock module: movements, FIFO and average cost, locations                                                                                                                                                         | 18                 | Stock value always equals the ledger’s inventory balance                                                                          |
-| WP-20 | Billing and payments module: invoices, receipts, credit notes, recurring billing                                                                                                                                  | 18                 | Every payment scenario reconciles to the ledger                                                                                   |
-| WP-21 | People and payroll, approvals, documents modules                                                                                                                                                                  | 13, 14, 17         | Payroll fixtures match hand-calculated Kenyan payslips                                                                            |
-| WP-22 | Compliance and messaging: eTIMS (OSCU/VSCU), M-Pesa Daraja, WhatsApp and SMS                                                                                                                                      | 14, 20             | Sandbox flows pass for invoice signing, STK Push and C2B reconciliation                                                           |
-| WP-23 | Design system: tokens, components on [Radix Primitives](https://github.com/radix-ui/primitives) and [shadcn/ui](https://ui.shadcn.com/docs/about) (both MIT), using the reference CRM’s notes as visual reference | 01                 | Component tests and visual snapshots pass in light and dark themes                                                                |
-| WP-24 | Web app: table, kanban, calendar and timeline views, forms, portals, command menu, layer-aware editors for views, rules, flows and workflows                                                                      | 08, 11, 13, 16, 23 | End-to-end UI tests for each view and editor                                                                                      |
-| WP-25 | Mobile offline: Expo, PowerSync, kernel and rules on device                                                                                                                                                       | 11, 12, 19, 20, 23 | A day of offline sales syncs with zero conflicts and amounts matching the server                                                  |
-| WP-26 | AI composer: interview, blueprint, change sets through the pipeline, schema matching, scenario-test generation                                                                                                    | 06, 16, 24         | The composer builds a tested system from a description, and every change appears in the pipeline preview                          |
-| WP-27 | Marketplace: publishing, review, our own billing, payouts                                                                                                                                                         | 16                 | A third-party module goes from publish to install to payout in tests                                                              |
-| WP-28 | Reporting: ClickHouse fed from the outbox, dashboards                                                                                                                                                             | 10                 | Dashboards match ledger totals                                                                                                    |
-| WP-29 | Six starter templates                                                                                                                                                                                             | 18–22, 26          | Each template passes its full scenario suite                                                                                      |
-| WP-30 | Eval harness for the 100 business descriptions, run nightly                                                                                                                                                       | 26                 | At least 80 of 100 produce working, tested systems                                                                                |
-| WP-31 | Hardening: load tests, backups, observability, external security review, launch criteria check                                                                                                                    | all                | Every launch criterion in the go/no-go doc holds                                                                                  |
+| ID    | Package                                                                                                                                                      | Depends on         | Done when                                                                                                                         |
+| ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------ | --------------------------------------------------------------------------------------------------------------------------------- |
+| WP-01 | Repo scaffold: pnpm + Nx, tags and boundary rules, strict TypeScript, generators, CI, license allowlist, provenance check                                    | —                  | CI is green on the skeleton, and a deliberately forbidden import fails the build                                                  |
+| WP-02 | Local infra: PostgreSQL, Redis, Restate, OpenFGA, PowerSync, ClickHouse                                                                                      | 01                 | One command starts everything, and health checks pass                                                                             |
+| WP-04 | Identity and workspaces: sign-up, users, invitations, sessions, OIDC SSO                                                                                     | 01, 02             | Auth end-to-end tests pass. Sessions never cross workspaces.                                                                      |
+| WP-05 | Layered metadata registry: layers, component IDs, resolution, merge for views and forms, ownership per property                                              | 01, 03             | Property tests: top layer wins, views merge by element ID, removing a layer reveals the one below, locked properties refuse edits |
+| WP-06 | Change pipeline: change sets, static checks, Atlas plan and lint, sandbox copy, versioning, rollback                                                         | 02, 05             | Destructive change blocked without approval. Rollback restores schema and data.                                                   |
+| WP-07 | Hybrid tenancy and data layer: shared core tables with `tenant_id` + RLS, per-tenant schemas, dynamic DDL, query builder                                     | 05                 | Cross-tenant leak tests all fail to read other tenants’ data                                                                      |
+| WP-08 | Command layer and API generation: typed commands shared by UI, AI and API, plus GraphQL, REST and MCP from resolved metadata, plus the CI parity check       | 05, 07             | Adding a field through the pipeline appears in all three APIs without a deploy                                                    |
+| WP-09 | Permissions on OpenFGA: tenant roles, record sharing, agent scopes                                                                                           | 04, 07             | Permission matrix tests pass. AI agents can never exceed the user they act for.                                                   |
+| WP-10 | Events: outbox, relay, inbox, versioned event contracts                                                                                                      | 07                 | Killing the relay mid-flight loses no events, and no handler runs twice                                                           |
+| WP-11 | Rules: ZEN Engine bound to metadata types, validation at save, plain-sentence rendering                                                                      | 05                 | The same fixtures give identical results in Node and WASM                                                                         |
+| WP-12 | Rust kernel: tax, pricing, discounts, stock costing → Node addon + WASM                                                                                      | 01                 | Golden test vectors match exactly on both targets, with decimal-exact money                                                       |
+| WP-13 | Status flows: XState JSON flows on objects, guards from ZEN, transitions permission-checked                                                                  | 09, 11             | Invalid transitions rejected on server and client                                                                                 |
+| WP-14 | Workflows on Restate: interpreter, waits, approvals, AI steps                                                                                                | 10, 13             | A workflow survives a server restart mid-run and resumes                                                                          |
+| WP-15 | Wasm host on Extism: extension points, memory and time limits, scoped host functions                                                                         | 05, 09             | Hostile plugins (infinite loop, memory bomb, cross-tenant read) are contained                                                     |
+| WP-16 | Module system and SDK: manifests, dependencies, contracts, install planner, three-way upgrade merge, uninstall and archive                                   | 06, 10, 15         | Install, upgrade and uninstall round-trip cleanly on a workspace with customizations                                              |
+| WP-17 | Core objects module: Party, Item, Account, Document, Payment, Location, Person, Asset                                                                        | 16                 | Other modules extend these objects without duplicating them                                                                       |
+| WP-18 | Ledger module: double entry, periods, statements                                                                                                             | 12, 17             | Randomized posting tests always leave the trial balance at zero                                                                   |
+| WP-19 | Stock module: movements, FIFO and average cost, locations                                                                                                    | 18                 | Stock value always equals the ledger’s inventory balance                                                                          |
+| WP-20 | Billing and payments module: invoices, receipts, credit notes, recurring billing                                                                             | 18                 | Every payment scenario reconciles to the ledger                                                                                   |
+| WP-21 | People and payroll, approvals, documents modules                                                                                                             | 13, 14, 17         | Payroll fixtures match hand-calculated Kenyan payslips                                                                            |
+| WP-22 | Compliance and messaging: eTIMS (OSCU/VSCU), M-Pesa Daraja, WhatsApp and SMS                                                                                 | 14, 20             | Sandbox flows pass for invoice signing, STK Push and C2B reconciliation                                                           |
+| WP-23 | Design system: tokens, components on [Radix Primitives](https://github.com/radix-ui/primitives) and [shadcn/ui](https://ui.shadcn.com/docs/about) (both MIT) | 01                 | Component tests and visual snapshots pass in light and dark themes                                                                |
+| WP-24 | Web app: table, kanban, calendar and timeline views, forms, portals, command menu, layer-aware editors for views, rules, flows and workflows                 | 08, 11, 13, 16, 23 | End-to-end UI tests for each view and editor                                                                                      |
+| WP-25 | Mobile offline: Expo, PowerSync, kernel and rules on device                                                                                                  | 11, 12, 19, 20, 23 | A day of offline sales syncs with zero conflicts and amounts matching the server                                                  |
+| WP-26 | AI composer: interview, blueprint, change sets through the pipeline, schema matching, scenario-test generation                                               | 06, 16, 24         | The composer builds a tested system from a description, and every change appears in the pipeline preview                          |
+| WP-27 | Marketplace: publishing, review, our own billing, payouts                                                                                                    | 16                 | A third-party module goes from publish to install to payout in tests                                                              |
+| WP-28 | Reporting: ClickHouse fed from the outbox, dashboards                                                                                                        | 10                 | Dashboards match ledger totals                                                                                                    |
+| WP-29 | Six starter templates                                                                                                                                        | 18–22, 26          | Each template passes its full scenario suite                                                                                      |
+| WP-30 | Eval harness for the 100 business descriptions, run nightly                                                                                                  | 26                 | At least 80 of 100 produce working, tested systems                                                                                |
+| WP-31 | Hardening: load tests, backups, observability, external security review, launch criteria check                                                               | all                | Every launch criterion in the go/no-go doc holds                                                                                  |
 
 _Diagram: Build order: each band needs the bands above it (build order · 31 work packages in 6 bands)_
 
-The highlighted packages, the layered metadata engine, the change pipeline and the AI composer, are what take the platform beyond the reference CRM, and they get the most human review. The Rust kernel (WP-12) and the design system (WP-23) depend only on the scaffold, so they can run alongside the engine work.
+The highlighted packages, the layered metadata engine, the change pipeline and the AI composer, get the most human review. The Rust kernel (WP-12) and the design system (WP-23) depend only on the scaffold, so they can run alongside the engine work.
 
 ## Quality gates
 
@@ -308,7 +280,7 @@ The highlighted packages, the layered metadata engine, the change pipeline and t
 | Typecheck and lint      | Every commit                                                                                          | Any error                                                              |
 | Module boundaries       | Every commit                                                                                          | An import breaks the dependency rules                                  |
 | License allowlist       | Every commit                                                                                          | A dependency isn’t MIT, Apache-2.0, BSD, ISC or MPL-2.0                |
-| Provenance check        | Every pull request                                                                                    | New code is suspiciously similar to the reference CRM’s source         |
+| Provenance check        | Every pull request                                                                                    | New code is suspiciously similar to outside code                       |
 | Unit and property tests | Every commit                                                                                          | Any failure                                                            |
 | Tenant isolation suite  | Every pull request                                                                                    | Any cross-tenant read or write succeeds                                |
 | Ledger invariants       | Every pull request                                                                                    | Trial balance ≠ 0, or stock value ≠ inventory account                  |
@@ -397,7 +369,7 @@ Dependency rules are enforced by @nx/enforce-module-boundaries:
 - AI output is a change set the user can see and edit before applying.
 - No AI-only features: every command needs a UI path and an AI/MCP tool (CI checks).
 
-## AI and workflows (match the reference CRM's features and UX, write our own code)
+## AI and workflows
 
 - Triggers: record event, manual, schedule, webhook, module event.
 - Actions: record ops, send email, HTTP request, code (JS compiled to Wasm),
@@ -426,11 +398,9 @@ Dependency rules are enforced by @nx/enforce-module-boundaries:
 - All gates green. Update progress.md (done, next, open problems) and work-packages.json.
 - Open a PR with a summary and request the reviewer agent.
 
-## Clean-room rules
+## Original code
 
-- Build sessions never open the reference CRM's source. Use docs/reference/*.md only.
-- Study sessions (WP-03) write prose and diagrams only. No code, identifiers or tests.
-- Never copy code, names, comments or tests from the reference CRM or any AGPL/GPL project.
+- Everything is written by us. Never copy code, names, comments or tests from another product or any AGPL/GPL project.
 
 ## Architecture rules (never break)
 

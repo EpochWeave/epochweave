@@ -100,7 +100,6 @@ export class AuthController {
     return deliverSession(req, reply, this.secure, r, { workspaceId: r.tenantId });
   }
 
-  /** Accept an invitation as the signed-in user. */
   @Post('invitations/accept')
   @HttpCode(200)
   async accept(@Headers('authorization') auth: string | undefined, @Body() body: unknown): Promise<unknown> {

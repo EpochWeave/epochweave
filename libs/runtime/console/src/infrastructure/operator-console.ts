@@ -39,7 +39,6 @@ export interface ClientSummary {
   readonly members: number;
   readonly currency: string;
   readonly timeZone: string;
-  /** Sandboxes made from this workspace. */
   readonly sandboxes: number;
   /** Components the workspace defined or changed itself (its own layer), counted, not shown. */
   readonly customizations: number;
@@ -47,7 +46,6 @@ export interface ClientSummary {
   readonly metadataVersion: number;
   readonly failedRuns7d: number;
   readonly openAccess: number;
-  /** The workspace this one is a sandbox of. */
   readonly sandboxOf: string | null;
   readonly suspended: { readonly at: string; readonly reason: string } | null;
   /** The owners asked to delete the workspace; it is deleted on this day unless they cancel (ADR 0034). */
@@ -170,7 +168,6 @@ export type QueueItem = VersionInfo & {
   };
 };
 
-/** A log entry with its target's name, for people to read. */
 export type NamedLogEntry = LogEntry & { readonly targetName: string | null };
 
 /**

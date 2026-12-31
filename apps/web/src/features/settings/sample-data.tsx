@@ -1,4 +1,4 @@
-import { Button, SimpleDialog, Spinner, cn, Loading, TextSkeleton, BoxSkeleton } from '@ew/ui/components';
+import { Button, EmptyState, SimpleDialog, Spinner, cn, Loading, TextSkeleton, BoxSkeleton } from '@ew/ui/components';
 import { useState, type ReactElement, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { IconByName } from '../../shared/ui/icons';
@@ -33,11 +33,7 @@ export function SampleDataSettings(): ReactElement {
   if (!status.data) return <ErrorNote error={status.error} />;
   const { defined, loaded, running, error } = status.data;
   if (defined.length === 0 && loaded.length === 0)
-    return (
-      <p className="max-w-[70ch] text-ink-muted">
-        Nothing in this workspace’s setup defines sample data. A module can bring some, or a change to the setup can add it.
-      </p>
-    );
+    return <EmptyState title="No sample data">A module can bring some, or a change to the setup can add it.</EmptyState>;
   const busy = running !== null;
   return (
     <SettingsPage>

@@ -13,11 +13,9 @@ const ye = `${NS}.yearEnd`;
 
 /** A balance from grouped totals: debits less credits, as a plain number. */
 const net = (x: string): string => `(IF(ISBLANK(${x}.debit), 0, AMOUNT(${x}.debit)) - IF(ISBLANK(${x}.credit), 0, AMOUNT(${x}.credit)))`;
-/** The accounts that still have a balance. */
 const open = `FILTER(balances, b => ${net('b')} <> 0)`;
 /** Debits less credits over every income and expense account: above zero is a loss. */
 const total = `SUM(balances, b => ${net('b')})`;
-/** The company currency the base amounts are in. */
 const base = 'CURRENCY(COALESCE(FIRST(balances).debit, FIRST(balances).credit))';
 
 /** One side of a line from a signed number: debit when above zero, credit when below. */

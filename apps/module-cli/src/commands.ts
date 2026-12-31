@@ -68,7 +68,6 @@ function readPackage(file: string): SignedPackage {
   return parsePackage(readFileSync(file, 'utf8'));
 }
 
-/** Sign a packed module with your publisher key. */
 export function signFile(file: string, keyFile: string): string[] {
   const signed = signPackage(readPackage(file), 'publisher', readFileSync(keyFile, 'utf8'));
   writeFileSync(file, `${JSON.stringify(signed, null, 1)}\n`);

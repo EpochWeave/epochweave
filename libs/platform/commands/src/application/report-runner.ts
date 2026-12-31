@@ -161,7 +161,6 @@ export interface ReportData {
   labels(m: ObjectModel, ids: readonly string[], fields: readonly string[]): Promise<ReadonlyMap<string, string>>;
   /** The workspace's people, for figures by person. */
   people?(): Promise<readonly { readonly id: string; readonly name: string }[]>;
-  /** Read restrictions on related objects, by relation field of the reported object. */
   relatedRestrict(m: ObjectModel, relations: readonly string[]): Promise<Record<string, NonNullable<ListQuery['restrict']>>>;
   restrict(m: ObjectModel): Promise<ListQuery['restrict'] | undefined>;
   /** Records the caller may read. */
@@ -172,7 +171,6 @@ export interface ReportData {
     types: Readonly<Record<string, string>>,
     values: Readonly<Record<string, unknown>>,
   ): Record<string, unknown>;
-  /** The workspace's time zone, for date-time buckets. */
   readonly timeZone?: string;
   /** The workspace's base currency: money is reported in it (ADR 0026). */
   readonly baseCurrency?: string;
@@ -219,8 +217,6 @@ export function comparisonPeriod(period: ReportProps['period'], p: ReportPeriod,
   return { ...(p.from !== undefined ? { from: addYears(p.from, -1) } : {}), to: addYears(p.to, -1) };
 }
 
-// ------------------------------------------------------------------------------------ buckets
-
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const CALENDAR_BUCKETS: readonly GroupBucket[] = ['day', 'week', 'month', 'quarter', 'year'];
@@ -264,8 +260,6 @@ export function bucketLabel(key: string, b: GroupBucket): string {
   return `${String(Number(d))} ${month} ${y}`;
 }
 
-// ------------------------------------------------------------------------------------ shared
-
 interface Ctx {
   readonly period: ReportProps['period'];
   readonly current: ReportPeriod;
@@ -307,8 +301,6 @@ function dateFilterFor(path: (p: string) => FieldPath, date: string | undefined,
 const relationsOf = (paths: readonly string[]): string[] => [
   ...new Set(paths.filter((p) => p.includes('.')).map((p) => p.split('.')[0] ?? '')),
 ];
-
-// ------------------------------------------------------------------------------------ statement
 
 async function runStatement(ds: StatementDataset, ctx: Ctx): Promise<StatementResult> {
   const { data, period, current, previous } = ctx;
@@ -439,8 +431,6 @@ async function runStatement(ds: StatementDataset, ctx: Ctx): Promise<StatementRe
     rows: ordered.map((e) => byId.get(e.id)).filter((x): x is ReportRow => x !== undefined),
   };
 }
-
-// ------------------------------------------------------------------------------------ groups
 
 async function runGroups(ds: GroupsDataset, ctx: Ctx): Promise<GroupsResult> {
   const { data, period, current } = ctx;
@@ -710,8 +700,6 @@ async function runGroups(ds: GroupsDataset, ctx: Ctx): Promise<GroupsResult> {
   };
 }
 
-// ------------------------------------------------------------------------------------ records
-
 async function runRecords(ds: RecordsDataset, ctx: Ctx): Promise<RecordsResult> {
   const { data, period, current } = ctx;
   const m = data.model(ds.object);
@@ -766,8 +754,6 @@ async function runRecords(ds: RecordsDataset, ctx: Ctx): Promise<RecordsResult> 
     }),
   };
 }
-
-// ------------------------------------------------------------------------------------ report
 
 /**
  * Run a report: each dataset its visible blocks show, for the period and the comparison period.

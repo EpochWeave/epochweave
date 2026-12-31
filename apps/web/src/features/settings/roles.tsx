@@ -1,5 +1,5 @@
 import { Button, Loading, RowsSkeleton, StatusBadge } from '@ew/ui/components';
-import { EyeOff } from 'lucide-react';
+import { EyeOff, Plus } from 'lucide-react';
 import type { ReactElement } from 'react';
 import { useSearchParams } from 'react-router';
 import { ConfirmButton } from '../../shared/ui/confirm-button';
@@ -71,12 +71,12 @@ export function Roles(): ReactElement {
       actions={
         manage ? (
           <Button
-            variant="outline"
             size="sm"
             onClick={() => {
               edit(NEW);
             }}
           >
+            <Plus aria-hidden />
             New role
           </Button>
         ) : undefined

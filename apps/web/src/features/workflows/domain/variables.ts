@@ -76,7 +76,6 @@ function nameOf(meta: WorkspaceMeta, i: Item, prefix: string): { named?: string 
   return { named: i.key === 'id' ? `${prefix}.${title}` : `${prefix}.${i.key}.${title}` };
 }
 
-/** The data of one record, and of the records its links lead to. */
 function recordData(meta: WorkspaceMeta, items: readonly Item[], prefix: string, group: string, links = true): Variable[] {
   const own = items.map((i) => ({
     path: `${prefix}.${i.key}`,
