@@ -28,6 +28,7 @@ export function aiCommands(deps: { ai: AiSettingsPort }): AnyCommand[] {
       requires: 'member',
       readOnly: true,
       ai: false,
+      forPeople: true,
       surfaces: { ui: 'Builder > Build with AI', ai: true },
       input: z.object({}),
       handler: async (ctx) => ({ configured: await deps.ai.configured(ctx.tenantId) }),
@@ -39,6 +40,7 @@ export function aiCommands(deps: { ai: AiSettingsPort }): AnyCommand[] {
       requires: 'manageConnections',
       readOnly: true,
       ai: false,
+      forPeople: true,
       surfaces: { ui: 'Settings > AI', ai: true },
       input: z.object({}),
       handler: async (ctx) => ({ settings: (await deps.ai.settings(ctx.tenantId)) ?? null, usage: await deps.ai.month(ctx.tenantId) }),
@@ -50,6 +52,7 @@ export function aiCommands(deps: { ai: AiSettingsPort }): AnyCommand[] {
       requires: 'manageConnections',
       readOnly: false,
       ai: false,
+      forPeople: true,
       surfaces: { ui: 'Settings > AI', ai: true },
       input: z.object({ settings: aiSettingsSchema }),
       handler: async (ctx, i) => {
@@ -68,6 +71,8 @@ export function aiCommands(deps: { ai: AiSettingsPort }): AnyCommand[] {
       requires: 'manageConnections',
       readOnly: false,
       ai: false,
+      destructive: true,
+      forPeople: true,
       surfaces: { ui: 'Settings > AI', ai: true },
       input: z.object({}),
       handler: async (ctx) => {

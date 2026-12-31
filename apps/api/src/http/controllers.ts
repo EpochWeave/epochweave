@@ -311,7 +311,7 @@ export class WorkspaceController {
       case 'ping':
         return reply({});
       case 'tools/list':
-        return reply({ tools: this.p.mcpTools });
+        return reply({ tools: await this.p.mcpTools(ctx.access) });
       case 'tools/call':
         return reply(await this.callTool(ctx, msg.params ?? {}));
       default:
@@ -328,8 +328,6 @@ export class WorkspaceController {
 
   private async callTool(ctx: CommandContext, params: Record<string, unknown>): Promise<unknown> {
     const name = typeof params['name'] === 'string' ? params['name'] : '';
-    const tool = this.p.mcpTools.find((t) => t.name === name);
-    if (!tool) return { isError: true, content: [{ type: 'text', text: `Unknown tool ${name}` }] };
     try {
       const result = await this.run(ctx, name.replace(/_/g, '.'), params['arguments'] ?? {});
       return { content: [{ type: 'text', text: JSON.stringify(result) }], structuredContent: { result } };

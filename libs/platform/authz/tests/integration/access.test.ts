@@ -155,6 +155,10 @@ describe('access control', () => {
     expect(await ownerAgent.can('manageMembers')).toBe(false);
     expect(await ownerAgent.canRecord('custom.task', rec(owner), 'read')).toBe(true);
 
+    expect(await asAgent.actsOnSome('read')).toBe(true);
+    expect(await ac.for(tenant, user(viewer)).actsOnSome('update')).toBe(false);
+    expect(await ac.for(tenant, user(owner)).actsOnSome('delete')).toBe(true);
+
     // Records shared with the person reach their agent only if the agent may read them too.
     await ac.defineRole(tenant, { key: 'nobody', label: 'Nobody', description: '', grants: { capabilities: [], objects: {} } });
     const person = await member(tenant, owner, 'person@ac.test', 'nobody');

@@ -30,6 +30,7 @@ export function roleCommands(deps: {
       requires: 'manageRoles',
       readOnly: false,
       ai: false,
+      destructive: true,
       surfaces: { ui: 'Settings > Roles > Edit', ai: true },
       input: z.object({ role: roleInputSchema, version: z.number().int().min(1).optional() }),
       handler: async (ctx, i) => {
@@ -57,6 +58,7 @@ export function roleCommands(deps: {
       requires: 'manageRoles',
       readOnly: false,
       ai: false,
+      destructive: true,
       surfaces: { ui: 'Settings > Roles > Remove', ai: true },
       input: z.object({ key: roleKeySchema }),
       handler: async (ctx, i) => {
@@ -118,6 +120,7 @@ export function memberCommands(deps: { members: MemberDirectory; roles: RoleStor
       requires: 'manageMembers',
       readOnly: false,
       ai: false,
+      destructive: true,
       surfaces: { ui: 'Settings > Members > Role', ai: true },
       input: z.object({ userId: z.uuid(), role: roleKeySchema }),
       handler: async (ctx, i) => {
@@ -132,6 +135,7 @@ export function memberCommands(deps: { members: MemberDirectory; roles: RoleStor
       requires: 'manageMembers',
       readOnly: false,
       ai: false,
+      destructive: true,
       surfaces: { ui: 'Settings > Members > Remove', ai: true },
       input: z.object({ userId: z.uuid() }),
       handler: async (ctx, i) => {
@@ -159,6 +163,7 @@ export function agentCommands(deps: { agents: AgentDirectory; roles: RoleStore }
       requires: 'member',
       readOnly: false,
       ai: false,
+      forPeople: true,
       surfaces: { ui: 'Settings > Agents > New', ai: true },
       input: z.object({ name: z.string().max(80), role: roleKeySchema, expiresAt: z.iso.datetime().optional() }),
       handler: async (ctx, i) => {
@@ -180,6 +185,7 @@ export function agentCommands(deps: { agents: AgentDirectory; roles: RoleStore }
       requires: 'member',
       readOnly: true,
       ai: true,
+      forPeople: true,
       surfaces: { ui: 'Settings > Agents', ai: true },
       input: z.object({}),
       handler: async (ctx) => deps.agents.agents(ctx.tenantId, (await ctx.access.can('manageMembers')) ? undefined : person(ctx)),
@@ -191,6 +197,8 @@ export function agentCommands(deps: { agents: AgentDirectory; roles: RoleStore }
       requires: 'member',
       readOnly: false,
       ai: false,
+      destructive: true,
+      forPeople: true,
       surfaces: { ui: 'Settings > Agents > Revoke', ai: true },
       input: z.object({ agentId: z.uuid() }),
       handler: async (ctx, i) => {

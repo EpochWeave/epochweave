@@ -331,6 +331,7 @@ export function assistantCommands(services: AssistantServices): AnyCommand[] {
       requires: 'member',
       readOnly: false,
       ai: false,
+      forPeople: true,
       surfaces: { ui: 'Assistant panel', ai: true },
       input: z.object({ thread: z.uuid().optional(), message: z.string().trim().min(1).max(4000), page: pageSchema }),
       handler: async (ctx, i) => {
@@ -361,6 +362,7 @@ export function assistantCommands(services: AssistantServices): AnyCommand[] {
       requires: 'member',
       readOnly: false,
       ai: false,
+      forPeople: true,
       surfaces: { ui: 'Assistant panel > Confirm', ai: true },
       input: z.object({ thread: z.uuid(), action: z.uuid(), decision: z.enum(['confirm', 'cancel']) }),
       handler: async (ctx, i) => {
@@ -412,6 +414,7 @@ export function assistantCommands(services: AssistantServices): AnyCommand[] {
       requires: 'member',
       readOnly: true,
       ai: false,
+      forPeople: true,
       surfaces: { ui: 'Assistant panel > History', ai: true },
       input: z.object({}),
       handler: (ctx) => services.threads.list(ctx.tenantId, personOf(ctx.actor)),
@@ -423,6 +426,7 @@ export function assistantCommands(services: AssistantServices): AnyCommand[] {
       requires: 'member',
       readOnly: true,
       ai: false,
+      forPeople: true,
       surfaces: { ui: 'Assistant panel > History > a conversation', ai: true },
       input: z.object({ id: z.uuid() }),
       handler: async (ctx, i) => {
@@ -438,6 +442,7 @@ export function assistantCommands(services: AssistantServices): AnyCommand[] {
       requires: 'member',
       readOnly: false,
       ai: false,
+      forPeople: true,
       surfaces: { ui: 'Assistant panel > History > Delete', ai: true },
       input: z.object({ id: z.uuid() }),
       handler: async (ctx, i) => {

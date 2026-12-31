@@ -1,6 +1,6 @@
 import type { z } from 'zod';
 import type { Actor } from '@ew/shared/contracts';
-import type { Access, Capability } from '@ew/platform/authz';
+import type { Access, Capability, RecordAction } from '@ew/platform/authz';
 
 /** The permission checks a command can make (see @ew/platform/authz). */
 export type CommandAccess = Pick<
@@ -19,6 +19,7 @@ export type CommandAccess = Pick<
   | 'holdsRole'
   | 'holdsAnyRole'
   | 'canRecords'
+  | 'actsOnSome'
 >;
 
 export interface CommandContext {
@@ -55,6 +56,13 @@ export interface CommandDefinition<I = unknown, O = unknown> {
    * assistant's confirmation names every record and says it may not be undone.
    */
   readonly destructive?: boolean;
+  /** The one thing it does to records. A caller whose role allows it on no object is not offered the command. */
+  readonly acts?: RecordAction;
+  /**
+   * For someone at a screen: their own layout and sign-ins, secrets, keys, files from their device. AI apps
+   * are not offered it, because it is of no use to them or not theirs to do.
+   */
+  readonly forPeople?: boolean;
   /**
    * How a proposed run reads on the assistant's confirmation card, when that depends on the input
    * (such as which connector action it runs). Throws a DomainError when the input would not run.

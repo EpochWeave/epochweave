@@ -75,22 +75,16 @@ export function platformServices({
       catalog: () => {
         if (!late.registry) return [];
         if (!catalog) {
-          const offered = late.registry.list().filter((c) => c.surfaces.ai);
-          const tools = mcpTools(late.registry);
-          catalog = offered.flatMap((c, i) =>
-            c.ai
-              ? [
-                  {
-                    name: c.name,
-                    title: c.title,
-                    description: c.description,
-                    input: tools[i]?.inputSchema ?? {},
-                    readOnly: c.readOnly,
-                    destructive: c.destructive === true,
-                  },
-                ]
-              : [],
-          );
+          const offered = late.registry.list().filter((c) => c.ai);
+          const tools = mcpTools(offered);
+          catalog = offered.map((c, i) => ({
+            name: c.name,
+            title: c.title,
+            description: c.description,
+            input: tools[i]?.inputSchema ?? {},
+            readOnly: c.readOnly,
+            destructive: c.destructive === true,
+          }));
         }
         return catalog;
       },

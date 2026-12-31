@@ -207,6 +207,7 @@ export function workspaceCommands(deps: {
       requires: 'manageMetadata',
       readOnly: false,
       ai: false,
+      forPeople: true,
       surfaces: { ui: 'Settings > Workspace > Branding', ai: true },
       input: z.object({ logo: z.string().max(400_000).nullable() }),
       handler: async (ctx, i) => ({ logo: await deps.settings.setLogo(ctx.tenantId, i.logo) }),
@@ -222,6 +223,7 @@ export function workspaceCommands(deps: {
         requires: 'member',
         readOnly: true,
         ai: true,
+        forPeople: true,
         surfaces: { ui: 'Settings > My preferences', ai: true },
         input: z.object({}),
         handler: (ctx) => prefs.get(personOf(ctx.actor)),
@@ -234,6 +236,7 @@ export function workspaceCommands(deps: {
         requires: 'member',
         readOnly: false,
         ai: true,
+        forPeople: true,
         surfaces: { ui: 'Settings > My preferences', ai: true },
         input: z.object({
           theme: z.enum(['system', 'light', 'dark']).optional(),

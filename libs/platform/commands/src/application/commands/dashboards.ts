@@ -218,6 +218,7 @@ export function dashboardCommands(deps: ReportDeps & { personal: PersonalDashboa
       requires: 'member',
       readOnly: false,
       ai: true,
+      forPeople: true,
       surfaces: { ui: 'Report > block > Pin to dashboard', ai: true },
       input: z.object({
         report: sharedId,

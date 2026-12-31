@@ -49,6 +49,7 @@ export function supportCommands(deps: { support: SupportPort }): AnyCommand[] {
       requires: 'manageMembers',
       readOnly: true,
       ai: true,
+      forPeople: true,
       surfaces: { ui: 'Settings > Support access', ai: false },
       input: z.object({}),
       handler: async (ctx) => {
@@ -63,6 +64,8 @@ export function supportCommands(deps: { support: SupportPort }): AnyCommand[] {
       requires: 'manageMembers',
       readOnly: false,
       ai: false,
+      destructive: true,
+      forPeople: true,
       surfaces: { ui: 'Settings > Support access', ai: false },
       input: z.object({ request: grantId, approve: z.boolean() }),
       handler: async (ctx, i) => ({ request: await deps.support.decide(ctx.tenantId, i.request, await owner(deps, ctx), i.approve) }),
@@ -74,6 +77,7 @@ export function supportCommands(deps: { support: SupportPort }): AnyCommand[] {
       requires: 'manageMembers',
       readOnly: false,
       ai: false,
+      forPeople: true,
       surfaces: { ui: 'Settings > Support access', ai: false },
       input: z.object({ request: grantId }),
       handler: async (ctx, i) => {
@@ -88,6 +92,7 @@ export function supportCommands(deps: { support: SupportPort }): AnyCommand[] {
       requires: 'manageMembers',
       readOnly: true,
       ai: true,
+      forPeople: true,
       surfaces: { ui: 'Settings > Support access', ai: false },
       input: z.object({}),
       handler: async (ctx) => {

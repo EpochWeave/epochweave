@@ -380,6 +380,7 @@ export function recordCommands(deps: RecordCommandDeps): AnyCommand[] {
       requires: 'member',
       readOnly: false,
       ai: true,
+      acts: 'create',
       surfaces: { ui: 'Object list > New', ai: true },
       // An id chosen by the caller makes retries safe: the same id never creates twice.
       input: z.object({ object: objectKey, values, id: z.uuid().optional() }),
@@ -407,6 +408,7 @@ export function recordCommands(deps: RecordCommandDeps): AnyCommand[] {
       requires: 'member',
       readOnly: false,
       ai: true,
+      acts: 'update',
       surfaces: { ui: 'Record > Edit', ai: true },
       input: z.object({ object: objectKey, id: z.uuid(), version, values }),
       handler: async (ctx, i) => {
@@ -432,6 +434,7 @@ export function recordCommands(deps: RecordCommandDeps): AnyCommand[] {
       readOnly: false,
       ai: true,
       destructive: true,
+      acts: 'delete',
       surfaces: { ui: 'Record > Delete', ai: true },
       input: z.object({ object: objectKey, id: z.uuid(), version }),
       handler: async (ctx, i) => {
@@ -453,6 +456,7 @@ export function recordCommands(deps: RecordCommandDeps): AnyCommand[] {
       requires: 'member',
       readOnly: false,
       ai: false,
+      acts: 'create',
       surfaces: { ui: 'Object list > Import from CSV; lines > Import', ai: true },
       input: z.object({
         object: objectKey,
@@ -611,6 +615,7 @@ export function recordCommands(deps: RecordCommandDeps): AnyCommand[] {
       requires: 'member',
       readOnly: false,
       ai: true,
+      acts: 'update',
       surfaces: { ui: 'Workflows (after a payment is posted)', ai: true },
       input: z.object({ object: objectKey, id: z.uuid() }),
       handler: async (ctx, i) => {
@@ -653,6 +658,7 @@ export function recordCommands(deps: RecordCommandDeps): AnyCommand[] {
       requires: 'member',
       readOnly: false,
       ai: true,
+      acts: 'delete',
       surfaces: { ui: 'Recently deleted > Restore, and Undo after deleting', ai: true },
       input: z.object({ object: objectKey, id: z.uuid(), version }),
       handler: async (ctx, i) => {
@@ -881,6 +887,7 @@ export function recordCommands(deps: RecordCommandDeps): AnyCommand[] {
       requires: 'member',
       readOnly: false,
       ai: true,
+      acts: 'update',
       surfaces: { ui: 'Record > Status menu', ai: true },
       input: z.object({
         object: objectKey,
@@ -920,6 +927,7 @@ export function recordCommands(deps: RecordCommandDeps): AnyCommand[] {
       readOnly: false,
       ai: true,
       destructive: true,
+      acts: 'update',
       surfaces: { ui: 'Record > Share', ai: true },
       input: z.object({ object: objectKey, id: z.uuid(), with: target, level: z.enum(['viewer', 'editor']) }),
       handler: async (ctx, i) => {
@@ -938,6 +946,7 @@ export function recordCommands(deps: RecordCommandDeps): AnyCommand[] {
       readOnly: false,
       ai: true,
       destructive: true,
+      acts: 'update',
       surfaces: { ui: 'Record > Share', ai: true },
       input: z.object({ object: objectKey, id: z.uuid(), with: target }),
       handler: async (ctx, i) => {

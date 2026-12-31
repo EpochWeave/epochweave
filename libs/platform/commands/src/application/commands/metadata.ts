@@ -92,6 +92,7 @@ export function metadataCommands(deps: { pipeline: MetadataPipeline }): AnyComma
       requires: 'manageMetadata',
       readOnly: false,
       ai: false,
+      destructive: true,
       surfaces: { ui: 'Builder > Apply', ai: true },
       input: z.object({ changeSet: changeSetInputSchema, expectedVersion: z.number().int().min(0) }),
       handler: (ctx, i) => deps.pipeline.apply(ctx.tenantId, i.changeSet, ctx.actor, i.expectedVersion),
@@ -114,6 +115,7 @@ export function metadataCommands(deps: { pipeline: MetadataPipeline }): AnyComma
       requires: 'manageMetadata',
       readOnly: false,
       ai: false,
+      destructive: true,
       surfaces: { ui: 'Builder > History > Restore', ai: true },
       input: z.object({
         toVersion: z.number().int().min(1),

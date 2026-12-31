@@ -3,7 +3,7 @@ import { AiGateway, AiStore } from '@ew/platform/ai-gateway';
 import { mcpTools, openApi } from '@ew/platform/api-gen';
 import { AccessControl, OpenFgaStore } from '@ew/platform/authz';
 import { ChangePipeline, PgMetadataStore } from '@ew/platform/change-pipeline';
-import { CommandBus, CommandRegistry } from '@ew/platform/commands';
+import { CommandBus, CommandRegistry, offeredTo } from '@ew/platform/commands';
 import {
   Connections,
   ConnectorEngine,
@@ -438,7 +438,7 @@ export async function createPlatform(params: PlatformParams): Promise<Platform> 
     bus,
     registry,
     ai,
-    mcpTools: mcpTools(registry),
+    mcpTools: async (access) => mcpTools(await offeredTo(registry, access)),
     openApi: openApi(registry, { title: 'EpochWeave API', version: '1' }),
     workspace,
     close: async () => {

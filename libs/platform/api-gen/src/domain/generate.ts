@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import type { FieldProps } from '@ew/shared/contracts';
-import type { CommandRegistry } from '@ew/platform/commands';
+import type { AnyCommand, CommandRegistry } from '@ew/platform/commands';
 import type { ObjectModel } from '@ew/platform/data';
 import { pascalCase } from '@ew/shared/utils';
 
@@ -9,22 +9,34 @@ export interface McpTool {
   readonly title: string;
   readonly description: string;
   readonly inputSchema: Record<string, unknown>;
-  readonly annotations: { readonly readOnlyHint: boolean };
+  /** AI apps ask the person before they run a tool that may delete or take away. */
+  readonly annotations: { readonly readOnlyHint: boolean; readonly destructiveHint: boolean };
 }
 
-/** MCP tools for every command exposed to AI agents. Names use MCP's character set. */
-export function mcpTools(registry: CommandRegistry): McpTool[] {
-  return registry
-    .list()
-    .filter((c) => c.surfaces.ai)
-    .map((c) => ({
-      name: c.name.replace(/\./g, '_'),
-      title: c.title,
-      description: c.description,
-      // AI clients refuse a tool whose input does not say that it is an object, also when each of its forms is one.
-      inputSchema: { type: 'object', ...z.toJSONSchema(c.input, { io: 'input' }) },
-      annotations: { readOnlyHint: c.readOnly },
-    }));
+/** A command's input as JSON Schema, without what a reader learns nothing from: AI apps pay for every word of it. */
+function inputSchema(input: z.ZodType): Record<string, unknown> {
+  const { $schema: _dialect, ...schema } = z.toJSONSchema(input, {
+    io: 'input',
+    override: ({ jsonSchema }) => {
+      if (jsonSchema.format !== undefined) delete jsonSchema.pattern;
+      if (jsonSchema.maximum === Number.MAX_SAFE_INTEGER) delete jsonSchema.maximum;
+      if (jsonSchema.minimum === Number.MIN_SAFE_INTEGER) delete jsonSchema.minimum;
+    },
+  });
+  return schema;
+}
+
+/** MCP tools for commands. Names use MCP's character set. */
+export function mcpTools(commands: readonly AnyCommand[]): McpTool[] {
+  return commands.map((c) => ({
+    name: c.name.replace(/\./g, '_'),
+    title: c.title,
+    description: c.description,
+    // AI clients refuse a tool whose input does not say that it is an object, also when each of its forms is one.
+    inputSchema: { type: 'object', ...inputSchema(c.input) },
+    // Where it depends on the input, the client asks: it cannot know before.
+    annotations: { readOnlyHint: c.readOnly, destructiveHint: !c.readOnly && (c.destructive === true || c.preview !== undefined) },
+  }));
 }
 
 const errorSchema = {
@@ -43,7 +55,7 @@ export function openApi(registry: CommandRegistry, info: { title: string; versio
         summary: c.title,
         description: c.description,
         security: [{ bearer: [] }],
-        requestBody: { required: true, content: { 'application/json': { schema: z.toJSONSchema(c.input, { io: 'input' }) } } },
+        requestBody: { required: true, content: { 'application/json': { schema: inputSchema(c.input) } } },
         responses: {
           '200': { description: 'Done', content: { 'application/json': { schema: {} } } },
           '401': { description: 'Not signed in', content: { 'application/json': { schema: errorSchema } } },

@@ -234,6 +234,7 @@ export function layoutCommands(deps: { pipeline: MetadataPipeline; interfaces: I
       requires: 'member',
       readOnly: false,
       ai: false,
+      forPeople: true,
       surfaces: { ui: 'Record > Edit layout > Layout used', ai: true },
       input: z.object({
         object: objectKey,

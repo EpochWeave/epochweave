@@ -22,6 +22,7 @@ function access(caps: readonly Capability[]): CommandAccess {
     holdsRole: no,
     canRecords: (_object, records) => Promise.resolve(records.map(() => false)),
     holdsAnyRole: no,
+    actsOnSome: no,
   };
 }
 const ctx = (caps: readonly Capability[]): CommandContext => ({ tenantId: T, actor: { type: 'user', id: U }, access: access(caps) });

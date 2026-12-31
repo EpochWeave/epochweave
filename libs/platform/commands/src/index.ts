@@ -4,7 +4,7 @@
  */
 export { defineCommand } from './domain/command';
 export type { AnyCommand, CommandAccess, CommandContext } from './domain/command';
-export { CommandBus, CommandRegistry, parityIssues } from './application/command-bus';
+export { CommandBus, CommandRegistry, offeredTo, parityIssues } from './application/command-bus';
 export {
   recordCommands,
   type RecordCommandDeps,

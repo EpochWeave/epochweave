@@ -87,7 +87,7 @@ describe('API surfaces from one command registry', () => {
   });
 
   it('MCP tools and REST operations cover the same commands with the same schemas', () => {
-    const tools = mcpTools(registry);
+    const tools = mcpTools(registry.list());
     const doc = openApi(registry, { title: 'EpochWeave', version: '1' }) as {
       paths: Record<string, { post: { operationId: string; requestBody: { content: { 'application/json': { schema: unknown } } } } }>;
     };
@@ -95,7 +95,15 @@ describe('API surfaces from one command registry', () => {
     const create = tools.find((t) => t.name === 'records_create');
     expect(create?.inputSchema).toEqual(doc.paths['/v1/commands/records.create']?.post.requestBody.content['application/json'].schema);
     expect(create?.inputSchema['required']).toEqual(['object', 'values']);
-    expect(tools.find((t) => t.name === 'records_list')?.annotations.readOnlyHint).toBe(true);
+    expect(JSON.stringify(tools)).not.toContain('$schema');
+  });
+
+  it('MCP tools say which only read and which may delete, so that AI apps ask first', () => {
+    const said = (name: string) => mcpTools(registry.list()).find((t) => t.name === name)?.annotations;
+    expect(said('records_list')).toEqual({ readOnlyHint: true, destructiveHint: false });
+    expect(said('records_create')).toEqual({ readOnlyHint: false, destructiveHint: false });
+    expect(said('records_delete')).toEqual({ readOnlyHint: false, destructiveHint: true });
+    expect(said('metadata_apply')).toEqual({ readOnlyHint: false, destructiveHint: true });
   });
 
   it('GraphQL types follow the metadata', () => {

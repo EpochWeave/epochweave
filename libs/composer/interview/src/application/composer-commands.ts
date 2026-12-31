@@ -172,6 +172,7 @@ export function composerCommands(services: ComposerServices): AnyCommand[] {
       requires: 'manageMetadata',
       readOnly: true,
       ai: false,
+      forPeople: true,
       surfaces: { ui: 'Builder > Build with AI', ai: true },
       input: z.object({ description }),
       handler: async (ctx, i) => {
@@ -194,6 +195,7 @@ export function composerCommands(services: ComposerServices): AnyCommand[] {
       requires: 'manageMetadata',
       readOnly: true,
       ai: false,
+      forPeople: true,
       surfaces: { ui: 'Builder > Build with AI', ai: true },
       input: z.object({
         description,
@@ -216,6 +218,7 @@ export function composerCommands(services: ComposerServices): AnyCommand[] {
       requires: 'manageMetadata',
       readOnly: true,
       ai: false,
+      forPeople: true,
       surfaces: { ui: 'Builder > Build with AI > Ask for changes', ai: true },
       input: z.object({ blueprint: blueprintSchema, request: z.string().trim().min(2).max(2000) }),
       handler: async (ctx, i) => {
