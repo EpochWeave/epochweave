@@ -143,6 +143,43 @@ describe('steps inside steps, on screen', () => {
     ]);
   });
 
+  it('lets AI answer questions, with the choices of a field, and puts an answer into that field', async () => {
+    await open();
+    await add('Add a step after step 1', 'Use AI');
+    fireEvent.click(await screen.findByRole('radio', { name: 'Answer questions' }));
+    publish();
+    expect((await screen.findByRole('alert')).textContent).toContain('Write every question of "Use AI".');
+    fireEvent.change(screen.getByLabelText('Question 1'), { target: { value: 'What kind of job is it?' } });
+    publish();
+    expect((await screen.findByRole('alert')).textContent).toContain('at least two choices');
+    await choose('Choices of question 1 from a field', 'Job: Kind');
+    expect(screen.getByLabelText<HTMLTextAreaElement>('Choices of question 1').value).toBe('Service\nRepair');
+    fireEvent.click(screen.getByRole('button', { name: 'Add a question' }));
+    fireEvent.change(screen.getByLabelText('Question 2'), { target: { value: 'How many hours?' } });
+    await choose('Kind of answer 2', 'Number');
+    await add('Add a step after step 2', 'Update a record');
+    await data('Insert data into Kind', 'Step: Find out with AI: What kind of job is it?, How many hours?', 'What kind of job is it?');
+    publish();
+    expect((await published()).steps.slice(1)).toMatchObject([
+      {
+        type: 'aiAgent',
+        questions: [
+          {
+            key: 'answer1',
+            label: 'What kind of job is it?',
+            type: 'choice',
+            choices: [
+              { id: 'service', label: 'Service' },
+              { id: 'repair', label: 'Repair' },
+            ],
+          },
+          { key: 'answer2', label: 'How many hours?', type: 'number' },
+        ],
+      },
+      { type: 'recordUpdate', values: { kind: { $formula: expect.stringMatching(/\.answer1$/) as string } } },
+    ]);
+  });
+
   it('keeps a formula a formula while its box is empty', async () => {
     await open();
     await add('Add a step after step 1', 'Create a record');

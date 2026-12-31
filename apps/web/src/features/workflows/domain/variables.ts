@@ -1,4 +1,4 @@
-import type { FieldProps, WorkflowProps, WorkflowStep } from '@ew/shared/contracts';
+import type { AiQuestion, FieldProps, WorkflowProps, WorkflowStep } from '@ew/shared/contracts';
 import { isFileField } from '../../../shared/format/files';
 import type { WorkspaceMeta } from '../../../shared/metadata/metadata';
 import { wayTo, type AnyStep } from './step-tree';
@@ -172,6 +172,13 @@ function given(meta: WorkspaceMeta, s: WorkflowStep, known: readonly Variable[])
     case 'connectorAction':
       return outputData({ status: 'number', ok: 'bool', ...outputs }, s.id, group);
     case 'aiAgent':
+      if (st['questions'] !== undefined)
+        return (st['questions'] as readonly AiQuestion[]).map((q) => ({
+          path: `${s.id}.${q.key}`,
+          label: q.label,
+          group,
+          field: made(q.type === 'choice' ? 'select' : KINDS[q.type], q.label, q.choices ? { options: q.choices } : {}),
+        }));
       return [{ path: `${s.id}.text`, label: 'The text', group, field: made('longText', 'The text') }];
     case 'sendEmail':
       return [{ path: `${s.id}.messageId`, label: 'Message id', group, field: made('text', 'Message id') }];

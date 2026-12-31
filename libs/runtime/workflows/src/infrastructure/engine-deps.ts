@@ -2,7 +2,7 @@ import type { Engine } from '@ew/kernel';
 import type { CommandAccess, CommandContext } from '@ew/platform/commands';
 import type { ResolvedComponent } from '@ew/platform/layering';
 import type { TenantDatabase } from '@ew/platform/tenancy';
-import type { Actor, ModuleEventContract } from '@ew/shared/contracts';
+import type { Actor, AiQuestion, ModuleEventContract } from '@ew/shared/contracts';
 import type { Clock } from '@ew/shared/utils';
 import type { TaskView } from '../domain/run';
 
@@ -78,6 +78,12 @@ export interface WorkflowEngineDeps {
   ) => Promise<{ ok: boolean; status: number; data: unknown; error?: string }>;
   /** Writes text with the workspace's model, as the run's actor. Without it aiAgent steps fail. */
   readonly write?: (tenantId: string, actor: Actor, request: { instructions: string; input: unknown; maxWords: number }) => Promise<string>;
+  /** Answers questions about data with the same model: numbers as exact text, a choice by its id, null where the data does not say. */
+  readonly answer?: (
+    tenantId: string,
+    actor: Actor,
+    request: { instructions: string; input: unknown; questions: readonly AiQuestion[] },
+  ) => Promise<Record<string, unknown>>;
   /** Sends email through an SMTP connection. Without it sendEmail steps fail. */
   readonly email?: (
     tenantId: string,

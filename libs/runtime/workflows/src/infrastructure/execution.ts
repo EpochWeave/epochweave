@@ -3,6 +3,7 @@ import type { CommandContext } from '@ew/platform/commands';
 import type { ResolvedComponent } from '@ew/platform/layering';
 import { jsonb } from '@ew/platform/tenancy';
 import {
+  aiOutputType,
   APPROVAL_OUTPUT_TYPE,
   FORM_FIELD_ENGINE_TYPE,
   groupsOutputType,
@@ -14,6 +15,7 @@ import {
   type WorkflowStep,
   type WorkflowValue,
   parseModuleEventRef,
+  type AiQuestion,
 } from '@ew/shared/contracts';
 import { DomainError, isDomainError, isUuid, type Clock } from '@ew/shared/utils';
 import { conform } from '../domain/answers';
@@ -596,17 +598,21 @@ export class Execution {
         return scope.with(step.id, this.outputType(st), out);
       }
       case 'aiAgent': {
-        const write = this.w.deps.write;
-        if (!write) throw new DomainError('NOT_CONFIGURED', 'AI steps are not set up on this server');
+        const { write, answer } = this.w.deps;
+        if (!write || !answer) throw new DomainError('NOT_CONFIGURED', 'AI steps are not set up on this server');
         const instructions = await this.resolve(st['instructions'] as WorkflowValue, scope);
         const input = st['input'] !== undefined ? await this.resolve(st['input'] as WorkflowValue, scope) : null;
         this.given(path, { instructions, input });
-        const text = await write(this.run.tenant_id, this.ctx().actor, {
-          instructions: typeof instructions === 'string' ? instructions : JSON.stringify(instructions),
-          input,
-          maxWords: (st['maxWords'] as number | undefined) ?? 200,
-        });
-        const out = { text };
+        const asked = { instructions: typeof instructions === 'string' ? instructions : JSON.stringify(instructions), input };
+        const questions = st['questions'] as readonly AiQuestion[] | undefined;
+        const out = questions
+          ? await answer(this.run.tenant_id, this.ctx().actor, { ...asked, questions })
+          : {
+              text: await write(this.run.tenant_id, this.ctx().actor, {
+                ...asked,
+                maxWords: (st['maxWords'] as number | undefined) ?? 200,
+              }),
+            };
         await this.done(path, out);
         return scope.with(step.id, this.outputType(st), out);
       }
@@ -768,7 +774,7 @@ export class Execution {
         };
       }
       case 'aiAgent':
-        return { record: { text: 'text' } };
+        return aiOutputType(st['questions'] as readonly AiQuestion[] | undefined);
       case 'notify':
         return { record: { told: 'number' } };
       case 'sendEmail':

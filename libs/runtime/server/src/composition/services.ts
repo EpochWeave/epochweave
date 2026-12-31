@@ -7,37 +7,11 @@ import type { ExchangeRates } from '@ew/platform/data';
 import type { TenantDatabase, WorkspaceSettingsStore } from '@ew/platform/tenancy';
 import { settingReader, ScenarioRunner } from '@ew/runtime/flows';
 import { validateModule } from '@ew/runtime/module-host';
-import { scenarioSchema, type Actor } from '@ew/shared/contracts';
+import { scenarioSchema } from '@ew/shared/contracts';
 import { DomainError, uuidv7, type Clock } from '@ew/shared/utils';
-import { z } from 'zod';
 import { AssistantThreads } from '../workspace/assistant-threads';
 import type { ModuleSources } from './module-sources';
 import type { PlatformServices } from './types';
-
-/** An AI step's text (ADR 0038): the workspace's model, as the run's person, counted like any AI call. */
-export async function writeText(
-  ai: AiGateway,
-  tenantId: string,
-  actor: Actor,
-  request: { instructions: string; input: unknown; maxWords: number },
-): Promise<string> {
-  const answer = await ai.generate(tenantId, actor, {
-    purpose: 'workflow.aiAgent',
-    system:
-      'You write short texts for business workflows, such as summaries and messages. Follow the instructions, use only the data given, never invent figures, and answer in plain text without markdown headings. ' +
-      `Keep it under about ${String(request.maxWords)} words.`,
-    messages: [
-      {
-        role: 'user',
-        content: `Instructions:\n${request.instructions}\n\nData:\n${JSON.stringify(request.input ?? null).slice(0, 60_000)}`,
-      },
-    ],
-    schema: z.object({ text: z.string().max(20_000) }),
-    schemaName: 'workflow_text',
-    maxTokens: Math.min(4000, request.maxWords * 3 + 200),
-  });
-  return answer.value.text;
-}
 
 interface ServicesDeps {
   readonly db: TenantDatabase;

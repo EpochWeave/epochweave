@@ -1,6 +1,7 @@
 import type { Engine, ModelDefinition } from '@ew/kernel';
 import type { ResolvedComponent } from '@ew/platform/layering';
 import {
+  aiOutputType,
   APPROVAL_OUTPUT_TYPE,
   expressionModel,
   FIELD_ENGINE_TYPE,
@@ -20,6 +21,7 @@ import {
   eventEngineType,
   parseModuleEventRef,
   type ModuleEventContract,
+  type AiQuestion,
 } from '@ew/shared/contracts';
 import { Cron } from 'croner';
 import { isTimeZone } from '@ew/platform/tenancy';
@@ -330,7 +332,7 @@ export function workflowIssues(
         case 'aiAgent':
           values(st['instructions'] as WorkflowValue, local, `${at}.instructions`);
           values(st['input'] as WorkflowValue | undefined, local, `${at}.input`);
-          gives(s.id, { record: { text: 'text' } });
+          gives(s.id, aiOutputType(st['questions'] as readonly AiQuestion[] | undefined));
           break;
         case 'notify': {
           const to = st['to'] as { people?: WorkflowValue[] };

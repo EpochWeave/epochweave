@@ -53,7 +53,7 @@ export const STEP_LABEL: Readonly<Record<WorkflowStep['type'], string>> = {
   code: 'Run code',
   extension: 'Run a module step',
   publishEvent: 'Publish a module event',
-  aiAgent: 'Write text with AI',
+  aiAgent: 'Use AI',
   connectorAction: 'Use a connection',
 };
 
@@ -202,7 +202,9 @@ export function stepText(meta: WorkspaceMeta, s: WorkflowStep): string {
     case 'connectorAction':
       return st['connection'] === '' ? 'Use a connection' : `${String(st['connection'])}: ${String(st['action'])}`;
     case 'aiAgent':
-      return `Write text with AI: ${gist(st['instructions'] as WorkflowValue).slice(0, 60)}`;
+      return st['questions'] !== undefined
+        ? `Find out with AI: ${(st['questions'] as readonly { label: string }[]).map((q) => q.label).join(', ')}`
+        : `Write with AI: ${gist(st['instructions'] as WorkflowValue).slice(0, 60)}`;
     default:
       return STEP_LABEL[s.type];
   }

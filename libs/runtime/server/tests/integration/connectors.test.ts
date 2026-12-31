@@ -123,7 +123,11 @@ beforeAll(async () => {
     clock: { now: () => now },
     aiModel: (call) => {
       modelCalls.push(call.messages.map((m) => m.content).join('\n'));
-      return Promise.resolve({ json: { text: 'Sales this week: 3 orders, KES 4,500.' }, usage: { inputTokens: 10, outputTokens: 10 } });
+      const json =
+        call.schemaName === 'workflow_answers'
+          ? { kind: 'A complaint', urgent: true, amount: 4500.5, day: null }
+          : { text: 'Sales this week: 3 orders, KES 4,500.' };
+      return Promise.resolve({ json, usage: { inputTokens: 10, outputTokens: 10 } });
     },
   });
   const s = await p.identity.signUp({ email: 'owner@connectors.test', password: PASS, displayName: 'Owner', workspaceName: 'Connectors' });
@@ -277,6 +281,51 @@ describe('workflows with connectors', () => {
     expect(posted[0]?.body).toEqual({ channel: '#sales', text: 'Sales this week: 3 orders, KES 4,500.' });
     expect(posted[0]?.idem).toMatch(/^[0-9a-f-]{36}$/);
     expect(modelCalls[0]).toContain('Summarise the week for the sales channel');
+  });
+
+  it('lets AI sort what came in and read values from it, for the steps after it', async () => {
+    const questions = [
+      {
+        key: 'kind',
+        label: 'What is it?',
+        type: 'choice',
+        choices: [
+          { id: 'order', label: 'An order' },
+          { id: 'complaint', label: 'A complaint' },
+        ],
+      },
+      { key: 'urgent', label: 'Is it urgent?', type: 'bool' },
+      { key: 'amount', label: 'The amount it names', type: 'number' },
+      { key: 'day', label: 'The day it names', type: 'date' },
+    ];
+    const workflow = {
+      name: 'Sort messages',
+      trigger: { type: 'manual' },
+      steps: [
+        { id: 'read', type: 'aiAgent', instructions: 'Money is in shillings', input: 'I paid 4500.50 and nothing came!', questions },
+        { id: 'sorted', type: 'onlyIf', when: 'read.kind = "complaint" AND read.urgent AND read.amount > 4000 AND ISBLANK(read.day)' },
+        { id: 'check', type: 'fail', message: { $formula: '"half is " & TEXT(read.amount / 2)' } },
+      ],
+    };
+    const wrong = {
+      ...workflow,
+      steps: [workflow.steps[0], { id: 'check', type: 'fail', message: { $formula: 'read.amount & read.text' } }],
+    };
+    expect(await code(run('workflows.save', { key: 'wrong', workflow: wrong }))).toMatch(/^VALIDATION_FAILED/);
+    const twice = { ...workflow, steps: [{ ...workflow.steps[0], questions: [questions[1], questions[1]] }] };
+    expect(await code(run('workflows.save', { key: 'twice', workflow: twice }))).toMatch(/key of its own/);
+    await run('workflows.save', { key: 'sort', workflow });
+    const { runId } = (await run('workflows.start', { workflow: 'workflow:custom.sort' })) as { runId: string };
+    await p.workflows.tick();
+    const r = (await run('workflows.run', { runId })) as { error?: { message: string }; steps: { path: string; output: unknown }[] };
+    expect(r.steps.find((s) => s.path === 'read')?.output).toEqual({ kind: 'complaint', urgent: true, amount: '4500.5', day: null });
+    expect(r.error?.message).toBe('half is 2250.25');
+    expect(modelCalls.at(-1)).toContain('- kind: What is it?');
+    // Trying it asks no model: it gives examples of the right kind.
+    const asked = modelCalls.length;
+    const tried = (await run('workflows.try', { props: workflow })) as { steps: { path: string; output: unknown }[] };
+    expect(tried.steps.find((s) => s.path === 'read')?.output).toMatchObject({ kind: 'order', urgent: true, amount: '1' });
+    expect(modelCalls).toHaveLength(asked);
   });
 
   it('polls a trigger: remembers what is there first, then starts one run per new item', async () => {

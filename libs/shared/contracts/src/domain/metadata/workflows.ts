@@ -48,6 +48,26 @@ export const stepOutputsSchema = z
 
 const stepBase = { id: stepId, name: z.string().max(120).optional() };
 
+/** Something an AI step finds out from its data: a value of one kind, or one of a few choices. */
+export const aiQuestionSchema = z
+  .object({
+    key: identSchema,
+    label: z.string().min(1).max(200),
+    type: z.enum(['text', 'number', 'bool', 'date', 'choice']),
+    choices: z
+      .array(z.object({ id: z.string().min(1).max(60), label: z.string().min(1).max(120) }).strict())
+      .min(2)
+      .max(40)
+      .optional(),
+  })
+  .strict()
+  .refine((q) => (q.type === 'choice') === (q.choices !== undefined), 'Choices go with a question of the kind "choice", and only with it')
+  .refine(
+    (q) => new Set(q.choices?.map((c) => c.label.trim().toLowerCase())).size === (q.choices?.length ?? 0),
+    'Two choices are the same',
+  );
+export type AiQuestion = z.infer<typeof aiQuestionSchema>;
+
 export interface WorkflowStep {
   id: string;
   name?: string | undefined;
@@ -392,12 +412,19 @@ export const workflowStepSchema: z.ZodType<WorkflowStep> = z.lazy(() =>
       .object({
         ...stepBase,
         type: z.literal('aiAgent'),
-        /** What to write, such as "Summarise these sales for the team in five lines". */
+        /** What to write, such as "Summarise these sales for the team in five lines", or what to know for the questions. */
         instructions: workflowValueSchema,
         /** The data to work from (earlier steps' results); sent to the workspace's model. */
         input: workflowValueSchema.optional(),
         /** About how long the text may be. */
         maxWords: z.number().int().min(10).max(2000).optional(),
+        /** Answered from the data instead of writing a text. Later steps use each answer by its key; what the data does not say is empty. */
+        questions: z
+          .array(aiQuestionSchema)
+          .min(1)
+          .max(20)
+          .refine((q) => new Set(q.map((x) => x.key)).size === q.length, 'Every question needs a key of its own')
+          .optional(),
       })
       .strict(),
   ]),

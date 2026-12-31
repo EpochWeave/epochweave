@@ -56,7 +56,7 @@ export const BUILTIN_GROUPS: readonly { readonly name: string; readonly steps: r
   {
     name: 'AI and email',
     steps: [
-      { type: 'aiAgent', label: STEP_LABEL.aiAgent, hint: 'Summaries, replies and notes from your data' },
+      { type: 'aiAgent', label: STEP_LABEL.aiAgent, hint: 'Write a text, or sort and read what came in' },
       { type: 'sendEmail', label: STEP_LABEL.sendEmail, hint: 'Through one of your mail servers' },
     ],
   },
