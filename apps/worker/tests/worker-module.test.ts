@@ -23,7 +23,7 @@ function fakePlatform() {
       retryFailed: note('retry', { published: 0, handled: 0, failed: 0 }),
     },
     workflows: { take: note('workflows', { taken: 0, done: Promise.resolve() }), settled: note('settled', undefined) },
-    housekeeping: { sweep: note('housekeeping', { events: 0, handled: 0, deliveries: 0, signIns: 0 }) },
+    housekeeping: { sweep: note('housekeeping', 0) },
     triggers: { fire: note('schedules', 0), heal: note('heal', 0) },
     access: { flush: note('authz', { applied: 0, pending: 0 }) },
     rates: { newestFetchedDay: note('fx', '2999-01-01') },

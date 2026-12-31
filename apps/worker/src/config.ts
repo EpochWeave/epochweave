@@ -32,9 +32,8 @@ const schema = z.object({
   METRICS_TOKEN: optionalSecret(24),
   /** How often workspaces past their deletion date are deleted. */
   PURGE_EVERY_MS: z.coerce.number().int().min(60_000).max(86_400_000).default(3_600_000),
-  /** How often old events and expired sign-in steps are deleted, and how many days they are kept. */
+  /** How often expired sign-in steps are deleted. */
   HOUSEKEEPING_EVERY_MS: z.coerce.number().int().min(60_000).max(86_400_000).default(21_600_000),
-  KEEP_EVENTS_DAYS: z.coerce.number().int().min(7).max(3650).default(30),
   /** How often the outbox backlog is measured for metrics. */
   BACKLOG_EVERY_MS: z.coerce.number().int().min(1000).max(3_600_000).default(15_000),
   /** How often the worker looks for workspaces whose reminders of the day are still to be sent. */

@@ -6,12 +6,12 @@ import { WorkerHealth } from '../health';
 import { PeriodicJob } from '../nest/periodic-job';
 import { CONFIG, LOG, PLATFORM } from '../nest/tokens';
 
-/** Delivered events and expired sign-in steps, once they are old (ADR 0064). */
+/** Sign-in steps that ran out long ago (ADR 0064). */
 @Injectable()
 export class HousekeepingJob extends PeriodicJob {
   constructor(
     @Inject(PLATFORM) private readonly platform: Platform,
-    @Inject(CONFIG) private readonly config: WorkerConfig,
+    @Inject(CONFIG) config: WorkerConfig,
     @Inject(WorkerHealth) health: WorkerHealth,
     @Inject(LOG) log: Logger,
   ) {
@@ -19,7 +19,7 @@ export class HousekeepingJob extends PeriodicJob {
   }
 
   protected async run(): Promise<void> {
-    const swept = await this.platform.housekeeping.sweep(this.config.KEEP_EVENTS_DAYS);
-    if (Object.values(swept).some((n) => n > 0)) this.log.info(swept, 'old events and sign-in steps deleted');
+    const deleted = await this.platform.housekeeping.sweep();
+    if (deleted > 0) this.log.info({ deleted }, 'expired sign-in steps deleted');
   }
 }

@@ -196,13 +196,10 @@ ALTER TABLE ew.workflow_journal ADD CONSTRAINT workflow_journal_status_check
 `,
   },
   {
-    // Each workspace's runs are taken in their order, and old events are found by their age (ADR 0064).
-    id: '0010_workflow_lanes_and_housekeeping',
+    // Each workspace's runs are taken in their order (ADR 0064).
+    id: '0010_workflow_lanes',
     sql: `
 CREATE INDEX workflow_runs_lane ON ew.workflow_runs (tenant_id, updated_at) WHERE status IN ('running', 'waiting');
-CREATE INDEX workflow_deliveries_age ON ew.workflow_deliveries (received_at);
-CREATE INDEX outbox_published ON ew.outbox (published_at) WHERE published_at IS NOT NULL;
-CREATE INDEX inbox_age ON ew.inbox (processed_at);
 `,
   },
 ];

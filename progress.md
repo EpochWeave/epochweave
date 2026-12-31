@@ -7,11 +7,11 @@ Older session notes, with what each asked approval for: [docs/progress](docs/pro
 ## Latest session (2026-12-31): hardening
 
 The owner asked for a check of the code, the application and the screens, end to end (WP-70,
-[ADR 0064](docs/adr/0064-workflows-in-lanes-and-old-events-deleted.md)):
+[ADR 0064](docs/adr/0064-workflows-in-lanes.md)):
 
 - **Workflows** of different workspaces run side by side, and a run can no longer be started twice when those before it are slow.
 - **One broken workspace** no longer stops the reminders, schedules, polls and deletions of all others. Found in the log of the live test.
-- **Old events** and expired sign-in steps are deleted.
+- **Sign-in steps** that ran out are deleted. Events, runs and notifications are kept for good.
 - **Screens:** 35 screens in light, dark and on a phone, and 20 forms, were opened and checked by a tool and by eye. Fixed: the report
   editor on a phone, cut-off labels, amounts without a name, three looks for one kind of button, two for an empty page, import, faint text.
 - **Documents:** a suggested document leaves out fields that some role does not see.
@@ -19,11 +19,11 @@ The owner asked for a check of the code, the application and the screens, end to
 - **Code:** the five largest files are split by what they do; comments that only repeat the code are gone.
 - **Documents of the project** say what the platform does in its own terms.
 
-Open: how long runs and notifications are kept; some `as unknown as` casts where stored JSON gets its type.
+Open: some `as unknown as` casts where stored JSON gets its type.
 
 Needs human approval:
 
-- **Workflows and stored data:** ADR 0064, with a new right for `ew_system` to delete delivered events (`login-rights.ts`).
+- **Workflows:** ADR 0064.
 
 ## Earlier session (2026-12-31): what the salon still lacked
 
