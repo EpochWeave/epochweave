@@ -267,7 +267,7 @@ export function bulkCommands(deps: BulkDeps): AnyCommand[] {
             await deps.rules?.afterChange?.(
               ctx,
               m,
-              checked.map((x) => x.record.values),
+              checked.map((x) => ({ id: x.record.id, before: x.record.values, after: null })),
             );
           },
         ),
@@ -285,6 +285,7 @@ export function bulkCommands(deps: BulkDeps): AnyCommand[] {
       requires: 'member',
       readOnly: false,
       ai: true,
+      acts: 'update',
       surfaces: { ui: 'Object list > select > Change or Move to', ai: true },
       input: z.object({
         object: objectKey,
@@ -305,6 +306,7 @@ export function bulkCommands(deps: BulkDeps): AnyCommand[] {
       readOnly: false,
       ai: true,
       destructive: true,
+      acts: 'delete',
       surfaces: { ui: 'Object list > select > Delete', ai: true },
       input: z.object({ object: objectKey, ids }),
       handler: (ctx, { object, ids: list }) => deleteAll(ctx, object, list),

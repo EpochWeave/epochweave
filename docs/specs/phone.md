@@ -5,7 +5,7 @@ Only screens: no data, permission or command depends on the size of the window.
 ## What
 
 Every screen a client uses works on a phone 360 or 390 px wide: signing in, joining by invitation, lists,
-search, a record, creating and editing, status changes, approvals, dashboards, photos and downloading a
+search, a record, creating and editing, status changes, approvals, reports, photos and downloading a
 document. Of the setup screens, sample data,
 documents and calculated fields fit a phone too; the rest of the Builder, workflows and settings stay
 desktop screens and may scroll.
@@ -57,7 +57,7 @@ runs it for every pull request. Each test makes what it needs, so they can run a
 3. Find a record from a list and from search; open it.
 4. Create a record, change a field, move it to another stage.
 5. Approve something.
-6. Read a dashboard.
+6. Read a report.
 7. Add a photo and see it.
 8. Download a document.
 9. As the owner: a record with every action, sample data, a document with its page, a calculated field.

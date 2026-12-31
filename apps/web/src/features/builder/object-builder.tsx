@@ -16,6 +16,9 @@ import { useWorkspace } from '../../shared/workspace/workspace';
 import { useApply } from '../../shared/metadata/apply';
 import { CalculationEditor, RecalculationNote } from './calculation';
 import { FieldEditor } from './field-editor';
+import { IconByName } from '../../shared/ui/icons';
+import { IconDialog } from '../../shared/ui/icon-dialog';
+import { objectIcon } from '../../shared/ui/own-icon';
 
 export const TYPE_LABEL: Record<FieldType, string> = {
   text: 'Text',
@@ -52,12 +55,14 @@ export function ObjectBuilder({ objectKey }: { objectKey: string }): ReactElemen
   const o = meta.object(objectKey);
   const { run, error, busy, confirm } = useApply();
   const [editing, setEditing] = useState<FieldInfo | 'new'>();
+  const [picking, setPicking] = useState(false);
   const [calculating, setCalculating] = useState<FieldInfo | 'new'>();
   const calculated = meta.calculatedFields(objectKey);
   const [singular, setSingular] = useState(o?.props.labelSingular ?? '');
   const [plural, setPlural] = useState(o?.props.labelPlural ?? '');
   if (!o) return <NotFound />;
   const fields = meta.allFields(objectKey);
+  const icon = objectIcon(o.props, () => fields.map((f) => f.props.type));
   const textFields = fields.filter((f) => f.props.type === 'text');
   const labelsChanged = singular !== o.props.labelSingular || plural !== o.props.labelPlural;
   const removeObject = (): void => {
@@ -93,7 +98,7 @@ export function ObjectBuilder({ objectKey }: { objectKey: string }): ReactElemen
       />
       <div className="flex max-w-4xl flex-col gap-8 px-6 py-6">
         {error ? <ErrorNote error={error} /> : null}
-        <Section title="Names">
+        <Section title="Name and icon">
           <div className="grid gap-4 sm:grid-cols-2">
             <FormField label="Name of one" hint={<Source c={o} prop="labelSingular" />}>
               {(p) => (
@@ -119,6 +124,24 @@ export function ObjectBuilder({ objectKey }: { objectKey: string }): ReactElemen
             </FormField>
           </div>
           <div className="flex flex-wrap items-end gap-2">
+            <div className="w-fit">
+              <FormField label="Icon">
+                {(p) => (
+                  <Button
+                    {...p}
+                    variant="outline"
+                    size="icon"
+                    aria-label="Change the icon"
+                    disabled={busy}
+                    onClick={() => {
+                      setPicking(true);
+                    }}
+                  >
+                    <IconByName name={icon} strokeWidth={1.8} />
+                  </Button>
+                )}
+              </FormField>
+            </div>
             <div className="w-64">
               <FormField label="Records are named by">
                 {(p) => (
@@ -236,6 +259,18 @@ export function ObjectBuilder({ objectKey }: { objectKey: string }): ReactElemen
           onSettings={(f) => {
             setCalculating(undefined);
             setEditing(f);
+          }}
+        />
+      ) : null}
+      {picking ? (
+        <IconDialog
+          label={o.props.labelPlural}
+          value={icon}
+          onChoose={(name) => {
+            run(`Change the icon of ${o.props.labelPlural}`, [changeProps(meta, o, { icon: name })]);
+          }}
+          onClose={() => {
+            setPicking(false);
           }}
         />
       ) : null}

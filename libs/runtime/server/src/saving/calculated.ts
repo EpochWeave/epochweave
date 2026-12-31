@@ -1,4 +1,4 @@
-import type { CommandContext, RecordRulesPort } from '@ew/platform/commands';
+import type { ChangedRecord, CommandContext, RecordRulesPort } from '@ew/platform/commands';
 import type { ObjectModel, RecordJson } from '@ew/platform/data';
 import type { TenantDatabase } from '@ew/platform/tenancy';
 import { RecordRules, sameValue } from '@ew/runtime/flows';
@@ -8,6 +8,8 @@ import type { SavingDeps } from './deps';
 import { filledFromLinks } from './fill-from';
 import type { LinkedFor } from './linked-records';
 
+/** Parts of one record read at a time. */
+const PAGE = 500;
 /** Tries to save a change that others are in the way of. */
 const SAVE_ATTEMPTS = 3;
 const isDeadlock = (e: unknown): boolean => typeof e === 'object' && e !== null && 'code' in e && e.code === '40P01';
@@ -66,37 +68,69 @@ export function calculatedRecords({ repo, workspace, db, linkedFor, conversions 
       },
     );
   };
+  /** The records that are part of one. */
+  const partsOf = async (ctx: CommandContext, part: ObjectModel, via: string, id: string): Promise<string[]> => {
+    const ids: string[] = [];
+    let after: string | undefined;
+    do {
+      const page = await repo.list({ tenantId: ctx.tenantId, actor: ctx.actor }, part, {
+        filter: [{ field: via, op: 'eq', value: id }],
+        limit: PAGE,
+        ...(after !== undefined ? { after } : {}),
+      });
+      ids.push(...page.records.map((r) => r.id));
+      after = page.next;
+    } while (after !== undefined);
+    return ids;
+  };
   /**
    * Records changed: work out the records that sum them or that they are part of, and then what sums those
-   * (ADR 0048). Each is worked out once per round, on what is saved by then. Lines come before documents
-   * and documents before customers, always, so two saves wait for each other instead of getting stuck. The
-   * change pipeline refuses circles, so it ends.
+   * (ADR 0048), and the parts that read what changed in them (ADR 0067). Each is worked out once per round, on
+   * what is saved by then. Lines come before documents and documents before customers, always, so two saves wait
+   * for each other instead of getting stuck. The change pipeline refuses circles, so it ends.
    */
-  const afterChange: NonNullable<RecordRulesPort['afterChange']> = async (ctx, changed, held) => {
+  const afterChange: NonNullable<RecordRulesPort['afterChange']> = async (ctx, m, changed) => {
     const { rules, models } = await workspace(ctx.tenantId);
     const waiting = new Map<string, Set<string>>();
-    const follow = (m: ObjectModel, versions: typeof held): void => {
-      for (const { via, target } of rules.summedBy(m.object.key, m.fields))
-        for (const values of versions) {
-          const id = values?.[via];
-          if (typeof id === 'string') waiting.set(target, (waiting.get(target) ?? new Set()).add(id));
-        }
+    const wait = (object: string, id: string): void => {
+      waiting.set(object, (waiting.get(object) ?? new Set()).add(id));
     };
-    follow(changed, held);
+    const follow = async (of: ObjectModel, { id, before, after }: ChangedRecord): Promise<void> => {
+      for (const { via, target } of rules.summedBy(of.object.key, of.fields))
+        for (const values of [after, before]) {
+          const to = values?.[via];
+          if (typeof to === 'string') wait(target, to);
+        }
+      if (before === null || after === null) return;
+      for (const { part, via, fields } of rules.partsReading(of.object.key, models)) {
+        const parts = models.get(part);
+        if (parts && fields.some((k) => !sameValue(before[k], after[k])))
+          for (const one of await partsOf(ctx, parts, via, id)) wait(part, one);
+      }
+    };
+    for (const x of changed) await follow(m, x);
+    // What a part read of its whole may have changed while it was saved: with the whole held, it is read again.
+    for (const { via } of rules.wholesRead(m.object.key)) {
+      const whole = models.get(m.fields.find((f) => f.key === via)?.target ?? '');
+      const ids = new Set(changed.flatMap(({ after }) => (typeof after?.[via] === 'string' ? [after[via]] : [])));
+      if (!whole) continue;
+      for (const id of [...ids].sort()) await repo.hold({ tenantId: ctx.tenantId, actor: ctx.actor }, whole, id);
+      for (const { id, after } of changed) if (after !== null) wait(m.object.key, id);
+    }
     while (waiting.size > 0) {
       const [object = ''] = [...waiting.keys()].sort(
         (a, b) => levelsAbove(b, rules, models) - levelsAbove(a, rules, models) || (a < b ? -1 : 1),
       );
       const ids = [...(waiting.get(object) ?? [])].sort();
       waiting.delete(object);
-      const m = models.get(object);
-      if (!m) continue;
+      const of = models.get(object);
+      if (!of) continue;
       for (const id of ids) {
-        const r = await repo.hold({ tenantId: ctx.tenantId, actor: ctx.actor }, m, id);
-        const saved = r && (await workOut(ctx, m, r));
+        const r = await repo.hold({ tenantId: ctx.tenantId, actor: ctx.actor }, of, id);
+        const saved = r && (await workOut(ctx, of, r));
         if (!saved) continue;
-        await refuseBroken(ctx, m, r, saved);
-        follow(m, [saved.values, r.values]);
+        await refuseBroken(ctx, of, r, saved);
+        await follow(of, { id, before: r.values, after: saved.values });
       }
     }
   };

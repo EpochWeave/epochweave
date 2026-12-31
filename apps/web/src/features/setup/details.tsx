@@ -1,12 +1,15 @@
-import type { BlueprintObject } from '@ew/composer/blueprint';
+import type { Blueprint, BlueprintObject, BlueprintRequirement } from '@ew/composer/blueprint';
 import { cn, Loading, BoxSkeleton, TextSkeleton, times } from '@ew/ui/components';
-import { Package } from 'lucide-react';
+import { ChartColumn, CircleAlert, CircleCheck, FileText, ListChecks, Package, Workflow, type LucideIcon } from 'lucide-react';
 import { useState, type ReactElement, type ReactNode } from 'react';
 import { IconByName } from '../../shared/ui/icons';
+import { objectIcon } from '../../shared/ui/own-icon';
 import { TableShape } from '../../shared/ui/block-shapes';
 import { ErrorNote } from '../../shared/ui/page';
 import { useRead } from '../../shared/workspace/workspace';
 import { FIELD_TYPE_LABEL, ruleText } from './domain/blueprint-words';
+import type { Work, WorkKind } from './domain/draft';
+import { fieldRule, filledText, limitText, spoken, workText } from './domain/work-words';
 import { TRIGGER_LABEL } from '../workflows';
 
 /** What `modules.contents` says a module adds. */
@@ -26,7 +29,7 @@ interface Contents {
     fields: readonly { key: string; label: string; type: string; required?: boolean }[];
     states?: readonly string[];
   }[];
-  readonly reports: readonly { id: string; name: string; description?: string; dashboard?: boolean }[];
+  readonly reports: readonly { id: string; name: string; description?: string }[];
   readonly workflows: readonly { id: string; name: string; trigger: string; enabled: boolean }[];
   readonly screens: readonly { id: string; name: string }[];
 }
@@ -146,12 +149,12 @@ export function ObjectDetail({ object, uses }: { object: BlueprintObject; uses?:
   const tabs = [
     { id: 'fields' as const, label: 'Fields', count: object.fields.length },
     ...(flow ? [{ id: 'stages' as const, label: 'Stages', count: flow.states.length }] : []),
-    { id: 'rules' as const, label: 'Rules', count: rules.length },
+    { id: 'rules' as const, label: 'Rules', count: rules.length + (object.limited ? 1 : 0) },
   ];
   return (
     <Panel
       label={object.name}
-      icon={<IconByName name="table" className="size-[18px]" strokeWidth={1.8} />}
+      icon={<IconByName name={objectIcon({ icon: object.icon, labelSingular: object.name })} className="size-[18px]" strokeWidth={1.8} />}
       title={object.name}
       tag={
         <span className="rounded-md border border-rule px-2 py-0.5 text-xs text-ink-muted">
@@ -173,7 +176,7 @@ export function ObjectDetail({ object, uses }: { object: BlueprintObject; uses?:
                   : f.type === 'money' && f.currency !== undefined
                     ? `Money, ${f.currency}`
                     : FIELD_TYPE_LABEL[f.type],
-            rule: f.required === true ? 'Required' : '',
+            rule: filledText(f) ?? fieldRule(f),
           }))}
         />
       ) : null}
@@ -190,6 +193,7 @@ export function ObjectDetail({ object, uses }: { object: BlueprintObject; uses?:
                   )}
                 >
                   {s.name}
+                  {s.locked === true ? <span className="font-normal text-ink-muted">, locked</span> : null}
                 </span>
                 {i < flow.states.length - 1 ? (
                   <span aria-hidden className="text-ink-faint">
@@ -206,6 +210,7 @@ export function ObjectDetail({ object, uses }: { object: BlueprintObject; uses?:
                 <b className="font-medium">{m.name}</b>
                 <span className="text-ink-muted">
                   : {m.from} to {m.to}
+                  {m.roles && m.roles.length > 0 ? `, only by ${m.roles.join(' or ')}` : ''}
                 </span>
               </li>
             ))}
@@ -213,12 +218,18 @@ export function ObjectDetail({ object, uses }: { object: BlueprintObject; uses?:
         </div>
       ) : null}
       {tab === 'rules' ? (
-        rules.length === 0 ? (
+        rules.length === 0 && !object.limited ? (
           <p className="text-sm text-ink-muted">
             No rules. Ask the assistant to add one, like “invoices need a customer before they are sent”.
           </p>
         ) : (
           <ul className="flex flex-col gap-2.5">
+            {object.limited ? (
+              <li className="rounded-xl border border-rule px-4 py-3">
+                <b className="block font-semibold text-ink">Never more than there is</b>
+                <span className="block text-[13px] text-ink-muted">{limitText(object.limited)}</span>
+              </li>
+            ) : null}
             {rules.map((r) => (
               <li key={r.name} className="rounded-xl border border-rule px-4 py-3">
                 <b className="block font-semibold text-ink">{r.name}</b>
@@ -232,6 +243,157 @@ export function ObjectDetail({ object, uses }: { object: BlueprintObject; uses?:
     </Panel>
   );
 }
+
+const WORK: Readonly<Record<WorkKind, { icon: LucideIcon; tag: string; lead?: string }>> = {
+  document: { icon: FileText, tag: 'New document' },
+  report: { icon: ChartColumn, tag: 'New report' },
+  workflow: { icon: Workflow, tag: 'New workflow', lead: 'It runs by itself once it is added. You can change or stop it in Workflows.' },
+};
+
+/** A line in which {Customer.Phone} stands out as a value of the record, in words. */
+function WithValues({ children }: { children: string }): ReactElement {
+  return (
+    <>
+      {children.split(/(\{[^{}]+\})/).map((part, i) =>
+        part.startsWith('{') && part.endsWith('}') ? (
+          <span key={i} className="rounded-[5px] bg-ground px-1.5 py-px text-ink">
+            {spoken(part.slice(1, -1))}
+          </span>
+        ) : (
+          part
+        ),
+      )}
+    </>
+  );
+}
+
+/** A document, report or workflow of the draft in full, in plain words. */
+export function WorkDetail({ blueprint, work }: { blueprint: Blueprint; work: Work }): ReactElement {
+  const { icon: Icon, tag, lead } = WORK[work.kind];
+  return (
+    <Panel
+      label={work.name}
+      icon={<Icon className="size-[18px]" strokeWidth={1.8} />}
+      title={work.name}
+      tag={<span className="rounded-md border border-rule px-2 py-0.5 text-xs text-ink-muted">{tag}</span>}
+      {...(lead !== undefined ? { lead } : {})}
+    >
+      <ol className="flex flex-col divide-y divide-rule border-y border-rule">
+        {workText(blueprint, work).map(({ label, lines }, i) => (
+          <li key={i} className="flex flex-col gap-1 py-3 text-sm">
+            <b className="font-medium text-ink">{label}</b>
+            {lines.map((line, n) => (
+              <p key={n} className="leading-relaxed text-ink-muted">
+                <WithValues>{line}</WithValues>
+              </p>
+            ))}
+          </li>
+        ))}
+      </ol>
+    </Panel>
+  );
+}
+
+/** Each thing people asked for, with what of the draft does it, and the examples it was tried on. */
+export function AskedDetail({
+  requirements,
+  examples,
+  onShow,
+}: {
+  requirements: readonly BlueprintRequirement[];
+  examples: readonly { name: string; ok: boolean }[];
+  /** Shows a part of the draft by its name; nothing for a name that has no page of its own. */
+  onShow: (name: string) => (() => void) | undefined;
+}): ReactElement {
+  const missing = requirements.filter((r) => r.missing !== undefined);
+  const done = requirements.filter((r) => r.missing === undefined);
+  return (
+    <Panel
+      label="What you asked for"
+      icon={<ListChecks className="size-[18px]" strokeWidth={1.8} />}
+      title="What you asked for"
+      lead="Read this before you apply. If something is missing or means something else, tell the assistant."
+    >
+      <div className="flex flex-col gap-6">
+        {missing.length > 0 ? (
+          <Asked title="Not included, or not wholly">
+            {missing.map((r) => (
+              <Need key={r.need} need={r.need} tone="attention">
+                {r.missing}
+              </Need>
+            ))}
+          </Asked>
+        ) : null}
+        {done.length > 0 ? (
+          <Asked title="Included">
+            {done.map((r) => (
+              <Need key={r.need} need={r.need}>
+                <DoneBy names={r.by} onShow={onShow} />
+              </Need>
+            ))}
+          </Asked>
+        ) : null}
+        {examples.length > 0 ? (
+          <Asked title="Tried on examples">
+            {examples.map((x) => (
+              <Need key={x.name} need={x.name} tone={x.ok ? 'settled' : 'attention'}>
+                {x.ok ? undefined : 'Did not go as expected'}
+              </Need>
+            ))}
+          </Asked>
+        ) : null}
+      </div>
+    </Panel>
+  );
+}
+
+function Asked({ title, children }: { title: string; children: ReactNode }): ReactElement {
+  return (
+    <section className="flex flex-col gap-1">
+      <h3 className="text-[13px] font-semibold text-ink-muted">{title}</h3>
+      <ul className="flex flex-col divide-y divide-rule border-y border-rule">{children}</ul>
+    </section>
+  );
+}
+
+function Need({ need, tone = 'settled', children }: { need: string; tone?: 'settled' | 'attention'; children?: ReactNode }): ReactElement {
+  const Icon = tone === 'settled' ? CircleCheck : CircleAlert;
+  return (
+    <li className="flex gap-3 py-3 text-sm">
+      <Icon aria-hidden className={cn('mt-0.5 size-4 shrink-0', tone === 'settled' ? 'text-settled' : 'text-attention')} />
+      <div className="flex min-w-0 flex-col gap-1">
+        <span className="font-medium text-ink">{need}</span>
+        {children !== undefined ? <div className="leading-relaxed text-ink-muted">{children}</div> : null}
+      </div>
+    </li>
+  );
+}
+
+function DoneBy({ names, onShow }: { names: readonly string[]; onShow: (name: string) => (() => void) | undefined }): ReactElement {
+  return (
+    <span className="flex flex-wrap gap-x-3 gap-y-1">
+      {names.map((name) => {
+        const show = onShow(name);
+        return show ? (
+          <button
+            key={name}
+            type="button"
+            onClick={show}
+            className="text-left text-ink underline decoration-rule-strong underline-offset-4 hover:decoration-ink"
+          >
+            {spokenPart(name)}
+          </button>
+        ) : (
+          <span key={name}>{spokenPart(name)}</span>
+        );
+      })}
+    </span>
+  );
+}
+
+/** "Hire line.limited" and "Hire.Late charge" as people say them. */
+const spokenPart = (name: string): string =>
+  name.endsWith('.limited') ? `Never more than there is, ${name.slice(0, -'.limited'.length).toLowerCase()}` : spoken(name);
 
 /** A module or record in full, on its way: its mark and name, what it is, its tabs and a table. */
 export function DetailLoading(): ReactElement {
@@ -337,7 +499,7 @@ export function ModuleDetail({ moduleKey }: { moduleKey: string }): ReactElement
           {c.reports.map((r) => (
             <li key={r.id} className="rounded-xl border border-rule px-4 py-3">
               <b className="block font-semibold text-ink">{r.name}</b>
-              <span className="block text-[13px] text-ink-muted">{r.dashboard === true ? 'Dashboard' : (r.description ?? 'Report')}</span>
+              <span className="block text-[13px] text-ink-muted">{r.description ?? 'Report'}</span>
             </li>
           ))}
         </ul>

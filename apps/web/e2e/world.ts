@@ -71,7 +71,7 @@ export async function hireBusiness(request: APIRequestContext): Promise<Person> 
   return who;
 }
 
-/** A workspace of its own with the showcase module, quotes that need approval, and a dashboard. */
+/** A workspace of its own with the showcase module, quotes that need approval, and a report. */
 export async function owner(request: APIRequestContext): Promise<Person> {
   const { who, apply } = await workspace(request, 'Mwangaza Properties and Event Hire');
   await apply([{ op: 'installModule', module: 'fixture-showcase', version: '1.0.0' }]);
@@ -106,16 +106,6 @@ export async function owner(request: APIRequestContext): Promise<Person> {
     }),
   ]);
   return who;
-}
-
-/** A dashboard that everyone in the workspace sees. */
-export async function dashboard(request: APIRequestContext, who: Person): Promise<string> {
-  const pin = (block: string, to: Record<string, unknown>): Promise<{ id: string }> =>
-    command(request, who, 'dashboards.pin', { report: 'report:custom.invoices', block, to });
-  const { id } = await pin('kpi', { name: 'Today', shared: true });
-  await pin('bars', { id });
-  await pin('table', { id });
-  return id.replace(/^report:/, '');
 }
 
 export async function invite(request: APIRequestContext, by: Person): Promise<{ readonly email: string; readonly token: string }> {

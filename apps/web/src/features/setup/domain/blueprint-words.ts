@@ -16,6 +16,9 @@ export const FIELD_TYPE_LABEL: Readonly<Record<BlueprintField['type'], string>> 
   phone: 'Phone',
   url: 'Link',
   relation: 'Link to a record',
+  person: 'Person',
+  image: 'Photo',
+  file: 'File',
 };
 
 /** What the composer suggests doing with a blueprint record: make it, or add to one that exists. */

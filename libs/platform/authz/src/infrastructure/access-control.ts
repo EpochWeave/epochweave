@@ -485,9 +485,24 @@ export class Access {
   async hiddenFields(objectKey: string): Promise<ReadonlySet<string>> {
     const { actor, userId } = this;
     if (userId === undefined || (actor.type !== 'user' && actor.type !== 'agent') || actor.via !== undefined) return NONE;
-    this.held ??= this.control.grantsOf(this.tenantId, userId, actor.type === 'agent' ? actor.id : undefined);
-    const hidden = (await this.held).flatMap((g) => g.objects[objectKey]?.hide ?? []);
+    const hidden = (await this.roles(userId)).flatMap((g) => g.objects[objectKey]?.hide ?? []);
     return hidden.length === 0 ? NONE : new Set(hidden);
+  }
+
+  private roles(userId: string): Promise<Grants[]> {
+    this.held ??= this.control.grantsOf(this.tenantId, userId, this.actor.type === 'agent' ? this.actor.id : undefined);
+    return this.held;
+  }
+
+  /** Whether the roles held allow an action on records of any object: their own or all. Single shared records do not count. */
+  async actsOnSome(action: RecordAction): Promise<boolean> {
+    const { userId } = this;
+    if (userId === undefined) return false;
+    const roles = await this.roles(userId);
+    if (roles.length === 0) return false;
+    const objects = new Set(['*', ...roles.flatMap((g) => Object.keys(g.objects))]);
+    const allows = (g: Grants, object: string): boolean => Boolean(g.objects[object]?.[action]) || Boolean(g.objects['*']?.[action]);
+    return [...objects].some((object) => roles.every((g) => allows(g, object)));
   }
 
   /** Share a record. Needs update rights on it. */

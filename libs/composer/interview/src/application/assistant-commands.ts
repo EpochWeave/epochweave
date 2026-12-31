@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { Blueprint } from '@ew/composer/blueprint';
 import type { AiGateway, ChatMessage } from '@ew/platform/ai-gateway';
 import { defineCommand, type AnyCommand, type CommandContext, type MetadataPipeline } from '@ew/platform/commands';
 import { DomainError } from '@ew/shared/utils';
@@ -124,6 +125,16 @@ const pageSchema = z
   })
   .optional();
 
+/** Says the words of an answer as they are written. The steps before it are the assistant's own business. */
+function answerSoFar(progress: NonNullable<CommandContext['progress']>): (step: Readonly<Record<string, unknown>>) => void {
+  let said = '';
+  return ({ kind, text }) => {
+    if (kind !== 'answer' || typeof text !== 'string' || text === said) return;
+    said = text;
+    progress({ text });
+  };
+}
+
 /** Messages the model sees from earlier in the conversation. */
 const HISTORY = 20;
 
@@ -219,6 +230,7 @@ export function assistantCommands(services: AssistantServices): AnyCommand[] {
         schema: stepSchema,
         schemaName: 'step',
         maxTokens: 4000,
+        ...(ctx.progress ? { onPartial: answerSoFar(ctx.progress) } : {}),
       });
       messages.push({ role: 'assistant', content: JSON.stringify(step) });
 
@@ -235,13 +247,14 @@ export function assistantCommands(services: AssistantServices): AnyCommand[] {
         if (!mayChangeSetup)
           return answer('Changing how the workspace is set up needs someone who manages it. They can make this change in Build with AI.');
         const drafted = (await services.commands.run(ctx, 'composer.draft', { description: request, answers: [] })) as {
-          blueprint: { objects: { name: string }[] };
+          blueprint: Blueprint;
           matches: unknown;
         };
         const suggested = (await services.commands.run(ctx, 'composer.suggestModules', { blueprint: drafted.blueprint })) as {
           modules: unknown;
         };
-        const names = drafted.blueprint.objects.map((o) => o.name);
+        const { objects, documents = [], reports = [], workflows = [] } = drafted.blueprint;
+        const names = [...objects, ...documents, ...reports, ...workflows].map((x) => x.name);
         return answer(
           `Here is the change, ready to check: ${names.join(', ')}. Nothing is added until you review and apply it in Build with AI.`,
           { proposal: { request, blueprint: drafted.blueprint, matches: drafted.matches, modules: suggested.modules } },
@@ -305,6 +318,7 @@ export function assistantCommands(services: AssistantServices): AnyCommand[] {
         });
         continue;
       }
+      ctx.progress?.({ doing: tool.title });
       try {
         const result = JSON.stringify(await services.commands.run(ctx, command, step.input ?? {}));
         read += result;
@@ -331,6 +345,7 @@ export function assistantCommands(services: AssistantServices): AnyCommand[] {
       requires: 'member',
       readOnly: false,
       ai: false,
+      forPeople: true,
       surfaces: { ui: 'Assistant panel', ai: true },
       input: z.object({ thread: z.uuid().optional(), message: z.string().trim().min(1).max(4000), page: pageSchema }),
       handler: async (ctx, i) => {
@@ -361,6 +376,7 @@ export function assistantCommands(services: AssistantServices): AnyCommand[] {
       requires: 'member',
       readOnly: false,
       ai: false,
+      forPeople: true,
       surfaces: { ui: 'Assistant panel > Confirm', ai: true },
       input: z.object({ thread: z.uuid(), action: z.uuid(), decision: z.enum(['confirm', 'cancel']) }),
       handler: async (ctx, i) => {
@@ -412,6 +428,7 @@ export function assistantCommands(services: AssistantServices): AnyCommand[] {
       requires: 'member',
       readOnly: true,
       ai: false,
+      forPeople: true,
       surfaces: { ui: 'Assistant panel > History', ai: true },
       input: z.object({}),
       handler: (ctx) => services.threads.list(ctx.tenantId, personOf(ctx.actor)),
@@ -423,6 +440,7 @@ export function assistantCommands(services: AssistantServices): AnyCommand[] {
       requires: 'member',
       readOnly: true,
       ai: false,
+      forPeople: true,
       surfaces: { ui: 'Assistant panel > History > a conversation', ai: true },
       input: z.object({ id: z.uuid() }),
       handler: async (ctx, i) => {
@@ -438,6 +456,7 @@ export function assistantCommands(services: AssistantServices): AnyCommand[] {
       requires: 'member',
       readOnly: false,
       ai: false,
+      forPeople: true,
       surfaces: { ui: 'Assistant panel > History > Delete', ai: true },
       input: z.object({ id: z.uuid() }),
       handler: async (ctx, i) => {

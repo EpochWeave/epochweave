@@ -50,6 +50,13 @@ export interface SavedRecord {
   readonly after: Readonly<Record<string, unknown>>;
 }
 
+/** A record that was saved, or deleted: then there is nothing after it. */
+export interface ChangedRecord {
+  readonly id: string;
+  readonly before: Readonly<Record<string, unknown>> | null;
+  readonly after: Readonly<Record<string, unknown>> | null;
+}
+
 /**
  * Record rules of the workspace: status flows and validation models (implemented by
  * @ew/runtime/flows and wired by the app). Without it, records have no rules beyond field types.
@@ -80,10 +87,10 @@ export interface RecordRulesPort {
   /** After a status move: work the record out again when one of its calculations uses that status. */
   afterMove?(ctx: CommandContext, m: ObjectModel, record: RecordJson, field: string): Promise<RecordJson>;
   /**
-   * After records of an object were saved or deleted, given what they held after and before: recalculate
-   * the records they are part of or that sum them (ADR 0048).
+   * After records of an object were saved or deleted: recalculate the records they are part of or that sum them
+   * (ADR 0048), and the parts of them that read them (ADR 0067).
    */
-  afterChange?(ctx: CommandContext, m: ObjectModel, held: readonly (Readonly<Record<string, unknown>> | null)[]): Promise<void>;
+  afterChange?(ctx: CommandContext, m: ObjectModel, changed: readonly ChangedRecord[]): Promise<void>;
   /** After records were saved, in the same transaction: refuse when they take more of something than there is (ADR 0049). */
   withinCapacity?(ctx: CommandContext, m: ObjectModel, saved: readonly SavedRecord[]): Promise<void>;
   /** Save a change and all that follows from it, or nothing. It can run `save` again when others were in its way. */
@@ -140,11 +147,7 @@ export function savingWith(rules: RecordRulesPort | undefined) {
     together: <T>(ctx: CommandContext, save: () => Promise<T>): Promise<T> => rules?.together?.(ctx, save) ?? save(),
     /** What follows from saved records, in their transaction: totals, and that nothing runs out. */
     follow: async (ctx: CommandContext, m: ObjectModel, saved: readonly SavedRecord[]): Promise<void> => {
-      await rules?.afterChange?.(
-        ctx,
-        m,
-        saved.flatMap((s) => (s.before === null ? [s.after] : [s.after, s.before])),
-      );
+      await rules?.afterChange?.(ctx, m, saved);
       await rules?.withinCapacity?.(ctx, m, saved);
     },
   };
@@ -380,6 +383,7 @@ export function recordCommands(deps: RecordCommandDeps): AnyCommand[] {
       requires: 'member',
       readOnly: false,
       ai: true,
+      acts: 'create',
       surfaces: { ui: 'Object list > New', ai: true },
       // An id chosen by the caller makes retries safe: the same id never creates twice.
       input: z.object({ object: objectKey, values, id: z.uuid().optional() }),
@@ -407,6 +411,7 @@ export function recordCommands(deps: RecordCommandDeps): AnyCommand[] {
       requires: 'member',
       readOnly: false,
       ai: true,
+      acts: 'update',
       surfaces: { ui: 'Record > Edit', ai: true },
       input: z.object({ object: objectKey, id: z.uuid(), version, values }),
       handler: async (ctx, i) => {
@@ -432,6 +437,7 @@ export function recordCommands(deps: RecordCommandDeps): AnyCommand[] {
       readOnly: false,
       ai: true,
       destructive: true,
+      acts: 'delete',
       surfaces: { ui: 'Record > Delete', ai: true },
       input: z.object({ object: objectKey, id: z.uuid(), version }),
       handler: async (ctx, i) => {
@@ -440,7 +446,7 @@ export function recordCommands(deps: RecordCommandDeps): AnyCommand[] {
         const guards = await deps.rules?.guards?.(ctx, m, 'delete', null, gone.values);
         return together(ctx, async () => {
           await deps.repo.delete(rc(ctx), m, i.id, i.version, guards);
-          await deps.rules?.afterChange?.(ctx, m, [gone.values]);
+          await deps.rules?.afterChange?.(ctx, m, [{ id: i.id, before: gone.values, after: null }]);
           return { deleted: true };
         });
       },
@@ -453,6 +459,7 @@ export function recordCommands(deps: RecordCommandDeps): AnyCommand[] {
       requires: 'member',
       readOnly: false,
       ai: false,
+      acts: 'create',
       surfaces: { ui: 'Object list > Import from CSV; lines > Import', ai: true },
       input: z.object({
         object: objectKey,
@@ -611,6 +618,7 @@ export function recordCommands(deps: RecordCommandDeps): AnyCommand[] {
       requires: 'member',
       readOnly: false,
       ai: true,
+      acts: 'update',
       surfaces: { ui: 'Workflows (after a payment is posted)', ai: true },
       input: z.object({ object: objectKey, id: z.uuid() }),
       handler: async (ctx, i) => {
@@ -653,6 +661,7 @@ export function recordCommands(deps: RecordCommandDeps): AnyCommand[] {
       requires: 'member',
       readOnly: false,
       ai: true,
+      acts: 'delete',
       surfaces: { ui: 'Recently deleted > Restore, and Undo after deleting', ai: true },
       input: z.object({ object: objectKey, id: z.uuid(), version }),
       handler: async (ctx, i) => {
@@ -881,6 +890,7 @@ export function recordCommands(deps: RecordCommandDeps): AnyCommand[] {
       requires: 'member',
       readOnly: false,
       ai: true,
+      acts: 'update',
       surfaces: { ui: 'Record > Status menu', ai: true },
       input: z.object({
         object: objectKey,
@@ -920,6 +930,7 @@ export function recordCommands(deps: RecordCommandDeps): AnyCommand[] {
       readOnly: false,
       ai: true,
       destructive: true,
+      acts: 'update',
       surfaces: { ui: 'Record > Share', ai: true },
       input: z.object({ object: objectKey, id: z.uuid(), with: target, level: z.enum(['viewer', 'editor']) }),
       handler: async (ctx, i) => {
@@ -938,6 +949,7 @@ export function recordCommands(deps: RecordCommandDeps): AnyCommand[] {
       readOnly: false,
       ai: true,
       destructive: true,
+      acts: 'update',
       surfaces: { ui: 'Record > Share', ai: true },
       input: z.object({ object: objectKey, id: z.uuid(), with: target }),
       handler: async (ctx, i) => {

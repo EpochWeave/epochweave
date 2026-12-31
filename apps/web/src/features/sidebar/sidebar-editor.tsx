@@ -6,6 +6,7 @@ import {
   Button,
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuGroup,
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuSeparator,
@@ -18,10 +19,11 @@ import {
   SimpleDialog,
   cn,
 } from '@ew/ui/components';
-import { ArrowDown, ArrowUp, Eye, EyeOff, FolderPlus, GripVertical, MoreHorizontal, Plus, RotateCcw, Trash2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, Eye, EyeOff, FolderPlus, GripVertical, MoreHorizontal, Plus, RotateCcw, Shapes, Trash2 } from 'lucide-react';
 import { useState, type ReactElement } from 'react';
 import { useEditMode } from '../../shared/workspace/edit-mode';
-import { ICON_NAMES, IconByName } from '../../shared/ui/icons';
+import { IconByName } from '../../shared/ui/icons';
+import { IconDialog } from '../../shared/ui/icon-dialog';
 import { useWorkspace } from '../../shared/workspace/workspace';
 import {
   addNav,
@@ -29,6 +31,7 @@ import {
   moveRow,
   moveToGroup,
   navigationTree,
+  notInSidebar,
   removeNav,
   sidebarParts,
   sidebarRows,
@@ -41,8 +44,9 @@ const TOOL =
 
 /**
  * The sidebar while it is edited: one list of loose entries and groups, to drag or to move from each
- * entry's menu. What people made themselves (groups, links, saved views) can be renamed, given an icon
- * and removed; records, screens and reports keep their own names. It is saved for the whole workspace.
+ * entry's menu. Every entry can have another icon. What people made themselves (groups, links, saved
+ * views) can be renamed; records, screens and reports keep their own names. What was put here by hand can
+ * be taken out again. It is saved for the whole workspace.
  */
 export function SidebarEditor(): ReactElement {
   const { meta } = useWorkspace();
@@ -55,6 +59,7 @@ export function SidebarEditor(): ReactElement {
   const [linking, setLinking] = useState<{ readonly group?: string } | undefined>(
     first?.act === 'link' ? { group: first.group } : undefined,
   );
+  const [picking, setPicking] = useState<NavEntry>();
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
@@ -103,8 +108,8 @@ export function SidebarEditor(): ReactElement {
                   onRename={(label) => {
                     patch(r.id, { label });
                   }}
-                  onIcon={(icon) => {
-                    patch(r.id, { icon });
+                  onIcon={() => {
+                    setPicking(r);
                   }}
                   onHide={() => {
                     patch(r.id, { hidden: r.hidden ? undefined : true });
@@ -168,6 +173,18 @@ export function SidebarEditor(): ReactElement {
           ))}
         </ul>
       </div>
+      {picking ? (
+        <IconDialog
+          label={picking.label}
+          value={picking.icon}
+          onChoose={(icon) => {
+            patch(picking.id, { icon });
+          }}
+          onClose={() => {
+            setPicking(undefined);
+          }}
+        />
+      ) : null}
       {linking !== undefined ? (
         <AddLinkDialog
           onClose={() => {
@@ -233,7 +250,8 @@ function EditRow({
   up: string | undefined;
   down: string | undefined;
   onRename: (label: string | undefined) => void;
-  onIcon: (icon: string) => void;
+  /** Choose another icon. */
+  onIcon: () => void;
   onHide: () => void;
   onMove: (over: string) => void;
   onGroup: (group: string | undefined) => void;
@@ -338,29 +356,16 @@ function EditRow({
               </DropdownMenuSubContent>
             </DropdownMenuSub>
           )}
-          {mine ? (
+          <DropdownMenuItem onSelect={onIcon}>
+            <Shapes aria-hidden />
+            Change icon
+          </DropdownMenuItem>
+          {row.added ? (
             <>
-              <DropdownMenuSub>
-                <DropdownMenuSubTrigger>Icon</DropdownMenuSubTrigger>
-                <DropdownMenuSubContent className="grid w-60 grid-cols-7 gap-0.5 p-1.5">
-                  {ICON_NAMES.map((name) => (
-                    <DropdownMenuItem
-                      key={name}
-                      aria-label={name.replaceAll('-', ' ')}
-                      className={cn('grid size-8 place-items-center p-0', row.icon === name && 'bg-thread-soft text-thread')}
-                      onSelect={() => {
-                        onIcon(name);
-                      }}
-                    >
-                      <IconByName name={name} className="size-4" strokeWidth={1.8} />
-                    </DropdownMenuItem>
-                  ))}
-                </DropdownMenuSubContent>
-              </DropdownMenuSub>
               <DropdownMenuSeparator />
               <DropdownMenuItem variant="destructive" onSelect={onRemove}>
                 <Trash2 aria-hidden />
-                {isGroup ? 'Remove group, keep its entries' : 'Remove'}
+                {isGroup ? 'Remove group, keep its entries' : 'Take out of the sidebar'}
               </DropdownMenuItem>
             </>
           ) : named !== undefined ? (
@@ -382,7 +387,7 @@ function EditRow({
   );
 }
 
-/** A web address, or a saved view or screen that is not in the sidebar yet. */
+/** A web address, or a report, a saved view, or records kept inside others, that is not in the sidebar yet. */
 function AddEntry({
   els,
   onAdd,
@@ -399,6 +404,11 @@ function AddEntry({
     .flatMap((o) => meta.views(o.props.key).map((v) => ({ v, o })))
     .filter(({ v }) => !inNav.has(v.id));
   const screens = meta.screens().filter((s) => !inNav.has(s.id));
+  const { objects, reports } = notInSidebar(meta, els);
+  const all: readonly { readonly title: string; readonly entries: readonly NavigationElement[] }[] = [
+    { title: 'Reports', entries: reports },
+    { title: 'Records kept inside others', entries: objects },
+  ];
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -409,6 +419,25 @@ function AddEntry({
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="max-h-80 w-64 overflow-y-auto">
         <DropdownMenuItem onSelect={onLink}>Link to a web address</DropdownMenuItem>
+        {all.map(({ title, entries }) =>
+          entries.length > 0 ? (
+            <DropdownMenuGroup key={title}>
+              <DropdownMenuLabel>{title}</DropdownMenuLabel>
+              {navigationTree(meta, entries).map((e) => (
+                <DropdownMenuItem
+                  key={e.id}
+                  onSelect={() => {
+                    const made = entries.find((x) => x.id === e.id);
+                    if (made) onAdd(addNav(els, made, made.id));
+                  }}
+                >
+                  <IconByName name={e.icon} strokeWidth={1.8} />
+                  {e.label}
+                </DropdownMenuItem>
+              ))}
+            </DropdownMenuGroup>
+          ) : null,
+        )}
         {views.length > 0 ? <DropdownMenuLabel>Saved views</DropdownMenuLabel> : null}
         {views.map(({ v, o }) => (
           <DropdownMenuItem

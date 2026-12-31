@@ -28,7 +28,7 @@ export function ReportBlockView({
   /** The report left out blocks that use fields the reader's role does not see. */
   withheld?: boolean;
   editing?: boolean;
-  /** Controls at the right of the block's title (pin to a dashboard, or edit-mode controls). */
+  /** Controls at the right of the block's title (edit-mode controls). */
   actions?: ReactNode;
 }): ReactElement {
   const [asTable, setAsTable] = useState(false);

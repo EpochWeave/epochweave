@@ -32,4 +32,4 @@ existing records as they were until someone saved them.
 - A record that is summed often (a big customer) is written each time one of its records changes, and
   those saves wait for each other.
 - A module upgrade that changes a calculation now works through existing unlocked records.
-- Formulas cannot reach fields of linked records from the Builder yet; the engine can.
+- Formulas read fields of the record they are part of ([ADR 0067](0067-ai-that-proves-what-it-builds.md)), and of no other linked record.

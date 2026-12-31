@@ -31,6 +31,8 @@ const CONNECTION = 'evalModel';
 export async function runCase(p: Platform, c: EvalCase, opts: HarnessOptions = {}): Promise<CaseResult> {
   const started = Date.now();
   const ctx = await evalWorkspace(p, c.id);
+  // The descriptions are of businesses in Kenya.
+  await p.bus.execute(ctx, 'workspace.update', { locale: { baseCurrency: 'KES', timeZone: 'Africa/Nairobi' } });
   if (opts.model) await setUpModel(p, ctx, opts.model);
   const run = (name: string, input: unknown): Promise<unknown> => p.bus.execute(ctx, name, input);
 
@@ -38,7 +40,9 @@ export async function runCase(p: Platform, c: EvalCase, opts: HarnessOptions = {
   let questions = 0;
   let design: DesignScore | undefined;
   let drafted: Blueprint | undefined;
+  let asked: CaseResult['asked'];
   let problems: readonly string[] = [];
+  let remarks: readonly string[] = [];
   let results: readonly ScenarioResult[] = [];
   let previewPassed = false;
   let built = false;
@@ -53,6 +57,8 @@ export async function runCase(p: Platform, c: EvalCase, opts: HarnessOptions = {
       .slice(0, 10)
       .map((q) => ({ question: q.question, answer: q.suggestedAnswer || 'Do what is usual.' }));
 
+    asked = answers;
+
     stage = 'draft';
     const draft = (await run('composer.draft', { description: c.description, answers })) as { blueprint: Blueprint };
     const blueprint = blueprintSchema.parse(draft.blueprint);
@@ -63,13 +69,13 @@ export async function runCase(p: Platform, c: EvalCase, opts: HarnessOptions = {
     stage = 'preview';
     const preview = (await run('composer.preview', { blueprint })) as {
       problems: string[];
-      report: { ok?: boolean; issues?: { severity: string; message: string }[] } | null;
+      remarks: string[];
       results: ScenarioResult[];
       passed: boolean;
       metadataVersion: number;
     };
-    const errors = (preview.report?.issues ?? []).filter((x) => x.severity === 'error').map((x) => x.message);
-    problems = [...preview.problems, ...errors];
+    problems = preview.problems;
+    remarks = preview.remarks;
     results = preview.results;
     previewPassed = preview.passed;
     reached = 'preview';
@@ -91,9 +97,11 @@ export async function runCase(p: Platform, c: EvalCase, opts: HarnessOptions = {
     reached,
     ...(error ? { error } : {}),
     questions,
+    ...(asked ? { asked } : {}),
     ...(design ? { design } : {}),
     ...(drafted ? { blueprint: drafted } : {}),
     problems,
+    remarks,
     scenarios: {
       passed: results.length - failed.length,
       failed: failed.length,
@@ -134,7 +142,7 @@ export async function runAll(
   return out;
 }
 
-async function evalWorkspace(p: Platform, id: string): Promise<CommandContext> {
+export async function evalWorkspace(p: Platform, id: string): Promise<CommandContext> {
   const r = await p.identity.signUp({
     email: `eval-${id}-${randomBytes(4).toString('hex')}@evals.invalid`,
     password: randomBytes(24).toString('base64url'),
@@ -155,7 +163,7 @@ async function settled(p: Platform): Promise<void> {
     );
 }
 
-async function setUpModel(p: Platform, ctx: CommandContext, m: EvalModel): Promise<void> {
+export async function setUpModel(p: Platform, ctx: CommandContext, m: EvalModel): Promise<void> {
   const anthropic = m.provider === 'anthropic';
   await p.bus.execute(ctx, 'connections.define', {
     connection: {

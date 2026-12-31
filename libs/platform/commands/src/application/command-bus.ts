@@ -1,5 +1,5 @@
 import { DomainError } from '@ew/shared/utils';
-import type { AnyCommand, CommandContext } from '../domain/command';
+import type { AnyCommand, CommandAccess, CommandContext } from '../domain/command';
 
 export class CommandRegistry {
   private readonly commands = new Map<string, AnyCommand>();
@@ -21,22 +21,41 @@ export class CommandRegistry {
   }
 }
 
+const TAKES_AWAY = /\.(delete|remove|forget|void|revoke|unshare|purge|uninstall|clear|reset|rollback|discard|signOut|cancel$)/i;
+
 /** Every command needs a UI path and an AI/MCP exposure: no AI-only and no UI-only features. */
 export function parityIssues(registry: CommandRegistry): string[] {
   const out: string[] = [];
   for (const c of registry.list()) {
     if (c.surfaces.ui.trim() === '') out.push(`${c.name} has no UI path`);
     if (!c.surfaces.ai) out.push(`${c.name} is not available to AI agents and MCP`);
-    // Anything that deletes or takes away must say so before the assistant may offer it.
-    if (
-      c.ai &&
-      !c.readOnly &&
-      /\.(delete|remove|forget|cancel|void|revoke|unshare|purge|uninstall)/i.test(c.name) &&
-      c.destructive !== true
-    )
-      out.push(`${c.name} deletes or takes something away: mark it destructive, or keep it from the assistant (ai: false)`);
+    // Whoever offers it, the assistant or an AI app, asks the person first when it says so.
+    if (!c.readOnly && TAKES_AWAY.test(c.name) && c.destructive !== true)
+      out.push(`${c.name} deletes or takes something away: mark it destructive`);
   }
   return out;
+}
+
+/**
+ * The commands an AI app is offered: those its role could run at all. It keeps the list short to read, and
+ * is not what protects the data: every run checks access again.
+ */
+export async function offeredTo(registry: CommandRegistry, access: CommandAccess): Promise<AnyCommand[]> {
+  const asked = new Map<string, Promise<boolean>>();
+  const allowed = (c: AnyCommand): Promise<boolean> => {
+    const key = `${c.requires}/${c.acts ?? ''}`;
+    let answer = asked.get(key);
+    if (!answer) {
+      answer = Promise.all([c.requires === 'member' || access.can(c.requires), c.acts === undefined || access.actsOnSome(c.acts)]).then(
+        (all) => all.every(Boolean),
+      );
+      asked.set(key, answer);
+    }
+    return answer;
+  };
+  const listed = registry.list().filter((c) => c.surfaces.ai && c.forPeople !== true);
+  const may = await Promise.all(listed.map(allowed));
+  return listed.filter((_, i) => may[i]);
 }
 
 export interface CommandAudit {

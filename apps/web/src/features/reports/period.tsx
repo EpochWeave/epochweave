@@ -17,7 +17,7 @@ export const describePeriod = (p: { from?: string; to: string }): string =>
   p.from !== undefined ? `${formatDate(p.from)} to ${formatDate(p.to)}` : `as of ${formatDate(p.to)}`;
 
 /**
- * The period and comparison a report or dashboard runs for, kept in the address so a page is shared
+ * The period and comparison a report runs for, kept in the address so a page is shared
  * as it is, and the controls that change them.
  */
 export function usePeriod(props: Pick<ReportProps, 'period' | 'defaultPeriod' | 'compare'> | undefined): {

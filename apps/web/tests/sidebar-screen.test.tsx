@@ -92,8 +92,7 @@ describe('editing the sidebar', () => {
     open();
     fireEvent.click(within(await menuOf(/workspace menu$/)).getByRole('menuitem', { name: 'Edit sidebar' }));
     const builtIn = await menuOf('More about Deals');
-    expect(within(builtIn).queryByRole('menuitem', { name: 'Remove' })).toBeNull();
-    expect(within(builtIn).queryByRole('menuitem', { name: 'Icon' })).toBeNull();
+    expect(within(builtIn).queryByRole('menuitem', { name: 'Take out of the sidebar' })).toBeNull();
     fireEvent.keyDown(builtIn, { key: 'Escape' });
     expect(screen.queryByRole('button', { name: 'Rename Deals' })).toBeNull();
 
@@ -110,6 +109,25 @@ describe('editing the sidebar', () => {
     const saved = JSON.stringify(api.calls.find((c) => c.name === 'navigation.save')?.input);
     expect(saved).toContain('"label":"New group"');
     expect(saved).not.toContain('"label":"Deals"');
+  });
+
+  it('gives an entry another icon, and adds what the sidebar leaves out', async () => {
+    open();
+    fireEvent.click(within(await menuOf(/workspace menu$/)).getByRole('menuitem', { name: 'Edit sidebar' }));
+    fireEvent.click(within(await menuOf('More about Deals')).getByRole('menuitem', { name: 'Change icon' }));
+    const icons = await screen.findByRole('dialog', { name: 'Icon of Deals' });
+    fireEvent.change(within(icons).getByRole('combobox'), { target: { value: 'lorry' } });
+    fireEvent.click(await within(icons).findByRole('option', { name: 'truck' }));
+
+    fireEvent.click(within(await menuOf('Add')).getByRole('menuitem', { name: 'Sales' }));
+    expect(within(await menuOf('More about Sales')).getByRole('menuitem', { name: 'Take out of the sidebar' })).toBeTruthy();
+    fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' });
+    fireEvent.click(await screen.findByRole('button', { name: 'Save sidebar' }));
+    await waitFor(() => {
+      const saved = JSON.stringify(api.calls.find((c) => c.name === 'navigation.save')?.input);
+      expect(saved).toMatch(/"object":"crm.deal"[^}]*"icon":"truck"/);
+      expect(saved).toContain('"report":"report:crm.sales"');
+    });
   });
 
   it('starts at a group from its own menu: its name ready to change, or a link that lands in it', async () => {

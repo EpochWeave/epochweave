@@ -1,4 +1,4 @@
-import type { WorkflowProps, WorkflowValue } from '@ew/shared/contracts';
+import type { AiQuestion, WorkflowProps, WorkflowValue } from '@ew/shared/contracts';
 import type { WorkspaceMeta } from '../../../shared/metadata/metadata';
 import { missingIn } from './conditions';
 import { allSteps, blocksOf, pathsOf, type AnyStep } from './step-tree';
@@ -34,6 +34,12 @@ export function unfinishedStep(meta: WorkspaceMeta, w: WorkflowProps): { step?: 
     }
     if (s.type === 'form' && (st['fields'] as { label: string }[]).some((f) => f.label.trim() === ''))
       return { step: s.id, message: 'Write every question of "Ask for information".' };
+    if (s.type === 'aiAgent') {
+      const questions = (st['questions'] as readonly AiQuestion[] | undefined) ?? [];
+      if (questions.some((q) => q.label.trim() === '')) return { step: s.id, message: 'Write every question of "Use AI".' };
+      const bare = questions.find((q) => q.type === 'choice' && (q.choices ?? []).length < 2);
+      if (bare) return { step: s.id, message: `Give "${bare.label}" in "Use AI" at least two choices.` };
+    }
     if (s.type === 'iterator') {
       if (overOf(s) === '') return { step: s.id, message: 'Choose what "Repeat for each item" goes through.' };
       if (blocksOf(s)[0]?.steps.length === 0) return { step: s.id, message: 'Add a step inside "Repeat for each item".' };

@@ -1,4 +1,4 @@
-import { FIELD_ENGINE_TYPE, type FieldProps } from './metadata';
+import { FIELD_ENGINE_TYPE, type AiQuestion, type FieldProps } from './metadata';
 
 /** An engine type in JSON form ("text", "money", { list: ... }, { record: {...} }). */
 export type EngineType = string | { list: EngineType } | { record: Record<string, EngineType> };
@@ -27,6 +27,12 @@ export const FORM_FIELD_ENGINE_TYPE: Readonly<Record<'text' | 'number' | 'money'
   bool: 'bool',
   date: 'date',
 };
+
+/** What an AI step gives later steps: its text, or an answer to each question (a choice by its id). */
+export function aiOutputType(questions: readonly AiQuestion[] | undefined): EngineType {
+  if (!questions) return { record: { text: 'text' } };
+  return { record: Object.fromEntries(questions.map((q) => [q.key, q.type === 'choice' ? 'text' : FORM_FIELD_ENGINE_TYPE[q.type]])) };
+}
 
 /**
  * A one-value calculation model that evaluates `formula` with the given variables as inputs.

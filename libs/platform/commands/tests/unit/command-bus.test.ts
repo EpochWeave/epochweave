@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import { DomainError } from '@ew/shared/utils';
 import type { Capability } from '@ew/platform/authz';
-import { CommandBus, CommandRegistry, defineCommand, parityIssues, type CommandAccess, type CommandContext } from '../../src';
+import { CommandBus, CommandRegistry, defineCommand, offeredTo, parityIssues, type CommandAccess, type CommandContext } from '../../src';
 
 const T = '00000000-0000-7000-8000-000000000001';
 const U = '00000000-0000-7000-8000-00000000000a';
@@ -36,6 +36,7 @@ function access(caps: readonly Capability[]): CommandAccess {
     shares: no,
     holdsRole: no,
     holdsAnyRole: no,
+    actsOnSome: no,
   };
 }
 const user = (caps: readonly Capability[]): CommandContext => ({ tenantId: T, actor: { type: 'user', id: U }, access: access(caps) });
@@ -73,12 +74,26 @@ describe('command bus', () => {
     ]);
   });
 
-  it('refuses to offer the assistant a command that deletes unless it says so', () => {
+  it('refuses a command that deletes or takes away unless it says so', () => {
     const wipe = defineCommand({ ...echo, name: 'test.delete', readOnly: false });
     const marked = defineCommand({ ...wipe, name: 'test.remove', destructive: true });
-    const kept = defineCommand({ ...wipe, name: 'test.purge', ai: false });
-    expect(parityIssues(new CommandRegistry().register(wipe, marked, kept))).toEqual([
-      'test.delete deletes or takes something away: mark it destructive, or keep it from the assistant (ai: false)',
+    const reads = defineCommand({ ...wipe, name: 'test.deleted', readOnly: true });
+    const undo = defineCommand({ ...wipe, name: 'test.cancelDeletion' });
+    expect(parityIssues(new CommandRegistry().register(wipe, marked, reads, undo))).toEqual([
+      'test.delete deletes or takes something away: mark it destructive',
     ]);
+  });
+
+  it('offers an AI app what its role can do, and nothing that is for people at a screen', async () => {
+    const look = defineCommand({ ...echo, name: 'test.look', requires: 'member', readOnly: true });
+    const write = defineCommand({ ...echo, name: 'test.write', requires: 'member', acts: 'update' as const });
+    const wipe = defineCommand({ ...echo, name: 'test.wipe', requires: 'member', acts: 'delete' as const, destructive: true });
+    const mine = defineCommand({ ...look, name: 'test.mine', forPeople: true });
+    const all = new CommandRegistry().register(echo, look, write, wipe, mine);
+    const names = async (caps: readonly Capability[], acts: readonly string[]): Promise<string[]> =>
+      (await offeredTo(all, { ...access(caps), actsOnSome: (a) => Promise.resolve(acts.includes(a)) })).map((c) => c.name);
+    expect(await names([], [])).toEqual(['test.look']);
+    expect(await names([], ['update'])).toEqual(['test.look', 'test.write']);
+    expect(await names(['manageMetadata'], ['update', 'delete'])).toEqual(['test.echo', 'test.look', 'test.wipe', 'test.write']);
   });
 });

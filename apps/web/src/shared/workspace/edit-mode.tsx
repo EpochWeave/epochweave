@@ -15,9 +15,7 @@ export type EditTarget =
       /** The group a person came from, and what they want to do to it first. */
       readonly first?: { readonly group: string; readonly act: 'rename' | 'link' };
     }
-  | { readonly kind: 'report'; readonly id: string; readonly props: ReportProps }
-  /** A dashboard: the workspace's (id report:…) or your own (id mine:…), saved with dashboards.save. */
-  | { readonly kind: 'dashboard'; readonly id: string; readonly props: ReportProps; readonly version: number; readonly shared: boolean };
+  | { readonly kind: 'report'; readonly id: string; readonly props: ReportProps };
 
 interface EditModeValue {
   readonly target: EditTarget | undefined;
@@ -81,7 +79,7 @@ export function EditModeProvider({ children }: { children: ReactNode }): ReactEl
       setCurrent(
         t.kind === 'layout'
           ? { layout: t.layout.elements, name: t.layout.name }
-          : t.kind === 'report' || t.kind === 'dashboard'
+          : t.kind === 'report'
             ? { report: t.props }
             : { nav: t.elements },
       );
@@ -133,15 +131,6 @@ export function EditModeProvider({ children }: { children: ReactNode }): ReactEl
         version = (
           await api.command<{ version: number }>(ws, 'reports.save', { id: target.id, expectedVersion: version, props: current.report })
         ).version;
-      }
-      if (target.kind === 'dashboard' && current.report && JSON.stringify(current.report) !== JSON.stringify(target.props)) {
-        const r = await api.command<{ version: number }>(ws, 'dashboards.save', {
-          id: target.id,
-          version: target.version,
-          props: current.report,
-        });
-        // A shared dashboard is metadata, so saving it moves the workspace's version on.
-        if (target.shared) version = r.version;
       }
       if (target.kind === 'navigation' && JSON.stringify(current.nav) !== JSON.stringify(target.elements)) {
         await api.command(ws, 'navigation.save', {

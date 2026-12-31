@@ -42,4 +42,4 @@ and finds the busiest moment of the period. More than there is refuses the whole
 - Saves that take from the same thing at the same moment wait for each other, for the length of a save.
 - Totals that follow from a save are not checked again: taking back a return that was entered by mistake
   makes a booking hold more than before, and the save goes through. It shows as a shortage.
-- One capacity per object. It is written in a module or a change set; the Builder has no form for it.
+- One capacity per object. A thing without a number of its own counts as one of each ([ADR 0067](0067-ai-that-proves-what-it-builds.md)).

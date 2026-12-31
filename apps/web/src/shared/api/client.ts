@@ -97,6 +97,17 @@ export interface RegistryVersion {
 
 export type Fetch = (input: string, init: RequestInit) => Promise<Response>;
 
+const commandPath = (workspaceId: string, name: string): string => `/v1/workspaces/${encodeURIComponent(workspaceId)}/commands/${name}`;
+
+function jsonIn(text: string): unknown {
+  if (text === '') return undefined;
+  try {
+    return JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+}
+
 export class ApiClient {
   constructor(
     private readonly signedIn: () => boolean,
@@ -105,7 +116,7 @@ export class ApiClient {
     private readonly base = '',
   ) {}
 
-  async request<T>(method: 'GET' | 'POST', path: string, body?: unknown): Promise<T> {
+  private async send(method: 'GET' | 'POST', path: string, body?: unknown): Promise<Response> {
     const res = await this.fetchImpl(`${this.base}${path}`, {
       method,
       credentials: 'same-origin',
@@ -115,27 +126,43 @@ export class ApiClient {
       },
       ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
     });
-    const text = await res.text();
-    let json: unknown = undefined;
-    if (text !== '') {
-      try {
-        json = JSON.parse(text);
-      } catch {
-        json = undefined;
-      }
-    }
-    if (!res.ok) {
-      const e = (json ?? {}) as { code?: string; message?: string; details?: Record<string, unknown> };
-      const err = new ApiError(e.code ?? 'INTERNAL', e.message ?? `The server answered ${String(res.status)}`, res.status, e.details ?? {});
-      if (err.code === 'UNAUTHENTICATED' && this.signedIn()) this.onUnauthenticated();
-      throw err;
-    }
-    return json as T;
+    if (!res.ok) this.refuse(jsonIn(await res.text()), res.status);
+    return res;
+  }
+
+  private refuse(answer: unknown, status: number): never {
+    const e = (answer ?? {}) as { code?: string; message?: string; details?: Record<string, unknown> };
+    const err = new ApiError(e.code ?? 'INTERNAL', e.message ?? `The server answered ${String(status)}`, status, e.details ?? {});
+    if (err.code === 'UNAUTHENTICATED' && this.signedIn()) this.onUnauthenticated();
+    throw err;
+  }
+
+  async request<T>(method: 'GET' | 'POST', path: string, body?: unknown): Promise<T> {
+    return jsonIn(await (await this.send(method, path, body)).text()) as T;
   }
 
   async command<T>(workspaceId: string, name: string, input: unknown = {}): Promise<T> {
-    const r = await this.request<{ result: T }>('POST', `/v1/workspaces/${encodeURIComponent(workspaceId)}/commands/${name}`, input);
+    const r = await this.request<{ result: T }>('POST', commandPath(workspaceId, name), input);
     return r.result;
+  }
+
+  /** A command that says how far it is while it works. */
+  async liveCommand<T>(workspaceId: string, name: string, input: unknown, onPart: (part: Record<string, unknown>) => void): Promise<T> {
+    const res = await this.send('POST', `${commandPath(workspaceId, name)}/live`, input);
+    const reader = res.body?.pipeThrough(new TextDecoderStream()).getReader();
+    let rest = '';
+    for (;;) {
+      const { done, value } = (await reader?.read()) ?? { done: true, value: undefined };
+      const lines = (rest + (value ?? '')).split('\n');
+      rest = done ? '' : (lines.pop() ?? '');
+      for (const line of lines) {
+        const said = jsonIn(line) as { part?: Record<string, unknown>; result?: T; error?: unknown } | undefined;
+        if (said?.part) onPart(said.part);
+        else if (said && 'error' in said) this.refuse(said.error, res.status);
+        else if (said) return said.result as T;
+      }
+      if (done) throw new ApiError('INTERNAL', 'The connection was lost before the answer was complete. Try again.', 0);
+    }
   }
 
   signIn(email: string, password: string): Promise<SessionInfo | MfaChallenge> {

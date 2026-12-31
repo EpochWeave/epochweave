@@ -12,7 +12,7 @@ export async function opens(ctx: CommandContext, props: { readonly roles?: unkno
   return (await ctx.access.can('manageMetadata')) || (await ctx.access.holdsAnyRole(keys));
 }
 
-/** The reports and shared dashboards someone opens. To them the others are not there. */
+/** The reports someone opens. To them the others are not there. */
 export async function openReports(ctx: CommandContext, all: ReadonlyMap<string, ReportProps>): Promise<ReadonlyMap<string, ReportProps>> {
   const open = await Promise.all([...all].map(async ([id, r]) => ((await opens(ctx, r)) ? ([[id, r]] as const) : [])));
   return new Map(open.flat());

@@ -65,6 +65,25 @@ export const fieldChoices = (meta: WorkspaceMeta, object: string, result: string
     .filter((f) => f.props.key !== result && f.props.type !== 'relation' && typeof FIELD_ENGINE_TYPE[f.props.type] === 'string')
     .map((f) => ({ value: f.props.key, label: f.props.label }));
 
+/** The fields of the record that this one is part of: a line can use the days of its order. */
+export const wholeChoices = (meta: WorkspaceMeta, object: string): Choice[] =>
+  meta
+    .allFields(object)
+    .filter((f) => f.props.type === 'relation' && f.props.parent === true)
+    .flatMap((link) =>
+      fieldChoices(meta, link.props.target ?? '', '').map((c) => ({
+        value: `${link.props.key}.${c.value}`,
+        label: `${link.props.label}: ${c.label}`,
+      })),
+    );
+
+/** The field a name in a formula stands for: "qty", or "order.day" of the record it is part of. */
+export function fieldInFormula(meta: WorkspaceMeta, object: string, name: string): FieldInfo | undefined {
+  const [first = '', second] = name.split('.');
+  const f = meta.field(object, first);
+  return second === undefined ? f : meta.field(f?.props.target ?? '', second);
+}
+
 /** The records that link to this one, by the field that links them. */
 export function linkedChoices(meta: WorkspaceMeta, object: string): (Choice & { readonly object: string; readonly via: string })[] {
   const links = [...meta.children(object), ...meta.linking(object)];

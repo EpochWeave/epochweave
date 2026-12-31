@@ -1,5 +1,4 @@
 import type { WorkspaceMeta } from '../../../shared/metadata/metadata';
-import { reportPath } from '../../../shared/metadata/report-path';
 import { type NavEntry } from '../../sidebar';
 
 const PAGES: Readonly<Record<string, string>> = { approvals: '/approvals', reports: '/reports', workflows: '/workflows' };
@@ -22,10 +21,8 @@ export function startPath(target: string, meta: WorkspaceMeta): string | undefin
     }
     case 'screen':
       return meta.screen(target) ? `/s/${rest}` : undefined;
-    case 'report': {
-      const r = meta.report(target);
-      return r ? reportPath(r) : undefined;
-    }
+    case 'report':
+      return meta.report(target) ? `/r/${rest}` : undefined;
     case 'page':
       return PAGES[rest];
     default:
@@ -59,10 +56,12 @@ export function entryTarget(e: NavEntry, meta: WorkspaceMeta): string | undefine
  * start page that is gone, or hidden from this person's sidebar, falls through to that entry.
  */
 export function resolveStart(meta: WorkspaceMeta, entries: readonly NavEntry[], target: string | undefined): string | undefined {
-  const visible = entries.flatMap((e) => (e.kind === 'folder' ? e.children : [e])).filter((e) => !e.hidden);
+  const all = entries.flatMap((e) => (e.kind === 'folder' ? e.children : [e]));
+  const visible = all.filter((e) => !e.hidden);
   const shown = new Set(visible.map((e) => (e.to ?? '').split('?')[0]));
   const path = target !== undefined && target !== '' ? startPath(target, meta) : undefined;
-  // Platform pages need no sidebar entry; the rest must be shown there.
-  if (path !== undefined && (target?.startsWith('page:') === true || shown.has(path.split('?')[0]))) return path;
+  // Platform pages, and reports nobody hid, need no sidebar entry; the rest must be shown there.
+  const elsewhere = target?.startsWith('page:') === true || (target?.startsWith('report:') === true && !all.some((e) => e.to === path));
+  if (path !== undefined && (elsewhere || shown.has(path.split('?')[0]))) return path;
   return visible.find((e) => e.to !== undefined && e.to !== '' && e.external !== true)?.to;
 }

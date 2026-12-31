@@ -16,8 +16,12 @@ export interface SafeRequest {
   readonly headers?: Readonly<Record<string, string>>;
   readonly body?: string | Uint8Array;
   readonly timeoutMs: number;
+  /** With `onText`: an answer that keeps arriving may take this long, and `timeoutMs` limits how long it is silent. */
+  readonly longestMs?: number;
   readonly maxResponseBytes: number;
   readonly maxRedirects?: number;
+  /** Hears the text of a successful answer as it arrives; the whole of it still comes back. */
+  readonly onText?: (piece: string) => void;
 }
 
 export interface SafeResponse {
@@ -56,7 +60,8 @@ const UNREACHABLE = /ECONNREFUSED|ENETUNREACH|EHOSTUNREACH|EADDRNOTAVAIL/;
  * when it leaves the host, time and response size are capped.
  */
 export async function safeRequest(req: SafeRequest, opts: NetworkOptions = {}): Promise<SafeResponse> {
-  const deadline = Date.now() + req.timeoutMs;
+  const longestMs = req.onText === undefined ? undefined : req.longestMs;
+  const deadline = Date.now() + (longestMs ?? req.timeoutMs);
   let url = new URL(req.url);
   let method = req.method.toUpperCase();
   let body = req.body;
@@ -70,7 +75,18 @@ export async function safeRequest(req: SafeRequest, opts: NetworkOptions = {}): 
     let res: Omit<SafeResponse, 'url'> | undefined;
     for (const [i, target] of targets.entries()) {
       try {
-        res = await once(url, method, headers, body, target, Math.max(1, deadline - Date.now()), req.maxResponseBytes, req.timeoutMs);
+        res = await once(
+          url,
+          method,
+          headers,
+          body,
+          target,
+          Math.max(1, deadline - Date.now()),
+          req.maxResponseBytes,
+          longestMs ?? req.timeoutMs,
+          req.onText,
+          longestMs === undefined ? undefined : req.timeoutMs,
+        );
         break;
       } catch (e) {
         if (i === targets.length - 1 || !(e instanceof DomainError) || !UNREACHABLE.test(e.message)) throw e;
@@ -108,6 +124,9 @@ function once(
   maxBytes: number,
   /** The request's whole time limit, for the message (timeoutMs is what is left of it). */
   limitMs: number,
+  onText?: (piece: string) => void,
+  /** How long an answer may be silent, when that is less than its whole time. */
+  silentMs?: number,
 ): Promise<Omit<SafeResponse, 'url'>> {
   // Pin the vetted address: the socket connects there whatever DNS says now.
   const lookup: LookupFunction = (_host, options, cb) => {
@@ -122,11 +141,13 @@ function once(
         method,
         headers: { ...headers, ...(body !== undefined ? { 'content-length': String(Buffer.byteLength(body)) } : {}) },
         lookup,
-        timeout: timeoutMs,
+        timeout: Math.min(timeoutMs, silentMs ?? timeoutMs),
         agent: false,
       },
       (res) => {
         const chunks: Buffer[] = [];
+        const heard = res.statusCode !== undefined && res.statusCode >= 200 && res.statusCode < 300 ? onText : undefined;
+        const text = new TextDecoder();
         let size = 0;
         res.on('data', (c: Buffer) => {
           size += c.length;
@@ -135,6 +156,7 @@ function once(
             return;
           }
           chunks.push(c);
+          heard?.(text.decode(c, { stream: true }));
         });
         res.on('end', () => {
           const out: Record<string, string> = {};
@@ -151,7 +173,7 @@ function once(
       clearTimeout(timer);
     });
     r.on('timeout', () => {
-      r.destroy(new DomainError('UPSTREAM_FAILED', `No answer within ${limitMs} ms`));
+      r.destroy(new DomainError('UPSTREAM_FAILED', `No answer within ${silentMs ?? limitMs} ms`));
     });
     r.on('error', (e) => {
       reject(e instanceof DomainError ? e : new DomainError('UPSTREAM_FAILED', `The request failed: ${e.message}`));

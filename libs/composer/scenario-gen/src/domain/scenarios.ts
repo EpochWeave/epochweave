@@ -7,9 +7,13 @@ import {
   type CompiledObject,
 } from '@ew/composer/blueprint';
 import type { ScenarioInput, ScenarioStep } from '@ew/shared/contracts';
+import { refusingRule } from './refusing-rule';
 
 type Field = CompiledObject['fields'][number];
 type Value = string | number | boolean | readonly string[];
+type Refusable = Extract<ScenarioStep, { do: 'expectRefused' }>['step'];
+/** As much of a refusal's words as a test looks for. */
+const MOST_WORDS = 200;
 
 /** A field value written the way people write it, as the API takes it. */
 function toValue(f: Field, v: Value, problems: string[], where: string, currency = 'XTS'): unknown {
@@ -94,6 +98,10 @@ export function compileScenarios(bp: Blueprint, compiled: Compiled): { scenarios
       return out;
     };
     const step = (b: BlueprintStep, where: string): ScenarioStep | undefined => {
+      const refused = (o: CompiledObject, step: Refusable, because: string | undefined): ScenarioStep => {
+        const rule = because === undefined ? undefined : refusingRule(bp, o.name, because)?.rule;
+        return { do: 'expectRefused', step, ...(rule ? { because: rule.message.slice(0, MOST_WORDS) } : {}) };
+      };
       if (b.do === 'create' || b.do === 'cannotCreate') {
         const o = objectOf(b.object);
         if (!o) {
@@ -102,14 +110,17 @@ export function compileScenarios(bp: Blueprint, compiled: Compiled): { scenarios
         }
         kinds.set(b.as, o);
         const create = { do: 'create' as const, object: o.key, as: b.as, values: values(o, b.values, where) };
-        return b.do === 'create' ? create : { do: 'expectRefused', step: create };
+        return b.do === 'create' ? create : refused(o, create, b.because);
       }
       const o = kinds.get(b.record);
       if (!o) {
         problems.push(`${where}: "${b.record}" was not created earlier in the scenario`);
         return undefined;
       }
-      if (b.do === 'update') return { do: 'update', record: b.record, values: values(o, b.values, where) };
+      if (b.do === 'update' || b.do === 'cannotUpdate') {
+        const update = { do: 'update' as const, record: b.record, values: values(o, b.values, where) };
+        return b.do === 'update' ? update : refused(o, update, b.because);
+      }
       if (b.do === 'move' || b.do === 'cannotMove') {
         const m = o.moves.find((x) => sameName(x.name, b.move) || x.event === b.move);
         if (!m || o.statusField === undefined) {
@@ -117,7 +128,7 @@ export function compileScenarios(bp: Blueprint, compiled: Compiled): { scenarios
           return undefined;
         }
         const t = { do: 'transition' as const, record: b.record, event: m.event, field: o.statusField };
-        return b.do === 'move' ? t : { do: 'expectRefused', step: t };
+        return b.do === 'move' ? t : refused(o, t, b.because);
       }
       // The status by any of its names, or, in any language, an unknown field whose expected value
       // is a state of the object's flow ("Hali ya mkataba" is "Imesainiwa").
@@ -195,7 +206,7 @@ export function generatedScenarios(compiled: Compiled): ScenarioInput[] {
       origin: 'generated',
       steps: [...full.steps, { do: 'create', object: o.key, as: 'record', values: full.values }],
     });
-    for (const f of o.fields.filter((x) => x.required && x.type !== 'status')) {
+    for (const f of o.fields.filter((x) => x.required && x.copied !== true && x.type !== 'status')) {
       const without = prepare(compiled, o.key, f.key);
       if (without === undefined) continue;
       out.push({
@@ -238,6 +249,7 @@ export function generatedScenarios(compiled: Compiled): ScenarioInput[] {
       const steps: ScenarioStep[] = [...full.steps, { do: 'create', object: o.key, as: 'record', values: full.values }];
       const keys = new Set(created);
       let ok = true;
+      let stage = o.start;
       for (const event of path) {
         const conds = moveConditions(o, event);
         const needed = conds.flatMap(fieldsOf).filter((k) => !keys.has(k));
@@ -250,13 +262,15 @@ export function generatedScenarios(compiled: Compiled): ScenarioInput[] {
             needed.filter((k) => fieldOf(o, k)?.type === 'relation'),
             names,
           );
-          if (values === undefined || linked === undefined) {
+          const locked = o.states.some((x) => x.key === stage && x.locked === true);
+          if (values === undefined || linked === undefined || locked) {
             ok = false;
             break;
           }
           steps.push(...linked.steps, { do: 'update', record: 'record', values: { ...values, ...linked.values } });
         }
         steps.push({ do: 'transition', record: 'record', event, field });
+        stage = o.moves.find((m) => m.event === event && m.from === stage)?.to ?? stage;
       }
       if (!ok) continue;
       out.push({
@@ -283,7 +297,7 @@ function prepare(
   names = { next: 1 },
 ): { steps: ScenarioStep[]; values: Record<string, unknown> } | undefined {
   const o = compiled.objects.find((x) => x.key === key);
-  if (!o || trail.includes(key) || readsLinked(o)) return undefined;
+  if (!o || trail.includes(key) || o.limited === true || readsLinked(o)) return undefined;
   const keys = new Set([...filledOnCreate(o)].filter((k) => k !== skip));
   const values = solve(o, [...keys], saveConditions(o, keys));
   const linked = fillValues(
@@ -327,10 +341,11 @@ function fieldsOf(c: CompiledCondition): string[] {
   return c.is === 'empty' ? [] : [c.field, ...(c.otherField !== undefined ? [c.otherField] : [])];
 }
 
-/** Whether the object's rules read linked or other records: sample values cannot be chosen for those. */
+/** Whether the object's rules read what cannot simply be typed: linked or other records, or a calculated field. */
 function readsLinked(o: CompiledObject): boolean {
+  const given = (path: string | undefined): boolean => path === undefined || (!path.includes('.') && fieldOf(o, path)?.calculated !== true);
   return o.rules.some((r) =>
-    [...r.conditions, ...(r.when ?? [])].some((c) => c.aggregate === true || c.field.includes('.') || (c.otherField ?? '').includes('.')),
+    [...r.conditions, ...(r.when ?? [])].some((c) => c.aggregate === true || !given(c.field) || !given(c.otherField)),
   );
 }
 

@@ -2,6 +2,7 @@ import { Button, RadioGroup, RadioGroupItem, cn, useToast } from '@ew/ui/compone
 import { Eye } from 'lucide-react';
 import { useState, type ReactElement } from 'react';
 import { IconByName } from '../../shared/ui/icons';
+import { reportIcon } from '../../shared/ui/own-icon';
 import { ErrorNote } from '../../shared/ui/page';
 import { useWorkspace, useWrite } from '../../shared/workspace/workspace';
 import { entryTarget, startPath } from '../start';
@@ -22,7 +23,7 @@ const KIND_NOTE: Record<string, string> = {
   page: 'Page',
 };
 
-/** The places a start page can be: the sidebar's entries, in its order. */
+/** The places a start page can be: the sidebar's entries, in its order, then the reports that are not in it. */
 function useStartChoices(): Choice[] {
   const { meta } = useWorkspace();
   const entries = useNavEntries();
@@ -30,15 +31,15 @@ function useStartChoices(): Choice[] {
   const fromNav = flat.flatMap((e): Choice[] => {
     const value = entryTarget(e, meta);
     if (value === undefined) return [];
-    const dashboard = e.kind === 'report' && meta.report(value)?.props.kind === 'dashboard';
-    const note = dashboard
-      ? 'Dashboard shared with the workspace'
-      : e.to === '/approvals'
-        ? 'What is waiting on each person'
-        : (KIND_NOTE[e.kind] ?? '');
+    const note = e.to === '/approvals' ? 'What is waiting on each person' : (KIND_NOTE[e.kind] ?? '');
     return [{ value, label: e.label, note, icon: e.icon }];
   });
-  return fromNav;
+  const there = new Set(entries.flatMap((e) => (e.kind === 'folder' ? e.children : [e])).map((e) => entryTarget(e, meta)));
+  const reports = meta
+    .reports()
+    .filter((r) => !there.has(r.id))
+    .map((r): Choice => ({ value: r.id, label: r.props.name, note: 'Report', icon: reportIcon(r.props) }));
+  return [...fromNav, ...reports];
 }
 
 /** One radio row with an icon, as in the start page design. */

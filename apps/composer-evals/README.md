@@ -1,7 +1,7 @@
 # composer-evals
 
-How well the AI composer (ADR 0016) designs business systems, measured on 100 business
-descriptions (`cases/business-descriptions.json`, four in Swahili). Each case runs on the real
+How well the AI composer (ADR 0016) designs business systems, measured on 103 business
+descriptions (`cases/business-descriptions.json`, five in Swahili). Each case runs on the real
 platform in a workspace of its own, the way a person uses Build with AI:
 
 1. the model is set up as in Settings, AI (the key sits in a sealed connection);
@@ -10,8 +10,13 @@ platform in a workspace of its own, the way a person uses Build with AI:
    and generated tests run in memory;
 4. `composer.apply` when the preview passed.
 
+After the cases it asks the assistant one question and lets a workflow's AI step read one message
+(`src/application/everyday.ts`): whether the answers are right, and whether the assistant's words
+arrive in pieces. That costs a few cents.
+
 Scores: how many designs were built, how many expected concepts and status flows the designs have
-(each case lists the words people might use for them), scenario pass rate, designs bigger than
+(each case lists the words people might use for them), whether the calculated fields, documents, reports and
+workflows a description asks for are there, scenario pass rate, designs bigger than
 needed, tokens and time. `report.md` lists every case that was not built and what designs missed.
 
 ## Run
@@ -38,7 +43,7 @@ server on this machine (never in production). A throwaway database is used unles
 artifact for 90 days and the report appears on the run's summary page.
 
 Cost: a full run is about 1.8 million input and 1.2 million output tokens, about US$16 on Sonnet 5.5
-($2 and $10 per million). Output is three quarters of it. Run all 100 cases when the prompt or
+($2 and $10 per million). The log says why the model was asked again, which costs as much as the first time. Output is three quarters of it. Run all cases when the prompt or
 model changes on purpose, or to wrap up; check a fix on the cases it concerns (`[evals-only: …]`)
 or on the cases the baseline did not build (`[evals-failed]`, `--failed-in baseline.json`), about
 US$0.20 a case.

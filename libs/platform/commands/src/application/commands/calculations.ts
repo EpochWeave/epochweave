@@ -7,6 +7,7 @@ import {
   MAX_SUMS,
   namesIn,
   resultFieldType,
+  wholeField,
   type Calculation,
   type FieldProps,
   type ModelProps,
@@ -96,13 +97,20 @@ export function calculationCommands(deps: {
         const names: Named[] = [
           ...m.fields.filter((f) => f.key !== c.field).map((f) => ({ name: f.key, label: f.label })),
           ...Object.keys(c.sums).map((s) => ({ name: s, label: s })),
+          ...wholeNames(m.fields, fieldsOf),
         ];
         // Checked as typed first: only a number or an amount can be rounded.
         const typed = deps.calculations.check(calculationModel({ ...c, round: false }, i.object, i.label, fieldsOf), c.field);
         const type = resultFieldType(typed.type);
         const existing = m.fields.find((f) => f.key === c.field);
+        const links = linkProblems(c.formula, i.object, fieldsOf);
         const problems: FormulaProblem[] = [
-          ...typed.problems.map((p) => ({ ...plainProblem(p.message, names), start: p.span?.[0], end: p.span?.[1] })),
+          ...links,
+          ...(links.length > 0 ? [] : typed.problems).map((p) => ({
+            ...plainProblem(p.message, names),
+            start: p.span?.[0],
+            end: p.span?.[1],
+          })),
           ...roundingMistakes(c.formula),
           ...sumProblems(c, i.object, fieldsOf),
         ];
@@ -164,9 +172,29 @@ export function calculationCommands(deps: {
 function currencyOf(c: Calculation, object: string, fieldsOf: (object: string) => readonly FieldProps[]): { currency?: string } {
   const own = fieldsOf(object).filter((f) => namesIn(c.formula).includes(f.key));
   const summed = Object.values(c.sums).flatMap((s) => fieldsOf(s.object).filter((f) => f.key === s.field));
-  const amounts = [...own, ...summed].filter((f) => f.type === 'money');
+  const whole = namesIn(c.formula).flatMap((name) => wholeField(name, object, fieldsOf)?.field ?? []);
+  const amounts = [...own, ...summed, ...whole].filter((f) => f.type === 'money');
   const [currency, ...others] = new Set(amounts.map((f) => f.currency));
   return currency !== undefined && others.length === 0 ? { currency } : {};
+}
+
+/** The fields of the record that one is part of, as a formula names them. */
+const wholeNames = (fields: readonly FieldProps[], fieldsOf: (object: string) => readonly FieldProps[]): Named[] =>
+  fields
+    .filter((f) => f.type === 'relation' && f.parent === true)
+    .flatMap((link) => fieldsOf(link.target ?? '').map((f) => ({ name: `${link.key}.${f.key}`, label: `${link.label}: ${f.label}` })));
+
+/** Names with a dot that a formula cannot read: only the record it is part of follows when it changes. */
+function linkProblems(formula: string, object: string, fieldsOf: (object: string) => readonly FieldProps[]): FormulaProblem[] {
+  const fields = fieldsOf(object);
+  return namesIn(formula).flatMap((name): FormulaProblem[] => {
+    const link = fields.find((f) => f.key === name.split('.')[0]);
+    if (!name.includes('.') || link?.type !== 'relation' || wholeField(name, object, fieldsOf)) return [];
+    const start = formula.indexOf(name);
+    const at = { start, end: start + name.length };
+    if (link.parent === true) return [{ ...plainProblem(`unknown name "${name}"`, wholeNames(fields, fieldsOf)), ...at }];
+    return [{ message: `“${name}” is on another record. Give this record a field that is copied from it, and use that`, ...at }];
+  });
 }
 
 /** Sums that name records, links or fields that are not there. */

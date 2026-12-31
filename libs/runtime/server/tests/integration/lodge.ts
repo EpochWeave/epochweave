@@ -39,7 +39,9 @@ export const object = (key: string, one: string, many: string, titleField: strin
   define(`object:${key}`, 'object', { key, labelSingular: one, labelPlural: many, titleField });
 export const field = (of: string, key: string, type: string, label: string, more: Record<string, unknown> = {}) =>
   define(`field:${of}.${key}`, 'field', { object: of, key, type, label, ...more });
-export const options = (...labels: string[]) => ({ options: labels.map((label) => ({ id: label.toLowerCase().replace(/ /g, '_'), label })) });
+export const options = (...labels: string[]) => ({
+  options: labels.map((label) => ({ id: label.toLowerCase().replace(/ /g, '_'), label })),
+});
 
 export async function openLodge(params: Partial<PlatformParams> = {}): Promise<Lodge> {
   const t = await createTestDatabase();

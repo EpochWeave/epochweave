@@ -92,14 +92,18 @@ export function useRefresh(): (except?: (input: unknown) => boolean) => void {
  * Run a write command. Afterwards every cached read of the workspace is refreshed: a write can
  * change what many screens show (lists, counts, access), and reads are cheap. A write that deletes a
  * record names it in `gone`: reads about that record are left alone rather than asked again, since
- * the record no longer answers (its page is closing).
+ * the record no longer answers (its page is closing). `onPart` hears how far a command that takes a
+ * while is.
  */
-export function useWrite<I, T = unknown>(name: string, options: { gone?: (input: I) => string } = {}) {
+export function useWrite<I, T = unknown>(
+  name: string,
+  options: { gone?: (input: I) => string; onPart?: (part: Record<string, unknown>) => void } = {},
+) {
   const { api } = useSession();
   const id = useContext(WorkspaceIdContext);
   const refresh = useRefresh();
   return useMutation({
-    mutationFn: (input: I) => api.command<T>(id, name, input),
+    mutationFn: (input: I) => (options.onPart ? api.liveCommand<T>(id, name, input, options.onPart) : api.command<T>(id, name, input)),
     // Refresh in the background: waiting would let the refresh remount the page before the
     // caller's own success handling (a confirmation, a navigation) runs.
     onSuccess: (_result, input) => {

@@ -1,10 +1,9 @@
-import { Button, FormField, Input, LedgerTable, OptionSelect, SimpleDialog, StatusBadge, useToast, BoxSkeleton } from '@ew/ui/components';
+import { Button, FormField, Input, LedgerTable, OptionSelect, SimpleDialog, useToast, BoxSkeleton } from '@ew/ui/components';
 import { Plus } from 'lucide-react';
 import { useState, type ReactElement } from 'react';
 import { ConfirmButton } from '../../shared/ui/confirm-button';
 import { ErrorNote, Section } from '../../shared/ui/page';
 import { useRead, useWorkspace, useWrite } from '../../shared/workspace/workspace';
-import { formatMoment } from '../../shared/format/dates';
 
 interface Member {
   readonly user: { id: string; email: string; displayName: string };
@@ -14,15 +13,6 @@ interface RoleSummary {
   readonly key: string;
   readonly label: string;
 }
-interface Agent {
-  readonly id: string;
-  readonly name: string;
-  readonly role: string;
-  readonly createdAt: string;
-  readonly expiresAt?: string;
-  readonly lastUsedAt?: string;
-}
-
 export function Members(): ReactElement {
   const { can } = useWorkspace();
   const members = useRead<Member[]>('members.list');
@@ -191,114 +181,5 @@ function InviteDialog({ roles, onClose }: { roles: { value: string; label: strin
         </div>
       )}
     </SimpleDialog>
-  );
-}
-
-export function Agents(): ReactElement {
-  const { settings } = useWorkspace();
-  const agents = useRead<Agent[]>('agents.list');
-  const roles = useRead<RoleSummary[]>('roles.list');
-  const create = useWrite<{ name: string; role: string }, { token: string }>('agents.create');
-  const revoke = useWrite<{ agentId: string }>('agents.revoke');
-  const [name, setName] = useState('');
-  const [role, setRole] = useState<string>();
-  const when = (at?: string): string => (at === undefined ? '' : formatMoment(at, settings.timeZone, 'date'));
-  return (
-    <Section title="Agents">
-      <p className="max-w-prose text-ink-muted">
-        An agent is a token that AI tools and scripts use to act for you. It can do only what both its role and you may do.
-      </p>
-      <div className="flex flex-wrap items-end gap-2">
-        <div className="w-56">
-          <FormField label="Name">
-            {(p) => (
-              <Input
-                {...p}
-                value={name}
-                onChange={(e) => {
-                  setName(e.target.value);
-                }}
-              />
-            )}
-          </FormField>
-        </div>
-        <div className="w-44">
-          <FormField label="Role">
-            {(p) => (
-              <OptionSelect
-                {...p}
-                value={role}
-                onValueChange={setRole}
-                placeholder="Choose"
-                loading={roles.isLoading}
-                options={(roles.data ?? []).map((r) => ({ value: r.key, label: r.label }))}
-              />
-            )}
-          </FormField>
-        </div>
-        <Button
-          disabled={name === '' || role === undefined || create.isPending}
-          onClick={() => {
-            if (role !== undefined)
-              create.mutate(
-                { name, role },
-                {
-                  onSuccess: () => {
-                    setName('');
-                  },
-                },
-              );
-          }}
-        >
-          Create agent
-        </Button>
-      </div>
-      {create.error ? <ErrorNote error={create.error} /> : null}
-      {create.data ? (
-        <div className="flex flex-col gap-1 border-l-2 border-attention bg-attention-soft px-3 py-2">
-          <p className="text-ink">Copy this token now. It is shown only once.</p>
-          <Input
-            readOnly
-            value={create.data.token}
-            aria-label="Agent token"
-            className="font-mono"
-            onFocus={(e) => {
-              e.target.select();
-            }}
-          />
-        </div>
-      ) : null}
-      <LedgerTable
-        caption="Agents"
-        rows={agents.data ?? []}
-        rowKey={(a) => a.id}
-        loading={agents.isLoading}
-        empty="No agents yet."
-        columns={[
-          { key: 'name', label: 'Name', render: (a) => a.name },
-          {
-            key: 'role',
-            label: 'Role',
-            render: (a) => <StatusBadge>{roles.data?.find((r) => r.key === a.role)?.label ?? a.role}</StatusBadge>,
-          },
-          { key: 'used', label: 'Last used', render: (a) => when(a.lastUsedAt) || 'Never' },
-          {
-            key: 'revoke',
-            label: '',
-            width: '6rem',
-            render: (a) => (
-              <ConfirmButton
-                label="Revoke"
-                title={`Revoke ${a.name}?`}
-                description="Whatever uses its token stops working at once. The token cannot be brought back."
-                onConfirm={() => {
-                  revoke.mutate({ agentId: a.id });
-                }}
-              />
-            ),
-          },
-        ]}
-      />
-    </Section>
   );
 }

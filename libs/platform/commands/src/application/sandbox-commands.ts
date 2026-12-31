@@ -94,6 +94,7 @@ export function sandboxCommands(deps: { sandboxes: SandboxPort }): AnyCommand[] 
       requires: 'manageMetadata',
       readOnly: false,
       ai: false,
+      destructive: true,
       surfaces: { ui: 'Settings > Sandboxes > Promote', ai: true },
       input: z.object({ sandbox: sandboxId, approveDestructive: z.boolean().default(false) }),
       handler: (ctx, i) => deps.sandboxes.promote(ctx.tenantId, i.sandbox, ctx.actor, i.approveDestructive),
@@ -105,6 +106,7 @@ export function sandboxCommands(deps: { sandboxes: SandboxPort }): AnyCommand[] 
       requires: 'manageMetadata',
       readOnly: false,
       ai: false,
+      destructive: true,
       surfaces: { ui: 'Settings > Sandboxes > Delete', ai: true },
       input: z.object({ sandbox: sandboxId }),
       handler: async (ctx, i) => {

@@ -3,7 +3,7 @@
  * checks on OpenFGA. Agents get the intersection of their own role and their user's access.
  */
 export { CAPABILITIES, OWNER_ROLE, grantsSchema, roleInputSchema, roleKeySchema } from './domain/grants';
-export type { Capability } from './domain/grants';
+export type { Capability, RecordAction } from './domain/grants';
 export { ids as authzIds, grantTuples, diffTuples, assignmentTuple } from './domain/relationships';
 export type { RelationshipStore } from './application/ports';
 export { OpenFgaStore } from './infrastructure/openfga-store';

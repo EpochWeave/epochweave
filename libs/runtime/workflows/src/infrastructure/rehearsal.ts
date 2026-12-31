@@ -155,6 +155,8 @@ export async function rehearse(
     http: () => Promise.resolve({ status: 200, ok: true, body: {} }),
     connector: () => Promise.resolve({ ok: true, status: 200, data: {} }),
     write: () => Promise.resolve('Example of a text the AI model would write.'),
+    answer: (_tenant, _actor, { questions }) =>
+      Promise.resolve(Object.fromEntries(questions.map((q) => [q.key, q.choices?.[0]?.id ?? example(q.type, today)]))),
     email: () => Promise.resolve({ messageId: 'not-sent' }),
     notify: async (tenant, { people, roles }) =>
       new Set([...people, ...(roles.length > 0 ? ((await real.peopleWith?.(tenant, roles)) ?? []) : [])]).size,

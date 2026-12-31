@@ -1,13 +1,13 @@
 /**
  * Workspace start end to end (ADR 0036) on real Postgres, OpenFGA and the engine: the owners'
  * setup checklist, start pages, approvals with what they are about and who asked, approvals on a
- * record, notifications and their emails, module contents, and dashboards pinned from reports.
+ * record, notifications and their emails, and module contents.
  */
 import { logMailer } from '@ew/platform/identity';
 import { randomBytes } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import type { CommandContext, ReportResult } from '@ew/platform/commands';
+import type { CommandContext } from '@ew/platform/commands';
 import { createTestDatabase, type TestDatabase } from '@ew/platform/tenancy';
 import type { Actor } from '@ew/shared/contracts';
 import { FixedClock } from '@ew/shared/utils';
@@ -79,17 +79,6 @@ interface Status {
   confirmed: string[];
   dismissed: boolean;
 }
-interface Dashboard {
-  id: string;
-  version: number;
-  props: {
-    name: string;
-    kind?: string;
-    datasets: Record<string, unknown>;
-    elements: { id: string; kind: string; dataset?: string; source?: { report: string; block: string }; width?: number }[];
-  };
-}
-
 beforeAll(async () => {
   t = await createTestDatabase();
   p = await createPlatform({
@@ -213,8 +202,6 @@ describe('start page', () => {
     expect(await code(run('workspace.update', { start: { page: 'not an id' } }))).toBe('VALIDATION_FAILED');
 
     expect(await code(run('workspace.update', { start: { page: 'object:custom.request' } }, approver))).toBe('FORBIDDEN');
-    // A personal dashboard belongs to one person, so it cannot be everyone's start page.
-    expect(await code(run('workspace.update', { start: { page: 'mine:0190f5a2-0000-7000-8000-0000000000d9' } }))).toBe('VALIDATION_FAILED');
 
     expect((await run<{ start: { page?: string } }>('workspace.update', { start: { page: '' } })).start).toEqual({});
   });
@@ -311,7 +298,7 @@ describe('module contents', () => {
     const c = await run<{
       key: string;
       objects: { key: string; fields: unknown[] }[];
-      reports: { id: string; dashboard: boolean }[];
+      reports: { id: string }[];
       workflows: unknown[];
     }>('modules.contents', { key: 'accounting' });
     expect(c.key).toBe('accounting');
@@ -319,94 +306,5 @@ describe('module contents', () => {
     expect(c.objects.every((o) => o.fields.length > 0)).toBe(true);
     expect(c.reports.length).toBeGreaterThan(0);
     expect(await code(run('modules.contents', { key: 'nothing-here' }))).toBe('NOT_FOUND');
-  });
-});
-
-describe('dashboards', () => {
-  it('collect report blocks, personal by default, and run like reports', async () => {
-    await run('records.create', {
-      object: 'custom.request',
-      values: { title: 'Pens', amount: kes('300'), date: '2026-12-02' },
-    });
-    const pinned = await run<{ id: string }>(
-      'dashboards.pin',
-      {
-        report: 'report:custom.spend',
-        block: 'kpi',
-        to: { name: 'My week' },
-      },
-      approver,
-    );
-    expect(pinned.id).toMatch(/^mine:/);
-    await run('dashboards.pin', { report: 'report:custom.spend', block: 'trend', to: { id: pinned.id } }, approver);
-    // Pinning the same block again replaces it.
-    await run('dashboards.pin', { report: 'report:custom.spend', block: 'kpi', to: { id: pinned.id } }, approver);
-
-    const d = await run<Dashboard>('dashboards.get', { id: pinned.id }, approver);
-    expect(d.props.kind).toBe('dashboard');
-    expect(d.props.elements.map((b) => b.source)).toEqual([
-      { report: 'report:custom.spend', block: 'trend' },
-      { report: 'report:custom.spend', block: 'kpi' },
-    ]);
-    expect(Object.keys(d.props.datasets)).toHaveLength(1); // both blocks share the copied dataset
-
-    // Other people do not see it.
-    expect((await run<{ id: string }[]>('dashboards.list', {}, requester)).map((x) => x.id)).not.toContain(pinned.id);
-    expect(await code(run('dashboards.get', { id: pinned.id }, requester))).toBe('NOT_FOUND');
-
-    const result = await run<ReportResult>('dashboards.run', { id: pinned.id, from: '2026-12-01', to: '2026-12-31' }, approver);
-    expect(Object.keys(result.datasets)).toHaveLength(1);
-
-    // Edit mode reorders and removes; blocks it invents are dropped, and sources are kept.
-    const kpi = d.props.elements.find((b) => b.source?.block === 'kpi');
-    const saved = await run<{ version: number }>(
-      'dashboards.save',
-      {
-        id: pinned.id,
-        version: d.version,
-        props: {
-          ...d.props,
-          name: 'This week',
-          elements: [
-            { ...kpi, width: 6, source: undefined },
-            { id: 'made-up', kind: 'kpi', dataset: 'x' },
-          ],
-        },
-      },
-      approver,
-    );
-    const after = await run<Dashboard>('dashboards.get', { id: pinned.id }, approver);
-    expect(after.version).toBe(saved.version);
-    expect(after.props.name).toBe('This week');
-    expect(after.props.elements).toHaveLength(1);
-    expect(after.props.elements[0]).toMatchObject({ width: 6, source: { report: 'report:custom.spend', block: 'kpi' } });
-    // A stale version is refused.
-    expect(await code(run('dashboards.save', { id: pinned.id, version: d.version, props: after.props }, approver))).toBe(
-      'VERSION_CONFLICT',
-    );
-
-    await run('dashboards.remove', { id: pinned.id }, approver);
-    expect(await run<unknown[]>('dashboards.list', {}, approver)).toEqual([]);
-  });
-
-  it('shared ones belong to the workspace and need manageViews', async () => {
-    expect(
-      await code(run('dashboards.pin', { report: 'report:custom.spend', block: 'kpi', to: { name: 'Team', shared: true } }, requester)),
-    ).toBe('FORBIDDEN');
-    const shared = await run<{ id: string }>('dashboards.pin', {
-      report: 'report:custom.spend',
-      block: 'kpi',
-      to: { name: 'Team', shared: true },
-    });
-    expect(shared.id).toBe('report:dashboard.team');
-    const reports = await run<{ id: string; kind?: string }[]>('reports.list', {}, approver);
-    expect(reports.find((r) => r.id === shared.id)?.kind).toBe('dashboard');
-    expect((await run<{ id: string; shared: boolean }[]>('dashboards.list', {}, approver)).find((x) => x.id === shared.id)?.shared).toBe(
-      true,
-    );
-
-    expect(await code(run('dashboards.remove', { id: shared.id }, requester))).toBe('FORBIDDEN');
-    await run('dashboards.remove', { id: shared.id });
-    expect((await run<{ id: string }[]>('reports.list', {})).map((r) => r.id)).not.toContain(shared.id);
   });
 });

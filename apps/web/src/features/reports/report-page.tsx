@@ -1,19 +1,19 @@
 import type { ReportProps } from '@ew/shared/contracts';
-import { ActionGroup, Button, DropdownMenuItem, cn } from '@ew/ui/components';
-import { Download, GripVertical, Link2, Pencil, Printer } from 'lucide-react';
+import { ActionGroup, Button, DropdownMenuItem, SimpleDialog, cn } from '@ew/ui/components';
+import { Download, GripVertical, Link2, Pencil, Printer, Trash2 } from 'lucide-react';
 import { useState, type ReactElement } from 'react';
-import { Link, Navigate, useParams } from 'react-router';
+import { Link, useNavigate, useParams } from 'react-router';
 import { paletteCss, useStyle } from '../../shared/workspace/appearance';
 import { useEditMode } from '../../shared/workspace/edit-mode';
 import { ErrorNote, PageTitle, TitleRow } from '../../shared/ui/page';
-import { useRead, useWorkspace } from '../../shared/workspace/workspace';
+import { useRead, useWorkspace, useWrite } from '../../shared/workspace/workspace';
 import { ReportBlockView } from './blocks';
 import { BlocksLoading } from './blocks/block-loading';
 import { ReportEditPanel, blockEdits } from './editor';
 import { downloadCsv, downloadWorkbook } from './export';
 import { resolvePalette } from '../../shared/ui/palette';
 import { describePeriod, usePeriod } from './period';
-import { PinToDashboard } from './pin';
+import { PinMenuItem } from '../sidebar';
 import { blockSpan, defaultWidth, type ReportResult } from './domain/result';
 import { NotFound } from '../../shared/workspace/not-found';
 import { RenameText } from '../../shared/ui/rename-text';
@@ -43,6 +43,9 @@ export function ReportPage(): ReactElement {
   const props: ReportProps | undefined = editing ?? def?.props;
   const [selected, setSelected] = useState<string>();
   const [dragging, setDragging] = useState<string>();
+  const [removing, setRemoving] = useState(false);
+  const remove = useWrite<{ id: string; expectedVersion: number }>('reports.remove');
+  const navigate = useNavigate();
   const { dates, compare, valid, bar } = usePeriod(props);
   const saved = useRead<ReportResult>(
     'reports.run',
@@ -56,7 +59,6 @@ export function ReportPage(): ReactElement {
   );
   const result = editing ? preview : saved;
   if (!def || !props) return <NotFound />;
-  if (def.props.kind === 'dashboard') return <Navigate to={`/w/${ws}/d/${report}`} replace />;
 
   const canEdit = access.capabilities.includes('manageViews');
   const change = (next: ReportProps): void => {
@@ -82,6 +84,7 @@ export function ReportPage(): ReactElement {
                     menuLabel="More report actions"
                     menu={
                       <>
+                        <PinMenuItem report={def.id} />
                         <DropdownMenuItem
                           disabled={!result.data}
                           onSelect={() => {
@@ -116,6 +119,17 @@ export function ReportPage(): ReactElement {
                           <Link2 aria-hidden />
                           Copy link to this view
                         </DropdownMenuItem>
+                        {canEdit && def.definedBy === 'tenant' ? (
+                          <DropdownMenuItem
+                            variant="destructive"
+                            onSelect={() => {
+                              setRemoving(true);
+                            }}
+                          >
+                            <Trash2 aria-hidden />
+                            Delete report
+                          </DropdownMenuItem>
+                        ) : null}
                       </>
                     }
                   >
@@ -231,9 +245,6 @@ export function ReportPage(): ReactElement {
                       ws={ws}
                       compared={compare !== 'none'}
                       editing={editing !== undefined}
-                      {...(editing || b.kind === 'text'
-                        ? {}
-                        : { actions: <PinToDashboard report={`report:${report}`} block={b.id} title={b.title ?? props.name} /> })}
                     />
                   </div>
                 </div>
@@ -258,6 +269,35 @@ export function ReportPage(): ReactElement {
           )}
         </div>
       </div>
+      <SimpleDialog
+        open={removing}
+        onOpenChange={setRemoving}
+        title={`Delete ${def.props.name}?`}
+        description="It goes for everyone in the workspace. The records it is about stay."
+        actions={
+          <>
+            <Button
+              variant="outline"
+              onClick={() => {
+                setRemoving(false);
+              }}
+            >
+              Cancel
+            </Button>
+            <Button
+              variant="destructive"
+              disabled={remove.isPending}
+              onClick={() => {
+                remove.mutate({ id: def.id, expectedVersion: meta.version }, { onSuccess: () => void navigate(`/w/${ws}/reports`) });
+              }}
+            >
+              Delete report
+            </Button>
+          </>
+        }
+      >
+        {remove.error ? <ErrorNote error={remove.error} /> : null}
+      </SimpleDialog>
       {editing ? <ReportEditPanel report={editing} selected={selected} onChange={change} onSelect={setSelected} /> : null}
     </div>
   );

@@ -122,6 +122,7 @@ export function workflowBuilderCommands(deps: {
       requires: 'manageMetadata',
       readOnly: false,
       ai: false,
+      destructive: true,
       surfaces: { ui: 'Automations > Workflow editor > Discard changes', ai: false },
       input: z.object({ workflow: workflowId }),
       handler: async (ctx, i) => {

@@ -27,7 +27,7 @@ e2e/            browser journeys at phone size, against the real one
 | interfaces     | pages drawn by published interfaces: matching, customising, the frame |
 | module-catalog | modules: installing them, their settings, publishing your own         |
 | records        | lists and their views, forms, the record page and editing its layout  |
-| reports        | reports and dashboards, and editing them                              |
+| reports        | reports, and editing them                                             |
 | screens        | full-window screens such as a till                                    |
 | settings       | the workspace's settings                                              |
 | setup          | setting a workspace up, by hand or with AI                            |

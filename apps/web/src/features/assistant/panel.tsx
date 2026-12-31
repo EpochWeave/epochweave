@@ -1,3 +1,4 @@
+import type { Blueprint } from '@ew/composer/blueprint';
 import {
   Button,
   Sheet,
@@ -13,13 +14,13 @@ import {
   TextSkeleton,
 } from '@ew/ui/components';
 import { ArrowLeft, ArrowUp, Bot, History, Plus, Sparkles, Trash2, TriangleAlert, Wand2 } from 'lucide-react';
-import { useEffect, useRef, useState, type ReactElement } from 'react';
+import { useEffect, useRef, useState, type ReactElement, type ReactNode } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router';
 import { useSession } from '../../shared/workspace/session';
 import { ErrorNote } from '../../shared/ui/page';
 import { useRead, useWorkspace, useWrite } from '../../shared/workspace/workspace';
 import { ago } from '../../shared/format/dates';
-import { openProposal } from '../setup';
+import { openProposal, workOf } from '../setup';
 
 /** One message of a conversation, as `assistant.ask` and `assistant.thread` return it. */
 export interface ChatMessage {
@@ -30,7 +31,7 @@ export interface ChatMessage {
   readonly table?: { readonly columns: readonly string[]; readonly rows: readonly (readonly string[])[] };
   readonly proposal?: {
     readonly request: string;
-    readonly blueprint: { objects: readonly { name: string; fields?: readonly unknown[] }[] };
+    readonly blueprint: Blueprint;
     readonly matches: unknown;
     readonly modules: readonly { name: string }[];
   };
@@ -86,19 +87,26 @@ export function AssistantPanel({ open, onOpenChange }: { open: boolean; onOpenCh
   const [thread, setThread] = useState<string>();
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [pending, setPending] = useState<string>();
+  /** What the assistant is doing, or the answer as far as it is written. */
+  const [soFar, setSoFar] = useState<{ doing?: string; text?: string }>({});
   const [browsing, setBrowsing] = useState(false);
   const [text, setText] = useState('');
   const ask = useWrite<
     { thread?: string; message: string; page?: ReturnType<typeof pageOf> },
     { thread: string; question: ChatMessage; answer: ChatMessage }
-  >('assistant.ask');
+  >('assistant.ask', {
+    onPart: ({ text: words, doing }) => {
+      if (typeof words === 'string') setSoFar({ text: words });
+      else if (typeof doing === 'string') setSoFar({ doing });
+    },
+  });
   const decide = useWrite<{ thread: string; action: string; decision: 'confirm' | 'cancel' }, { thread: string; messages: ChatMessage[] }>(
     'assistant.confirm',
   );
   const end = useRef<HTMLDivElement>(null);
   useEffect(() => {
     end.current?.scrollIntoView?.({ block: 'end' });
-  }, [messages.length, pending]);
+  }, [messages.length, pending, soFar.text]);
   const answerAction = (action: string, decision: 'confirm' | 'cancel'): void => {
     if (thread === undefined) return;
     decide.mutate(
@@ -116,6 +124,7 @@ export function AssistantPanel({ open, onOpenChange }: { open: boolean; onOpenCh
     if (message === '' || ask.isPending) return;
     setText('');
     setPending(message);
+    setSoFar({});
     ask.mutate(
       { ...(thread !== undefined ? { thread } : {}), message, page: pageOf(loc.pathname, base) },
       {
@@ -234,7 +243,7 @@ export function AssistantPanel({ open, onOpenChange }: { open: boolean; onOpenCh
                 <div className="flex flex-col gap-2 py-4">
                   <h2 className="text-lg font-semibold tracking-tight text-ink">Ask about this workspace</h2>
                   <p className="text-sm leading-relaxed text-ink-muted">
-                    It looks things up as you, so it sees what you can see, and it never changes anything.
+                    It looks things up as you, so it sees what you can see. It changes a record only after you confirm.
                     {can('manageMetadata') ? ' Ask for a change to how the workspace is set up, and it drafts it for you to review.' : ''}
                   </p>
                   <ul className="mt-2 flex flex-col gap-1.5">
@@ -280,12 +289,16 @@ export function AssistantPanel({ open, onOpenChange }: { open: boolean; onOpenCh
                     onAction={() => undefined}
                     deciding={false}
                   />
-                  <Loading label="Looking it up" className="text-sm">
-                    <p className="text-ink-muted">Looking it up</p>
-                    <TextSkeleton className="w-full" />
-                    <TextSkeleton className="w-11/12" />
-                    <TextSkeleton className="w-2/3" />
-                  </Loading>
+                  {soFar.text !== undefined ? (
+                    <Answer>{soFar.text}</Answer>
+                  ) : (
+                    <Loading label="Looking it up" className="text-sm">
+                      <p className="text-ink-muted">{soFar.doing ?? 'Looking it up'}</p>
+                      <TextSkeleton className="w-full" />
+                      <TextSkeleton className="w-11/12" />
+                      <TextSkeleton className="w-2/3" />
+                    </Loading>
+                  )}
                 </>
               ) : null}
               {ask.error ? <ErrorNote error={ask.error} /> : null}
@@ -303,7 +316,7 @@ export function AssistantPanel({ open, onOpenChange }: { open: boolean; onOpenCh
                 <Textarea
                   aria-label="Ask the assistant"
                   rows={2}
-                  className="min-h-0 flex-1 resize-none border-0 p-0 shadow-none focus-visible:ring-0"
+                  className="min-h-0 flex-1 resize-none border-0 p-0 bg-transparent shadow-none focus-visible:ring-0 dark:bg-transparent"
                   placeholder="Ask a question, or for a change"
                   value={text}
                   onChange={(e) => {
@@ -340,6 +353,21 @@ export function AssistantPanel({ open, onOpenChange }: { open: boolean; onOpenCh
   );
 }
 
+/** The assistant's side of the conversation: its words, and what comes with them. */
+function Answer({ children, more }: { children?: string; more?: ReactNode }): ReactElement {
+  return (
+    <div className="grid grid-cols-[26px_1fr] items-start gap-2.5">
+      <span aria-hidden className="grid size-[26px] place-items-center rounded-[8px] bg-night text-night-accent">
+        <Bot className="size-3.5" strokeWidth={2} />
+      </span>
+      <div className="flex min-w-0 flex-col gap-2">
+        {children !== undefined ? <p className="whitespace-pre-line leading-relaxed text-ink">{children}</p> : null}
+        {more}
+      </div>
+    </div>
+  );
+}
+
 function Message({
   message: m,
   base,
@@ -366,85 +394,84 @@ function Message({
       </div>
     );
   return (
-    <div className="grid grid-cols-[26px_1fr] items-start gap-2.5">
-      <span aria-hidden className="grid size-[26px] place-items-center rounded-[8px] bg-night text-night-accent">
-        <Bot className="size-3.5" strokeWidth={2} />
-      </span>
-      <div className="flex min-w-0 flex-col gap-2">
-        {m.action ? null : <p className="whitespace-pre-line leading-relaxed text-ink">{m.text}</p>}
-        {m.action ? <ActionCard action={m.action} base={base} onPick={onPick} onAction={onAction} deciding={deciding} /> : null}
-        {m.table ? (
-          <div className="overflow-x-auto rounded-lg border border-rule">
-            <table className="w-full border-collapse text-[13px]">
-              <thead>
-                <tr className="bg-ground/60 text-left text-xs text-ink-muted">
-                  {m.table.columns.map((c) => (
-                    <th key={c} scope="col" className="px-2.5 py-1.5 font-medium">
-                      {c}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {m.table.rows.map((r, i) => (
-                  <tr key={i} className="border-t border-rule">
-                    {r.map((cell, j) => (
-                      <td key={j} className="px-2.5 py-1.5 text-ink">
-                        {cell}
-                      </td>
+    <Answer
+      {...(m.action ? {} : { children: m.text })}
+      more={
+        <>
+          {m.action ? <ActionCard action={m.action} base={base} onPick={onPick} onAction={onAction} deciding={deciding} /> : null}
+          {m.table ? (
+            <div className="overflow-x-auto rounded-lg border border-rule">
+              <table className="w-full border-collapse text-[13px]">
+                <thead>
+                  <tr className="bg-ground/60 text-left text-xs text-ink-muted">
+                    {m.table.columns.map((c) => (
+                      <th key={c} scope="col" className="px-2.5 py-1.5 font-medium">
+                        {c}
+                      </th>
                     ))}
                   </tr>
+                </thead>
+                <tbody>
+                  {m.table.rows.map((r, i) => (
+                    <tr key={i} className="border-t border-rule">
+                      {r.map((cell, j) => (
+                        <td key={j} className="px-2.5 py-1.5 text-ink">
+                          {cell}
+                        </td>
+                      ))}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : null}
+          {m.records && m.records.length > 0 ? (
+            <div className="flex flex-wrap gap-1.5">
+              {m.records.map((r) => (
+                <Link
+                  key={r.id}
+                  to={`${base}/o/${r.object}/${r.id}`}
+                  onClick={onPick}
+                  className="inline-flex h-7 max-w-full items-center truncate rounded-md border border-rule px-2.5 text-[12.5px] font-medium text-ink hover:bg-sunken"
+                >
+                  {r.label}
+                </Link>
+              ))}
+            </div>
+          ) : null}
+          {m.proposal ? (
+            <div className="flex flex-col gap-2 rounded-xl border border-rule bg-sunken/40 p-3">
+              <span className="text-xs font-medium text-ink-muted">Proposed change</span>
+              <p className="text-sm text-ink">{m.proposal.request}</p>
+              <ul className="flex flex-wrap gap-1.5">
+                {[...m.proposal.blueprint.objects, ...workOf(m.proposal.blueprint)].map((o) => (
+                  <li key={o.name} className="rounded-md border border-rule bg-paper px-2 py-0.5 text-xs text-ink">
+                    {o.name}
+                  </li>
                 ))}
-              </tbody>
-            </table>
-          </div>
-        ) : null}
-        {m.records && m.records.length > 0 ? (
-          <div className="flex flex-wrap gap-1.5">
-            {m.records.map((r) => (
-              <Link
-                key={r.id}
-                to={`${base}/o/${r.object}/${r.id}`}
-                onClick={onPick}
-                className="inline-flex h-7 max-w-full items-center truncate rounded-md border border-rule px-2.5 text-[12.5px] font-medium text-ink hover:bg-sunken"
-              >
-                {r.label}
-              </Link>
-            ))}
-          </div>
-        ) : null}
-        {m.proposal ? (
-          <div className="flex flex-col gap-2 rounded-xl border border-rule bg-sunken/40 p-3">
-            <span className="text-xs font-medium text-ink-muted">Proposed change</span>
-            <p className="text-sm text-ink">{m.proposal.request}</p>
-            <ul className="flex flex-wrap gap-1.5">
-              {m.proposal.blueprint.objects.map((o) => (
-                <li key={o.name} className="rounded-md border border-rule bg-paper px-2 py-0.5 text-xs text-ink">
-                  {o.name}
-                </li>
-              ))}
-              {m.proposal.modules.map((x) => (
-                <li key={x.name} className="rounded-md border border-rule bg-paper px-2 py-0.5 text-xs text-ink-muted">
-                  Module: {x.name}
-                </li>
-              ))}
-            </ul>
-            {mayBuild ? (
-              <Button
-                size="sm"
-                className="self-start"
-                onClick={() => {
-                  if (m.proposal) onReview(m.proposal);
-                }}
-              >
-                Review in Build with AI
-              </Button>
-            ) : null}
-          </div>
-        ) : null}
-        {m.used && m.used.length > 0 ? <p className="text-xs text-ink-faint">Looked at: {usedLine(m.used)}</p> : null}
-      </div>
-    </div>
+                {m.proposal.modules.map((x) => (
+                  <li key={x.name} className="rounded-md border border-rule bg-paper px-2 py-0.5 text-xs text-ink-muted">
+                    Module: {x.name}
+                  </li>
+                ))}
+              </ul>
+              {mayBuild ? (
+                <Button
+                  size="sm"
+                  className="self-start"
+                  onClick={() => {
+                    if (m.proposal) onReview(m.proposal);
+                  }}
+                >
+                  Review in Build with AI
+                </Button>
+              ) : null}
+            </div>
+          ) : null}
+          {m.used && m.used.length > 0 ? <p className="text-xs text-ink-faint">Looked at: {usedLine(m.used)}</p> : null}
+        </>
+      }
+    />
   );
 }
 

@@ -185,6 +185,7 @@ export function layoutCommands(deps: { pipeline: MetadataPipeline; interfaces: I
       requires: 'member',
       readOnly: false,
       ai: false,
+      forPeople: true,
       surfaces: { ui: k.ui, ai: true },
       input: z.object({ id: z.string().regex(k.id), props, expectedVersion: z.number().int().min(0) }),
       handler: async (ctx, i) => {
@@ -227,6 +228,36 @@ export function layoutCommands(deps: { pipeline: MetadataPipeline; interfaces: I
   return [
     ...saves,
     defineCommand({
+      name: 'reports.remove',
+      title: 'Delete a report',
+      description:
+        "Delete a report that this workspace made (needs manageViews). The records it is about stay. A module's report cannot be deleted.",
+      requires: 'member',
+      readOnly: false,
+      ai: true,
+      destructive: true,
+      surfaces: { ui: 'Report > More report actions > Delete report', ai: true },
+      input: z.object({ id: z.string().regex(/^report:[a-zA-Z0-9._-]{3,160}$/), expectedVersion: z.number().int().min(0) }),
+      handler: async (ctx, i) => {
+        if (!(await ctx.access.can('manageViews')))
+          throw new DomainError('FORBIDDEN', 'Deleting a report needs the "manageViews" capability', { capability: 'manageViews' });
+        const report = (await deps.pipeline.resolved(ctx.tenantId)).components.find((c) => c.id === i.id && c.type === 'report');
+        if (!report || !(await opens(ctx, report.props))) throw new DomainError('NOT_FOUND', `This workspace has no report ${i.id}`);
+        if (report.definedBy !== 'tenant')
+          throw new DomainError(
+            'VALIDATION_FAILED',
+            'A module brought this report, so it cannot be deleted. Unpin it to keep it off the sidebar.',
+          );
+        const name = typeof report.props['name'] === 'string' ? report.props['name'] : i.id;
+        return deps.pipeline.apply(
+          ctx.tenantId,
+          { title: `Delete report: ${name}`, source: ctx.actor.type === 'agent' ? 'ai' : 'user', ops: [{ op: 'removeEntry', id: i.id }] },
+          ctx.actor,
+          i.expectedVersion,
+        );
+      },
+    }),
+    defineCommand({
       name: 'layouts.use',
       title: 'Choose the layout of an object',
       description:
@@ -234,6 +265,7 @@ export function layoutCommands(deps: { pipeline: MetadataPipeline; interfaces: I
       requires: 'member',
       readOnly: false,
       ai: false,
+      forPeople: true,
       surfaces: { ui: 'Record > Edit layout > Layout used', ai: true },
       input: z.object({
         object: objectKey,

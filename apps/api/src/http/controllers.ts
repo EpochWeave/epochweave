@@ -1,14 +1,15 @@
-import { Readable } from 'node:stream';
+import { PassThrough, Readable } from 'node:stream';
 import { Body, Controller, Get, Headers, HttpCode, Inject, Ip, Param, Post, Req, Res } from '@nestjs/common';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { sql } from 'kysely';
 import type { CommandContext } from '@ew/platform/commands';
 import { DomainError, isUuid } from '@ew/shared/utils';
-import { parseBody } from '@ew/runtime/http';
+import { errorAnswer, parseBody } from '@ew/runtime/http';
 import { exportFiles, type Platform } from '@ew/runtime/server';
 import { bearer, workspaceContext } from './auth';
 import { publicErrors, runGraphql } from './graphql-limits';
+import { mcpGuide, refusalText } from './mcp-guide';
 import type { CommandLimits, RateLimiter } from './rate-limit';
 import { deliverSession, forgetSession } from './session-cookie';
 import { AUTH_LIMITER, COMMAND_LIMITS, CONFIG, ERROR_LOG, PLATFORM } from './tokens';
@@ -27,6 +28,8 @@ const joinBody = z.object({
   displayName: z.string().max(120),
   password: z.string().max(200),
 });
+
+const HEARTBEAT_MS = 15_000;
 
 @Controller('v1/auth')
 export class AuthController {
@@ -170,6 +173,55 @@ export class WorkspaceController {
     return { result: await this.p.bus.execute(ctx, name, body ?? {}) };
   }
 
+  /**
+   * The same, for commands that take a while: a line of JSON for each { part } it says on the way, then
+   * { result } or { error }. It runs to the end also when nobody is listening any more.
+   */
+  @Post('commands/:name/live')
+  async live(
+    @Param('workspaceId') id: string,
+    @Param('name') name: string,
+    @Headers('authorization') auth: string | undefined,
+    @Body() body: unknown,
+    @Res() reply: FastifyReply,
+  ): Promise<void> {
+    const { ctx } = await workspaceContext(this.p, auth, id);
+    await this.limits.check(ctx, name);
+    const lines = new PassThrough();
+    lines.on('error', () => undefined);
+    const say = (line: Readonly<Record<string, unknown>>): void => {
+      if (!lines.destroyed) lines.write(`${JSON.stringify(line)}\n`);
+    };
+    // Something passes now and then, so that nothing on the way takes long work for a lost connection.
+    const beat = setInterval(() => {
+      if (!lines.destroyed) lines.write('\n');
+    }, HEARTBEAT_MS);
+    void this.p.bus
+      .execute(
+        {
+          ...ctx,
+          progress: (part) => {
+            say({ part });
+          },
+        },
+        name,
+        body ?? {},
+      )
+      .then(
+        (result) => {
+          say({ result });
+        },
+        (e: unknown) => {
+          say({ error: errorAnswer(e, this.log).body });
+        },
+      )
+      .finally(() => {
+        clearInterval(beat);
+        lines.end();
+      });
+    await reply.header('content-type', 'application/x-ndjson; charset=utf-8').header('cache-control', 'no-store').send(lines);
+  }
+
   @Get('openapi.json')
   openApi(): Record<string, unknown> {
     return this.p.openApi;
@@ -307,11 +359,12 @@ export class WorkspaceController {
           protocolVersion: '2025-06-18',
           capabilities: { tools: { listChanged: false } },
           serverInfo: { name: 'epochweave', version: '1.0.0' },
+          instructions: mcpGuide(await this.p.mcpTools(ctx.access)),
         });
       case 'ping':
         return reply({});
       case 'tools/list':
-        return reply({ tools: this.p.mcpTools });
+        return reply({ tools: await this.p.mcpTools(ctx.access) });
       case 'tools/call':
         return reply(await this.callTool(ctx, msg.params ?? {}));
       default:
@@ -328,13 +381,11 @@ export class WorkspaceController {
 
   private async callTool(ctx: CommandContext, params: Record<string, unknown>): Promise<unknown> {
     const name = typeof params['name'] === 'string' ? params['name'] : '';
-    const tool = this.p.mcpTools.find((t) => t.name === name);
-    if (!tool) return { isError: true, content: [{ type: 'text', text: `Unknown tool ${name}` }] };
     try {
       const result = await this.run(ctx, name.replace(/_/g, '.'), params['arguments'] ?? {});
       return { content: [{ type: 'text', text: JSON.stringify(result) }], structuredContent: { result } };
     } catch (e) {
-      if (e instanceof DomainError) return { isError: true, content: [{ type: 'text', text: `${e.code}: ${e.message}` }] };
+      if (e instanceof DomainError) return { isError: true, content: [{ type: 'text', text: refusalText(e) }] };
       throw e;
     }
   }

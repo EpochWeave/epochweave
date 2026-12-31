@@ -18,7 +18,6 @@ export * from './views';
 export * from './ai';
 export * from './setup';
 export * from './notifications';
-export * from './dashboards';
 export * from './sample-data';
 export * from './capacity';
 export * from './files';

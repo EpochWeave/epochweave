@@ -324,4 +324,47 @@ describe('scenario generation', () => {
       { do: 'create', object: 'custom.fee', as: 'record', values: { label: 'Example', amount: { amount: '5000', currency: 'KES' } } },
     ]);
   });
+
+  it('asks nothing of people that the system fills in', () => {
+    const lines = blueprintSchema.parse({
+      summary: 'Sales',
+      objects: [
+        {
+          name: 'Item',
+          plural: 'Items',
+          fields: [
+            { name: 'Name', type: 'text', required: true },
+            { name: 'Price', type: 'money', currency: 'KES' },
+          ],
+        },
+        {
+          name: 'Sale',
+          plural: 'Sales',
+          fields: [
+            { name: 'Item', type: 'relation', linksTo: 'Item', required: true },
+            { name: 'Quantity', type: 'integer', required: true },
+            { name: 'Price', type: 'money', currency: 'KES', required: true, copiedFrom: 'Item.Price' },
+            { name: 'Amount', type: 'money', currency: 'KES', required: true, calculated: { formula: '[Quantity] * [Price]' } },
+          ],
+          rules: [{ name: 'Worth something', conditions: [{ field: 'Amount', is: 'greater', value: 0 }], message: 'Sell something' }],
+        },
+        {
+          name: 'Visit',
+          plural: 'Visits',
+          fields: [
+            { name: 'Price', type: 'money', copiedFrom: 'Item.Price', required: true },
+            { name: 'Item', type: 'relation', linksTo: 'Item', required: true },
+          ],
+        },
+      ],
+      scenarios: [],
+    });
+    const made = compileBlueprint(lines, []);
+    expect(made.problems).toEqual([]);
+    const names = generatedScenarios(made).map((s) => s.name);
+    // No simple values pass a rule on an amount that is worked out, so nothing is tried on a sale.
+    expect(names.filter((n) => n.includes('sale'))).toEqual([]);
+    expect(names).toContain('A visit needs item');
+    expect(names).not.toContain('A visit needs price');
+  });
 });

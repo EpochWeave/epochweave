@@ -180,8 +180,6 @@ export class FakeApi {
   /** Notifications (notifications.list). */
   notices: { id: string; kind: string; title: string; body: string; link?: Record<string, string>; createdAt: string; read: boolean }[] =
     [];
-  /** Dashboards: id → stored dashboard, as dashboards.get returns it. */
-  dashboards: Record<string, { id: string; props: Record<string, unknown>; shared: boolean; version: number }> = {};
   aiConfigured = true;
   /** What the assistant answers next (assistant.ask), and its stored conversations. */
   assistantAnswers: Record<string, unknown>[] = [];
@@ -228,7 +226,7 @@ export class FakeApi {
         headers: { 'content-type': 'application/json' },
       });
     }
-    const m = /\/v1\/workspaces\/[^/]+\/commands\/([\w.]+)$/.exec(url);
+    const m = /\/v1\/workspaces\/[^/]+\/commands\/([\w.]+)(\/live)?$/.exec(url);
     if (!m) return json(404, { code: 'NOT_FOUND', message: 'No route' });
     const name = m[1] ?? '';
     const input = (typeof init.body === 'string' ? JSON.parse(init.body) : {}) as Record<string, unknown>;
@@ -236,8 +234,23 @@ export class FakeApi {
     await Promise.resolve();
     if (this.suspended !== null) return json(423, { code: 'WORKSPACE_SUSPENDED', message: this.suspended });
     const result = this.handle(name, input);
-    return result instanceof Response ? result : json(200, { result });
+    if (result instanceof Response) return result;
+    if (m[2] === undefined) return json(200, { result });
+    const said = [...this.parts, () => Promise.resolve({ result })];
+    return new Response(
+      new ReadableStream({
+        pull: async (c) => {
+          const next = said.shift();
+          if (next) c.enqueue(new TextEncoder().encode(`${JSON.stringify(await next())}\n`));
+          else c.close();
+        },
+      }),
+      { status: 200 },
+    );
   };
+
+  /** What a live command says on the way to its result, each when the one before was read. */
+  parts: (() => Promise<unknown>)[] = [];
 
   /** Sandboxes of the workspace, and the one this workspace is a copy of (null: a real workspace). */
   sandboxes: {
@@ -446,50 +459,6 @@ export class FakeApi {
         this.notices = this.notices.map((n) => (ids === undefined || ids.includes(n.id) ? { ...n, read: true } : n));
         return { read: true };
       }
-      case 'dashboards.list':
-        return Object.values(this.dashboards).map((d) => ({
-          id: d.id,
-          name: d.props['name'],
-          shared: d.shared,
-          blocks: (d.props['elements'] as unknown[]).length,
-        }));
-      case 'dashboards.get': {
-        const d = this.dashboards[String(i['id'])];
-        return d ?? json(404, { code: 'NOT_FOUND', message: 'No dashboard' });
-      }
-      case 'dashboards.pin': {
-        const to = i['to'] as { id?: string; name?: string; shared?: boolean };
-        const id = to.id ?? (to.shared === true ? 'report:dashboard.new' : 'mine:0190f5a2-0000-7000-8000-0000000000d9');
-        const report = this.metadata.components.find((c) => c.id === i['report']);
-        const block = ((report?.props['elements'] as Record<string, unknown>[] | undefined) ?? []).find((b) => b['id'] === i['block']);
-        const was = this.dashboards[id];
-        const elements = [
-          ...((was?.props['elements'] as unknown[] | undefined) ?? []),
-          { ...block, id: 'pin1', source: { report: i['report'], block: i['block'] } },
-        ];
-        this.dashboards[id] = {
-          id,
-          shared: id.startsWith('report:'),
-          version: (was?.version ?? 0) + 1,
-          props: {
-            name: was?.props['name'] ?? to.name,
-            kind: 'dashboard',
-            period: 'range',
-            datasets: report?.props['datasets'] ?? {},
-            elements,
-          },
-        };
-        return { id, version: this.dashboards[id].version };
-      }
-      case 'dashboards.save': {
-        const d = this.dashboards[String(i['id'])];
-        if (!d) return json(404, { code: 'NOT_FOUND', message: 'No dashboard' });
-        this.dashboards[d.id] = { ...d, props: i['props'] as Record<string, unknown>, version: d.version + 1 };
-        return { id: d.id, version: d.version + 1 };
-      }
-      case 'dashboards.remove':
-        Reflect.deleteProperty(this.dashboards, String(i['id']));
-        return { removed: true };
       case 'assistant.ask': {
         const at = now;
         const question = { role: 'user', text: i['message'], at };
@@ -652,12 +621,14 @@ export class FakeApi {
             { name: 'A lease is signed', origin: 'blueprint', ok: true, steps: [{ index: 0, ok: true, message: 'sign on lease' }] },
           ],
           passed: true,
+          notices: [],
           metadataVersion: this.metadata.version,
         };
       case 'composer.apply':
         return { version: this.metadata.version + 1, title: 'Add Leases' };
       case 'views.list':
         return {
+          notices: [],
           metadataVersion: this.metadata.version,
           canManage: this.capabilities.includes('manageViews'),
           workspace: [],
@@ -808,7 +779,6 @@ export class FakeApi {
         return { ok: true, rows: rows.length, created: rows.length, errors: [] };
       }
       case 'reports.run':
-      case 'dashboards.run':
       case 'reports.preview': {
         const props = i['props'] as { elements?: unknown[] } | undefined;
         return {

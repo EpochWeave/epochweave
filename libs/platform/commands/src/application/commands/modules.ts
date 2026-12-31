@@ -36,7 +36,7 @@ export interface ModuleContents {
     readonly fields: { readonly key: string; readonly label: string; readonly type: string; readonly required?: boolean }[];
     readonly states?: string[];
   }[];
-  readonly reports: { readonly id: string; readonly name: string; readonly description?: string; readonly dashboard?: boolean }[];
+  readonly reports: { readonly id: string; readonly name: string; readonly description?: string }[];
   readonly workflows: { readonly id: string; readonly name: string; readonly trigger: string; readonly enabled: boolean }[];
   readonly screens: { readonly id: string; readonly name: string }[];
 }
@@ -75,7 +75,6 @@ export function moduleContents(layer: readonly LayerEntry[]): ModuleContents {
       id: r.id,
       name: text(r.props['name']) || r.id,
       ...(text(r.props['description']) ? { description: text(r.props['description']) } : {}),
-      ...(r.props['kind'] === 'dashboard' ? { dashboard: true } : {}),
     })),
     workflows: of('workflow').map((w) => ({
       id: w.id,

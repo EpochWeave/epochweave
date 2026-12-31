@@ -16,6 +16,21 @@ of [ADR 0018](../adr/0018-record-layouts.md).
   folded sidebar a folded group is one icon that opens its entries beside it.
 - On a phone the same sidebar slides in, with rows of 44 px.
 
+## What is in it without anyone arranging it
+
+- Every object whose records people go to by themselves, every screen, and the reports modules mark `front`.
+- Not the parts of other records, such as the lines of an order: they are in the order. An object marked `listed`
+  is there all the same, such as payments.
+- Not reports: they are on the Reports page. **Pin to sidebar**, beside each one there and in its own
+  menu, puts it first in the sidebar for everyone; **Unpin** takes it out.
+- "Add" in the editor offers whatever is left out: reports, records kept inside others, saved views.
+
+## Icons
+
+An entry shows the icon it was given in the sidebar, else that of the object, screen or report. An object is given one
+in the Builder ("Name and icon") or by Build with AI. One that has none shows what its name suggests: a truck for
+"Delivery", a list for "Order line". The icon picker is searched by what things are called ("money", "vehicle").
+
 ## Whose choice is what
 
 | Choice                                                          | Belongs to                                             |
@@ -37,15 +52,15 @@ of [ADR 0018](../adr/0018-record-layouts.md).
 on keyboard focus and always on touch, with "Rename group", "Add link" (it lands in that group) and "Edit sidebar".
 A right-click stays the browser's own.
 
-The sidebar is edited by itself. Editing a layout, report or dashboard leaves it alone, so each Save does what
+The sidebar is edited by itself. Editing a layout or report leaves it alone, so each Save does what
 it says; leaving that page ends the edit, asking first when something changed.
 
 Entries and groups are dragged, or moved from their menu.
 
 - **Made by people** (groups, links, saved views): rename, choose an icon, move, hide, remove. Removing a group
   keeps its entries.
-- **Built in** (records, screens, reports): move, group and hide. They keep the name and icon the Builder gives
-  them, so a thing has one name everywhere. A name given in the sidebar before this change still shows, and
+- **Records, screens and reports:** move, group, hide and choose an icon. What was added by hand can be taken out. They
+  keep the name the Builder gives them, so a thing has one name everywhere. A name given in the sidebar before this change still shows, and
   "Use its own name" takes it away.
 - **Platform pages:** show or hide only.
 
@@ -89,10 +104,12 @@ on dark. A workspace's own logo still takes its place in that workspace.
 2. Fold a group: its entries go, the current page stays, and it holds after a reload.
 3. Two modules give two groups; one gives none. A saved arrangement wins.
 4. Make a group, move entries into it and save: a client sees the same groups.
-5. Built-in entries offer no rename, icon or remove.
+5. Records and screens that are there by themselves offer no rename or removal; what was added by hand can be taken out.
 6. Without `manageViews` there is no "Edit sidebar".
 7. Editing a report does not open the sidebar for editing; going to another page ends the edit.
 8. A group's "…" opens with its name ready to change, or adds a link that lands in it.
 9. Workflows and runs share an entry; without `manageMetadata` only runs show, without editor links.
 10. The workflow list shows each last run and the counts of 30 days; runs name the record and who started them.
 11. All of it works by touch at 390 px, with controls of 44 px.
+12. An order and its lines give one entry, for orders. Lines can be added in the editor.
+13. A report is not in the sidebar until pinned, and gone again once unpinned; a report can be the start page either way.

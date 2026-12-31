@@ -1,6 +1,7 @@
 /** Objects and their fields. */
 import { z } from 'zod';
 import { settingNameSchema } from '../settings';
+import { ICON_NAMES } from '../icons';
 import { identSchema, objectKeySchema } from './names';
 
 export const FIELD_TYPES = [
@@ -120,7 +121,25 @@ export type FieldProps = z.infer<typeof fieldPropsSchema>;
 
 /** What a new record starts with in a field, on a day in the workspace's time zone. */
 export function startingValue(field: Pick<FieldProps, 'type' | 'defaultValue'>, today: string): unknown {
-  return field.type === 'date' && field.defaultValue === 'today' ? today : field.defaultValue;
+  const { type, defaultValue } = field;
+  if (type === 'date' && defaultValue === 'today') return today;
+  // Decimals are kept as text, so that they stay exact.
+  return type === 'decimal' && typeof defaultValue === 'number' ? String(defaultValue) : defaultValue;
+}
+
+/** What a new record starts with in the fields nobody said anything about. A field left empty on purpose stays empty. */
+export function startingValues(
+  fields: readonly FieldProps[],
+  values: Readonly<Record<string, unknown>>,
+  today: string,
+): Record<string, unknown> {
+  return Object.fromEntries(
+    fields.flatMap((f) =>
+      f.defaultValue !== undefined && f.type !== 'status' && f.sequence === undefined && values[f.key] === undefined
+        ? [[f.key, startingValue(f, today)]]
+        : [],
+    ),
+  );
 }
 
 /** A field of the record, or of the record it is linked to ("startsOn", "booking.startsOn"). */
@@ -140,8 +159,8 @@ export const capacitySchema = z
     /** The period: two dates (the last day included) or two date-times. */
     from: ownOrLinkedFieldSchema,
     to: ownOrLinkedFieldSchema,
-    /** How much there is: a number field of the linked record. */
-    limit: identSchema,
+    /** How much there is: a number field of the linked record. One of each when left out: a room, a stylist. */
+    limit: identSchema.optional(),
     /** The record counts while this status is one of these; always when left out. */
     while: z.object({ field: ownOrLinkedFieldSchema, in: z.array(z.string().min(1).max(60)).min(1).max(20) }).optional(),
     /** Of those, the ones in which it still counts after its period has ended: it is not back yet. */
@@ -155,9 +174,15 @@ export const objectPropsSchema = z.object({
   labelSingular: z.string().min(1).max(120),
   labelPlural: z.string().min(1).max(120),
   description: z.string().max(500).optional(),
-  icon: z.string().max(40).optional(),
+  icon: z
+    .string()
+    .max(40)
+    .optional()
+    .describe(`One of: ${ICON_NAMES.join(', ')}. Left out, one is chosen by the name`),
   titleField: identSchema.optional(),
   hidden: z.boolean().optional(),
+  /** In the sidebar without anyone putting it there. Left out: yes, unless its records are parts of another object's. */
+  listed: z.boolean().optional(),
   /** true for typed tables owned by an official module's SQL migrations (no generated DDL). */
   managedStorage: z.boolean().optional(),
   /** Records of this object are people or companies: they show a picture (or initials). */

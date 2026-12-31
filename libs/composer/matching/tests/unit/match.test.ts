@@ -16,6 +16,15 @@ const existing: ExistingObject[] = [
 ];
 
 describe('suggestMatches', () => {
+  it('takes an object of the same name for the one there is, also when it only adds a field', () => {
+    const bp = blueprintSchema.parse({
+      summary: 's',
+      objects: [{ name: 'Customer', plural: 'Customers', fields: [{ name: 'Shoe size', type: 'integer' }] }],
+    });
+    const [m] = suggestMatches(bp, existing);
+    expect(m?.suggestion.action).toBe('reuse');
+  });
+
   it('suggests reusing an object with the same name, and creating one that only looks a little alike', () => {
     const bp = blueprintSchema.parse({
       summary: 's',

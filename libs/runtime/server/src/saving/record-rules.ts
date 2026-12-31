@@ -1,4 +1,4 @@
-import { withArticle } from '@ew/shared/contracts';
+import { startingValues, withArticle } from '@ew/shared/contracts';
 import type { CommandContext, RecordRulesPort } from '@ew/platform/commands';
 import type { CapacityBook, ObjectModel, WriteGuards } from '@ew/platform/data';
 import { type RecordRules, type RoleCheck, sameValue } from '@ew/runtime/flows';
@@ -7,7 +7,7 @@ import type { ExtensionRunner } from '../extensions';
 import { calculatedRecords } from './calculated';
 import { refuseShortages } from './capacity';
 import { moneyConversions } from './conversions';
-import type { SavingDeps } from './deps';
+import { dayOf, type SavingDeps } from './deps';
 import { filledFromLinks } from './fill-from';
 import type { LinkedFor } from './linked-records';
 import { recordNumbers } from './numbers';
@@ -47,7 +47,11 @@ export function recordRules(deps: RecordRulesDeps): RecordRulesPort {
     // Order on save: extensions prepare values, flows and validation models check, extensions validate.
     prepareCreate: async (ctx, m, values) => {
       const given = await extensions.prepare(ctx, m.object.key, 'create', values);
-      const prepared = { ...given, ...(await filled(ctx, m, given, given)) };
+      const linked = { ...given, ...(await filled(ctx, m, given, given)) };
+      const today = m.fields.some((f) => f.defaultValue !== undefined)
+        ? dayOf(undefined, (await settings.get(ctx.tenantId)).timeZone, deps.clock)
+        : '';
+      const prepared = { ...linked, ...startingValues(m.fields, linked, today) };
       const ruled = (await rulesOf(ctx.tenantId)).prepareCreate(m.object.key, m.fields, prepared, await linkedFor(ctx, m, prepared));
       const out = { ...ruled, ...(await conversions(ctx, m, ruled, { typed: new Set(Object.keys(values)) })) };
       await extensions.validate(ctx, m.object.key, 'create', out);

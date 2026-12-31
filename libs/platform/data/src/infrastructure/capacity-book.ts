@@ -92,7 +92,7 @@ export class CapacityBook {
     const { model, limit } = c.resource;
     const title = model.object.titleField;
     const { rows } = await sql<{ id: string; limit: string | null; title: string | null }>`
-      SELECT id, ${column(model, limit)} AS "limit", ${title === undefined ? sql`NULL` : sql`${column(model, title)}::text`} AS title
+      SELECT id, ${limit === undefined ? sql`'1'` : column(model, limit)} AS "limit", ${title === undefined ? sql`NULL` : sql`${column(model, title)}::text`} AS title
         FROM ${table(tenantId, model)} WHERE id = ANY(${ids}::uuid[]) AND deleted_at IS NULL
        ORDER BY id ${hold ? sql`FOR NO KEY UPDATE` : sql``}`.execute(q);
     return new Map(rows.map((r) => [r.id, { limit: Number(r.limit ?? 0), title: r.title ?? '' }]));

@@ -8,8 +8,11 @@ import { ErrorNote, PageTitle } from '../../shared/ui/page';
 import { StudioLoading } from '../../shared/ui/page-loading';
 import { useRead, useWorkspace, useWrite } from '../../shared/workspace/workspace';
 import type { Match } from './domain/blueprint-words';
+import { changesSaid, chosenBlueprint, draftSaid, WORK_GROUPS, workKept, workKey, workOf, type Unticked, type Work } from './domain/draft';
 import { CatalogBrowser, installOrder, useOffer } from './catalog';
-import { DetailLoading, ModuleDetail, ObjectDetail } from './details';
+import { IconByName } from '../../shared/ui/icons';
+import { objectIcon } from '../../shared/ui/own-icon';
+import { AskedDetail, DetailLoading, ModuleDetail, ObjectDetail, WorkDetail } from './details';
 import { SetupBar } from './setup-page';
 
 interface Question {
@@ -30,6 +33,7 @@ interface Suggestion {
 interface Preview {
   readonly problems: readonly string[];
   readonly results: readonly { name: string; ok: boolean; origin: string }[];
+  readonly notices: readonly string[];
   readonly passed: boolean;
   readonly metadataVersion: number;
   readonly changeSet: { ops: { op: string; entry?: { id: string; type: string } }[] };
@@ -40,7 +44,7 @@ interface Message {
   /** Records the message is about, offered as buttons that show them. */
   readonly refs?: readonly string[];
 }
-type Selected = { kind: 'object'; name: string } | { kind: 'module'; key: string };
+type Selected = { kind: 'asked' } | { kind: 'object'; name: string } | { kind: 'module'; key: string } | { kind: 'work'; work: Work };
 
 /** Everything the studio holds, kept on this device so a reload or a break loses nothing. */
 interface Studio {
@@ -54,8 +58,7 @@ interface Studio {
   suggestions: Suggestion[];
   /** Modules added from the catalog after the assistant suggested a setup. */
   extra: string[];
-  /** What people unticked: record names, "Record/Rule" names, module keys. */
-  off: { objects: string[]; rules: string[]; modules: string[] };
+  off: Unticked;
   drafts: number;
   selected?: Selected;
 }
@@ -69,16 +72,48 @@ const EMPTY: Studio = {
   matches: [],
   suggestions: [],
   extra: [],
-  off: { objects: [], rules: [], modules: [] },
+  off: { objects: [], rules: [], modules: [], work: [] },
   drafts: 0,
 };
+/** The names a message points to, each a button that shows it. */
+const refsOf = (bp: Blueprint): string[] => [
+  ...bp.objects.map((o) => o.name).slice(0, 4),
+  ...workOf(bp)
+    .map((w) => w.name)
+    .slice(0, 4),
+];
+/** What a name of the draft is, to show it in full. */
+const selectedBy = (bp: Blueprint | undefined, name: string): Selected => {
+  const work = bp && !bp.objects.some((o) => o.name === name) ? workOf(bp).find((w) => w.name === name) : undefined;
+  return work ? { kind: 'work', work } : { kind: 'object', name };
+};
+const firstOf = (bp: Blueprint): Selected | undefined => {
+  if ((bp.requirements ?? []).length > 0) return { kind: 'asked' };
+  const [name] = refsOf(bp);
+  return name === undefined ? undefined : selectedBy(bp, name);
+};
+/** The part of the draft that a name such as "Hire.Late charge" or "Paid before collection" belongs to, when it has a page. */
+function partNamed(bp: Blueprint, name: string): Selected | undefined {
+  const [owner = name] = name.split('.');
+  const object = bp.objects.find(
+    (o) =>
+      o.name === owner ||
+      o.plural === owner ||
+      [...o.fields, ...(o.rules ?? []), ...(o.statusFlow?.moves ?? [])].some((x) => x.name === name),
+  );
+  if (object) return { kind: 'object', name: object.name };
+  const work = workOf(bp).find((w) => w.name === name);
+  return work && { kind: 'work', work };
+}
 /** Where the studio is used: onboarding's last step, or Build with AI afterwards. Each keeps its own draft. */
 export type StudioUse = 'onboarding' | 'build';
 const key = (ws: string, use: StudioUse): string => (use === 'onboarding' ? `ew.setup.assistant.${ws}` : `ew.build.assistant.${ws}`);
 function load(ws: string, use: StudioUse): Studio {
   try {
     const raw = localStorage.getItem(key(ws, use));
-    return raw ? { ...EMPTY, ...(JSON.parse(raw) as Partial<Studio>) } : EMPTY;
+    if (!raw) return EMPTY;
+    const kept = JSON.parse(raw) as Partial<Studio>;
+    return { ...EMPTY, ...kept, off: { ...EMPTY.off, ...kept.off } };
   } catch {
     return EMPTY;
   }
@@ -89,35 +124,6 @@ function keep(ws: string, use: StudioUse, s: Studio): void {
   } catch {
     // Without storage the studio lasts as long as the page.
   }
-}
-
-/** The blueprint as it will be built: without the records and rules people unticked. */
-export function chosenBlueprint(bp: Blueprint, off: Studio['off']): Blueprint {
-  const objects = bp.objects
-    .filter((o) => !off.objects.includes(o.name))
-    .map((o) => {
-      const rules = (o.rules ?? []).filter((r) => !off.rules.includes(`${o.name}/${r.name}`));
-      const { rules: _rules, ...rest } = o;
-      return rules.length > 0 ? { ...rest, rules } : rest;
-    });
-  // Scenarios about a record that was left out would fail; they go with it.
-  const names = new Set(objects.map((o) => o.name));
-  const scenarios = bp.scenarios.filter((sc) => sc.steps.every((st) => !('object' in st) || names.has(st.object)));
-  return { ...bp, objects, scenarios };
-}
-
-/** How a new blueprint differs from the last one, in a sentence. */
-function changesSaid(before: Blueprint | undefined, after: Blueprint): string {
-  const was = new Map((before?.objects ?? []).map((o) => [o.name, JSON.stringify(o)]));
-  const added = after.objects.filter((o) => !was.has(o.name)).map((o) => o.name);
-  const changed = after.objects.filter((o) => was.has(o.name) && was.get(o.name) !== JSON.stringify(o)).map((o) => o.name);
-  const removed = [...was.keys()].filter((n) => !after.objects.some((o) => o.name === n));
-  const parts = [
-    added.length > 0 ? `added ${added.join(', ')}` : undefined,
-    changed.length > 0 ? `changed ${changed.join(', ')}` : undefined,
-    removed.length > 0 ? `took out ${removed.join(', ')}` : undefined,
-  ].filter((x): x is string => x !== undefined);
-  return parts.length > 0 ? `Done: I ${parts.join('; ')}.` : 'Done. The records stay as they were; the details changed.';
 }
 
 /**
@@ -142,13 +148,13 @@ export function openProposal(ws: string, p: { request: string; blueprint: unknow
     matches: Array.isArray(p.matches) ? (p.matches as Match[]) : [],
     suggestions: Array.isArray(p.modules) ? (p.modules as Suggestion[]) : [],
     drafts: 1,
-    ...(blueprint.objects[0] ? { selected: { kind: 'object', name: blueprint.objects[0].name } } : {}),
+    ...(firstOf(blueprint) ? { selected: firstOf(blueprint) } : {}),
     messages: [
       { from: 'me', text: p.request },
       {
         from: 'assistant',
         text: 'Here is the change from your conversation. Select anything to see it in full, or tell me what to change.',
-        refs: blueprint.objects.map((o) => o.name).slice(0, 4),
+        refs: refsOf(blueprint),
       },
     ],
   });
@@ -204,11 +210,18 @@ function Studio({ use, onBack }: { use: StudioUse; onBack?: () => void }): React
     keep(ws, use, next);
   };
   const interview = useWrite<{ description: string }, { summary: string; questions: Question[] }>('composer.interview');
+  /** What the assistant is at, while a draft is written. */
+  const [doing, setDoing] = useState<string>();
+  const onPart = (part: Record<string, unknown>): void => {
+    if (typeof part['doing'] === 'string') setDoing(part['doing']);
+  };
   const draft = useWrite<
     { description: string; answers: { question: string; answer: string }[] },
     { blueprint: Blueprint; matches: Match[] }
-  >('composer.draft');
-  const revise = useWrite<{ blueprint: Blueprint; request: string }, { blueprint: Blueprint; matches: Match[] }>('composer.revise');
+  >('composer.draft', { onPart });
+  const revise = useWrite<{ blueprint: Blueprint; request: string }, { blueprint: Blueprint; matches: Match[] }>('composer.revise', {
+    onPart,
+  });
   const suggest = useWrite<{ blueprint: Blueprint }, { modules: Suggestion[] }>('composer.suggestModules');
   const apply = useWrite<
     { blueprint: Blueprint; modules: string[]; expectedVersion: number; acceptFailedScenarios?: boolean },
@@ -223,9 +236,9 @@ function Studio({ use, onBack }: { use: StudioUse; onBack?: () => void }): React
   const thinking = interview.isPending
     ? 'Reading what you wrote'
     : draft.isPending
-      ? 'Drafting your setup'
+      ? (doing ?? 'Drafting your setup')
       : revise.isPending
-        ? 'Making the change'
+        ? (doing ?? 'Making the change')
         : suggest.isPending
           ? 'Matching modules'
           : undefined;
@@ -238,7 +251,7 @@ function Studio({ use, onBack }: { use: StudioUse; onBack?: () => void }): React
   const preview = useRead<Preview>(
     'composer.preview',
     { blueprint: effective, modules },
-    { enabled: s.phase === 'draft' && effective !== undefined && effective.objects.length > 0, keepPrevious: true },
+    { enabled: s.phase === 'draft' && effective !== undefined && hasContent(effective), keepPrevious: true },
   );
 
   /** After a draft or a change: which catalog modules fit, then the assistant says what it did. */
@@ -249,24 +262,33 @@ function Studio({ use, onBack }: { use: StudioUse; onBack?: () => void }): React
         onSuccess: (r) => {
           // Only modules that newly fit are worth saying again.
           const fresh = r.modules.filter((m) => !from.suggestions.some((x) => x.key === m.key));
-          const fits =
-            fresh.length > 0
-              ? ` ${fresh.map((m) => m.name).join(' and ')} cover${fresh.length === 1 ? 's' : ''} part of it, so I added ${fresh.length === 1 ? 'it' : 'them'}.`
+          // A module that shares only a few records with the draft, such as customers, is offered and not chosen.
+          const most = fresh.filter((m) => m.covers.length * 2 >= bp.objects.length);
+          const few = fresh.filter((m) => !most.includes(m));
+          const sharedMost =
+            most.length > 0
+              ? ` ${named(most)} cover${most.length === 1 ? 's' : ''} most of it, so I added ${most.length === 1 ? 'it' : 'them'}.`
               : '';
+          const sharedFew =
+            few.length > 0
+              ? ` ${named(few)} ${few.length === 1 ? 'has' : 'have'} some of these records too: tick ${few.length === 1 ? 'it' : 'them'} to build on ${few.length === 1 ? 'it' : 'them'}.`
+              : '';
+          const fits = sharedMost + sharedFew;
           set({
             ...from,
             phase: 'draft',
             blueprint: bp,
             matches,
             suggestions: r.modules,
+            off: { ...from.off, modules: [...from.off.modules, ...few.map((m) => m.key)] },
             drafts: from.drafts + 1,
-            selected: from.selected ?? (bp.objects[0] ? { kind: 'object', name: bp.objects[0].name } : undefined),
+            selected: from.selected ?? firstOf(bp),
             messages: [
               ...from.messages,
               {
                 from: 'assistant',
                 text: `${said}${fits}${from.drafts === 0 ? ' Select anything in the setup to see it in full, or tell me what to change.' : ''}`,
-                refs: bp.objects.map((o) => o.name).slice(0, 4),
+                refs: refsOf(bp),
               },
             ],
           });
@@ -308,16 +330,12 @@ function Studio({ use, onBack }: { use: StudioUse; onBack?: () => void }): React
     const said = answers.map((a) => a.answer).filter((a) => a.trim() !== '');
     const withAnswers: Studio = said.length > 0 ? { ...from, messages: [...from.messages, { from: 'me', text: said.join(' ') }] } : from;
     set(withAnswers);
+    setDoing(undefined);
     draft.mutate(
       { description: from.description, answers },
       {
         onSuccess: (r) => {
-          landed(
-            r.blueprint,
-            r.matches,
-            `Here’s a first draft: ${String(r.blueprint.objects.length)} record${r.blueprint.objects.length === 1 ? '' : 's'}.`,
-            withAnswers,
-          );
+          landed(r.blueprint, r.matches, `Here’s a first draft: ${draftSaid(r.blueprint)}.`, withAnswers);
         },
       },
     );
@@ -327,6 +345,7 @@ function Studio({ use, onBack }: { use: StudioUse; onBack?: () => void }): React
     const before = s.blueprint;
     const next: Studio = { ...s, messages: [...s.messages, { from: 'me', text }] };
     set(next);
+    setDoing(undefined);
     revise.mutate(
       { blueprint: before, request: text },
       {
@@ -356,6 +375,13 @@ function Studio({ use, onBack }: { use: StudioUse; onBack?: () => void }): React
     );
   };
 
+  const panes = useRef<HTMLDivElement>(null);
+  /** On a phone the panes are under each other, and what was chosen is further down. */
+  const show = (selected: Selected): void => {
+    set({ ...s, selected });
+    if (window.matchMedia('(max-width: 1023px)').matches)
+      requestAnimationFrame(() => panes.current?.lastElementChild?.scrollIntoView({ block: 'start', behavior: 'smooth' }));
+  };
   const toggle = (list: keyof Studio['off'], value: string, on: boolean): void => {
     const now = s.off[list].filter((x) => x !== value);
     set({ ...s, off: { ...s.off, [list]: on ? now : [...now, value] } });
@@ -364,19 +390,20 @@ function Studio({ use, onBack }: { use: StudioUse; onBack?: () => void }): React
     s.selected?.kind === 'object' ? s.blueprint?.objects.find((o) => o.name === (s.selected as { name: string }).name) : undefined;
   const selectedModule = s.selected?.kind === 'module' ? s.selected.key : undefined;
   const p = preview.data;
+  const asked = s.blueprint?.requirements ?? [];
   const failedScenarios = p ? p.results.filter((r) => !r.ok) : [];
   const ready = p !== undefined && p.problems.length === 0;
-  const counts = s.blueprint
-    ? {
-        on:
-          moduleKeys.length + (effective?.objects.length ?? 0) + (effective?.objects.reduce((n, o) => n + (o.rules ?? []).length, 0) ?? 0),
-        all:
-          s.suggestions.length +
-          s.extra.length +
-          s.blueprint.objects.length +
-          s.blueprint.objects.reduce((n, o) => n + (o.rules ?? []).length, 0),
-      }
-    : undefined;
+  const holds = (bp: Blueprint): number =>
+    bp.objects.length + bp.objects.reduce((n, o) => n + (o.rules ?? []).length, 0) + workOf(bp).length;
+  const counts =
+    s.blueprint && effective
+      ? { on: moduleKeys.length + holds(effective), all: s.suggestions.length + s.extra.length + holds(s.blueprint) }
+      : undefined;
+  const work = s.blueprint ? workOf(s.blueprint) : [];
+  const selectedWork =
+    s.selected?.kind === 'work' ? work.find((w) => s.selected?.kind === 'work' && workKey(w) === workKey(s.selected.work)) : undefined;
+  /** Work about a record that was left out goes with it. */
+  const possible = new Set(s.blueprint ? workOf(workKept(s.blueprint, { ...s.off, work: [] })).map(workKey) : []);
 
   return (
     <div className="flex min-h-0 flex-1 flex-col bg-ground">
@@ -390,7 +417,10 @@ function Studio({ use, onBack }: { use: StudioUse; onBack?: () => void }): React
           </p>
         </header>
       )}
-      <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-auto px-3 lg:flex-row lg:overflow-hidden">
+      <div
+        ref={panes}
+        className="flex min-h-0 flex-1 flex-col gap-3 overflow-auto px-3 max-lg:*:shrink-0 max-lg:*:basis-auto lg:flex-row lg:overflow-hidden"
+      >
         <Chat
           use={use}
           studio={s}
@@ -406,7 +436,7 @@ function Studio({ use, onBack }: { use: StudioUse; onBack?: () => void }): React
           }}
           onAsk={ask}
           onShow={(name) => {
-            set({ ...s, selected: { kind: 'object', name } });
+            show(selectedBy(s.blueprint, name));
           }}
           onRestart={() => {
             set(EMPTY);
@@ -423,6 +453,24 @@ function Studio({ use, onBack }: { use: StudioUse; onBack?: () => void }): React
                 <span className="block text-[12.5px] text-ink-muted">Untick what you don’t want</span>
               </div>
               <div className="flex-1 overflow-auto px-1.5 py-1">
+                {asked.length > 0 ? (
+                  <button
+                    type="button"
+                    aria-current={s.selected?.kind === 'asked' ? 'true' : undefined}
+                    onClick={() => {
+                      show({ kind: 'asked' });
+                    }}
+                    className={cn(
+                      'mt-1 flex w-full items-baseline justify-between gap-2 rounded-[9px] px-2.5 py-2 text-left text-sm',
+                      s.selected?.kind === 'asked' ? 'bg-ground font-semibold text-ink' : 'text-ink hover:bg-ground/60',
+                    )}
+                  >
+                    What you asked for
+                    <span className="text-xs font-normal text-ink-muted">
+                      {asked.filter((r) => r.missing === undefined).length} of {asked.length}
+                    </span>
+                  </button>
+                ) : null}
                 {s.suggestions.length + s.extra.length > 0 ? (
                   <Group title="Modules">
                     {[
@@ -439,29 +487,32 @@ function Studio({ use, onBack }: { use: StudioUse; onBack?: () => void }): React
                           toggle('modules', m.key, on);
                         }}
                         onSelect={() => {
-                          set({ ...s, selected: { kind: 'module', key: m.key } });
+                          show({ kind: 'module', key: m.key });
                         }}
                       />
                     ))}
                   </Group>
                 ) : null}
-                <Group title="Records">
-                  {s.blueprint.objects.map((o) => (
-                    <Item
-                      key={o.name}
-                      label={o.name}
-                      on={!s.off.objects.includes(o.name)}
-                      tag={tagFor(o, s, modules, meta)}
-                      selected={selectedObject?.name === o.name}
-                      onToggle={(on) => {
-                        toggle('objects', o.name, on);
-                      }}
-                      onSelect={() => {
-                        set({ ...s, selected: { kind: 'object', name: o.name } });
-                      }}
-                    />
-                  ))}
-                </Group>
+                {s.blueprint.objects.length > 0 ? (
+                  <Group title="Records">
+                    {s.blueprint.objects.map((o) => (
+                      <Item
+                        key={o.name}
+                        label={o.name}
+                        icon={objectIcon({ icon: o.icon, labelSingular: o.name })}
+                        on={!s.off.objects.includes(o.name)}
+                        tag={tagFor(o, s, modules, meta)}
+                        selected={selectedObject?.name === o.name}
+                        onToggle={(on) => {
+                          toggle('objects', o.name, on);
+                        }}
+                        onSelect={() => {
+                          show({ kind: 'object', name: o.name });
+                        }}
+                      />
+                    ))}
+                  </Group>
+                ) : null}
                 {s.blueprint.objects.some((o) => (o.rules ?? []).length > 0) ? (
                   <Group title="Rules">
                     {s.blueprint.objects.flatMap((o) =>
@@ -476,13 +527,34 @@ function Studio({ use, onBack }: { use: StudioUse; onBack?: () => void }): React
                             toggle('rules', `${o.name}/${r.name}`, on);
                           }}
                           onSelect={() => {
-                            set({ ...s, selected: { kind: 'object', name: o.name } });
+                            show({ kind: 'object', name: o.name });
                           }}
                         />
                       )),
                     )}
                   </Group>
                 ) : null}
+                {WORK_GROUPS.filter((g) => work.some((w) => w.kind === g.kind)).map((g) => (
+                  <Group key={g.kind} title={g.title}>
+                    {work
+                      .filter((w) => w.kind === g.kind)
+                      .map((w) => (
+                        <Item
+                          key={workKey(w)}
+                          label={w.name}
+                          on={!s.off.work.includes(workKey(w)) && possible.has(workKey(w))}
+                          disabled={!possible.has(workKey(w))}
+                          selected={selectedWork !== undefined && workKey(selectedWork) === workKey(w)}
+                          onToggle={(on) => {
+                            toggle('work', workKey(w), on);
+                          }}
+                          onSelect={() => {
+                            show({ kind: 'work', work: w });
+                          }}
+                        />
+                      ))}
+                  </Group>
+                ))}
               </div>
               <Button
                 variant="outline"
@@ -495,13 +567,28 @@ function Studio({ use, onBack }: { use: StudioUse; onBack?: () => void }): React
                 Add a module from the catalog
               </Button>
             </nav>
-            {selectedModule !== undefined ? (
+            {s.selected?.kind === 'asked' && asked.length > 0 ? (
+              <AskedDetail
+                requirements={asked}
+                examples={p?.results.filter((r) => r.origin === 'blueprint') ?? []}
+                onShow={(name) => {
+                  const part = s.blueprint && partNamed(s.blueprint, name);
+                  return part
+                    ? () => {
+                        show(part);
+                      }
+                    : undefined;
+                }}
+              />
+            ) : selectedModule !== undefined ? (
               <ModuleDetail key={selectedModule} moduleKey={selectedModule} />
+            ) : selectedWork ? (
+              <WorkDetail key={workKey(selectedWork)} blueprint={s.blueprint} work={selectedWork} />
             ) : selectedObject ? (
               <ObjectDetail key={selectedObject.name} object={selectedObject} {...usesFor(selectedObject, s, modules, meta)} />
             ) : (
               <section className="grid min-w-0 flex-[999_1_30rem] place-items-center rounded-2xl bg-paper p-6 text-sm text-ink-muted shadow-sheet">
-                Select a record or module to see it in full.
+                Select anything in the setup to see it in full.
               </section>
             )}
           </>
@@ -520,8 +607,8 @@ function Studio({ use, onBack }: { use: StudioUse; onBack?: () => void }): React
           <section className="hidden min-w-0 flex-1 flex-col justify-center gap-3 rounded-2xl border border-dashed border-rule-strong p-10 text-ink-muted lg:flex">
             <h2 className="text-lg font-semibold text-ink">Your setup shows here</h2>
             <p className="max-w-md leading-relaxed">
-              The records you keep, their fields and stages, the rules they follow and the modules that cover them. Select any of them to
-              see it in full before anything is added.
+              The records you keep, their fields, stages and rules, the papers you print, the reports you read and the work that happens by
+              itself. Select any of them to see it in full before anything is added.
             </p>
           </section>
         )}
@@ -565,6 +652,14 @@ function Studio({ use, onBack }: { use: StudioUse; onBack?: () => void }): React
             </span>
           ) : null
         ) : null}
+        {p && p.problems.length === 0
+          ? p.notices.map((n) => (
+              <span key={n} className="inline-flex max-w-xl items-center gap-2 text-[13px] text-attention">
+                <CircleAlert aria-hidden className="size-4 shrink-0" />
+                {n}
+              </span>
+            ))
+          : null}
         {(apply.error ?? confirm.error) ? <ErrorNote error={apply.error ?? confirm.error} /> : null}
         <span className="flex-1" />
         {counts ? (
@@ -590,7 +685,8 @@ function Studio({ use, onBack }: { use: StudioUse; onBack?: () => void }): React
             preview.isFetching ||
             apply.isPending ||
             confirm.isPending ||
-            (effective?.objects.length ?? 0) === 0
+            effective === undefined ||
+            !hasContent(effective)
           }
           onClick={() => {
             finish(false);
@@ -633,6 +729,9 @@ function Studio({ use, onBack }: { use: StudioUse; onBack?: () => void }): React
   );
 }
 
+const named = (modules: readonly { name: string }[]): string => modules.map((m) => m.name).join(' and ');
+const hasContent = (bp: Blueprint): boolean => bp.objects.length + workOf(bp).length > 0;
+
 type Meta = ReturnType<typeof useWorkspace>['meta'];
 
 /** What a blueprint record builds on: a chosen module's record, or one this workspace already has. */
@@ -666,6 +765,7 @@ function Group({ title, children }: { title: string; children: React.ReactNode }
 
 function Item({
   label,
+  icon,
   on,
   tag,
   selected,
@@ -674,6 +774,7 @@ function Item({
   onSelect,
 }: {
   label: string;
+  icon?: string;
   on: boolean;
   tag?: string | undefined;
   selected: boolean;
@@ -693,11 +794,12 @@ function Item({
       />
       <button
         type="button"
-        className={cn('min-w-0 truncate text-left text-sm', on ? 'text-ink' : 'text-ink-muted line-through')}
+        className={cn('flex min-w-0 items-center gap-2 text-left text-sm', on ? 'text-ink' : 'text-ink-muted line-through')}
         aria-current={selected ? 'true' : undefined}
         onClick={onSelect}
       >
-        {label}
+        {icon !== undefined ? <IconByName name={icon} className="size-4 shrink-0 text-ink-muted" strokeWidth={1.8} /> : null}
+        <span className="truncate">{label}</span>
       </button>
       {tag !== undefined ? (
         <span
@@ -780,7 +882,7 @@ function Chat({
             <p className="max-w-prose leading-relaxed text-ink-muted">
               {use === 'onboarding'
                 ? 'Tell it in your own words: what you sell or do, who pays you and how, and the steps work goes through. It asks a few questions, then drafts a setup for you to check.'
-                : 'Say what you need in your own words: new kinds of records, fields, stages or rules. It builds on what the workspace already keeps and drafts the change for you to check.'}
+                : 'Say what you need in your own words: new kinds of records, fields, stages, rules, amounts worked out for you, documents, reports or workflows. It builds on what the workspace already keeps and drafts the change for you to check.'}
             </p>
           </div>
         ) : null}
@@ -862,7 +964,7 @@ function Chat({
             <Textarea
               aria-label={describing ? (use === 'onboarding' ? 'Describe your business' : 'Describe the change') : 'Ask for a change'}
               rows={describing ? 5 : 2}
-              className="resize-none border-0 p-0 shadow-none focus-visible:ring-0"
+              className="resize-none border-0 p-0 bg-transparent shadow-none focus-visible:ring-0 dark:bg-transparent"
               placeholder={
                 describing
                   ? use === 'onboarding'

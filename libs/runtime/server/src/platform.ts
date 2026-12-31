@@ -3,7 +3,7 @@ import { AiGateway, AiStore } from '@ew/platform/ai-gateway';
 import { mcpTools, openApi } from '@ew/platform/api-gen';
 import { AccessControl, OpenFgaStore } from '@ew/platform/authz';
 import { ChangePipeline, PgMetadataStore } from '@ew/platform/change-pipeline';
-import { CommandBus, CommandRegistry } from '@ew/platform/commands';
+import { CommandBus, CommandRegistry, offeredTo } from '@ew/platform/commands';
 import {
   Connections,
   ConnectorEngine,
@@ -46,7 +46,8 @@ import { DomainError, systemClock } from '@ew/shared/utils';
 import { httpCall } from './composition/adapters';
 import { platformCommands } from './composition/commands';
 import { moduleSources } from './composition/module-sources';
-import { writeText, platformServices } from './composition/services';
+import { answerQuestions, writeText } from './composition/ai-steps';
+import { platformServices } from './composition/services';
 import { suspensionCheck } from './composition/suspension';
 import type { Platform, PlatformParams } from './composition/types';
 import { workspaceViews } from './composition/workspace-view';
@@ -205,7 +206,10 @@ export async function createPlatform(params: PlatformParams): Promise<Platform> 
     recalculate: async (ctx, m, r) => (await calculated.workOut(ctx, m, r, true)) !== undefined,
     summing: async (tenantId, object) => {
       const { rules, models } = await workspace(tenantId);
-      const targets = rules.summedBy(object, models.get(object)?.fields ?? []).map((s) => s.target);
+      const targets = [
+        ...rules.summedBy(object, models.get(object)?.fields ?? []).map((s) => s.target),
+        ...rules.partsReading(object, models).map((p) => p.part),
+      ];
       return [...new Set(targets)].filter((t) => rules.calculatedFields(t, models.get(t)?.fields ?? []).length > 0);
     },
   });
@@ -256,6 +260,7 @@ export async function createPlatform(params: PlatformParams): Promise<Platform> 
     connector: (tenantId, connection, action, input, idempotencyKey, pin) =>
       connectors.run(tenantId, connection, action, input, { idempotencyKey, ...(pin ? { pin } : {}) }),
     write: (tenantId, actor, request) => writeText(ai, tenantId, actor, request),
+    answer: (tenantId, actor, request) => answerQuestions(ai, tenantId, actor, request),
     access: (tenantId, actor) => access.for(tenantId, actor),
     components: async (tenantId) => (await workspace(tenantId)).components,
     engine,
@@ -308,6 +313,7 @@ export async function createPlatform(params: PlatformParams): Promise<Platform> 
     store: aiStore,
     http: (tenantId, connection, call) => connections.http(tenantId, connection, call),
     ...(params.aiModel ? { direct: params.aiModel } : {}),
+    ...(params.onAiRefused ? { onRefused: params.onAiRefused } : {}),
   });
   const services = platformServices({ db, clock, engine, pipeline, ai, source, settings, rates, execute, late });
   const lifecycle = new WorkspaceLifecycle({
@@ -438,7 +444,7 @@ export async function createPlatform(params: PlatformParams): Promise<Platform> 
     bus,
     registry,
     ai,
-    mcpTools: mcpTools(registry),
+    mcpTools: async (access) => mcpTools(await offeredTo(registry, access)),
     openApi: openApi(registry, { title: 'EpochWeave API', version: '1' }),
     workspace,
     close: async () => {

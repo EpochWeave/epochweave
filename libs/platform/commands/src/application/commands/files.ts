@@ -39,6 +39,7 @@ export function fileCommands(deps: {
       requires: 'member',
       readOnly: false,
       ai: false,
+      forPeople: true,
       surfaces: { ui: 'Record form > file field > Add', ai: true },
       input: z.object({
         object: objectKey,
@@ -67,6 +68,7 @@ export function fileCommands(deps: {
       requires: 'member',
       readOnly: false,
       ai: false,
+      forPeople: true,
       surfaces: { ui: 'Record form > file field > Add', ai: true },
       input: z.object({ object: objectKey, field: fieldKey, id: z.uuid() }),
       handler: async (ctx, i) => deps.files.finish(rc(ctx), fileField(await model(ctx, i.object), i.field), i.id),

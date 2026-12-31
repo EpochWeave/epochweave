@@ -58,11 +58,12 @@ const result = (id: string, over: Partial<CaseResult> = {}): CaseResult => ({
 });
 
 describe('the case set', () => {
-  it('has 100 valid cases with unique ids, some not in English', () => {
+  it('has 103 valid cases with unique ids, some not in English', () => {
     const path = fileURLToPath(new URL('../cases/business-descriptions.json', import.meta.url));
     const set = evalSetSchema.parse(JSON.parse(readFileSync(path, 'utf8')));
-    expect(set.cases).toHaveLength(100);
+    expect(set.cases).toHaveLength(103);
     expect(set.cases.filter((c) => c.lang !== 'en').length).toBeGreaterThan(0);
+    expect(set.cases.filter((c) => c.needs !== undefined)).toHaveLength(3);
     expect(set.cases.every((c) => c.expect.length >= 2)).toBe(true);
   });
 });
@@ -158,11 +159,13 @@ describe('summary and comparison', () => {
       { startedAt: '2026-12-23T00:00:00Z', promptVersion: 'p1', model: 'anthropic/m', caseSet: 'x.json' },
       summarize(rs),
       rs,
+      [{ what: 'The assistant answers', ok: false, got: 'Nothing | at all' }],
       compare(rs, rs),
     );
     expect(md).toContain('| Built (passed every check and test) | 33.3% |');
     expect(md).toContain('| c | A lease can be created with its required fields | our generator | 1 | Unit is required |');
     expect(md).toContain('| b | draft | Bad \\| shape |');
+    expect(md).toContain('| The assistant answers | NO | Nothing \\| at all |');
     expect(md).toContain('No regressions.');
   });
 });

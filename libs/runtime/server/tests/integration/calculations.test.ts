@@ -294,6 +294,99 @@ describe('line total, document total and outstanding balance', () => {
   });
 });
 
+describe('a line that reads the record it is part of', () => {
+  /** Lines priced for the days of their invoice. */
+  async function hires(): Promise<Person> {
+    const who = await shop();
+    const part = { target: 'custom.invoice', parent: true };
+    await apply(who, field('line', 'invoice', 'relation', 'Invoice', part), field('invoice', 'days', 'integer', 'Days'));
+    await calculate(who, 'line', 'Total', { field: 'total', formula: 'qty * price * invoice.days' });
+    await workThrough();
+    return who;
+  }
+
+  /** Save again after someone else was first, as the screen asks people to. */
+  const until = async (save: () => Promise<unknown>): Promise<unknown> =>
+    save().catch((e: unknown) => {
+      if (e instanceof DomainError && e.code === 'VERSION_CONFLICT') return until(save);
+      throw e;
+    });
+
+  it('follows when that changes, and everything above it follows too', async () => {
+    const who = await hires();
+    const asha = await create(who, 'customer', { name: 'Asha' });
+    const inv = await create(who, 'invoice', { name: 'H-1', customer: asha.id, days: 5 });
+    const other = await create(who, 'invoice', { name: 'H-2', customer: asha.id, days: 1 });
+    const line = await create(who, 'line', { name: 'Mixer', invoice: inv.id, qty: 2, price: KES('2000') });
+    const alone = await create(who, 'line', { name: 'Mixer', invoice: other.id, qty: 1, price: KES('100') });
+    expect(line.values['total']).toEqual(KES('20000'));
+    await move(who, 'invoice', inv.id, 'send');
+
+    await update(who, 'invoice', inv.id, { days: 10 });
+    expect((await get(who, 'line', line.id)).values['total']).toEqual(KES('40000'));
+    expect((await get(who, 'invoice', inv.id)).values['total']).toEqual(KES('40000'));
+    expect((await get(who, 'customer', asha.id)).values['balance']).toEqual(KES('40000'));
+    expect((await get(who, 'line', alone.id)).version).toBe(alone.version);
+
+    await update(who, 'line', line.id, { invoice: other.id });
+    expect((await get(who, 'invoice', other.id)).values['total']).toEqual(KES('4100'));
+    await update(who, 'invoice', other.id, { days: null });
+    expect((await get(who, 'line', line.id)).values['total'] ?? null).toBeNull();
+  });
+
+  it('is right when the invoice changes at the moment a line is added', async () => {
+    const who = await hires();
+    for (let n = 0; n < 12; n++) {
+      const inv = await create(who, 'invoice', { name: `H-${String(n)}`, days: 2 });
+      await Promise.all([
+        until(() => update(who, 'invoice', inv.id, { days: 7 })),
+        create(who, 'line', { name: 'Tent', invoice: inv.id, qty: 1, price: KES('100') }),
+        create(who, 'line', { name: 'Chairs', invoice: inv.id, qty: 3, price: KES('100') }),
+      ]);
+      expect((await get(who, 'invoice', inv.id)).values['total']).toEqual(KES('2800'));
+    }
+  });
+
+  it('is offered by name, refuses other links and circles, and works out what is there', async () => {
+    const who = await hires();
+    expect((await attempt(who, 'line', 'Total', { field: 'total', formula: 'qty * invoice.dayz' })).problems[0]?.instead).toBe(
+      'invoice.days',
+    );
+    expect((await attempt(who, 'invoice', 'X', { field: 'x', formula: 'customer.balance' })).problems.map((x) => x.message)).toContain(
+      '“customer.balance” is on another record. Give this record a field that is copied from it, and use that',
+    );
+    const circle = await attempt(who, 'line', 'Share', { field: 'total', formula: 'invoice.total' });
+    expect(circle.problems[0]?.message).toContain('This goes round in a circle');
+
+    const inv = await create(who, 'invoice', { name: 'H-1', days: 3 });
+    const line = await create(who, 'line', { name: 'Tent', invoice: inv.id, qty: 1, price: KES('100') });
+    const tried = await attempt(who, 'line', 'Twice', { field: 'twice', formula: 'invoice.days * 2' }, line.id);
+    expect(tried.example).toMatchObject({ result: '6', used: { 'invoice.days': '3' } });
+    await calculate(who, 'line', 'Twice', { field: 'twice', formula: 'invoice.days * 2' });
+    await workThrough();
+    expect((await get(who, 'line', line.id)).values['twice']).toBe('6');
+    await calculate(who, 'invoice', 'Days', { field: 'days', formula: '4 * 2', round: false }).catch(() => undefined);
+    await workThrough();
+    expect((await get(who, 'line', line.id)).values['twice']).toBe('16');
+  });
+});
+
+describe('two totals of one record', () => {
+  it('keep apart when both call their sum by the same name', async () => {
+    const who = await shop();
+    await calculate(who, 'invoice', 'Pieces', {
+      field: 'pieces',
+      formula: 'lines',
+      sums: { lines: { measure: 'sum', object: 'custom.line', via: 'invoice', field: 'qty' } },
+    });
+    await workThrough();
+    const inv = await create(who, 'invoice', { name: 'INV-1' });
+    await create(who, 'line', { name: 'Chairs', invoice: inv.id, qty: 3, price: KES('250') });
+    await create(who, 'line', { name: 'Tables', invoice: inv.id, qty: 2, price: KES('1000') });
+    expect((await get(who, 'invoice', inv.id)).values).toMatchObject({ total: KES('2750'), pieces: '5' });
+  });
+});
+
 describe('empty fields and rounding', () => {
   it('leaves the result empty, or counts an empty field as 0', async () => {
     const who = await shop(false);
@@ -304,6 +397,22 @@ describe('empty fields and rounding', () => {
     expect(line.values['twice'] ?? null).toBeNull();
     expect(Number(line.values['thrice'])).toBe(0);
     expect(line.values['third']).toEqual(KES('33.33'));
+  });
+});
+
+describe('a date that is not known yet', () => {
+  it('leaves the result empty and never stops the record from being saved', async () => {
+    const who = await shop();
+    await apply(who, field('invoice', 'due', 'date', 'Due'), field('invoice', 'paidOn', 'date', 'Paid on'));
+    await calculate(who, 'invoice', 'Days late', {
+      field: 'daysLate',
+      formula: 'IF(paidOn > due, DAYS(due, paidOn), 0)',
+      empty: 'zero',
+      round: false,
+    });
+    const inv = await create(who, 'invoice', { name: 'INV-1', due: '2027-03-01' });
+    expect(inv.values['daysLate'] ?? null).toBeNull();
+    expect((await update(who, 'invoice', inv.id, { paidOn: '2027-03-04' })).values['daysLate']).toBe('3');
   });
 });
 

@@ -44,6 +44,7 @@ export function setupCommands(deps: { setup: SetupPort }): AnyCommand[] {
       requires: 'member',
       readOnly: true,
       ai: true,
+      forPeople: true,
       surfaces: { ui: 'Start page > Finish setting up', ai: true },
       input: z.object({}),
       handler: async (ctx) => {
@@ -81,6 +82,7 @@ export function setupCommands(deps: { setup: SetupPort }): AnyCommand[] {
       requires: 'member',
       readOnly: false,
       ai: false,
+      forPeople: true,
       surfaces: { ui: 'Onboarding > Continue', ai: true },
       input: z.object({ step: z.enum(SETUP_STEPS) }),
       handler: async (ctx, i) => {
@@ -96,6 +98,7 @@ export function setupCommands(deps: { setup: SetupPort }): AnyCommand[] {
       requires: 'member',
       readOnly: false,
       ai: false,
+      forPeople: true,
       surfaces: { ui: 'Start page > Finish setting up > Hide for now', ai: true },
       input: z.object({ hidden: z.boolean().default(true) }),
       handler: async (ctx, i) => {

@@ -43,6 +43,8 @@ export function lifecycleCommands(deps: { lifecycle: LifecyclePort }): AnyComman
       requires: 'manageMembers',
       readOnly: false,
       ai: false,
+      destructive: true,
+      forPeople: true,
       surfaces: { ui: 'Settings > General', ai: false },
       input: z.object({ confirmName: z.string().max(200) }),
       handler: async (ctx, i) => ({ deletion: await deps.lifecycle.requestDeletion(ctx.tenantId, await owner(deps, ctx), i.confirmName) }),
@@ -54,6 +56,7 @@ export function lifecycleCommands(deps: { lifecycle: LifecyclePort }): AnyComman
       requires: 'manageMembers',
       readOnly: false,
       ai: false,
+      forPeople: true,
       surfaces: { ui: 'Settings > General', ai: false },
       input: z.object({}),
       handler: async (ctx) => {

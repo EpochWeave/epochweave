@@ -26,7 +26,7 @@ figure from a record the reader may not open.
   and total, and refuses totals that depend on themselves.
 - **Runner** (`reports.run`): one grouped query per section and period, then signs and totals in
   exact decimal text arithmetic. It holds no business rule.
-- Reports appear in the sidebar and open at `/r/<id>`, with period presets kept in the address,
+- Reports appear on the Reports page, and in the sidebar once pinned (ADR 0068), and open at `/r/<id>`, with period presets kept in the address,
   account lines that open their records, and CSV download.
 - **Workflows read grouped totals too** (added with the year-end close): a `recordGroups` step runs
   `records.groups` as the person who started the run and gives later steps a typed list (group

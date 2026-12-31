@@ -1,6 +1,6 @@
 /**
  * Who sees the system's setup (ADR 0043). People who use a finished system, such as a client's
- * staff, see their records, approvals and dashboards; the Builder, modules, connections, AI and
+ * staff, see their records, approvals and reports; the Builder, modules, connections, AI and
  * workspace settings appear only for those whose role lets them change them. The server enforces
  * the same capabilities; this only keeps screens free of what someone cannot use.
  */

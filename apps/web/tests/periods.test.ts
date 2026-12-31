@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { asOfFor, rangeFor, todayIn } from '../src/shared/format/periods';
+import { REPORT_AS_OF_PRESETS, REPORT_RANGE_PRESETS } from '@ew/shared/contracts';
+import { AS_OF_PRESETS, RANGE_PRESETS, asOfFor, rangeFor, todayIn } from '../src/shared/format/periods';
 
 describe('report periods', () => {
   it('give months, quarters and years around a day, across year ends and leap years', () => {
@@ -9,6 +10,17 @@ describe('report periods', () => {
     expect(rangeFor('lastQuarter', '2027-02-01')).toEqual({ from: '2026-10-01', to: '2026-12-31' });
     expect(rangeFor('thisYear', '2026-06-01')).toEqual({ from: '2026-01-01', to: '2026-12-31' });
     expect(rangeFor('lastYear', '2026-06-01')).toEqual({ from: '2025-01-01', to: '2025-12-31' });
+  });
+
+  it('give the last days and months, today and this month included', () => {
+    expect(rangeFor('last30Days', '2027-01-01')).toEqual({ from: '2026-12-03', to: '2027-01-01' });
+    expect(rangeFor('last90Days', '2028-03-01')).toEqual({ from: '2027-12-03', to: '2028-03-01' });
+    expect(rangeFor('last12Months', '2027-01-01')).toEqual({ from: '2026-02-01', to: '2027-01-31' });
+  });
+
+  it('are offered for every period a report can open with', () => {
+    expect(RANGE_PRESETS.map((p) => p.id)).toEqual([...REPORT_RANGE_PRESETS]);
+    expect(AS_OF_PRESETS.map((p) => p.id)).toEqual([...REPORT_AS_OF_PRESETS]);
   });
 
   it('give dates to report as of', () => {

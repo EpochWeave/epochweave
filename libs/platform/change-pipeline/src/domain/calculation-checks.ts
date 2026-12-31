@@ -49,9 +49,13 @@ export function circleIssues(components: Components): Issue[] {
     const f = c.type === 'field' ? fieldPropsSchema.safeParse(c.props) : undefined;
     if (f?.success === true) labels.set(`${f.data.object}.${f.data.key}`, f.data.label);
   }
+  const targets = new Map<string, string>();
+  for (const c of components.values())
+    if (c.type === 'field' && typeof c.props['target'] === 'string')
+      targets.set(`${String(c.props['object'])}.${String(c.props['key'])}`, c.props['target']);
   const needs = new Map<string, { readonly on: readonly string[]; readonly model: string }>();
   for (const c of savedCalculations(components)) {
-    const on = neededFields(c).filter((f) => labels.has(f));
+    const on = neededFields(c, targets).filter((f) => labels.has(f));
     for (const o of c.outputs) if (labels.has(`${c.object}.${o}`)) needs.set(`${c.object}.${o}`, { on, model: c.id });
   }
   const done = new Set<string>();
@@ -82,12 +86,18 @@ export function circleIssues(components: Components): Issue[] {
   return issues;
 }
 
-/** The fields a calculation reads: its record's, and those it adds up or filters other records by. */
-function neededFields(c: SavedCalculation): string[] {
+/** The fields a calculation follows: its record's, those of the record it is part of, and those it adds up or filters others by. */
+function neededFields(c: SavedCalculation, targets: ReadonlyMap<string, string>): string[] {
   const aggregates = c.props.aggregates ?? {};
   const own = c.props.elements.filter((e) => e.kind === 'input' && !(e.name in aggregates)).map((e) => `${c.object}.${e.name}`);
   const others = Object.values(aggregates).flatMap((a) =>
     [a.field, ...a.where.map((w) => w.field)].flatMap((f) => (f === undefined || f.includes('.') ? [] : [`${a.object}.${f}`])),
   );
-  return [...own, ...others];
+  const whole = c.props.elements.flatMap((e) => {
+    if (c.props.follows?.includes(e.name) !== true) return [];
+    const type = e.kind === 'input' ? (e as { type?: unknown }).type : undefined;
+    const record = typeof type === 'object' && type !== null && 'record' in type ? (type.record as object) : {};
+    return Object.keys(record).map((k) => `${targets.get(`${c.object}.${e.name}`) ?? ''}.${k}`);
+  });
+  return [...own, ...others, ...whole];
 }

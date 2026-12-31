@@ -21,8 +21,6 @@ export function PageLoading({ path }: { path: string }): ReactElement {
       return more !== undefined ? <RecordPageLoading /> : <ListPageLoading />;
     case 'r':
       return <ReportPageLoading />;
-    case 'd':
-      return <ReportPageLoading label="Opening the dashboard" />;
     case 's':
       return <ScreenPageLoading />;
     case 'setup':

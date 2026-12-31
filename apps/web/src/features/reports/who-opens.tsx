@@ -2,7 +2,7 @@ import { Checkbox, Label } from '@ew/ui/components';
 import type { ReactElement } from 'react';
 import { useRead } from '../../shared/workspace/workspace';
 
-/** Which roles open a report or a shared dashboard. What the figures are made of is protected by each role's own rights, wherever it is shown. */
+/** Which roles open a report. What the figures are made of is protected by each role's own rights, wherever it is shown. */
 export function WhoOpens({ roles, onChange }: { roles: readonly string[]; onChange: (roles: string[]) => void }): ReactElement {
   const all = useRead<{ key: string; label: string }[]>('roles.list').data ?? [];
   return (
@@ -11,7 +11,7 @@ export function WhoOpens({ roles, onChange }: { roles: readonly string[]; onChan
       <p className="text-[12.5px] text-ink-muted">
         {roles.length === 0
           ? 'Everyone. Tick roles to keep it to them.'
-          : 'Only these roles, and whoever builds the workspace. Others do not find it, nor what is pinned from it.'}
+          : 'Only these roles, and whoever builds the workspace. Others do not find it.'}
       </p>
       <div className="flex flex-wrap gap-x-5 gap-y-2">
         {all.map((r) => (

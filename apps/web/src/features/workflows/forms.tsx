@@ -4,6 +4,7 @@ import { X } from 'lucide-react';
 import { useState, type ReactElement } from 'react';
 import { useRead, useWorkspace } from '../../shared/workspace/workspace';
 import { isFileField } from '../../shared/format/files';
+import { AiForm } from './ai-form';
 import { FindForm, PathsForm, RepeatForm } from './block-forms';
 import { ConditionEditor } from './condition';
 import { AddUpForm, CodeForm, ShareForm } from './more-forms';
@@ -690,46 +691,7 @@ function FormStepFields({
     case 'connectorAction':
       return <ConnectorActionFields st={st} abilities={abilities.data ?? []} onChange={onChange} variables={variables} />;
     case 'aiAgent':
-      return (
-        <div className="flex flex-col gap-4">
-          <ValueInput
-            label="What to write"
-            multiline
-            value={st['instructions'] as WorkflowValue}
-            variables={variables}
-            placeholder="Summarise this week's sales for the team in five lines"
-            onChange={(v) => {
-              set({ instructions: v ?? '' });
-            }}
-          />
-          <ValueInput
-            label="Data to use"
-            raw
-            value={st['input'] as WorkflowValue}
-            variables={variables}
-            placeholder="Insert the results of an earlier step"
-            onChange={(v) => {
-              const { input: _i, ...rest } = st;
-              onChange(v === undefined ? rest : { ...rest, input: v });
-            }}
-          />
-          <FormField label="About how many words" hint="The workspace's AI model writes it; it counts toward the month's AI use">
-            {(p) => (
-              <Input
-                {...p}
-                inputMode="numeric"
-                className="w-28"
-                value={typeof st['maxWords'] === 'number' ? String(st['maxWords']) : ''}
-                onChange={(e) => {
-                  const n = Number(e.target.value);
-                  const { maxWords: _m, ...rest } = st;
-                  onChange(Number.isInteger(n) && n >= 10 && n <= 2000 ? { ...rest, maxWords: n } : rest);
-                }}
-              />
-            )}
-          </FormField>
-        </div>
-      );
+      return <AiForm st={st} onChange={onChange} variables={variables} />;
     case 'notify': {
       const to = (st['to'] as { roles?: string[]; people?: WorkflowValue[] } | undefined) ?? {};
       const chosen = to.roles ?? [];

@@ -42,6 +42,7 @@ export function documentCommands(deps: {
       requires: 'manageMetadata',
       readOnly: true,
       ai: false,
+      forPeople: true,
       surfaces: { ui: 'Builder > an object > Documents > Preview', ai: true },
       input: tried,
       handler: async (ctx, i) => make(ctx, await draft(ctx.tenantId, i.layout), i.id),
@@ -53,6 +54,7 @@ export function documentCommands(deps: {
       requires: 'manageMetadata',
       readOnly: true,
       ai: false,
+      forPeople: true,
       surfaces: { ui: 'Builder > an object > Documents > the page beside the form', ai: true },
       input: tried,
       handler: async (ctx, i): Promise<PrintedDocument> =>

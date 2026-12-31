@@ -52,7 +52,7 @@ A checklist from the first call to handover. Each step names where it happens.
 - [ ] Remove the demo records: Settings > Sample data > **Remove**. Records people entered stay; if one
       of them uses a demo record, you are asked what to do. The notice on every page goes away.
 - [ ] Invite each person: Settings > Members > **Invite someone**, with the role **Client**. A Client
-      uses the system (records, approvals, dashboards) and never sees the Builder, modules,
+      uses the system (records, approvals, reports) and never sees the Builder, modules,
       connections, AI or workspace settings. Give **Admin** only to someone who should change the
       setup themselves.
 - [ ] Send each person their link yourself (email or WhatsApp). A link works once, only for the

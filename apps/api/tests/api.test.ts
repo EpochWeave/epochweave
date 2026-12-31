@@ -438,6 +438,11 @@ describe('API', () => {
       call('POST', ws('mcp'), { jsonrpc: '2.0', id, method, ...(params ? { params } : {}) }, agentToken);
     const list = await mcp(1, 'tools/call', { name: 'records_list', arguments: { object: 'custom.task' } });
     expect((list.json['result'] as { isError?: boolean }).isError).toBeUndefined();
+    // It is offered what a viewer can do, and what it calls all the same is refused.
+    const offered = ((await mcp(5, 'tools/list')).json['result'] as { tools: { name: string }[] }).tools.map((x) => x.name);
+    expect(offered).toEqual(expect.arrayContaining(['records_list', 'records_get', 'reports_run']));
+    for (const no of ['records_create', 'records_delete', 'metadata_apply', 'agents_create', 'me_preferences'])
+      expect(offered).not.toContain(no);
     const write = await mcp(2, 'tools/call', {
       name: 'records_create',
       arguments: { object: 'custom.task', values: { title: 'By agent' } },
@@ -477,8 +482,8 @@ describe('API', () => {
     const requestInit = { headers: { authorization: `Bearer ${owner.token}` } };
     await client.connect(new StreamableHTTPClientTransport(new URL(`${await app.getUrl()}${ws('mcp')}`), { requestInit }));
     const { tools } = await client.listTools();
-    expect(tools).toHaveLength(platform.mcpTools.length);
     expect(tools.find((x) => x.name === 'views_save')?.inputSchema.type).toBe('object');
+    expect(tools.find((x) => x.name === 'records_delete')?.annotations).toMatchObject({ destructiveHint: true });
     const read = await client.callTool({ name: 'records_list', arguments: { object: 'custom.task' } });
     expect(read.isError).toBeUndefined();
     const refused = await client.callTool({ name: 'records_list', arguments: { object: 'no.such' } });
@@ -975,8 +980,10 @@ describe('API', () => {
         },
       ],
     };
-    // The first answer has the wrong shape; the gateway sends the reasons back and asks again.
-    script.push({ summary: 'x', objects: [] }, blueprint);
+    // The first answer has the wrong shape; the gateway sends the reasons back and asks again. Then come the scenarios,
+    // and a correction that has nothing to add.
+    const { summary, objects, scenarios } = blueprint;
+    script.push({ summary: 'x' }, { summary, objects }, { scenarios }, {});
     const drafted = await run('composer.draft', {
       description: 'We rent out flats in Nairobi and track leases and tenants.',
       answers: [{ question: 'Do you take a deposit?', answer: 'Yes' }],
@@ -1100,7 +1107,7 @@ describe('API', () => {
     const signed = await run('records.transition', { object: 'custom.rental', id: flat.id, version: 2, event: 'sign' });
     expect((signed.json['result'] as { values: { status: string } }).values.status).toBe('signed');
     const usage = (await run('ai.settings', {})).json['result'] as { usage: { calls: number } };
-    expect(usage.usage.calls).toBe(3);
+    expect(usage.usage.calls).toBe(5);
   });
 
   it('composer with modules: suggests modules that fit, then installs them and builds on them in one change', async () => {
