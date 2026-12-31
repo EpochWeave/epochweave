@@ -3,14 +3,25 @@ import type { BlueprintReport, BlueprintReportPart } from './blueprint';
 import { compileFilters } from './filters';
 import type { NamedObject, Setup } from './setup';
 
+type Row = 'figures' | 'charts' | 'tables';
+/** Figures come first, then charts side by side, then tables as wide as the page. */
+const ROWS: readonly Row[] = ['figures', 'charts', 'tables'];
 const BLOCKS = {
-  number: { kind: 'kpi', width: 3 },
-  bars: { kind: 'bar', width: 6 },
-  line: { kind: 'line', width: 6 },
-  share: { kind: 'donut', width: 6 },
-  table: { kind: 'table', width: 12 },
-  list: { kind: 'table', width: 12 },
-} as const satisfies Record<BlueprintReportPart['show'], Pick<ReportBlock, 'kind' | 'width'>>;
+  number: { kind: 'kpi', row: 'figures' },
+  bars: { kind: 'bar', row: 'charts' },
+  line: { kind: 'line', row: 'charts' },
+  share: { kind: 'donut', row: 'charts' },
+  table: { kind: 'table', row: 'tables' },
+  list: { kind: 'table', row: 'tables' },
+} as const satisfies Record<BlueprintReportPart['show'], { readonly kind: ReportBlock['kind']; readonly row: Row }>;
+
+/** How wide each of so many blocks is, of twelve columns, so that no row ends in a gap. */
+function widths(row: Row, count: number): (3 | 4 | 6 | 12)[] {
+  const across = row === 'tables' ? 1 : row === 'charts' ? 2 : count % 4 === 0 ? 4 : count % 3 === 0 ? 3 : 2;
+  const wide = { 1: 12, 2: 6, 3: 4, 4: 3 } as const;
+  const alone = count % across === 1 && across > 1;
+  return Array.from({ length: count }, (_, i) => (alone && i === count - 1 ? 12 : wide[across]));
+}
 
 const OPS = { count: 'count', sum: 'sum', average: 'avg' } as const;
 const NUMBERS = new Set(['integer', 'decimal', 'money']);
@@ -21,7 +32,7 @@ const LONGEST_LIST = 50;
 
 export function compileReport(r: BlueprintReport, setup: Setup): ReportProps {
   const datasets: Record<string, ReportDataset> = {};
-  const elements: ReportBlock[] = [];
+  const blocks: { readonly row: Row; readonly block: ReportBlock }[] = [];
   let dated = false;
   for (const [i, part] of r.parts.entries()) {
     const where = `Report "${r.name}", ${part.title}`;
@@ -31,8 +42,14 @@ export function compileReport(r: BlueprintReport, setup: Setup): ReportProps {
     const id = `part${String(i + 1)}`;
     datasets[id] = made;
     dated ||= made.date !== undefined;
-    elements.push({ id, ...BLOCKS[part.show], title: part.title, dataset: id, position: i });
+    const { kind, row } = BLOCKS[part.show];
+    blocks.push({ row, block: { id, kind, title: part.title, dataset: id } });
   }
+  const elements = ROWS.flatMap((row) => {
+    const inRow = blocks.filter((b) => b.row === row);
+    const wide = widths(row, inRow.length);
+    return inRow.map(({ block }, i): ReportBlock => ({ ...block, width: wide[i] ?? 12 }));
+  }).map((block, position) => ({ ...block, position }));
   return {
     name: r.name,
     ...(r.description !== undefined ? { description: r.description } : {}),

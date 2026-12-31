@@ -316,7 +316,7 @@ export function AssistantPanel({ open, onOpenChange }: { open: boolean; onOpenCh
                 <Textarea
                   aria-label="Ask the assistant"
                   rows={2}
-                  className="min-h-0 flex-1 resize-none border-0 p-0 shadow-none focus-visible:ring-0"
+                  className="min-h-0 flex-1 resize-none border-0 p-0 bg-transparent shadow-none focus-visible:ring-0 dark:bg-transparent"
                   placeholder="Ask a question, or for a change"
                   value={text}
                   onChange={(e) => {

@@ -62,6 +62,8 @@ export interface CompiledObject {
   readonly start?: string;
   readonly states: readonly { name: string; key: string }[];
   readonly moves: readonly { name: string; event: string; from: string; to: string }[];
+  /** It has no text to be named by, so a field was added for its name. */
+  readonly nameless?: true;
   /** The object's rules, with field keys and move events (see rules.ts). */
   readonly rules: readonly CompiledRule[];
 }
@@ -168,6 +170,7 @@ export function compileBlueprint(
   for (const [i, o] of bp.objects.entries()) {
     const made = setup.byKey(objects[i]?.key);
     if (!made) continue;
+    if (objects[i]?.nameless === true) nameByLink(o, made, setup, ops);
     for (const f of o.fields) {
       if (f.copiedFrom !== undefined) copyFrom(f.copiedFrom, made, f.name, setup, ops);
       if (f.calculated === undefined) continue;
@@ -224,6 +227,24 @@ function named(bp: Blueprint, objects: readonly CompiledObject[], existing: read
   ];
 }
 
+function change(ops: readonly { entry: LayerEntry }[], o: NamedObject, field: string, props: Readonly<Record<string, unknown>>): void {
+  const entry = ops.find((x) => x.entry.id === `field:${o.key}.${field}`)?.entry;
+  if (entry?.op === 'define') Object.assign(entry.props, props);
+}
+
+/** A record without a text of its own is called what it is about: an order line by its item, not by its order. */
+function nameByLink(o: BlueprintObject, made: NamedObject, setup: Setup, ops: readonly { entry: LayerEntry }[]): void {
+  const links = o.fields.filter((f) => f.type === 'relation').sort((a, b) => Number(a.partOf === true) - Number(b.partOf === true));
+  for (const f of links) {
+    const link = setup.fieldNamed(made, f.name);
+    const title = setup.byKey(link?.target)?.titleField;
+    if (link && title !== undefined && made.titleField !== undefined && link.target !== made.key) {
+      change(ops, made, made.titleField, { fillFrom: `${link.key}.${title}`, hidden: true });
+      return;
+    }
+  }
+}
+
 /** Lets a new field be filled from a linked record: the price of an order line from its item. */
 function copyFrom(from: string, o: NamedObject, name: string, setup: Setup, ops: { op: 'upsertEntry'; entry: LayerEntry }[]): void {
   const where = `${o.name}, ${name}`;
@@ -238,8 +259,7 @@ function copyFrom(from: string, o: NamedObject, name: string, setup: Setup, ops:
     setup.problem(where, `"${from}" is another kind of field`);
     return;
   }
-  const entry = ops.find((x) => x.entry.id === `field:${o.key}.${field.key}`)?.entry;
-  if (entry?.op === 'define') Object.assign(entry.props, { fillFrom: source.path });
+  change(ops, o, field.key, { fillFrom: source.path });
 }
 
 function list(names: readonly string[]): string {
@@ -338,7 +358,8 @@ function compileObject(
 
   // Every record needs a name: the first text field, or one added for it.
   let titleField = reused ? reused.titleField : fields.find((f) => f.type === 'text')?.key;
-  if (!reused && titleField === undefined) {
+  const nameless = !reused && titleField === undefined;
+  if (nameless) {
     titleField = takenFields.has('name') ? 'recordName' : 'name';
     // Added for a title only; the blueprint's scenarios do not know it, so it must not be required.
     fields.unshift({ name: 'Name', key: titleField, type: 'text', required: false, options: [] });
@@ -469,6 +490,7 @@ function compileObject(
     fields,
     rules: ruleSet.compiled,
     ...(titleField !== undefined ? { titleField } : {}),
+    ...(nameless ? { nameless: true } : {}),
     ...(statusField ? { statusField } : {}),
     ...(startKey ? { start: startKey } : {}),
     states,

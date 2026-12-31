@@ -349,6 +349,13 @@ function Studio({ use, onBack }: { use: StudioUse; onBack?: () => void }): React
     );
   };
 
+  const panes = useRef<HTMLDivElement>(null);
+  /** On a phone the panes are under each other, and what was chosen is further down. */
+  const show = (selected: Selected): void => {
+    set({ ...s, selected });
+    if (window.matchMedia('(max-width: 1023px)').matches)
+      requestAnimationFrame(() => panes.current?.lastElementChild?.scrollIntoView({ block: 'start', behavior: 'smooth' }));
+  };
   const toggle = (list: keyof Studio['off'], value: string, on: boolean): void => {
     const now = s.off[list].filter((x) => x !== value);
     set({ ...s, off: { ...s.off, [list]: on ? now : [...now, value] } });
@@ -383,7 +390,10 @@ function Studio({ use, onBack }: { use: StudioUse; onBack?: () => void }): React
           </p>
         </header>
       )}
-      <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-auto px-3 lg:flex-row lg:overflow-hidden">
+      <div
+        ref={panes}
+        className="flex min-h-0 flex-1 flex-col gap-3 overflow-auto px-3 max-lg:*:shrink-0 max-lg:*:basis-auto lg:flex-row lg:overflow-hidden"
+      >
         <Chat
           use={use}
           studio={s}
@@ -399,7 +409,7 @@ function Studio({ use, onBack }: { use: StudioUse; onBack?: () => void }): React
           }}
           onAsk={ask}
           onShow={(name) => {
-            set({ ...s, selected: selectedBy(s.blueprint, name) });
+            show(selectedBy(s.blueprint, name));
           }}
           onRestart={() => {
             set(EMPTY);
@@ -432,7 +442,7 @@ function Studio({ use, onBack }: { use: StudioUse; onBack?: () => void }): React
                           toggle('modules', m.key, on);
                         }}
                         onSelect={() => {
-                          set({ ...s, selected: { kind: 'module', key: m.key } });
+                          show({ kind: 'module', key: m.key });
                         }}
                       />
                     ))}
@@ -451,7 +461,7 @@ function Studio({ use, onBack }: { use: StudioUse; onBack?: () => void }): React
                           toggle('objects', o.name, on);
                         }}
                         onSelect={() => {
-                          set({ ...s, selected: { kind: 'object', name: o.name } });
+                          show({ kind: 'object', name: o.name });
                         }}
                       />
                     ))}
@@ -471,7 +481,7 @@ function Studio({ use, onBack }: { use: StudioUse; onBack?: () => void }): React
                             toggle('rules', `${o.name}/${r.name}`, on);
                           }}
                           onSelect={() => {
-                            set({ ...s, selected: { kind: 'object', name: o.name } });
+                            show({ kind: 'object', name: o.name });
                           }}
                         />
                       )),
@@ -493,7 +503,7 @@ function Studio({ use, onBack }: { use: StudioUse; onBack?: () => void }): React
                             toggle('work', workKey(w), on);
                           }}
                           onSelect={() => {
-                            set({ ...s, selected: { kind: 'work', work: w } });
+                            show({ kind: 'work', work: w });
                           }}
                         />
                       ))}
@@ -884,7 +894,7 @@ function Chat({
             <Textarea
               aria-label={describing ? (use === 'onboarding' ? 'Describe your business' : 'Describe the change') : 'Ask for a change'}
               rows={describing ? 5 : 2}
-              className="resize-none border-0 p-0 shadow-none focus-visible:ring-0"
+              className="resize-none border-0 p-0 bg-transparent shadow-none focus-visible:ring-0 dark:bg-transparent"
               placeholder={
                 describing
                   ? use === 'onboarding'

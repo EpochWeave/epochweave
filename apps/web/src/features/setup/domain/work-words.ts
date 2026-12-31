@@ -10,16 +10,17 @@ import type {
 import type { Work } from './draft';
 import { TEST_LABEL } from './blueprint-words';
 
-/** One line of what a document, report or workflow does. */
+/** One thing a document, report or workflow does. A line may hold {Field}, for a value of the record. */
 export interface Said {
   readonly label: string;
-  readonly text: string;
+  readonly lines: readonly string[];
 }
+const say = (label: string, ...lines: readonly string[]): Said => ({ label, lines });
 
 const list = (names: readonly string[], last = 'and'): string =>
   names.length < 2 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} ${last} ${names.at(-1) ?? ''}`;
 /** "Customer.Phone" as people say it. */
-const spoken = (field: string): string => {
+export const spoken = (field: string): string => {
   const parts = field.split('.');
   return parts.length === 1 ? field : `${parts.slice(1).join(' ')} of the ${(parts[0] ?? '').toLowerCase()}`;
 };
@@ -48,13 +49,13 @@ export function filledText(f: BlueprintField): string | undefined {
 
 function documentText(d: BlueprintDocument): Said[] {
   return [
-    { label: 'Prints', text: `One ${d.of}${d.stages && d.stages.length > 0 ? `, once it is ${list(d.stages, 'or')}` : ''}` },
-    ...(d.to !== undefined ? [{ label: 'Addressed to', text: [spoken(d.to), ...(d.toFields ?? [])].join(', ') }] : []),
-    ...(d.fields && d.fields.length > 0 ? [{ label: 'At the top', text: d.fields.map(spoken).join(', ') }] : []),
-    ...(d.tables ?? []).map((t) => ({ label: t.of, text: `A table with ${list(t.columns)}` })),
-    ...(d.totals && d.totals.length > 0 ? [{ label: 'Totals', text: d.totals.join(', ') }] : []),
-    ...(d.notes ?? []).map((text) => ({ label: 'Note', text })),
-    ...(d.signatures && d.signatures.length > 0 ? [{ label: 'To sign', text: d.signatures.join(', ') }] : []),
+    say('Prints', `One ${d.of}${d.stages && d.stages.length > 0 ? `, once it is ${list(d.stages, 'or')}` : ''}`),
+    ...(d.to !== undefined ? [say('Addressed to', [spoken(d.to), ...(d.toFields ?? [])].join(', '))] : []),
+    ...(d.fields && d.fields.length > 0 ? [say('At the top', d.fields.map(spoken).join(', '))] : []),
+    ...(d.tables ?? []).map((t) => say(t.of, `A table with ${list(t.columns)}`)),
+    ...(d.totals && d.totals.length > 0 ? [say('Totals', d.totals.join(', '))] : []),
+    ...(d.notes ?? []).map((text) => say('Note', text)),
+    ...(d.signatures && d.signatures.length > 0 ? [say('To sign', d.signatures.join(', '))] : []),
   ];
 }
 
@@ -77,33 +78,30 @@ function reportText(r: BlueprintReport): Said[] {
       p.by !== undefined && p.show !== 'number'
         ? ` by ${spoken(p.by).toLowerCase()}${p.every !== undefined ? `, each ${p.every}` : ''}`
         : '';
-    return { label: p.title, text: `${SHOWN[p.show]}: ${what}${by}${filtersText(p.where)}` };
+    return say(p.title, `${SHOWN[p.show]}: ${what}${by}${filtersText(p.where)}`);
   });
 }
 
 const STEP: Readonly<{ [K in BlueprintWorkflowStep['do']]: (s: Extract<BlueprintWorkflowStep, { do: K }>, about: string) => Said }> = {
-  notify: (s) => ({
-    label: `Tell ${list([...(s.roles ?? []).map((r) => `everyone with the role ${r}`), ...(s.person !== undefined ? [`the ${s.person.toLowerCase()}`] : [])])}`,
-    text: [s.title, s.text].filter(Boolean).join('. '),
-  }),
-  create: (s) => ({ label: `Add one to ${s.object}`, text: valuesText(s.values) }),
-  update: (s, about) => ({ label: `Change the ${about}`, text: valuesText(s.values) }),
-  move: (s, about) => ({ label: `Move the ${about}`, text: s.move }),
-  wait: (s) => ({
-    label: 'Wait',
-    text:
-      s.until !== undefined
-        ? `Until ${s.until.toLowerCase()}`
-        : (s.hours ?? 0) % 24 === 0
-          ? `${String((s.hours ?? 0) / 24)} days`
-          : `${String(s.hours)} hours`,
-  }),
-  approve: (s) => ({ label: `Ask ${list(s.roles, 'or')} to approve`, text: `${s.title}. What follows happens only when they do` }),
+  notify: (s) => {
+    const who = [
+      ...(s.roles ?? []).map((r) => `everyone with the role ${r}`),
+      ...(s.person !== undefined ? [`the ${s.person.toLowerCase()}`] : []),
+    ];
+    return say(`Tell ${list(who)}`, s.title, ...(s.text !== undefined ? [s.text] : []));
+  },
+  create: (s) => say(`Add one to ${s.object}`, ...valueLines(s.values)),
+  update: (s, about) => say(`Change the ${about}`, ...valueLines(s.values)),
+  move: (s, about) => say(`Move the ${about}`, s.move),
+  wait: ({ hours = 0, until }) =>
+    say(
+      'Wait',
+      until !== undefined ? `Until ${until.toLowerCase()}` : hours % 24 === 0 ? `${String(hours / 24)} days` : `${String(hours)} hours`,
+    ),
+  approve: (s) => say(`Ask ${list(s.roles, 'or')} to approve`, s.title, 'What follows happens only when they do'),
 };
-const valuesText = (values: Readonly<Record<string, string | number | boolean>>): string =>
-  Object.entries(values)
-    .map(([k, v]) => `${k}: ${typeof v === 'boolean' ? (v ? 'yes' : 'no') : String(v)}`)
-    .join(', ');
+const valueLines = (values: Readonly<Record<string, string | number | boolean>>): string[] =>
+  Object.entries(values).map(([k, v]) => `${k}: ${typeof v === 'boolean' ? (v ? 'yes' : 'no') : String(v)}`);
 
 const EVERY = { day: 'day', weekday: 'weekday', week: 'Monday', month: 'first of the month' } as const;
 
@@ -125,8 +123,7 @@ function startText({ when, only }: BlueprintWorkflow): string {
 }
 
 function stepText<K extends BlueprintWorkflowStep['do']>(s: Extract<BlueprintWorkflowStep, { do: K }>, about: string): Said {
-  const say = STEP[s.do];
-  return say(s, about);
+  return STEP[s.do](s, about);
 }
 
 /** What a document, report or workflow of a draft does, line by line. */
@@ -135,8 +132,5 @@ export function workText(bp: Blueprint, w: Work): Said[] {
   if (w.kind === 'report') return (bp.reports ?? []).filter((r) => r.name === w.name).flatMap(reportText);
   return (bp.workflows ?? [])
     .filter((x) => x.name === w.name)
-    .flatMap((x) => [
-      { label: 'Starts', text: startText(x) },
-      ...x.steps.map((s) => stepText(s, (x.when.object ?? 'record').toLowerCase())),
-    ]);
+    .flatMap((x) => [say('Starts', startText(x)), ...x.steps.map((s) => stepText(s, (x.when.object ?? 'record').toLowerCase()))]);
 }

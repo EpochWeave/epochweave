@@ -93,6 +93,30 @@ describe('calculated fields', () => {
   });
 });
 
+describe('a record without a text of its own', () => {
+  it('is called what it is about, not what it is part of', () => {
+    const c = compile({
+      objects: [
+        job,
+        {
+          name: 'Part used',
+          plural: 'Parts used',
+          fields: [
+            { name: 'Job', type: 'relation', linksTo: 'Job', partOf: true },
+            { name: 'Owner', type: 'relation', linksTo: 'Person' },
+            { name: 'Quantity', type: 'integer' },
+          ],
+        },
+      ],
+    });
+    expect(c.problems).toEqual([]);
+    expect(made(c, 'field').find((f) => f.id === 'field:custom.partUsed.name')?.props).toMatchObject({
+      fillFrom: 'owner.name',
+      hidden: true,
+    });
+  });
+});
+
 describe('documents and reports', () => {
   it('keep away from the ids the workspace has', () => {
     const c = compile({ documents: [{ name: 'Job card', of: 'Job', to: 'For', stages: ['done'], totals: ['Rate'] }] }, [
@@ -110,6 +134,40 @@ describe('documents and reports', () => {
           totals: [{ field: 'rate' }],
         },
       },
+    ]);
+  });
+
+  it('are laid out without gaps: figures first, then charts, then tables', () => {
+    const part = (title: string, show: 'number' | 'bars' | 'table') => ({
+      title,
+      of: 'Job',
+      show,
+      ...(show === 'number' ? {} : { by: 'Kind' }),
+    });
+    const laid = (...shows: ('number' | 'bars' | 'table')[]): unknown =>
+      (
+        made(compile({ reports: [{ name: 'R', parts: shows.map((s, i) => part(`${s}${String(i)}`, s)) }] }), 'report')[0]?.props[
+          'elements'
+        ] as {
+          title: string;
+          width: number;
+        }[]
+      ).map((e) => `${e.title} ${String(e.width)}`);
+    expect(laid('bars', 'number', 'table', 'bars', 'number', 'bars')).toEqual([
+      'number1 6',
+      'number4 6',
+      'bars0 6',
+      'bars3 6',
+      'bars5 12',
+      'table2 12',
+    ]);
+    expect(laid('number', 'number', 'number')).toEqual(['number0 4', 'number1 4', 'number2 4']);
+    expect(laid('number', 'number', 'number', 'number', 'number')).toEqual([
+      'number0 6',
+      'number1 6',
+      'number2 6',
+      'number3 6',
+      'number4 12',
     ]);
   });
 

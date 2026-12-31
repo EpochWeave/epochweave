@@ -8,7 +8,7 @@ import { ErrorNote } from '../../shared/ui/page';
 import { useRead } from '../../shared/workspace/workspace';
 import { FIELD_TYPE_LABEL, ruleText } from './domain/blueprint-words';
 import type { Work, WorkKind } from './domain/draft';
-import { filledText, workText } from './domain/work-words';
+import { filledText, spoken, workText } from './domain/work-words';
 import { TRIGGER_LABEL } from '../workflows';
 
 /** What `modules.contents` says a module adds. */
@@ -243,6 +243,23 @@ const WORK: Readonly<Record<WorkKind, { icon: LucideIcon; tag: string; lead?: st
   workflow: { icon: Workflow, tag: 'New workflow', lead: 'It runs by itself once it is added. You can change or stop it in Workflows.' },
 };
 
+/** A line in which {Customer.Phone} stands out as a value of the record, in words. */
+function WithValues({ children }: { children: string }): ReactElement {
+  return (
+    <>
+      {children.split(/(\{[^{}]+\})/).map((part, i) =>
+        part.startsWith('{') && part.endsWith('}') ? (
+          <span key={i} className="rounded-[5px] bg-ground px-1.5 py-px text-ink">
+            {spoken(part.slice(1, -1))}
+          </span>
+        ) : (
+          part
+        ),
+      )}
+    </>
+  );
+}
+
 /** A document, report or workflow of the draft in full, in plain words. */
 export function WorkDetail({ blueprint, work }: { blueprint: Blueprint; work: Work }): ReactElement {
   const { icon: Icon, tag, lead } = WORK[work.kind];
@@ -255,10 +272,14 @@ export function WorkDetail({ blueprint, work }: { blueprint: Blueprint; work: Wo
       {...(lead !== undefined ? { lead } : {})}
     >
       <ol className="flex flex-col divide-y divide-rule border-y border-rule">
-        {workText(blueprint, work).map((said, i) => (
-          <li key={i} className="grid gap-x-6 gap-y-0.5 py-3 text-sm sm:grid-cols-[12rem_1fr]">
-            <b className="font-medium text-ink">{said.label}</b>
-            <span className="text-ink-muted">{said.text}</span>
+        {workText(blueprint, work).map(({ label, lines }, i) => (
+          <li key={i} className="flex flex-col gap-1 py-3 text-sm">
+            <b className="font-medium text-ink">{label}</b>
+            {lines.map((line, n) => (
+              <p key={n} className="leading-relaxed text-ink-muted">
+                <WithValues>{line}</WithValues>
+              </p>
+            ))}
           </li>
         ))}
       </ol>

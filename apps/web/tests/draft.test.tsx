@@ -81,21 +81,24 @@ describe('a draft with documents, reports and workflows', () => {
       'Filled in from the price of the item',
     ]);
     expect(workText(bp, { kind: 'document', name: 'Invoice' })).toEqual([
-      { label: 'Prints', text: 'One Order' },
-      { label: 'Addressed to', text: 'Customer' },
-      { label: 'Order lines', text: 'A table with Item and Amount' },
-      { label: 'Totals', text: 'Total' },
+      { label: 'Prints', lines: ['One Order'] },
+      { label: 'Addressed to', lines: ['Customer'] },
+      { label: 'Order lines', lines: ['A table with Item and Amount'] },
+      { label: 'Totals', lines: ['Total'] },
     ]);
-    expect(workText(bp, { kind: 'report', name: 'Sales' }).map((s) => s.text)).toEqual([
+    expect(workText(bp, { kind: 'report', name: 'Sales' }).flatMap((s) => s.lines)).toEqual([
       'A line over time: total of Orders by day, each month',
       'One figure: how many Calls',
     ]);
-    expect(workText(bp, { kind: 'workflow', name: 'Tomorrow' }).map((s) => s.text)).toEqual([
+    expect(workText(bp, { kind: 'workflow', name: 'Tomorrow' }).flatMap((s) => s.lines)).toEqual([
       'Every day at 08:00, for each of Order where Day is tomorrow',
       '2 days',
     ]);
     render(<WorkDetail blueprint={bp} work={{ kind: 'workflow', name: 'Big orders' }} />);
     expect(screen.getByText('When a record of Order becomes Confirmed where Total is at least 5000 KES')).toBeDefined();
     expect(screen.getByText('Tell everyone with the role Owner')).toBeDefined();
+    // A value of the record is said in words, not in the braces it was written with.
+    expect(screen.getByText('Number')).toBeDefined();
+    expect(screen.getByText('About: Thank them')).toBeDefined();
   });
 });
