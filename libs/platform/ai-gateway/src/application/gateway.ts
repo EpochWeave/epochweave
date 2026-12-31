@@ -17,6 +17,8 @@ export type ConnectionHttp = (
     headers: Record<string, string>;
     body: unknown;
     timeoutMs: number;
+    /** How long an answer may take while it keeps arriving. */
+    longestMs?: number;
     /** Hears the text of a successful answer as it arrives. */
     onText?: (piece: string) => void;
   },
@@ -39,6 +41,9 @@ const MOST_REPEATED = 200_000;
 
 /** The most an answer may grow to when the first one did not fit. */
 const MOST_TOKENS = 32_000;
+/** More than this can take longer than one silent request may. */
+const LONG_ANSWER = 8000;
+const LONGEST_MS = 600_000;
 
 /** Statuses that mean "busy, ask again later": rate limited, unavailable, overloaded. */
 const BUSY = new Set([429, 503, 529]);
@@ -157,7 +162,8 @@ export class AiGateway {
     if (this.deps.direct) return this.deps.direct(call, onPartial);
     if (!settings) throw new DomainError('NOT_CONFIGURED', 'AI is not set up in this workspace');
     const p = PROVIDERS[settings.provider];
-    const stream = onPartial !== undefined;
+    // A long answer comes in pieces also when nobody listens: silence then tells a lost one from a slow one.
+    const stream = onPartial !== undefined || call.maxTokens > LONG_ANSWER;
     let olderLimit = false;
     const send = async () => {
       const req = p.request(call, { stream, olderLimit });
@@ -175,7 +181,7 @@ export class AiGateway {
         headers: { ...req.headers, ...(stream ? { accept: 'text/event-stream' } : {}) },
         body: req.body,
         timeoutMs: this.deps.timeoutMs ?? 170_000,
-        ...(stream ? { onText: read } : {}),
+        ...(stream ? { onText: read, longestMs: LONGEST_MS } : {}),
       });
       // A server that does not stream answers whole all the same.
       if (!stream || !r.ok || typeof r.body !== 'string') return r;

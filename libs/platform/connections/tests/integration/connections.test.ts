@@ -50,6 +50,17 @@ beforeAll(async () => {
         res.writeHead(req.url.includes('refused') ? 400 : 200, { 'content-type': 'text/event-stream' });
         res.write(word.subarray(0, 8));
         setTimeout(() => res.end(word.subarray(8)), 50);
+      } else if (req.url?.startsWith('/api/drips')) {
+        res.writeHead(200, { 'content-type': 'text/event-stream' });
+        let n = 0;
+        const drip = setInterval(() => {
+          n += 1;
+          if (!req.url?.includes('stall') || n === 1) res.write('.');
+          if (n === 8) {
+            clearInterval(drip);
+            res.end();
+          }
+        }, 100);
       } else if (req.url?.startsWith('/api/slow')) {
         setTimeout(() => res.end('late'), 3000);
       } else {
@@ -147,6 +158,26 @@ describe('answers as they arrive', () => {
     };
     expect(await ask('pieces')).toEqual({ heard: ['Karibu ', 'Åsa'], body: 'Karibu Åsa' });
     expect(await ask('pieces?refused')).toEqual({ heard: [], body: 'Karibu Åsa' });
+  });
+
+  it('may take long while they keep arriving, and are given up on when they fall silent', async () => {
+    const ask = (path: string, longestMs: number): Promise<string> =>
+      code(
+        safeRequest(
+          {
+            url: `http://127.0.0.1:${port}/api/${path}`,
+            method: 'GET',
+            timeoutMs: 300,
+            longestMs,
+            maxResponseBytes: 1000,
+            onText: () => undefined,
+          },
+          { allowPrivateNetworks: true },
+        ),
+      );
+    expect(await ask('drips', 5000)).toBe('OK');
+    expect(await ask('drips-stall', 5000)).toContain('No answer within 300 ms');
+    expect(await ask('drips', 400)).toContain('No answer within 400 ms');
   });
 });
 

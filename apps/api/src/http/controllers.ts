@@ -29,6 +29,8 @@ const joinBody = z.object({
   password: z.string().max(200),
 });
 
+const HEARTBEAT_MS = 15_000;
+
 @Controller('v1/auth')
 export class AuthController {
   constructor(
@@ -190,6 +192,10 @@ export class WorkspaceController {
     const say = (line: Readonly<Record<string, unknown>>): void => {
       if (!lines.destroyed) lines.write(`${JSON.stringify(line)}\n`);
     };
+    // Something passes now and then, so that nothing on the way takes long work for a lost connection.
+    const beat = setInterval(() => {
+      if (!lines.destroyed) lines.write('\n');
+    }, HEARTBEAT_MS);
     void this.p.bus
       .execute(
         {
@@ -209,7 +215,10 @@ export class WorkspaceController {
           say({ error: errorAnswer(e, this.log).body });
         },
       )
-      .finally(() => lines.end());
+      .finally(() => {
+        clearInterval(beat);
+        lines.end();
+      });
     await reply.header('content-type', 'application/x-ndjson; charset=utf-8').header('cache-control', 'no-store').send(lines);
   }
 

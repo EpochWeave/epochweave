@@ -104,7 +104,7 @@ describe('building through MCP', () => {
   });
 
   it('says what is wrong with a design: rules in the wrong place, what no example shows, another currency', async () => {
-    const weak = {
+    const weak: BlueprintInput = {
       ...garage,
       requirements: [{ need: 'Print a receipt', by: ['Receipt'] }],
       objects: garage.objects.map((o) =>
@@ -121,7 +121,7 @@ describe('building through MCP', () => {
             }
           : o,
       ),
-    } as BlueprintInput;
+    };
     const tried = await tool<Tried>('composer_preview', { blueprint: weak, brief: true });
     expect(tried.remarks).toEqual([
       expect.stringContaining('Invoice line, rule "In stock": "Part.In stock" already counts this invoice line. Put the rule on Part'),

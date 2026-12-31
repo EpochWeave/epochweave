@@ -2,7 +2,7 @@
  * Public API of @ew/composer/blueprint: a business system described in people's words, and its
  * compilation into a change set (ADR 0016).
  */
-export { BLUEPRINT_FIELD_TYPES, blueprintChangesSchema, blueprintSchema } from './domain/blueprint';
+export { BLUEPRINT_FIELD_TYPES, blueprintChangesSchema, blueprintRecordsSchema, blueprintSchema } from './domain/blueprint';
 export type {
   Blueprint,
   BlueprintInput,

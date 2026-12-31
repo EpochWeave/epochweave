@@ -176,7 +176,7 @@ describe('composer eval harness', () => {
     expect(good?.design?.flowsExpected.found).toBe(1);
     expect(good?.scenarios.failed).toBe(0);
     expect(good?.scenarios.passed).toBeGreaterThan(3);
-    expect(good?.tokens).toEqual({ input: 200, output: 80, calls: 2 });
+    expect(good?.tokens).toEqual({ input: 300, output: 120, calls: 3 });
 
     expect(wrong).toMatchObject({ reached: 'preview', built: false, previewPassed: false });
     expect(wrong?.scenarios.failedNames).toEqual(['Expects the wrong name']);
@@ -184,9 +184,9 @@ describe('composer eval harness', () => {
       { name: 'Expects the wrong name', origin: 'blueprint', step: 1, message: expect.stringContaining('Y') as string },
     ]);
 
-    // The gateway asks three times, then the draft fails.
+    // Neither part of the draft describes anything.
     expect(broken).toMatchObject({ reached: 'interview', built: false, error: { stage: 'draft', code: 'UPSTREAM_FAILED' } });
-    expect(broken?.tokens.calls).toBe(4);
+    expect(broken?.tokens.calls).toBe(3);
 
     expect(summarize(results)).toMatchObject({ cases: 3, buildRate: 0.3333, failedAt: { draft: 1 } });
   });
@@ -266,7 +266,7 @@ describe('with a model set up like a person sets it up', () => {
       model: { provider: 'openai', model: 'local-1', baseUrl: `http://127.0.0.1:${String(port)}/v1`, apiKey: 'eval-key' },
     });
     expect(results.map((r) => r.built)).toEqual([true, true, true, true]);
-    expect(results[0]?.tokens).toEqual({ input: 14, output: 6, calls: 2 });
+    expect(results[0]?.tokens).toEqual({ input: 21, output: 9, calls: 3 });
     expect(new Set(keys)).toEqual(new Set(['Bearer eval-key']));
   }, 60_000);
 });

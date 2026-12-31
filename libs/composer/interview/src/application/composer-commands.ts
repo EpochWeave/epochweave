@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import {
   blueprintChangesSchema,
+  blueprintRecordsSchema,
   blueprintSchema,
   changeBlueprint,
   compileBlueprint,
@@ -9,7 +10,7 @@ import {
 } from '@ew/composer/blueprint';
 import { REUSE_AT, suggestMatches, type MatchSuggestion } from '@ew/composer/matching';
 import { compileScenarios, generatedScenarios, misplaced, unmet, unproven } from '@ew/composer/scenario-gen';
-import type { AiGateway } from '@ew/platform/ai-gateway';
+import type { AiGateway, ChatMessage } from '@ew/platform/ai-gateway';
 import { defineCommand, type AnyCommand, type CommandContext, type MetadataPipeline } from '@ew/platform/commands';
 import { compareVersions, type LayerEntry, type ModuleManifest, type ScenarioInput, type ScenarioResult } from '@ew/shared/contracts';
 import { DomainError } from '@ew/shared/utils';
@@ -20,6 +21,8 @@ import {
   interviewPrompt,
   interviewSchema,
   PROMPT_VERSION,
+  RECORDS_FIRST,
+  restRequest,
   repairRequest,
   revisePrompt,
   type WorkspaceFacts,
@@ -29,6 +32,8 @@ import {
 const MOST_FOUND = 20;
 /** Corrections are paid for. A second one only when something still does not work. */
 const MOST_CORRECTIONS = 2;
+/** Room to think a whole system through. Only what is used is paid for. */
+const MOST_WRITTEN = 32_000;
 
 const reportSchema = z.object({ ok: z.boolean(), issues: z.array(z.object({ severity: z.string(), message: z.string() })) });
 const settingsSchema = z.object({ locale: z.object({ baseCurrency: z.string() }) });
@@ -225,10 +230,12 @@ export function composerCommands(services: ComposerServices): AnyCommand[] {
       const p = await preview(ctx, bp, undefined);
       return { bp, broken: shortcomings(p), remarks: p.remarks };
     };
+    ctx.progress?.({ doing: 'Trying it on examples' });
     let best = await look(first);
     for (let n = 0; n < MOST_CORRECTIONS; n++) {
       const found = [...best.broken, ...best.remarks];
       if (found.length === 0 || (n > 0 && best.broken.length === 0)) break;
+      ctx.progress?.({ doing: 'Correcting what did not work' });
       const { value } = await services.ai.generate(ctx.tenantId, ctx.actor, {
         purpose: `${purpose}@${PROMPT_VERSION}`,
         system,
@@ -239,7 +246,7 @@ export function composerCommands(services: ComposerServices): AnyCommand[] {
         ],
         schema: blueprintChangesSchema,
         schemaName: 'changes',
-        maxTokens: 16_000,
+        maxTokens: MOST_WRITTEN,
       });
       const changed = changeBlueprint(best.bp, value);
       if (!changed) break;
@@ -283,7 +290,7 @@ export function composerCommands(services: ComposerServices): AnyCommand[] {
           messages: [{ role: 'user', content: i.description }],
           schema: interviewSchema,
           schemaName: 'interview',
-          maxTokens: 2000,
+          maxTokens: 8000,
         });
         return r.value;
       },
@@ -310,15 +317,32 @@ export function composerCommands(services: ComposerServices): AnyCommand[] {
         const qa = i.answers.map((a) => `Q: ${a.question}\nA: ${a.answer}`).join('\n\n');
         const system = blueprintPrompt(objects, await facts(ctx));
         const asked = `${i.description}${qa ? `\n\n${qa}` : ''}`;
-        const { value } = await services.ai.generate(ctx.tenantId, ctx.actor, {
-          purpose: `composer.draft@${PROMPT_VERSION}`,
-          system,
-          messages: [{ role: 'user', content: asked }],
-          schema: blueprintSchema,
-          schemaName: 'blueprint',
-          maxTokens: 16_000,
-        });
-        const bp = await corrected(ctx, value, system, asked, 'composer.draft');
+        const write = async <T>(schemaName: string, schema: z.ZodType<T>, messages: readonly ChatMessage[]): Promise<T> =>
+          (
+            await services.ai.generate(ctx.tenantId, ctx.actor, {
+              purpose: `composer.draft@${PROMPT_VERSION}`,
+              system,
+              messages,
+              schema,
+              schemaName,
+              maxTokens: MOST_WRITTEN,
+            })
+          ).value;
+        // Records and rules first, checked before anything is built on them; then what is printed, followed and proven.
+        ctx.progress?.({ doing: 'Working out the records and rules' });
+        const ask: ChatMessage = { role: 'user', content: asked };
+        const records = await write('records', blueprintRecordsSchema, [{ ...ask, content: `${asked}\n\n${RECORDS_FIRST}` }]);
+        const found = records.objects.length === 0 ? [] : shortcomings(await preview(ctx, { ...records, scenarios: [] }, undefined));
+        ctx.progress?.({ doing: 'Writing the papers, reports and examples' });
+        const rest = await write('changes', blueprintChangesSchema, [
+          ask,
+          { role: 'assistant', content: JSON.stringify(records) },
+          { role: 'user', content: restRequest(found.slice(0, MOST_FOUND)) },
+        ]);
+        const whole = changeBlueprint({ ...records, scenarios: [] }, rest);
+        if (!whole)
+          throw new DomainError('UPSTREAM_FAILED', 'The model described nothing to build. Say more about what the system should do.');
+        const bp = await corrected(ctx, whole, system, asked, 'composer.draft');
         return { blueprint: bp, matches: suggestMatches(bp, objects) };
       },
     }),
@@ -334,6 +358,7 @@ export function composerCommands(services: ComposerServices): AnyCommand[] {
       input: z.object({ blueprint: blueprintSchema, request: z.string().trim().min(2).max(2000) }),
       handler: async (ctx, i) => {
         const { objects } = await existing(ctx.tenantId);
+        ctx.progress?.({ doing: 'Making the change' });
         const system = revisePrompt(objects, await facts(ctx));
         const asked = `The blueprint:\n${JSON.stringify(i.blueprint)}\n\nThe change asked for:\n${i.request}`;
         const { value } = await services.ai.generate(ctx.tenantId, ctx.actor, {
@@ -342,7 +367,7 @@ export function composerCommands(services: ComposerServices): AnyCommand[] {
           messages: [{ role: 'user', content: asked }],
           schema: blueprintChangesSchema,
           schemaName: 'changes',
-          maxTokens: 16_000,
+          maxTokens: MOST_WRITTEN,
         });
         const changed = changeBlueprint(i.blueprint, value);
         if (!changed) throw new DomainError('UPSTREAM_FAILED', 'That change would leave no system to build; say it another way');

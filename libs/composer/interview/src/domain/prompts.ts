@@ -130,7 +130,7 @@ How to write the blueprint:
 export function blueprintPrompt(existing: readonly ExistingObject[], ws: WorkspaceFacts): string {
   return `${designGuide(existing, ws)}
 
-Your task now: write the blueprint of the system.`;
+Your task now: write the blueprint of the system, in two parts. You are told which part to write.`;
 }
 
 export function revisePrompt(existing: readonly ExistingObject[], ws: WorkspaceFacts): string {
@@ -139,6 +139,15 @@ export function revisePrompt(existing: readonly ExistingObject[], ws: WorkspaceF
 Your task now: change a blueprint the people already have. Answer with only what changes; whatever you do not name stays exactly as it is.
 Give each object, document, report, workflow or scenario that changes whole, with everything of it that stays. Change only what they ask for
 and what must change with it: rules, formulas, documents, reports, scenarios and requirements that speak of it.`;
+}
+
+export const RECORDS_FIRST = `Write the first part: the summary and the objects, with their fields, calculated fields, stages, rules and limits.
+The documents, reports, workflows, requirements and scenarios come in the second part; think of them now, so that the objects hold what they need.`;
+
+/** Asks for what builds on the records, once those are checked. */
+export function restRequest(found: readonly string[]): string {
+  return `${found.length > 0 ? `The records were checked, and this came up; correct those objects too, each whole:\n${found.map((p) => `- ${p}`).join('\n')}\n\n` : ''}Now write the second part: the requirements, the documents, reports and workflows they ask for, and the scenarios that prove it all.
+Look once more at each object against each requirement and at everything that can go wrong. Give an object again, whole, only when it has to change.`;
 }
 
 /** Sent after a draft that does not work or promises what it does not show, with what the checks and tests found. */

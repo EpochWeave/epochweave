@@ -175,6 +175,19 @@ const flawed = JSON.parse(
   JSON.stringify(shop).replace('"of":"Order lines","field":"Amount"}', '"of":"Order lines","field":"Sum"}'),
 ) as BlueprintInput;
 
+/** What the first example does not show. */
+const more: NonNullable<BlueprintInput['scenarios']> = [
+  {
+    name: 'Nothing ordered',
+    steps: [
+      { do: 'create', object: 'Customer', as: 'asha', values: { Name: 'Asha' } },
+      { do: 'create', object: 'Order', as: 'order2', values: { Number: 'A2', Customer: 'asha', Payment: 'On credit' } },
+      { do: 'check', record: 'order2', field: 'Credit', equals: true },
+      { do: 'cannotMove', record: 'order2', move: 'Confirm', because: 'Something is ordered' },
+    ],
+  },
+];
+
 let t: TestDatabase;
 let p: Platform;
 let ctx: CommandContext;
@@ -231,16 +244,42 @@ const told = async (): Promise<string[]> =>
   (await run<{ items: { title: string; body: string | null }[] }>('notifications.list', {})).items.map((n) => `${n.title}|${n.body ?? ''}`);
 
 describe('Build with AI', () => {
-  it('sends a draft that does not hold back once, with what the checks found, and keeps the better one', async () => {
-    answers.push(flawed, shop);
-    const { blueprint } = await run<{ blueprint: BlueprintInput }>('composer.draft', {
+  it('writes the records first, has them checked, and then what builds on them', async () => {
+    const { objects, summary, scenarios, documents, reports, workflows } = shop;
+    answers.push(
+      { summary: flawed.summary, objects: flawed.objects },
+      { objects: objects.filter((o) => o.name === 'Order'), scenarios, documents, reports, workflows },
+      { scenarios: more },
+    );
+    const said: unknown[] = [];
+    const { blueprint } = (await p.bus.execute({ ...ctx, progress: (x) => said.push(x['doing']) }, 'composer.draft', {
       description: 'A hardware shop that sells on order.',
-    });
-    expect(calls).toHaveLength(2);
+    })) as { blueprint: BlueprintInput };
+    expect(calls.map((c) => c.schemaName)).toEqual(['records', 'changes', 'changes']);
     expect(calls[1]?.messages.at(-1)?.content).toContain('Order, Total: Order line has no number or money field "Sum" to add up');
+    expect(calls[2]?.messages.at(-1)?.content).toContain('Order: no example shows the rule "Something is ordered" refusing something');
+    expect(blueprint).toMatchObject({ summary, objects: objects.map((o) => ({ name: o.name })) });
+    expect(blueprint.scenarios).toHaveLength(2);
     expect(JSON.stringify(blueprint)).not.toContain('"Sum"');
     expect(calls[0]?.system).toContain('The roles people have: Owner, Admin');
     expect(calls[0]?.system).toContain('Amounts of money are in KES here');
+    expect(said).toEqual([
+      'Working out the records and rules',
+      'Writing the papers, reports and examples',
+      'Trying it on examples',
+      'Correcting what did not work',
+    ]);
+  });
+
+  it('changes a draft where it is asked to and leaves the rest as it was', async () => {
+    calls.length = 0;
+    const [customer] = shop.objects;
+    answers.push({ objects: [{ ...customer, fields: [...(customer?.fields ?? []), { name: 'Email', type: 'email' }] }] });
+    const whole = { ...shop, scenarios: [...(shop.scenarios ?? []), ...more] };
+    const { blueprint } = await run<{ blueprint: BlueprintInput }>('composer.revise', { blueprint: whole, request: 'Keep an email too' });
+    expect(blueprint.objects[0]?.fields.map((f) => f.name)).toEqual(['Name', 'Phone', 'Email']);
+    expect(blueprint.objects.slice(1)).toEqual(whole.objects.slice(1));
+    expect(blueprint.workflows).toEqual(whole.workflows);
   });
 
   it('builds records that add up, a document, a report and workflows from one description', async () => {

@@ -63,7 +63,7 @@ describe('the case set', () => {
     const set = evalSetSchema.parse(JSON.parse(readFileSync(path, 'utf8')));
     expect(set.cases).toHaveLength(103);
     expect(set.cases.filter((c) => c.lang !== 'en').length).toBeGreaterThan(0);
-    expect(set.cases.filter((c) => c.needs !== undefined)).toHaveLength(2);
+    expect(set.cases.filter((c) => c.needs !== undefined)).toHaveLength(3);
     expect(set.cases.every((c) => c.expect.length >= 2)).toBe(true);
   });
 });

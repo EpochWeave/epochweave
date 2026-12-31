@@ -208,11 +208,18 @@ function Studio({ use, onBack }: { use: StudioUse; onBack?: () => void }): React
     keep(ws, use, next);
   };
   const interview = useWrite<{ description: string }, { summary: string; questions: Question[] }>('composer.interview');
+  /** What the assistant is at, while a draft is written. */
+  const [doing, setDoing] = useState<string>();
+  const onPart = (part: Record<string, unknown>): void => {
+    if (typeof part['doing'] === 'string') setDoing(part['doing']);
+  };
   const draft = useWrite<
     { description: string; answers: { question: string; answer: string }[] },
     { blueprint: Blueprint; matches: Match[] }
-  >('composer.draft');
-  const revise = useWrite<{ blueprint: Blueprint; request: string }, { blueprint: Blueprint; matches: Match[] }>('composer.revise');
+  >('composer.draft', { onPart });
+  const revise = useWrite<{ blueprint: Blueprint; request: string }, { blueprint: Blueprint; matches: Match[] }>('composer.revise', {
+    onPart,
+  });
   const suggest = useWrite<{ blueprint: Blueprint }, { modules: Suggestion[] }>('composer.suggestModules');
   const apply = useWrite<
     { blueprint: Blueprint; modules: string[]; expectedVersion: number; acceptFailedScenarios?: boolean },
@@ -227,9 +234,9 @@ function Studio({ use, onBack }: { use: StudioUse; onBack?: () => void }): React
   const thinking = interview.isPending
     ? 'Reading what you wrote'
     : draft.isPending
-      ? 'Drafting your setup'
+      ? (doing ?? 'Drafting your setup')
       : revise.isPending
-        ? 'Making the change'
+        ? (doing ?? 'Making the change')
         : suggest.isPending
           ? 'Matching modules'
           : undefined;
@@ -321,6 +328,7 @@ function Studio({ use, onBack }: { use: StudioUse; onBack?: () => void }): React
     const said = answers.map((a) => a.answer).filter((a) => a.trim() !== '');
     const withAnswers: Studio = said.length > 0 ? { ...from, messages: [...from.messages, { from: 'me', text: said.join(' ') }] } : from;
     set(withAnswers);
+    setDoing(undefined);
     draft.mutate(
       { description: from.description, answers },
       {
@@ -335,6 +343,7 @@ function Studio({ use, onBack }: { use: StudioUse; onBack?: () => void }): React
     const before = s.blueprint;
     const next: Studio = { ...s, messages: [...s.messages, { from: 'me', text }] };
     set(next);
+    setDoing(undefined);
     revise.mutate(
       { blueprint: before, request: text },
       {

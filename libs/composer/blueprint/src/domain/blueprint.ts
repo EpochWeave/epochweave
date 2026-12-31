@@ -234,7 +234,7 @@ export const blueprintScenarioSchema = z.object({
 
 /** Which records: a field of theirs compared with a value, or with a day counted from today. */
 export const blueprintFilterSchema = z.object({
-  field: name.describe('A field of the records, or "Status"'),
+  field: name.describe('A field of the records, "Status", or "Link.Field" and "Link.Status" of a record they link to'),
   is: z.enum(['equal', 'notEqual', 'greater', 'greaterOrEqual', 'less', 'lessOrEqual', 'oneOf']),
   value: z
     .union([
@@ -394,6 +394,12 @@ export const blueprintSchema = z
     path: ['objects'],
   });
 export type Blueprint = z.infer<typeof blueprintSchema>;
+
+/** The records of a system, before anything is built on them. */
+export const blueprintRecordsSchema = z.object({
+  summary: z.string().trim().min(1).max(4000),
+  objects: z.array(blueprintObjectSchema).max(30),
+});
 
 const PARTS = ['object', 'document', 'report', 'workflow', 'scenario'] as const;
 

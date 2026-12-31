@@ -667,12 +667,14 @@ export class FakeApi {
             { name: 'A lease is signed', origin: 'blueprint', ok: true, steps: [{ index: 0, ok: true, message: 'sign on lease' }] },
           ],
           passed: true,
+          notices: [],
           metadataVersion: this.metadata.version,
         };
       case 'composer.apply':
         return { version: this.metadata.version + 1, title: 'Add Leases' };
       case 'views.list':
         return {
+          notices: [],
           metadataVersion: this.metadata.version,
           canManage: this.capabilities.includes('manageViews'),
           workspace: [],
