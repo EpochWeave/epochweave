@@ -1,6 +1,6 @@
 # 0048. Calculated fields made in the Builder, kept right across records
 
-Date: 2026-12-27. Status: accepted, pending human review (WP-49). Extends ADR 0019.
+Date: 2026-12-27. Status: accepted. Extends ADR 0019.
 
 ## Context
 

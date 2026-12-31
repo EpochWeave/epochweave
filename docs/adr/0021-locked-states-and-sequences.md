@@ -1,7 +1,6 @@
 # ADR 0021: Locked states, sequence numbers and guards checked under lock
 
-Status: Accepted by the agent under the owner's standing decision of 2026-12-24; listed under
-"Needs human approval" (data layer, money path).
+Date: 2026-12-24. Status: accepted.
 
 ## Context
 

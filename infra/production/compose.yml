@@ -1,4 +1,4 @@
-# EpochWeave on one server (WP-45). From the repository root:
+# EpochWeave on one server. From the repository root:
 #   cp infra/production/.env.example infra/production/.env   # then fill it in
 #   docker compose -f infra/production/compose.yml up -d --build --wait
 # See docs/operations/hosting.md.

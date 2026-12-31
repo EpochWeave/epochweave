@@ -1,6 +1,6 @@
-# WP-50: works on a phone
+# What works on a phone, and the rules for it
 
-Status: implemented with the package. No new data, permissions or commands: only screens and their tests.
+Only screens: no data, permission or command depends on the size of the window.
 
 ## What
 
@@ -27,7 +27,7 @@ desktop screens and may scroll.
 
 ## Showing what an edit does
 
-The screens made in WP-46 to WP-49 were redrawn on one idea: an edit sits beside its effect.
+Setup screens such as sample data, documents and calculated fields follow one idea: an edit sits beside its effect.
 
 - **A document:** the form on the left, the page on the right, with a real record on it. It follows each
   change, and the part being edited is marked. `documents.page` gives the finished text that the PDF

@@ -2,9 +2,6 @@
 
 Storage generated from metadata, and the record repository.
 
-- **Owner:** platform team
-- **Tags:** scope:platform, type:lib
-
 - `desiredTables` maps resolved objects and fields to tables and columns (money stores its
   currency in a companion column; relations become foreign keys; unique fields get partial
   unique indexes).

@@ -1,25 +1,11 @@
 # @ew/platform/ai-gateway
 
-Model-agnostic AI gateway. Providers are configured per workspace; deterministic fake for tests.
+The only way the platform talks to an AI model.
 
-- **Owner:** platform team
-- **Tags:** scope:platform, type:lib, expose:composer
+Each workspace chooses its provider (`anthropic`, or `openai` for any service with the same API), model and key in Settings.
+`AiGateway.generate` asks for an answer of a given shape, checks it, and asks again with the reasons at most twice. It counts the tokens of
+every call, and a monthly budget stops further calls.
 
-## What it does
+In tests, `scriptedModel` answers what the test tells it to. No test calls a real model.
 
-The only way the platform calls a model (ADR 0008, 0016). Workspace settings name the provider
-(`anthropic`, or `openai` for any OpenAI-compatible API), the model and the connection holding the
-key. `AiGateway.generate` asks for an answer matching a zod schema, validates it and retries with
-the reasons at most twice, and logs each call's tokens; an optional monthly budget stops calls.
-`scriptedModel` answers in tests.
-
-## Layout
-
-- `src/domain`: entities, value objects, rules (no framework, no I/O)
-- `src/application`: use cases and ports
-- `src/infrastructure`: adapters
-- `src/index.ts`: the only public API
-
-## Public API
-
-See `src/index.ts`.
+Decision: [ADR 0008](../../../docs/adr/0008-ai-gateway-per-workspace.md).

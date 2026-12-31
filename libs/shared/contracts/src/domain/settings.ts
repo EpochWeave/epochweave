@@ -217,7 +217,6 @@ export const settingsPropsSchema = z.object({
   description: z.string().max(1000).optional(),
   elements: z.array(settingElementSchema).max(200),
 });
-export type SettingsProps = z.infer<typeof settingsPropsSchema>;
 
 /** A name logic reads a setting by: workspace.<key> or <module>.<element>. */
 export const settingNameSchema = z

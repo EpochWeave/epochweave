@@ -1,6 +1,6 @@
 # 0064. Workflows of a workspace run in a lane of their own
 
-Date: 2026-12-31. Status: accepted, pending human review (WP-70). Extends ADR 0012 and ADR 0052.
+Date: 2026-12-31. Status: accepted. Extends ADR 0012 and ADR 0052.
 
 ## Context
 

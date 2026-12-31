@@ -21,7 +21,8 @@ export function mcpTools(registry: CommandRegistry): McpTool[] {
       name: c.name.replace(/\./g, '_'),
       title: c.title,
       description: c.description,
-      inputSchema: z.toJSONSchema(c.input, { io: 'input' }),
+      // AI clients refuse a tool whose input does not say that it is an object, also when each of its forms is one.
+      inputSchema: { type: 'object', ...z.toJSONSchema(c.input, { io: 'input' }) },
       annotations: { readOnlyHint: c.readOnly },
     }));
 }
@@ -86,10 +87,6 @@ export interface GraphqlPlan {
 }
 
 /** GraphQL types and queries generated from the workspace's objects. Writes go through commands. */
-export function graphqlSdl(models: ReadonlyMap<string, ObjectModel>): string {
-  return graphqlPlan(models).sdl;
-}
-
 export function graphqlPlan(models: ReadonlyMap<string, ObjectModel>): GraphqlPlan {
   const roots: Record<string, { object: string; kind: 'get' | 'list' }> = {};
   const out: string[] = ['scalar JSON', 'type Money { amount: String! currency: String! }', 'type PageInfo { next: String }'];

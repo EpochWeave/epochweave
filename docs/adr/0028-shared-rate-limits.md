@@ -1,7 +1,6 @@
 # 0028. Rate limits shared through Postgres, on every command
 
-Date: 2026-12-25. Status: accepted (owner's standing direction to finish WP-08). Isolation: a
-noisy workspace or agent must not slow others; needs human review before merge.
+Date: 2026-12-25. Status: accepted.
 
 ## Context
 

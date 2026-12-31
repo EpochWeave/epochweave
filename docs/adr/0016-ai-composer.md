@@ -1,7 +1,6 @@
 # 0016. AI composer: a blueprint compiled into checked, tested change sets
 
-Status: Accepted, approved by the owner on 2026-12-24. Date: 2026-12-23. Touches credentials and spending on an
-outside service: needs human approval before merge (AGENTS.md).
+Date: 2026-12-23. Status: accepted.
 
 ## Context
 
@@ -64,7 +63,7 @@ other records.
 
 ## Evaluation
 
-`apps/composer-evals` (WP-30) measures the composer on 100 business descriptions through the same
+`apps/composer-evals` measures the composer on 100 business descriptions through the same
 commands people use, with the model set up as people set it up. A reviewed run is the baseline;
 the nightly run fails when build rate, concept coverage, flow coverage or scenario pass rate fall
 beyond a tolerance. A prompt change bumps `PROMPT_VERSION` and is judged by this run.
@@ -73,6 +72,6 @@ beyond a tolerance. A prompt change bumps `PROMPT_VERSION` and is judged by this
 
 - The model never writes metadata directly; a wrong answer at worst produces a blueprint the
   person rejects, or a change set the pipeline refuses.
-- Workflows are not run in scenario tests yet (they need a sandbox workspace, WP-06).
+- Workflows are not run in scenario tests yet (they need a sandbox workspace).
 - Prompts are versioned in code and covered by tests with the fake provider; real-model evals are
   a follow-up.

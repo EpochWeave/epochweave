@@ -1,7 +1,6 @@
 # 0035. Typed queries for fixed tables (Kysely), generated table types, and the worker on NestJS
 
-Date: 2026-12-25. Status: accepted (owner's direction 2026-12-25, "implement this plan").
-Plan: "Data access and worker clean-up plan".
+Date: 2026-12-25. Status: accepted.
 
 ## Decision
 

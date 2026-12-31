@@ -1,6 +1,6 @@
 # Sandboxes
 
-Status: built (2026-12-25). Work package: WP-06. Decision record: ADR 0029.
+Decision: [ADR 0029](../adr/0029-sandboxes.md).
 
 A sandbox is a copy of a workspace where people try changes (new objects, a module upgrade, an
 AI-composed workflow) without touching the real one. When the result is right, its changes are

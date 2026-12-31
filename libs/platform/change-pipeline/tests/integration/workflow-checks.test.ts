@@ -155,7 +155,7 @@ describe('workflow checks', () => {
     ).toEqual([]);
   });
 
-  it('reports wrong types, unknown names, duplicate ids and steps that are not available yet', () => {
+  it('reports wrong types, unknown names and duplicate ids', () => {
     expect(
       issues({
         name: 'Broken',
@@ -163,7 +163,6 @@ describe('workflow checks', () => {
         steps: [
           { id: 'a', type: 'recordCreate', object: 't.task', values: { title: { $formula: 'record.amount' }, nope: 'x' } },
           { id: 'a', type: 'delay', until: { $formula: 'missing.thing' } },
-          { id: 'sms', type: 'sendMessage', to: 'x' },
           { id: 'b', type: 'recordUpdate', object: 't.ghost', record: { $formula: 'record.id' }, values: {} },
         ],
       }),
@@ -173,12 +172,11 @@ describe('workflow checks', () => {
       'BROKEN_REFERENCE: step a sets "nope", which t.task does not have',
       expect.stringMatching(/^WORKFLOW_INVALID: two steps are called "a"/) as string,
       expect.stringMatching(/^WORKFLOW_FORMULA: step a\.until: .*missing/) as string,
-      'WORKFLOW_INVALID: step sms: "sendMessage" steps are not available yet (WP-22)',
       'BROKEN_REFERENCE: step b refers to object "t.ghost", which does not exist',
     ]);
   });
 
-  it('checks schedules and webhooks, and refuses triggers that are not available yet', () => {
+  it('checks schedules and webhooks', () => {
     const wait = [{ id: 'w', type: 'delay', for: 'PT1H' }];
     // scheduledAt is in scope for schedules.
     expect(

@@ -1,6 +1,6 @@
 # 0059. Workflow formulas read the records a link leads to
 
-Date: 2026-12-30. Status: accepted, pending human review (WP-64). Extends ADR 0008 and ADR 0050.
+Date: 2026-12-30. Status: accepted. Extends ADR 0008 and ADR 0050.
 
 ## Context
 

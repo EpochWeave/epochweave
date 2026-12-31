@@ -1,6 +1,0 @@
-# Each device syncs only its own tenant's operational data. Bucket parameters come from the device JWT.
-bucket_definitions:
-  tenant_records:
-    parameters: SELECT request.jwt() ->> 'tenant_id' AS tenant_id
-    data:
-      - SELECT id, tenant_id, object_key, data::text AS data, version FROM core.records WHERE tenant_id = bucket.tenant_id

@@ -1,9 +1,6 @@
 # 0040. Connector actions in a side panel, grouped by domain; each step keeps its connector version
 
-Date: 2026-12-26. Status: accepted, pending human review (owner's direction 2026-12-26: connectors
-"listed on the drawer like actions, triggers", "grouped by domain like
-message (send, read, delete), call (initiate, end)", "if version changes can still use its old
-version, the whole workflow should note which node and version"). Refines ADR 0038 and 0039.
+Date: 2026-12-26. Status: accepted. Refines ADR 0038 and 0039.
 
 ## Context
 

@@ -2,9 +2,6 @@
 
 Durable workflows on Postgres ([ADR 0012](../../../docs/adr/0012-workflows-on-postgres.md)).
 
-- **Owner:** platform team
-- **Tags:** scope:runtime, type:lib
-
 - `WorkflowEngine.triggerHandlers()`: event handlers that start runs from record events (exactly
   once, in the inbox transaction), with trigger conditions as formulas.
 - `WorkflowEngine.tick()`: run due runs (leased, so several workers can share the work). A run

@@ -6,12 +6,11 @@
   "properties": {
     "scope": {
       "type": "string",
-      "enum": ["platform", "runtime", "kernel", "contracts", "composer", "ui", "sdk", "shared"],
+      "enum": ["platform", "runtime", "kernel", "composer", "ui", "sdk", "shared"],
       "description": "Library scope (decides its tag and dependency rules)."
     },
     "name": { "type": "string", "description": "kebab-case name", "$default": { "$source": "argv", "index": 0 } },
-    "description": { "type": "string" },
-    "owner": { "type": "string" }
+    "description": { "type": "string" }
   },
   "required": ["scope", "name"]
 }

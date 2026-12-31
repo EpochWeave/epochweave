@@ -22,15 +22,6 @@ export function useModuleSettings(): { modules: ModuleSettings[]; loading: boole
   return { modules: list.data?.modules ?? [], loading: list.isLoading, error: list.error };
 }
 
-/** Settings > <module>: one module's settings, by group. */
-export function ModuleSettingsPage({ module }: { module: string }): ReactElement | null {
-  const { modules, error } = useModuleSettings();
-  const m = modules.find((x) => x.module === module);
-  if (error) return <ErrorNote error={error} />;
-  if (!m) return null;
-  return <ModuleSettingsBody m={m} />;
-}
-
 /** A module's settings by group, saved as you change them. */
 export function ModuleSettingsBody({ m }: { m: ModuleSettings }): ReactElement {
   const { can } = useWorkspace();

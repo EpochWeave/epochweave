@@ -9,7 +9,6 @@ export const LAYOUT_ELEMENT_KINDS = ['section', 'field', 'tab', 'block', 'action
 export const LAYOUT_BLOCKS = ['highlights', 'related', 'lines', 'document', 'conversation', 'timeline', 'runs'] as const;
 
 export const LAYOUT_TEMPLATES = ['standard', 'person', 'company', 'document', 'work'] as const;
-export type LayoutBlock = (typeof LAYOUT_BLOCKS)[number];
 
 /** One figure of a highlights block: a field of the record, or how many related records there are. */
 export const layoutFigureSchema = z

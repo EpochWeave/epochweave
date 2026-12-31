@@ -1,7 +1,7 @@
 # Connectors
 
-Work package: WP-40. ADRs: docs/adr/0038-connectors.md, docs/adr/0039-published-connectors.md. Status: built, pending human review
-(it touches secrets, outbound network access and permissions).
+How a service such as M-Pesa, Slack or Google Sheets is described, connected and used. Decisions:
+[ADR 0038](../adr/0038-connectors.md) and [ADR 0039](../adr/0039-published-connectors.md).
 
 ## Why
 

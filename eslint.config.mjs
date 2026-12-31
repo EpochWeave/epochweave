@@ -20,10 +20,9 @@ const allowedByScope = [
     sourceTag: 'scope:sdk',
     onlyDependOnLibsWithTags: ['scope:platform', 'scope:runtime', 'scope:kernel', 'scope:shared'],
   },
-  { sourceTag: 'scope:contracts', onlyDependOnLibsWithTags: ['scope:contracts', 'scope:shared'] },
-  // Modules (top-level modules/) use only the public SDK, contracts and shared code.
+  // Modules (top-level modules/) use only the public SDK and shared code.
   // Kernel calculations reach them through the SDK's host context, never by import.
-  { sourceTag: 'scope:module', onlyDependOnLibsWithTags: ['scope:sdk', 'scope:contracts', 'scope:shared'] },
+  { sourceTag: 'scope:module', onlyDependOnLibsWithTags: ['scope:sdk', 'scope:shared'] },
   {
     sourceTag: 'scope:composer',
     onlyDependOnLibsWithTags: ['scope:composer', 'scope:sdk', 'expose:composer', 'scope:shared'],
@@ -36,7 +35,8 @@ const allowedByScope = [
 
 const noModuleImports = {
   regex: '(^|/)modules/|^@ew/modules',
-  message: 'Never import a module. Install it through the module registry; share types via @ew/contracts/*.',
+  message:
+    'Never import a module. Install it through the module registry; modules and the platform meet through events and extension points.',
 };
 const noInterfaceImports = {
   regex: '(^|\\.\\./)interfaces/[a-z-]+/src',
@@ -126,7 +126,7 @@ export default tseslint.config(
         {
           patterns: [
             { group: ['@nestjs/*'], message: 'domain/ and application/ never import NestJS.' },
-            { group: ['pg', 'ioredis', 'fastify'], message: 'I/O belongs in infrastructure/.' },
+            { group: ['pg', 'fastify'], message: 'I/O belongs in infrastructure/.' },
             noModuleImports,
           ],
         },

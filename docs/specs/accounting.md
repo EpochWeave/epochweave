@@ -1,10 +1,7 @@
 # Accounting module
 
-Owner request (2026-12-24): build one product module in depth, the way any module is created,
-installed and connected, and choose accounting. Research how established systems do it first.
-
-Status: phase A (ledger and statements) done; phases B to D to come. Money-sensitive: every part is
-listed under "Needs human approval".
+What the accounting module (`modules/accounting`) does and why: the practice that established systems agree on, what the module
+keeps of it, and what is not built yet.
 
 ## 1. What established systems agree on
 
@@ -66,7 +63,7 @@ When the module needs something the platform cannot yet do, the platform gains a
 | Reports        | A `report` component: sections, detail rows, formula rows and period columns; a report page with drill-down                                |
 | CSV import     | Import rows into any object with a column mapping, checked like any create                                                                 |
 
-## 3. The module (phase A: the ledger)
+## 3. The ledger
 
 Namespace `accounting`. Base currency: a model parameter `baseCurrency` (default `KES`) that the
 tenant sets once; every ledger amount must be in it.
@@ -114,7 +111,7 @@ gross profit, operating expenses, operating profit, other income and expenses, n
 balance sheet as of a date against a year earlier (assets by group; liabilities and equity, with
 earnings not yet closed, so that the two sides are equal). Each account line opens the account.
 
-## 4. Phase B: receivables and payables
+## 4. Receivables and payables
 
 **Contacts** (`accounting.contact`): name, customer and/or supplier, email, phone, payment terms in
 days (default 30).
@@ -156,9 +153,9 @@ due, 1–30, 31–60, 61–90, over 90, on balances as they are now.
   derived values change, and nothing else);
 - report filters relative to the report's date (`{ "days": -30 }`).
 
-## 5. Later phases
+## 5. Bank, year-end and revaluation
 
-- **C. Bank** (done): a statement (bank account, period, opening and closing balance) with lines
+- **Bank**: a statement (bank account, period, opening and closing balance) with lines
   imported from CSV through `records.import` (every row converted and checked, then all saved or
   none). Match by amount links each open line to the single unmatched posted ledger line on the
   bank account with the same signed amount dated inside the statement; an ambiguous or missing
@@ -168,11 +165,11 @@ due, 1–30, 31–60, 61–90, over 90, on balances as they are now.
   editable (`editableWhenLocked`). Acceptance: import refuses a file with one bad row and saves
   nothing; matching links only exact single candidates; posting an unmatched line balances; the
   reconcile guard names what is missing; a ledger line can be matched to one statement line only.
-- **D. Close** (done): year-end close and opening balances.
-- **D2. Revaluation** (done in 0.7.0): open foreign balances valued again on a date. Dimensions are
-  still to come.
+- **Year-end close** and opening balances, below.
+- **Revaluation**: open foreign balances valued again on a date. Dimensions, such as branch
+  or project, are not built.
 
-### D2. Revaluation of open foreign balances
+### Revaluation of open foreign balances
 
 What established systems do: ERPNext's exchange rate revaluation and Sage Intacct's foreign
 currency revaluation value open receivables, payables and foreign bank balances at the closing rate
@@ -202,7 +199,7 @@ Ours, as data:
   next-day mirror net to zero; a payment after the date does not reduce what was open on it; a date
   with nothing moved posts nothing.
 
-### D. Year-end close and opening balances
+### Year-end close and opening balances
 
 What established systems do: ERPNext's period closing voucher posts one entry on the last day of the
 year that brings every income and expense account to zero against a retained earnings account, and
@@ -236,7 +233,7 @@ audit. We follow the voucher approach, because the entry is visible, numbered an
   group values, the sums and `count`. It refuses to run if there are more groups than its limit
   (at most 100), so a closing entry is never written from a partial list.
 
-Acceptance (phase D):
+Acceptance:
 
 1. Closing a year with income and expenses posts one balanced entry dated its last day that brings
    every income and expense account to zero and moves the net profit to retained earnings; the year
@@ -252,7 +249,7 @@ Acceptance (phase D):
 7. Opening balances imported into an entry's lines post as one balanced entry.
 8. Only accountants close a year; only owners and admins reopen one.
 
-## 6. Integrity requirements (all phases)
+## 6. Integrity requirements
 
 - Posting and line writes are serialised: a line write locks its parent row for share and checks
   the parent is not locked; a transition locks the record for update before its guard reads the
@@ -263,7 +260,7 @@ Acceptance (phase D):
   is fine).
 - Reports read only posted lines.
 
-## 7. Acceptance tests (phase A)
+## 7. Acceptance tests: the ledger
 
 1. A new workspace installs the module from the registry; the objects, flows, layouts and sidebar
    appear; setup creates the starter chart and journals once.
@@ -281,7 +278,7 @@ Acceptance (phase D):
 8. A viewer cannot post; a bookkeeper can draft but not post; an accountant can post and reverse.
 9. Another tenant sees nothing.
 
-## 8. Acceptance tests (phase B)
+## 8. Acceptance tests: receivables and payables
 
 1. Setup adds tax codes; a contact gets a due date from its terms.
 2. An invoice's lines calculate net, tax and gross; the invoice totals them.

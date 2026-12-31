@@ -1,4 +1,4 @@
-/** Branded documents (WP-48) end to end: layouts as data, what they print, who may make them, and email. */
+/** Branded documents end to end: layouts as data, what they print, who may make them, and email. */
 import { randomBytes } from 'node:crypto';
 import type { AddressInfo } from 'node:net';
 import { fileURLToPath } from 'node:url';

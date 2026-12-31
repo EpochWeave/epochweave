@@ -34,7 +34,6 @@ export const evalSetSchema = z
   .object({ version: z.number().int().min(1), cases: z.array(evalCaseSchema).min(1).max(1000) })
   .strict()
   .refine((s) => new Set(s.cases.map((c) => c.id)).size === s.cases.length, 'Case ids must be unique');
-export type EvalSet = z.infer<typeof evalSetSchema>;
 
 /** The default limit on objects, when a case does not set one. */
 export const DEFAULT_MAX_OBJECTS = 10;

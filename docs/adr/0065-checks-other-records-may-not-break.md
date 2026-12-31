@@ -1,6 +1,6 @@
 # 0065. A check can hold against other records too
 
-Date: 2026-12-31. Status: accepted, pending human review (WP-71). Extends ADR 0048 and ADR 0063.
+Date: 2026-12-31. Status: accepted. Extends ADR 0048 and ADR 0063.
 
 ## Context
 

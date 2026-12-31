@@ -1,6 +1,6 @@
 # 0004. Layered metadata
 
-Status: Accepted, approved by the owner on 2026-12-24. Date: 2026-12-20.
+Date: 2026-12-20. Status: accepted.
 
 ## Context
 
@@ -20,7 +20,7 @@ upgrades without losing those customizations.
 - Module upgrades use a three-way merge (old module layer, new module layer, tenant layer) that
   reports conflicts with stable keys for the owner to resolve (`mergeUpgrade`).
 - Resolution is pure and deterministic (@ew/platform/layering); persisted metadata versions and
-  caching come with the change pipeline (WP-06) and data layer (WP-07).
+  caching come with the change pipeline and data layer.
 
 ## Consequences
 

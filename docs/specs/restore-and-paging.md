@@ -1,6 +1,6 @@
-# WP-07 remainder: restore deleted records, keyset paging
+# Bringing back deleted records, and lists in pages
 
-Status: implemented with the package; review pending (tenant isolation and the data layer).
+How a deleted record is restored and how long lists are read page by page. Code: `libs/platform/data`.
 
 ## Restore
 

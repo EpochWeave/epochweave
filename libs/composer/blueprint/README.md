@@ -1,23 +1,9 @@
 # @ew/composer/blueprint
 
-Plain-language blueprint and its compilation into change sets.
+The design of a business system in plain words, and the step that turns it into a real set-up.
 
-- **Owner:** platform team
-- **Tags:** scope:composer, type:lib
+A **blueprint** lists objects, fields, stages, rules and examples the way a person would say them. The AI writes it, a person reads and
+edits it, and `compileBlueprint` turns it into a change set with ordinary code. The AI therefore never writes a set-up directly. What
+cannot be compiled is reported as a problem, never guessed.
 
-## What it does
-
-A business system described in people's words (objects, fields, status flows, scenarios) and
-`compileBlueprint`, which turns it into a change set with plain code and reports problems instead of
-guessing.
-
-See ADR 0016.
-
-## Layout
-
-- `src/domain`: entities, value objects, rules (no framework, no I/O)
-- `src/index.ts`: the only public API
-
-## Public API
-
-See `src/index.ts`.
+Why it works this way: [ADR 0016](../../../docs/adr/0016-ai-composer.md).

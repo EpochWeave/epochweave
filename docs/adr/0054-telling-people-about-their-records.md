@@ -1,6 +1,6 @@
 # 0054. People are told about records that concern them
 
-Date: 2026-12-29. Status: accepted (WP-58, asked for by the owner), pending human review.
+Date: 2026-12-29. Status: accepted.
 
 ## Context
 

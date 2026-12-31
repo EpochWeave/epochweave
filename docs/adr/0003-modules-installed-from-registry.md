@@ -1,6 +1,6 @@
 # 0003. Modules are installed at runtime from a registry
 
-Status: Accepted, approved by the owner on 2026-12-24. Date: 2026-12-20.
+Date: 2026-12-20. Status: accepted.
 
 ## Context
 
@@ -33,6 +33,6 @@ that partner modules use. The product promise is a marketplace of modules a work
 
 - Module tests are slower than unit tests of imported code, but they test what ships.
 - The development registry loads TypeScript sources through Vite/tsx. Production needs a packaging
-  step (bundle, sign, publish), delivered with WP-16/WP-27.
+  step (bundle, sign, publish).
 - Upgrade and uninstall flows (three-way merge is in @ew/platform/layering) still need wiring into
-  the host with persisted workspace state (WP-16, after WP-06/WP-07).
+  the host with persisted workspace state.

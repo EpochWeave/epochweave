@@ -11,6 +11,8 @@ import { createTestDatabase, type TestDatabase } from '@ew/platform/tenancy';
 import { createApp } from '../src/http/create-app';
 import { createPlatform, type Platform } from '@ew/runtime/server';
 import { composerCommands } from '@ew/composer/interview';
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 
 let t: TestDatabase;
 let platform: Platform;
@@ -463,6 +465,26 @@ describe('API', () => {
     const agentId = (created.json['result'] as { agent: { id: string } }).agent.id;
     expect((await call('POST', ws('commands/agents.revoke'), { agentId }, owner.token)).status).toBe(200);
     expect((await mcp(4, 'ping')).status).toBe(401);
+  });
+
+  it('works with the official MCP client, as AI apps connect', async () => {
+    await app.listen(0, '127.0.0.1');
+    const client = new Client({ name: 'an AI app', version: '1.0.0' });
+    const errors: string[] = [];
+    client.onerror = (e) => {
+      errors.push(e.message);
+    };
+    const requestInit = { headers: { authorization: `Bearer ${owner.token}` } };
+    await client.connect(new StreamableHTTPClientTransport(new URL(`${await app.getUrl()}${ws('mcp')}`), { requestInit }));
+    const { tools } = await client.listTools();
+    expect(tools).toHaveLength(platform.mcpTools.length);
+    expect(tools.find((x) => x.name === 'views_save')?.inputSchema.type).toBe('object');
+    const read = await client.callTool({ name: 'records_list', arguments: { object: 'custom.task' } });
+    expect(read.isError).toBeUndefined();
+    const refused = await client.callTool({ name: 'records_list', arguments: { object: 'no.such' } });
+    expect(refused.isError).toBe(true);
+    await client.close();
+    expect(errors).toEqual([]);
   });
 
   it('status flows: defined as metadata, guarded by models, limited to roles, changed only by transitions', async () => {

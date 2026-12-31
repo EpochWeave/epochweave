@@ -47,7 +47,6 @@ export const blueprintFlowSchema = z.object({
     .min(1)
     .max(40),
 });
-export type BlueprintFlow = z.infer<typeof blueprintFlowSchema>;
 
 /** How a condition tests a field: filled in or empty, or compared with a value or another field. */
 export const CONDITION_TESTS = ['filled', 'empty', 'equal', 'notEqual', 'greater', 'greaterOrEqual', 'less', 'lessOrEqual'] as const;
@@ -71,7 +70,6 @@ export const blueprintAggregateFilterSchema = z.object({
   thisField: name.optional().describe('Compare with this field of the record being checked'),
   thisRecord: z.boolean().optional().describe('The other records link to the record being checked'),
 });
-export type BlueprintAggregateFilter = z.infer<typeof blueprintAggregateFilterSchema>;
 
 export const blueprintConditionSchema = z
   .object({
@@ -149,7 +147,6 @@ export const blueprintScenarioSchema = z.object({
   name: z.string().trim().min(1).max(200),
   steps: z.array(blueprintStepSchema).min(1).max(40),
 });
-export type BlueprintScenario = z.infer<typeof blueprintScenarioSchema>;
 
 /**
  * A business system described in people's words: the objects it keeps, their fields, how records

@@ -1,6 +1,6 @@
 # Security review pack
 
-For the outside security review before launch (owner decision, 2026-12-24). It explains what
+For the outside security review before launch. It explains what
 EpochWeave is, where the trust boundaries are, what is already defended and where we want the
 reviewers to look hardest.
 
@@ -68,7 +68,7 @@ shared platform tables guarded by row-level security. Permissions are checked in
 5. **The staff console.**
    - Grant checks.
    - `confirmCode` reuse.
-   - The owner-connection reads.
+   - What its database login may read across workspaces.
 6. **Workflow webhooks.** Look at signature checks, replay windows and rate limiting.
 7. **The AI composer's prompts.** Can workspace data steer it into proposing harmful metadata that
    a person would approve without noticing?
@@ -83,7 +83,7 @@ their own next to them.
 
 ## Known gaps (not findings)
 
-- The owner database login is shared by the API, worker and console API (ADR 0033).
+- What a stolen system login could still read is listed in ADR 0052.
 - There is no distributed tracing yet, only request ids in logs.
 - There is no web application firewall or bot protection in front of sign-up.
 - The production runs of the launch criteria are still to do.

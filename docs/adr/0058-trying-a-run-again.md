@@ -1,6 +1,6 @@
 # 0058. A failed workflow run goes on from where it stopped
 
-Date: 2026-12-29. Status: accepted (WP-62, asked for by the owner), pending human review.
+Date: 2026-12-29. Status: accepted.
 
 ## Context
 

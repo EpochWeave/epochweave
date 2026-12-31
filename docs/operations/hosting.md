@@ -1,6 +1,6 @@
 # Hosting EpochWeave on one server
 
-How to run EpochWeave for clients on one modest Linux server with Docker (WP-45). Everything runs
+How to run EpochWeave for clients on one modest Linux server with Docker. Everything runs
 from `infra/production/`. The costs and the go-live checklist are in [go-live.md](go-live.md); the
 day-to-day runbook (metrics, incidents, rotating keys) is [runbook.md](runbook.md).
 

@@ -42,12 +42,6 @@ export function snakeCase(s: string): string {
     .toLowerCase();
 }
 
-/** "journalEntry" -> "Journal entry". */
-export function humanize(s: string): string {
-  const words = snakeCase(s).split('_').filter(Boolean).join(' ');
-  return words.charAt(0).toUpperCase() + words.slice(1);
-}
-
 /** "journal_entry" / "journalEntry" -> "JournalEntry". */
 export function pascalCase(s: string): string {
   return snakeCase(s)

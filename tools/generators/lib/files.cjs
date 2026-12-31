@@ -1,13 +1,12 @@
 // Pure file templates for a standard library. Shared by the Nx generator and tools/scripts/new-lib.mjs.
 'use strict';
 
-const SCOPES = ['platform', 'runtime', 'kernel', 'contracts', 'composer', 'ui', 'sdk', 'shared'];
+const SCOPES = ['platform', 'runtime', 'kernel', 'composer', 'ui', 'sdk', 'shared'];
 
 const TAG_FOR_SCOPE = {
   platform: 'scope:platform',
   runtime: 'scope:runtime',
   kernel: 'scope:kernel',
-  contracts: 'scope:contracts',
   composer: 'scope:composer',
   ui: 'scope:ui',
   sdk: 'scope:sdk',
@@ -67,7 +66,8 @@ function libraryFiles(o) {
     ) + '\n';
   files['vitest.config.ts'] =
     `import { preset } from '${up}tools/vitest.preset.ts';\n\nexport default preset({ environment: '${env}' });\n`;
-  files['src/index.ts'] = `/**\n * Public API of ${importPath(o.scope, o.name)}. Everything not exported here is private.\n */\nexport {};\n`;
+  files['src/index.ts'] =
+    `/**\n * Public API of ${importPath(o.scope, o.name)}. Everything not exported here is private.\n */\nexport {};\n`;
   files['src/domain/.gitkeep'] = '';
   files['src/application/.gitkeep'] = '';
   files['src/infrastructure/.gitkeep'] = '';
@@ -75,10 +75,7 @@ function libraryFiles(o) {
   files['tests/integration/.gitkeep'] = '';
   files['README.md'] =
     `# ${importPath(o.scope, o.name)}\n\n${o.description}\n\n` +
-    `- **Owner:** ${o.owner || 'platform team'}\n- **Tags:** ${tags.join(', ')}\n\n` +
-    `## Layout\n\n- \`src/domain\`: entities, value objects, rules (no framework, no I/O)\n` +
-    `- \`src/application\`: use cases and ports\n- \`src/infrastructure\`: adapters\n` +
-    `- \`src/index.ts\`: the only public API\n\n## Public API\n\nSee \`src/index.ts\`.\n`;
+    `## How it works\n\nWhat someone must know before changing it: the main parts, the rules they keep, and why.\n`;
   return { root, files, project: projectName(o.scope, o.name), importPath: importPath(o.scope, o.name) };
 }
 

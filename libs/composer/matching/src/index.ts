@@ -3,4 +3,4 @@
  * duplicates (ADR 0016).
  */
 export { suggestMatches } from './domain/match';
-export type { MatchCandidate, MatchSuggestion } from './domain/match';
+export type { MatchSuggestion } from './domain/match';

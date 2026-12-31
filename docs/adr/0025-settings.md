@@ -1,6 +1,6 @@
 # 0025. Settings in three scopes: workspace, person and module
 
-Date: 2026-12-24. Status: accepted (design agreed with the owner on 2026-12-24).
+Date: 2026-12-24. Status: accepted.
 
 ## Context
 

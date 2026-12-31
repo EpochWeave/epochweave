@@ -1,23 +1,8 @@
 # @ew/composer/scenario-gen
 
-Generates scenario tests from blueprint scenarios.
+Tests for a system that was just designed.
 
-- **Owner:** platform team
-- **Tags:** scope:composer, type:lib
+`compileScenarios` turns the examples in a blueprint into tests that can run. `generatedScenarios` adds the ones that follow from the
+design: a record can be made with its required fields, each required field is really required, and every stage can be reached.
 
-## What it does
-
-`compileScenarios` turns the blueprint's examples into scenario tests with keys;
-`generatedScenarios` adds tests that follow from the design: create with required fields, each
-required field enforced, every state of a status flow reachable.
-
-See ADR 0016.
-
-## Layout
-
-- `src/domain`: entities, value objects, rules (no framework, no I/O)
-- `src/index.ts`: the only public API
-
-## Public API
-
-See `src/index.ts`.
+They run in memory before the set-up is applied. Workflows are not part of them.

@@ -19,7 +19,7 @@ import {
   type RoleStore,
 } from '@ew/platform/commands';
 import { desiredTables, type ObjectModel } from '@ew/platform/data';
-import { graphqlSdl, mcpTools, openApi } from '../../src';
+import { graphqlPlan, mcpTools, openApi } from '../../src';
 
 // Generation reads definitions only; handlers never run here.
 const unused = (): Promise<never> => Promise.reject(new Error('not used'));
@@ -108,7 +108,7 @@ describe('API surfaces from one command registry', () => {
     const [table] = desiredTables([customer], fields);
     if (!table) throw new Error('no table');
     const models = new Map<string, ObjectModel>([['crm.customer', { object: customer, fields, table }]]);
-    const sdl = graphqlSdl(models);
+    const sdl = graphqlPlan(models).sdl;
     expect(sdl).toContain('type CrmCustomer {');
     expect(sdl).toContain('  name: String!');
     expect(sdl).toContain('  credit: Money');

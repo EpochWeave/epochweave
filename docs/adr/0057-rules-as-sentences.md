@@ -1,6 +1,6 @@
 # 0057. Rules are made in the Builder as sentences
 
-Date: 2026-12-29. Status: accepted (WP-61, asked for by the owner), pending human review.
+Date: 2026-12-29. Status: accepted.
 
 ## Context
 

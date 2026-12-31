@@ -1,7 +1,7 @@
-# WP-46: sample data for demos
+# Sample data for demos
 
-Status: implemented with the package. Review pending: it writes and removes records in bulk, joins
-transactions, and adds an index to every relation. Decision: ADR 0045.
+Made-up records that a module or a workspace brings along, for showing a system before there is real data. Decision:
+[ADR 0045](../adr/0045-sample-data.md).
 
 A new workspace is empty, and an empty system convinces nobody. A module or a workspace describes
 sample records as data. Someone who manages the setup loads them, puts them back as they were

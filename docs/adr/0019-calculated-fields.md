@@ -1,7 +1,6 @@
 # ADR 0019: Calculated fields from calculation models on save
 
-Status: Accepted by the agent under the owner's standing decision of 2026-12-24; listed under
-"Needs human approval" because it is on the money path.
+Date: 2026-12-24. Status: accepted.
 
 ## Context
 

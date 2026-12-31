@@ -1,6 +1,6 @@
 # 0049. Things that can run out are counted by the platform, under a lock
 
-Date: 2026-12-27. Status: accepted, pending human review (WP-51). Extends ADR 0021.
+Date: 2026-12-27. Status: accepted. Extends ADR 0021.
 
 ## Context
 

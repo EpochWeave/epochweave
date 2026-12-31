@@ -8,5 +8,5 @@ export { ConnectorRegistry } from './infrastructure/connector-registry';
 export type { ConnectorListing, ConnectorVersionInfo, ConnectorVersionStatus } from './infrastructure/connector-registry';
 export { readConnectorLibrary, seedConnectorLibrary } from './infrastructure/connector-library';
 export { InterfaceRegistry } from './infrastructure/interface-registry';
-export type { InterfaceVersionInfo, InterfaceVersionStatus, PublishedInterface } from './infrastructure/interface-registry';
+export type { InterfaceVersionInfo, InterfaceVersionStatus } from './infrastructure/interface-registry';
 export { REGISTRY_MIGRATIONS } from './infrastructure/migrations';

@@ -2,7 +2,7 @@
  * Public API of @ew/runtime/server: the platform wired once for the API and the worker.
  */
 export { createPlatform } from './platform';
-export type { Platform, PlatformParams, PlatformServices, WorkspaceView } from './composition/types';
+export type { Platform, PlatformParams } from './composition/types';
 export {
   checkPlatformEnvironment,
   checkSchemaEnvironment,

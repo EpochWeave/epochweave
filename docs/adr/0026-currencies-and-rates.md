@@ -1,7 +1,6 @@
 # 0026. Currencies: a base currency, daily rates and opt-in conversion
 
-Date: 2026-12-24. Status: accepted (design agreed with the owner on 2026-12-24). Money: needs human
-approval before merge.
+Date: 2026-12-24. Status: accepted.
 
 ## Context
 

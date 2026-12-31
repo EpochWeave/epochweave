@@ -1,7 +1,6 @@
 # 0036. Workspace start: platform pages in the sidebar, onboarding state, approvals with notifications, dashboards as reports
 
-Date: 2026-12-25. Status: accepted, pending human review (owner's direction 2026-12-25, "implement
-this end to end"; spec: docs/specs/workspace-start.md).
+Date: 2026-12-25. Status: accepted. Spec: [workspace-start](../specs/workspace-start.md).
 
 ## Context
 

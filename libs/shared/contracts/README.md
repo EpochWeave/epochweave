@@ -1,17 +1,9 @@
 # @ew/shared/contracts
 
-Zod schemas for every boundary: metadata documents, change sets, commands, events, AI output.
+The shape of everything that crosses a boundary, as zod schemas: set-ups, change sets, modules, connectors, interfaces.
 
-- **Owner:** platform team
-- **Tags:** scope:shared, type:lib
+`src/domain/metadata` has one file for each kind of thing a workspace is made of (objects, views, layouts, workflows, reports,
+documents); `components.ts` joins them. Start here when you add a property to a set-up: the schema decides what can be stored, and the
+Builder, the API and the AI all read it.
 
-## Layout
-
-- `src/domain/metadata`: one file per kind of thing a workspace is made of (objects, views, layouts, workflows,
-  reports, documents…); `components.ts` joins them
-- `src/domain`: everything else that crosses a boundary
-- `src/index.ts`: the only public API
-
-## Public API
-
-See `src/index.ts`.
+It is used in the browser too, so nothing here may need Node.

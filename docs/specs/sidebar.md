@@ -1,8 +1,7 @@
 # The sidebar
 
-Owner's direction, 2026-12-28: a sidebar that opens and folds on a laptop, holds many entries, has groups the
-workspace arranges, and carries the real EpochWeave logo. It replaces the icon rail. Built on the `navigation`
-component of ADR 0018; nothing changes in how it is stored.
+A sidebar that opens and folds, holds many entries and has groups the workspace arranges. It is stored as the `navigation` component
+of [ADR 0018](../adr/0018-record-layouts.md).
 
 ## What people see
 

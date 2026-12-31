@@ -1,7 +1,6 @@
 # 0012. Durable workflows on Postgres instead of Restate
 
-Status: Accepted, approved by the owner on 2026-12-24. Date: 2026-12-23. Changes the Restate part of
-[0002](0002-infra-and-licences.md).
+Date: 2026-12-23. Status: accepted. Changes the Restate part of [0002](0002-infra-and-licences.md).
 
 ## Context
 
@@ -40,12 +39,9 @@ ADR 0002 put Restate in the infrastructure for workflows. Two things were not we
 - One stateful service fewer; workflow state is backed up, isolated and queried like the rest.
 - Throughput is bounded by Postgres, which suits business automation; a high-volume event pipeline
   would need a different tool. The engine sits behind commands and handlers, so it can be replaced.
-- Schedules and webhooks (WP-14b) follow the metadata: synced right after each change and healed
+- Schedules and webhooks follow the metadata: synced right after each change and healed
   by the worker from a per-workspace sync version. Schedules fire in the workflow's or the
   workspace's time zone, once per due time (missed times after downtime fire once). Webhooks are
   HMAC-signed over `${timestamp}.${body}` with a per-workflow secret sealed at rest, refuse stale
   timestamps, and start one run per delivery id. Scheduled and webhook runs act as the person who
   last saved the workflow.
-- Still to come: module-event triggers (WP-16), email, message and HTTP steps (WP-32), AI steps
-  (WP-26).
-- Similar licence review is due for the PowerSync service (see progress.md, open problems).

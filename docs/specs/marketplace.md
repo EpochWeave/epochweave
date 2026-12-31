@@ -1,7 +1,7 @@
 # Module packages and the marketplace
 
-Status: built (2026-12-25). Work packages: WP-16 (packaging), WP-27 (marketplace). Decision
-record: ADR 0030. Owner's decision: modules are free for now; no prices, billing or payouts.
+How a module made outside this repository is packed, signed, reviewed and installed. Modules are free; there are no prices, billing or
+payouts. Decision: [ADR 0030](../adr/0030-module-packages-and-registry.md).
 
 ## Who does what
 

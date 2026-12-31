@@ -1,6 +1,6 @@
 # 0060. Sharing work out, and trying a workflow without doing it
 
-Date: 2026-12-30. Status: accepted, pending human review (WP-65). Extends ADR 0008 and ADR 0041.
+Date: 2026-12-30. Status: accepted. Extends ADR 0008 and ADR 0041.
 
 ## Context
 

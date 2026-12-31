@@ -8,7 +8,7 @@ import { createNodeEngine, type Engine } from '@ew/kernel';
 import type { ResolvedComponent } from '@ew/platform/layering';
 import type { FieldProps } from '@ew/shared/contracts';
 import { FixedClock } from '@ew/shared/utils';
-import { RecordRules, toXStateConfig } from '../../src';
+import { RecordRules } from '../../src';
 
 const O = 'test.request';
 const fields: FieldProps[] = [
@@ -168,24 +168,5 @@ describe('record rules', () => {
     const early = new RecordRules(components, engine, new FixedClock(new Date('2025-06-01T00:00:00Z')));
     const big = { title: 'Car', amount: kes('5000'), status: 'submitted', reason: 'x' };
     expect((await early.transition(O, fields, big, 'approve', approver)).to).toBe('approved');
-  });
-
-  it('exports an XState machine config', () => {
-    const [flow] = rules.flowsOf(O);
-    expect(flow && toXStateConfig(flow)).toEqual({
-      id: 'flow:test.request',
-      initial: 'draft',
-      states: {
-        draft: { on: { submit: { target: 'submitted', guard: 'model:test.readyToSubmit', meta: { label: 'Submit' } } } },
-        submitted: {
-          on: {
-            approve: { target: 'approved', meta: { roles: ['approver'] } },
-            reject: { target: 'rejected', meta: { roles: ['approver'] } },
-          },
-        },
-        approved: { type: 'final' },
-        rejected: { type: 'final' },
-      },
-    });
   });
 });

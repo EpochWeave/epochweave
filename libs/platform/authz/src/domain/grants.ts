@@ -35,7 +35,6 @@ export const objectGrantSchema = z
       .optional(),
   })
   .strict();
-export type ObjectGrant = z.infer<typeof objectGrantSchema>;
 
 /** Object key, or "*" for every object in the workspace, including ones added later. */
 const objectKey = z.string().regex(/^(\*|[a-z][a-z0-9]*(\.[a-z][a-zA-Z0-9]*)+)$/, 'Use "*" or an object key such as custom.task');

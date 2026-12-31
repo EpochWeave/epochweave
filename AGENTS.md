@@ -1,4 +1,6 @@
-# AGENTS.md
+# Rules for writing code here
+
+For people and for AI agents. What the platform is: [README.md](README.md).
 
 ## Mission
 
@@ -7,23 +9,19 @@ gets a working, tested system assembled from pre-built blocks. Original code, ou
 own design. Businesses trust it with their money: correctness beats speed, always.
 Target architecture: docs/architecture.md. Decisions: docs/adr/.
 
-Direction (ADR 0043, 2026-12-26): EpochWeave is first the tool the owner uses to build and hand over
-client systems. Phase 1 packages (WP-44 to WP-51) come first, in order; frozen areas are listed in
-the ADR and are kept working but not extended. After WP-51, stop and report to the owner.
+Direction (ADR 0043): EpochWeave is first the tool the owner uses to build and hand over client systems. Sign-up by anyone, the public
+marketplace, and the connector library are kept working, but not extended until a client needs them. Offline use is not built.
 
 ## How the system runs
 
 - apps/api: NestJS (Fastify). Auth, tenant context (RLS), OpenFGA checks.
-  GraphQL via GraphQL Yoga with a per-workspace schema generated from resolved
-  metadata (cached by metadata version), plus REST at /rest and MCP at /mcp. Stateless.
+  GraphQL with a per-workspace schema generated from resolved metadata (cached by metadata version), plus REST and MCP, all under /v1/workspaces/:id. Stateless.
 - apps/worker: a NestJS application context (no HTTP routes) whose jobs are providers: outbox
   relay, event handlers (inbox; they start workflows), the workflow loop, schedules, the permission
   flush, exchange rates and workspace purges, on the shared composition `@ew/runtime/server`. Stateless.
-- apps/web: React SPA (Vite), one folder per feature (apps/web/README.md says what goes where). apps/admin and apps/admin-api: the operator console, staff only (ADR 0031). apps/mobile: Expo +
-  PowerSync (writes go through api).
-- Infra (infra/compose.yml): PostgreSQL, Valkey (Redis protocol, BSD licence),
-  OpenFGA, PowerSync, ClickHouse. Object storage is S3-compatible and configured per
-  environment (MinIO is excluded: AGPL).
+- apps/web: React SPA (Vite), one folder per feature (apps/web/README.md says what goes where). apps/admin and apps/admin-api: the operator console, staff only (ADR 0031).
+- Infra (infra/compose.yml): PostgreSQL, OpenFGA and S3-compatible file storage (MinIO is excluded: AGPL). Nothing else: queues,
+  rate limits and reports live in PostgreSQL.
 - Write path: auth -> tenant context -> OpenFGA -> resolved metadata -> validation
   models -> status flow transition -> calculation models -> ONE transaction (record +
   audit + outbox) -> relay -> handlers/workflows (exactly once via inbox).
@@ -33,20 +31,19 @@ the ADR and are kept working but not extended. After WP-51, stop and report to t
 
 ## Repository structure
 
-apps/ api, worker, web, admin, admin-api, module-cli, mobile (thin: wiring and config only)
+apps/ api, worker, schema (owns the tables), web, admin, admin-api, module-cli, composer-evals (thin: wiring and config only)
 libs/platform/ identity layering change-pipeline tenancy data api-gen authz events commands ai-gateway
+connections documents files secrets staff
 libs/runtime/ flows workflows wasm-host module-host registry (what can be installed) console (what staff do)
 server (wires it all for the API and the worker) http observability
 libs/kernel/ logic engine: kernel-rs (Rust -> one WebAssembly build), kernel-ts (import as @ew/kernel)
 libs/composer/ interview blueprint matching scenario-gen
 libs/ui/ tokens components interface-kit (what an interface is written with)
 libs/sdk/ public module SDK (@ew/sdk) and module test harness (@ew/sdk/testing)
-libs/contracts/ types shared by modules and platform, one package per contract (@ew/contracts/<name>)
 libs/shared/ contracts (platform schemas) utils
-modules/ development registry: product modules built as real modules (accounting) and test
-fixtures (fixture-*). See docs/adr/0020-product-modules-in-the-repository.md.
+modules/ installable modules (accounting, equipment-hire) and test fixtures (fixture-*), see modules/README.md
 interfaces/ React pages published on their own and matched to each client's fields (ADR 0051)
-templates/ evals/ infra/ tools/generators/ docs/ specs/
+connectors/ outside services as data. infra/ tools/ docs/
 
 Import paths: `@ew/<scope>/<name>` (see tsconfig.base.json). Nx project names: `<scope>-<name>`.
 Every lib: src/domain, src/application, src/infrastructure, src/index.ts (only
@@ -55,7 +52,7 @@ Create libs only with `pnpm nx g @ew/tools:lib --scope=<scope> --name=<name>`
 (or `node tools/scripts/new-lib.mjs <scope> <name> "<description>"`).
 Dependency rules are enforced by @nx/enforce-module-boundaries (eslint.config.mjs):
 
-- modules -> sdk, contracts, shared only. Never platform/runtime internals, the kernel or other
+- modules -> sdk, shared only. Never platform/runtime internals, the kernel or other
   modules. Calculation models reach a module through ctx.models.
 - Nothing imports from modules/ (lint-enforced) except that module's own tests. Modules are
   installed per workspace and loaded at runtime from the module registry.
@@ -74,7 +71,6 @@ Dependency rules are enforced by @nx/enforce-module-boundaries (eslint.config.mj
 | System module            | marketplace, tier system                 | always installed, locked                                                                       |
 | Official module          | marketplace, tier official               | metadata, calculation models, flows, thin trusted TS server code; signed and reviewed          |
 | Partner/community module | marketplace, tier partner                | metadata, calculation models and flows, plus Wasm at released extension points. No server code |
-| Pattern/template         | templates/                               | no code: a module list plus configuration                                                      |
 
 - A module is a versioned package: `modules/<key>/src/module.ts` default-exports
   `defineModule({ manifest, layer, server? })`.
@@ -90,9 +86,9 @@ Dependency rules are enforced by @nx/enforce-module-boundaries (eslint.config.mj
   manifest and lists the layer in order; one folder per business area; one file per object with
   everything about it (fields, flow, models, workflows, layout); builders in `src/shared/`;
   starter data as plain data in `src/data/`.
-- Product modules may live in this repository (owner's decision, 2026-12-24, ADR 0020), built
-  exactly like any module: create with `pnpm new-module <key> "<description>"`, imports only from sdk,
-  contracts and shared, installed per workspace through the change pipeline, tested through the
+- Product modules may live in this repository (ADR 0020), built
+  exactly like any module: create with `pnpm new-module <key> "<description>"`, imports only from sdk
+  and shared, installed per workspace through the change pipeline, tested through the
   install path, with a spec in docs/specs/ that records the research behind it. Their rules are
   data. When a module needs something the platform lacks, add a generic block (spec, tests, ADR);
   never put the module's concepts in the engine or platform. Fixture modules keep the `fixture-`
@@ -150,7 +146,7 @@ human review) -> Wasm at an extension point. Module code only maps inputs and ou
 - WCAG 2.2 AA. English and Swahili. TSDoc on public APIs. README per lib.
 - UI: every building block (button, input, dialog, table, menu, ...) is a shadcn/ui component
   installed with the shadcn CLI into `libs/ui/components/src/shadcn` (from the repository root:
-  `npx shadcn@latest add <name>`, style `radix-mira`) and never edited or hand-written. The look comes from
+  `npx shadcn@latest add <name>`, style `radix-nova`) and never edited or hand-written. The look comes from
   `@ew/ui/tokens`. EpochWeave components (status thread, view bar, kanban) are composed from
   those parts in `libs/ui/components/src/components`. Screens use `@ew/ui/components` only.
 
@@ -159,13 +155,13 @@ human review) -> Wasm at an extension point. Module code only maps inputs and ou
 - Every capability is a typed command (@ew/platform/commands) used by UI, Weaver, agents, API and MCP alike.
 - AI acts with the user's permissions (or the agent's assigned role, intersected with the user's). Never more.
 - AI output is a change set the user can see and edit before applying.
-- No AI-only features: every command needs a UI path and an AI/MCP tool (`pnpm check:parity`).
+- No AI-only features: every command needs a UI path and an AI/MCP tool.
 
 ## AI and workflows
 
-- Triggers: record event, manual, schedule, webhook, module event.
-- Actions: record ops, send email, HTTP request, code (JS compiled to Wasm),
-  branches, iterator, AI agent, delay, form. Runs panel with step inputs/outputs.
+- Triggers: record event, manual, schedule, webhook, module event, connector event.
+- Actions: record ops, send email, HTTP request, connector action, code (JS in a sandbox),
+  branches, iterator, AI text, delay, approval, form. Runs show each step's input and output.
 - Workflows run durably on Postgres (ADR 0012) and only orchestrate. Business rules never live
   in steps; they live in models that steps and flows use.
 - Connectors (ADR 0038): an outside service is a JSON definition (`connectors/` for the platform,
@@ -173,36 +169,38 @@ human review) -> Wasm at an extension point. Module code only maps inputs and ou
   commands; requests go through the network guard; platform OAuth app secrets come only from
   `CONNECTOR_OAUTH_APPS`.
 - AI chatbot with page context and an "Ask AI" permission. Agents get roles.
-  Skills are reusable instructions. MCP at /mcp (OAuth or API key). Model choice
+  Skills are reusable instructions. MCP with an agent's key. Model choice
   per workspace through the model gateway (@ew/platform/ai-gateway): the workspace
   owner configures the provider, model and key and can change them at any time.
 
-## Start of every session
+## Before you change anything
 
-1. Read progress.md and work-packages.json.
-2. `pnpm infra:up`, then `pnpm gates` and confirm green before changing anything.
-3. Pick the first `todo` package whose dependencies are `done`.
-4. No spec in specs/WP-NN.md? Write it (and an ADR if needed), mark the package's
-   `review` as `pending`, and continue (standing owner decision, 2026-12-20:
-   proceed and flag for later human review instead of stopping).
-5. Sensitive areas: money and the logic engine (and any calculation model that moves money),
-   permissions, tenant isolation, the layering and change pipeline, and the Wasm sandbox.
-   Work on them may continue, but list every such change under "Needs human approval"
-   in progress.md, mark the package's `review` as `pending`, and never merge it to `main`
-   until the owner approves (see "Never").
+1. Read docs/status.md, and the page in docs/specs/ and the README of the part you are about to change.
+2. `pnpm infra:up`, then `pnpm gates`: start from green.
+3. Work on a new branch. Nobody commits to `main`; the owner merges.
 
 ## While working
 
-- Write the acceptance tests from the spec first, then implement.
-- One work package per session. Do not touch unrelated code.
-- Prove features end to end (API + UI or API + worker), not only with unit tests.
-- Commit in small steps with clear messages.
+- Write the acceptance tests first, then the code. Keep commits small, with messages that say what changed.
+- Do not touch unrelated code.
+- Prove a feature end to end (API and screen, or API and worker), not only with unit tests.
+- A choice that is hard to reverse, or that someone will ask "why?" about, gets a decision record in docs/adr/.
+- Sensitive parts: money and the logic engine (and any calculation model that moves money), permissions, tenant isolation, the layering
+  and change pipeline, and the sandbox. List every such change under "Please look at" in the pull request. It is not merged until the
+  owner approves it (see "Never").
 
-## End of every session
+## When you are done
 
-- All gates green. Update progress.md (done, next, open problems) and work-packages.json. progress.md keeps the
-  last three sessions; older ones move to docs/progress/.
-- Open a PR with a summary and request the reviewer agent.
+- Everything green: `pnpm gates` and `pnpm check`.
+- Bring the documents in line: docs/status.md when something now works or a limit is gone, and the spec and README of what changed.
+- Open a pull request that says what changed, why, what to look at and what was checked.
+
+## Documents
+
+- Write for a developer who joins today, or for the owner. Say what something does, why, and what to know before changing it.
+- Every page stands on its own: explain a term where it is first used, and link to the page that has the detail.
+- Say how things are now. No diary, no task numbers, no quotes from conversations, no "pending" that nobody will clear. Git has the history.
+- Do not write what the reader can see in the code or the folder, such as a list of files or "see index.ts".
 
 ## Original code
 
@@ -273,5 +271,3 @@ human review) -> Wasm at an extension point. Module code only maps inputs and ou
 - Database integration tests need Postgres: `pnpm infra:up` (or any server with
   `EW_TEST_ADMIN_URL` set to a role that can create databases and roles).
 - Rust toolchain: rustup stable with the wasm32-unknown-unknown target.
-- Added with their work packages (not present yet): `pnpm db:migrate`, `pnpm nx serve api|worker|web`,
-  `pnpm check:parity`, `pnpm nx run evals:run`.

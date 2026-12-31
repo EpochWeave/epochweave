@@ -1,9 +1,8 @@
 # Settings, currencies and report colours
 
-Status: built (2026-12-24). Decisions: ADR 0025 (settings) and ADR 0026 (currencies and rates).
-The owner agreed the design on 2026-12-24: one workspace is one company, conversion is opt-in per
-money field and reports always show the workspace currency, rates come from Frankfurter, and people
-see the workspace's formats unless they choose their own.
+One workspace is one company. Conversion is chosen per money field, reports always show the workspace currency, rates come from
+Frankfurter, and people see the workspace's formats unless they choose their own. Decisions: [ADR 0025](../adr/0025-settings.md) and
+[ADR 0026](../adr/0026-currencies-and-rates.md).
 
 ## 1. What established tools do
 

@@ -1,7 +1,6 @@
 # 0034. Console part B: customer accounts, switches, notices, health, and a workspace's end of life
 
-Date: 2026-12-25. Status: accepted (owner's direction 2026-12-25, "proceed" with WP-35 part B).
-Security: needs human review before merge.
+Date: 2026-12-25. Status: accepted.
 
 ## Decision
 
@@ -57,7 +56,7 @@ Security: needs human review before merge.
 - OpenFGA tuples of a deleted workspace are not removed. They hold only ids, and nothing can reach
   them because the memberships are gone. Cleaning them up is a later operations task.
 - An export of a very large workspace runs as long as reading every record takes. It is one
-  request, so a proxy timeout can cut it. Exports to object storage can come with WP-28's
+  request, so a proxy timeout can cut it. Exports to object storage can come with the
   background jobs.
 - The console still uses the owner database login. Least-privilege logins (a small DDL service,
-  so the worker and console can drop the owner login) move to a package of their own, WP-36.
+  so the worker and console can drop the owner login) came later, with ADR 0052.

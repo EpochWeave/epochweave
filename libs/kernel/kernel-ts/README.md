@@ -1,17 +1,14 @@
 # @ew/kernel
 
-Typed bindings to the logic engine: it evaluates calculation models (data written by modules, tenants and the AI) exactly, explains every value and stops runaway models. One WebAssembly build runs on servers, browsers and devices. The engine holds no business logic.
+The calculation engine, for TypeScript. The engine itself is written in Rust (`../kernel-rs`) and runs as one WebAssembly file, so that a
+total is the same on the server and in the browser.
 
-- **Owner:** platform team
-- **Tags:** scope:kernel, type:lib
+It evaluates **calculation models**: inputs, formulas, tables, rates with dates, checks and examples, all stored as data. Numbers are
+exact decimals, every result can be explained step by step, and a model that runs too long is stopped.
 
-## Layout
+- `createNodeEngine()` gives the engine to server code.
+- The engine knows **no business rule**: no tax, no price, no country. `pnpm check:kernel-purity` fails if one gets in. Such rules belong
+  in models.
+- Build it with `pnpm kernel:build` after a change in Rust.
 
-- `src/domain`: entities, value objects, rules (no framework, no I/O)
-- `src/application`: use cases and ports
-- `src/infrastructure`: adapters
-- `src/index.ts`: the only public API
-
-## Public API
-
-See `src/index.ts`.
+Decision: [ADR 0009](../../../docs/adr/0009-logic-engine.md).

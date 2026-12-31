@@ -19,15 +19,6 @@ export function madeBy(c: AvailableConnector): string | undefined {
   return c.publisher !== undefined ? `By ${c.publisher}` : undefined;
 }
 
-export interface ConnectorConfig {
-  readonly connector: string;
-  readonly source: 'platform' | 'workspace';
-  readonly environment?: string;
-  readonly fields: Readonly<Record<string, string | number | boolean>>;
-  readonly permissions: readonly string[];
-  readonly ownApp: boolean;
-}
-
 /** A connection as connections.list returns it (never secret values or tokens). */
 export interface ConnectionView {
   readonly key: string;

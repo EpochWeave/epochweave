@@ -14,6 +14,3 @@ Connectors (ADR 0038) live here too:
 - `infrastructure/connector-store.ts`: platform connectors (JSON files) and workspace connectors.
 - `infrastructure/connector-runtime.ts`: checks connections, signs in (OAuth with PKCE, client
   credentials, token exchange), runs actions and trigger requests, reads webhook deliveries.
-
-- **Owner:** platform team
-- **Tags:** scope:platform, type:lib

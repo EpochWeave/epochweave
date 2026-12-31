@@ -1,22 +1,15 @@
 /** Components of every type, their patches, and the layers that hold them. */
 import { z } from 'zod';
-import { settingsPropsSchema, type SettingsProps } from '../settings';
-import { documentPropsSchema, type DocumentProps } from './documents';
-import { flowPropsSchema, type FlowProps } from './flows';
-import {
-  layoutPropsSchema,
-  type LayoutProps,
-  navigationPropsSchema,
-  type NavigationProps,
-  screenPropsSchema,
-  type ScreenProps,
-} from './layouts';
-import { modelPropsSchema, type ModelProps } from './models';
-import { ownershipSchema, fieldPropsSchema, type FieldProps, objectPropsSchema, type ObjectProps } from './objects';
-import { reportPropsSchema, type ReportProps } from './reports';
-import { samplePropsSchema, type SampleProps } from './samples';
-import { viewPropsSchema, type ViewProps } from './views';
-import { workflowPropsSchema, type WorkflowProps } from './workflows';
+import { settingsPropsSchema } from '../settings';
+import { documentPropsSchema } from './documents';
+import { flowPropsSchema } from './flows';
+import { layoutPropsSchema, navigationPropsSchema, screenPropsSchema } from './layouts';
+import { modelPropsSchema } from './models';
+import { ownershipSchema, fieldPropsSchema, objectPropsSchema } from './objects';
+import { reportPropsSchema } from './reports';
+import { samplePropsSchema } from './samples';
+import { viewPropsSchema } from './views';
+import { workflowPropsSchema } from './workflows';
 
 export const COMPONENT_TYPES = [
   'object',
@@ -53,22 +46,6 @@ export const PROPS_SCHEMA_BY_TYPE = {
   document: documentPropsSchema,
 } as const;
 
-export interface PropsByType {
-  object: ObjectProps;
-  field: FieldProps;
-  view: ViewProps;
-  model: ModelProps;
-  flow: FlowProps;
-  workflow: WorkflowProps;
-  layout: LayoutProps;
-  navigation: NavigationProps;
-  screen: ScreenProps;
-  report: ReportProps;
-  settings: SettingsProps;
-  sample: SampleProps;
-  document: DocumentProps;
-}
-
 /** Component id conventions: "object:ledger.journalEntry", "field:ledger.journalEntry.memo", "view:...". */
 export const componentIdSchema = z
   .string()
@@ -101,7 +78,6 @@ export type ComponentPatch = z.infer<typeof componentPatchSchema>;
 export type LayerEntry = z.infer<typeof layerEntrySchema>;
 
 export const LAYER_KINDS = ['platform', 'module', 'tenant'] as const;
-export type LayerKind = (typeof LAYER_KINDS)[number];
 
 export const layerSchema = z.object({
   id: z.string().min(1).max(80),

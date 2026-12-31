@@ -2,9 +2,6 @@
 
 Versioned event contracts, the outbox relay, and exactly-once handling.
 
-- **Owner:** platform team
-- **Tags:** scope:platform, type:lib
-
 - Writers append events to `ew.outbox` in the same transaction as their change (the record
   repository does this for every record write).
 - `EventBus.relay()` claims unpublished events (`FOR UPDATE SKIP LOCKED`, safe in several

@@ -2,9 +2,6 @@
 
 What a published interface is written with (ADR 0051).
 
-- **Owner:** platform team
-- **Tags:** scope:ui, type:lib
-
 An interface is a folder in `interfaces/` (or a developer's own repository) with:
 
 - `src/manifest.ts`: `defineManifest({...})`, its default export. What the interface needs (each need is matched to one of the

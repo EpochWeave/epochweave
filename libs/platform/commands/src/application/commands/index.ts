@@ -24,4 +24,4 @@ export * from './capacity';
 export * from './files';
 export * from './documents';
 export * from './calculations';
-export type { AgentDirectory, MemberDirectory, MetadataPipeline, RoleStore } from './ports';
+export type { MetadataPipeline, RoleStore } from './ports';

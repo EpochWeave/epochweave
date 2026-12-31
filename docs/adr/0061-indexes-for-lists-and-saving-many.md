@@ -1,6 +1,6 @@
 # 0061. Indexes for the order of lists, and saving many records at once
 
-Date: 2026-12-30. Status: accepted, pending human review (WP-67). Extends ADR 0021, ADR 0048 and ADR 0049.
+Date: 2026-12-30. Status: accepted. Extends ADR 0021, ADR 0048 and ADR 0049.
 
 ## Context
 

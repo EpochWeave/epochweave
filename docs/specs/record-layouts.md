@@ -1,8 +1,7 @@
 # Record layouts, edit mode, navigation, screens and calculated fields
 
-Status: approved by the owner on 2026-12-24 (design canvas "EpochWeave app: one layout system for
-every record"). Decisions: ADR 0018 (layouts, navigation and screens as metadata, edit mode) and
-ADR 0019 (calculated fields).
+Decisions: [ADR 0018](../adr/0018-record-layouts.md) (layouts, navigation and screens as metadata, edit mode) and
+[ADR 0019](../adr/0019-calculated-fields.md) (calculated fields).
 
 ## Goal
 

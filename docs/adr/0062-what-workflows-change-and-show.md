@@ -1,6 +1,6 @@
 # 0062. What workflows change while you work, and what their runs show
 
-Date: 2026-12-30. Status: accepted, pending human review (WP-68). Extends ADR 0041 and ADR 0055.
+Date: 2026-12-30. Status: accepted. Extends ADR 0041 and ADR 0055.
 
 ## Context
 

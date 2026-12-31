@@ -1,4 +1,4 @@
-# Composer evals, run on purpose only (a full run is about US$16 on Sonnet 5.5) (WP-30): the AI composer over 100 business descriptions with a real model.
+# Composer evals, run on purpose only (a full run is about US$16 on Sonnet 5.5): the AI composer over 100 business descriptions with a real model.
 # Needs the repository secret EW_EVAL_API_KEY and the variables EW_EVAL_PROVIDER and EW_EVAL_MODEL
 # (optional: EW_EVAL_BASE_URL, EW_EVAL_TOKEN_LIMIT). Without them the job says so and stops.
 name: composer-evals

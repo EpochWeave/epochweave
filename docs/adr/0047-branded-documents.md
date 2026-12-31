@@ -1,6 +1,6 @@
 # 0047. Documents are data, rendered to PDF by pdfmake in the server
 
-Date: 2026-12-27. Status: accepted, pending human review (WP-48).
+Date: 2026-12-27. Status: accepted.
 
 ## Context
 

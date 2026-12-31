@@ -56,13 +56,3 @@ export function toError(e: unknown): Error {
   if (e instanceof Error) return e;
   return new Error(typeof e === 'string' ? e : JSON.stringify(e));
 }
-
-/** Exhaustiveness helper for discriminated unions. */
-export function assertNever(x: never, what = 'value'): never {
-  throw new Error(`Unexpected ${what}: ${JSON.stringify(x)}`);
-}
-
-/** Throw a DomainError when the condition is false. */
-export function ensure(condition: unknown, code: ErrorCode, message: string, details?: Record<string, unknown>): asserts condition {
-  if (!condition) throw new DomainError(code, message, details);
-}

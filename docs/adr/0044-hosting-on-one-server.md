@@ -1,7 +1,6 @@
 # 0044. Production runs on one server with Docker Compose and Caddy
 
-Date: 2026-12-27. Status: accepted (WP-45, owner's brief: prefer one modest server over a complex
-setup).
+Date: 2026-12-27. Status: accepted.
 
 ## Context
 

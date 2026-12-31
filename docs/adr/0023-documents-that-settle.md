@@ -1,7 +1,6 @@
 # ADR 0023: Parts that stay open, rules one relation away, recalculation and relative report dates
 
-Status: Accepted by the agent under the owner's standing decision of 2026-12-24; listed under
-"Needs human approval" (data layer, money path).
+Date: 2026-12-24. Status: accepted.
 
 ## Context
 

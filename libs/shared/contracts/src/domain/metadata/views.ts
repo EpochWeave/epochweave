@@ -11,7 +11,6 @@ export const viewElementSchema = z.object({
   hidden: z.boolean().optional(),
   position: z.number().optional(),
 });
-export type ViewElement = z.infer<typeof viewElementSchema>;
 
 const viewCondition = z.object({
   field: identSchema,

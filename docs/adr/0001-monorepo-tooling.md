@@ -1,6 +1,6 @@
 # 0001. Monorepo: pnpm + Nx, TypeScript 6, ESM
 
-Status: Accepted, approved by the owner on 2026-12-24. Date: 2026-12-20.
+Date: 2026-12-20. Status: accepted.
 
 ## Context
 

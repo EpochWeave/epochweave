@@ -1,24 +1,12 @@
 # @ew/composer/interview
 
-Weaver interview: asks the owner questions and proposes defaults.
+"Build with AI" and the assistant, as commands.
 
-- **Owner:** platform team
-- **Tags:** scope:composer, type:lib
+- **Build with AI** (`composerCommands`): `composer.interview` asks questions with suggested answers, `draft` and `revise` let the model
+  write the blueprint, `preview` compiles it, checks it and runs its examples in memory, and `apply` applies it as a change made by AI.
+- **The assistant**: answers questions with the reading rights of the person who asks, and proposes changes as cards that run only when
+  that person confirms.
 
-## What it does
+The prompts have a version. Raise it when you change one, and judge the change with [composer-evals](../../../apps/composer-evals/README.md).
 
-Weaver, the AI composer, as commands (`composerCommands`): `composer.interview`, `draft` and
-`revise` (the model, through the AI gateway, with versioned prompts) and `preview` and `apply`
-(compile, pipeline check, in-memory scenario tests, apply as an AI change). The apps register them
-with `createPlatform({ commands })`.
-
-See ADR 0016.
-
-## Layout
-
-- `src/domain`: entities, value objects, rules (no framework, no I/O)
-- `src/index.ts`: the only public API
-
-## Public API
-
-See `src/index.ts`.
+Decisions: [ADR 0016](../../../docs/adr/0016-ai-composer.md), [ADR 0037](../../../docs/adr/0037-assistant.md).

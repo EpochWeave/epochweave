@@ -50,29 +50,3 @@ export function compileFlow(id: string, props: FlowProps): Flow {
 export function transitionsFrom(flow: Flow, state: string | null | undefined): readonly Transition[] {
   return flow.states.get(state ?? flow.initial)?.transitions ?? [];
 }
-
-/**
- * The flow as an XState machine config (`createMachine(config)`), for drawing and simulating it
- * with XState tools. Guards become named guards; roles go into transition `meta`.
- */
-export function toXStateConfig(flow: Flow): Record<string, unknown> {
-  const states: Record<string, unknown> = {};
-  for (const [name, st] of flow.states) {
-    const on: Record<string, unknown> = {};
-    for (const t of st.transitions) {
-      on[t.event] = {
-        target: t.target,
-        ...(t.guard !== undefined ? { guard: t.guard } : {}),
-        ...(t.label !== undefined || t.roles !== undefined
-          ? { meta: { ...(t.label !== undefined ? { label: t.label } : {}), ...(t.roles !== undefined ? { roles: t.roles } : {}) } }
-          : {}),
-      };
-    }
-    states[name] = {
-      ...(st.final ? { type: 'final' } : {}),
-      ...(Object.keys(on).length > 0 ? { on } : {}),
-      ...(st.label !== undefined ? { meta: { label: st.label } } : {}),
-    };
-  }
-  return { id: flow.id, initial: flow.initial, states };
-}

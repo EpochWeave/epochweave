@@ -44,9 +44,6 @@ export const changeSetInputSchema = z.object({
 });
 export type ChangeSetInput = z.infer<typeof changeSetInputSchema>;
 
-export const CHANGE_SET_STATUSES = ['draft', 'checked', 'failed', 'applied', 'rolledBack', 'discarded'] as const;
-export type ChangeSetStatus = (typeof CHANGE_SET_STATUSES)[number];
-
 /** Versioned event envelope written to the outbox. Event schemas are versioned; never change a version's meaning. */
 export const eventEnvelopeSchema = z.object({
   id: z.uuid(),

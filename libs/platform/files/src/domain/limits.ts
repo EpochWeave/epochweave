@@ -1,4 +1,4 @@
-/** Limits of file fields (docs/specs/WP-47-files.md). */
+/** Limits of file fields (docs/specs/files.md). */
 export const MAX_FILE_BYTES = 25 * 1024 * 1024;
 export const MAX_IMAGE_PIXELS = 40_000_000;
 export const PREVIEW_PIXELS = 480;

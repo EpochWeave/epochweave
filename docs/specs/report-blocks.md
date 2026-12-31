@@ -1,8 +1,7 @@
 # Report blocks
 
-Status: built (2026-12-24). Replaces the single-shape report of ADR 0022 with reports built from
-datasets and visual blocks, the way record pages are built from layout blocks. Decision: ADR 0024.
-Design: the "Reports" row of the design canvas (profit and loss, sales analysis, edit mode).
+A report is a set of datasets shown by visual blocks, the way a record page is built from layout blocks. Decision:
+[ADR 0024](../adr/0024-report-blocks.md).
 
 ## 1. What established tools do
 

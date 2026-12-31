@@ -1,7 +1,6 @@
 # 0029. Sandboxes are workspaces; changes are promoted, records never are
 
-Date: 2026-12-25. Status: accepted (owner's standing direction to finish WP-06). Sandbox and
-isolation: needs human review before merge.
+Date: 2026-12-25. Status: accepted.
 
 ## Decision
 

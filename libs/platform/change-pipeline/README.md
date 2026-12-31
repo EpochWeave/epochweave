@@ -2,9 +2,6 @@
 
 The single path for every metadata change, whoever makes it: a person, the AI, a module install.
 
-- **Owner:** platform team
-- **Tags:** scope:platform, type:lib, expose:composer
-
 A change set (`@ew/shared/contracts` `ChangeSetInput`) is checked against the whole workspace as it
 would be after the change:
 
@@ -19,8 +16,9 @@ would be after the change:
 
 Nothing is stored unless the report has no error. Each applied change set becomes the next version
 (optimistic concurrency, actor and source recorded); `rollback` restores an earlier version as a
-new, fully checked version. Storage is a port (`MetadataStore`); `MemoryMetadataStore` is for tests,
-the Postgres store arrives with the data layer. Module metadata comes through `ModuleLayers`
+new, fully checked version. Versions are kept in Postgres; `MemoryMetadataStore` is for tests. Module metadata comes through `ModuleLayers`
 (`registryModuleLayers` in @ew/runtime/module-host).
 
-Not yet: database DDL planning and lint (with the data layer), sandbox copies for trial runs.
+The tables of the workspace are changed in the same step as its set-up, by the schema service
+([ADR 0052](../../../docs/adr/0052-one-owner-of-the-tables.md)). Bigger changes can be tried in a sandbox first
+([docs/specs/sandboxes.md](../../../docs/specs/sandboxes.md)).

@@ -1,14 +1,12 @@
 # Delivering a system to a client
 
-A short checklist from the first call to handover (ADR 0043). Each step names where it happens.
-Anything marked _later_ arrives with a Phase 1 package and is not there yet.
+A checklist from the first call to handover. Each step names where it happens.
 
 ## Once, before the first client
 
 - [ ] In the console, keep **Sign-up** off: Platform > Switches > Sign-up > Turn off. You can still
       make workspaces, and invited people can still join.
-- [ ] Read the go-live list (`docs/operations/launch-criteria.md`) and decide on its open risks,
-      WP-36 among them, before real client data goes in.
+- [ ] Go through [go-live.md](go-live.md) and decide on its open risks before real client data goes in.
 
 ## First call
 

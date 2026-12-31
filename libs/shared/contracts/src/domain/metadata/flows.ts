@@ -6,8 +6,7 @@ const flowKeySchema = z.string().regex(/^[a-zA-Z][a-zA-Z0-9_]{0,59}$/, 'Use lett
 
 /**
  * A status flow: the states a record moves through and the transitions between them, as data.
- * The shape is a subset of an XState machine config (initial, states, on, target, guard), so XState
- * tooling can read and draw it; the platform runs it itself (see @ew/runtime/flows).
+ * What runs it is @ew/runtime/flows.
  * The record's state lives in `field`, a field of type "status" on `object`. People and agents
  * change it only through transitions.
  */
