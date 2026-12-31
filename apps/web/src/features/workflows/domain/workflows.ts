@@ -49,7 +49,6 @@ export const STEP_LABEL: Readonly<Record<WorkflowStep['type'], string>> = {
   form: 'Ask for information',
   notify: 'Notify people',
   sendEmail: 'Send an email',
-  sendMessage: 'Send a message',
   httpRequest: 'Call a web API',
   code: 'Run code',
   extension: 'Run a module step',

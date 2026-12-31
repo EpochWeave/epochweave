@@ -6,7 +6,6 @@ import { DomainError } from '@ew/shared/utils';
 import type { CheckRequest, RelationshipStore } from '../application/ports';
 import {
   grantsSchema,
-  OWNER_ROLE,
   roleInputSchema,
   STARTER_ROLES,
   type Capability,
@@ -554,5 +553,3 @@ export class Access {
     return (await this.store.check([{ user: ids.user(user), relation: 'assignee', object: ids.role(this.tenantId, roleKey) }]))[0] === true;
   }
 }
-
-export { OWNER_ROLE };

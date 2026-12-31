@@ -26,11 +26,6 @@ export function currencyExponent(currency: string): number {
   return new Intl.NumberFormat('en', { style: 'currency', currency }).resolvedOptions().maximumFractionDigits ?? 2;
 }
 
-/** Every currency code the platform accepts, sorted. */
-export function currencyCodes(): string[] {
-  return [...new Set([...KNOWN, ...Object.keys(CURRENCY_EXPONENT)])].sort();
-}
-
 /**
  * An exact amount of money in integer minor units (cents). Never a float.
  * Immutable; arithmetic requires matching currencies.
@@ -123,10 +118,6 @@ export class Money {
   toJSON(): { minor: string; currency: string } {
     return { minor: this.minor.toString(), currency: this.currency };
   }
-}
-
-export function sumMoney(values: readonly Money[], currency: string): Money {
-  return values.reduce((acc, v) => acc.add(v), Money.zero(currency));
 }
 
 /** A decimal string as an integer and its scale: "-12.50" -> [-1250n, 2]. */

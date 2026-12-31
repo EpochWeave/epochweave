@@ -126,7 +126,7 @@ export default tseslint.config(
         {
           patterns: [
             { group: ['@nestjs/*'], message: 'domain/ and application/ never import NestJS.' },
-            { group: ['pg', 'ioredis', 'fastify'], message: 'I/O belongs in infrastructure/.' },
+            { group: ['pg', 'fastify'], message: 'I/O belongs in infrastructure/.' },
             noModuleImports,
           ],
         },

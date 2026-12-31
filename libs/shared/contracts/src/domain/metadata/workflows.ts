@@ -70,7 +70,6 @@ export interface WorkflowStep {
     | 'form'
     | 'notify'
     | 'sendEmail'
-    | 'sendMessage'
     | 'httpRequest'
     | 'code'
     | 'extension'
@@ -82,12 +81,6 @@ export interface WorkflowStep {
 
 /** "<module>.<name>@<version>" of a module event (see moduleEventSchema). */
 const MODULE_EVENT_REF = z.string().regex(/^[a-z][a-z0-9-]{1,39}\.[a-z][a-zA-Z0-9]{0,39}@[1-9]\d{0,2}$/);
-
-/** Steps that later packages provide; the change pipeline rejects them until then. */
-export const UNAVAILABLE_STEP_TYPES = {
-  /** SMS and WhatsApp come from messaging modules (their extension steps), not the platform. */
-  sendMessage: 'WP-22',
-} as const;
 
 const connectionKey = z.string().regex(/^[a-z][a-zA-Z0-9]{1,39}$/);
 
@@ -407,7 +400,6 @@ export const workflowStepSchema: z.ZodType<WorkflowStep> = z.lazy(() =>
         maxWords: z.number().int().min(10).max(2000).optional(),
       })
       .strict(),
-    ...(['sendMessage'] as const).map((t) => z.looseObject({ ...stepBase, type: z.literal(t) })),
   ]),
 );
 
@@ -483,9 +475,6 @@ export const workflowTriggerSchema = z.discriminatedUnion('type', [
     .strict(),
 ]);
 export type WorkflowTrigger = z.infer<typeof workflowTriggerSchema>;
-
-/** Triggers that need a later package; the change pipeline rejects them until then. */
-export const UNAVAILABLE_TRIGGERS: Readonly<Record<string, string>> = {};
 
 /**
  * A workflow: steps that run when something happens. A run acts as the person (or agent) whose

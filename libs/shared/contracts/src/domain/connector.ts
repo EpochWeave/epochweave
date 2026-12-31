@@ -182,7 +182,6 @@ export const connectorPaginateSchema = z.discriminatedUnion('type', [
     .strict(),
   z.object({ type: z.literal('nextUrl'), itemsPath: jsonPathSchema, nextPath: jsonPathSchema, maxPages }).strict(),
 ]);
-export type ConnectorPaginate = z.infer<typeof connectorPaginateSchema>;
 
 export const connectorActionSchema = z
   .object({
@@ -357,21 +356,6 @@ export const connectorDefinitionSchema = z
 export type ConnectorDefinition = z.infer<typeof connectorDefinitionSchema>;
 /** A connector as written (defaults may be left out). */
 export type ConnectorDefinitionInput = z.input<typeof connectorDefinitionSchema>;
-
-/** The workflow output type an action output or trigger field gets (json and lists are kept untyped). */
-export const CONNECTOR_PARAM_OUTPUT: Readonly<Record<ConnectorParamType, 'text' | 'number' | 'bool' | 'date' | undefined>> = {
-  text: 'text',
-  longText: 'text',
-  number: 'number',
-  integer: 'number',
-  boolean: 'bool',
-  date: 'date',
-  datetime: 'text',
-  select: 'text',
-  secret: 'text',
-  list: undefined,
-  json: undefined,
-};
 
 /** What a connection can do, for the workflow editor and the assistant (no secrets, no logos). */
 export interface ConnectionAbilities {

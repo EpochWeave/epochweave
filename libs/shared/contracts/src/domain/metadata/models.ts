@@ -13,7 +13,6 @@ export const modelElementSchema = z.looseObject({
   kind: z.enum(['input', 'value', 'parameter', 'table', 'function', 'check', 'example']),
   name: z.string().min(1).max(200),
 });
-export type ModelElementProps = z.infer<typeof modelElementSchema>;
 
 /**
  * A number a validation model reads about other records: how many there are, or the sum of one of

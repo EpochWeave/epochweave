@@ -8,7 +8,6 @@ import {
   FormField,
   Input,
   LedgerTable,
-  StatusThread,
   UiProvider,
   notify,
   type CommandMenuItem,
@@ -144,39 +143,6 @@ describe('CommandMenu', () => {
     fireEvent.keyDown(box, { key: 'Enter' });
     expect(onOpenChange).toHaveBeenCalledWith(false);
     expect(run).toHaveBeenCalledTimes(1);
-  });
-});
-
-describe('StatusThread', () => {
-  const states = [
-    { key: 'draft', label: 'Draft' },
-    { key: 'sent', label: 'Sent' },
-    { key: 'paid', label: 'Paid', final: true },
-  ];
-
-  it('marks the current knot and explains blocked moves in words', () => {
-    const onMove = vi.fn();
-    render(
-      <StatusThread
-        states={states}
-        current="draft"
-        moves={[
-          { event: 'send', label: 'Send', to: 'sent', allowed: true, reasons: [] },
-          { event: 'pay', to: 'paid', allowed: false, reasons: ['Needs an amount'] },
-        ]}
-        onMove={onMove}
-      />,
-    );
-    expect(screen.getByText('Draft').closest('li')?.getAttribute('aria-current')).toBe('step');
-    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
-    expect(onMove).toHaveBeenCalledWith('send');
-    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Move to Paid' }).disabled).toBe(true);
-    expect(screen.getByText('Needs an amount')).toBeTruthy();
-  });
-
-  it('says when a status is final', () => {
-    render(<StatusThread states={states} current="paid" moves={[]} onMove={vi.fn()} />);
-    expect(screen.getByText('This is a final status.')).toBeTruthy();
   });
 });
 

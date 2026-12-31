@@ -176,7 +176,6 @@ export const REPORT_BLOCK_KINDS = [
   'statement',
   'text',
 ] as const;
-export type ReportBlockKind = (typeof REPORT_BLOCK_KINDS)[number];
 
 /**
  * One block of a report: a dataset shown as one kind of visual. Blocks merge layer by layer by id,

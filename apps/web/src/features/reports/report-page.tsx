@@ -1,4 +1,4 @@
-import type { ReportBlock, ReportProps } from '@ew/shared/contracts';
+import type { ReportProps } from '@ew/shared/contracts';
 import { ActionGroup, Button, DropdownMenuItem, cn } from '@ew/ui/components';
 import { Download, GripVertical, Link2, Pencil, Printer } from 'lucide-react';
 import { useState, type ReactElement } from 'react';
@@ -262,5 +262,3 @@ export function ReportPage(): ReactElement {
     </div>
   );
 }
-
-export type { ReportBlock };

@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto';
 import nodemailer from 'nodemailer';
 import type { SecretBox } from '@ew/platform/secrets';
 import { jsonb, type TableRow, type TenantDatabase } from '@ew/platform/tenancy';
@@ -420,9 +419,4 @@ function need(secrets: Record<string, string>, name: string, key: string): strin
 function pickHeaders(h: Readonly<Record<string, string>>): Record<string, string> {
   const keep = ['content-type', 'location', 'etag', 'retry-after', 'x-request-id'];
   return Object.fromEntries(Object.entries(h).filter(([k]) => keep.includes(k)));
-}
-
-/** A stable id from parts, for idempotency keys and message ids. */
-export function stableKey(...parts: readonly string[]): string {
-  return createHash('sha256').update(parts.join('\u0000')).digest('hex').slice(0, 40);
 }

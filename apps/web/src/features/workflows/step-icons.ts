@@ -46,7 +46,6 @@ export const STEP_ICON: Readonly<Record<WorkflowStep['type'], LucideIcon>> = {
   notify: Bell,
   share: Users,
   sendEmail: Mail,
-  sendMessage: Mail,
   httpRequest: Globe,
   code: Code,
   extension: Blocks,

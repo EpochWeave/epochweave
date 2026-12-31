@@ -12,8 +12,6 @@ import {
   recordEngineType,
   sameEngineType,
   SHARE_OUTPUT_TYPE,
-  UNAVAILABLE_STEP_TYPES,
-  UNAVAILABLE_TRIGGERS,
   workflowPropsSchema,
   type EngineType,
   type FieldProps,
@@ -157,7 +155,6 @@ export function workflowIssues(
     base.types['payload'] = { record: Object.fromEntries(Object.entries(t.fields).map(([k, ty]) => [k, FORM_FIELD_ENGINE_TYPE[ty]])) };
     if (t.condition !== undefined) expect(t.condition, base, 'trigger.condition', 'bool', 'true or false');
   }
-  if (t.type in UNAVAILABLE_TRIGGERS) err(`"${t.type}" triggers are not available yet (${String(UNAVAILABLE_TRIGGERS[t.type])})`);
   const contractOf = (ref: string): ModuleEventContract | undefined => {
     const r = parseModuleEventRef(ref);
     return r ? events.find((e) => e.type === r.type && e.version === r.version) : undefined;
@@ -208,13 +205,6 @@ export function workflowIssues(
       if (ids.has(s.id)) err(`two steps are called "${s.id}"; step ids must be unique`, s.id);
       ids.add(s.id);
       if (s.id in local.types && !ids.has(s.id)) err(`step id "${s.id}" hides a variable`, s.id);
-      if (s.type in UNAVAILABLE_STEP_TYPES) {
-        err(
-          `${at}: "${s.type}" steps are not available yet (${UNAVAILABLE_STEP_TYPES[s.type as keyof typeof UNAVAILABLE_STEP_TYPES]})`,
-          s.id,
-        );
-        continue;
-      }
       const st = s as Record<string, unknown> & WorkflowStep;
       switch (s.type) {
         case 'recordCreate':

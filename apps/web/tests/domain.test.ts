@@ -12,7 +12,6 @@ import {
 import { displayValue, fromDraft, toDraft } from '../src/shared/format/values';
 import { variablesAt } from '../src/features/workflows/domain/variables';
 import { durationText, newStepId, stepText, triggerText, valueFrom } from '../src/features/workflows/domain/workflows';
-import { flowOrder } from '../src/features/records/record-page';
 
 const c = (
   id: string,
@@ -146,9 +145,9 @@ describe('status flow order', () => {
         qualified: { label: 'Qualified', on: { win: { target: 'won' }, lose: { target: 'lost' } } },
         parked: { label: 'Parked' },
       },
-    }) as Parameters<typeof flowOrder>[0];
-    expect(flowOrder(flow).map((s) => s.key)).toEqual(['open', 'qualified', 'won', 'lost', 'parked']);
-    expect(flowOrder(flow).find((s) => s.key === 'won')?.final).toBe(true);
+    }) as Parameters<typeof flowStates>[0];
+    expect(flowStates(flow).map((s) => s.key)).toEqual(['open', 'qualified', 'won', 'lost', 'parked']);
+    expect(flowStates(flow).find((s) => s.key === 'won')?.final).toBe(true);
   });
 });
 

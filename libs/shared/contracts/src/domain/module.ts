@@ -73,7 +73,6 @@ export const moduleExtensionsSchema = z
       .max(50),
   })
   .strict();
-export type ModuleExtensions = z.infer<typeof moduleExtensionsSchema>;
 
 /** Types of event payload fields: the logic engine's value types, so formulas can read them. */
 export const EVENT_FIELD_TYPES = ['text', 'number', 'bool', 'date', 'datetime', 'money'] as const;
@@ -133,7 +132,6 @@ export const MODULE_CATEGORIES = [
   'integrations',
   'tools',
 ] as const;
-export type ModuleCategory = (typeof MODULE_CATEGORIES)[number];
 
 export const moduleManifestSchema = z.object({
   key: moduleKeySchema,
