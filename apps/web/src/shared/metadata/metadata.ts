@@ -310,6 +310,25 @@ export class WorkspaceMeta {
     return out;
   }
 
+  /** Calculated fields that change when other records do: sums and counts of them, and what is worked out from those. */
+  figuresOfOthers(objectKey: string): Set<string> {
+    const calculated = this.calculatedFields(objectKey);
+    const models = this.ofType<ModelProps>('model')
+      .map((m) => m.props)
+      .filter((p) => p.object === objectKey && p.purpose === 'calculation' && p.on === 'save' && p.enabled !== false);
+    const out = new Set<string>();
+    for (let before = -1; before < out.size;) {
+      before = out.size;
+      for (const p of models) {
+        const reads = p.elements.filter((e) => e.kind === 'input').map((e) => e.name);
+        if (Object.keys(p.aggregates ?? {}).length === 0 && !reads.some((name) => out.has(name))) continue;
+        for (const name of p.outputs ?? p.elements.filter((e) => e.kind === 'value').map((e) => e.name))
+          if (calculated.has(name)) out.add(name);
+      }
+    }
+    return out;
+  }
+
   /** Objects that are part of this one (their relation to it is marked parent): lines, messages. */
   children(objectKey: string): { object: ObjectInfo; via: FieldInfo }[] {
     return this.ofType<FieldProps>('field')
