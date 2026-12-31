@@ -125,6 +125,16 @@ const pageSchema = z
   })
   .optional();
 
+/** Says the words of an answer as they are written. The steps before it are the assistant's own business. */
+function answerSoFar(progress: NonNullable<CommandContext['progress']>): (step: Readonly<Record<string, unknown>>) => void {
+  let said = '';
+  return ({ kind, text }) => {
+    if (kind !== 'answer' || typeof text !== 'string' || text === said) return;
+    said = text;
+    progress({ text });
+  };
+}
+
 /** Messages the model sees from earlier in the conversation. */
 const HISTORY = 20;
 
@@ -220,6 +230,7 @@ export function assistantCommands(services: AssistantServices): AnyCommand[] {
         schema: stepSchema,
         schemaName: 'step',
         maxTokens: 4000,
+        ...(ctx.progress ? { onPartial: answerSoFar(ctx.progress) } : {}),
       });
       messages.push({ role: 'assistant', content: JSON.stringify(step) });
 
@@ -307,6 +318,7 @@ export function assistantCommands(services: AssistantServices): AnyCommand[] {
         });
         continue;
       }
+      ctx.progress?.({ doing: tool.title });
       try {
         const result = JSON.stringify(await services.commands.run(ctx, command, step.input ?? {}));
         read += result;

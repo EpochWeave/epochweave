@@ -228,7 +228,7 @@ export class FakeApi {
         headers: { 'content-type': 'application/json' },
       });
     }
-    const m = /\/v1\/workspaces\/[^/]+\/commands\/([\w.]+)$/.exec(url);
+    const m = /\/v1\/workspaces\/[^/]+\/commands\/([\w.]+)(\/live)?$/.exec(url);
     if (!m) return json(404, { code: 'NOT_FOUND', message: 'No route' });
     const name = m[1] ?? '';
     const input = (typeof init.body === 'string' ? JSON.parse(init.body) : {}) as Record<string, unknown>;
@@ -236,8 +236,23 @@ export class FakeApi {
     await Promise.resolve();
     if (this.suspended !== null) return json(423, { code: 'WORKSPACE_SUSPENDED', message: this.suspended });
     const result = this.handle(name, input);
-    return result instanceof Response ? result : json(200, { result });
+    if (result instanceof Response) return result;
+    if (m[2] === undefined) return json(200, { result });
+    const said = [...this.parts, () => Promise.resolve({ result })];
+    return new Response(
+      new ReadableStream({
+        pull: async (c) => {
+          const next = said.shift();
+          if (next) c.enqueue(new TextEncoder().encode(`${JSON.stringify(await next())}\n`));
+          else c.close();
+        },
+      }),
+      { status: 200 },
+    );
   };
+
+  /** What a live command says on the way to its result, each when the one before was read. */
+  parts: (() => Promise<unknown>)[] = [];
 
   /** Sandboxes of the workspace, and the one this workspace is a copy of (null: a real workspace). */
   sandboxes: {

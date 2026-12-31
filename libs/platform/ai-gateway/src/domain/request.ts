@@ -15,8 +15,8 @@ export interface StructuredRequest<T> {
   /** A short name for the answer's shape, sent to the provider. */
   readonly schemaName: string;
   readonly maxTokens?: number;
-  /** Hears the answer's JSON as far as it has come, each time more of it arrives; it starts over when the model is asked again. */
-  readonly onPartial?: (json: string) => void;
+  /** Hears the answer as far as it has come, unchecked, each time more of it arrives. It starts over when the model is asked again. */
+  readonly onPartial?: (soFar: Readonly<Record<string, unknown>>) => void;
 }
 
 export interface Usage {

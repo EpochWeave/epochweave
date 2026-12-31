@@ -378,6 +378,32 @@ describe('onboarding', () => {
 });
 
 describe('the assistant', () => {
+  it('shows what it is looking at, then the answer as it is written', async () => {
+    const step = (): { wait: Promise<void>; go: () => void } => {
+      let go = (): void => undefined;
+      const wait = new Promise<void>((r) => (go = r));
+      return { wait, go };
+    };
+    const [words, end] = [step(), step()];
+    api.assistantAnswers = [{ text: 'Two deals are open.' }];
+    api.parts = [
+      () => Promise.resolve({ part: { doing: 'List records' } }),
+      () => words.wait.then(() => ({ part: { text: 'Two de' } })),
+      () => end.wait.then(() => ({ part: { text: 'Two deals are' } })),
+    ];
+    open(`/w/${WS}`);
+    fireEvent.click((await screen.findAllByRole('button', { name: 'Assistant' }))[0] as HTMLElement);
+    const panel = await screen.findByRole('dialog', { name: 'Assistant' });
+    fireEvent.change(within(panel).getByRole('textbox', { name: 'Ask the assistant' }), { target: { value: 'Which deals are open?' } });
+    fireEvent.click(within(panel).getByRole('button', { name: 'Send' }));
+    expect(await within(panel).findByText('List records')).toBeTruthy();
+    words.go();
+    expect(await within(panel).findByText('Two de')).toBeTruthy();
+    end.go();
+    expect(await within(panel).findByText('Two deals are open.')).toBeTruthy();
+    expect(within(panel).queryByText('Two deals are')).toBeNull();
+  });
+
   it('answers from any page with the page it is on, links records, and keeps the conversation', async () => {
     api.assistantAnswers = [
       {

@@ -77,10 +77,12 @@ beforeAll(async () => {
     appUrl: t.urls.appUrl,
     registryDir: fileURLToPath(new URL('../../../modules/', import.meta.url)),
     clock,
-    aiModel: (c) => {
+    aiModel: (c, onPartial) => {
       calls.push(c);
       const next = script.shift();
       if (next === undefined) return Promise.reject(new Error(`No scripted answer for ${c.schemaName}`));
+      const json = JSON.stringify(next);
+      for (let end = 20; end < json.length + 20; end += 20) onPartial?.(json.slice(0, end));
       return Promise.resolve({ json: next, usage: { inputTokens: 10, outputTokens: 5 } });
     },
     commands: (s) => [...composerCommands(s), ...assistantCommands({ ...s, threads: s.assistantThreads })],
@@ -198,6 +200,40 @@ describe('the assistant', () => {
     expect(await run<unknown[]>('assistant.threads', {}, member)).toHaveLength(1);
     await run('assistant.forget', { id: r.thread }, member);
     expect(await run('assistant.threads', {}, member)).toEqual([]);
+  });
+
+  it('says what it is looking at and writes its answer where someone is watching', async () => {
+    const live = async (token: string, input: unknown): Promise<{ status: number; lines: Record<string, unknown>[] }> => {
+      const res = await app
+        .getHttpAdapter()
+        .getInstance()
+        .inject({
+          method: 'POST',
+          url: `/v1/workspaces/${owner.workspaceId}/commands/assistant.ask/live`,
+          payload: input as Record<string, unknown>,
+          headers: { authorization: `Bearer ${token}` },
+        });
+      const lines = res.body.split('\n').filter(Boolean);
+      return { status: res.statusCode, lines: lines.map((l) => JSON.parse(l) as Record<string, unknown>) };
+    };
+    script.push(
+      { kind: 'call', command: 'records.count', input: { object: 'custom.deal' } },
+      { kind: 'answer', text: 'There are some deals, and this sentence is long enough to come in pieces.' },
+    );
+    const { lines } = await live(member, { message: 'How many deals?' });
+    expect(lines[0]).toEqual({ part: { doing: 'Count records' } });
+    const words = lines.flatMap((l) => (l['part'] as { text?: string } | undefined)?.text ?? []);
+    expect(words.length).toBeGreaterThan(2);
+    for (const [n, text] of words.entries()) expect(text.startsWith(words[n - 1] ?? '')).toBe(true);
+    expect(lines.at(-1)).toMatchObject({ result: { answer: { text: words.at(-1) } } });
+
+    // What goes wrong before it starts is refused as always; what goes wrong later is its last line.
+    expect((await live('nobody', { message: 'Hello' })).status).toBe(401);
+    expect((await live(member, { message: '' })).lines).toEqual([
+      { error: expect.objectContaining({ code: 'VALIDATION_FAILED' }) as unknown },
+    ]);
+    script.length = 0;
+    expect((await live(member, { message: 'Hello' })).lines.at(-1)).toMatchObject({ error: { code: 'INTERNAL' } });
   });
 
   it('proposes a change instead of running it, and runs it once, as the person, when they confirm', async () => {

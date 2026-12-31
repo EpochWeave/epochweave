@@ -227,7 +227,7 @@ describe('AI gateway', () => {
     )}data: [DONE]\n\n`,
   };
   it.each(['anthropic', 'openai'] as const)('hands over an answer of %s as it comes, whatever the size of the pieces', async (provider) => {
-    const heard: string[] = [];
+    const heard: unknown[] = [];
     const s = store({ provider, model: 'm', connection: 'ai' });
     const g = new AiGateway({
       store: s,
@@ -237,9 +237,9 @@ describe('AI gateway', () => {
         return Promise.resolve({ status: 200, ok: true, body: streams[provider] });
       },
     });
-    const r = await g.generate(T, actor, { ...request, onPartial: (json) => heard.push(json) });
+    const r = await g.generate(T, actor, { ...request, onPartial: (soFar) => heard.push(soFar) });
     expect(r.value).toEqual({ name: 'Åsa', count: 2 });
-    expect(heard).toEqual(['{"name":"Åsa",', '{"name":"Åsa","count":2}']);
+    expect(heard).toEqual([{ name: 'Åsa' }, { name: 'Åsa', count: 2 }]);
     expect(s.log[0]?.usage).toEqual({ inputTokens: 9, outputTokens: 4 });
   });
 

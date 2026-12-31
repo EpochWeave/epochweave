@@ -1,11 +1,11 @@
-import { Readable } from 'node:stream';
+import { PassThrough, Readable } from 'node:stream';
 import { Body, Controller, Get, Headers, HttpCode, Inject, Ip, Param, Post, Req, Res } from '@nestjs/common';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { sql } from 'kysely';
 import type { CommandContext } from '@ew/platform/commands';
 import { DomainError, isUuid } from '@ew/shared/utils';
-import { parseBody } from '@ew/runtime/http';
+import { errorAnswer, parseBody } from '@ew/runtime/http';
 import { exportFiles, type Platform } from '@ew/runtime/server';
 import { bearer, workspaceContext } from './auth';
 import { publicErrors, runGraphql } from './graphql-limits';
@@ -168,6 +168,48 @@ export class WorkspaceController {
       void reply.header('ratelimit-reset', String(limit.resetSeconds));
     }
     return { result: await this.p.bus.execute(ctx, name, body ?? {}) };
+  }
+
+  /**
+   * The same, for commands that take a while: a line of JSON for each { part } it says on the way, then
+   * { result } or { error }. It runs to the end also when nobody is listening any more.
+   */
+  @Post('commands/:name/live')
+  async live(
+    @Param('workspaceId') id: string,
+    @Param('name') name: string,
+    @Headers('authorization') auth: string | undefined,
+    @Body() body: unknown,
+    @Res() reply: FastifyReply,
+  ): Promise<void> {
+    const { ctx } = await workspaceContext(this.p, auth, id);
+    await this.limits.check(ctx, name);
+    const lines = new PassThrough();
+    lines.on('error', () => undefined);
+    const say = (line: Readonly<Record<string, unknown>>): void => {
+      if (!lines.destroyed) lines.write(`${JSON.stringify(line)}\n`);
+    };
+    void this.p.bus
+      .execute(
+        {
+          ...ctx,
+          progress: (part) => {
+            say({ part });
+          },
+        },
+        name,
+        body ?? {},
+      )
+      .then(
+        (result) => {
+          say({ result });
+        },
+        (e: unknown) => {
+          say({ error: errorAnswer(e, this.log).body });
+        },
+      )
+      .finally(() => lines.end());
+    await reply.header('content-type', 'application/x-ndjson; charset=utf-8').header('cache-control', 'no-store').send(lines);
   }
 
   @Get('openapi.json')

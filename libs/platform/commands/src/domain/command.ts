@@ -27,6 +27,8 @@ export interface CommandContext {
   readonly actor: Actor;
   /** Checks for this actor in this workspace. For an agent, the intersection with its user's access. */
   readonly access: CommandAccess;
+  /** Where a command that takes a while says how far it is, when someone is watching. Nothing depends on it being heard. */
+  readonly progress?: (part: Readonly<Record<string, unknown>>) => void;
 }
 
 /**

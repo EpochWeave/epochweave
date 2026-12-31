@@ -2,6 +2,7 @@ import { z } from 'zod';
 import type { Actor } from '@ew/shared/contracts';
 import { DomainError } from '@ew/shared/utils';
 import type { ChatMessage, ModelAnswer, ProviderCall, StructuredRequest, Usage } from '../domain/request';
+import { objectSoFar } from '../domain/partial-json';
 import type { AiSettings } from '../domain/settings';
 import { eventReader } from '../infrastructure/event-stream';
 import { PROVIDERS, providerError } from '../infrastructure/providers';
@@ -88,6 +89,13 @@ export class AiGateway {
     const messages: ChatMessage[] = [...req.messages];
     const total = { inputTokens: 0, outputTokens: 0 };
     let maxTokens = req.maxTokens ?? 8000;
+    const { onPartial } = req;
+    const heard =
+      onPartial &&
+      ((json: string): void => {
+        const soFar = objectSoFar(json);
+        if (soFar) onPartial(soFar);
+      });
     for (let attempt = 0; ; attempt++) {
       const call: ProviderCall = {
         model: settings?.model ?? 'fake',
@@ -97,7 +105,7 @@ export class AiGateway {
         jsonSchema,
         maxTokens,
       };
-      const answer = await this.call(tenantId, settings, call, req.onPartial);
+      const answer = await this.call(tenantId, settings, call, heard);
       total.inputTokens += answer.usage.inputTokens;
       total.outputTokens += answer.usage.outputTokens;
       await this.deps.store.record(tenantId, {
