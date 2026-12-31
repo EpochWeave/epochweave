@@ -186,7 +186,7 @@ function SetupFrame({ step, status, children }: { step: (typeof STEPS)[number]; 
             Every step can be skipped. What you leave stays on a short checklist, and Settings changes all of it later.
           </p>
         </aside>
-        <section className="flex min-w-0 flex-[999_1_35rem] flex-col">{children}</section>
+        <main className="flex min-w-0 flex-[999_1_35rem] flex-col">{children}</main>
       </div>
     </div>
   );

@@ -14,6 +14,7 @@ let t: TestDatabase;
 let platform: Platform;
 let one: NestFastifyApplication;
 let two: NestFastifyApplication;
+const logged: unknown[] = [];
 const LIMITS = {
   AUTH_RATE_LIMIT: 3,
   WEB_URL: 'http://web.test',
@@ -43,7 +44,7 @@ beforeAll(async () => {
     },
   });
   // Two API instances over one database: counts are shared.
-  one = await createApp(platform, LIMITS, () => undefined);
+  one = await createApp(platform, LIMITS, (e) => logged.push(e));
   two = await createApp(platform, LIMITS, () => undefined);
 });
 afterAll(async () => {
@@ -133,5 +134,21 @@ describe('rate limits over the API', () => {
         (await call(i % 2 ? one : two, '/v1/auth/sign-in', { email: 'nobody@limits.test', password: 'wrong wrong wrong' })).status,
       );
     expect(tries).toEqual([401, 401, 401, 429]);
+  });
+});
+
+describe('a request that cannot be read', () => {
+  it("is the caller's to put right, and is not logged as a fault of ours", async () => {
+    const send = async (payload: string) => {
+      const res = await one
+        .getHttpAdapter()
+        .getInstance()
+        .inject({ method: 'POST', url: '/v1/auth/sign-in', payload, headers: { 'content-type': 'application/json' } });
+      return { status: res.statusCode, code: (JSON.parse(res.body) as { code: string }).code };
+    };
+    const before = logged.length;
+    expect(await send('{"email":')).toEqual({ status: 400, code: 'BAD_REQUEST' });
+    expect(await send(`"${'x'.repeat(3_000_000)}"`)).toEqual({ status: 413, code: 'BAD_REQUEST' });
+    expect(logged).toHaveLength(before);
   });
 });
