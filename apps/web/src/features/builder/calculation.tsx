@@ -115,7 +115,7 @@ export function CalculationEditor({
   return (
     <ProofSheet
       title={field ? `Calculated field: ${field.props.label}` : 'New calculated field'}
-      description={`Worked out whenever ${withArticle(one)}, or a record it adds up, is saved. Nobody types into it.`}
+      description={`Worked out whenever ${withArticle(one)}, or a record it uses, is saved. Nobody types into it.`}
       proofName="Example"
       onClose={onClose}
       proof={
@@ -337,6 +337,7 @@ function Palette({
   const shown = useShown();
   const [adding, setAdding] = useState(false);
   const names = Object.keys(sums);
+  const whole = wholeChoices(meta, object);
   return (
     <div className="flex flex-col gap-2.5">
       <div className="flex flex-wrap gap-1.5">
@@ -392,25 +393,47 @@ function Palette({
             </span>
           </button>
         ))}
-        {wholeChoices(meta, object).map((c) => (
-          <button
-            key={c.value}
-            type="button"
-            title={c.value}
-            aria-label={`Insert ${c.label}`}
-            className={CHIP}
-            onClick={() => {
-              onInsert(c.value);
-            }}
-          >
-            <span className="truncate">{c.label}</span>
-            {c.value in used ? (
+        {whole
+          .filter((c) => c.value in used)
+          .map((c) => (
+            <button
+              key={c.value}
+              type="button"
+              title={c.value}
+              aria-label={`Insert ${c.label}`}
+              className={cn(CHIP, 'bg-thread-soft')}
+              onClick={() => {
+                onInsert(c.value);
+              }}
+            >
+              <span className="truncate">{c.label}</span>
               <span className="ew-figures max-w-28 truncate text-ink-muted">
                 {shown(fieldInFormula(meta, object, c.value)?.props, used[c.value])}
               </span>
-            ) : null}
-          </button>
-        ))}
+            </button>
+          ))}
+        {whole.length > 0 ? (
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <button type="button" className={cn(CHIP, 'border-dashed border-rule-strong')}>
+                <Plus aria-hidden className="size-3.5" />
+                Field of the record it is part of
+              </button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="start" className="max-h-80 w-72 max-w-[calc(100vw-2rem)] overflow-y-auto">
+              {whole.map((c) => (
+                <DropdownMenuItem
+                  key={c.value}
+                  onSelect={() => {
+                    onInsert(c.value);
+                  }}
+                >
+                  {c.label}
+                </DropdownMenuItem>
+              ))}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        ) : null}
         {Object.entries(sums).map(([name, s]) => (
           <span key={name} className="inline-flex max-w-full">
             <button
