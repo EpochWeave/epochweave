@@ -34,6 +34,9 @@ export type DirectModel = (call: ProviderCall, onPartial?: (json: string) => voi
 /** How many times a wrong answer is sent back with the reason before giving up. */
 const RETRIES = 2;
 
+/** A wrong answer goes back whole, so that the next one only corrects it. */
+const MOST_REPEATED = 200_000;
+
 /** The most an answer may grow to when the first one did not fit. */
 const MOST_TOKENS = 32_000;
 
@@ -63,6 +66,8 @@ export class AiGateway {
       http: ConnectionHttp;
       /** Replaces providers entirely (tests, evals). */
       direct?: DirectModel;
+      /** Hears why an answer was asked for again: each time costs as much as the first. */
+      onRefused?: (purpose: string, reasons: readonly string[]) => void;
       timeoutMs?: number;
       /** Waits between retries of a busy provider (tests pass a fake). */
       sleep?: (ms: number) => Promise<void>;
@@ -120,6 +125,7 @@ export class AiGateway {
         if (maxTokens >= MOST_TOKENS || attempt >= RETRIES)
           throw new DomainError('UPSTREAM_FAILED', 'The answer is too long for the model. Ask for less at a time.');
         maxTokens = Math.min(maxTokens * 2, MOST_TOKENS);
+        this.deps.onRefused?.(req.purpose, ['cut off']);
         continue;
       }
       const parsed = req.schema.safeParse(answer.json);
@@ -129,15 +135,14 @@ export class AiGateway {
         throw new DomainError('UPSTREAM_FAILED', `The model's answer did not have the expected shape after ${String(RETRIES + 1)} tries`, {
           issues: parsed.error.issues.slice(0, 10).map((i) => `${i.path.join('.')}: ${i.message}`),
         });
+      const reasons = parsed.error.issues.slice(0, 20).map((i) => `${i.path.join('.') || '(answer)'}: ${i.message}`);
+      this.deps.onRefused?.(req.purpose, reasons);
       // Tell the model what was wrong, and ask again.
       messages.push(
-        { role: 'assistant', content: (JSON.stringify(answer.json) ?? '(no JSON)').slice(0, 20_000) },
+        { role: 'assistant', content: (JSON.stringify(answer.json) ?? '(no JSON)').slice(0, MOST_REPEATED) },
         {
           role: 'user',
-          content: `That answer does not match the required shape:\n${parsed.error.issues
-            .slice(0, 20)
-            .map((i) => `- ${i.path.join('.') || '(answer)'}: ${i.message}`)
-            .join('\n')}\nAnswer again, fixing these.`,
+          content: `That answer does not match the required shape:\n${reasons.map((r) => `- ${r}`).join('\n')}\nAnswer again, fixing these.`,
         },
       );
     }

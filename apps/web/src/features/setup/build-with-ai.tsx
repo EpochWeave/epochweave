@@ -238,16 +238,25 @@ function Studio({ use, onBack }: { use: StudioUse; onBack?: () => void }): React
         onSuccess: (r) => {
           // Only modules that newly fit are worth saying again.
           const fresh = r.modules.filter((m) => !from.suggestions.some((x) => x.key === m.key));
-          const fits =
-            fresh.length > 0
-              ? ` ${fresh.map((m) => m.name).join(' and ')} cover${fresh.length === 1 ? 's' : ''} part of it, so I added ${fresh.length === 1 ? 'it' : 'them'}.`
+          // A module that shares only a few records with the draft, such as customers, is offered and not chosen.
+          const most = fresh.filter((m) => m.covers.length * 2 >= bp.objects.length);
+          const few = fresh.filter((m) => !most.includes(m));
+          const sharedMost =
+            most.length > 0
+              ? ` ${named(most)} cover${most.length === 1 ? 's' : ''} most of it, so I added ${most.length === 1 ? 'it' : 'them'}.`
               : '';
+          const sharedFew =
+            few.length > 0
+              ? ` ${named(few)} ${few.length === 1 ? 'has' : 'have'} some of these records too: tick ${few.length === 1 ? 'it' : 'them'} to build on ${few.length === 1 ? 'it' : 'them'}.`
+              : '';
+          const fits = sharedMost + sharedFew;
           set({
             ...from,
             phase: 'draft',
             blueprint: bp,
             matches,
             suggestions: r.modules,
+            off: { ...from.off, modules: [...from.off.modules, ...few.map((m) => m.key)] },
             drafts: from.drafts + 1,
             selected: from.selected ?? firstOf(bp),
             messages: [
@@ -643,6 +652,7 @@ function Studio({ use, onBack }: { use: StudioUse; onBack?: () => void }): React
   );
 }
 
+const named = (modules: readonly { name: string }[]): string => modules.map((m) => m.name).join(' and ');
 const hasContent = (bp: Blueprint): boolean => bp.objects.length + workOf(bp).length > 0;
 
 type Meta = ReturnType<typeof useWorkspace>['meta'];

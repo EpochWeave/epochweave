@@ -53,6 +53,8 @@ export interface CompiledObject {
     target?: string;
     /** The system works it out. */
     calculated?: boolean;
+    /** Filled from a linked record when left empty. */
+    copied?: boolean;
   }[];
   readonly titleField?: string;
   readonly statusField?: string;
@@ -263,6 +265,7 @@ function compileObject(
     currency?: string;
     target?: string;
     calculated?: boolean;
+    copied?: boolean;
   }[] = [];
   const takenFields = new Set(reused?.fields.map((f) => f.key) ?? []);
   // A reused object keeps its fields; blueprint fields with the same name are the same field.
@@ -306,7 +309,8 @@ function compileObject(
       }
     }
     if ((f.type === 'select' || f.type === 'multiSelect') && options.length === 0) problems.push(`${o.name}: "${f.name}" needs choices`);
-    const required = f.required === true && f.calculated === undefined;
+    // Records an object already has would lack a new required field, and could no longer be saved.
+    const required = f.required === true && f.calculated === undefined && reused === undefined;
     fields.push({
       name: f.name,
       key: fieldKey,
@@ -316,6 +320,7 @@ function compileObject(
       ...(f.currency ? { currency: f.currency } : {}),
       ...(target ? { target } : {}),
       ...(f.calculated ? { calculated: true } : {}),
+      ...(f.copiedFrom !== undefined ? { copied: true } : {}),
     });
     define(`field:${key}.${fieldKey}`, 'field', {
       object: key,

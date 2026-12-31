@@ -41,7 +41,10 @@ describe('AI gateway', () => {
   it('asks again with the reasons when an answer has the wrong shape, and records every call', async () => {
     const model = scriptedModel([{ json: { name: '', count: 1.5 } }, { json: { name: 'Leases', count: 3 } }]);
     const s = store();
-    const r = await new AiGateway({ store: s, http: neverHttp, direct: model }).generate(T, actor, request);
+    const why: string[] = [];
+    const onRefused = (purpose: string, reasons: readonly string[]) => why.push(`${purpose}: ${reasons.length.toString()}`);
+    const r = await new AiGateway({ store: s, http: neverHttp, direct: model, onRefused }).generate(T, actor, request);
+    expect(why).toEqual(['test: 2']);
     expect(r.value).toEqual({ name: 'Leases', count: 3 });
     expect(s.log).toHaveLength(2);
     expect(r.usage).toEqual({ inputTokens: 200, outputTokens: 100 });

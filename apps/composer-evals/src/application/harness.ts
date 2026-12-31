@@ -31,6 +31,8 @@ const CONNECTION = 'evalModel';
 export async function runCase(p: Platform, c: EvalCase, opts: HarnessOptions = {}): Promise<CaseResult> {
   const started = Date.now();
   const ctx = await evalWorkspace(p, c.id);
+  // The descriptions are of businesses in Kenya.
+  await p.bus.execute(ctx, 'workspace.update', { locale: { baseCurrency: 'KES', timeZone: 'Africa/Nairobi' } });
   if (opts.model) await setUpModel(p, ctx, opts.model);
   const run = (name: string, input: unknown): Promise<unknown> => p.bus.execute(ctx, name, input);
 
@@ -63,13 +65,11 @@ export async function runCase(p: Platform, c: EvalCase, opts: HarnessOptions = {
     stage = 'preview';
     const preview = (await run('composer.preview', { blueprint })) as {
       problems: string[];
-      report: { ok?: boolean; issues?: { severity: string; message: string }[] } | null;
       results: ScenarioResult[];
       passed: boolean;
       metadataVersion: number;
     };
-    const errors = (preview.report?.issues ?? []).filter((x) => x.severity === 'error').map((x) => x.message);
-    problems = [...preview.problems, ...errors];
+    problems = preview.problems;
     results = preview.results;
     previewPassed = preview.passed;
     reached = 'preview';

@@ -20,7 +20,7 @@ import {
 /** As many findings as help the model; the rest usually follow from them. */
 const MOST_FOUND = 20;
 
-const reportSchema = z.object({ issues: z.array(z.object({ severity: z.string(), message: z.string() })) });
+const reportSchema = z.object({ ok: z.boolean(), issues: z.array(z.object({ severity: z.string(), message: z.string() })) });
 const settingsSchema = z.object({ locale: z.object({ baseCurrency: z.string() }) });
 const rolesSchema = z.array(z.object({ key: z.string(), label: z.string() }));
 
@@ -161,7 +161,10 @@ export function composerCommands(services: ComposerServices): AnyCommand[] {
         metadataVersion: version,
       };
     const run = await services.scenarios(ctx.tenantId, changeSet, [...fromBlueprint.scenarios, ...generatedScenarios(compiled)]);
-    const ok = (run.report as { ok?: boolean } | null)?.ok === true;
+    const report = reportSchema.safeParse(run.report);
+    const refused = report.success ? report.data.issues.filter((i) => i.severity === 'error').map((i) => i.message) : [];
+    problems.push(...refused);
+    const ok = report.success && report.data.ok;
     return {
       title: compiled.title,
       changeSet,
@@ -182,13 +185,11 @@ export function composerCommands(services: ComposerServices): AnyCommand[] {
 
   /** What stands in the way of building it, as the checks and tests say it. */
   const shortcomings = (p: Preview): string[] => {
-    const report = reportSchema.safeParse(p.report);
-    const refused = report.success ? report.data.issues.filter((i) => i.severity === 'error').map((i) => i.message) : [];
     const failed = p.results.flatMap((r) => {
       const step = r.steps.find((x) => !x.ok);
       return step ? [`The example "${r.name}" fails at step ${String(step.index + 1)}: ${step.message}`] : [];
     });
-    return [...p.problems, ...refused, ...failed];
+    return [...p.problems, ...failed];
   };
 
   /**

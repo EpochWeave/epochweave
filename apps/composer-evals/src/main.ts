@@ -82,6 +82,9 @@ async function main(): Promise<number> {
     // Keys exist only for this run.
     secrets: new SecretBox({ eval: randomBytes(32).toString('base64') }, 'eval'),
     commands: (services) => composerCommands(services),
+    onAiRefused: (purpose, reasons) => {
+      process.stdout.write(`    asked again (${purpose}): ${reasons.join('; ')}\n`);
+    },
     openFga: {
       apiUrl: process.env['OPENFGA_URL'] ?? process.env['EW_TEST_OPENFGA_URL'] ?? 'http://localhost:58080',
       storeName: `ew-evals-${randomBytes(6).toString('hex')}`,

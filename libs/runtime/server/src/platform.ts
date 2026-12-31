@@ -310,6 +310,7 @@ export async function createPlatform(params: PlatformParams): Promise<Platform> 
     store: aiStore,
     http: (tenantId, connection, call) => connections.http(tenantId, connection, call),
     ...(params.aiModel ? { direct: params.aiModel } : {}),
+    ...(params.onAiRefused ? { onRefused: params.onAiRefused } : {}),
   });
   const services = platformServices({ db, clock, engine, pipeline, ai, source, settings, rates, execute, late });
   const lifecycle = new WorkspaceLifecycle({

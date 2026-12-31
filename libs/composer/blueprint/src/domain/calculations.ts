@@ -1,11 +1,13 @@
 import { calculationId, calculationModel, type LinkedSum, type ModelProps } from '@ew/shared/contracts';
 import type { BlueprintCalculation } from './blueprint';
+import { engineFormula, type FormulaKind } from './formulas';
 import { keyOf, sameName } from './keys';
 import type { RuleField } from './rules';
 import type { NamedObject, Setup } from './setup';
 
 const RESULTS = new Set(['integer', 'decimal', 'money', 'text', 'longText', 'boolean', 'date']);
 const ADDED_UP = new Set(['integer', 'decimal', 'money']);
+const KIND: Readonly<Record<string, FormulaKind>> = { integer: 'number', decimal: 'number', money: 'money', date: 'date' };
 const TEXT_OR_NAME = /"[^"]*"|\[([^\]]+)\](?:\s*(=|<>)\s*"([^"]*)")?/g;
 
 /** The model that works a calculated field out, made as the Builder makes it. */
@@ -61,7 +63,7 @@ export function compileCalculation(
     };
   }
 
-  const formula = c.formula.replace(TEXT_OR_NAME, (all, name?: string, compared?: string, text?: string) => {
+  const written = c.formula.replace(TEXT_OR_NAME, (all, name?: string, compared?: string, text?: string) => {
     if (name === undefined) return all;
     const sum = called.get(keyOf(name, 200));
     const f = sum === undefined ? setup.fieldNamed(o, name) : undefined;
@@ -75,6 +77,14 @@ export function compileCalculation(
     return `${key} ${compared} "${choice}"`;
   });
   if (!ok) return undefined;
+  const kinds = new Map([
+    ...o.fields.map((f): [string, FormulaKind] => [f.key, KIND[f.type] ?? 'other']),
+    ...Object.entries(sums).map(([key, s]): [string, FormulaKind] => [
+      key,
+      KIND[setup.byKey(s.object)?.fields.find((f) => f.key === s.field)?.type ?? 'integer'] ?? 'number',
+    ]),
+  ]);
+  const formula = engineFormula(written, kinds, { kind: KIND[field.type] ?? 'other', currency: field.currency });
   return {
     id: calculationId(o.key, field.key),
     props: calculationModel(

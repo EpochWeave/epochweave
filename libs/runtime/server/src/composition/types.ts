@@ -157,6 +157,8 @@ export interface PlatformParams {
   readonly oauthApps?: Readonly<Record<string, OAuthApp>>;
   /** Tests and evals: answer every model call with this instead of the workspace's provider. */
   readonly aiModel?: DirectModel;
+  /** Hears why an answer of the model was asked for again. */
+  readonly onAiRefused?: (purpose: string, reasons: readonly string[]) => void;
   /** Where published exchange rates come from; null turns fetching off. Default: Frankfurter. */
   readonly rateProvider?: RateProvider | null;
   /**

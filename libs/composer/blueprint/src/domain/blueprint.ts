@@ -49,7 +49,7 @@ export const blueprintFieldSchema = z.object({
   name: name.describe('Label people see, such as "Monthly rent"'),
   type: z.enum(BLUEPRINT_FIELD_TYPES),
   required: z.boolean().optional(),
-  description: z.string().max(300).optional(),
+  description: z.string().max(500).optional(),
   options: z.array(name).max(40).optional().describe('Choices, for select and multiSelect'),
   linksTo: name.optional().describe('For relation: the name of the object it points to'),
   currency: z
@@ -138,14 +138,14 @@ export const blueprintRuleSchema = z.object({
     .optional()
     .describe('The rule applies only while these all hold ("when Payment is On credit"); leave out for always'),
   conditions: z.array(blueprintConditionSchema).min(1).max(10).describe('All must hold'),
-  message: z.string().trim().min(1).max(200).describe('What people are told when the rule does not hold'),
+  message: z.string().trim().min(1).max(300).describe('What people are told when the rule does not hold'),
 });
 export type BlueprintRule = z.infer<typeof blueprintRuleSchema>;
 
 export const blueprintObjectSchema = z.object({
   name: name.describe('Singular, such as "Lease"'),
   plural: name.describe('Such as "Leases"'),
-  description: z.string().max(300).optional(),
+  description: z.string().max(500).optional(),
   fields: z.array(blueprintFieldSchema).min(1).max(60),
   statusFlow: blueprintFlowSchema.optional(),
   rules: z.array(blueprintRuleSchema).max(30).optional(),
@@ -248,7 +248,7 @@ export type BlueprintReportPart = z.infer<typeof blueprintReportPartSchema>;
 
 export const blueprintReportSchema = z.object({
   name: z.string().trim().min(1).max(120).describe('Such as "How the shop is doing"'),
-  description: z.string().max(300).optional(),
+  description: z.string().max(500).optional(),
   parts: z.array(blueprintReportPartSchema).min(1).max(12),
 });
 export type BlueprintReport = z.infer<typeof blueprintReportSchema>;
@@ -311,7 +311,7 @@ export type BlueprintWorkflow = z.infer<typeof blueprintWorkflowSchema>;
  */
 export const blueprintSchema = z
   .object({
-    summary: z.string().trim().min(1).max(1000),
+    summary: z.string().trim().min(1).max(4000),
     objects: z.array(blueprintObjectSchema).max(30),
     documents: z.array(blueprintDocumentSchema).max(10).optional(),
     reports: z.array(blueprintReportSchema).max(6).optional(),

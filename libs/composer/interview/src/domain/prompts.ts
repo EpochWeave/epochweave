@@ -53,6 +53,7 @@ The roles people have: ${ws.roles.join(', ')}.
 Amounts of money are in ${ws.currency} here, unless the people say otherwise.
 
 Your task now: write the blueprint of the system.
+- The summary says in at most 5 short sentences what the system does, and what it leaves out.
 - Every object has a singular and plural name and the fields it needs; mark only truly required fields as required.
 - Give a status flow to objects that move through stages; every state must be reachable from the start by moves.
 - Write 2 to 5 scenarios that walk through the important paths and rules, using the object, field, state and move names of the blueprint.
@@ -82,7 +83,7 @@ Your task now: write the blueprint of the system.
 - An amount or number that follows from others is a calculated field, never one people type: a line's total ("[Quantity] * [Unit price]"),
   an order's total (sums: {name: "Lines", of: "Order lines", field: "Amount"}, formula "[Lines]"), what is still owed
   ("[Total] - [Paid]", "Paid" a sum of the payments). A formula reads fields of the same record and its sums, with + - * / and
-  IF(test, a, b), MIN, MAX, ROUND(x, 1), DAYS(from, to), ADDDAYS(date, n). It cannot read a linked record's field: give the record its own
+  IF(test, a, b), MIN, MAX, ROUND(x, decimals), DAYS(from, to) and ADDDAYS(date, n). It cannot read a linked record's field: give the record its own
   field "copiedFrom" the link ("Item.Price"), which also keeps an old order as it was when a price changes later.
   Set emptyIsZero when an empty amount means none (a discount). Give all amounts that are added up the same currency.
 - Lines of a document (order lines, invoice lines, payments) are their own object, with a required relation "partOf" the main record.

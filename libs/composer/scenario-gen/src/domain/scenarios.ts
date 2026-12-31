@@ -195,7 +195,7 @@ export function generatedScenarios(compiled: Compiled): ScenarioInput[] {
       origin: 'generated',
       steps: [...full.steps, { do: 'create', object: o.key, as: 'record', values: full.values }],
     });
-    for (const f of o.fields.filter((x) => x.required && x.type !== 'status')) {
+    for (const f of o.fields.filter((x) => x.required && x.copied !== true && x.type !== 'status')) {
       const without = prepare(compiled, o.key, f.key);
       if (without === undefined) continue;
       out.push({
