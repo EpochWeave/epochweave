@@ -1,5 +1,6 @@
 import {
   Button,
+  EmptyState,
   Checkbox,
   FormField,
   Input,
@@ -10,7 +11,7 @@ import {
   Loading,
   RowsSkeleton,
 } from '@ew/ui/components';
-import { Globe, Mail } from 'lucide-react';
+import { Globe, Mail, Plus } from 'lucide-react';
 import { useEffect, useState, type ReactElement } from 'react';
 import { useSearchParams } from 'react-router';
 import { ErrorNote, Section } from '../../shared/ui/page';
@@ -82,6 +83,7 @@ export function Connections(): ReactElement {
             setPicking(true);
           }}
         >
+          <Plus aria-hidden />
           Add connection
         </Button>
       }
@@ -193,10 +195,8 @@ export function Connections(): ReactElement {
             </li>
           );
         })}
-        {list.data?.length === 0 ? (
-          <li className="py-3 text-ink-muted">No connections yet. Add one to use a service in workflows.</li>
-        ) : null}
       </ul>
+      {list.data?.length === 0 ? <EmptyState title="No connections yet">Add one to use a service in workflows.</EmptyState> : null}
       {picking ? (
         <ConnectorCatalog
           onClose={() => {

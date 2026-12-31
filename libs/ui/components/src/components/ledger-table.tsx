@@ -4,6 +4,9 @@ import { cn } from 'cn';
 import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from '../shadcn/table';
 import { BoxSkeleton, TextSkeleton, skeletonWidth, times } from './loading';
 
+/** What a column without a heading holds, for a screen reader. */
+const HEAD_OF_ACTIONS = 'More';
+
 export interface Column<R> {
   readonly key: string;
   readonly label: string;
@@ -76,7 +79,7 @@ export function LedgerTable<R>({
                       ) : null}
                     </button>
                   ) : (
-                    c.label
+                    c.label || <span className="sr-only">{HEAD_OF_ACTIONS}</span>
                   )}
                 </TableHead>
               );

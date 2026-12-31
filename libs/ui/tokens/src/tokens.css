@@ -95,7 +95,7 @@
     --ew-settled-soft: #12301f;
     --ew-attention: #f59e0b;
     --ew-attention-soft: #33260c;
-    --ew-refused: #f87171;
+    --ew-refused: #fb8f8f;
     --ew-refused-soft: #3a1717;
     --ew-brand: #fbbf24;
     --ew-brand-ink: #151d2a;
@@ -163,7 +163,7 @@
   --ew-settled-soft: #12301f;
   --ew-attention: #f59e0b;
   --ew-attention-soft: #33260c;
-  --ew-refused: #f87171;
+  --ew-refused: #fb8f8f;
   --ew-refused-soft: #3a1717;
   --ew-brand: #fbbf24;
   --ew-brand-ink: #151d2a;
@@ -380,4 +380,9 @@
       transition-duration: 0.01ms !important;
     }
   }
+}
+
+/* Readable at its size: faded ink falls short of 4.5 to 1. */
+[data-slot='tabs-trigger'][data-state='inactive']:not(:hover) {
+  color: var(--ew-ink-muted);
 }

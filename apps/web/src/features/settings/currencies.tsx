@@ -1,5 +1,6 @@
 import {
   Button,
+  EmptyState,
   FormField,
   Input,
   InputGroup,
@@ -143,7 +144,6 @@ export function Currencies(): ReactElement {
           {editable ? (
             <Button
               size="sm"
-              variant="outline"
               onClick={() => {
                 setEditing({});
               }}
@@ -156,9 +156,9 @@ export function Currencies(): ReactElement {
         {list.error ? <ErrorNote error={list.error} /> : null}
         {refresh.error ? <ErrorNote error={refresh.error} /> : null}
         {rows.length === 0 && !list.isLoading ? (
-          <div className="rounded-xl border border-dashed border-rule px-5 py-8 text-center text-ink-muted">
-            {q !== '' ? 'No currency matches.' : 'No rates yet. They arrive with the next daily update, or set one yourself.'}
-          </div>
+          <EmptyState title={q !== '' ? 'No currency matches' : 'No rates yet'}>
+            {q !== '' ? 'Try its code, such as USD.' : 'They arrive with the next daily update, or set one yourself.'}
+          </EmptyState>
         ) : (
           <div className="max-h-[560px] overflow-auto rounded-xl border border-hairline bg-surface">
             <table className="w-full text-sm" aria-label="Rates">
@@ -167,7 +167,9 @@ export function Currencies(): ReactElement {
                   <th className="px-4 py-2.5 font-medium">Currency</th>
                   <th className="px-4 py-2.5 text-right font-medium">In {base}</th>
                   <th className="px-4 py-2.5 font-medium">Day</th>
-                  <th className="w-14" />
+                  <th className="w-14">
+                    <span className="sr-only">More</span>
+                  </th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-hairline">

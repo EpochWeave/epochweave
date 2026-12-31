@@ -1,4 +1,5 @@
 import { Button, FormField, Input, LedgerTable, OptionSelect, SimpleDialog, StatusBadge, useToast, BoxSkeleton } from '@ew/ui/components';
+import { Plus } from 'lucide-react';
 import { useState, type ReactElement } from 'react';
 import { ConfirmButton } from '../../shared/ui/confirm-button';
 import { ErrorNote, Section } from '../../shared/ui/page';
@@ -38,12 +39,12 @@ export function Members(): ReactElement {
       actions={
         manage ? (
           <Button
-            variant="outline"
             size="sm"
             onClick={() => {
               setInviting(true);
             }}
           >
+            <Plus aria-hidden />
             Invite someone
           </Button>
         ) : undefined

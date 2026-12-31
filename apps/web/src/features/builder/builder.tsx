@@ -16,6 +16,7 @@ import {
   Textarea,
   useToast,
 } from '@ew/ui/components';
+import { Plus } from 'lucide-react';
 import { FIELD_TYPES, type FieldType } from '@ew/shared/contracts';
 import { useState, type ReactElement } from 'react';
 import { NavLink, useNavigate, useParams } from 'react-router';
@@ -128,6 +129,7 @@ function Objects(): ReactElement {
             setAdding(true);
           }}
         >
+          <Plus aria-hidden />
           New object
         </Button>
       }
@@ -373,6 +375,7 @@ function ObjectBuilder({ objectKey }: { objectKey: string }): ReactElement {
               size="default"
               main={{
                 label: 'New field',
+                icon: <Plus aria-hidden />,
                 onSelect: () => {
                   setEditing('new');
                 },

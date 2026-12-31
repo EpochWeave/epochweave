@@ -1,6 +1,6 @@
 import type { ReportProps } from '@ew/shared/contracts';
 import { Button, EmptyState, Loading } from '@ew/ui/components';
-import { ArrowRight } from 'lucide-react';
+import { ArrowRight, Plus } from 'lucide-react';
 import { useState, type ReactElement } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { IconByName } from '../../shared/ui/icons';
@@ -60,6 +60,7 @@ export function ReportsList(): ReactElement {
                     setMaking(true);
                   }}
                 >
+                  <Plus aria-hidden />
                   New report
                 </Button>
               ),
@@ -77,9 +78,7 @@ export function ReportsList(): ReactElement {
               <LinksLoading links={2} />
             </Loading>
           ) : all.length === 0 ? (
-            <p className="rounded-xl border border-dashed border-rule px-4 py-5 text-sm text-ink-muted">
-              No dashboards yet. Open a report and use the pin on a block to start one.
-            </p>
+            <EmptyState title="No dashboards yet">Open a report and use the pin on a block to start one.</EmptyState>
           ) : (
             <ul className="grid gap-px overflow-hidden rounded-sheet border border-rule bg-rule sm:grid-cols-2">
               {all.map((d) => (

@@ -21,9 +21,9 @@ export function SettingsGroup({
   return (
     <section aria-labelledby={id} className="flex max-w-[880px] flex-col gap-3">
       <div className="flex flex-col gap-1">
-        <h3 id={id} className="text-[15px] font-semibold text-ink">
+        <h2 id={id} className="text-[15px] font-semibold text-ink">
           {title}
-        </h3>
+        </h2>
         {description !== undefined ? <p className="text-[13.5px] text-ink-muted">{description}</p> : null}
       </div>
       <div className="divide-y divide-hairline rounded-xl border border-hairline bg-surface">{children}</div>
