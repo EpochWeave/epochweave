@@ -280,7 +280,12 @@ export class WorkspaceController {
   /** MCP (Streamable HTTP, JSON responses): the same commands, as tools for AI clients. */
   @Post('mcp')
   @HttpCode(200)
-  async mcp(@Param('workspaceId') id: string, @Headers('authorization') auth: string | undefined, @Body() body: unknown): Promise<unknown> {
+  async mcp(
+    @Param('workspaceId') id: string,
+    @Headers('authorization') auth: string | undefined,
+    @Body() body: unknown,
+    @Res({ passthrough: true }) res: FastifyReply,
+  ): Promise<unknown> {
     const { ctx } = await workspaceContext(this.p, auth, id);
     const msg = parseBody(
       z.object({
@@ -291,6 +296,10 @@ export class WorkspaceController {
       }),
       body,
     );
+    if (msg.method.startsWith('notifications/')) {
+      res.status(202);
+      return;
+    }
     const reply = (result: unknown): unknown => ({ jsonrpc: '2.0', id: msg.id ?? null, result });
     switch (msg.method) {
       case 'initialize':
@@ -299,8 +308,6 @@ export class WorkspaceController {
           capabilities: { tools: { listChanged: false } },
           serverInfo: { name: 'epochweave', version: '1.0.0' },
         });
-      case 'notifications/initialized':
-        return {};
       case 'ping':
         return reply({});
       case 'tools/list':
@@ -310,6 +317,13 @@ export class WorkspaceController {
       default:
         return { jsonrpc: '2.0', id: msg.id ?? null, error: { code: -32601, message: `Unknown method ${msg.method}` } };
     }
+  }
+
+  /** Clients ask whether the server also sends messages by itself. It does not, and this is how the protocol says so. */
+  @Get('mcp')
+  @HttpCode(405)
+  mcpStream(@Res({ passthrough: true }) res: FastifyReply): void {
+    res.header('allow', 'POST');
   }
 
   private async callTool(ctx: CommandContext, params: Record<string, unknown>): Promise<unknown> {

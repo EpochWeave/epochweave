@@ -21,7 +21,8 @@ export function mcpTools(registry: CommandRegistry): McpTool[] {
       name: c.name.replace(/\./g, '_'),
       title: c.title,
       description: c.description,
-      inputSchema: z.toJSONSchema(c.input, { io: 'input' }),
+      // AI clients refuse a tool whose input does not say that it is an object, also when each of its forms is one.
+      inputSchema: { type: 'object', ...z.toJSONSchema(c.input, { io: 'input' }) },
       annotations: { readOnlyHint: c.readOnly },
     }));
 }

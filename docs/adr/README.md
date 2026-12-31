@@ -12,7 +12,7 @@
 | 0008 | [Model-agnostic AI gateway, configured per workspace](0008-ai-gateway-per-workspace.md)                                                           | Accepted            |
 | 0009 | [Logic engine: business methods are data, the engine only runs them](0009-logic-engine.md)                                                        | Accepted            |
 | 0010 | [Access control: roles are data, relationships live in OpenFGA](0010-access-control.md)                                                           | Accepted            |
-| 0011 | [Status flows run on our interpreter; the format stays XState-compatible](0011-status-flows.md)                                                   | Accepted            |
+| 0011 | [Status flows run on our interpreter](0011-status-flows.md)                                                   | Accepted            |
 | 0012 | [Durable workflows on Postgres instead of Restate](0012-workflows-on-postgres.md)                                                                 | Accepted            |
 | 0013 | [Sandboxed code: Extism plugins at extension points, QuickJS for code steps](0013-sandboxed-code.md)                                              | Accepted            |
 | 0014 | [Connections: protocols in the platform, providers in modules, one guarded way out](0014-connections.md)                                          | Accepted            |

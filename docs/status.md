@@ -46,6 +46,8 @@ These need a person, not code. The full list is in [operations/go-live.md](opera
 
 - **Payments and messages** are typed in or sent by hand until those accounts are connected.
 - **It needs internet.** There is no offline use and no app in the app stores.
+- **AI apps connect with an agent's key.** Signing in from the app itself (OAuth) is not built, so apps that accept nothing else cannot
+  connect.
 - **A new field is seen by every role** until someone hides it.
 - **Quantities have no units.** Money has a currency; "10 kg" is a number and a word.
 - **Large tables:** searching and sorting by text or by a linked name read the whole table, and an import writes row by row.

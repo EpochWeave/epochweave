@@ -19,7 +19,6 @@ complicate distribution of the offline app.
 
 ## Consequences
 
-- Valkey speaks the Redis protocol, so ioredis works unchanged.
 - Services run on high ports (55432, 56379, 58080, ...) to avoid clashing with developer machines.
 - Valkey, ClickHouse and PowerSync were taken out of the local stack on 2026-12-31: nothing used them. Rate limits are kept in Postgres
   ([0028](0028-shared-rate-limits.md)), reports read Postgres directly, and the app works online only.

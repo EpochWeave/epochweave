@@ -169,7 +169,7 @@ human review) -> Wasm at an extension point. Module code only maps inputs and ou
   commands; requests go through the network guard; platform OAuth app secrets come only from
   `CONNECTOR_OAUTH_APPS`.
 - AI chatbot with page context and an "Ask AI" permission. Agents get roles.
-  Skills are reusable instructions. MCP at /mcp (OAuth or API key). Model choice
+  Skills are reusable instructions. MCP with an agent's key. Model choice
   per workspace through the model gateway (@ew/platform/ai-gateway): the workspace
   owner configures the provider, model and key and can change them at any time.
 

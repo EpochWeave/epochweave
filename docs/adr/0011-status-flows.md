@@ -1,4 +1,4 @@
-# 0011. Status flows run on our interpreter; the format stays XState-compatible
+# 0011. Status flows run on our interpreter
 
 Date: 2026-12-23. Status: accepted.
 
@@ -14,9 +14,8 @@ is the record's field.
 
 ## Decision
 
-1. **The format is a subset of an XState machine config** (`initial`, `states`, `on`, `target`,
-   `guard`, `type: "final"`), plus EpochWeave fields (`object`, `field`, `roles`, labels).
-   `toXStateConfig(flow)` produces a config XState tools can draw and simulate.
+1. **The format follows a state machine config** (`initial`, `states`, `on`, `target`, `guard`, `type: "final"`), plus EpochWeave fields
+   (`object`, `field`, `roles`, labels).
 2. **The platform runs flows itself** (`@ew/runtime/flows`, about 200 lines): no XState dependency.
 3. **The state lives in a field of type `status`**, named by the flow. One flow per field. New
    records start in the initial state; the field changes only through `records.transition`.
