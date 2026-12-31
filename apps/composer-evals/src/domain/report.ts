@@ -59,11 +59,13 @@ export function markdownReport(info: RunInfo, summary: Summary, results: readonl
         `| ${f.id} | ${cell(f.name)} | ${f.origin === 'generated' ? 'our generator' : 'the model'} | ${String(f.step + 1)} | ${cell(f.message)} |`,
       );
   }
-  const missing = results.filter((r) => r.design && (r.design.concepts.missing.length > 0 || r.design.flowsExpected.missing.length > 0));
+  const gaps = results.flatMap(({ id, design: d }) =>
+    d ? [{ id, concepts: d.concepts.missing, flows: d.flowsExpected.missing, work: d.missingWork ?? [] }] : [],
+  );
+  const missing = gaps.filter((g) => g.concepts.length + g.flows.length + g.work.length > 0);
   if (missing.length > 0) {
-    lines.push('', '## Missing from designs', '', '| Case | Concepts | Status flows |', '| --- | --- | --- |');
-    for (const r of missing)
-      lines.push(`| ${r.id} | ${r.design?.concepts.missing.join(', ') ?? ''} | ${r.design?.flowsExpected.missing.join(', ') ?? ''} |`);
+    lines.push('', '## Missing from designs', '', '| Case | Concepts | Status flows | Other work |', '| --- | --- | --- | --- |');
+    for (const g of missing) lines.push(`| ${g.id} | ${g.concepts.join(', ')} | ${g.flows.join(', ')} | ${g.work.join(', ')} |`);
   }
   return `${lines.join('\n')}\n`;
 }

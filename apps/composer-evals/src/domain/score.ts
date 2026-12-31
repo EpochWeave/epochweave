@@ -1,5 +1,5 @@
 import type { Blueprint } from '@ew/composer/blueprint';
-import { DEFAULT_MAX_OBJECTS, type EvalCase } from './cases';
+import { DEFAULT_MAX_OBJECTS, WORK, type EvalCase } from './cases';
 
 /** How far a case got. Each stage needs the one before it. */
 export const STAGES = ['interview', 'draft', 'preview', 'build'] as const;
@@ -46,6 +46,8 @@ export interface DesignScore {
   readonly blueprintScenarios: number;
   readonly concepts: { readonly expected: number; readonly found: number; readonly missing: readonly string[] };
   readonly flowsExpected: { readonly expected: number; readonly found: number; readonly missing: readonly string[] };
+  /** What the case asks for besides records and is not there. Older results do not say. */
+  readonly missingWork?: readonly string[];
   readonly tooBig: boolean;
 }
 
@@ -79,6 +81,12 @@ export function scoreDesign(c: EvalCase, bp: Blueprint): DesignScore {
       else flows.missing.push(label);
     }
   }
+  const work: Record<(typeof WORK)[number], number> = {
+    calculation: bp.objects.flatMap((o) => o.fields).filter((f) => f.calculated !== undefined).length,
+    document: bp.documents?.length ?? 0,
+    report: bp.reports?.length ?? 0,
+    workflow: bp.workflows?.length ?? 0,
+  };
   return {
     objects: bp.objects.length,
     fields: bp.objects.reduce((n, o) => n + o.fields.length, 0),
@@ -86,6 +94,7 @@ export function scoreDesign(c: EvalCase, bp: Blueprint): DesignScore {
     blueprintScenarios: bp.scenarios.length,
     concepts,
     flowsExpected: flows,
+    missingWork: (c.needs ?? []).filter((kind) => work[kind] === 0),
     tooBig: bp.objects.length > (c.maxObjects ?? DEFAULT_MAX_OBJECTS),
   };
 }

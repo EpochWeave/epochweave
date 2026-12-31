@@ -1,5 +1,8 @@
 import { z } from 'zod';
 
+/** What a design can hold besides records: amounts worked out, printed pages, reports, and work that happens by itself. */
+export const WORK = ['calculation', 'document', 'report', 'workflow'] as const;
+
 /**
  * One business description and what a good design for it must contain. Expectations name concepts
  * with the words people might use for them; the composer may pick any of them, in any language
@@ -24,6 +27,8 @@ export const evalCaseSchema = z
       )
       .min(1)
       .max(8),
+    /** What the description asks for besides records, their stages and their rules. */
+    needs: z.array(z.enum(WORK)).max(4).optional(),
     /** More objects than this is a sign the design is not kept small. */
     maxObjects: z.number().int().min(1).max(30).optional(),
   })

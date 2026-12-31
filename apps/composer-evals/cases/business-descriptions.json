@@ -1866,6 +1866,51 @@
           "names": ["duka", "maduka", "shop", "customer"]
         }
       ]
+    },
+    {
+      "id": "hardware-orders",
+      "industry": "retail",
+      "lang": "en",
+      "description": "We run a hardware shop in Nakuru and take orders by phone from contractors. An order has several items, each with a quantity and the item's price that day, and sometimes a discount on the whole order. We need the total worked out for us, and what is still owed after the payments we record. We print an invoice for the contractor with the items and the total. Orders are new, confirmed, then collected. When an order above 50,000 shillings is confirmed the owner must be told. The owner wants to see sales by month, the best selling items and what is still owed.",
+      "expect": [
+        {
+          "names": ["order"],
+          "flow": true
+        },
+        {
+          "names": ["item", "product", "material"]
+        },
+        {
+          "names": ["contractor", "customer", "client"]
+        },
+        {
+          "names": ["payment"]
+        }
+      ],
+      "needs": ["calculation", "document", "report", "workflow"],
+      "maxObjects": 6
+    },
+    {
+      "id": "salon-commission-sw",
+      "industry": "beauty",
+      "lang": "sw",
+      "description": "Tuna saluni yenye wahudumu saba. Kila mteja anapokuja tunaandika huduma alizopata na bei ya kila moja, na mhudumu aliyezifanya. Tunataka jumla ya ziara ijihesabu yenyewe, na kamisheni ya mhudumu ambayo ni asilimia 40 ya bei ya huduma. Tunachapisha risiti ya mteja. Mwenye saluni anataka kuona mapato ya kila siku na kamisheni ya kila mhudumu kwa mwezi. Kila asubuhi msimamizi aambiwe miadi ya leo.",
+      "expect": [
+        {
+          "names": ["ziara", "huduma", "mauzo"]
+        },
+        {
+          "names": ["mteja"]
+        },
+        {
+          "names": ["mhudumu", "mfanyakazi"]
+        },
+        {
+          "names": ["miadi"]
+        }
+      ],
+      "needs": ["calculation", "document", "report", "workflow"],
+      "maxObjects": 8
     }
   ]
 }
