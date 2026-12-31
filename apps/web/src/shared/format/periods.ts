@@ -1,9 +1,11 @@
+import type { REPORT_AS_OF_PRESETS, REPORT_RANGE_PRESETS } from '@ew/shared/contracts';
+
 /**
  * Report periods from a day ("YYYY-MM-DD" in the workspace's time zone). Pure calendar arithmetic
  * on dates as text, so no time zone can shift a day.
  */
-export type RangePreset = 'thisMonth' | 'lastMonth' | 'thisQuarter' | 'lastQuarter' | 'thisYear' | 'lastYear';
-export type AsOfPreset = 'today' | 'endOfLastMonth' | 'endOfLastQuarter' | 'endOfLastYear';
+export type RangePreset = (typeof REPORT_RANGE_PRESETS)[number];
+export type AsOfPreset = (typeof REPORT_AS_OF_PRESETS)[number];
 
 export const RANGE_PRESETS: readonly { id: RangePreset; label: string }[] = [
   { id: 'thisMonth', label: 'This month' },
@@ -12,6 +14,9 @@ export const RANGE_PRESETS: readonly { id: RangePreset; label: string }[] = [
   { id: 'lastQuarter', label: 'Last quarter' },
   { id: 'thisYear', label: 'This year' },
   { id: 'lastYear', label: 'Last year' },
+  { id: 'last30Days', label: 'Last 30 days' },
+  { id: 'last90Days', label: 'Last 90 days' },
+  { id: 'last12Months', label: 'Last 12 months' },
 ];
 export const AS_OF_PRESETS: readonly { id: AsOfPreset; label: string }[] = [
   { id: 'today', label: 'Today' },
@@ -27,6 +32,11 @@ const lastDay = (y: number, m: number): number => new Date(Date.UTC(y, m, 0)).ge
 const parts = (day: string): [number, number] => {
   const [y = 0, m = 1] = day.split('-').map(Number);
   return [y, m];
+};
+/** A day moved by n days. */
+const days = (day: string, n: number): string => {
+  const [y = 0, m = 1, d = 1] = day.split('-').map(Number);
+  return new Date(Date.UTC(y, m - 1, d + n)).toISOString().slice(0, 10);
 };
 /** Month m of year y moved by n months, as [year, month]. */
 const shift = (y: number, m: number, n: number): [number, number] => {
@@ -56,6 +66,15 @@ export function rangeFor(preset: RangePreset, today: string): { from: string; to
       return { from: ymd(y, 1, 1), to: ymd(y, 12, 31) };
     case 'lastYear':
       return { from: ymd(y - 1, 1, 1), to: ymd(y - 1, 12, 31) };
+    case 'last30Days':
+      return { from: days(today, -29), to: today };
+    case 'last90Days':
+      return { from: days(today, -89), to: today };
+    // Whole months, this one included, so that a chart by month has no part of one at its start.
+    case 'last12Months': {
+      const [sy, sm] = shift(y, m, -11);
+      return { from: ymd(sy, sm, 1), to: ymd(y, m, lastDay(y, m)) };
+    }
   }
 }
 
