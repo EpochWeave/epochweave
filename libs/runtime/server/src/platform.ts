@@ -58,6 +58,7 @@ import { Recalculations, requestRecalculation } from './saving/recalculations';
 import { recordRules } from './saving/record-rules';
 import { steadyViews } from './saving/steady';
 import { ownSchemaWork, remoteSchemaWork } from './schema/schema-work';
+import { Housekeeping } from './workspace/housekeeping';
 import { WorkspaceLifecycle } from './workspace/lifecycle';
 import { NotificationStore, Notifier } from './workspace/notifications';
 import { isUnseen, RecordNotices } from './workspace/record-notices';
@@ -422,6 +423,7 @@ export async function createPlatform(params: PlatformParams): Promise<Platform> 
     switches,
     announcements,
     lifecycle,
+    housekeeping: new Housekeeping(db, clock),
     sampleData,
     recalculations,
     remind: () => recordNotices.remind(),

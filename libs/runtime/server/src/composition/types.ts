@@ -30,6 +30,7 @@ import type { GraphQLSchema } from 'graphql';
 import type { ExtensionDeps, InstalledExtension } from '../extensions';
 import type { Recalculations } from '../saving/recalculations';
 import type { AssistantThreads } from '../workspace/assistant-threads';
+import type { Housekeeping } from '../workspace/housekeeping';
 import type { WorkspaceLifecycle } from '../workspace/lifecycle';
 import type { SampleData } from '../workspace/sample-data';
 
@@ -86,6 +87,8 @@ export interface Platform {
   readonly announcements: Announcements;
   /** Workspace deletion with a waiting period, and full exports (ADR 0034). */
   readonly lifecycle: WorkspaceLifecycle;
+  /** Delivered events and expired sign-in steps, deleted once they are old (ADR 0064). */
+  readonly housekeeping: Housekeeping;
   /** Sample records for demos (ADR 0045); the worker carries out what the commands request. */
   readonly sampleData: SampleData;
   /** Existing records worked out again after a calculation changed (ADR 0048). */

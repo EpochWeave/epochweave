@@ -180,6 +180,7 @@ export async function rehearse(
     attempts: 0,
     error: null,
     started_at: now.now(),
+    updated_at: now.now(),
     finished_at: null,
   };
   const parts = {

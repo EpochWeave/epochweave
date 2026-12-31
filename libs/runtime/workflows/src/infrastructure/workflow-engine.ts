@@ -1,6 +1,6 @@
 import type { CommandContext } from '@ew/platform/commands';
 import type { EventHandler } from '@ew/platform/events';
-import { jsonb, type Query } from '@ew/platform/tenancy';
+import { jsonb, type Query, type TableRow } from '@ew/platform/tenancy';
 import {
   FORM_FIELD_ENGINE_TYPE,
   recordEngineType,
@@ -31,6 +31,10 @@ const TOO_DEEP = `Workflows started each other ${String(MAX_DEPTH)} levels deep;
 /** Retries for infrastructure failures (database, network) before a run fails. */
 const MAX_ATTEMPTS = 10;
 const LEASE_MS = 120_000;
+/** How many workspaces at once, and how many runs of each at a time. */
+const LIMITS = { lanes: 8, runs: 20 };
+/** The advisory lock under which runs are taken. */
+const CLAIM_LOCK = 0x65770064;
 
 /**
  * Durable workflows on Postgres. A run replays its steps from the start each time it is woken:
@@ -47,6 +51,8 @@ export class WorkflowEngine {
   private readonly clock: Clock;
   private readonly formulas: Formulas;
   private readonly journal: Journal;
+  /** The workspaces whose runs this process is at, each with its work. */
+  private readonly lanes = new Map<string, Promise<void>>();
 
   constructor(private readonly deps: WorkflowEngineDeps) {
     this.clock = deps.clock ?? systemClock;
@@ -262,38 +268,95 @@ export class WorkflowEngine {
   // ---------------------------------------------------------------- running
 
   /**
-   * Run every run that is due (new, woken by a task, or past its wake time), up to `limit`.
-   * Safe in several processes: each run is leased to one of them.
+   * Take the runs that are due (new, woken by a task, or past their wake time) and start on them. Each workspace is
+   * a lane: its runs go one after another in their order, in one process at a time, and lanes go side by side, so a
+   * slow run holds up its own workspace only. `done` settles when the lanes that were started are through.
    */
-  async tick(limit = 20): Promise<{ ran: number }> {
+  async take(limits: { readonly lanes: number; readonly runs: number } = LIMITS): Promise<{ taken: number; done: Promise<void> }> {
+    const free = limits.lanes - this.lanes.size;
+    const claimed = free > 0 ? await this.claim(free, limits.runs) : [];
+    const started = [...new Set(claimed.map((r) => r.tenant_id))].map((tenantId) => {
+      const lane = this.lane(claimed.filter((r) => r.tenant_id === tenantId)).finally(() => this.lanes.delete(tenantId));
+      this.lanes.set(tenantId, lane);
+      return lane;
+    });
+    return { taken: claimed.length, done: allOf(started) };
+  }
+
+  /** Take the runs that are due and see them through. */
+  async tick(): Promise<{ ran: number }> {
+    const { taken, done } = await this.take();
+    await done;
+    return { ran: taken };
+  }
+
+  /** Until every lane that was started is through, before the process stops. */
+  async settled(): Promise<void> {
+    await Promise.allSettled(this.lanes.values());
+  }
+
+  private claim(lanes: number, runs: number): Promise<RunRow[]> {
     const now = this.clock.now();
-    const q = this.deps.db.systemDb;
-    const due = q
-      .selectFrom('ew.workflow_runs')
-      .select('id')
-      .where((eb) =>
-        eb.or([
-          eb.and([eb('status', '=', 'running'), eb.or([eb('wake_at', 'is', null), eb('wake_at', '<=', now)])]),
-          eb.and([eb('status', '=', 'waiting'), eb('wake_at', '<=', now)]),
-        ]),
-      )
-      .where((eb) => eb.or([eb('lease_until', 'is', null), eb('lease_until', '<', now)]))
-      // A suspended workspace's runs wait until it is restored (ADR 0031).
-      .where('tenant_id', 'not in', q.selectFrom('ew.tenants').select('id').where('suspended_at', 'is not', null))
-      .orderBy('updated_at')
-      .limit(limit)
-      .forUpdate()
-      .skipLocked();
-    const claimed = (
-      await q
-        .updateTable('ew.workflow_runs')
-        .set({ lease_until: new Date(now.getTime() + LEASE_MS), wake_requested: false })
-        .where('id', 'in', due)
-        .returningAll()
-        .execute()
-    ).map(asRun);
-    for (const r of claimed) await this.execute(r);
-    return { ran: claimed.length };
+    const due = sql`(status = 'running' AND (wake_at IS NULL OR wake_at <= ${now}) OR status = 'waiting' AND wake_at <= ${now})
+      AND (lease_until IS NULL OR lease_until < ${now})`;
+    return this.deps.db.systemTx(async (q) => {
+      // Two processes that take at the same moment would not see each other's lanes.
+      await sql`SELECT pg_advisory_xact_lock(${CLAIM_LOCK})`.execute(q);
+      const { rows } = await sql<TableRow<'ew.workflow_runs'>>`
+        WITH lanes AS (
+          SELECT tenant_id FROM ew.workflow_runs WHERE ${due}
+             -- A suspended workspace's runs wait until it is restored (ADR 0031).
+             AND tenant_id NOT IN (SELECT id FROM ew.tenants WHERE suspended_at IS NOT NULL)
+             AND tenant_id NOT IN (SELECT tenant_id FROM ew.workflow_runs WHERE status IN ('running', 'waiting') AND lease_until >= ${now})
+           GROUP BY tenant_id ORDER BY min(updated_at) LIMIT ${lanes})
+        UPDATE ew.workflow_runs SET lease_until = ${this.leaseEnd()}, wake_requested = false
+         WHERE id IN (
+           SELECT r.id FROM lanes CROSS JOIN LATERAL (
+             SELECT id FROM ew.workflow_runs WHERE tenant_id = lanes.tenant_id AND ${due}
+              ORDER BY updated_at, id LIMIT ${runs} FOR UPDATE SKIP LOCKED) r)
+        RETURNING *`.execute(q);
+      return rows.map(asRun).sort((a, b) => a.updated_at.getTime() - b.updated_at.getTime() || (a.id < b.id ? -1 : 1));
+    });
+  }
+
+  /** One workspace's runs, in order. A run that breaks the engine itself does not keep the next from its turn. */
+  private async lane(runs: readonly RunRow[]): Promise<void> {
+    let broke: { readonly error: unknown } | undefined;
+    for (const [i, run] of runs.entries()) {
+      const waiting = runs.slice(i).map((r) => r.id);
+      try {
+        // Cancelled while it waited for its turn, or taken by another process after this one stood still.
+        if (!(await this.renew(waiting)).has(run.id)) continue;
+        const beat = setInterval(() => {
+          this.renew(waiting).catch(() => undefined);
+        }, LEASE_MS / 4);
+        try {
+          await this.execute(run);
+        } finally {
+          clearInterval(beat);
+        }
+      } catch (error) {
+        broke ??= { error };
+      }
+    }
+    if (broke) throw broke.error;
+  }
+
+  /** Keep holding runs that are still held; gives the ones that are. */
+  private async renew(ids: readonly string[]): Promise<Set<string>> {
+    const held = await this.deps.db.systemDb
+      .updateTable('ew.workflow_runs')
+      .set({ lease_until: this.leaseEnd() })
+      .where('id', 'in', ids)
+      .where('status', 'in', ['running', 'waiting'])
+      .where('lease_until', '>=', this.clock.now())
+      .returning('id')
+      .execute();
+    return new Set(held.map((r) => r.id));
+  }
+
+  private leaseEnd(): Date {
+    return new Date(this.clock.now().getTime() + LEASE_MS);
   }
 
   private async execute(run: RunRow): Promise<void> {
@@ -438,4 +501,10 @@ export class WorkflowEngine {
         .execute(),
     );
   }
+}
+
+/** Every one is waited for; the first failure is thrown after that. */
+async function allOf(work: readonly Promise<void>[]): Promise<void> {
+  const failed = (await Promise.allSettled(work)).find((r) => r.status === 'rejected');
+  if (failed) throw failed.reason;
 }

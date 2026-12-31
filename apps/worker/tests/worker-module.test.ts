@@ -22,7 +22,8 @@ function fakePlatform() {
       relay: note('relay', { published: 0, handled: 0, failed: 0 }),
       retryFailed: note('retry', { published: 0, handled: 0, failed: 0 }),
     },
-    workflows: { tick: note('workflows', { ran: 0 }) },
+    workflows: { take: note('workflows', { taken: 0, done: Promise.resolve() }), settled: note('settled', undefined) },
+    housekeeping: { sweep: note('housekeeping', { events: 0, handled: 0, deliveries: 0, signIns: 0 }) },
     triggers: { fire: note('schedules', 0), heal: note('heal', 0) },
     access: { flush: note('authz', { applied: 0, pending: 0 }) },
     rates: { newestFetchedDay: note('fx', '2999-01-01') },
@@ -63,11 +64,14 @@ describe('WorkerModule', () => {
       'files',
       'recalculations',
       'backlog',
+      'housekeeping',
     ])
       expect(calls).toContain(job);
     expect(calls).not.toContain('close');
 
     await app.close();
+    // Runs that are under way are seen through first.
+    expect(calls).toContain('settled');
     expect(calls.at(-1)).toBe('close');
     const after = calls.length;
     await new Promise((r) => setTimeout(r, 50));

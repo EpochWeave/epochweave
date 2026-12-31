@@ -55,4 +55,12 @@ GRANT SELECT, INSERT, DELETE ON ew.registry_publisher_members, ew.registry_endor
 GRANT SELECT ON ew.registry_tokens TO ew_console;
 `,
   },
+  {
+    // Delivered events are deleted once they are old (ADR 0064).
+    id: '0002_housekeeping_rights',
+    sql: `
+GRANT DELETE ON ew.outbox TO ew_system;
+GRANT SELECT, DELETE ON ew.inbox, ew.workflow_deliveries TO ew_system;
+`,
+  },
 ];
