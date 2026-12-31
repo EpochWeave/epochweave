@@ -108,6 +108,7 @@ async function main(): Promise<number> {
           process.stdout.write(
             `    ${f.origin === 'generated' ? 'generated' : 'model'} test "${f.name}", step ${String(f.step + 1)}: ${f.message}\n`,
           );
+        for (const x of r.remarks ?? []) process.stdout.write(`    not shown: ${x}\n`);
       },
     });
     others = await everyday(platform, model).catch((e: unknown) => [

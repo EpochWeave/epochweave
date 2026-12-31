@@ -58,10 +58,10 @@ const result = (id: string, over: Partial<CaseResult> = {}): CaseResult => ({
 });
 
 describe('the case set', () => {
-  it('has 102 valid cases with unique ids, some not in English', () => {
+  it('has 103 valid cases with unique ids, some not in English', () => {
     const path = fileURLToPath(new URL('../cases/business-descriptions.json', import.meta.url));
     const set = evalSetSchema.parse(JSON.parse(readFileSync(path, 'utf8')));
-    expect(set.cases).toHaveLength(102);
+    expect(set.cases).toHaveLength(103);
     expect(set.cases.filter((c) => c.lang !== 'en').length).toBeGreaterThan(0);
     expect(set.cases.filter((c) => c.needs !== undefined)).toHaveLength(2);
     expect(set.cases.every((c) => c.expect.length >= 2)).toBe(true);

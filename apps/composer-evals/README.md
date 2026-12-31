@@ -1,6 +1,6 @@
 # composer-evals
 
-How well the AI composer (ADR 0016) designs business systems, measured on 102 business
+How well the AI composer (ADR 0016) designs business systems, measured on 103 business
 descriptions (`cases/business-descriptions.json`, five in Swahili). Each case runs on the real
 platform in a workspace of its own, the way a person uses Build with AI:
 

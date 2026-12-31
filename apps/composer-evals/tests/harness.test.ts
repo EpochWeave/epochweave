@@ -86,14 +86,51 @@ function model(
       json: { kind: 'Something is broken', urgent: true, paid: 12500, bought: '2026-03-03', phone: null },
       usage,
     });
+  if (call.schemaName === 'changes' && text.includes('Phone repairs'))
+    return Promise.resolve({
+      json: {
+        objects: [
+          {
+            name: 'Repair',
+            plural: 'Repairs',
+            fields: [
+              { name: 'Phone', type: 'text', required: true },
+              { name: 'Price', type: 'money', currency: 'KES' },
+              { name: 'Paid', type: 'money', currency: 'KES' },
+              { name: 'Owed', type: 'money', currency: 'KES', calculated: { formula: '[Price] - [Paid]', emptyIsZero: true } },
+              { name: 'Came in', type: 'date', startsWith: 'today' },
+            ],
+            statusFlow: {
+              name: 'Repair stages',
+              start: 'In',
+              states: [{ name: 'In' }, { name: 'Collected', final: true }],
+              moves: [{ name: 'Collect', from: 'In', to: 'Collected' }],
+            },
+            rules: [
+              { name: 'Paid', move: 'Collect', conditions: [{ field: 'Owed', is: 'equal', value: 0 }], message: 'It is not fully paid' },
+            ],
+          },
+        ],
+        scenarios: [
+          {
+            name: 'Paid first',
+            steps: [
+              { do: 'create', object: 'Repair', as: 'repair2', values: { Phone: 'Itel', Price: 500 } },
+              { do: 'cannotMove', record: 'repair2', move: 'Collect', because: 'Paid' },
+            ],
+          },
+        ],
+      },
+      usage,
+    });
   if (call.schemaName === 'step') {
     const json = { kind: 'answer', text: 'The tank is worth the most; together they are worth 15,500.' };
     const written = JSON.stringify(json);
     for (let end = 20; end < written.length + 20; end += 20) onPartial?.(written.slice(0, end));
     return Promise.resolve({ json, usage });
   }
-  if (text.includes('broken')) return Promise.resolve({ json: { summary: 'x', objects: [] }, usage });
-  return Promise.resolve({ json: text.includes('wrong') ? wrongScenario : lease, usage });
+  if (text.includes('this broken case')) return Promise.resolve({ json: { summary: 'x', objects: [] }, usage });
+  return Promise.resolve({ json: text.includes('the wrong scenario case') ? wrongScenario : lease, usage });
 }
 
 const expectLease = [{ names: ['lease'], flow: true }, { names: ['tenant'] }, { names: ['unit', 'flat'] }];
@@ -157,7 +194,7 @@ describe('composer eval harness', () => {
   it('also asks the assistant and an AI step what a person would', async () => {
     const results = await everyday(platform, undefined);
     expect(results.filter((x) => !x.ok)).toEqual([]);
-    expect(results).toHaveLength(3);
+    expect(results).toHaveLength(4);
   });
 
   it('can stop before building', async () => {

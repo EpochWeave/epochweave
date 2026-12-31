@@ -40,7 +40,9 @@ export async function runCase(p: Platform, c: EvalCase, opts: HarnessOptions = {
   let questions = 0;
   let design: DesignScore | undefined;
   let drafted: Blueprint | undefined;
+  let asked: CaseResult['asked'];
   let problems: readonly string[] = [];
+  let remarks: readonly string[] = [];
   let results: readonly ScenarioResult[] = [];
   let previewPassed = false;
   let built = false;
@@ -55,6 +57,8 @@ export async function runCase(p: Platform, c: EvalCase, opts: HarnessOptions = {
       .slice(0, 10)
       .map((q) => ({ question: q.question, answer: q.suggestedAnswer || 'Do what is usual.' }));
 
+    asked = answers;
+
     stage = 'draft';
     const draft = (await run('composer.draft', { description: c.description, answers })) as { blueprint: Blueprint };
     const blueprint = blueprintSchema.parse(draft.blueprint);
@@ -65,11 +69,13 @@ export async function runCase(p: Platform, c: EvalCase, opts: HarnessOptions = {
     stage = 'preview';
     const preview = (await run('composer.preview', { blueprint })) as {
       problems: string[];
+      remarks: string[];
       results: ScenarioResult[];
       passed: boolean;
       metadataVersion: number;
     };
     problems = preview.problems;
+    remarks = preview.remarks;
     results = preview.results;
     previewPassed = preview.passed;
     reached = 'preview';
@@ -91,9 +97,11 @@ export async function runCase(p: Platform, c: EvalCase, opts: HarnessOptions = {
     reached,
     ...(error ? { error } : {}),
     questions,
+    ...(asked ? { asked } : {}),
     ...(design ? { design } : {}),
     ...(drafted ? { blueprint: drafted } : {}),
     problems,
+    remarks,
     scenarios: {
       passed: results.length - failed.length,
       failed: failed.length,

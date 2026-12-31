@@ -1911,6 +1911,32 @@
       ],
       "needs": ["calculation", "document", "report", "workflow"],
       "maxObjects": 8
+    },
+    {
+      "id": "tool-hire-sums",
+      "industry": "rental",
+      "lang": "en",
+      "description": "We hire out generators, concrete mixers and scaffolding to builders in Kiambu. We own several of each, and each has a price per day and a deposit per piece. A customer hires one or more tools from a start date to a return date, and we charge price per day times pieces times days. A hire of 7 days or more gets 10% off. On top comes 16% VAT, which our accountant confirmed. The deposit must be paid before the tools go out. We must never promise more pieces than we own for the same days, this happens to us every month. When tools come back late we charge one and a half times the day price for each late day, without the discount, and we also charge for damage. When everything is back we take what they owe from the deposit and give back the rest. A customer who owes us more than 50,000 may not hire again. Hires are numbered. Once a hire is settled nobody may change it, and only the owner can cancel one. We print a contract when the tools go out and an invoice at the end. The day before tools are due back the office must be reminded, and we would like an SMS to go to the customer. The owner wants takings by month, what is out now, what is late, and which tools are hired most.",
+      "expect": [
+        {
+          "names": ["hire", "rental", "booking"],
+          "flow": true
+        },
+        {
+          "names": ["tool", "equipment", "item"]
+        },
+        {
+          "names": ["customer", "client", "builder"]
+        },
+        {
+          "names": ["payment"]
+        },
+        {
+          "names": ["line", "hired tool", "hire item", "hire tool", "tool"]
+        }
+      ],
+      "needs": ["calculation", "document", "report", "workflow", "limit", "numbering", "lock", "role"],
+      "maxObjects": 8
     }
   ]
 }

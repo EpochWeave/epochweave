@@ -13,11 +13,15 @@ export interface CaseResult {
   readonly reached: Stage | undefined;
   readonly error?: { readonly stage: Stage; readonly code: string; readonly message: string };
   readonly questions: number;
+  /** What it asked, and the answers it suggested. */
+  readonly asked?: readonly { readonly question: string; readonly answer: string }[];
   readonly design?: DesignScore;
   /** The blueprint the model wrote, for reviewing why a case went as it did. */
   readonly blueprint?: unknown;
   /** Problems found by compiling the blueprint or by the change pipeline. */
   readonly problems: readonly string[];
+  /** What the design promises and does not show. Older results do not say. */
+  readonly remarks?: readonly string[];
   readonly scenarios: {
     readonly passed: number;
     readonly failed: number;
@@ -86,6 +90,10 @@ export function scoreDesign(c: EvalCase, bp: Blueprint): DesignScore {
     document: bp.documents?.length ?? 0,
     report: bp.reports?.length ?? 0,
     workflow: bp.workflows?.length ?? 0,
+    limit: bp.objects.filter((o) => o.limited !== undefined).length,
+    numbering: bp.objects.flatMap((o) => o.fields).filter((f) => f.numbered !== undefined).length,
+    lock: bp.objects.flatMap((o) => o.statusFlow?.states ?? []).filter((s) => s.locked === true).length,
+    role: bp.objects.flatMap((o) => o.statusFlow?.moves ?? []).filter((m) => m.roles !== undefined).length,
   };
   return {
     objects: bp.objects.length,
