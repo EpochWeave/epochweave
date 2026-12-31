@@ -20,6 +20,10 @@ see each other's lanes.
 **A hold is kept while the work goes on.** It is renewed every half minute, for the run and those behind it. A run is looked at again when
 its turn comes: one that was cancelled, or whose hold was lost, is left alone. A worker that stops sees its lanes through first.
 
+**One workspace that fails does not stop the rest.** Jobs that go through all workspaces (schedules, reminders, syncs of triggers, polls
+of connected services, deletions) give each its turn and throw the first failure at the end, so that it is still logged. The schedules of
+a workspace whose setup does not load are tried again after five minutes.
+
 **Housekeeping.** Every six hours the worker deletes, in batches, events that were delivered more than `KEEP_EVENTS_DAYS` ago (30 unless
 set), what was handled of them, webhook deliveries of that age, and sign-in steps that ran out that long ago. An event whose delivery
 failed stays. `ew_system` gets the right to delete from those three tables of the platform.

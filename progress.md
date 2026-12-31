@@ -10,6 +10,7 @@ The owner asked for a check of the code, the application and the screens, end to
 [ADR 0064](docs/adr/0064-workflows-in-lanes-and-old-events-deleted.md)):
 
 - **Workflows** of different workspaces run side by side, and a run can no longer be started twice when those before it are slow.
+- **One broken workspace** no longer stops the reminders, schedules, polls and deletions of all others. Found in the log of the live test.
 - **Old events** and expired sign-in steps are deleted.
 - **Screens:** 35 screens in light, dark and on a phone, and 20 forms, were opened and checked by a tool and by eye. Fixed: the report
   editor on a phone, cut-off labels, amounts without a name, three looks for one kind of button, two for an empty page, import, faint text.

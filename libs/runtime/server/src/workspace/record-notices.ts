@@ -4,7 +4,7 @@ import type { ObjectModel, RecordContext, RecordJson, RecordRepository } from '@
 import type { ResolvedComponent } from '@ew/platform/layering';
 import type { TenantDatabase } from '@ew/platform/tenancy';
 import { stableUuid } from '@ew/runtime/workflows';
-import { addDays, instantInZone, isDomainError, isoDateInZone, type Clock } from '@ew/shared/utils';
+import { addDays, instantInZone, isDomainError, isoDateInZone, type Clock, eachApart } from '@ew/shared/utils';
 import type { GroupedInput } from './notifications';
 
 /** The hour of the workspace's day from which reminders go out. */
@@ -172,11 +172,11 @@ export class RecordNotices {
       .where('t.id', 'not in', db.systemDb.selectFrom('ew.sandboxes').select('tenant_id'))
       .execute();
     let done = 0;
-    for (const { id } of tenants) {
+    await eachApart(tenants, async ({ id }) => {
       const zone = await this.deps.timeZone(id);
       const today = isoDateInZone(clock.now(), zone);
       const from = instantInZone(today, `${String(REMIND_FROM_HOUR).padStart(2, '0')}:00`, zone);
-      if (clock.now() < from || (await this.hadTurn(id, today))) continue;
+      if (clock.now() < from || (await this.hadTurn(id, today))) return;
       await this.remindOne(id, today, zone);
       await db.tx(id, async (q) => {
         await q.deleteFrom('ew.reminder_days').where('day', '<', today).execute();
@@ -187,7 +187,7 @@ export class RecordNotices {
           .execute();
       });
       done++;
-    }
+    });
     return done;
   }
 

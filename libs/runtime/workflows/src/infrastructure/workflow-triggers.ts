@@ -5,7 +5,7 @@ import type { SecretBox } from '@ew/platform/secrets';
 import { sql } from 'kysely';
 import { jsonb, type TenantDatabase } from '@ew/platform/tenancy';
 import { workflowPropsSchema, type Actor, type WorkflowProps } from '@ew/shared/contracts';
-import { DomainError, stableStringify, systemClock, type Clock } from '@ew/shared/utils';
+import { DomainError, stableStringify, systemClock, type Clock, eachApart } from '@ew/shared/utils';
 import type { WorkflowEngine } from './workflow-engine';
 import type { RunTrigger } from '../domain/run';
 
@@ -51,6 +51,8 @@ const SEEN = 1000;
 const MAX_RUNS_PER_POLL = 50;
 /** How long a claimed poll stays with one worker before another may take it. */
 const POLL_LEASE_MS = 120_000;
+/** When a schedule is tried again after its workspace's setup did not load. */
+const UNREADABLE_WAIT_MS = 300_000;
 
 export interface TriggerDeps {
   readonly db: TenantDatabase;
@@ -247,14 +249,15 @@ export class WorkflowTriggers {
       .orderBy('m.tenant_id')
       .limit(limit)
       .execute();
-    for (const s of stale) await this.sync(s.tenant_id, s.version, s.actor as unknown as Actor);
+    await eachApart(stale, (s) => this.sync(s.tenant_id, s.version, s.actor as unknown as Actor));
     return stale.length;
   }
 
   /** Start runs for schedules that are due; each schedule fires once and moves to its next time. */
   async fire(limit = 50): Promise<number> {
     let fired = 0;
-    return this.deps.db.systemTx(async (q) => {
+    let broken: { readonly error: unknown } | undefined;
+    await this.deps.db.systemTx(async (q) => {
       const now = this.clock.now();
       const due = await q
         .selectFrom('ew.workflow_schedules')
@@ -266,7 +269,16 @@ export class WorkflowTriggers {
         .skipLocked()
         .execute();
       for (const s of due) {
-        const def = enabledWorkflows(await this.deps.components(s.tenant_id)).find((w) => w.id === s.workflow)?.def;
+        const schedule = q.updateTable('ew.workflow_schedules').where('tenant_id', '=', s.tenant_id).where('workflow', '=', s.workflow);
+        let def: WorkflowProps | undefined;
+        try {
+          def = enabledWorkflows(await this.deps.components(s.tenant_id)).find((w) => w.id === s.workflow)?.def;
+        } catch (error) {
+          // A workspace whose setup does not load lets the others go first, and is tried again soon.
+          broken ??= { error };
+          await schedule.set({ next_at: new Date(now.getTime() + UNREADABLE_WAIT_MS) }).execute();
+          continue;
+        }
         // Missed times (downtime) fire once, not once per missed slot.
         const next = nextFire(s.cron, s.time_zone, now);
         if (def) {
@@ -275,12 +287,12 @@ export class WorkflowTriggers {
           await this.deps.engine.start(s.tenant_id, { workflow: s.workflow, definition: def, trigger, actor, depth: 1 }, q);
           fired++;
         }
-        const schedule = q.updateTable('ew.workflow_schedules').where('tenant_id', '=', s.tenant_id).where('workflow', '=', s.workflow);
         if (next) await schedule.set({ next_at: next, last_at: now }).execute();
         else await q.deleteFrom('ew.workflow_schedules').where('tenant_id', '=', s.tenant_id).where('workflow', '=', s.workflow).execute();
       }
-      return fired;
     });
+    if (broken) throw broken.error;
+    return fired;
   }
 
   /** The signing secret and where to send requests, for whoever sets up the sender. */
@@ -413,14 +425,14 @@ export class WorkflowTriggers {
       return rows;
     });
     let started = 0;
-    for (const r of due) {
+    await eachApart(due, async (r) => {
       const at = (minutes: number | null): Date | null => (minutes === null ? null : new Date(now.getTime() + minutes * 60_000));
       const save = (values: Record<string, unknown>): Promise<unknown> =>
         this.deps.db.tx(r.tenant_id, (q) =>
           q.updateTable('ew.workflow_connector_triggers').set(values).where('workflow', '=', r.workflow).execute(),
         );
       const def = enabledWorkflows(await this.deps.components(r.tenant_id)).find((w) => w.id === r.workflow)?.def;
-      if (def?.trigger.type !== 'connector') continue;
+      if (def?.trigger.type !== 'connector') return;
       const trigger = def.trigger;
       const pin = pinOf(trigger);
       let interval: number | undefined;
@@ -428,12 +440,12 @@ export class WorkflowTriggers {
         interval = await port.pollInterval(r.tenant_id, r.connection, r.trigger, pin);
       } catch (e) {
         await save({ failures: r.failures + 1, last_error: messageOf(e), next_poll_at: at(backoff(5, r.failures + 1)) });
-        continue;
+        return;
       }
       // The service sends this trigger's items; nothing to poll.
       if (interval === undefined) {
         await save({ next_poll_at: null, last_error: null, failures: 0 });
-        continue;
+        return;
       }
       const state = r.state as ConnectorState;
       try {
@@ -491,7 +503,7 @@ export class WorkflowTriggers {
       } catch (e) {
         await save({ failures: r.failures + 1, last_error: messageOf(e), next_poll_at: at(backoff(interval, r.failures + 1)) });
       }
-    }
+    });
     return started;
   }
 
