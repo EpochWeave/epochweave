@@ -41,7 +41,7 @@ want one built for them.
    no Phase 1 package needs.
 5. **Deferred:** WP-25 (offline mobile) and WP-36 (least-privilege database logins). WP-36 stays an
    open risk on the go-live checklist so Vincent decides on it before real client data goes in.
-6. **Every rule in AGENTS.md still applies:** engineering, security, clean-room and approval rules;
+6. **Every rule in AGENTS.md still applies:** engineering, security, original-code and approval rules;
    no business concept enters the platform or engine (the equipment hire demo included). Work
    happens on branches and Vincent merges. Nothing is bought, no account is created, nothing is
    deployed to a live server and no real payment or tax service is called: the work is prepared

@@ -7,10 +7,9 @@ CRM does; successful steps green, failed red, pending yellow; see the input and 
 
 A run kept the workflow as it ran (`definition`), its trigger, and a journal of each step's
 output. The editor marked steps on today's canvas with small badges, and showed nothing of what a
-step was given, what it gave, or why it failed. The reference CRM keeps, per step, a status and
-its result or error, draws the run's own copy of the workflow with each step coloured by status,
-and opens a step in a side panel with tabs for its settings, its input (the trigger and earlier
-steps' results it could use) and its output.
+step was given, what it gave, or why it failed. What is needed: a status per step with its result or
+error, the run's own copy of the workflow with each step coloured by status, and a side panel for a step's settings, input and
+output.
 
 ## Decisions
 

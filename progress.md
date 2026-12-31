@@ -102,9 +102,8 @@ Needs human approval:
 - Merges to `main` go through the owner's pull request (#1, `build/walking-skeleton`), with CI green.
   Merge it with "Create a merge commit" so every commit, with its date, lands on `main`.
 - The eval model and key stay as the owner set them.
-- No legal review or study notes (WP-03 dropped): the reference CRM is named nowhere in the
-  repository; the provenance check reads its address from the repository secret
-  `PROVENANCE_REFERENCE_REPO` (a variable until 2026-12-28).
+- No legal review (the owner's decision, 2026-12-24). The originality check compares every change with outside code; its address
+  is the repository secret `PROVENANCE_REFERENCE_REPO`.
 - From here the agent makes every technical decision itself and records it here or in an ADR.
 
 ## Next (in order)

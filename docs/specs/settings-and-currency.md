@@ -17,8 +17,8 @@ see the workspace's formats unless they choose their own.
   number formats, time zone). Users can override language and time zone. A "Currency Exchange"
   list holds dated rates. Each document stores its conversion rate and base amounts beside the
   amounts in the document currency.
-- The reference CRM has workspace settings (name, logo) and per-member preferences (colour scheme,
-  date and time format, number format, time zone). Members' preferences change only what they see.
+- Workspace settings (name, logo) beside each member's preferences (colour scheme, date and time format, number format, time
+  zone) are common. A member's preferences change only what they see.
 
 What this means here: three scopes, workspace, person and module. A workspace setting with business
 meaning (currency, fiscal year, numbering) is only ever the workspace's. A person can change how

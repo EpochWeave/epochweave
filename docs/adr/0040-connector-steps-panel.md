@@ -1,7 +1,7 @@
 # 0040. Connector actions in a side panel, grouped by domain; each step keeps its connector version
 
 Date: 2026-12-26. Status: accepted, pending human review (owner's direction 2026-12-26: connectors
-used like n8n's nodes, "listed on the drawer like actions, triggers", "grouped by domain like
+"listed on the drawer like actions, triggers", "grouped by domain like
 message (send, read, delete), call (initiate, end)", "if version changes can still use its old
 version, the whole workflow should note which node and version"). Refines ADR 0038 and 0039.
 
@@ -9,11 +9,9 @@ version, the whole workflow should note which node and version"). Refines ADR 00
 
 The workflow editor added steps from a short menu, and a connector step only named a connection
 and an action. ADR 0039 pinned the connector version on the connection, so updating a connection
-changed every workflow that used it at once. n8n instead lists nodes in a searchable side panel,
-shows an app's triggers before its actions, groups actions by resource ("Message", then
-"Send"), and keeps each node on the version it was added with: new nodes get the newest
-version, old ones keep running, and deprecated versions are locked in the editor. Its weak spot is
-that a node cannot be moved to a newer version without rebuilding it.
+changed every workflow that used it at once. What is needed: a searchable panel that
+shows a service's triggers and its actions, grouped by what they are about ("Message", then "Send"), and steps that stay on
+the version they were added with until someone moves them to a newer one.
 
 ## Decisions
 

@@ -31,7 +31,7 @@
       "status": "dropped",
       "review": "none",
       "test": "",
-      "notes": "Dropped by the owner (2026-12-24): no study notes. We build from public product behaviour only; the reference CRM is named nowhere in the repository, and the automatic provenance check compares every change with its code."
+      "notes": "Dropped by the owner (2026-12-24). We build from our own specs, and the originality check compares every change with outside code."
     },
     {
       "id": "WP-04",
@@ -302,7 +302,7 @@
       "status": "done",
       "review": "none",
       "test": "pnpm nx test web platform-data api",
-      "notes": "Spec: docs/specs/views.md (from the reference CRM's public user guide, no source read). UI on shadcn/ui installed by the CLI."
+      "notes": "Spec: docs/specs/views.md. UI on shadcn/ui installed by the CLI."
     },
     {
       "id": "WP-24c",

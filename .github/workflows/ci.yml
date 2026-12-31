@@ -80,7 +80,7 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
-      - name: Licences, kernel purity, boundaries, provenance self-test
+      - name: Licences, kernel purity, boundaries, originality self-test
         run: |
           pnpm check:licenses
           pnpm check:kernel-purity
@@ -164,7 +164,7 @@ jobs:
           retention-days: 7
 
   provenance:
-    name: clean-room provenance (vs the reference codebase)
+    name: originality check
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -174,19 +174,19 @@ jobs:
         with:
           node-version: 24
 
-      # Reference only: compared automatically, never read or copied (AGENTS.md "Clean-room rules").
-      - name: Fetch reference codebase
+      # Compared automatically, never read or copied (AGENTS.md "Original code").
+      - name: Fetch the code to compare with
         env:
           # A secret, so that GitHub hides the address in the log.
           REFERENCE_REPO: ${{ secrets.PROVENANCE_REFERENCE_REPO }}
         run: |
           if [ -z "$REFERENCE_REPO" ]; then
-            echo "::error::Set the repository secret PROVENANCE_REFERENCE_REPO to the reference codebase's git address."
+            echo "::error::Set the repository secret PROVENANCE_REFERENCE_REPO to the git address of the code to compare with."
             exit 1
           fi
           # Git's own messages can name parts of the address, which GitHub does not hide.
           if ! git clone --quiet --depth 1 --filter=blob:limit=1m "$REFERENCE_REPO" "$RUNNER_TEMP/reference" 2>/dev/null; then
-            echo "::error::The reference codebase could not be fetched. Check the secret PROVENANCE_REFERENCE_REPO."
+            echo "::error::The code to compare with could not be fetched. Check the secret PROVENANCE_REFERENCE_REPO."
             exit 1
           fi
 

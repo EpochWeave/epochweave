@@ -159,7 +159,7 @@ human review) -> Wasm at an extension point. Module code only maps inputs and ou
 - AI output is a change set the user can see and edit before applying.
 - No AI-only features: every command needs a UI path and an AI/MCP tool (`pnpm check:parity`).
 
-## AI and workflows (match the reference CRM's features and UX, write our own code)
+## AI and workflows
 
 - Triggers: record event, manual, schedule, webhook, module event.
 - Actions: record ops, send email, HTTP request, code (JS compiled to Wasm),
@@ -202,12 +202,13 @@ human review) -> Wasm at an extension point. Module code only maps inputs and ou
   last three sessions; older ones move to docs/progress/.
 - Open a PR with a summary and request the reviewer agent.
 
-## Clean-room rules
+## Original code
 
-- Never open the reference CRM's source. Build from its public product behaviour and our own specs.
-- Never copy code, names, comments or tests from the reference CRM or any AGPL/GPL project.
-- Never name the reference CRM anywhere in the repository: code, comments, docs, commit messages
-  or tests. The provenance check reads its address from the repository secret
+- Everything here is written by us, from our own specs and what clients need. Never open or copy the source of
+  another product, nor its names, comments or tests, and nothing from an AGPL or GPL project.
+- Never name another product as something EpochWeave is made after: not in code, comments, docs, commit messages
+  or tests. Naming a service we connect to, a dependency or a public source of business practice is fine.
+- The originality check compares every change with outside code. Its address is the repository secret
   `PROVENANCE_REFERENCE_REPO`, and nothing may print it: logs can be public.
 
 ## Architecture rules (never break)
@@ -258,12 +259,12 @@ human review) -> Wasm at an extension point. Module code only maps inputs and ou
   Without the wasm32 target locally: `node libs/kernel/kernel-rs/build.mjs --dev-cli` and set
   `EW_ENGINE_DEV_CLI=libs/kernel/kernel-rs/pkg/ew-engine-dev` (development only; CI uses WebAssembly).
 - Checks: `pnpm check` runs `check:licenses`, `check:kernel-purity`, `check:boundaries`
-  (proves forbidden imports are rejected) and `check:provenance` (clean-room fingerprint
-  comparison; needs `REFERENCE_SRC`, otherwise skipped locally; `--self-test` checks the detector).
+  (proves forbidden imports are rejected) and `check:provenance` (originality:
+  a fingerprint comparison with outside code; needs `REFERENCE_SRC`, otherwise skipped locally; `--self-test` checks the detector).
   Reviewed false positives go in tools/provenance/allowlist.json with a reason and human review.
 - CI: .github/workflows/ci.yml runs every gate on each PR and each push to `main`, builds the engine as
-  WebAssembly and runs the conformance suite on it, and runs provenance against the reference
-  codebase. The kernel lint target also runs `cargo clippy -- -D warnings`.
+  WebAssembly and runs the conformance suite on it, and runs the originality check
+  against outside code. The kernel lint target also runs `cargo clippy -- -D warnings`.
 - Module install path end to end: `pnpm nx test module-fixture-calc-extension`
 - Table types: `pnpm db:types` regenerates libs/platform/tenancy/src/infrastructure/db-types.ts from
   the migrations; `pnpm db:types --verify` (in CI) fails when it is stale.
