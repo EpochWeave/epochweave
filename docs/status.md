@@ -27,12 +27,12 @@ As of 31 December 2026. Everything described here is on `main`. Nothing is hoste
   tried again from where it failed
 - Connections to outside services described as data, email, webhooks, and an API (REST, GraphQL and MCP)
 - An assistant that answers questions and proposes changes, with the person's own permissions
-- Build with AI: from a description to records, stages, checks, calculated amounts, documents, reports and workflows, tested before
-  anything is added
+- Build with AI: from a description to records, stages, checks, calculated amounts, documents, reports and workflows. It lists what was asked
+  for and what does it, and everything is tested before anything is added
 - An AI step in workflows that writes a text, or sorts what came in and reads values from it
-- AI apps such as Claude can work in a workspace as an agent, with the tools its role allows
+- AI apps such as Claude can work in a workspace as an agent, with the tools its role allows, and build systems in it the same way
 
-All of these need the client's own AI key.
+The assistant, Build with AI and AI steps need an AI key of the client. An AI app that connects brings its own model.
 
 **Ready to install:** accounting and equipment hire, and two interfaces, a listing with bookings and a point of sale.
 
@@ -55,6 +55,7 @@ These need a person, not code. The full list is in [operations/go-live.md](opera
 - **AI apps connect with an agent's key.** Signing in from the app itself (OAuth) is not built, so apps that accept nothing else cannot
   connect.
 - **Build with AI cannot change stages that exist.** It adds to a record; new stages and moves on it are made in the Builder.
+- **A copied value can be typed over.** The price that an order line takes from the item is a starting point, not a fixed one.
 - **A new field is seen by every role** until someone hides it.
 - **Quantities have no units.** Money has a currency; "10 kg" is a number and a word.
 - **Large tables:** searching and sorting by text or by a linked name read the whole table, and an import writes row by row.

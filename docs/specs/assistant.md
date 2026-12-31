@@ -60,6 +60,11 @@ module that shares less than half of the records is offered and not chosen. Leav
 out what is about it. On a phone the parts are under each other. A proposal from the panel opens there
 with its draft. Manual editing stays in the Builder.
 
+The setup opens on **What you asked for**: each thing the person asked for with the parts that do it, first what is not included and what to do
+instead, then the examples it was tried on ([ADR 0067](../adr/0067-ai-that-proves-what-it-builds.md)). While a draft is written, the chat says what
+the assistant is at. A change that is asked for touches only what has to change. When all amounts are in another currency than the workspace's, the
+check says so.
+
 ## 5. Commands
 
 - `assistant.ask({ thread?, message, page? })`: answers, or proposes a change; stores both sides.

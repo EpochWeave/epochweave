@@ -10,13 +10,13 @@ customer still owes. The existing logic engine does the arithmetic; there is no 
 It is a normal field plus a calculation model of its object, saved together through the change
 pipeline. The editor asks for:
 
-| Part                  | What it is                                                                                       |
-| --------------------- | ------------------------------------------------------------------------------------------------ |
-| Label                 | The field's name                                                                                 |
-| Formula               | Fields by name, numbers, `+ - * /`, comparisons, and functions such as `IF`, `ROUND`, `MAX`      |
-| Sums and counts       | Of records that link to this one: how many, or one amount added up; only in some stages if asked |
-| When a field is empty | Leave the result empty (the usual), or count the empty field as 0                                |
-| Two decimals          | On unless turned off, for amounts and numbers                                                    |
+| Part                  | What it is                                                                                                                                     |
+| --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| Label                 | The field's name                                                                                                                               |
+| Formula               | Fields by name, fields of the record it is part of (`order.days`), numbers, `+ - * /`, comparisons, and functions such as `IF`, `ROUND`, `MAX` |
+| Sums and counts       | Of records that link to this one: how many, or one amount added up; only in some stages if asked                                               |
+| When a field is empty | Leave the result empty (the usual), or count an empty amount or number as 0. An empty date always leaves it empty                              |
+| Two decimals          | On unless turned off, for amounts and numbers                                                                                                  |
 
 Whether the result is an amount, a number, text, a date or yes/no follows from the formula. A sum or
 count over no records is 0.
@@ -32,6 +32,7 @@ count over no records is 0.
 ## When it is worked out
 
 - When the record is saved, in the same write.
+- When a field it reads of the record it is part of changes: extending a hire changes each of its lines ([ADR 0067](../adr/0067-ai-that-proves-what-it-builds.md)).
 - When a record it sums is made, changed, moved to another stage, deleted or restored. If that changes
   its result, whatever sums _it_ follows too: a line changes its invoice, which changes the customer.
 - When the calculation is added or changed, for all existing records, by the worker (below).
@@ -68,7 +69,8 @@ person may read. Nobody can type into a calculated field.
 
 ## Limits
 
-2,000 characters, 10 sums per calculation. Sums reach records that link directly to this one. Today's
+2,000 characters, 10 sums per calculation. Sums reach records that link directly to this one. Of other records, a formula reads only the one
+it is part of; any other value is copied into a field first. Today's
 date cannot be used, because the result is only worked out when something is saved.
 
 ## Failure cases

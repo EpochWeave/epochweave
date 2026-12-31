@@ -57,13 +57,13 @@ the platform computes before the rule runs, leaving the record being saved out. 
 run across the whole workspace, not as the caller sees it**, because a uniqueness or capacity
 rule that only counted visible records would let people break it; the rule reveals one number at
 most, never the records. The owner approved this choice on 2026-12-24. Overlapping time ranges
-and rules two links deep are not expressible yet; the composer names them as rules to add later.
+are a limit on the object, not a rule ([ADR 0067](0067-ai-that-proves-what-it-builds.md)); rules three links deep are not expressible yet, and the composer names them as rules to add later.
 Generated tests choose sample values that pass simple rules and skip objects whose rules read
 other records.
 
 ## Evaluation
 
-`apps/composer-evals` measures the composer on 100 business descriptions through the same
+`apps/composer-evals` measures the composer on 103 business descriptions through the same
 commands people use, with the model set up as people set it up. A reviewed run is the baseline;
 the nightly run fails when build rate, concept coverage, flow coverage or scenario pass rate fall
 beyond a tolerance. A prompt change bumps `PROMPT_VERSION` and is judged by this run.

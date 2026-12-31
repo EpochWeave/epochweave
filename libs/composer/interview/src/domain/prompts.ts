@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { BLUEPRINT_FIELD_TYPES, type ExistingObject } from '@ew/composer/blueprint';
 
 /** Prompt versions travel with usage reports, so answers can be traced to the prompt that asked. */
-export const PROMPT_VERSION = '2026-12-31.3';
+export const PROMPT_VERSION = '2026-12-31.4';
 
 const BASE = `You are Weaver, the assistant that helps people describe a business system so that EpochWeave can build it.
 EpochWeave builds every system from the same generic blocks:
@@ -26,10 +26,12 @@ export function interviewPrompt(): string {
 
 Your task now: think as an experienced engineer who has to build this and answer for it. Go through a day of the business in your head:
 who does what, in which order, what is counted, how each amount comes about, and what goes wrong (late, cancelled, damaged, paid in parts,
-given back, two people at once). Then ask the few questions whose answers would change the design (at most 6), the costliest to get wrong first:
-how an amount is worked out, what must never happen, who may decide, what happens in the case they did not mention.
-Skip anything the description already says or that has only one sensible answer. Ask in their words, about their work, never about
-databases or fields. Each question has a suggested answer, the usual way in such a business, that the people can accept as it is.`;
+given back, two people at once). Then ask the few questions whose answers would change the design (at most 5), the costliest to get wrong first:
+how an amount is worked out, what must never happen, who may decide. Skip anything the description already says or that has only one
+sensible answer. Each question asks one thing, in one or two short sentences, in their words and about their work, never about databases or fields.
+Each has a suggested answer that the people can accept as it is, in one sentence: the simplest way that does what they described. It never adds
+something they did not mention (fines, interest, approvals, year-end work, messages); where such a thing may matter, ask whether they have it,
+and suggest leaving it out for now.`;
 }
 
 /** What a design depends on besides the objects there are. */
@@ -171,6 +173,6 @@ export const interviewSchema = z.object({
         suggestedAnswer: z.string().trim().max(500),
       }),
     )
-    .max(6),
+    .max(5),
 });
 export type Interview = z.infer<typeof interviewSchema>;

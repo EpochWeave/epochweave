@@ -40,7 +40,7 @@ const RETRIES = 2;
 const MOST_REPEATED = 200_000;
 
 /** The most an answer may grow to when the first one did not fit. */
-const MOST_TOKENS = 32_000;
+const MOST_TOKENS = 64_000;
 /** More than this can take longer than one silent request may. */
 const LONG_ANSWER = 8000;
 const LONGEST_MS = 600_000;
@@ -165,8 +165,9 @@ export class AiGateway {
     // A long answer comes in pieces also when nobody listens: silence then tells a lost one from a slow one.
     const stream = onPartial !== undefined || call.maxTokens > LONG_ANSWER;
     let olderLimit = false;
+    let { maxTokens } = call;
     const send = async () => {
-      const req = p.request(call, { stream, olderLimit });
+      const req = p.request({ ...call, maxTokens }, { stream, olderLimit });
       const answer = p.collect();
       let json = '';
       const read = eventReader((event) => {
@@ -192,8 +193,12 @@ export class AiGateway {
     // to wait (retry-after) or with growing pauses, within a bounded total wait.
     const sleep = this.deps.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
     let res = await send();
-    if (res.status === 400 && providerError(400, res.body).message.includes('max_completion_tokens')) {
-      olderLimit = true;
+    for (let refused = 0; refused < 2 && res.status === 400; refused++) {
+      const { message } = providerError(400, res.body);
+      const allowed = mostAllowed(message, maxTokens);
+      if (allowed !== undefined) maxTokens = allowed;
+      else if (message.includes('max_completion_tokens') && !olderLimit) olderLimit = true;
+      else break;
       res = await send();
     }
     let waited = 0;
@@ -207,6 +212,13 @@ export class AiGateway {
     if (!res.ok) throw providerError(res.status, res.body);
     return p.answer(res.body);
   }
+}
+
+/** The most a model writes, when it refuses to be allowed more: "64000 > 32000, which is the maximum allowed". */
+function mostAllowed(refusal: string, asked: number): number | undefined {
+  if (!/max_(completion_)?tokens|output tokens|completion tokens/.test(refusal)) return undefined;
+  const numbers = [...refusal.matchAll(/\d[\d,]*/g)].map((m) => Number(m[0].replace(/,/g, ''))).filter((n) => n >= 1000 && n < asked);
+  return numbers.length > 0 ? Math.max(...numbers) : undefined;
 }
 
 /**

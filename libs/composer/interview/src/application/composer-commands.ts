@@ -33,7 +33,7 @@ const MOST_FOUND = 20;
 /** Corrections are paid for. A second one only when something still does not work. */
 const MOST_CORRECTIONS = 2;
 /** Room to think a whole system through. Only what is used is paid for. */
-const MOST_WRITTEN = 32_000;
+const MOST_WRITTEN = 64_000;
 
 const reportSchema = z.object({ ok: z.boolean(), issues: z.array(z.object({ severity: z.string(), message: z.string() })) });
 const settingsSchema = z.object({ locale: z.object({ baseCurrency: z.string() }) });

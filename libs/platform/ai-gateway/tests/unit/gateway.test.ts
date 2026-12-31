@@ -173,7 +173,7 @@ describe('AI gateway', () => {
 
     const s = store();
     const long = new AiGateway({ store: s, http: neverHttp, direct: scriptedModel([{ json: undefined, cutOff: true }]) });
-    await expect(long.generate(T, actor, { ...request, maxTokens: 32_000 })).rejects.toThrow('too long');
+    await expect(long.generate(T, actor, { ...request, maxTokens: 64_000 })).rejects.toThrow('too long');
     expect(s.log).toHaveLength(1);
   });
 
@@ -244,6 +244,38 @@ describe('AI gateway', () => {
     expect(r.value).toEqual({ name: 'Åsa', count: 2 });
     expect(heard).toEqual([{ name: 'Åsa' }, { name: 'Åsa', count: 2 }]);
     expect(s.log[0]?.usage).toEqual({ inputTokens: 9, outputTokens: 4 });
+  });
+
+  it('asks for as much as the model writes when it refuses to be allowed more', async () => {
+    const good = { name: 'x', count: 1 };
+    const refusals = [
+      'max_tokens: 64000 > 32000, which is the maximum allowed number of output tokens for claude-haiku-4-5-20251001',
+      'max_completion_tokens is too large: 64000. This model supports at most 16384 completion tokens, whereas you provided 64000.',
+    ];
+    const wanted = [
+      { provider: 'anthropic' as const, limit: 'max_tokens', most: 32_000 },
+      { provider: 'openai' as const, limit: 'max_completion_tokens', most: 16_384 },
+    ];
+    for (const [i, { provider, limit, most }] of wanted.entries()) {
+      const sent: Record<string, unknown>[] = [];
+      const gateway = new AiGateway({
+        store: store({ provider, model: 'm', connection: 'c' }),
+        http: (_t, _c, call) => {
+          sent.push(call.body as Record<string, unknown>);
+          if (sent.length === 1) return Promise.resolve({ status: 400, ok: false, body: { error: { message: refusals[i] } } });
+          return Promise.resolve({
+            status: 200,
+            ok: true,
+            body:
+              provider === 'anthropic'
+                ? { content: [{ type: 'tool_use', input: good }], usage: {} }
+                : { choices: [{ message: { content: JSON.stringify(good) } }], usage: {} },
+          });
+        },
+      });
+      expect((await gateway.generate(T, actor, { ...request, maxTokens: 64_000 })).value).toEqual(good);
+      expect(sent.map((b) => b[limit])).toEqual([64_000, most]);
+    }
   });
 
   it('reads retry-after as seconds or a date, within limits', () => {
