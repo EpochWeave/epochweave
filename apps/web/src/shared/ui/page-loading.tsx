@@ -211,7 +211,7 @@ export function SettingsPageLoading(): ReactElement {
           <BoxSkeleton className={cn('h-8 w-full', CONTROL)} />
         </div>
         <div className="hidden w-60 shrink-0 flex-col gap-4 border-r border-hairline px-3.5 py-4 md:flex">
-          {[7, 4, 2].map((pages) => (
+          {[9, 3, 4].map((pages) => (
             <div key={pages} className="px-2.5">
               <div className="mb-1 text-[12.5px]">
                 <TextSkeleton className="w-20 opacity-60" />

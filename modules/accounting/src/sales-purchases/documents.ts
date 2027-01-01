@@ -83,7 +83,12 @@ export function document(d: DocSpec): Entry[] {
     ],
   });
   return [
-    object(d.key, d.singular, d.plural, { titleField: 'number', icon: d.icon, layout: `layout:${NS}.${d.key}` }),
+    object(d.key, d.singular, d.plural, {
+      sidebar: { position: d.key === 'invoice' ? 1 : 2 },
+      titleField: 'number',
+      icon: d.icon,
+      layout: `layout:${NS}.${d.key}`,
+    }),
     field(d.key, 'number', 'text', 'Number', {
       sequence: { pattern: `${d.prefix}-{YYYY}-{####}`, on: d.open, date: 'date', patternSetting: `accounting.${d.key}Numbering` },
     }),

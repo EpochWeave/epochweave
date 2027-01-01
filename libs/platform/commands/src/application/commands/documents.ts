@@ -43,7 +43,7 @@ export function documentCommands(deps: {
       readOnly: true,
       ai: false,
       forPeople: true,
-      surfaces: { ui: 'Builder > an object > Documents > Preview', ai: true },
+      surfaces: { ui: 'Settings > Builder > an object > Documents > Preview', ai: true },
       input: tried,
       handler: async (ctx, i) => make(ctx, await draft(ctx.tenantId, i.layout), i.id),
     }),
@@ -55,7 +55,7 @@ export function documentCommands(deps: {
       readOnly: true,
       ai: false,
       forPeople: true,
-      surfaces: { ui: 'Builder > an object > Documents > the page beside the form', ai: true },
+      surfaces: { ui: 'Settings > Builder > an object > Documents > the page beside the form', ai: true },
       input: tried,
       handler: async (ctx, i): Promise<PrintedDocument> =>
         deps.documents.print({ tenantId: ctx.tenantId, actor: ctx.actor }, ctx.access, await draft(ctx.tenantId, i.layout), i.id),

@@ -183,6 +183,8 @@ export const objectPropsSchema = z.object({
   hidden: z.boolean().optional(),
   /** In the sidebar without anyone putting it there. Left out: yes, unless its records are parts of another object's. */
   listed: z.boolean().optional(),
+  /** Where it stands in a sidebar that nobody arranged: the group it is in, and its place there, lowest first. */
+  sidebar: z.object({ group: z.string().min(1).max(40).optional(), position: z.number().int().min(0).max(999).optional() }).optional(),
   /** true for typed tables owned by an official module's SQL migrations (no generated DDL). */
   managedStorage: z.boolean().optional(),
   /** Records of this object are people or companies: they show a picture (or initials). */

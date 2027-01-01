@@ -20,7 +20,12 @@ const guard = (name: string, title: string, props: { elements: unknown[]; aggreg
 
 /** A customer hires equipment for an event, from the first day to the last. */
 export const booking: Entry[] = [
-  object('booking', 'Booking', 'Bookings', { titleField: 'number', icon: 'calendar', layout: `layout:${NS}.booking` }),
+  object('booking', 'Booking', 'Bookings', {
+    sidebar: { position: 1 },
+    titleField: 'number',
+    icon: 'calendar',
+    layout: `layout:${NS}.booking`,
+  }),
   field('booking', 'number', 'text', 'Number', { sequence: { pattern: 'BK-{YYYY}-{####}', on: 'create' } }),
   field('booking', 'customer', 'relation', 'Customer', { target: `${NS}.customer`, required: true }),
   field('booking', 'event', 'text', 'Event', { required: true }),

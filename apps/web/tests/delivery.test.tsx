@@ -125,7 +125,7 @@ describe('a client uses the system without its setup', () => {
   });
 
   it('explains instead of opening the Builder from its address', async () => {
-    open(`/w/${WS}/builder`);
+    open(`/w/${WS}/builder/crm.deal`);
     expect(await screen.findByRole('heading', { name: 'This page is for setting the system up' })).toBeTruthy();
   });
 

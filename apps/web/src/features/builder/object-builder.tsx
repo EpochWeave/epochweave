@@ -9,7 +9,7 @@ import { CapacitySection } from './capacity';
 import type { FieldType } from '@ew/shared/contracts';
 import { ErrorNote, PageHeader, Section } from '../../shared/ui/page';
 import { type ReactElement, useState } from 'react';
-import { NavLink, useNavigate } from 'react-router';
+import { Link, NavLink, useNavigate, useParams } from 'react-router';
 import { calculationOf } from './domain/calculations';
 import { ObjectChecks } from './checks';
 import { useWorkspace } from '../../shared/workspace/workspace';
@@ -49,7 +49,14 @@ export function Source({ c, prop }: { c: Component; prop: string }): ReactElemen
   return <StatusBadge tone="thread">Changed in {layerName(from).toLowerCase()}</StatusBadge>;
 }
 
-export function ObjectBuilder({ objectKey }: { objectKey: string }): ReactElement {
+/** The object at this address. One that was just made is known a moment after its page opens: the form starts again with its names. */
+export function ObjectPage(): ReactElement {
+  const { meta } = useWorkspace();
+  const { object = '' } = useParams();
+  return <ObjectBuilder key={meta.object(object)?.id ?? `${object}?`} objectKey={object} />;
+}
+
+function ObjectBuilder({ objectKey }: { objectKey: string }): ReactElement {
   const { id, meta } = useWorkspace();
   const navigate = useNavigate();
   const o = meta.object(objectKey);
@@ -73,11 +80,16 @@ export function ObjectBuilder({ objectKey }: { objectKey: string }): ReactElemen
             { op: 'removeEntry', id: o.id },
           ]
         : [removeComponent(meta, o)];
-    run(`Remove ${o.props.labelPlural}`, ops, () => void navigate(`/w/${id}/builder`));
+    run(`Remove ${o.props.labelPlural}`, ops, () => void navigate(`/w/${id}/settings/objects`));
   };
   return (
     <>
       <PageHeader
+        context={
+          <Link to={`/w/${id}/settings/objects`} className="hover:text-ink hover:underline">
+            Settings / Objects
+          </Link>
+        }
         title={o.props.labelPlural}
         description={
           <>

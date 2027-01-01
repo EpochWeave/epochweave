@@ -6,6 +6,7 @@ const RUNNING = ['confirmed', 'out', 'returned', 'cancelled'];
 /** Who hires: a person or a company, and what they owe over all their bookings. */
 export const customer: Entry[] = [
   object('customer', 'Customer', 'Customers', {
+    sidebar: { position: 2 },
     titleField: 'name',
     icon: 'users',
     picture: { kind: 'person' },

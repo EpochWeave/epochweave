@@ -1,7 +1,7 @@
 import { define, type Entry, field, NS, object, options } from '../shared/build';
 
 export const taxCodes: Entry[] = [
-  object('taxCode', 'Tax code', 'Tax codes', { titleField: 'name', icon: 'receipt' }),
+  object('taxCode', 'Tax code', 'Tax codes', { sidebar: { group: 'Ledger', position: 4 }, titleField: 'name', icon: 'receipt' }),
   field('taxCode', 'code', 'text', 'Code', { required: true, unique: true, maxLength: 20 }),
   field('taxCode', 'name', 'text', 'Name', { required: true }),
   field('taxCode', 'rate', 'decimal', 'Rate', { required: true, scale: 4, description: 'As a fraction: 0.16 is 16%' }),

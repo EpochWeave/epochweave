@@ -16,7 +16,7 @@ export function Objects(): ReactElement {
   const all = meta.allObjects();
   return (
     <Section
-      title="Objects"
+      title="What this workspace keeps"
       actions={
         <Button
           size="sm"
@@ -30,6 +30,9 @@ export function Objects(): ReactElement {
         </Button>
       }
     >
+      <p className="-mt-1 max-w-[70ch] text-sm text-ink-muted">
+        Each kind of record, with its fields and stages. A change is checked first and becomes a version you can go back to.
+      </p>
       <LedgerTable
         caption="Objects"
         rows={all}

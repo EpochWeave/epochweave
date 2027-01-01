@@ -148,9 +148,10 @@ export function compileBlueprint(
         })),
       ...status(e.statusField, e.flow?.states.map((x) => ({ key: x.key, name: x.label })) ?? []),
     ]);
-  for (const { o, key, reused } of plan) {
+  for (const [i, { o, key, reused }] of plan.entries()) {
     const first = compileObject(
       o,
+      i,
       key,
       reused,
       objectKeyFor,
@@ -170,8 +171,8 @@ export function compileBlueprint(
   };
 
   const objects: CompiledObject[] = [];
-  for (const { o, key, reused } of plan)
-    objects.push(compileObject(o, key, reused, objectKeyFor, define, problems, workspace.roles ?? [], linkedFieldsOf, objectNamed));
+  for (const [i, { o, key, reused }] of plan.entries())
+    objects.push(compileObject(o, i, key, reused, objectKeyFor, define, problems, workspace.roles ?? [], linkedFieldsOf, objectNamed));
 
   const setup = new Setup(named(bp, objects, existing), problems);
   for (const [i, o] of bp.objects.entries()) {
@@ -332,6 +333,7 @@ function list(names: readonly string[]): string {
 
 function compileObject(
   o: BlueprintObject,
+  position: number,
   key: string,
   reused: ExistingObject | undefined,
   objectKeyFor: (name: string) => string | undefined,
@@ -460,6 +462,7 @@ function compileObject(
       ...(o.description ? { description: o.description } : {}),
       ...(o.icon ? { icon: o.icon } : {}),
       ...(o.listed === true ? { listed: true } : {}),
+      sidebar: { ...(o.sidebarGroup ? { group: o.sidebarGroup } : {}), position },
       ...(titleField ? { titleField } : {}),
     });
   }

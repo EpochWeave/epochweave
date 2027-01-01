@@ -26,7 +26,7 @@ const PAGE: Readonly<Record<Exclude<PageName, 'home'>, { label: string; icon: st
   inbox: { label: 'Approvals', icon: 'approvals', to: '/approvals' },
   reports: { label: 'Reports', icon: 'chart', to: '/reports' },
   workflows: { label: 'Workflows', icon: 'workflow', to: '/workflows' },
-  builder: { label: 'Builder', icon: 'shapes', to: '/builder' },
+  builder: { label: 'Builder', icon: 'shapes', to: '/settings/objects' },
   compose: { label: 'Build with AI', icon: 'sparkles', to: '/compose' },
   settings: { label: 'Settings', icon: 'settings', to: '/settings' },
 };
@@ -46,41 +46,73 @@ function moduleOf(definedBy: string | undefined): { readonly group: string; read
   return { group: `m_${key.replaceAll('-', '_')}`, label: words.charAt(0).toUpperCase() + words.slice(1) };
 }
 
+/** The group an object asks to be in, whoever defined it. */
+const askedGroup = (name: string): { readonly group: string; readonly label: string } => ({
+  group: `g_${name.toLowerCase().replace(/[^a-z0-9]+/g, '_')}`,
+  label: name,
+});
+
+/** What the workspace made itself comes first, then modules with a first screen of their own, then the others. */
+function makers(meta: WorkspaceMeta): (from: string) => number {
+  const fronts = meta.reports().filter((r) => r.props.front === true);
+  const order = [...new Set(['tenant', ...[...fronts, ...meta.objects()].map((c) => c.definedBy)])];
+  return (from) => (order.includes(from) ? order.indexOf(from) : order.length);
+}
+
 /**
  * The sidebar when nobody arranged it: every object people look for by itself, every screen, then
  * Approvals, Reports and Workflows. Lines and other parts are found in the record they belong to, and
  * reports on the Reports page, until someone puts them here; only a module's front report is here from
- * the start, before its records. When entries come from two modules or more, each module's are a group.
+ * the start, before its records. Objects are in the group and the order they ask for. With entries from two
+ * modules or more, each module's are a group too.
  */
 export function defaultNavigation(meta: WorkspaceMeta): NavigationElement[] {
-  const own: { from: string; el: NavigationElement }[] = [
+  const rank = makers(meta);
+  const own: { from: string; asked?: string | undefined; at: number; el: NavigationElement }[] = [
     ...meta
       .reports()
       .filter((r) => r.props.front === true)
-      .map((r) => ({ from: r.definedBy, el: { id: reportNavId(r.id), kind: 'report', report: r.id } satisfies NavigationElement })),
+      .map((r) => ({ from: r.definedBy, at: -1, el: { id: reportNavId(r.id), kind: 'report', report: r.id } satisfies NavigationElement })),
     ...meta
       .objects()
       .filter((o) => o.props.listed ?? !meta.isPart(o.props.key))
       .map((o) => ({
         from: o.definedBy,
+        asked: o.props.sidebar?.group,
+        at: o.props.sidebar?.position ?? UNPLACED,
         el: { id: objectNavId(o.props.key), kind: 'object', object: o.props.key } satisfies NavigationElement,
       })),
     ...meta.screens().map((s) => ({
       from: s.definedBy,
+      at: UNPLACED,
       el: { id: `s_${s.id.slice('screen:'.length).replace('.', '_')}`, kind: 'screen', screen: s.id } satisfies NavigationElement,
     })),
-  ];
-  const groups = new Map(own.flatMap(({ from }) => [moduleOf(from)].flatMap((m) => (m ? [[m.group, m.label] as const] : []))));
-  const grouped = groups.size > 1;
+  ].sort((a, b) => rank(a.from) - rank(b.from) || a.at - b.at);
+  const byModule = new Set(own.map(({ from }) => moduleOf(from)?.group).filter((g) => g !== undefined)).size > 1;
+  const groupOfOwn = ({ from, asked }: (typeof own)[number]) =>
+    asked !== undefined ? askedGroup(asked) : byModule ? moduleOf(from) : undefined;
+  const groups = new Map(own.flatMap((o) => [groupOfOwn(o)].flatMap((g) => (g ? [[g.group, g.label] as const] : []))));
   const els: NavigationElement[] = [
-    ...own.map(({ from, el }) => {
-      const parent = grouped ? moduleOf(from)?.group : undefined;
-      return parent === undefined ? el : { ...el, parent };
+    ...own.map((o) => {
+      const parent = groupOfOwn(o)?.group;
+      return parent === undefined ? o.el : { ...o.el, parent };
     }),
-    ...(grouped ? [...groups].map<NavigationElement>(([id, label]) => ({ id, kind: 'folder', label })) : []),
+    ...[...groups].map<NavigationElement>(([id, label]) => ({ id, kind: 'folder', label })),
     ...PLATFORM_PAGES,
   ];
   return els.map((e, i) => ({ ...e, position: i }));
+}
+
+const UNPLACED = 1000;
+
+/** The arrangement above for a sidebar that people arranged, with what they added to it: reports, links and saved views. */
+export function suggestedNavigation(meta: WorkspaceMeta, elements: readonly NavigationElement[]): NavigationElement[] {
+  const suggested = defaultNavigation(meta);
+  const there = new Set(suggested.flatMap((e) => (e.report === undefined ? [e.id] : [e.id, e.report])));
+  const kept = elements
+    .filter((e) => (e.kind === 'report' || e.kind === 'link' || e.kind === 'view') && !there.has(e.id) && !there.has(e.report ?? ''))
+    .map(({ parent: _old, ...e }): NavigationElement => e);
+  return [...suggested, ...kept].map((e, position) => ({ ...e, position }));
 }
 
 const objectNavId = (key: string): string => `o_${key.replace('.', '_')}`;
@@ -257,8 +289,11 @@ function sorted(els: readonly NavigationElement[]): NavigationElement[] {
     .map(({ e }) => e);
 }
 
-/** The parts of the sidebar: the workspace's own entries, loose ones and then groups, and the platform's pages. */
+/** The parts of the sidebar: pinned reports, the workspace's other entries, those in groups, and the platform's pages. */
 export interface SidebarParts {
+  /** Reports in no group. */
+  readonly pinned: readonly NavEntry[];
+  /** Everything else in no group. */
   readonly loose: readonly NavEntry[];
   readonly groups: readonly NavEntry[];
   /** Always in their own place, whatever folder an older sidebar kept them in. */
@@ -268,7 +303,8 @@ export interface SidebarParts {
 export function sidebarParts(tree: readonly NavEntry[]): SidebarParts {
   const isPage = (e: NavEntry): boolean => e.kind === 'page';
   return {
-    loose: tree.filter((e) => !isPage(e) && e.kind !== 'folder'),
+    pinned: tree.filter((e) => e.kind === 'report'),
+    loose: tree.filter((e) => !isPage(e) && e.kind !== 'folder' && e.kind !== 'report'),
     groups: tree.filter((e) => e.kind === 'folder').map((g) => ({ ...g, children: g.children.filter((c) => !isPage(c)) })),
     pages: tree.flatMap((e) => (e.kind === 'folder' ? e.children : [e])).filter(isPage),
   };
@@ -279,10 +315,10 @@ export function isCustom(e: Pick<NavEntry, 'kind'>): boolean {
   return e.kind === 'folder' || e.kind === 'link' || e.kind === 'view';
 }
 
-/** The sidebar as one list to arrange: loose entries, then each group followed by its entries. */
+/** The sidebar as one list to arrange: pinned reports, entries in no group, then each group followed by its entries. */
 export function sidebarRows(tree: readonly NavEntry[]): NavEntry[] {
-  const { loose, groups } = sidebarParts(tree);
-  return [...loose, ...groups.flatMap((g) => [g, ...g.children])];
+  const { pinned, loose, groups } = sidebarParts(tree);
+  return [...pinned, ...loose, ...groups.flatMap((g) => [g, ...g.children])];
 }
 
 /**

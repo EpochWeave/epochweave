@@ -1,4 +1,4 @@
-import { OptionSelect, cn, Loading, TextSkeleton } from '@ew/ui/components';
+import { ActionGroup, OptionSelect, cn, Loading, TextSkeleton } from '@ew/ui/components';
 import {
   Archive,
   ClipboardList,
@@ -11,7 +11,10 @@ import {
   Globe,
   KeyRound,
   LifeBuoy,
+  History,
   House,
+  PanelsTopLeft,
+  Shapes,
   Palette,
   Plug,
   ShieldCheck,
@@ -35,6 +38,8 @@ import { DataSettings } from './data';
 import { PageTitle, TitleRow } from '../../shared/ui/page';
 import { SettingsLoading } from '../../shared/ui/page-loading';
 import { changesSetup } from '../../shared/workspace/access';
+import { MetadataHistory, Objects } from '../builder';
+import { InterfaceGallery } from '../interfaces';
 import { Connections, Connectors } from '../connectors';
 import { ModuleDetail, Modules, useListing } from '../module-catalog';
 
@@ -45,9 +50,11 @@ interface Page {
   readonly page: ReactElement;
 }
 
+const BUILDER = 'Builder';
+
 /**
- * Settings of the workspace, grouped the way people look for them: the workspace itself, its
- * modules, its people and its connections. A person's own preferences live in their profile.
+ * Settings of the workspace, grouped the way people look for them: the workspace itself and its modules,
+ * what it is built of, its people and its connections. A person's own preferences live in their profile.
  */
 export function Settings(): ReactElement {
   const { id, can } = useWorkspace();
@@ -79,6 +86,18 @@ export function Settings(): ReactElement {
         ...(can('manageMembers') ? [{ key: 'data', label: 'Data and deletion', icon: Archive, page: <DataSettings /> }] : []),
       ],
     },
+    ...(setup
+      ? [
+          {
+            title: BUILDER,
+            pages: [
+              { key: 'objects', label: 'Objects', icon: Shapes, page: <Objects /> },
+              { key: 'interfaces', label: 'Interfaces', icon: PanelsTopLeft, page: <InterfaceGallery /> },
+              { key: 'history', label: 'Version history', icon: History, page: <MetadataHistory /> },
+            ],
+          },
+        ]
+      : []),
     {
       title: 'People',
       pages: [
@@ -108,6 +127,7 @@ export function Settings(): ReactElement {
   const ns = tab.startsWith('module-') ? tab.slice('module-'.length) : undefined;
   const listing = useListing(ns ?? '');
   const page = all.find((p) => p.key === (ns !== undefined ? 'modules' : tab)) ?? all[0];
+  const building = shown.find((g) => g.title === BUILDER)?.pages.some((p) => p === page) === true;
   const crumbs = [
     { label: 'Settings', to: `/w/${id}/settings` },
     ...(ns !== undefined ? [{ label: 'Modules', to: `/w/${id}/settings/modules` }] : []),
@@ -130,7 +150,13 @@ export function Settings(): ReactElement {
           ))}
           <div className="min-w-0 truncate text-ink">{title}</div>
         </nav>
-        <TitleRow>
+        <TitleRow
+          actions={
+            building ? (
+              <ActionGroup label="Actions" main={{ label: 'Build with AI', link: <NavLink to={`/w/${id}/compose`} /> }} />
+            ) : undefined
+          }
+        >
           <PageTitle>{title}</PageTitle>
         </TitleRow>
       </header>

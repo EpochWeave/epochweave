@@ -25,7 +25,12 @@ const side = (amount: string, currency: string): { debitAmount: Props; creditAmo
 });
 
 export const close: Entry[] = [
-  object('yearEnd', 'Year-end close', 'Year-end closes', { titleField: 'name', icon: 'calendar-check', layout: `layout:${ye}` }),
+  object('yearEnd', 'Year-end close', 'Year-end closes', {
+    sidebar: { group: 'Ledger', position: 7 },
+    titleField: 'name',
+    icon: 'calendar-check',
+    layout: `layout:${ye}`,
+  }),
   field('yearEnd', 'name', 'text', 'Year', { required: true }),
   field('yearEnd', 'start', 'date', 'First day', { required: true }),
   field('yearEnd', 'end', 'date', 'Last day', { required: true }),

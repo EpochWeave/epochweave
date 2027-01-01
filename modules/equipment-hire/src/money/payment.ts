@@ -2,7 +2,13 @@ import { check, define, type Entry, field, history, input, KES, NS, object, opti
 
 /** Money taken from a customer for a booking, or given back. */
 export const payment: Entry[] = [
-  object('payment', 'Payment', 'Payments', { titleField: 'number', icon: 'wallet', listed: true, layout: `layout:${NS}.payment` }),
+  object('payment', 'Payment', 'Payments', {
+    sidebar: { position: 4 },
+    titleField: 'number',
+    icon: 'wallet',
+    listed: true,
+    layout: `layout:${NS}.payment`,
+  }),
   field('payment', 'number', 'text', 'Number', { sequence: { pattern: 'RCT-{YYYY}-{####}', on: 'create', date: 'paidOn' } }),
   // Booked items are fixed once a booking is confirmed; payments go on.
   field('payment', 'booking', 'relation', 'Booking', { target: `${NS}.booking`, parent: true, lockWithParent: false, required: true }),

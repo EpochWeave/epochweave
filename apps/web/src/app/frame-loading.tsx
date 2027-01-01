@@ -43,14 +43,33 @@ export function FrameLoading(): ReactElement {
           {narrow ? null : <TextSkeleton className="w-28 bg-white/15" />}
         </div>
         <div className={cn('flex shrink-0 flex-col gap-0.5 pb-2', side)}>
-          <Rows rows={2} narrow={narrow} />
+          {narrow ? (
+            <Rows rows={2} narrow />
+          ) : (
+            <div className="flex gap-1.5 pb-2">
+              <BoxSkeleton className="h-9 flex-1 rounded-lg bg-white/[0.06]" />
+              <BoxSkeleton className="size-9 rounded-lg bg-white/[0.06]" />
+            </div>
+          )}
+          <Rows rows={1} narrow={narrow} />
         </div>
-        <div className={cn('flex min-h-0 flex-1 flex-col gap-0.5 overflow-hidden border-t border-white/[0.07] py-2', side)}>
+        <div className={cn('flex min-h-0 flex-1 flex-col gap-0.5 overflow-hidden py-2', side)}>
           <Rows rows={8} narrow={narrow} />
         </div>
-        <div className={cn('flex shrink-0 flex-col gap-0.5 border-t border-white/[0.07] py-2', side)}>
-          <Rows rows={3} narrow={narrow} />
-        </div>
+        {narrow ? (
+          <div className={cn('flex shrink-0 flex-col gap-0.5 border-t border-white/[0.07] py-2', side)}>
+            <Rows rows={3} narrow />
+          </div>
+        ) : (
+          <div className="flex shrink-0 gap-1 border-t border-white/[0.07] p-2">
+            {times(3).map((n) => (
+              <div key={n} className="flex h-12 flex-1 flex-col items-center justify-center gap-1.5">
+                <BoxSkeleton className="size-[1.05rem] rounded bg-white/15" />
+                <BoxSkeleton className="h-2 w-12 rounded bg-white/10" />
+              </div>
+            ))}
+          </div>
+        )}
         <div className={cn('flex h-14 shrink-0 items-center gap-2.5 border-t border-white/[0.07]', narrow ? 'justify-center' : 'px-4')}>
           <BoxSkeleton className="size-7 rounded-full bg-white/15" />
           {narrow ? null : <TextSkeleton className="w-24 bg-white/10" />}

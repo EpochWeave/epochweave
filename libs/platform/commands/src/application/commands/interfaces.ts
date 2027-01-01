@@ -28,7 +28,7 @@ export function interfaceCommands(deps: InterfaceSendDeps): AnyCommand[] {
       requires: 'member',
       readOnly: true,
       ai: true,
-      surfaces: { ui: 'Builder > Interfaces', ai: true },
+      surfaces: { ui: 'Settings > Builder > Interfaces', ai: true },
       input: z.object({}),
       handler: () => deps.interfaces.published(),
     }),

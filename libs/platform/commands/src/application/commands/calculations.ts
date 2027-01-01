@@ -81,7 +81,7 @@ export function calculationCommands(deps: {
       requires: 'manageMetadata',
       readOnly: true,
       ai: false,
-      surfaces: { ui: 'Builder > an object > New calculated field', ai: true },
+      surfaces: { ui: 'Settings > Builder > an object > New calculated field', ai: true },
       input: z.object({
         object: objectKey,
         label: z.string().trim().min(1).max(120),
@@ -147,7 +147,7 @@ export function calculationCommands(deps: {
       requires: 'member',
       readOnly: true,
       ai: true,
-      surfaces: { ui: 'Builder > an object', ai: true },
+      surfaces: { ui: 'Settings > Builder > an object', ai: true },
       input: z.object({}),
       handler: async (ctx) => ({
         objects: (await deps.calculations.status(ctx.tenantId)).map((o) => ({

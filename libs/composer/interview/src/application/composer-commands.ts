@@ -268,7 +268,7 @@ export function composerCommands(services: ComposerServices): AnyCommand[] {
       requires: 'manageMetadata',
       readOnly: true,
       ai: false,
-      surfaces: { ui: 'Builder > Build with AI', ai: true },
+      surfaces: { ui: 'Settings > Builder > Build with AI', ai: true },
       input: z.object({}),
       handler: async (ctx) => ({ guide: designGuide((await existing(ctx.tenantId)).objects, await facts(ctx)) }),
     }),
@@ -281,7 +281,7 @@ export function composerCommands(services: ComposerServices): AnyCommand[] {
       readOnly: true,
       ai: false,
       forPeople: true,
-      surfaces: { ui: 'Builder > Build with AI', ai: true },
+      surfaces: { ui: 'Settings > Builder > Build with AI', ai: true },
       input: z.object({ description }),
       handler: async (ctx, i) => {
         const r = await services.ai.generate(ctx.tenantId, ctx.actor, {
@@ -304,7 +304,7 @@ export function composerCommands(services: ComposerServices): AnyCommand[] {
       readOnly: true,
       ai: false,
       forPeople: true,
-      surfaces: { ui: 'Builder > Build with AI', ai: true },
+      surfaces: { ui: 'Settings > Builder > Build with AI', ai: true },
       input: z.object({
         description,
         answers: z
@@ -354,7 +354,7 @@ export function composerCommands(services: ComposerServices): AnyCommand[] {
       readOnly: true,
       ai: false,
       forPeople: true,
-      surfaces: { ui: 'Builder > Build with AI > Ask for changes', ai: true },
+      surfaces: { ui: 'Settings > Builder > Build with AI > Ask for changes', ai: true },
       input: z.object({ blueprint: blueprintSchema, request: z.string().trim().min(2).max(2000) }),
       handler: async (ctx, i) => {
         const { objects } = await existing(ctx.tenantId);
@@ -421,7 +421,7 @@ export function composerCommands(services: ComposerServices): AnyCommand[] {
       requires: 'manageMetadata',
       readOnly: true,
       ai: false,
-      surfaces: { ui: 'Builder > Build with AI > Preview', ai: true },
+      surfaces: { ui: 'Settings > Builder > Build with AI > Preview', ai: true },
       input: z.object({
         blueprint: blueprintSchema,
         decisions: decisionsSchema,
@@ -447,7 +447,7 @@ export function composerCommands(services: ComposerServices): AnyCommand[] {
       requires: 'manageMetadata',
       readOnly: false,
       ai: false,
-      surfaces: { ui: 'Builder > Build with AI > Build it', ai: true },
+      surfaces: { ui: 'Settings > Builder > Build with AI > Build it', ai: true },
       input: z.object({
         blueprint: blueprintSchema,
         decisions: decisionsSchema,

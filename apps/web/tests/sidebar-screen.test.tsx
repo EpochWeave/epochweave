@@ -111,6 +111,25 @@ describe('editing the sidebar', () => {
     expect(saved).not.toContain('"label":"Deals"');
   });
 
+  it('makes a new record from its row, and keeps what sets the workspace up apart', async () => {
+    open();
+    const side = await nav();
+    expect(within(side).getByRole('link', { name: 'New deal' }).getAttribute('href')).toBe(`/w/${WS}/o/crm.deal?new=1`);
+    expect(within(side).getByRole('group', { name: 'Crm' }).querySelector('a[href$="/reports"]')).toBeNull();
+    expect(within(side).getByRole('link', { name: 'Settings' })).toBeTruthy();
+    expect(within(side).queryByRole('link', { name: 'Builder' })).toBeNull();
+  });
+
+  it('keeps the Builder in Settings, also at its old address and on an object', async () => {
+    open('builder');
+    expect(await screen.findByRole('heading', { name: 'Objects', level: 1 })).toBeTruthy();
+    const pages = screen.getByRole('navigation', { name: 'Settings' });
+    expect(within(pages).getByRole('link', { name: 'Version history' })).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Build with AI' })).toBeTruthy();
+    fireEvent.click(await within(screen.getByRole('table', { name: 'Objects' })).findByRole('link', { name: 'Deals' }));
+    expect(within(await nav()).getByRole('link', { name: 'Settings', current: 'page' })).toBeTruthy();
+  });
+
   it('gives an entry another icon, and adds what the sidebar leaves out', async () => {
     open();
     fireEvent.click(within(await menuOf(/workspace menu$/)).getByRole('menuitem', { name: 'Edit sidebar' }));

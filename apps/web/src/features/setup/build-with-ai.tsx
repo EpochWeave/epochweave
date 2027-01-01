@@ -366,7 +366,9 @@ function Studio({ use, onBack }: { use: StudioUse; onBack?: () => void }): React
           const done = (): void => {
             set(EMPTY);
             toast({ tone: 'settled', message: use === 'onboarding' ? 'Your setup is in place' : 'Your change is in place' });
-            void navigate(use === 'onboarding' ? `/w/${ws}` : firstNew !== undefined ? `/w/${ws}/o/${firstNew}` : `/w/${ws}/builder`);
+            void navigate(
+              use === 'onboarding' ? `/w/${ws}` : firstNew !== undefined ? `/w/${ws}/o/${firstNew}` : `/w/${ws}/settings/objects`,
+            );
           };
           if (use === 'onboarding') confirm.mutate({ step: 'work' }, { onSuccess: done });
           else done();

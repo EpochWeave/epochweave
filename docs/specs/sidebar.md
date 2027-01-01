@@ -7,11 +7,17 @@ of [ADR 0018](../adr/0018-record-layouts.md).
 
 - **Open** (240 px, icons and names) or **folded** (64 px, icons with their names on hover). A button in the
   head, Ctrl B and the command menu switch between them. It starts open on windows of 1200 px and wider.
-- **Top, always in place:** the workspace's logo and name (its start page), the workspace menu, Search, the
-  assistant and Approvals with the number waiting.
-- **Middle, scrolls by itself:** the workspace's own entries, first those in no group and then the groups.
-- **Bottom, always in place:** Reports, Workflows, Builder and Settings for those who may open them, then
-  the person's account and notifications.
+- **Top, always in place:** the workspace's logo and name (its start page), the workspace menu, a search field
+  with the assistant beside it, and Approvals with the number waiting.
+- **Middle, scrolls by itself:** "Pinned" (reports in no group), then the entries in no group, then the groups.
+  A list that is the only one has no name. A group's name stays in sight while its entries scroll, and the page you
+  are on is scrolled into view.
+- **Bottom, always in place:** Reports, Workflows and Settings side by side in one bar, for those who may open them, then
+  the person's account and notifications. Someone who sees only one of them gets a plain row. The Builder (objects,
+  interfaces, version history) is a part of Settings, and Settings stays lit on an object's page and in Build with AI.
+- Records, screens and reports have their icon on a tile, which fills with the accent on the page you are on. Pages
+  of the platform have no tile.
+- Pointing at a record shows a plus that opens a new one, for people who may make it.
 - A group folds by its name and shows how many entries it holds. The page you are on stays in sight. On the
   folded sidebar a folded group is one icon that opens its entries beside it.
 - On a phone the same sidebar slides in, with rows of 44 px.
@@ -40,8 +46,10 @@ in the Builder ("Name and icon") or by Build with AI. One that has none shows wh
 
 ## Groups
 
-- Without a saved arrangement, a workspace with one module shows its entries without groups. With two or more,
-  each module is a group.
+- Without a saved arrangement, objects stand in the group and the order they ask for (`sidebar` on the object:
+  `group`, `position`). Modules set it, and Build with AI does: daily records first, groups only for more than six.
+- Objects that ask for no group stand in none when there is one module. With two modules or more, each is a group.
+- "Use the suggested arrangement" in the editor goes back to that, and keeps the reports, links and views people added.
 - A report marked `front` is the first screen of its module and stands above its records.
 - A module added to an arranged sidebar brings its own group.
 - Groups are one level deep.
@@ -90,7 +98,7 @@ The one that ran last comes first. Steps and the module it came from are in the 
 The runs can be narrowed to one result. People who see only their own get their latest 200, whatever others ran
 (`workflows.runs`); the counts come from `workflows.activity`, for `manageMetadata` only.
 
-Old addresses (`/runs`, `/builder/~/workflows`, `/builder/workflow/...`) lead to the new ones.
+Old addresses (`/runs`, `/builder`, `/builder/~/workflows`, `/builder/workflow/...`) lead to the new ones.
 
 ## The logo
 
@@ -111,5 +119,6 @@ on dark. A workspace's own logo still takes its place in that workspace.
 9. Workflows and runs share an entry; without `manageMetadata` only runs show, without editor links.
 10. The workflow list shows each last run and the counts of 30 days; runs name the record and who started them.
 11. All of it works by touch at 390 px, with controls of 44 px.
-12. An order and its lines give one entry, for orders. Lines can be added in the editor.
-13. A report is not in the sidebar until pinned, and gone again once unpinned; a report can be the start page either way.
+12. Daily records come before lists that are set up once, in the sidebar of both modules and of a design made by AI.
+13. An order and its lines give one entry, for orders. Lines can be added in the editor.
+14. A report is not in the sidebar until pinned, and gone again once unpinned; a report can be the start page either way.
