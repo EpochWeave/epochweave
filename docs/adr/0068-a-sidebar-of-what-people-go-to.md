@@ -26,7 +26,13 @@ module's `front` report stays in the sidebar from the start.
 without an icon gets one from the last known word of its name ("Hire line" is a line), then from its fields. That is worked out when it is
 drawn and never stored, so a better guess later reaches every object nobody chose an icon for.
 
-**A design says how a system looks to use.** The model gives each object an icon, says which parts are `listed`, and names reports in one to three
+**Objects say where they stand until somebody arranges the sidebar:** `sidebar` with a group and a position. The suggested
+arrangement is worked out from them, never stored, so an object added later lands in its group and "Use the suggested arrangement" always works.
+
+**The platform's pages take little room.** Search and approvals are at the top; Reports, Workflows and Settings are one bar at the foot, which
+leaves the height to the records. The Builder is a part of Settings: both change how the workspace is set up.
+
+**A design says how a system looks to use.** The model gives each object an icon, says which parts are `listed`, orders them and groups them when there are many, and names reports in one to three
 words. The review remarks on a longer name.
 
 ## Consequences

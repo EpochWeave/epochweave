@@ -3,7 +3,11 @@ import { ACCOUNTANTS, define, type Entry, field, NS, object, options } from '../
 // Fiscal periods
 
 export const periods: Entry[] = [
-  object('period', 'Fiscal period', 'Fiscal periods', { titleField: 'name', icon: 'calendar-range' }),
+  object('period', 'Fiscal period', 'Fiscal periods', {
+    sidebar: { group: 'Ledger', position: 5 },
+    titleField: 'name',
+    icon: 'calendar-range',
+  }),
   field('period', 'name', 'text', 'Name', { required: true }),
   field('period', 'start', 'date', 'Starts', { required: true }),
   field('period', 'end', 'date', 'Ends', { required: true }),

@@ -7,7 +7,12 @@ const PAYMENT_TEXT =
 // Payments and allocations
 
 export const payments: Entry[] = [
-  object('payment', 'Payment', 'Payments', { titleField: 'number', icon: 'wallet', layout: `layout:${NS}.payment` }),
+  object('payment', 'Payment', 'Payments', {
+    sidebar: { position: 3 },
+    titleField: 'number',
+    icon: 'wallet',
+    layout: `layout:${NS}.payment`,
+  }),
   field('payment', 'number', 'text', 'Number', {
     sequence: { pattern: 'PAY-{YYYY}-{####}', on: 'posted', date: 'date', patternSetting: 'accounting.paymentNumbering' },
   }),

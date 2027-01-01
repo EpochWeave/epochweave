@@ -46,13 +46,7 @@ export function PageLoading({ path }: { path: string }): ReactElement {
         />
       );
     case 'builder':
-      return (
-        <TabbedPageLoading
-          title="Builder"
-          description="The objects, fields and status flows of this workspace. Each change is checked first and becomes a version you can roll back."
-          tabs={['Objects', 'History']}
-        />
-      );
+      return <ColumnPageLoading crumb="Settings / Objects" />;
     case 'compose':
       return <StudioLoading />;
     case 'settings':

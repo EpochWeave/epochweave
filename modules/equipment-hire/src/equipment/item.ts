@@ -2,7 +2,7 @@ import { check, define, type Entry, field, history, input, KES, NS, object, opti
 
 /** Something that is hired out, counted and not tracked piece by piece. */
 export const item: Entry[] = [
-  object('item', 'Item', 'Equipment', { titleField: 'name', icon: 'package', layout: `layout:${NS}.item` }),
+  object('item', 'Item', 'Equipment', { sidebar: { position: 3 }, titleField: 'name', icon: 'package', layout: `layout:${NS}.item` }),
   field('item', 'photo', 'image', 'Photo', { maxFiles: 4 }),
   field('item', 'name', 'text', 'Name', { required: true, unique: true }),
   field('item', 'kind', 'select', 'Kind', {

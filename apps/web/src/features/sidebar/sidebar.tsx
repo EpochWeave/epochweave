@@ -1,7 +1,7 @@
 import { ActionMenu, Hint, type ActionItem, Popover, PopoverContent, PopoverTrigger, cn } from '@ew/ui/components';
-import { ChevronRight, ExternalLink, MoreHorizontal, PanelLeftClose, PanelLeftOpen, Search, Sparkles } from 'lucide-react';
-import { useState, type ReactElement, type ReactNode } from 'react';
-import { NavLink, useLocation } from 'react-router';
+import { ChevronRight, ExternalLink, MoreHorizontal, PanelLeftClose, PanelLeftOpen, Plus, Search, Sparkles } from 'lucide-react';
+import { useEffect, useRef, useState, type ReactElement, type ReactNode } from 'react';
+import { Link, NavLink, useLocation } from 'react-router';
 import { useEditMode } from '../../shared/workspace/edit-mode';
 import { IconByName } from '../../shared/ui/icons';
 import { useFoldedGroups } from './sidebar-state';
@@ -32,11 +32,22 @@ const page = (id: string, label: string, icon: string, to: string): NavEntry => 
   added: false,
   children: [],
 });
-/** Shown once a field can assign a record to someone. */
-const BUILDER = page('builder', 'Builder', 'shapes', '/builder');
 /** Whoever cannot change workflows sees only how theirs went. */
 const RUNS = page('runs', 'Workflow runs', 'workflow', '/workflows/runs');
 const SETTINGS = page('settings', 'Settings', 'settings', '/settings');
+
+/** Entries in no group, under a name of their own once there is more than one list. */
+const section = (id: string, label: string, icon: string, children: readonly NavEntry[]): NavEntry => ({
+  id,
+  kind: 'folder',
+  label,
+  icon,
+  hidden: false,
+  added: false,
+  children,
+});
+const PINNED = 'pinned';
+const REST_OF_IT = 'workspace';
 
 /** What every part of the sidebar needs to draw itself. */
 interface Look {
@@ -48,9 +59,9 @@ interface Look {
 }
 
 /**
- * The sidebar: the workspace's name, finding and what waits on you at the top; the workspace's own
- * entries in groups, which scroll by themselves; the platform's pages and you at the bottom. It shows
- * names, or only icons when folded to a rail.
+ * The sidebar: the workspace's name, finding, and what waits on you at the top; the workspace's own
+ * entries in the middle, which scroll by themselves: pinned reports, then records in their groups; reports,
+ * workflows, settings and you at the bottom. It shows names, or only icons when folded to a rail.
  */
 export function Sidebar({
   name,
@@ -74,15 +85,24 @@ export function Sidebar({
   assistant: { readonly open: boolean; readonly show: () => void };
 }): ReactElement {
   const { id, can } = useWorkspace();
-  const { loose, groups, pages } = sidebarParts(useNavEntries());
+  const { pinned, loose, groups, pages } = sidebarParts(useNavEntries());
   const { folded, fold } = useFoldedGroups(id);
   const waiting = useWaitingCount();
   const { base, narrow } = look;
   const shown = (e: NavEntry): boolean => !e.hidden;
-  const isApprovals = (e: NavEntry): boolean => e.to === '/approvals';
+  const waits = (e: NavEntry): boolean => e.to === '/approvals';
+  const sections = [
+    section(PINNED, 'Pinned', 'bookmark', pinned),
+    section(REST_OF_IT, groups.length > 0 ? 'Workspace' : 'Records', 'layers', loose),
+    ...groups,
+  ].filter((g) => shown(g) && g.children.some(shown));
+  const middle = useRef<HTMLDivElement>(null);
+  const { pathname } = useLocation();
+  useEffect(() => {
+    middle.current?.querySelector('[aria-current="page"]')?.scrollIntoView?.({ block: 'nearest' });
+  }, [pathname, narrow]);
   const foot = [
-    ...pages.filter((p) => shown(p) && !isApprovals(p)).map((p) => (p.to === '/workflows' && !changesSetup(can) ? RUNS : p)),
-    ...(can('manageMetadata') ? [BUILDER] : []),
+    ...pages.filter((p) => shown(p) && !waits(p)).map((p) => (p.to === '/workflows' && !changesSetup(can) ? RUNS : p)),
     ...(seesSettings(can) ? [SETTINGS] : []),
   ];
   return (
@@ -114,59 +134,79 @@ export function Sidebar({
           </Tool>
         ) : null}
       </div>
-      <div className={cn('flex shrink-0 flex-col gap-0.5 pb-2', narrow ? 'items-center px-3' : 'px-2.5')}>
-        <RowButton
-          narrow={narrow}
-          label="Find"
-          shows="Search"
-          onClick={onFind}
-          icon={<Search aria-hidden className={ICON} strokeWidth={1.8} />}
-        >
-          <kbd className="ml-auto font-sans text-xs text-night-muted max-md:hidden">Ctrl K</kbd>
-        </RowButton>
-        {changesSetup(can) ? (
-          <RowButton
-            narrow={narrow}
-            label="Assistant"
-            onClick={assistant.show}
-            expanded={assistant.open}
-            icon={<Sparkles aria-hidden className={cn(ICON, 'text-night-accent')} strokeWidth={1.8} />}
-          />
-        ) : null}
+      <div className={cn('flex shrink-0 flex-col gap-0.5 pb-3', narrow ? 'items-center px-3' : 'px-2.5')}>
+        <div className={cn('flex', narrow ? 'flex-col items-center gap-0.5' : 'gap-1.5 pb-2')}>
+          <Named when={narrow} name="Find">
+            <button
+              type="button"
+              aria-label="Find"
+              className={cn(
+                narrow ? cn(rowClass(true), REST) : FIELD,
+                !narrow && 'min-w-0 flex-1 gap-2.5 pl-[11px] pr-2 text-night-muted hover:text-night-ink',
+              )}
+              onClick={onFind}
+            >
+              <Search aria-hidden className={ICON} strokeWidth={1.8} />
+              {narrow ? null : (
+                <>
+                  <span>Search</span>
+                  <kbd className="ml-auto font-sans text-[11px] text-night-muted max-md:hidden">Ctrl K</kbd>
+                </>
+              )}
+            </button>
+          </Named>
+          {changesSetup(can) ? (
+            <Hint content="Assistant" side={narrow ? 'right' : 'bottom'}>
+              <button
+                type="button"
+                aria-label="Assistant"
+                aria-expanded={assistant.open}
+                className={cn(
+                  narrow ? cn(rowClass(true), REST) : cn(FIELD, 'w-9 justify-center'),
+                  'text-night-accent hover:text-night-accent',
+                )}
+                onClick={assistant.show}
+              >
+                <Sparkles aria-hidden className={ICON} strokeWidth={1.8} />
+              </button>
+            </Hint>
+          ) : null}
+        </div>
         {pages
-          .filter((p) => shown(p) && isApprovals(p))
+          .filter((p) => shown(p) && waits(p))
           .map((p) => (
             <Row key={p.id} entry={p} look={look} count={waiting} />
           ))}
       </div>
       <div
+        ref={middle}
         className={cn(
-          'flex min-h-24 flex-1 flex-col gap-0.5 overflow-y-auto border-t border-white/[0.07] py-2 [scrollbar-color:var(--ew-night-raised)_transparent] [scrollbar-width:thin]',
+          'flex min-h-24 flex-1 flex-col overflow-y-auto pb-5 [mask-image:linear-gradient(to_bottom,black_calc(100%-1.25rem),transparent)] [scrollbar-color:var(--ew-night-raised)_transparent] [scrollbar-width:thin]',
           narrow ? 'items-center px-3' : 'px-2.5',
         )}
       >
-        {loose.filter(shown).map((e) => (
-          <Row key={e.id} entry={e} look={look} />
+        {sections.map((g) => (
+          <Group
+            key={g.id}
+            group={g}
+            look={look}
+            named={sections.length > 1 || groups.includes(g)}
+            folded={folded.has(g.id)}
+            onFold={() => {
+              fold(g.id);
+            }}
+          />
         ))}
-        {groups
-          .filter((g) => shown(g) && g.children.some(shown))
-          .map((g) => (
-            <Group
-              key={g.id}
-              group={g}
-              look={look}
-              folded={folded.has(g.id)}
-              onFold={() => {
-                fold(g.id);
-              }}
-            />
+      </div>
+      {foot.length === 0 ? null : narrow || foot.length === 1 ? (
+        <div className={cn('flex shrink-0 flex-col gap-0.5 border-t border-white/[0.07] py-2', narrow ? 'items-center px-3' : 'px-2.5')}>
+          {foot.map((p) => (
+            <Row key={p.id} entry={p} look={look} />
           ))}
-      </div>
-      <div className={cn('flex shrink-0 flex-col gap-0.5 border-t border-white/[0.07] py-2', narrow ? 'items-center px-3' : 'px-2.5')}>
-        {foot.map((p) => (
-          <Row key={p.id} entry={p} look={look} />
-        ))}
-      </div>
+        </div>
+      ) : (
+        <Dock entries={foot} look={look} />
+      )}
       {account}
     </nav>
   );
@@ -176,8 +216,15 @@ const ICON = 'size-[1.05rem] shrink-0';
 const rowClass = (narrow: boolean): string =>
   cn(
     'touch group/row relative flex shrink-0 items-center rounded-lg text-[13.5px] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-night-accent/70',
-    narrow ? 'size-10 justify-center' : 'h-8 w-full gap-2.5 px-2.5 text-left',
+    narrow ? 'size-10 justify-center' : 'h-[34px] w-full gap-2.5 px-2 text-left',
   );
+/** An icon's place. What the workspace keeps has a tile there, which fills on the page you are on; pages of the platform have none. */
+const TILE = 'grid size-6 shrink-0 place-items-center rounded-md transition-colors';
+const TILE_REST = 'bg-white/[0.06] text-night-ink/75 group-hover/row:bg-white/[0.1] group-hover/row:text-white';
+const TILE_HERE = 'bg-night-accent text-night-accent-ink';
+/** The search field and the button beside it. */
+const FIELD =
+  'touch flex h-9 shrink-0 items-center rounded-lg border border-white/[0.08] bg-white/[0.05] text-[13.5px] outline-none transition-colors hover:border-white/[0.14] hover:bg-white/[0.08] focus-visible:ring-2 focus-visible:ring-night-accent/70';
 const REST = 'text-night-ink/80 hover:bg-white/[0.06] hover:text-white';
 
 /** Its name beside a control that shows only an icon. */
@@ -219,44 +266,15 @@ function Tool({
   );
 }
 
-function RowButton({
-  narrow,
-  label,
-  shows = label,
-  icon,
-  expanded,
-  onClick,
-  children,
-}: {
-  narrow: boolean;
-  label: string;
-  /** What it says beside its icon, when that is not its name. */
-  shows?: string;
-  icon: ReactNode;
-  expanded?: boolean;
-  onClick: () => void;
-  children?: ReactNode;
-}): ReactElement {
-  return (
-    <Named when={narrow} name={label}>
-      <button type="button" aria-label={label} aria-expanded={expanded} className={cn(rowClass(narrow), REST)} onClick={onClick}>
-        {icon}
-        {narrow ? null : (
-          <>
-            <span className="truncate">{shows}</span>
-            {children}
-          </>
-        )}
-      </button>
-    </Named>
-  );
-}
+/** Pages of Settings that have an address of their own. */
+const OF_SETTINGS = /^\/(builder|compose)(\/|$)/;
 
 /** Whether the page on screen is the one an entry opens, or is below it. */
 function useHere(base: string): (e: NavEntry) => boolean {
   const { pathname } = useLocation();
   return (e) => {
     if (e.external === true || e.to === undefined || e.to.includes('?')) return false;
+    if (e.to === '/settings' && OF_SETTINGS.test(pathname.slice(base.length))) return true;
     return pathname === `${base}${e.to}` || pathname.startsWith(`${base}${e.to}/`);
   };
 }
@@ -265,14 +283,18 @@ function useHere(base: string): (e: NavEntry) => boolean {
 function Row({ entry, look, count = 0 }: { entry: NavEntry; look: Look; count?: number }): ReactElement {
   const { base, narrow, onPick } = look;
   const here = useHere(base)(entry);
-  const className = cn(rowClass(narrow), here ? 'bg-night-raised font-medium text-white' : REST);
+  const { meta, access } = useWorkspace();
+  const makes =
+    !narrow && entry.kind === 'object' && access.canCreate.includes(entry.object ?? '') ? meta.object(entry.object ?? '') : undefined;
+  const className = cn(rowClass(narrow), makes && 'pointer-fine:pr-8', here ? 'bg-night-raised font-medium text-white' : REST);
   const body = (
     <>
-      <IconByName
-        name={entry.icon}
-        className={cn(ICON, here ? 'text-night-accent' : 'text-night-muted group-hover/row:text-night-ink')}
-        strokeWidth={1.8}
-      />
+      <span
+        aria-hidden
+        className={cn(TILE, here ? TILE_HERE : entry.kind === 'page' ? 'text-night-muted group-hover/row:text-night-ink' : TILE_REST)}
+      >
+        <IconByName name={entry.icon} className="size-4" strokeWidth={1.8} />
+      </span>
       <span className={narrow ? 'sr-only' : 'min-w-0 flex-1 truncate'}>{entry.label}</span>
       {entry.external === true ? (
         <>
@@ -294,7 +316,7 @@ function Row({ entry, look, count = 0 }: { entry: NavEntry; look: Look; count?: 
       ) : null}
     </>
   );
-  return (
+  const link = (
     <Named when={narrow} name={entry.label}>
       {entry.external === true ? (
         <a href={entry.to} target="_blank" rel="noreferrer" className={className} onClick={onPick}>
@@ -307,13 +329,67 @@ function Row({ entry, look, count = 0 }: { entry: NavEntry; look: Look; count?: 
       )}
     </Named>
   );
+  if (!makes) return link;
+  const label = `New ${makes.props.labelSingular.toLowerCase()}`;
+  return (
+    <div className="group/make relative shrink-0">
+      {link}
+      <Hint content={label} side="right">
+        <Link
+          to={`${base}/o/${makes.props.key}?new=1`}
+          aria-label={label}
+          className="absolute right-[5px] top-[5px] grid size-6 place-items-center rounded-md text-night-muted opacity-0 outline-none transition-opacity hover:bg-white/10 hover:text-white focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-night-accent/70 group-hover/make:opacity-100 pointer-coarse:hidden"
+        >
+          <Plus aria-hidden className="size-4" />
+        </Link>
+      </Hint>
+    </div>
+  );
+}
+
+/** The platform's pages in one bar at the foot: apart from the records, and one row high. */
+function Dock({ entries, look }: { entries: readonly NavEntry[]; look: Look }): ReactElement {
+  const here = useHere(look.base);
+  return (
+    <div className="flex shrink-0 gap-1 border-t border-white/[0.07] p-2">
+      {entries.map((e) => (
+        <NavLink
+          key={e.id}
+          to={`${look.base}${e.to ?? ''}`}
+          aria-current={here(e) ? 'page' : undefined}
+          onClick={look.onPick}
+          className={cn(
+            'flex h-12 min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-lg text-[11.5px] leading-none outline-none transition-colors focus-visible:ring-2 focus-visible:ring-night-accent/70',
+            here(e) ? 'bg-night-raised font-medium text-white' : 'text-night-ink/75 hover:bg-white/[0.06] hover:text-white',
+          )}
+        >
+          <IconByName name={e.icon} className={cn(ICON, here(e) ? 'text-night-accent' : 'text-night-muted')} strokeWidth={1.8} />
+          <span className="max-w-full truncate">{e.label}</span>
+        </NavLink>
+      ))}
+    </div>
+  );
 }
 
 /**
  * Entries under a name. Folded, it still shows the page you are on. On the rail a line stands for its
  * name, and a folded group is one icon that opens its entries beside it.
  */
-function Group({ group, look, folded, onFold }: { group: NavEntry; look: Look; folded: boolean; onFold: () => void }): ReactElement {
+function Group({
+  group,
+  look,
+  named,
+  folded: asked,
+  onFold,
+}: {
+  group: NavEntry;
+  look: Look;
+  /** Left without a name when it is the only list there is. */
+  named: boolean;
+  folded: boolean;
+  onFold: () => void;
+}): ReactElement {
+  const folded = asked && named;
   const here = useHere(look.base);
   const actions = useGroupActions(group, look.onPick);
   const entries = group.children.filter((c) => !c.hidden);
@@ -329,40 +405,43 @@ function Group({ group, look, folded, onFold }: { group: NavEntry; look: Look; f
     );
   const visible = folded ? entries.filter(here) : entries;
   return (
-    <div role="group" aria-label={group.label} className="mt-3 flex shrink-0 flex-col gap-0.5 first:mt-0">
-      <div className="group/head flex items-center">
-        <button
-          type="button"
-          aria-expanded={!folded}
-          className="touch flex h-7 min-w-0 flex-1 items-center gap-1 rounded-md px-2.5 text-left text-xs font-medium text-night-muted outline-none transition-colors hover:text-night-ink focus-visible:ring-2 focus-visible:ring-night-accent/70"
-          onClick={onFold}
-        >
-          <span className="truncate">{group.label}</span>
-          <ChevronRight
-            aria-hidden
-            className={cn(
-              'size-3.5 shrink-0 transition-[transform,opacity] motion-reduce:transition-none',
-              !folded && 'rotate-90 opacity-0 group-hover/head:opacity-100 group-focus-within/head:opacity-100 pointer-coarse:opacity-100',
-            )}
-          />
-          {folded ? <span className="ew-figures ml-auto">{entries.length}</span> : null}
-        </button>
-        {actions.length > 0 ? (
-          <ActionMenu
-            label={`More about ${group.label}`}
-            align="start"
-            trigger={
-              <button
-                type="button"
-                className="touch grid size-7 shrink-0 place-items-center rounded-md text-night-muted opacity-0 outline-none transition-opacity hover:bg-white/[0.06] hover:text-white focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-night-accent/70 group-hover/head:opacity-100 data-[state=open]:opacity-100 pointer-coarse:w-11 pointer-coarse:opacity-100"
-              >
-                <MoreHorizontal aria-hidden className="size-4" />
-              </button>
-            }
-            items={actions}
-          />
-        ) : null}
-      </div>
+    <div role="group" aria-label={group.label} className="flex shrink-0 flex-col gap-0.5 pb-3 last:pb-0">
+      {named ? (
+        <div className="group/head sticky top-0 z-[1] flex items-center bg-night">
+          <button
+            type="button"
+            aria-expanded={!folded}
+            className="touch flex h-7 min-w-0 flex-1 items-center gap-1 rounded-md px-2.5 text-left text-xs font-medium text-night-muted outline-none transition-colors hover:text-night-ink focus-visible:ring-2 focus-visible:ring-night-accent/70"
+            onClick={onFold}
+          >
+            <span className="truncate">{group.label}</span>
+            <ChevronRight
+              aria-hidden
+              className={cn(
+                'size-3.5 shrink-0 transition-[transform,opacity] motion-reduce:transition-none',
+                !folded &&
+                  'rotate-90 opacity-0 group-hover/head:opacity-100 group-focus-within/head:opacity-100 pointer-coarse:opacity-100',
+              )}
+            />
+            {folded ? <span className="ew-figures ml-auto">{entries.length}</span> : null}
+          </button>
+          {actions.length > 0 ? (
+            <ActionMenu
+              label={`More about ${group.label}`}
+              align="start"
+              trigger={
+                <button
+                  type="button"
+                  className="touch grid size-7 shrink-0 place-items-center rounded-md text-night-muted opacity-0 outline-none transition-opacity hover:bg-white/[0.06] hover:text-white focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-night-accent/70 group-hover/head:opacity-100 data-[state=open]:opacity-100 pointer-coarse:w-11 pointer-coarse:opacity-100"
+                >
+                  <MoreHorizontal aria-hidden className="size-4" />
+                </button>
+              }
+              items={actions}
+            />
+          ) : null}
+        </div>
+      ) : null}
       {visible.map((e) => (
         <Row key={e.id} entry={e} look={look} />
       ))}
@@ -383,22 +462,27 @@ function useGroupActions(group: NavEntry, onPick: (() => void) | undefined): rea
       ...(act !== undefined ? { first: { group: group.id, act } } : {}),
     });
   };
+  const fixed = group.id === PINNED || group.id === REST_OF_IT;
   return [
-    {
-      label: 'Rename group',
-      onSelect: () => {
-        start('rename');
-      },
-    },
-    {
-      label: 'Add link',
-      onSelect: () => {
-        start('link');
-      },
-    },
+    ...(fixed
+      ? []
+      : [
+          {
+            label: 'Rename group',
+            onSelect: () => {
+              start('rename');
+            },
+          },
+          {
+            label: 'Add link',
+            onSelect: () => {
+              start('link');
+            },
+          },
+        ]),
     {
       label: 'Edit sidebar',
-      separated: true,
+      separated: !fixed,
       onSelect: () => {
         start();
       },

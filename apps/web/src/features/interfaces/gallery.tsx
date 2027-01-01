@@ -18,9 +18,9 @@ export function InterfaceGallery(): ReactElement {
   const offers = useRead<readonly Offer[]>('interfaces.available');
   const used = (key: string) => meta.screens().filter((s) => s.props.interface?.key === key);
   return (
-    <Section title="Interfaces">
+    <Section title="Ready-made pages">
       <p className="mb-4 max-w-2xl text-ink-muted">
-        Ready-made pages that show your own records. Pick one, match it to your fields, and change its choices.
+        They show your own records. Pick one, match it to your fields, and change its choices.
       </p>
       {offers.error ? <ErrorNote error={offers.error} /> : null}
       {offers.isPending ? (

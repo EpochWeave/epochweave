@@ -16,6 +16,7 @@ import {
   removeNav,
   sidebarParts,
   sidebarRows,
+  suggestedNavigation,
   unpinReport,
   type NavEntry,
 } from '../src/features/sidebar/domain/navigation';
@@ -49,8 +50,8 @@ const workspace = (components: Component[], saved?: NavigationElement[]): Worksp
   });
 /** The sidebar in words: loose entries, then "Group: entries". */
 const drawn = (meta: WorkspaceMeta, els = navigationElements(meta)): string[] => {
-  const { loose, groups } = sidebarParts(navigationTree(meta, els));
-  return [...loose.map((e) => e.label), ...groups.map((g) => `${g.label}: ${g.children.map((e) => e.label).join(', ')}`)];
+  const { pinned, loose, groups } = sidebarParts(navigationTree(meta, els));
+  return [...[...pinned, ...loose].map((e) => e.label), ...groups.map((g) => `${g.label}: ${g.children.map((e) => e.label).join(', ')}`)];
 };
 
 describe('a sidebar nobody arranged', () => {
@@ -64,6 +65,33 @@ describe('a sidebar nobody arranged', () => {
       'Equipment hire: Today, Bookings, Equipment',
       'Accounting: Accounts, Profit',
     ]);
+  });
+
+  it('puts objects in the group and the order they ask for', () => {
+    const placed = (key: string, label: string, position: number, group?: string): Component => ({
+      ...object(key, label, 'tenant'),
+      props: { key, labelSingular: label, labelPlural: label, sidebar: { position, ...(group !== undefined ? { group } : {}) } },
+    });
+    const meta = workspace([
+      placed('custom.brand', 'Brands', 3, 'Stock'),
+      placed('custom.item', 'Items', 2, 'Stock'),
+      placed('custom.sale', 'Sales', 1, 'Front desk'),
+      placed('custom.customer', 'Customers', 0),
+      object('custom.area', 'Areas', 'tenant'),
+    ]);
+    expect(drawn(meta)).toEqual(['Customers', 'Areas', 'Front desk: Sales', 'Stock: Items, Brands']);
+  });
+
+  it('can be gone back to, keeping the reports, links and views people added', () => {
+    const link: NavigationElement = { id: 'help', kind: 'link', label: 'Help', url: 'https://example.test', parent: 'mine' };
+    const mixed: NavigationElement[] = [
+      { id: 'mine', kind: 'folder', label: 'Mine' },
+      link,
+      { id: 'r_takings', kind: 'report', report: 'report:takings', parent: 'mine' },
+      { id: 'o_hire_item', kind: 'object', object: 'hire.item', parent: 'mine' },
+    ];
+    const meta = workspace([...hire, report('takings', 'Takings', 'tenant')], mixed);
+    expect(drawn(meta, suggestedNavigation(meta, navigationElements(meta)))).toEqual(['Today', 'Takings', 'Bookings', 'Equipment', 'Help']);
   });
 
   it('keeps the platform’s pages apart', () => {
@@ -87,7 +115,7 @@ describe('what is in the sidebar without being put there', () => {
     team,
   ];
   const meta = workspace(parts);
-  const labels = (els: readonly NavigationElement[]): string[] => sidebarParts(navigationTree(meta, els)).loose.map((e) => e.label);
+  const labels = (els: readonly NavigationElement[]): string[] => sidebarRows(navigationTree(meta, els)).map((e) => e.label);
 
   it('leaves out lines, which are found in their record, and reports', () => {
     expect(drawn(meta)).toEqual(['Hires', 'shop.category', 'shop.payment']);

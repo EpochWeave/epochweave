@@ -84,7 +84,7 @@ export function workflowBuilderCommands(deps: {
       requires: 'manageMetadata',
       readOnly: true,
       ai: false,
-      surfaces: { ui: 'Builder > Workflows', ai: false },
+      surfaces: { ui: 'Settings > Builder > Workflows', ai: false },
       input: z.object({}),
       handler: async (ctx) =>
         (await drafts().list(ctx.tenantId)).map((d) => ({

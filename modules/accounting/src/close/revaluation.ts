@@ -129,7 +129,12 @@ function documents(doc: 'invoice' | 'bill', open: string, kind: 'receivable' | '
 }
 
 export const revaluation: Entry[] = [
-  object('revaluation', 'Revaluation', 'Revaluations', { titleField: 'name', icon: 'arrow-left-right', layout: `layout:${rv}` }),
+  object('revaluation', 'Revaluation', 'Revaluations', {
+    sidebar: { group: 'Ledger', position: 6 },
+    titleField: 'name',
+    icon: 'arrow-left-right',
+    layout: `layout:${rv}`,
+  }),
   field('revaluation', 'name', 'text', 'Name', { required: true, description: 'For example “December 2026”' }),
   field('revaluation', 'date', 'date', 'Date', { required: true, description: 'Balances open on this day, at this day’s rates' }),
   field('revaluation', 'entry', 'relation', 'Entry', { target: `${NS}.entry` }),

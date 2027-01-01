@@ -24,7 +24,12 @@ const statementLines: Props = {
 };
 
 export const bank: Entry[] = [
-  object('statement', 'Bank statement', 'Bank statements', { titleField: 'name', icon: 'bank', layout: `layout:${st}` }),
+  object('statement', 'Bank statement', 'Bank statements', {
+    sidebar: { position: 5 },
+    titleField: 'name',
+    icon: 'bank',
+    layout: `layout:${st}`,
+  }),
   field('statement', 'name', 'text', 'Name', { required: true }),
   field('statement', 'account', 'relation', 'Bank account', { target: `${NS}.account`, required: true }),
   field('statement', 'start', 'date', 'From', { required: true }),

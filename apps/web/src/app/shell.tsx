@@ -399,7 +399,7 @@ function FrameInside(): ReactElement {
     const fixed = [
       ...(can('manageMetadata')
         ? [
-            { id: 'go:builder', label: 'Builder', group: 'Go to', run: () => void navigate(`${base}/builder`) },
+            { id: 'go:builder', label: 'Builder', group: 'Go to', run: () => void navigate(`${base}/settings/objects`) },
             { id: 'go:runs', label: 'Workflow runs', group: 'Go to', run: () => void navigate(`${base}/workflows/runs`) },
             { id: 'go:compose', label: 'Build with AI', group: 'Go to', run: () => void navigate(`${base}/compose`) },
           ]

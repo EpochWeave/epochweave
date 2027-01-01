@@ -204,6 +204,12 @@ export const blueprintObjectSchema = z.object({
     .boolean()
     .optional()
     .describe('Only for a partOf record that people also look through by itself, such as payments: it is in the sidebar too'),
+  sidebarGroup: z
+    .string()
+    .min(1)
+    .max(40)
+    .optional()
+    .describe('The part of the work it belongs to, one or two words, such as "Stock". Only when more than six objects are in the sidebar'),
   fields: z.array(blueprintFieldSchema).min(1).max(60),
   statusFlow: blueprintFlowSchema.optional(),
   rules: z.array(blueprintRuleSchema).max(30).optional(),

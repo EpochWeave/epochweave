@@ -19,7 +19,20 @@ import {
   SimpleDialog,
   cn,
 } from '@ew/ui/components';
-import { ArrowDown, ArrowUp, Eye, EyeOff, FolderPlus, GripVertical, MoreHorizontal, Plus, RotateCcw, Shapes, Trash2 } from 'lucide-react';
+import {
+  ArrowDown,
+  ArrowUp,
+  Eye,
+  EyeOff,
+  FolderPlus,
+  GripVertical,
+  MoreHorizontal,
+  Plus,
+  RotateCcw,
+  Shapes,
+  Trash2,
+  WandSparkles,
+} from 'lucide-react';
 import { useState, type ReactElement } from 'react';
 import { useEditMode } from '../../shared/workspace/edit-mode';
 import { IconByName } from '../../shared/ui/icons';
@@ -35,6 +48,7 @@ import {
   removeNav,
   sidebarParts,
   sidebarRows,
+  suggestedNavigation,
   type NavEntry,
 } from './domain/navigation';
 import { RenameText } from '../../shared/ui/rename-text';
@@ -54,7 +68,11 @@ export function SidebarEditor(): ReactElement {
   const els = edit.navDraft ?? [];
   const tree = navigationTree(meta, els);
   const rows = sidebarRows(tree);
-  const { groups, pages } = sidebarParts(tree);
+  const { pinned, loose, groups, pages } = sidebarParts(tree);
+  const heads = new Map([
+    [pinned[0]?.id, 'Pinned'],
+    [loose[0]?.id, groups.length > 0 ? 'Workspace' : 'Records'],
+  ]);
   const first = edit.target?.kind === 'navigation' ? edit.target.first : undefined;
   const [linking, setLinking] = useState<{ readonly group?: string } | undefined>(
     first?.act === 'link' ? { group: first.group } : undefined,
@@ -99,6 +117,7 @@ export function SidebarEditor(): ReactElement {
                 <EditRow
                   key={r.id}
                   row={r}
+                  head={pinned.length > 0 || groups.length > 0 ? heads.get(r.id) : undefined}
                   renaming={first?.act === 'rename' && first.group === r.id}
                   named={els.find((e) => e.id === r.id)?.label}
                   groups={groups}
@@ -151,6 +170,17 @@ export function SidebarEditor(): ReactElement {
             }}
           />
         </div>
+        <Button
+          variant="ghost"
+          size="sm"
+          className="mt-1.5 h-8 justify-start rounded-lg px-2 font-normal text-night-ink/80 hover:bg-white/[0.06] hover:text-white"
+          onClick={() => {
+            set(suggestedNavigation(meta, els));
+          }}
+        >
+          <WandSparkles aria-hidden />
+          Use the suggested arrangement
+        </Button>
         <p className="mt-5 px-2 pb-1 text-xs font-medium text-night-muted">Always in their own place</p>
         <ul aria-label="Pages of the platform" className="flex flex-col gap-0.5">
           {pages.map((p) => (
@@ -225,6 +255,7 @@ function HideButton({ entry, onHide }: { entry: NavEntry; onHide: () => void }):
 
 function EditRow({
   row,
+  head,
   renaming,
   named,
   groups,
@@ -240,6 +271,8 @@ function EditRow({
   onRemove,
 }: {
   row: NavEntry;
+  /** The name of the list it is the first of. */
+  head: string | undefined;
   /** Opens with its name ready to change. */
   renaming: boolean;
   /** The name the sidebar gives it, if it is not its own. */
@@ -268,10 +301,12 @@ function EditRow({
       className={cn(
         'relative flex h-8 items-center gap-1 rounded-lg pr-1 hover:bg-white/[0.04] pointer-coarse:h-11',
         isGroup && 'mt-3',
+        head !== undefined && 'mt-9 first:mt-7',
         inside !== undefined && 'ml-3.5',
         isDragging && 'z-10 bg-night-raised shadow-lg',
       )}
     >
+      {head !== undefined ? <span className="absolute -top-6 left-2 text-xs font-medium text-night-muted">{head}</span> : null}
       <button
         type="button"
         className="grid h-7 w-5 shrink-0 cursor-grab pointer-coarse:h-11 pointer-coarse:w-8 touch-none place-items-center rounded text-night-muted outline-none hover:text-white focus-visible:ring-2 focus-visible:ring-night-accent/70"
@@ -282,7 +317,11 @@ function EditRow({
         <GripVertical aria-hidden className="size-4" />
       </button>
       <span className={cn('flex min-w-0 flex-1 items-center gap-2 text-[13.5px]', row.hidden && 'opacity-45')}>
-        {isGroup ? null : <IconByName name={row.icon} className="size-4 shrink-0 text-night-muted" strokeWidth={1.8} />}
+        {isGroup ? null : (
+          <span aria-hidden className="grid size-6 shrink-0 place-items-center rounded-md bg-white/[0.06] text-night-ink/75">
+            <IconByName name={row.icon} className="size-4" strokeWidth={1.8} />
+          </span>
+        )}
         {mine ? (
           <RenameText
             value={row.label}

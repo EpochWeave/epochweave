@@ -29,7 +29,7 @@ export function aiCommands(deps: { ai: AiSettingsPort }): AnyCommand[] {
       readOnly: true,
       ai: false,
       forPeople: true,
-      surfaces: { ui: 'Builder > Build with AI', ai: true },
+      surfaces: { ui: 'Settings > Builder > Build with AI', ai: true },
       input: z.object({}),
       handler: async (ctx) => ({ configured: await deps.ai.configured(ctx.tenantId) }),
     }),

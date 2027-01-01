@@ -41,7 +41,12 @@ const GROUPS: Record<string, [string, string][]> = {
 const groupList = (type: string): string => `[${(GROUPS[type] ?? []).map(([k]) => `"${k}"`).join(', ')}]`;
 
 export const accounts: Entry[] = [
-  object('account', 'Account', 'Accounts', { titleField: 'name', icon: 'book', layout: `layout:${NS}.account` }),
+  object('account', 'Account', 'Accounts', {
+    sidebar: { group: 'Ledger', position: 2 },
+    titleField: 'name',
+    icon: 'book',
+    layout: `layout:${NS}.account`,
+  }),
   field('account', 'code', 'text', 'Code', { required: true, unique: true, maxLength: 20 }),
   field('account', 'name', 'text', 'Name', { required: true }),
   field('account', 'type', 'select', 'Type', { required: true, ...TYPES }),

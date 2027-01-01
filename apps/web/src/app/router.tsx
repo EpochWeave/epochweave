@@ -18,7 +18,7 @@ const setupOnly = (Page: () => ReactElement) => (): ReactElement => (
   </SetupOnly>
 );
 const builder = async (): Promise<{ Component: () => ReactElement }> => ({
-  Component: setupOnly((await import('../features/builder/builder')).Builder),
+  Component: setupOnly((await import('../features/builder/object-builder')).ObjectPage),
 });
 const workflows = async (): Promise<{ Component: () => ReactElement }> => ({
   Component: (await import('../features/workflows/page')).Workflows,
@@ -106,9 +106,9 @@ export const routes: RouteObject[] = [
               { path: 'settings/:tab?', lazy: settings, hydrateFallbackElement },
               { path: 'profile', lazy: profile, hydrateFallbackElement },
               { path: 'publishing', lazy: publishing, hydrateFallbackElement },
-              { path: 'builder', lazy: builder, hydrateFallbackElement },
+              { path: 'builder', element: <Moved from="/builder" to="/settings/objects" /> },
               { path: 'compose', lazy: compose, hydrateFallbackElement },
-              { path: 'builder/~/:tab', lazy: builder, hydrateFallbackElement },
+              { path: 'builder/~/:tab', element: <Moved from="/builder/~/" to="/settings/" /> },
               { path: 'builder/:object', lazy: builder, hydrateFallbackElement },
               { path: '*', element: <NotFound /> },
             ],

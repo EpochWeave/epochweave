@@ -31,7 +31,7 @@ before any other rule. More than this is a workflow on the record that was saved
 
 1. `ew-module interface pack <dir> --key <publisher.key>` builds and signs it. `publish` uploads it with a publishing token.
 2. Staff approve it under Interfaces in the console. The registry signs it.
-3. In a workspace: Builder > Interfaces > Set up. Data, Look and Logic say what it shows, how it looks and what
+3. In a workspace: Settings > Interfaces > Set up. Data, Look and Logic say what it shows, how it looks and what
    it does. Save. It is in the sidebar.
 4. A newer version shows as "Try version ..." to people who may change screens.
 

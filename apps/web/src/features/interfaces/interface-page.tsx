@@ -244,7 +244,7 @@ function Shown({
           </div>
         ) : null}
         <Link
-          to={id === undefined ? `/w/${ws}/builder/~/interfaces` : `/w/${ws}`}
+          to={id === undefined ? `/w/${ws}/settings/interfaces` : `/w/${ws}`}
           className="shrink-0 font-semibold text-night-accent hover:underline"
         >
           Back to the app

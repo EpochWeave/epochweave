@@ -11,7 +11,12 @@ const ofEntry = (measure: 'sum' | 'count', fieldKey?: string): Props => ({
 });
 
 export const entries: Entry[] = [
-  object('entry', 'Journal entry', 'Journal entries', { titleField: 'number', icon: 'notebook-pen', layout: `layout:${NS}.entry` }),
+  object('entry', 'Journal entry', 'Journal entries', {
+    sidebar: { group: 'Ledger', position: 1 },
+    titleField: 'number',
+    icon: 'notebook-pen',
+    layout: `layout:${NS}.entry`,
+  }),
   field('entry', 'number', 'text', 'Number', {
     sequence: { pattern: '{journalCode}-{YYYY}-{####}', on: 'posted', date: 'date', patternSetting: 'accounting.entryNumbering' },
   }),
